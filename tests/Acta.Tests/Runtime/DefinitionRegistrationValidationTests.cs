@@ -41,11 +41,14 @@ public sealed class DefinitionRegistrationValidationTests
 
     private static Task RegisterAsync(params JobDescriptor[] descriptors) => RegisterAsync([.. descriptors], []);
 
-    private static Task RegisterAsync(JobDescriptor[] descriptors, StoredDefinitionContract[] stored) =>
-        new RegisterDefinitionsHandler(new DbSessionStub(), null!, null!).HandleAsync(
+    private static Task RegisterAsync(JobDescriptor[] descriptors, StoredDefinitionContract[] stored)
+    {
+        var store = new DbSessionStub();
+        return new RegisterDefinitionsHandler(store, null!, null!, new ListDefinitionManifestsHandler(store, null!)).HandleAsync(
             new RegisterDefinitionsCommand(1, [.. descriptors], stored, "test", new JobsOptions().Retention),
             TestContext.Current.CancellationToken
         );
+    }
 
     /// <summary>A catalog row as <c>RegisterAsync</c> reads it back: its effective (override ?? declared) rate is
     /// all this gate looks at, so every other policy field is an arbitrary but valid placeholder.</summary>

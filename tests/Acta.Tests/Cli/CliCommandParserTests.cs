@@ -236,6 +236,30 @@ public class CliCommandParserTests
         Assert.Contains("--force", error);
     }
 
+    [Fact]
+    public void Deploy_takes_a_dry_run_with_or_without_force()
+    {
+        Assert.True(CliCommandParser.TryParse(["deploy", "--dry-run"], out var dryRun, out _));
+        Assert.True(dryRun.DryRun);
+        Assert.False(dryRun.Force);
+
+        Assert.True(CliCommandParser.TryParse(["deploy", "--dry-run", "--force"], out var forced, out _));
+        Assert.True(forced.DryRun && forced.Force);
+
+        Assert.True(CliCommandParser.TryParse(["deploy"], out var plain, out _));
+        Assert.False(plain.DryRun);
+    }
+
+    // migrate applies the schema before its deploy, and no rollback takes that back.
+    [Theory]
+    [InlineData("migrate")]
+    [InlineData("status", "1")]
+    public void Dry_run_is_rejected_for_any_verb_but_deploy(params string[] args)
+    {
+        Assert.False(CliCommandParser.TryParse([.. args, "--dry-run"], out _, out var error));
+        Assert.Contains("'--dry-run' is only valid for verb 'deploy'", error);
+    }
+
     [Theory]
     [InlineData(new[] { "app.dll", "jobs", "migrate" }, new[] { "migrate" })]
     [InlineData(new[] { "app.dll", "--environment", "Staging", "jobs", "migrate" }, new[] { "migrate" })]

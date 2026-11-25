@@ -51,39 +51,44 @@ internal static class ContractDriftDetector
 }
 
 /// <summary>
-/// Applies <see cref="ContractDriftMode"/> to detected contract drift: fails the deploy
-/// under Fail, logs a warning per drift under Warn. The warning is framed as live contract drift,
-/// not corruption of already-enqueued rows.
+/// Applies <see cref="ContractDriftMode"/> to the drift a deploy found in one namespace: under Fail a changed payload
+/// contract or a proven removal of a durable name refuses the deploy unless it is forced, and a deploy that commits drift
+/// warns of it. The payload warning is framed as live contract drift, not corruption of already-enqueued rows.
 /// </summary>
 internal static class ContractDriftPolicy
 {
-    public static void Apply(ContractDriftMode mode, IReadOnlyList<ContractDrift> drifts, string ns, ILogger log)
+    public static bool Refuses(
+        ContractDriftMode mode,
+        bool force,
+        IReadOnlyList<ContractDrift> payload,
+        IReadOnlyList<DurableNameDrift> names
+    ) => mode == ContractDriftMode.Fail && !force && (payload.Count > 0 || names.Any(n => n.RemovalProven));
+
+    /// <summary>Warns of each drift a deploy wrote in <paramref name="ns"/>.</summary>
+    public static void Warn(ILogger log, string ns, IReadOnlyList<ContractDrift> payload, IReadOnlyList<DurableNameDrift> names)
     {
-        if (drifts.Count == 0)
+        if (!log.IsEnabled(LogLevel.Warning))
         {
             return;
         }
 
-        if (mode == ContractDriftMode.Fail)
+        foreach (var drift in payload)
         {
-            var names = string.Join(", ", drifts.Select(d => d.JobName));
-            throw new ContractDriftException(
-                $"Payload contract drift in namespace '{ns}' for: {names}. "
-                    + "The deploy is refused because ContractDriftMode is Fail; nothing was written."
-            );
+            ActaLog.PayloadContractDrift(log, drift.JobName, ns, Changes(drift.Stored, drift.Incoming));
         }
 
-        foreach (var drift in drifts)
+        foreach (var drift in names)
         {
-            if (log.IsEnabled(LogLevel.Warning))
+            var removed = drift.Changes.Where(c => c.Change == DurableNameChange.Removed).Select(c => $"{c.Kind} {c.Name}").ToList();
+            if (removed.Count > 0)
             {
-                ActaLog.PayloadContractDrift(log, drift.JobName, ns, Changes(drift.Stored, drift.Incoming));
+                ActaLog.DurableNamesRemoved(log, drift.JobName, ns, string.Join(", ", removed));
             }
         }
     }
 
     /// <summary>Each contract part that differs, with its stored and its new value, such as <c>input type A -> B</c>.</summary>
-    private static string Changes(DefinitionContract stored, DefinitionContract incoming)
+    public static string Changes(DefinitionContract stored, DefinitionContract incoming)
     {
         var changes = new List<string>(4);
         if (stored.InputTypeName != incoming.InputTypeName)

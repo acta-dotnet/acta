@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace Acta;
 
 /// <summary>
-/// Writes a worker namespace's catalog: collects and validates the system and user descriptors, gates contract drift,
+/// Writes a worker namespace's catalog: collects and validates the system and user descriptors, finds contract drift,
 /// upserts the definitions, and reconciles the definition-sourced recurring slots against each definition's effective
 /// policy. It holds no worker state.
 /// </summary>
@@ -29,10 +29,16 @@ internal sealed class CatalogRegistrar(
     /// <summary>
     /// Registers <paramref name="allDescriptors"/> into the namespace through the deploy's <paramref name="transaction"/>,
     /// every statement on its connection, and answers what the definitions write added and changed with the stored
-    /// Active definitions this build does not declare. <paramref name="nowUtc"/> is the instant new schedule cursors
-    /// are planned from, and <paramref name="deploymentVersion"/> the app version kept on each definition it inserts.
+    /// Active definitions this build does not declare, and the payload contracts and durable names it changed.
+    /// <paramref name="nowUtc"/> is the instant new schedule
+    /// cursors are planned from, and <paramref name="deploymentVersion"/> the app version kept on each definition it inserts.
     /// </summary>
-    public async Task<(RegisterDefinitionsResponse Definitions, IReadOnlyList<string> Undeclared)> RegisterAsync(
+    public async Task<(
+        RegisterDefinitionsResponse Definitions,
+        IReadOnlyList<string> Undeclared,
+        IReadOnlyList<ContractDrift> PayloadDrifts,
+        IReadOnlyList<DurableNameDrift> NameDrifts
+    )> RegisterAsync(
         WorkerRegistration registration,
         int namespaceId,
         ImmutableArray<JobDescriptor> allDescriptors,
@@ -44,11 +50,10 @@ internal sealed class CatalogRegistrar(
     {
         var ns = registration.NamespaceName;
 
-        // Contract drift is gated before any catalog write: Fail throws here, Warn logs and continues.
+        // Contract drift is read before any catalog write and answered with the rest: the deployer decides on it.
         var storedContracts = (await _definitions.ListDefinitionContractsAsync(namespaceId, transaction, ct)).Contracts;
         ValidateScheduledDelivery(ns, allDescriptors, storedContracts);
         var contractDrifts = ContractDriftDetector.Detect(allDescriptors, storedContracts);
-        ContractDriftPolicy.Apply(_options.Value.ContractDriftMode, contractDrifts, ns, _log);
         var resolve = await ValidateCalendarsAsync(ns, namespaceId, allDescriptors, transaction, ct);
 
         var registered = await _definitions.RegisterDefinitionsAsync(
@@ -83,7 +88,7 @@ internal sealed class CatalogRegistrar(
             .Select(s => s.DefinitionName)
             .Order(StringComparer.Ordinal)
             .ToList();
-        return (registered, undeclared);
+        return (registered, undeclared, contractDrifts, DurableNameDrift.Detect(registered.PreviousManifests, allDescriptors));
     }
 
     /// <summary>

@@ -8,16 +8,22 @@ namespace Acta;
 /// <see cref="DefinitionsOperations.RegisterDefinitionsAsync"/>: resolves descriptors to rows, then skips the upsert
 /// entirely when every definition is stored unchanged and Active.
 /// </summary>
-internal sealed class RegisterDefinitionsHandler(IDbSession session, ISqlDialect dialect, IJobPayloadSerializerRegistry serializers)
+internal sealed class RegisterDefinitionsHandler(
+    IDbSession session,
+    ISqlDialect dialect,
+    IJobPayloadSerializerRegistry serializers,
+    ListDefinitionManifestsHandler listDefinitionManifests
+)
 {
     public async Task<RegisterDefinitionsResponse> HandleAsync(RegisterDefinitionsCommand command, CancellationToken ct)
     {
         var result = new Dictionary<string, int>(StringComparer.Ordinal);
         var added = new List<string>();
         var changed = new List<string>();
+        IReadOnlyDictionary<string, string> previous = new Dictionary<string, string>();
         if (command.Descriptors.IsDefaultOrEmpty)
         {
-            return new RegisterDefinitionsResponse(result, added, changed);
+            return new RegisterDefinitionsResponse(result, added, changed, previous);
         }
 
         var rows = new List<DefinitionValues>(command.Descriptors.Length);
@@ -58,7 +64,13 @@ internal sealed class RegisterDefinitionsHandler(IDbSession session, ISqlDialect
                 result[row.DefinitionName] = storedByName[row.DefinitionName].DefinitionId;
             }
 
-            return new RegisterDefinitionsResponse(result, added, changed);
+            return new RegisterDefinitionsResponse(result, added, changed, previous);
+        }
+
+        // Read before the write replaces them, for a deploy to compare the durable names of each changed definition.
+        if (changed.Count > 0)
+        {
+            previous = (await listDefinitionManifests.HandleAsync(new(command.NamespaceId, changed, command.Transaction), ct)).Manifests;
         }
 
         var store = new StoreCommand("RegisterDefinitions");
@@ -76,7 +88,7 @@ internal sealed class RegisterDefinitionsHandler(IDbSession session, ISqlDialect
                 $"register_definitions returned {result.Count} name-to-id rows for {rows.Count} input definitions. "
                     + "The registration must return exactly one row per registered definition."
             )
-            : new RegisterDefinitionsResponse(result, added, changed);
+            : new RegisterDefinitionsResponse(result, added, changed, previous);
 
         void Bind(DbCommand cmd)
         {

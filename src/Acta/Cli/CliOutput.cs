@@ -435,14 +435,23 @@ internal static class CliOutput
         }
 
         WriteDeployments(writer, deployments);
+        if (deployments.Any(d => d.Refused))
+        {
+            writer.WriteLine("the deploy was refused, so no definition was written; the schema stays applied");
+            writer.WriteLine("use --force to deploy it");
+        }
     }
 
-    /// <summary>What a deploy did in each namespace the host runs a worker for.</summary>
-    public static void WriteDeploy(TextWriter writer, IReadOnlyList<NamespaceDeployment> deployments, bool json)
+    /// <summary>What a deploy did, or what a dry run would have done, in each namespace the host runs a worker for.</summary>
+    public static void WriteDeploy(TextWriter writer, IReadOnlyList<NamespaceDeployment> deployments, bool dryRun, bool json)
     {
         if (json)
         {
-            WriteJson(writer, w => WriteDeployments(w, deployments));
+            WriteJson(writer, w =>
+            {
+                w.WriteBoolean("dryRun", dryRun);
+                WriteDeployments(w, deployments);
+            });
             return;
         }
 
@@ -452,6 +461,19 @@ internal static class CliOutput
         }
 
         WriteDeployments(writer, deployments);
+        var refused = deployments.Any(d => d.Refused);
+        if (dryRun)
+        {
+            writer.WriteLine(refused ? "dry run: nothing was written; the deploy would be refused" : "dry run: nothing was written");
+        }
+        else if (refused)
+        {
+            writer.WriteLine("the deploy was refused, so nothing was written");
+        }
+        if (refused)
+        {
+            writer.WriteLine("use --force to deploy it");
+        }
     }
 
     private static void WriteDeployments(TextWriter writer, IReadOnlyList<NamespaceDeployment> deployments)
@@ -475,17 +497,50 @@ internal static class CliOutput
             foreach (var job in d.Changed)
             {
                 writer.WriteLine($"  changed  {job}");
+                WriteDrift(writer, job, d);
             }
             writer.WriteLine($"  {d.Unchanged} {(d.Unchanged == 1 ? "job" : "jobs")} unchanged");
             if (d.Undeclared.Count > 0)
             {
                 writer.WriteLine($"  not declared by this build: {string.Join(", ", d.Undeclared)}");
             }
+            if (d.Refused)
+            {
+                writer.WriteLine("  refused: contract drift under ContractDriftMode Fail");
+            }
+        }
+    }
+
+    /// <summary>The payload contract and the durable names the deploy changes in <paramref name="job"/>, and the kinds it could not check.</summary>
+    private static void WriteDrift(TextWriter writer, string job, NamespaceDeployment d)
+    {
+        foreach (var drift in d.PayloadDrifts.Where(p => p.JobName == job))
+        {
+            writer.WriteLine($"    payload  {ContractDriftPolicy.Changes(drift.Stored, drift.Incoming)}");
+        }
+
+        if (d.NameDrifts.FirstOrDefault(n => n.JobName == job) is not { } names)
+        {
+            return;
+        }
+
+        foreach (var c in names.Changes)
+        {
+            writer.WriteLine(
+                c.Change == DurableNameChange.Guard
+                    ? $"    guard    {c.Kind} {c.Name}: {c.StoredGuard} -> {c.BuildGuard}"
+                    : $"    {c.Change, -8} {c.Kind} {c.Name}"
+            );
+        }
+        foreach (var kind in names.Unknown)
+        {
+            writer.WriteLine($"    unknown  {kind}: not every name was read, so compatibility is not established");
         }
     }
 
     private static void WriteDeployments(Utf8JsonWriter w, IReadOnlyList<NamespaceDeployment> deployments)
     {
+        w.WriteBoolean("refused", deployments.Any(d => d.Refused));
         w.WriteStartArray("namespaces");
         foreach (var d in deployments)
         {
@@ -499,6 +554,39 @@ internal static class CliOutput
             WriteNames(w, "changed", d.Changed);
             w.WriteNumber("unchanged", d.Unchanged);
             WriteNames(w, "undeclared", d.Undeclared);
+            w.WriteBoolean("refused", d.Refused);
+            w.WriteStartArray("payloadChanges");
+            foreach (var drift in d.PayloadDrifts)
+            {
+                w.WriteStartObject();
+                w.WriteString("job", drift.JobName);
+                w.WriteString("change", ContractDriftPolicy.Changes(drift.Stored, drift.Incoming));
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("nameChanges");
+            foreach (var drift in d.NameDrifts)
+            {
+                foreach (var c in drift.Changes)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("job", drift.JobName);
+                    w.WriteString("kind", c.Kind);
+                    w.WriteString("name", c.Name);
+                    w.WriteString("change", c.Change);
+                    w.WriteEndObject();
+                }
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("unknown");
+            foreach (var drift in d.NameDrifts.Where(n => n.Unknown.Count > 0))
+            {
+                w.WriteStartObject();
+                w.WriteString("job", drift.JobName);
+                WriteNames(w, "kinds", drift.Unknown);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
             w.WriteEndObject();
         }
         w.WriteEndArray();
@@ -534,7 +622,7 @@ internal static class CliOutput
     {
         writer.WriteLine("Usage: <app> jobs <verb> <job> [options]");
         writer.WriteLine("       <app> jobs migrate [--force] [--json]");
-        writer.WriteLine("       <app> jobs deploy [--force] [--json]");
+        writer.WriteLine("       <app> jobs deploy [--dry-run] [--force] [--json]");
         writer.WriteLine();
         writer.WriteLine("Verbs:");
         writer.WriteLine("  info     <job-ref|idempotency-key|id:n>          print the job row");
@@ -564,7 +652,10 @@ internal static class CliOutput
         writer.WriteLine("  --after <cursor> events continuation cursor from a previous page");
         writer.WriteLine("  --ns <ns>        namespace for idempotency-key lookups (required with several registered)");
         writer.WriteLine("  --break          debug: raise the debugger and stop at the job's handler entry");
-        writer.WriteLine("  --force          deploy/migrate: deploy a build that deployed earlier and is no longer current");
+        writer.WriteLine("  --dry-run        deploy: run the deploy and roll it back, writing nothing; exits as the deploy would");
+        writer.WriteLine(
+            "  --force          deploy/migrate: deploy a build that deployed earlier and is no longer current, or contract drift that ContractDriftMode Fail refuses"
+        );
         writer.WriteLine("  --json           print the result as JSON");
         writer.WriteLine();
         writer.WriteLine("A job_... target is a job ref, id:<n> the internal job id from a log line (reads only),");

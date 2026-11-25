@@ -625,7 +625,10 @@ public class CliOutputTests
     {
         var w = new StringWriter();
         CliOutput.WriteMigrate(w, "acta", ["M20260101000000_init"], [], json: true);
-        Assert.Equal("{\"schema\":\"acta\",\"applied\":[\"M20260101000000_init\"],\"namespaces\":[]}", w.ToString().Trim());
+        Assert.Equal(
+            "{\"schema\":\"acta\",\"applied\":[\"M20260101000000_init\"],\"refused\":false,\"namespaces\":[]}",
+            w.ToString().Trim()
+        );
     }
 
     private static readonly NamespaceDeployment DeployedNamespace = new(
@@ -637,7 +640,10 @@ public class CliOutputTests
         Added: ["send-receipt"],
         Changed: ["send-invoice"],
         Unchanged: 12,
-        Undeclared: ["old-report"]
+        Undeclared: ["old-report"],
+        PayloadDrifts: [],
+        NameDrifts: [],
+        Refused: false
     );
 
     private static readonly NamespaceDeployment OlderNamespace = new(
@@ -649,14 +655,156 @@ public class CliOutputTests
         Added: [],
         Changed: [],
         Unchanged: 0,
-        Undeclared: []
+        Undeclared: [],
+        PayloadDrifts: [],
+        NameDrifts: [],
+        Refused: false
     );
+
+    // send-invoice renames a step, and the build could not read every variable name of it.
+    private static readonly NamespaceDeployment RenamedNamespace = DeployedNamespace with
+    {
+        Added = [],
+        Undeclared = [],
+        NameDrifts =
+        [
+            new(
+                "send-invoice",
+                [
+                    new(DurableNameChange.Removed, "step", "charge-card", "at-most-once", null),
+                    new(DurableNameChange.Added, "step", "charge", null, "at-most-once"),
+                    new(DurableNameChange.Guard, "step", "notify", "none", "check"),
+                ],
+                ["variable"],
+                true
+            ),
+        ],
+    };
+
+    [Fact]
+    public void Deploy_plain_lists_a_changed_jobs_names_under_it_and_the_kinds_it_could_not_check()
+    {
+        var w = new StringWriter();
+        CliOutput.WriteDeploy(w, [RenamedNamespace], dryRun: false, json: false);
+        Assert.Equal(
+            [
+                "namespace billing: 1.6.1+b81d04e (Production)",
+                "  changed  send-invoice",
+                "    removed  step charge-card",
+                "    added    step charge",
+                "    guard    step notify: none -> check",
+                "    unknown  variable: not every name was read, so compatibility is not established",
+                "  12 jobs unchanged",
+            ],
+            w.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+        );
+    }
+
+    [Fact]
+    public void Deploy_plain_lists_a_changed_payload_contract_under_its_job()
+    {
+        var w = new StringWriter();
+        var retyped = new ContractDrift(
+            "send-invoice",
+            new DefinitionContract("Billing.Invoice", null, 1, "json", 0, "none"),
+            new DefinitionContract("Billing.InvoiceV2", null, 1, "json", 0, "none")
+        );
+        CliOutput.WriteDeploy(
+            w,
+            [DeployedNamespace with { Added = [], Undeclared = [], PayloadDrifts = [retyped] }],
+            dryRun: false,
+            json: false
+        );
+        Assert.Equal(
+            ["  changed  send-invoice", "    payload  input type Billing.Invoice -> Billing.InvoiceV2"],
+            w.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[1..3]
+        );
+    }
+
+    [Fact]
+    public void Deploy_json_writes_a_changed_payload_contract_as_the_reason_of_a_refusal()
+    {
+        var w = new StringWriter();
+        var retyped = new ContractDrift(
+            "send-invoice",
+            new DefinitionContract("Billing.Invoice", null, 1, "json", 0, "none"),
+            new DefinitionContract("Billing.InvoiceV2", null, 1, "json", 0, "none")
+        );
+        CliOutput.WriteDeploy(w, [DeployedNamespace with { PayloadDrifts = [retyped], Refused = true }], dryRun: false, json: true);
+        Assert.Contains(
+            "\"refused\":true,\"payloadChanges\":[{\"job\":\"send-invoice\",\"change\":\"input type Billing.Invoice -> Billing.InvoiceV2\"}],",
+            w.ToString(),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void Migrate_plain_says_a_refused_deploy_left_the_schema_applied()
+    {
+        var w = new StringWriter();
+        CliOutput.WriteMigrate(w, "acta", ["M20260101000000_init"], [RenamedNamespace with { Refused = true }], json: false);
+        Assert.Equal(
+            ["the deploy was refused, so no definition was written; the schema stays applied", "use --force to deploy it"],
+            w.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[^2..]
+        );
+    }
+
+    [Fact]
+    public void Deploy_plain_says_a_refused_deploy_wrote_nothing_and_names_the_flag()
+    {
+        var w = new StringWriter();
+        CliOutput.WriteDeploy(w, [RenamedNamespace with { Refused = true }], dryRun: false, json: false);
+        Assert.Equal(
+            [
+                "  refused: contract drift under ContractDriftMode Fail",
+                "the deploy was refused, so nothing was written",
+                "use --force to deploy it",
+            ],
+            w.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[^3..]
+        );
+    }
+
+    [Fact]
+    public void Deploy_plain_says_a_dry_run_wrote_nothing_and_whether_the_deploy_would_be_refused()
+    {
+        var passes = new StringWriter();
+        CliOutput.WriteDeploy(passes, [RenamedNamespace], dryRun: true, json: false);
+        Assert.Equal(
+            "dry run: nothing was written",
+            passes.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[^1]
+        );
+
+        var refused = new StringWriter();
+        CliOutput.WriteDeploy(refused, [RenamedNamespace with { Refused = true }], dryRun: true, json: false);
+        Assert.Equal(
+            ["dry run: nothing was written; the deploy would be refused", "use --force to deploy it"],
+            refused.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[^2..]
+        );
+    }
+
+    [Fact]
+    public void Deploy_json_writes_the_name_changes_the_unknown_kinds_and_the_refusal()
+    {
+        var w = new StringWriter();
+        CliOutput.WriteDeploy(w, [RenamedNamespace with { Refused = true }], dryRun: true, json: true);
+        Assert.Equal(
+            "{\"dryRun\":true,\"refused\":true,\"namespaces\":["
+                + "{\"namespace\":\"billing\",\"deploymentVersion\":\"1.6.1+b81d04e\",\"environment\":\"Production\","
+                + "\"currentDeploymentVersion\":\"1.6.1+b81d04e\",\"older\":false,\"added\":[],\"changed\":[\"send-invoice\"],"
+                + "\"unchanged\":12,\"undeclared\":[],\"refused\":true,\"payloadChanges\":[],\"nameChanges\":["
+                + "{\"job\":\"send-invoice\",\"kind\":\"step\",\"name\":\"charge-card\",\"change\":\"removed\"},"
+                + "{\"job\":\"send-invoice\",\"kind\":\"step\",\"name\":\"charge\",\"change\":\"added\"},"
+                + "{\"job\":\"send-invoice\",\"kind\":\"step\",\"name\":\"notify\",\"change\":\"guard\"}],"
+                + "\"unknown\":[{\"job\":\"send-invoice\",\"kinds\":[\"variable\"]}]}]}",
+            w.ToString().Trim()
+        );
+    }
 
     [Fact]
     public void Deploy_plain_says_an_older_build_changed_nothing_and_names_the_flag()
     {
         var w = new StringWriter();
-        CliOutput.WriteDeploy(w, [OlderNamespace], json: false);
+        CliOutput.WriteDeploy(w, [OlderNamespace], dryRun: false, json: false);
         Assert.Equal(
             [
                 "namespace billing: deployed at 1.6.1+b81d04e",
@@ -674,6 +822,7 @@ public class CliOutputTests
         CliOutput.WriteDeploy(
             w,
             [DeployedNamespace with { EnvironmentName = null, Added = [], Changed = [], Undeclared = [] }],
+            dryRun: false,
             json: false
         );
         Assert.Equal(
@@ -689,7 +838,7 @@ public class CliOutputTests
     public void Deploy_plain_names_what_it_counts_as_unchanged(int unchanged, string line)
     {
         var w = new StringWriter();
-        CliOutput.WriteDeploy(w, [DeployedNamespace with { Unchanged = unchanged }], json: false);
+        CliOutput.WriteDeploy(w, [DeployedNamespace with { Unchanged = unchanged }], dryRun: false, json: false);
         Assert.Contains(line, w.ToString().Split(Environment.NewLine));
     }
 
@@ -697,7 +846,7 @@ public class CliOutputTests
     public void Deploy_plain_says_so_when_the_host_runs_no_worker()
     {
         var w = new StringWriter();
-        CliOutput.WriteDeploy(w, [], json: false);
+        CliOutput.WriteDeploy(w, [], dryRun: false, json: false);
         Assert.Equal("no worker namespace is registered in this host; nothing to deploy", w.ToString().Trim());
     }
 
@@ -705,15 +854,16 @@ public class CliOutputTests
     public void Deploy_json_writes_each_namespace_with_what_changed()
     {
         var w = new StringWriter();
-        CliOutput.WriteDeploy(w, [DeployedNamespace, OlderNamespace], json: true);
+        CliOutput.WriteDeploy(w, [DeployedNamespace, OlderNamespace], dryRun: false, json: true);
         Assert.Equal(
-            "{\"namespaces\":["
+            "{\"dryRun\":false,\"refused\":false,\"namespaces\":["
                 + "{\"namespace\":\"billing\",\"deploymentVersion\":\"1.6.1+b81d04e\",\"environment\":\"Production\","
                 + "\"currentDeploymentVersion\":\"1.6.1+b81d04e\",\"older\":false,\"added\":[\"send-receipt\"],"
-                + "\"changed\":[\"send-invoice\"],\"unchanged\":12,\"undeclared\":[\"old-report\"]},"
+                + "\"changed\":[\"send-invoice\"],\"unchanged\":12,\"undeclared\":[\"old-report\"],\"refused\":false,"
+                + "\"payloadChanges\":[],\"nameChanges\":[],\"unknown\":[]},"
                 + "{\"namespace\":\"billing\",\"deploymentVersion\":\"1.6.0+77c0a12\",\"environment\":\"Production\","
                 + "\"currentDeploymentVersion\":\"1.6.1+b81d04e\",\"older\":true,\"added\":[],\"changed\":[],\"unchanged\":0,"
-                + "\"undeclared\":[]}]}",
+                + "\"undeclared\":[],\"refused\":false,\"payloadChanges\":[],\"nameChanges\":[],\"unknown\":[]}]}",
             w.ToString().Trim()
         );
     }

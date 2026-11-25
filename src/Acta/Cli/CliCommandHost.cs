@@ -56,7 +56,7 @@ internal sealed class CliCommandHost(CliInvocation invocation, IServiceProvider 
                 IReadOnlyList<NamespaceDeployment> deployed;
                 try
                 {
-                    deployed = await services.GetRequiredService<CatalogDeployer>().DeployAsync(command.Force, ct);
+                    deployed = await services.GetRequiredService<CatalogDeployer>().DeployAsync(command.Force, dryRun: false, ct);
                 }
                 catch
                 {
@@ -66,15 +66,15 @@ internal sealed class CliCommandHost(CliInvocation invocation, IServiceProvider 
                 }
 
                 CliOutput.WriteMigrate(output, schema, applied, deployed, command.Json);
-                return 0;
+                return deployed.Any(d => d.Refused) ? 1 : 0;
             }
 
             if (command.Verb == CliVerb.Deploy)
             {
                 await services.GetRequiredService<SchemaBootstrap>().PreflightAsync(ct);
-                var deployed = await services.GetRequiredService<CatalogDeployer>().DeployAsync(command.Force, ct);
-                CliOutput.WriteDeploy(output, deployed, command.Json);
-                return 0;
+                var deployed = await services.GetRequiredService<CatalogDeployer>().DeployAsync(command.Force, command.DryRun, ct);
+                CliOutput.WriteDeploy(output, deployed, command.DryRun, command.Json);
+                return deployed.Any(d => d.Refused) ? 1 : 0;
             }
 
             var runner = new CliCommandRunner(

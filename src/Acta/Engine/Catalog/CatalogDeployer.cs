@@ -7,8 +7,8 @@ namespace Acta;
 
 /// <summary>
 /// Deploys the host's catalog: every namespace it runs a worker for gets its definitions and schedules written by
-/// <see cref="CatalogRegistrar"/>, all in one transaction, so a failure in any namespace leaves every one as it was.
-/// A worker start writes none of it.
+/// <see cref="CatalogRegistrar"/>, all in one transaction, so a failure or a refusal in any namespace leaves every one as
+/// it was. A worker start writes none of it.
 /// </summary>
 internal sealed class CatalogDeployer(
     CatalogRegistrar registrar,
@@ -23,18 +23,38 @@ internal sealed class CatalogDeployer(
     /// <summary>
     /// What <c>jobs deploy</c> and <c>jobs migrate</c> run: deploys each namespace and records the deploying version
     /// there, and answers what happened in each, in name order. A version that deployed in a namespace before and is
-    /// not its current one is an older build: it writes nothing there unless <paramref name="force"/> is set.
+    /// not its current one is an older build: it writes nothing there unless <paramref name="force"/> is set, which also
+    /// deploys contract drift that <see cref="ContractDriftMode.Fail"/> refuses. A refused deploy, and a
+    /// <paramref name="dryRun"/>, run whole and roll back every namespace together, so their answer is the deploy's own.
     /// </summary>
-    public Task<IReadOnlyList<NamespaceDeployment>> DeployAsync(bool force, CancellationToken ct) => DeployAsync(recorded: true, force, ct);
+    public Task<IReadOnlyList<NamespaceDeployment>> DeployAsync(bool force, bool dryRun, CancellationToken ct) =>
+        DeployAsync(recorded: true, force, dryRun, ct);
 
     /// <summary>
     /// What a start under <c>MigrateOnStartup</c> runs, before any worker starts: deploys each namespace no verb has
     /// deployed and records nothing, so the namespace stays open to any build. A namespace with a recorded version is
-    /// left as it is.
+    /// left as it is. Contract drift under <see cref="ContractDriftMode.Fail"/> throws, with nothing written.
     /// </summary>
-    public Task DeployUnrecordedAsync(CancellationToken ct) => DeployAsync(recorded: false, force: false, ct);
+    public async Task DeployUnrecordedAsync(CancellationToken ct)
+    {
+        var refused = (await DeployAsync(recorded: false, force: false, dryRun: false, ct)).Where(d => d.Refused).ToList();
+        if (refused.Count > 0)
+        {
+            var jobs = refused.Select(d =>
+                $"namespace '{d.NamespaceName}' for: "
+                + string.Join(
+                    ", ",
+                    d.PayloadDrifts.Select(p => p.JobName).Union(d.NameDrifts.Where(n => n.RemovalProven).Select(n => n.JobName))
+                )
+            );
+            throw new ContractDriftException(
+                $"Contract drift in {string.Join("; ", jobs)}: a payload contract changed or a durable name was removed. "
+                    + "The deploy is refused because ContractDriftMode is Fail; nothing was written."
+            );
+        }
+    }
 
-    private async Task<IReadOnlyList<NamespaceDeployment>> DeployAsync(bool recorded, bool force, CancellationToken ct)
+    private async Task<IReadOnlyList<NamespaceDeployment>> DeployAsync(bool recorded, bool force, bool dryRun, CancellationToken ct)
     {
         if (registrations.Count == 0)
         {
@@ -49,10 +69,24 @@ internal sealed class CatalogDeployer(
             .Select(r => (Registration: r, Descriptors: CatalogRegistrar.CollectDescriptors(r, options.Value)))
             .ToList();
 
-        return await session.RunInTransactionAsync(
+        var deployed = await session.RunInTransactionAsync(
             (transaction, token) => DeployOnceAsync(transaction, planned, version, recorded, force, token),
+            Commits,
             ct
         );
+
+        // Once, after the commit: a dry run, a refusal, and a retried attempt warn of nothing.
+        if (Commits(deployed))
+        {
+            foreach (var d in deployed)
+            {
+                ContractDriftPolicy.Warn(log, d.NamespaceName, d.PayloadDrifts, d.NameDrifts);
+            }
+        }
+
+        return deployed;
+
+        bool Commits(IReadOnlyList<NamespaceDeployment> results) => !dryRun && !results.Any(d => d.Refused);
     }
 
     /// <summary>
@@ -96,11 +130,11 @@ internal sealed class CatalogDeployer(
 
             if (recorded && !force && start.IsDeployed && !string.Equals(start.CurrentDeploymentVersion, version, StringComparison.Ordinal))
             {
-                results.Add(new(ns, version, environment, start.CurrentDeploymentVersion, IsOlder: true, [], [], 0, []));
+                results.Add(new(ns, version, environment, start.CurrentDeploymentVersion, IsOlder: true, [], [], 0, [], [], [], false));
                 continue;
             }
 
-            var (definitions, undeclared) = await registrar.RegisterAsync(
+            var (definitions, undeclared, payloadDrifts, nameDrifts) = await registrar.RegisterAsync(
                 registration,
                 start.NamespaceId,
                 descriptors,
@@ -119,7 +153,8 @@ internal sealed class CatalogDeployer(
                     start.CurrentDeploymentVersion,
                     force,
                     definitions.Added,
-                    definitions.Changed
+                    definitions.Changed,
+                    DurableNameDrift.Summary(nameDrifts)
                 ),
                 ct
             );
@@ -133,7 +168,10 @@ internal sealed class CatalogDeployer(
                     definitions.Added,
                     definitions.Changed,
                     descriptors.Length - definitions.Added.Count - definitions.Changed.Count,
-                    undeclared
+                    undeclared,
+                    payloadDrifts,
+                    nameDrifts,
+                    ContractDriftPolicy.Refuses(options.Value.ContractDriftMode, force, payloadDrifts, nameDrifts)
                 )
             );
         }

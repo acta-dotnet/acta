@@ -52,7 +52,7 @@ public sealed class WorkerStartGateSpec : ActaStorageTestBase<ConformanceFixture
     private static WorkerRuntime Runtime(ServiceProvider build) => build.GetServices<WorkerRuntime>().Single();
 
     private static Task DeployRecordedAsync(ServiceProvider build, CancellationToken ct) =>
-        build.GetRequiredService<CatalogDeployer>().DeployAsync(force: false, ct);
+        build.GetRequiredService<CatalogDeployer>().DeployAsync(force: false, dryRun: false, ct);
 
     private static Task DeployUnrecordedAsync(ServiceProvider build, CancellationToken ct) =>
         build.GetRequiredService<CatalogDeployer>().DeployUnrecordedAsync(ct);

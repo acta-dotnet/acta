@@ -477,6 +477,12 @@ internal static partial class ActaLog
 
     [LoggerMessage(
         Level = LogLevel.Warning,
+        Message = "Durable names removed from job ({ActaJobName}) in namespace ({ActaNamespace}): ({ActaDetail}). A job in flight that recorded one of them finds nothing under the name this build uses."
+    )]
+    public static partial void DurableNamesRemoved(ILogger log, string actaJobName, string actaNamespace, string actaDetail);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
         Message = "Acta rate limiting: meter ({ActaDetail}) has participants at different effective rates in namespace ({ActaNamespace}); a meter whose participants disagree is retuned by overriding any participant."
     )]
     public static partial void MeterRatesDisagree(ILogger log, string actaDetail, string actaNamespace);

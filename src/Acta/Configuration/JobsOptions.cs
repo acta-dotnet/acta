@@ -194,10 +194,11 @@ public sealed class JobsOptions
     public AlertChannelValidationMode AlertChannelValidationMode { get; set; } = AlertChannelValidationMode.Warn;
 
     /// <summary>
-    /// What a deploy does when it changes a definition's contract columns (input
-    /// or result type, payload format). The drift never corrupts already-enqueued rows, which decode
-    /// by their own stored format id; it affects enqueues made from then on and the CLR type old rows
-    /// dispatch into. Default <c>Warn</c>.
+    /// What a deploy does when it changes a definition's contract columns (input or result type, payload format) or
+    /// removes a durable name its handler recorded (a step, signal, timer, variable, or child name; a rename removes the
+    /// old one). <c>Warn</c> (default) deploys and logs a warning; <c>Fail</c> refuses the deploy, writing nothing, unless
+    /// it runs with <c>--force</c>. A payload change never corrupts already-enqueued rows, which decode by their own
+    /// stored format id; a removed name repeats or loses the work a job in flight recorded under it.
     /// </summary>
     public ContractDriftMode ContractDriftMode { get; set; } = ContractDriftMode.Warn;
 

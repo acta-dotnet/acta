@@ -4,7 +4,8 @@ namespace Acta;
 /// One parsed CLI command. Target is the job token as typed, or null when omitted (the runner then
 /// fills a read verb's from the clipboard); resolution to a JobLookup happens in the runner, where the
 /// registered namespaces are known. Take and Cursor page the events verb; Force lets deploy and
-/// migrate deploy an older build. Actor is a control's --actor, or null when omitted (the runner then
+/// migrate deploy an older build and contract drift that ContractDriftMode.Fail refuses, and DryRun runs
+/// deploy and rolls it back. Actor is a control's --actor, or null when omitted (the runner then
 /// records the operating system's user name).
 /// </summary>
 internal sealed record CliCommand(
@@ -19,7 +20,8 @@ internal sealed record CliCommand(
     string? Cursor = null,
     bool Break = false,
     bool Force = false,
-    string? Actor = null
+    string? Actor = null,
+    bool DryRun = false
 )
 {
     /// <summary>Whether the verb only reads the ledger: nothing it runs writes, so its database can be opened read-only.</summary>

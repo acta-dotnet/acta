@@ -29,7 +29,8 @@ internal sealed class RecordDeploymentHandler(IDbSession session, ISqlDialect di
                             ("previousDeploymentVersion", command.PreviousDeploymentVersion),
                             ("forced", command.Forced ? "true" : null),
                             ("added", Names(command.Added)),
-                            ("changed", Names(command.Changed))
+                            ("changed", Names(command.Changed)),
+                            ("nameChanges", command.NameChanges.Truncate(ActaTextLimits.EventMessage))
                         )
                 );
             },

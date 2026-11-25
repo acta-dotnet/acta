@@ -90,6 +90,7 @@ internal static class WorkerTestOps
                     );
                     return opened.NamespaceId;
                 },
+                _ => true,
                 ct
             );
     }

@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Acta.Tests.Conformance.Operations.Definitions;
@@ -138,30 +137,22 @@ public sealed class RegisterDefinitionsSpec : ActaStorageTestBase<ConformanceFix
         Assert.Equal(JobStatusCode.Ready, (await jobs.GetStatusAsync(parked, ct))?.Status);
     }
 
-    [Fact(DisplayName = "Fail-mode contract drift blocks before any registration write")]
-    public async Task Fail_mode_blocks_before_any_registration_write()
+    [Fact(DisplayName = "A changed input type against the stored definition is contract drift that Fail refuses")]
+    public async Task A_changed_input_type_is_drift_that_fail_refuses()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (db, dialect) = Store();
         var job = Unique("fail-block");
 
         await DefinitionTestOps.RegisterAsync(Services, TestNamespaceId, [Def(job, 1, typeof(int))], ct);
-        var before = await ReadAsync(job, ct);
 
         var stored = (
             await Services
                 .GetRequiredService<ListDefinitionContractsHandler>()
                 .HandleAsync(new ListDefinitionContractsQuery(TestNamespaceId), ct)
         ).Contracts;
-        var incoming = ImmutableArray.Create(Def(job, 1, typeof(string)));
-        var drifts = ContractDriftDetector.Detect(incoming, stored);
+        var drifts = ContractDriftDetector.Detect(ImmutableArray.Create(Def(job, 1, typeof(string))), stored);
 
-        Assert.Throws<ContractDriftException>(() =>
-            ContractDriftPolicy.Apply(ContractDriftMode.Fail, drifts, TestNamespace, NullLogger.Instance)
-        );
-
-        var after = await ReadAsync(job, ct);
-        Assert.Equal(before.Version, after.Version);
-        Assert.Equal(before.InputTypeName, after.InputTypeName);
+        Assert.Equal(typeof(string).FullName, Assert.Single(drifts, d => d.JobName == job).Incoming.InputTypeName);
+        Assert.True(ContractDriftPolicy.Refuses(ContractDriftMode.Fail, force: false, drifts, []));
     }
 }

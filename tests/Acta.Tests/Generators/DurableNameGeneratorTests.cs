@@ -16,7 +16,9 @@ namespace Acta.Tests.Generators;
 public sealed class DurableNameGeneratorTests
 {
     private const string Empty = "{\"manifest\":1,\"names\":[],\"unknown\":[]}";
-    private const string AllUnknown = "{\"manifest\":1,\"names\":[],\"unknown\":[\"child\",\"signal\",\"step\",\"timer\",\"variable\"]}";
+
+    // The runtime constant, so the text the generator emits and the one a deploy stores for an unread handler stay one.
+    private const string AllUnknown = DurableNameManifest.AllUnknown;
     private const string Hidden = "{\"manifest\":1,\"names\":[{\"kind\":\"step\",\"name\":\"hidden\"}],\"unknown\":[]}";
 
     private const string Recording = """

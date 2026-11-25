@@ -316,6 +316,26 @@
   - A host's namespaces deploy together, each by its own standing: skipped where the build is older, written where it is new
   - Two versions deployed at the same moment both land, and the catalog is the one the current version declares
 
+### A dry run reports the deploy and changes no row
+- **Contract:** jobs deploy --dry-run prints what the deploy would do, changes no row in any Acta table, and logs no drift warning.
+- **Guarantees:**
+  - A dry run names the renamed step, changes no row in any table, logs no warning, and exits 0 under Warn
+
+### A deploy reports a job's changed durable names and refuses a removal under Fail
+- **Contract:** A deploy reports added, removed, and unchecked durable names, and under Fail refuses a proven removal, writing nothing, unless forced.
+- **Guarantees:**
+  - A deploy under Fail that removes a step prints the report, exits 1, and writes nothing
+  - A dry run under Fail exits 1 and says the deploy would be refused
+  - A changed input type under Fail is refused with nothing written, and --force deploys it
+  - --force deploys the removal under Fail, and the event holds forced and the name changes
+  - A rollback under Fail deploys the earlier build with --force alone
+  - migrate under Fail exits 1 on a removal, and migrate --force deploys it
+  - migrate --dry-run is a usage error
+  - A second deploy of the same build writes no definition and bumps no version
+  - A build that cannot read its step names says so and is not refused for the step it no longer lists
+  - A start under MigrateOnStartup with Fail and a removed name throws ContractDriftException and writes nothing
+  - When the second of two namespaces is refused, the first one writes nothing either
+
 ### Definition override bind matrix: all 13 fields
 - **Contract:** All 13 override fields bind to their own column, COALESCE recomputes each effective, and null clears the override to fall back to base.
 - **Guarantees:**
@@ -415,7 +435,7 @@
   - A batch that changes one definition leaves an unchanged one at its version
   - Unchanged restart writes nothing
   - A definition absent from the manifest stays Active with its jobs
-  - Fail-mode contract drift blocks before any registration write
+  - A changed input type against the stored definition is contract drift that Fail refuses
 
 ### Tenant registration inserts a new Active tenant or returns the existing row
 - **Contract:** Registering a new tenant inserts it Active and returns a new id, and re-registering returns the same id without changing status, metadata, or version.

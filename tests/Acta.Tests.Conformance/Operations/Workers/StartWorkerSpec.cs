@@ -48,6 +48,7 @@ public sealed class StartWorkerSpec : ActaStorageTestBase<ConformanceFixture>
                 );
                 return opened.NamespaceId;
             },
+            _ => true,
             ct
         );
     }

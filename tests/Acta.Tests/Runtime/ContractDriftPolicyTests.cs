@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Acta.Tests.Runtime;
@@ -12,22 +11,28 @@ public class ContractDriftPolicyTests
         new DefinitionContract("B", null, 1, "json", 0, "none")
     );
 
+    private static DurableNameDrift Names(bool removalProven) =>
+        new("job", [new(DurableNameChange.Removed, "step", "charge-card", "none", null)], [], removalProven);
+
     [Fact]
-    public void Fail_mode_with_drift_throws()
+    public void Fail_mode_refuses_a_payload_change_and_a_proven_removal()
     {
-        Assert.Throws<ContractDriftException>(() => ContractDriftPolicy.Apply(ContractDriftMode.Fail, [Drift], "ns", NullLogger.Instance));
+        Assert.True(ContractDriftPolicy.Refuses(ContractDriftMode.Fail, force: false, [Drift], []));
+        Assert.True(ContractDriftPolicy.Refuses(ContractDriftMode.Fail, force: false, [], [Names(removalProven: true)]));
     }
 
     [Fact]
-    public void Warn_mode_with_drift_does_not_throw()
+    public void Fail_mode_refuses_no_removal_it_cannot_prove_and_no_deploy_without_drift()
     {
-        ContractDriftPolicy.Apply(ContractDriftMode.Warn, [Drift], "ns", NullLogger.Instance);
+        Assert.False(ContractDriftPolicy.Refuses(ContractDriftMode.Fail, force: false, [], [Names(removalProven: false)]));
+        Assert.False(ContractDriftPolicy.Refuses(ContractDriftMode.Fail, force: false, [], []));
     }
 
     [Fact]
-    public void Fail_mode_with_no_drift_does_not_throw()
+    public void Warn_mode_and_force_refuse_nothing()
     {
-        ContractDriftPolicy.Apply(ContractDriftMode.Fail, [], "ns", NullLogger.Instance);
+        Assert.False(ContractDriftPolicy.Refuses(ContractDriftMode.Warn, force: false, [Drift], [Names(removalProven: true)]));
+        Assert.False(ContractDriftPolicy.Refuses(ContractDriftMode.Fail, force: true, [Drift], [Names(removalProven: true)]));
     }
 
     // The warning names each part of the contract that changed, with its stored and its new value, and no other part.
@@ -35,7 +40,7 @@ public class ContractDriftPolicyTests
     [InlineData("Shipping.ShipOrder", null, "json", "none", "input type ShipOrder -> Shipping.ShipOrder")]
     [InlineData("ShipOrder", "Shipping.Receipt", "json", "json", "result type none -> Shipping.Receipt, result format none -> json")]
     [InlineData("ShipOrder", null, "msgpack", "none", "input format json -> msgpack")]
-    public void Warn_mode_names_only_what_changed(
+    public void A_payload_warning_names_only_what_changed(
         string inputType,
         string? resultType,
         string inputFormat,
@@ -54,9 +59,32 @@ public class ContractDriftPolicyTests
         );
         var logger = new RecordingLogger();
 
-        ContractDriftPolicy.Apply(ContractDriftMode.Warn, [new ContractDrift("ship-order", stored, incoming)], "shipping", logger);
+        ContractDriftPolicy.Warn(logger, "shipping", [new ContractDrift("ship-order", stored, incoming)], []);
 
         Assert.Equal(expected, Assert.Single(logger.Details));
+    }
+
+    // A name warning lists the removed names only: an added name or a changed guard repeats no work.
+    [Fact]
+    public void A_name_warning_lists_the_removed_names()
+    {
+        var logger = new RecordingLogger();
+        DurableNameDrift drift = new(
+            "send-invoice",
+            [
+                new(DurableNameChange.Removed, "signal", "approved", "none", null),
+                new(DurableNameChange.Removed, "step", "charge-card", "at-most-once", null),
+                new(DurableNameChange.Added, "step", "charge", null, "at-most-once"),
+                new(DurableNameChange.Guard, "step", "notify", "none", "check"),
+            ],
+            [],
+            true
+        );
+        DurableNameDrift added = new("receipt", [new(DurableNameChange.Added, "step", "print", null, "none")], [], false);
+
+        ContractDriftPolicy.Warn(logger, "billing", [], [drift, added]);
+
+        Assert.Equal("signal approved, step charge-card", Assert.Single(logger.Details));
     }
 
     private sealed class RecordingLogger : ILogger

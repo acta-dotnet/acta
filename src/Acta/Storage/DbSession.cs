@@ -473,7 +473,11 @@ internal sealed class DbSession : IDbSession
         }
     }
 
-    public Task<T> RunInTransactionAsync<T>(Func<DbTransaction, CancellationToken, Task<T>> action, CancellationToken ct) =>
+    public Task<T> RunInTransactionAsync<T>(
+        Func<DbTransaction, CancellationToken, Task<T>> action,
+        Func<T, bool> commit,
+        CancellationToken ct
+    ) =>
         RunWithRetryAsync(
             async token =>
             {
@@ -484,7 +488,11 @@ internal sealed class DbSession : IDbSession
                 {
                     transaction = _dialect.BeginOwnedWriteTransaction(connection) ?? await connection.BeginTransactionAsync(token);
                     result = await action(transaction, token);
-                    await transaction.CommitAsync(token);
+                    // A transaction left uncommitted rolls back when it is disposed below.
+                    if (commit(result))
+                    {
+                        await transaction.CommitAsync(token);
+                    }
                 }
                 catch
                 {

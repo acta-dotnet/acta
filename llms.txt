@@ -170,12 +170,14 @@ public static class ShippingHandlers
 - On SQLite every Acta write in the process queues behind one in-process write queue and then waits for the file's write lock as long as the connection string's `Default Timeout` (30 s unless set; `CommandTimeout` does not bound that wait), and a write still refused is tried again, up to `DeadlockRetryAttempts` attempts in all (5 by default, the first included). A lock held shorter than that is a silent stall, not a failure; past it the caller sees the provider's own exception, `SqliteException` ("database is locked"), which an endpoint maps to 503. `acta.jobs.inflight` (by state: claimed, executing, finalizing) and `acta.completions.unsettled` on the `Acta` meter show what the process holds meanwhile. SQLite is built for one host process; several on one machine share the file correctly but are discouraged, since they take turns at that lock and an enqueue wakes only its own process. Hosts on several machines take PostgreSQL or SQL Server.
 - Rolling deploys are routine: run `<app> jobs migrate`, start the new build, stop the old one, with any overlap. Acta's migrations are forward-only and keep an old and a new build working on one schema; a worker hands back a job whose handler it lacks and stops claiming that definition; a deploy never retires a definition the new build omits, so a rollback keeps the queue. What the application keeps is its own, as in any rolling deploy: a queued input the new build still reads, and a step name a running job still finds. Retiring a dropped definition and cancelling its queue is an operator action on the definition.
 - Definitions and schedules are the current deployment's. An older build's workers write nothing, and its `jobs deploy` changes nothing unless run with `--force`, which is how a rollback restores the earlier definitions. A schedule a deploy drops is orphaned and loses its pause, so to hold a permanent job across a rollback, pause the job, not the schedule.
+- A deploy is contract-aware. The build reads the durable names each handler records (step, signal, timer, variable and child names, constants or interpolations, `{}` for a hole, and each step's guard), each definition stores them, and the deploy compares: it reports each name added and removed (a rename is both), each changed step guard, and each kind it could not read in full. A name built wholly at run time leaves its kind unknown, which is never compatible and never a proof, so it refuses nothing; names recorded through `IJobContextAccessor` or a pipeline behavior are not seen at all. Under `JobsOptions.ContractDriftMode = Fail` a removed name, like a changed input or result type or payload format, refuses the deploy: every namespace stays as it was and the verb exits 1. Under `Warn` (default) it deploys and logs a warning. Acta's `sys.` jobs are not compared.
+- `<app> jobs deploy --dry-run` runs the real deploy and rolls it back: the same report, no committed change, no drift warning, and the exit code the deploy would have (0, or 1 when refused), so a pipeline runs it as the check before the release. It needs the deploy's rights and holds the schedule lock as a deploy does. `--force` (on `deploy` and `migrate`) deploys an older build and the drift `Fail` refuses, for that run, so a rollback under `Fail` takes `--force` alone; `jobs migrate --dry-run` is a usage error (64), since its schema cannot be rolled back. `--json` adds `refused` (and `dryRun` on `deploy`), and per namespace `refused`, `payloadChanges` (`job`, `change`), `nameChanges` (`job`, `kind`, `name`, `change`: `added`, `removed`, `guard`) and `unknown` (`job`, `kinds`).
 
 ## Steps
 
 `await ctx.RunStepAsync("name", (step, ct) => ...)` is a named run-once step. On re-entry a completed step
 returns its recorded result instead of running the body. Every body and check takes `(step, ct)`. That promise has
-two conditions:
+three conditions:
 
 - The outcome is durable only after it is recorded. A crash after the side effect ran but before
   the outcome landed re-runs the body on replay, so the body must be idempotent: send `step.IdempotencyKey`
@@ -192,6 +194,9 @@ two conditions:
   result). One outside effect per step, no wait inside the body (it fails the job at once), a lookup keyed to this
   job's own effect. It is not exactly-once.
 - Only step-wrapped work is skipped. Bare handler code between steps re-runs on every entry.
+- The name is the step's identity and a contract: a renamed step runs its body again in a job that recorded the old
+  name, as a renamed signal, timer, variable or child is a different one. Keep a deployed name; the deploy reports a
+  rename (see the deploy rules above, and run `jobs deploy --dry-run` to see it first).
 
 A step retries through its job: a body that throws fails the attempt, the job's `MaxAttempts` and
 `Backoff` retry it (by default 15 attempts, backing off from a minute to a day, about 4.4 days in all), and

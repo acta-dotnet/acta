@@ -93,6 +93,7 @@ internal static class CliCommandParser
         var json = false;
         var brk = false;
         var force = false;
+        var dryRun = false;
 
         for (var i = 1; i < args.Count; i++)
         {
@@ -107,6 +108,9 @@ internal static class CliCommandParser
                     break;
                 case "--force":
                     force = true;
+                    break;
+                case "--dry-run":
+                    dryRun = true;
                     break;
                 case "--reason" or "--ns" or "--value" or "--take" or "--after" or "--actor":
                     if (i + 1 >= args.Count)
@@ -220,13 +224,19 @@ internal static class CliCommandParser
             error = "Flag '--force' is only valid for verbs 'deploy' and 'migrate'.";
             return false;
         }
+        if (dryRun && verb != CliVerb.Deploy)
+        {
+            error =
+                "Flag '--dry-run' is only valid for verb 'deploy': migrate applies the schema first, and a dry run cannot roll that back.";
+            return false;
+        }
         if (verb is CliVerb.Migrate or CliVerb.Deploy && (target is not null || ns is not null))
         {
             error = $"Verb '{args[0]}' takes no job and no '--ns': it acts on the database and namespaces this host is configured with.";
             return false;
         }
 
-        command = new CliCommand(verb.Value, target, signalName, signalValue, reason, ns, json, take, cursor, brk, force, actor);
+        command = new CliCommand(verb.Value, target, signalName, signalValue, reason, ns, json, take, cursor, brk, force, actor, dryRun);
         return true;
     }
 }

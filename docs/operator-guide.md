@@ -367,7 +367,7 @@ Every Acta host doubles as a control CLI: `<app> jobs <verb>` runs the verb agai
 <app> jobs signal  <job-ref|idempotency-key> <name> [--value <json>] [--actor <name>]
 <app> jobs clear-signal <job-ref|idempotency-key> <name> [--actor <name>]
 <app> jobs debug   <job-ref|idempotency-key> [--break] [--actor <name>]
-<app> jobs deploy  [--force] [--json]
+<app> jobs deploy  [--dry-run] [--force] [--json]
 <app> jobs migrate [--force] [--json]
 ```
 
@@ -382,7 +382,7 @@ On SQLite a read opens the database file read-only, so a read of a file `migrate
 | Exit code | Meaning |
 |------|--------------------------------------|
 | 0    | Applied, already in state (a `pause` of a paused job, a `cancel` of a cancelled one, a `signal` repeated with its value), found, migrated, or debug run succeeded |
-| 1    | Rejected, handler failed, migration failed, or database not provisioned |
+| 1    | Rejected, handler failed, migration failed, deploy refused for contract drift (or a dry run that would be), or database not provisioned |
 | 2    | Job not found                        |
 | 64   | Usage error                          |
 | 130  | Cancelled (Ctrl-C)                    |
@@ -550,7 +550,7 @@ namespace billing: 1.6.1+b81d04e (Production)
   0 jobs unchanged
 ```
 
-- A second run prints `schema acta is up to date` and each namespace with its jobs unchanged. It exits 0, or 1 with the database's error; `--json` prints `{"schema":"acta","applied":[...],"namespaces":[...]}`.
+- A second run prints `schema acta is up to date` and each namespace with its jobs unchanged. It exits 0, or 1 with the database's error or a deploy refused for [contract drift](#contract-drift), after which the schema it applied stays applied; `--json` prints `{"schema":"acta","applied":[...],"refused":false,"namespaces":[...]}`, and a refused deploy ends its report with `the deploy was refused, so no definition was written; the schema stays applied`.
 - It never creates a PostgreSQL or SQL Server database, never opens `master` or `postgres`, and never touches an outbox table.
 - Locally it is `dotnet run -- jobs migrate`; on a container platform, run the same image with the arguments `jobs migrate` as a pre-deploy job.
 - A verb runs while your host starts, and the process exits when it is done. A hosted service registered before `UseActa` has started by then and is ended without a stop, and one registered after it never starts, so register Acta before any service that should not run for a verb.
@@ -604,12 +604,12 @@ namespace billing: 1.6.2+5c0ffee (Production)
 - The version is `JobsOptions.DeploymentVersion`, by default the entry assembly's informational version. A version's first deploy in a namespace adds a row to `deployments` (read it through `deployments_view`), and the version becomes the namespace's current one, `namespaces.deployment_version`.
 - Each definition keeps the version whose deploy introduced it in `definitions.created_deployment_version` (in `definitions_view` and the definition read); no other deploy changes it.
 - A version that deployed in the namespace earlier and is not its current one is an older build: its deploy changes nothing, says so, and exits 0. `--force` deploys it and makes it current, which is how a rollback restores the earlier definitions.
-- Every run that deploys leaves a `namespace.deployed` event on the namespace, also a run that changed nothing: its message names the version and the one it replaced, and its details carry `deploymentVersion`, `previousDeploymentVersion`, `forced`, and the `added` and `changed` job names. An older build's skipped run leaves none.
-- A job is `changed` when its policy, its contract, or a schedule it declares for this environment differs from what is stored: a new cron, an added or dropped `[Schedule]`, a changed bound. The line names the job; a retimed schedule also leaves its own `schedule.retimed` event.
-- Every namespace is written in one transaction. A failure in any leaves all of them as they were, and the verb exits 1 with the error; after `jobs migrate`, the schema it applied stays applied.
+- Every run that deploys leaves a `namespace.deployed` event on the namespace, also a run that changed nothing: its message names the version and the one it replaced, and its details carry `deploymentVersion`, `previousDeploymentVersion`, `forced` (the run was given `--force`), the `added` and `changed` job names, and `nameChanges`, a summary of the durable names it changed cut at 512 characters (`send-invoice: removed step charge-card, added step charge`). The summary is a diagnostic that retention removes with the event, not a record of a job's contract. An older build's skipped run leaves none.
+- A job is `changed` when its policy, its contract, its durable names, or a schedule it declares for this environment differs from what is stored: a new cron, an added or dropped `[Schedule]`, a changed bound. The line names the job; a retimed schedule also leaves its own `schedule.retimed` event.
+- Every namespace is written in one transaction. A failure or a [refusal](#contract-drift) in any leaves all of them as they were, and the verb exits 1; after `jobs migrate`, the schema it applied stays applied.
 - The name after the version is `JobsOptions.EnvironmentName`, which decides the schedules a `[Schedule(Environments = ...)]` declares. Run the verb with the workers' configuration.
-- `not declared by this build` lists the active definitions the build does not carry. The deploy leaves them as they are.
-- `--json` prints `{"namespaces":[...]}`, one object per namespace: `namespace`, `deploymentVersion`, `environment`, `currentDeploymentVersion`, `older`, `added`, `changed`, `unchanged`, `undeclared`.
+- `not declared by this build` lists the active definitions the build does not carry. The deploy leaves them as they are, their stored durable names included.
+- `--json` prints `{"dryRun":false,"refused":false,"namespaces":[...]}`, one object per namespace: `namespace`, `deploymentVersion`, `environment`, `currentDeploymentVersion`, `older`, `added`, `changed`, `unchanged`, `undeclared`, `refused`, `payloadChanges` (each a `job` and the `change`, such as `input type A -> B`), `nameChanges` (each a `job`, `kind`, `name`, and `change` of `added`, `removed`, or `guard`), and `unknown` (each a `job` and the `kinds` it could not check).
 - A schedule that names a calendar needs that calendar published first: the deploy fails on a family with no published version ([Calendars](./scheduling.md#calendars)).
 - A host that runs no worker has nothing to deploy.
 
@@ -623,6 +623,40 @@ Development needs no deploy step: with `MigrateOnStartup = true`, startup applie
 
 Running `jobs deploy`, or `jobs migrate` under the deploy login, as a step before every pod starts is safe: an older pod's run changes nothing.
 
+#### Contract drift
+
+A deploy is contract-aware: it compares each stored job with the build's declaration of it, and reports the drift under the job's `changed` line.
+
+```
+$ dotnet MyApp.dll jobs deploy
+namespace billing: 2.4.0+0ddba11 (Production)
+  changed  send-invoice
+    removed  step charge-card
+    added    step charge
+    unknown  variable: not every name was read, so compatibility is not established
+  12 jobs unchanged
+  refused: contract drift under ContractDriftMode Fail
+the deploy was refused, so nothing was written
+use --force to deploy it
+```
+
+- `payload` names a changed input or result type or payload format: enqueues from then on use the new contract.
+- `removed` and `added` name the step, signal, timer, variable, and child names the handler records ([durable names are a contract](./developer-guide.md#what-a-deploy-checks)). A rename is a removal and an addition, and a job in flight that recorded the old name finds nothing under the new one: a renamed step runs its effect again. `guard` names a step whose guard changed, such as `at-most-once`.
+- `unknown` names a kind the build, or the build that deployed before it, could not read in full. The deploy cannot establish compatibility there, and refuses nothing it cannot prove: a removal counts only where the build read the kind in full.
+- `JobsOptions.ContractDriftMode` decides the rest. Under `Warn`, the default, the deploy goes on and logs a warning for each changed payload contract and each job with a removed name, once, after it commits. Under `Fail` a changed payload contract or a proven removal refuses the deploy: it writes nothing in any namespace, prints the report, and exits 1.
+- `--force` deploys the drift `Fail` refuses, for that run only, on `deploy` and on `migrate`, as it deploys an older build. A rollback under `Fail` is drift too, since the older build removes the names the newer one added, so the older build's `jobs deploy --force` alone deploys it.
+- A start under `MigrateOnStartup` with `Fail` throws `ContractDriftException` on the same drift and writes nothing. A worker start does not compare.
+- Acta's own `sys.` jobs are not compared. The names a definition last deployed with are its `manifest` column, also in `definitions_view`.
+
+#### Dry run
+
+`jobs deploy --dry-run` is the real deploy rolled back, so its report is the one the deploy would print, refusal included. It makes no committed change to Acta's stored state, logs no drift warning, and exits as the deploy would: 0, or 1 when the deploy would be refused. Its last line says `dry run: nothing was written`.
+
+- It is not a read verb: it needs the deploy's rights, takes every namespace's schedule lock for as long as a deploy holds it (admissions and settlements wait), may use up identity values, and logs as a deploy does.
+- `--dry-run --force` shows what `--force` would deploy.
+- `jobs migrate` refuses `--dry-run` with exit 64: the schema it applies first cannot be rolled back.
+- In a pipeline, run `jobs deploy --dry-run` as the check before the release step: a nonzero exit stops it, and `--json` gives the step `refused` and each namespace's `payloadChanges`, `nameChanges` and `unknown` to read. Then run `jobs deploy`, or `jobs deploy --force` once someone has accepted the drift.
+
 ### Rolling deploys
 
 Deploy: run `<app> jobs migrate`, start the new workers, stop the old ones once the new ones are healthy. On SQLite, where one process uses the file, there is no overlap: stop the old build, run the new build's deploy verb, then start it. Rollback: start the old build, stop the new one; its version has deployed, so its workers start. To put the old build's definitions and schedules back as well, run its `jobs deploy --force`. A rollback runs the older handler on rows the newer build wrote, so a member the older input type lacks is dropped when it reads the row, with no error; where that loses meaning, put the new member behind a new job name. While both builds run:
@@ -632,7 +666,7 @@ Deploy: run `<app> jobs migrate`, start the new workers, stop the old ones once 
 - Definitions and schedules are the current deployment's, and an older build cannot overwrite them: its workers write nothing, and its deploy changes nothing unless forced. Where an older build's own declaration of a job differs, its worker runs the job under the deployed values of the policy an operator can override (priority, attempts, limits and the rate meter they spend from, timeouts, retention, alert routing); the rest is that build's own.
 - A schedule the new build dropped is orphaned (`schedule.orphaned`), and comes back, without its pause, when a build that declares it deploys (`schedule.retimed`). Pause the job, not the schedule, to hold it across a rollback.
 - A schedule that holds a status, expression kind, misfire strategy, full behavior, or expire action the older build does not know is not that build's to admit: its workers leave the row alone and admit every other schedule. After a rollback no worker admits it, and it shows as overdue; the older build's `jobs deploy --force` puts its own declaration back, and `resume` clears a status it cannot read.
-- Under `ContractDriftMode.Fail` a deploy stops while a stored contract differs from the build's own. A worker start does not check it.
+- Under `ContractDriftMode.Fail` a deploy is refused while a stored payload contract differs from the build's own or the build removes a durable name ([Contract drift](#contract-drift)), and `--force` deploys it, a rollback included. A worker start does not check it.
 - Migrations are forward-only and additive, and an older build never rewrites what a newer one migrated.
 
 Jobs of a definition only the withdrawn build carried stay `Ready` until a build with the handler returns or an operator retires the definition (`IActaOperations.Definitions.RetireAsync`, `POST /definitions/{namespace}/{name}/retire`, or the dashboard). Retiring cancels the definition's parked jobs with `definition-retired`, lets running attempts finish, and rejects new enqueues. A retired definition stays retired while workers that still carry it start; the next deploy by a build that declares it reactivates it. Until then, a long run of such jobs slows the claims of every worker that lacks the handler.

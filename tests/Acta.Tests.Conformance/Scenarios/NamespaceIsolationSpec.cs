@@ -280,7 +280,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
             Applied((await definitions.RetireAsync(TestNamespace, "job-note", retireVersion, ct: t)).Action, "retire")
         );
         await other.Check("deploy and record the version", t =>
-            Services.GetRequiredService<CatalogDeployer>().DeployAsync(force: false, t)
+            Services.GetRequiredService<CatalogDeployer>().DeployAsync(force: false, dryRun: false, t)
         );
         var namespaces = Services.GetRequiredService<INamespaces>();
         await other.Check("update, suspend, and resume the namespace", async t =>

@@ -94,7 +94,7 @@ public sealed class WorkerRuntimeHostStartupTests
             Assert.Equal(0, await CountAsync(connectionString, "workers", ct));
 
             // What the deploy step does; the same host then starts.
-            await provider.GetRequiredService<CatalogDeployer>().DeployAsync(force: false, ct);
+            await provider.GetRequiredService<CatalogDeployer>().DeployAsync(force: false, dryRun: false, ct);
             await host.StartAsync(ct);
 
             Assert.Equal(WorkerStatusCode.Active, await WorkerStatusAsync(connectionString, ct));

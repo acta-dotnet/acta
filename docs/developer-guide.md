@@ -837,7 +837,7 @@ alert settings, or lease/heartbeat relationships fail fast.
 | `MaxInlinePayloadBytes` | 1 MiB | cluster data | The cap on what a caller sends, for inline writes and the HTTP request body. A handler's or a step's result past it is stored with a warning, up to 16 MiB or this cap where it is set higher. |
 | `AlertFailureThreshold` | 3 | cluster data | Automatic failure count threshold for escalation. |
 | `AlertChannelValidationMode` | `Warn` | startup policy | `Off`, `Warn`, or `Fail` when definitions route to missing alert channels. |
-| `ContractDriftMode` | `Warn` | deploy policy | `Warn` or `Fail` when a deploy changes input or result contract columns. |
+| `ContractDriftMode` | `Warn` | deploy policy | `Warn` or `Fail` when a deploy changes input or result contract columns or removes a durable name; `--force` deploys what `Fail` refuses. |
 | `DeploymentVersion` | assembly informational version | per process | The version a deploy records and a worker starts as, written to `deployments` and `workers`; it must identify the build and differ across releases. |
 | `EnvironmentName` | `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then `Production` | per process | Matched against a `[Schedule]`'s `Environments`; a schedule without environments is deployed everywhere. |
 | `AllowClockSkew` | `false` | startup policy | Downgrades excessive host/database clock skew from failure to warning. |
@@ -1009,7 +1009,7 @@ A job enqueued before a deploy can run after it, so a new handler must process t
 - **Keep the job name** for changes old payloads survive: an optional, nullable, or defaulted field, a result field old readers tolerate, or new behavior that keeps the meaning of existing fields.
 - **Use a new versioned name** (`send-invoice-v2`) when old payloads would be misread or rejected: a renamed, removed, or retyped field, a changed meaning, another input type or payload format, or required data old rows cannot supply. Put the new version right under the old one: from then on there are two handlers to maintain, until the old one's rows have finished. Keep the old handler registered until none of its rows can still run, wait, or be restarted. Dropping a handler cancels nothing: its rows stay Ready until a build carries it again or an operator retires the definition.
 
-`ContractDriftMode` compares only the stored input and result type names and payload formats when a deploy runs; it is not a JSON schema check. Set it to `Fail` where a deploy should stop on such a change.
+A deploy compares the stored input and result type names and payload formats with the build's, by name: it is not a JSON schema check. It compares the durable names the handler records too ([What a deploy checks](#what-a-deploy-checks)). `ContractDriftMode` decides what a change does: `Warn`, the default, deploys it and logs a warning; `Fail` refuses the deploy, writing nothing, until it runs with `--force`.
 
 ### Renaming a step, variable, signal or timer
 
@@ -1030,6 +1030,25 @@ Renaming migrates nothing: a renamed step runs again, a renamed signal or timer 
 - Introduce a new name only for new work, gated (for example on a `ContractVersion` field) so old jobs do not perform it.
 - Bridge a renamed variable by reading the new name, then the old, and writing the new; never do this for steps.
 - Drain the jobs waiting on a signal or timer before renaming it.
+
+### What a deploy checks
+
+A step's name is a contract, and so is every other durable name. Acta is contract-aware: the build's source generator reads the names each handler records, and the deploy compares them with the names the stored definition holds, so a rename is said before an old step runs its effect again.
+
+```csharp
+// The release before:
+await ctx.RunStepAsync("charge-card", (step, ct) => payments.ChargeAsync(invoice, step.IdempotencyKey, ct), ct);
+// This release: a job in flight that already charged under "charge-card" charges again under "charge".
+await ctx.RunStepAsync("charge", (step, ct) => payments.ChargeAsync(invoice, step.IdempotencyKey, ct), ct);
+```
+
+- The generator reads each step, signal, timer, variable, and child name passed as a constant or an interpolated string (a hole is written `{}`), in the handler and in the methods of the same project it hands its `JobContext` to, and each step's guard (`AtMostOnce`, a check). A definition stores them as its `manifest`.
+- The deploy reports a name the build adds, a name it removes, and a step whose guard changed. A removal is drift: under `ContractDriftMode.Warn` the deploy goes on and logs a warning, and under `Fail` it is refused until it runs with `--force`. An added name or a changed guard is reported and never refused.
+- A name built wholly at run time, such as a step named by a variable, cannot be read, and its kind is unknown. When the context reaches code the generator does not follow (a method with no body in the project, a virtual or interface call, one more than eight calls deep) or is stored where it cannot follow it, every kind is unknown. For each unknown kind the deploy says it could not establish compatibility for that job: unknown is never compatible and never a proof, so it refuses nothing there.
+- Names recorded by code that obtains the context without being handed it, through `IJobContextAccessor` or a [pipeline behavior](#pipeline-behaviors), are invisible to the build: the deploy neither reads nor flags them. Pass the context to such code, or keep its names stable by hand.
+- Acta's own `sys.` jobs are not compared, and a definition the build no longer declares keeps what it stored.
+
+Run `jobs deploy --dry-run` before a release to see the report without writing anything ([Contract drift](./operator-guide.md#contract-drift)).
 
 ## Testing custom jobs
 
