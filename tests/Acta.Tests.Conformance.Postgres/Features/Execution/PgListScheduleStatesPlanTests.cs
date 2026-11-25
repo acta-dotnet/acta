@@ -22,6 +22,11 @@ public sealed class PgListScheduleStatesPlanTests : ActaStorageTestBase<PgConfor
         var ct = TestContext.Current.CancellationToken;
         await using var conn = new NpgsqlConnection(Schema.ConnectionString);
         await conn.OpenAsync(ct);
+        if (conn.PostgreSqlVersion.Major < 17)
+        {
+            Assert.Skip("Before PostgreSQL 17 the planner settles a cost tie on small tables the other way, so this plan is not asserted.");
+        }
+
         var plans = new List<JsonElement>();
         conn.Notice += (_, e) =>
         {
