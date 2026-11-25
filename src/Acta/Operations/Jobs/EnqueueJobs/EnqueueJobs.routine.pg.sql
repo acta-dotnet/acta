@@ -346,7 +346,7 @@ BEGIN
         b.concurrency_key,
         jd.event_recording_code_effective,
         COALESCE(b.priority_override, jd.job_priority_code_effective),
-        COALESCE(b.next_run_at_utc, now() + make_interval(secs => COALESCE(b.delay_seconds, 0))),
+        COALESCE(b.next_run_at_utc, now() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second'),
         (b.parent_job_id IS NOT NULL),
         b.lane
     FROM batch_rows b

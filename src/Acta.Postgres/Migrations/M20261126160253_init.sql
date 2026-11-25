@@ -596,7 +596,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     v_now TIMESTAMPTZ := now();
-    v_due TIMESTAMPTZ := COALESCE(p_resume_at_utc, now() + make_interval(secs => p_delay_seconds));
+    v_due TIMESTAMPTZ := COALESCE(p_resume_at_utc, now() + p_delay_seconds * INTERVAL '1 second');
     v_state SMALLINT;
     v_existing_due TIMESTAMPTZ;
 BEGIN
@@ -1098,7 +1098,7 @@ BEGIN
                 WHEN c.wait_signal_name IS NOT NULL AND e.sig_state = 110 /* CheckpointStatusCode.Set */ THEN now()
                 WHEN c.wait_signal_name IS NOT NULL THEN e.sig_due
                 WHEN c.reschedule_event_code IS NOT NULL
-                    THEN COALESCE(c.reschedule_resume_at_utc, now() + make_interval(secs => c.reschedule_delay_seconds))
+                    THEN COALESCE(c.reschedule_resume_at_utc, now() + c.reschedule_delay_seconds * INTERVAL '1 second')
                 -- A handler's pause keeps a next run, which marks it held with its firing outstanding.
                 WHEN c.handler_job_status_code = 30 /* JobStatusCode.Paused */ THEN now()
                 ELSE c.job_next_run_at_utc
@@ -2009,7 +2009,7 @@ BEGIN
                 ELSE 10 /* JobStatusCode.Ready */
             END,
             COALESCE(p_job_priority_code_override, v_def_priority),
-            COALESCE(p_next_run_at_utc, now() + make_interval(secs => COALESCE(p_delay_seconds, 0))),
+            COALESCE(p_next_run_at_utc, now() + COALESCE(p_delay_seconds, 0) * INTERVAL '1 second'),
             0,
             0,
             NULL,
@@ -2395,7 +2395,7 @@ BEGIN
         b.concurrency_key,
         jd.event_recording_code_effective,
         COALESCE(b.priority_override, jd.job_priority_code_effective),
-        COALESCE(b.next_run_at_utc, now() + make_interval(secs => COALESCE(b.delay_seconds, 0))),
+        COALESCE(b.next_run_at_utc, now() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second'),
         (b.parent_job_id IS NOT NULL),
         b.lane
     FROM batch_rows b
@@ -3298,7 +3298,7 @@ BEGIN
             leased_by_worker_id = NULL,
             lease_expires_at_utc = NULL,
             retention_until_utc = CASE WHEN NOT s.wait_resolved AND NOT s.is_slot AND s.new_failure_count >= s.max_attempts
-                THEN now() + make_interval(secs => s.retention_seconds)
+                THEN now() + s.retention_seconds * INTERVAL '1 second'
                 ELSE r.retention_until_utc END,
             modified_at_utc = now(),
             version = r.version + 1
@@ -3538,7 +3538,7 @@ DECLARE
     v_lookback INTERVAL := (p_rate_burst - 1) * (p_rate_interval_ms * INTERVAL '1 millisecond');
     -- A reservation row expires a grace after its turn rather than on it, so the sweep never takes a
     -- turn a live job is still coming back for.
-    v_grace INTERVAL := make_interval(secs => p_grace_seconds);
+    v_grace INTERVAL := p_grace_seconds * INTERVAL '1 second';
     v_reservation VARCHAR := p_lock_key || '.' || p_job_id;
     v_stored TIMESTAMPTZ;
     v_due TIMESTAMPTZ;
@@ -3786,7 +3786,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     v_now TIMESTAMPTZ := now();
-    v_arm_due TIMESTAMPTZ := COALESCE(p_due_at_utc, now() + make_interval(secs => p_timeout_seconds));
+    v_arm_due TIMESTAMPTZ := COALESCE(p_due_at_utc, now() + p_timeout_seconds * INTERVAL '1 second');
     v_arm_state SMALLINT;
     v_state SMALLINT;
     v_fmt SMALLINT;
@@ -4312,5 +4312,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261126140248_init', {{content_hash}})
+VALUES ('M20261126160253_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

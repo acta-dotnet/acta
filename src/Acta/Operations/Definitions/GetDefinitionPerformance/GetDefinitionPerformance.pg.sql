@@ -13,7 +13,7 @@ FROM (
     SELECT
         e.created_at_utc,
         e.event_code,
-        date_bin(make_interval(secs => @p_interval_seconds), e.created_at_utc, @p_created_from_utc) AS interval_start_utc,
+        date_bin(@p_interval_seconds * INTERVAL '1 second', e.created_at_utc, @p_created_from_utc) AS interval_start_utc,
         CASE
             WHEN e.duration_ms < 100 THEN e.duration_ms
             WHEN e.duration_ms < 1000 THEN e.duration_ms / 10 * 10

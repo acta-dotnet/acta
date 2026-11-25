@@ -24,7 +24,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     v_now TIMESTAMPTZ := now();
-    v_arm_due TIMESTAMPTZ := COALESCE(p_due_at_utc, now() + make_interval(secs => p_timeout_seconds));
+    v_arm_due TIMESTAMPTZ := COALESCE(p_due_at_utc, now() + p_timeout_seconds * INTERVAL '1 second');
     v_arm_state SMALLINT;
     v_state SMALLINT;
     v_fmt SMALLINT;

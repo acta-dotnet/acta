@@ -323,7 +323,7 @@ BEGIN
                 ELSE 10 /* JobStatusCode.Ready */
             END,
             COALESCE(p_job_priority_code_override, v_def_priority),
-            COALESCE(p_next_run_at_utc, now() + make_interval(secs => COALESCE(p_delay_seconds, 0))),
+            COALESCE(p_next_run_at_utc, now() + COALESCE(p_delay_seconds, 0) * INTERVAL '1 second'),
             0,
             0,
             NULL,

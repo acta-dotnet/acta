@@ -260,7 +260,7 @@ BEGIN
             leased_by_worker_id = NULL,
             lease_expires_at_utc = NULL,
             retention_until_utc = CASE WHEN NOT s.wait_resolved AND NOT s.is_slot AND s.new_failure_count >= s.max_attempts
-                THEN now() + make_interval(secs => s.retention_seconds)
+                THEN now() + s.retention_seconds * INTERVAL '1 second'
                 ELSE r.retention_until_utc END,
             modified_at_utc = now(),
             version = r.version + 1

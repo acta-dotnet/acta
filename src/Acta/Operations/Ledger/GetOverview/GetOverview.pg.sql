@@ -88,7 +88,7 @@ SELECT
         FROM {{schema}}.workers w
         WHERE
             w.worker_status_code IN (10 /* WorkerStatusCode.Active */, 80 /* WorkerStatusCode.Draining */)
-            AND w.last_seen_at_utc < now() - make_interval(secs => @p_stale_after_seconds)
+            AND w.last_seen_at_utc < now() - @p_stale_after_seconds * INTERVAL '1 second'
             AND (
                 @p_namespace_name IS NULL
                 OR w.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
@@ -103,7 +103,7 @@ SELECT
             st.next_occurrence_at_utc IS NOT NULL
             AND s.schedule_status_code = 10 /* ScheduleStatusCode.Active */
             AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
-            AND st.next_occurrence_at_utc <= now() + make_interval(secs => @p_due_soon_seconds)
+            AND st.next_occurrence_at_utc <= now() + @p_due_soon_seconds * INTERVAL '1 second'
             AND (
                 @p_namespace_name IS NULL
                 OR st.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
@@ -114,7 +114,7 @@ SELECT
         FROM {{schema}}.workers w
         WHERE
             w.worker_status_code IN (10 /* WorkerStatusCode.Active */, 80 /* WorkerStatusCode.Draining */)
-            AND w.last_seen_at_utc >= now() - make_interval(secs => @p_stale_after_seconds)
+            AND w.last_seen_at_utc >= now() - @p_stale_after_seconds * INTERVAL '1 second'
             AND (
                 @p_namespace_name IS NULL
                 OR w.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)

@@ -30,7 +30,7 @@ DECLARE
     v_lookback INTERVAL := (p_rate_burst - 1) * (p_rate_interval_ms * INTERVAL '1 millisecond');
     -- A reservation row expires a grace after its turn rather than on it, so the sweep never takes a
     -- turn a live job is still coming back for.
-    v_grace INTERVAL := make_interval(secs => p_grace_seconds);
+    v_grace INTERVAL := p_grace_seconds * INTERVAL '1 second';
     v_reservation VARCHAR := p_lock_key || '.' || p_job_id;
     v_stored TIMESTAMPTZ;
     v_due TIMESTAMPTZ;

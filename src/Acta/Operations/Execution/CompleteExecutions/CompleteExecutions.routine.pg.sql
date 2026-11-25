@@ -227,7 +227,7 @@ BEGIN
                 WHEN c.wait_signal_name IS NOT NULL AND e.sig_state = 110 /* CheckpointStatusCode.Set */ THEN now()
                 WHEN c.wait_signal_name IS NOT NULL THEN e.sig_due
                 WHEN c.reschedule_event_code IS NOT NULL
-                    THEN COALESCE(c.reschedule_resume_at_utc, now() + make_interval(secs => c.reschedule_delay_seconds))
+                    THEN COALESCE(c.reschedule_resume_at_utc, now() + c.reschedule_delay_seconds * INTERVAL '1 second')
                 -- A handler's pause keeps a next run, which marks it held with its firing outstanding.
                 WHEN c.handler_job_status_code = 30 /* JobStatusCode.Paused */ THEN now()
                 ELSE c.job_next_run_at_utc

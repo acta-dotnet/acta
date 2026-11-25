@@ -46,7 +46,7 @@ SELECT
         WHEN j.job_kind_code <> 20 /* JobKindCode.Permanent */
             AND d.deadline_behavior_code_effective = 10 /* DeadlineBehaviorCode.Strict */
             AND d.deadline_seconds_effective > 0
-            AND j.created_at_utc + make_interval(secs => d.deadline_seconds_effective) <= now()
+            AND j.created_at_utc + d.deadline_seconds_effective * INTERVAL '1 second' <= now()
             THEN 3 /* ControlAction.Rejected */
         -- A slot whose firing is still outstanding is not restarted around it; one with none restarts Idle, for admission.
         WHEN j.job_kind_code = 20 /* JobKindCode.Permanent */ AND EXISTS (
