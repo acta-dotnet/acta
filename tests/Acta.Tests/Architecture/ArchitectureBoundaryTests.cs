@@ -66,37 +66,58 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
-    /// EF Core is gone from the repository. With the former EF-based producer outbox package removed the
-    /// producer story is the provider-package staging primitives, so no project anywhere (src, tests, tools)
-    /// may reference an EF Core package: this walks every project's direct package references and its full
-    /// ProjectReference closure and fails on any transitive EF package.
+    /// The projects EF Core may reach: Acta.EntityFrameworkCore, its tests, its how-to, and Acta.Tests, whose gates over
+    /// every shipped assembly (the public API baseline, <c>ShippedCode</c>) load the package.
+    /// </summary>
+    private static readonly string[] EntityFrameworkCoreProjects =
+    [
+        "src/Acta.EntityFrameworkCore/Acta.EntityFrameworkCore.csproj",
+        "tests/Acta.Tests.EntityFrameworkCore/Acta.Tests.EntityFrameworkCore.csproj",
+        "learn/000-fundamentals/030-enqueue-with-ef-core/030-enqueue-with-ef-core.csproj",
+        "tests/Acta.Tests/Acta.Tests.csproj",
+    ];
+
+    /// <summary>
+    /// Every other project in the repository, the runtime, the providers, the HTTP API, the dashboard and the test host
+    /// among them, stays free of EF Core: this walks each project's direct package references and its full
+    /// ProjectReference closure, so a reference to Acta.EntityFrameworkCore, as a project or as a package, fails too.
     /// </summary>
     [Fact]
-    public void EntityFrameworkCore_stays_out_of_every_repository_project()
+    public void EntityFrameworkCore_reaches_only_its_package_its_tests_and_its_how_to()
     {
         var repoRoot = ResolveRepoRoot();
         var failures = new List<string>();
+        var allowed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var projectFile in Directory.EnumerateFiles(repoRoot, "*.csproj", SearchOption.AllDirectories))
         {
             var directory = Path.GetDirectoryName(projectFile)!;
+            // A worktree under this root's .claude folder is another checkout of the repository, with a copy of every
+            // project. The path is taken from the root, since this checkout may itself be such a worktree.
             if (
                 directory.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
                 || directory.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                || Path.GetRelativePath(repoRoot, directory).StartsWith(".claude" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             )
             {
                 continue;
             }
 
-            var project = Path.GetFileNameWithoutExtension(projectFile);
+            var project = Relative(repoRoot, projectFile);
+            if (EntityFrameworkCoreProjects.Contains(project, StringComparer.Ordinal))
+            {
+                allowed.Add(project);
+                continue;
+            }
             var leaks = ProjectPackageClosure(projectFile)
                 .Where(package => package.Contains("EntityFrameworkCore", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(package => package, StringComparer.Ordinal);
             failures.AddRange(leaks.Select(package => $"{project} references '{package}'"));
         }
+        failures.AddRange(EntityFrameworkCoreProjects.Where(p => !allowed.Contains(p)).Select(p => $"{p} is listed but does not exist"));
 
         Assert.True(
             failures.Count == 0,
-            "EF Core leaked into the repository (it must be absent everywhere after the EF outbox package removal):\n"
+            "EF Core reached a project outside Acta.EntityFrameworkCore, its tests, its how-to, and Acta.Tests:\n"
                 + string.Join("\n", failures)
         );
     }

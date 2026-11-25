@@ -28,6 +28,7 @@ public sealed partial class PublicApiContractTests
         "Acta.dll",
         "Acta.AspNetCore.dll",
         "Acta.Dashboard.dll",
+        "Acta.EntityFrameworkCore.dll",
         "Acta.Postgres.dll",
         "Acta.SqlServer.dll",
         "Acta.Sqlite.dll",

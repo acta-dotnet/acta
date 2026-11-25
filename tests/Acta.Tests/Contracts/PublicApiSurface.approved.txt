@@ -36,6 +36,17 @@ sealed class Acta.Dashboard.ActaDashboardOptions : Acta.AspNetCore.ActaEndpointO
     System.Boolean UseViteDevServer { get;set; }
     System.String ViteDevServerUrl { get;set; }
 
+## Acta.EntityFrameworkCore
+static class Acta.EntityFrameworkCore.ActaDbContextExtensions
+    static Acta.EntityFrameworkCore.StagedJob Enqueue<TEntity, TInput, TResult>(this Microsoft.EntityFrameworkCore.DbContext db, TEntity entity, System.Func<TEntity, Acta.JobCall<TInput, TResult>> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TEntity : class where TInput : notnull where TResult : notnull
+    static Acta.EntityFrameworkCore.StagedJob Enqueue<TEntity, TInput>(this Microsoft.EntityFrameworkCore.DbContext db, TEntity entity, System.Func<TEntity, Acta.JobCall<TInput>> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TEntity : class where TInput : notnull
+    static Acta.EntityFrameworkCore.StagedJob Enqueue<TInput, TResult>(this Microsoft.EntityFrameworkCore.DbContext db, Acta.JobCall<TInput, TResult> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull where TResult : notnull
+    static Acta.EntityFrameworkCore.StagedJob Enqueue<TInput>(this Microsoft.EntityFrameworkCore.DbContext db, Acta.JobCall<TInput> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
+static class Acta.EntityFrameworkCore.ActaDbContextOptionsBuilderExtensions
+    static TBuilder UseActa<TBuilder>(this TBuilder options) where TBuilder : Microsoft.EntityFrameworkCore.DbContextOptionsBuilder
+sealed class Acta.EntityFrameworkCore.StagedJob
+    Acta.EnqueueJobResponse? Receipt { get; }
+
 ## Acta.Postgres
 static class Acta.Postgres.PostgresActaExtensions
     static Acta.IActaBuilder UsePostgres(this Acta.IActaBuilder builder, System.Action<Acta.SqlProviderOptions> configure)

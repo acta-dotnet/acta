@@ -18,6 +18,9 @@ Console.WriteLine($"outbox DDL bytes: {OutboxProducer.Ddl().Length}");
 #if SMOKE_REDIS
 Console.WriteLine($"redis package: {typeof(Acta.Redis.RedisActaBuilderExtensions).FullName}");
 #endif
+#if SMOKE_ENTITYFRAMEWORKCORE
+Console.WriteLine($"entityframeworkcore package: {typeof(Acta.EntityFrameworkCore.ActaDbContextExtensions).FullName}");
+#endif
 #if SMOKE_TESTING
 // The packed runtime runs a job: run.ps1 layers this package on the SQLite provider, so the provider, the generated
 // manifest and the test host migrate a file of their own and drive the hello job through it.

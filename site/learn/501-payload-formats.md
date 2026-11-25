@@ -2,7 +2,7 @@
 
 A job names the format its payload is stored in: JSON by default, or a format of your own. This program adds two custom formats, `scalar-v1` and `json-gzip`, and runs the same echo job through each.
 
-- Section: Start jobs, step 18
+- Section: Start jobs, step 19
 - Program: `learn/500-payloads/501-payload-formats` in https://github.com/acta-dotnet/acta (one compiled project)
 - Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
 - Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.

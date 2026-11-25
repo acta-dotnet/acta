@@ -39,6 +39,7 @@
     "committed:   order row yes, job succeeded",
     "rolled back: order row no, job none"
   ],
+  "030-enqueue-with-ef-core": ["saved order #", "fulfilled order #", "duplicate refused: its job written no", "the order's job: succeeded"],
   "101-recurring-job": ["[every-15-seconds] purged"],
   "102-interval-schedule": [" heartbeat"],
   "103-multiple-schedules": ["fired by [faster]", "fired by [fast, faster]"],

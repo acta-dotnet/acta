@@ -2,7 +2,7 @@
 
 Keep a big file in blob storage and enqueue a reference to it, with its checksum and size, instead of the bytes.
 
-- Section: Start jobs, step 17
+- Section: Start jobs, step 18
 - Program: `learn/000-fundamentals/025-large-payload-reference` in https://github.com/acta-dotnet/acta (one compiled project)
 - Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
 - Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.

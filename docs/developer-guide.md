@@ -860,7 +860,32 @@ Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 
 ## Transactional enqueue and the external outbox
 
-When a business change and an enqueue must commit or roll back together, use the direct transactional enqueue if the business data and the Acta ledger share one database, and the external outbox if they do not. Neither makes execution exactly-once: handlers still own the idempotency of their side effects.
+When a business change and an enqueue must commit or roll back together, use the direct transactional enqueue if the business data and the Acta ledger share one database, and the external outbox if they do not. With EF Core, the direct enqueue is a job staged on the context. Neither makes execution exactly-once: handlers still own the idempotency of their side effects.
+
+### Staged on an EF Core context
+
+The `Acta.EntityFrameworkCore` package (EF Core 10 and later) lets a context stage a job, and the context's ordinary `SaveChangesAsync` enqueues it in the transaction that writes the entities:
+
+```csharp
+services.AddDbContext<ShopDb>(o => o.UseNpgsql(connectionString).UseActa());   // once, beside UseActa
+
+db.Orders.Add(order);
+StagedJob invoice = db.Enqueue(order, o => BillingJobs.SendInvoice(new SendInvoice(o.Id)));
+await db.SaveChangesAsync(ct);                                                    // the order and the job commit together
+// invoice.Receipt is the job's EnqueueJobResponse once the save has written it
+```
+
+`db.Enqueue(BillingJobs.SendInvoice(new SendInvoice(7)))` stages a call built now. Every form takes the `configure` callback `EnqueueAsync` takes; `UseActa()`, `Enqueue`, and `StagedJob` are in the `Acta.EntityFrameworkCore` namespace.
+
+- Register the context with `AddDbContext`, `AddDbContextPool`, or `AddDbContextFactory` in the container that holds `UseActa`, and add `.UseActa()` to its options: the save enqueues through that container's `IJobs`. `db.Enqueue` on a context without either throws at the call and names the registration to add.
+- Save with `SaveChangesAsync`. Acta enqueues asynchronously only, so the synchronous `SaveChanges` refuses a context with staged jobs and writes nothing.
+- A job built from a key the database generates takes the entity form, `db.Enqueue(order, o => ...)`. EF Core sets the generated key on the entity object only after its commit, so a call built from `order.Id` before or during the save reads 0; the entity form builds the call when the save writes the entity, from a copy of its property values, navigations left out.
+- The save writes its jobs last, inside its own transaction: it opens one even for a one-statement save, whatever `AutoTransactionBehavior` says, and opens one of its own when it writes nothing else. Inside a transaction you opened on the context, the jobs join it, and they and their `Receipt` are provisional until you commit; they are written after EF Core has accepted the save's changes, so when an enqueue there throws, roll back your transaction.
+- `Receipt` is null until a save has written the job. A failed or cancelled save keeps its staged jobs, as EF Core keeps the entities it could not save, so the next save writes them; disposing the context drops them, and a pooled context starts each rental with none.
+- A worker is woken once the jobs commit, so the job is picked up at once; inside your own transaction the wake follows your `CommitAsync`, and a synchronous `Commit` leaves the job to the poll. A wake that fails is logged as a warning and never fails the committed save: it costs only pickup latency, since the worker's poll finds the job.
+- Under a retrying execution strategy, each attempt writes the jobs again in its own transaction, and a transaction you open runs inside `strategy.ExecuteAsync`, as EF Core requires. A commit that landed and still reported a failure is retried too: EF Core inserts the rows again and the jobs are enqueued again. Give such a job an `IdempotencyKey`, so the retry answers `Deduplicated`, and such a row a natural unique key, which turns the retry into a `DbUpdateException`.
+- In a handler, give each step a context of its own from `IDbContextFactory<TContext>`. A context shared across the attempt keeps a failed step's added rows and staged jobs, and the next step's save, a compensating step's included, commits them.
+- On SQLite the save holds the database's one write lock until it commits. Code that runs inside the save, such as an interceptor or a `SavingChanges` handler, must not call Acta outside the save's transaction: the call waits for the lock the save holds, and fails with `SqliteException` once `Default Timeout` and `DeadlockRetryAttempts` run out.
 
 ### Direct transactional enqueue
 
@@ -873,7 +898,7 @@ var receipt = await jobs.EnqueueAsync(transaction, request, ct);   // EnqueueJob
 await transaction.CommitAsync(ct);
 ```
 
-With EF Core, pass `transaction.GetDbTransaction()`.
+With EF Core outside a save, pass `transaction.GetDbTransaction()`.
 
 - You own the transaction: Acta never commits, rolls back, disposes, or retries it.
 - No wakeup is published, because Acta cannot know when you commit; workers pick the job up by polling.

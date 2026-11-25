@@ -58,6 +58,9 @@
     <loc>https://useacta.net/learn/029-enqueue-in-transaction</loc>
   </url>
   <url>
+    <loc>https://useacta.net/learn/030-enqueue-with-ef-core</loc>
+  </url>
+  <url>
     <loc>https://useacta.net/learn/014-read-by-idempotency-key</loc>
   </url>
   <url>

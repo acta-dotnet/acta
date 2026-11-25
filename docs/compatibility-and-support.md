@@ -15,7 +15,8 @@ What is supported, on what, and how fixes ship.
 | SQL Server 2019+ | Production | Server provider; the right default when multiple processes claim work. The floor comes from `OPTIMIZE_FOR_SEQUENTIAL_KEY`, which the schema uses. |
 | SQLite 3.51+ | Production | Single node, one process by design; several processes on one machine work but are discouraged. The floor comes from `jsonb_each`, which batch completion uses; the provider checks the engine version at startup and refuses to start below it, and the engine `Microsoft.Data.Sqlite` bundles clears it. For the concurrency ceiling, see [provider choice](./operator-guide.md#provider-choice) and [known limitations](./known-limitations.md). |
 | Redis | Optional | Wakeup transport only, never required. SQL remains the only durable truth. |
-| Native AOT | PostgreSQL and SQLite | Every shipped package is marked `IsAotCompatible`, and the PostgreSQL and SQLite providers publish as Native AOT. SQL Server is not a Native AOT target, because `Microsoft.Data.SqlClient` is not. |
+| EF Core 10+ | Optional | `Acta.EntityFrameworkCore` stages a job on a `DbContext`, and the context's `SaveChangesAsync` enqueues it in the save's transaction. CI runs its tests with EF Core's PostgreSQL, SQL Server, and SQLite providers, at the lowest EF Core 10 the package declares. |
+| Native AOT | PostgreSQL and SQLite | Every shipped package is marked `IsAotCompatible`, and the PostgreSQL and SQLite providers publish as Native AOT. SQL Server is not a Native AOT target, because `Microsoft.Data.SqlClient` is not, and neither is `Acta.EntityFrameworkCore`, because EF Core is not. |
 
 On PostgreSQL 16 the claim's index scan applies the priority bands as a filter, not an index condition, so the claim-plan test there checks only that the claim locks no more rows than it claims; the plan of the schedule states read is asserted from PostgreSQL 17.
 
@@ -39,6 +40,7 @@ Published on [nuget.org](https://www.nuget.org/packages?q=Acta):
 - `Acta.AspNetCore`: JSON API.
 - `Acta.Dashboard`: dashboard; brings `Acta.AspNetCore`.
 - `Acta.Redis`: optional worker wakeup.
+- `Acta.EntityFrameworkCore`: jobs staged on an EF Core context and enqueued by its save.
 - `Acta.Testing`: test host.
 
 Source-generated dispatch (`Acta.Generators`) ships bundled inside these packages; there is no

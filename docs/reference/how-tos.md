@@ -36,6 +36,7 @@ This file is generated. Regenerate it with `dotnet run --project tools/Acta.Emit
 | 026 | [first-job](../../learn/000-fundamentals/026-first-job/) | [Build the first-job guide's app](https://useacta.net/learn/026-first-job) | The first-job guide's app verbatim: typed result, a failure that is final and one that retries, explanation, cancel, and a wait that times out without stopping the job |
 | 028 | [one-job-per-period](../../learn/000-fundamentals/028-one-job-per-period/) | [Allow one job per hour or per day](https://useacta.net/learn/028-one-job-per-period) | An idempotency key built from a time bucket lets one job in per bucket: `IdempotencyKey.PerTimeBucket` here, with `PerHour` and `PerDay` as its fixed sizes |
 | 029 | [enqueue-in-transaction](../../learn/000-fundamentals/029-enqueue-in-transaction/) | [Save a record and start its job in one transaction](https://useacta.net/learn/029-enqueue-in-transaction) | `EnqueueAsync` takes your open transaction, so the order row and the job that fulfils it commit together, or neither exists |
+| 030 | [enqueue-with-ef-core](../../learn/000-fundamentals/030-enqueue-with-ef-core/) | [Save an entity and start its job in one EF Core save](https://useacta.net/learn/030-enqueue-with-ef-core) | `db.Enqueue(...)` from `Acta.EntityFrameworkCore` stages a job on your DbContext, and the ordinary `SaveChangesAsync` writes it in the transaction that saves the entity, so the order and the job that fulfils it commit together, or neither exists |
 
 ## 100-scheduling
 

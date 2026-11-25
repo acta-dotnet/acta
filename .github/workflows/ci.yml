@@ -128,14 +128,18 @@ jobs:
         run: dotnet restore Acta.slnx
       - name: Build
         run: dotnet build Acta.slnx -c Release --no-restore /p:ActaDashboardSkipNpm=true
+      # The solution's test projects run at once, and one SQL Server suite runs against the instance at a time, because its
+      # deadlock counter is instance-wide: the EF Core tests, which use SQL Server too, run in a step of their own below.
       - name: Test
-        run: dotnet test Acta.slnx -c Release --no-build --settings tests/Acta.runsettings --logger trx --blame-hang-timeout 5m
+        run: dotnet test Acta.slnx -c Release --no-build --settings tests/Acta.runsettings --logger trx --blame-hang-timeout 5m --filter "FullyQualifiedName!~Acta.Tests.EntityFrameworkCore."
       # The SQL Server suite again with READ_COMMITTED_SNAPSHOT off, against its own -rcsioff catalog: Acta must run
       # in a database whose owner left the option off.
       - name: Test SQL Server without RCSI
         env:
           ACTA_TEST_MSSQL_RCSI: 'off'
         run: dotnet test tests/Acta.Tests.Conformance.SqlServer -c Release --no-build --settings tests/Acta.runsettings --logger trx --blame-hang-timeout 5m
+      - name: Test EF Core
+        run: dotnet test tests/Acta.Tests.EntityFrameworkCore -c Release --no-build --settings tests/Acta.runsettings --logger trx --blame-hang-timeout 5m
       # The how-tos have their own solution so a solution build covers only the product; they still
       # compile and run here, against the src projects built above.
       - name: Build how-tos
@@ -327,10 +331,13 @@ jobs:
             exit 1
           fi
       # RuntimeVersionTests fails the run unless the newest runtime installed is the major named here.
+      # The EF Core tests run on their own after the solution's, as in the build-and-test job: one SQL Server suite at a time.
       - name: Test on the .NET 11 runtime
         env:
           ACTA_TEST_DOTNET_MAJOR: '11'
-        run: dotnet test Acta.slnx -c Release --no-build --settings tests/Acta.runsettings --logger trx --blame-hang-timeout 5m
+        run: dotnet test Acta.slnx -c Release --no-build --settings tests/Acta.runsettings --logger trx --blame-hang-timeout 5m --filter "FullyQualifiedName!~Acta.Tests.EntityFrameworkCore."
+      - name: Test EF Core on the .NET 11 runtime
+        run: dotnet test tests/Acta.Tests.EntityFrameworkCore -c Release --no-build --settings tests/Acta.runsettings --logger trx --blame-hang-timeout 5m
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages
@@ -426,6 +433,7 @@ jobs:
             'src/Acta.Sqlite/Acta.Sqlite.csproj',
             'src/Acta.SqlServer/Acta.SqlServer.csproj',
             'src/Acta.Redis/Acta.Redis.csproj',
+            'src/Acta.EntityFrameworkCore/Acta.EntityFrameworkCore.csproj',
             'src/Acta.Testing/Acta.Testing.csproj'
           )
           New-Item -ItemType Directory -Force artifacts | Out-Null

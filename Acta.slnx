@@ -13,6 +13,7 @@
     <Project Path="src/Acta/Acta.csproj" />
     <Project Path="src/Acta.AspNetCore/Acta.AspNetCore.csproj" />
     <Project Path="src/Acta.Dashboard/Acta.Dashboard.csproj" />
+    <Project Path="src/Acta.EntityFrameworkCore/Acta.EntityFrameworkCore.csproj" />
     <Project Path="src/Acta.Generators/Acta.Generators.csproj" />
     <Project Path="src/Acta.Postgres/Acta.Postgres.csproj" />
     <Project Path="src/Acta.Redis/Acta.Redis.csproj" />
@@ -27,6 +28,7 @@
     <Project Path="tests/Acta.Tests.Conformance.Postgres/Acta.Tests.Conformance.Postgres.csproj" />
     <Project Path="tests/Acta.Tests.Conformance.SqlServer/Acta.Tests.Conformance.SqlServer.csproj" />
     <Project Path="tests/Acta.Tests.Conformance.Sqlite/Acta.Tests.Conformance.Sqlite.csproj" />
+    <Project Path="tests/Acta.Tests.EntityFrameworkCore/Acta.Tests.EntityFrameworkCore.csproj" />
     <Project Path="tests/Acta.Tests.TestJobs/Acta.Tests.TestJobs.csproj" />
   </Folder>
   <Folder Name="/docs/">

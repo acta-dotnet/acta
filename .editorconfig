@@ -611,6 +611,13 @@ dotnet_diagnostic.CA1508.severity = none
 [src/Acta.Redis/RedisWakeup.cs]
 dotnet_diagnostic.CA1031.severity = none
 
+# CA1031: one catch around the wake that follows an EF Core save whose rows and jobs have committed. An
+# exception escaping it, a transport fault or a cancellation alike, would report a failed save for one
+# that succeeded, and an application that retries the save would write its rows and jobs twice. The
+# wake is best-effort: a failed one costs pickup latency, since the worker's poll finds the job.
+[src/Acta.EntityFrameworkCore/ActaSaveInterceptor.cs]
+dotnet_diagnostic.CA1031.severity = none
+
 # CA1031: three catches in the finalizer's loop and the tasks it starts apart. RunLoopAsync's ends the batch
 # that faulted and goes on to the next one; escaping would end the worker's one finalizer, and the runtime
 # then stops the worker. RepeatApartAsync's and CancelDescendantsAsync's take whatever a hard stop ends

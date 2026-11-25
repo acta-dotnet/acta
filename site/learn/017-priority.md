@@ -2,7 +2,7 @@
 
 A priority on the enqueue decides which of the jobs that are due at once a worker claims first.
 
-- Section: Start jobs, step 15
+- Section: Start jobs, step 16
 - Program: `learn/000-fundamentals/017-priority` in https://github.com/acta-dotnet/acta (one compiled project)
 - Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
 - Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.

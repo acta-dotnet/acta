@@ -131,7 +131,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Next
 
-- [How to find a job by its idempotency key](/learn/014-read-by-idempotency-key.md)
+- [How to save an entity and start its job in one EF Core save](/learn/030-enqueue-with-ef-core.md)
 
 ## More
 

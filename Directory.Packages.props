@@ -34,6 +34,14 @@
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <PackageVersion Include="Npgsql" Version="10.0.3" />
   </ItemGroup>
+  <!-- EF Core for Acta.EntityFrameworkCore, its tests, and its how-to. Held at the lowest EF Core 10 on purpose: a
+       shipped pin is the floor every application inherits. The providers serve the tests and the how-to only. -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.0" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
+  </ItemGroup>
   <!-- Redis client for the Acta.Redis wake transport. -->
   <ItemGroup>
     <PackageVersion Include="StackExchange.Redis" Version="3.4.35" />

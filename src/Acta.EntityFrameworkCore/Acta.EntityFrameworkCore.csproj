@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Trim and AOT analyzers on for this package's own code. EF Core itself is not a Native AOT target. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Acta.EntityFrameworkCore</RootNamespace>
+    <!-- Ship the XML doc file, so IntelliSense shows the summaries; not every public member needs one. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);1591</NoWarn>
+    <Description>Acta.EntityFrameworkCore stages an Acta job on a DbContext, and the context's SaveChangesAsync enqueues it in the same transaction as the entity changes.</Description>
+    <PackageTags>jobs;background-jobs;durable-work-ledger;durable-execution;entity-framework-core;efcore;transactional-enqueue;dotnet</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Acta\Acta.csproj" PrivateAssets="none" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+  </ItemGroup>
+</Project>

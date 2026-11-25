@@ -32,6 +32,8 @@
     <ProjectReference Include="..\..\src\Acta.Dashboard\Acta.Dashboard.csproj" />
     <ProjectReference Include="..\..\src\Acta.Generators\Acta.Generators.csproj" />
     <ProjectReference Include="..\..\src\Acta.Redis\Acta.Redis.csproj" />
+    <!-- The gates over every shipped assembly load this one too, so EF Core reaches this project and no other but its own tests. -->
+    <ProjectReference Include="..\..\src\Acta.EntityFrameworkCore\Acta.EntityFrameworkCore.csproj" />
     <!-- All three SQL providers: the provider-resource parity gate compares their embedded inventories. -->
     <ProjectReference Include="..\..\src\Acta.Postgres\Acta.Postgres.csproj" />
     <ProjectReference Include="..\..\src\Acta.SqlServer\Acta.SqlServer.csproj" />

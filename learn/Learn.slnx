@@ -28,6 +28,7 @@
     <Project Path="000-fundamentals/026-first-job/026-first-job.csproj" />
     <Project Path="000-fundamentals/028-one-job-per-period/028-one-job-per-period.csproj" />
     <Project Path="000-fundamentals/029-enqueue-in-transaction/029-enqueue-in-transaction.csproj" />
+    <Project Path="000-fundamentals/030-enqueue-with-ef-core/030-enqueue-with-ef-core.csproj" />
   </Folder>
   <Folder Name="/100-scheduling/">
     <Project Path="100-scheduling/101-recurring-job/101-recurring-job.csproj" />

@@ -1,0 +1,685 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using Acta.EntityFrameworkCore;
+using Acta.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Xunit;
+
+namespace Acta.Tests.EntityFrameworkCore;
+
+public enum Registration
+{
+    Scoped,
+    Pooled,
+    Factory,
+    WithoutActa,
+}
+
+/// <summary>
+/// A job staged on a context with <c>db.Enqueue(...)</c> commits with the save's rows and only with them, on one provider.
+/// The specs share the run's database and namespace, and every key a spec invents carries its <see cref="TestId"/>.
+/// </summary>
+public abstract class StagedEnqueueSpec(Provider provider, TestDatabases databases) : IAsyncLifetime
+{
+    private readonly List<ServiceProvider> _containers = [];
+
+    protected string TestId { get; } = Random.Shared.NextInt64(1L << 48).ToString("x12", CultureInfo.InvariantCulture);
+
+    private ShopDatabase Database => databases.For(provider);
+
+    private IActaTestHost Host => Database.Host;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    protected string Unique(string name) => name + "-" + TestId;
+
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+
+    public async ValueTask DisposeAsync()
+    {
+        GC.SuppressFinalize(this);
+        foreach (var container in _containers)
+        {
+            await container.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task A_row_and_its_job_commit_together_and_the_entity_form_reads_the_generated_key()
+    {
+        var key = Unique("order");
+        await using var scope = Container().CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        var staged = db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+        Assert.Null(staged.Receipt);
+
+        await db.SaveChangesAsync(Ct);
+
+        Assert.Equal(1, await OrdersAsync(key));
+        Assert.Equal(1, await JobsAsync(key));
+        Assert.Equal(EnqueueJobAction.Inserted, staged.Receipt?.Action);
+        Assert.NotEqual(0, order.Id);
+        Assert.Equal(order.Id, (await Host.Jobs.GetInputAsync<SendInvoice>(staged.Receipt!.JobRef, Ct)).OrderId);
+    }
+
+    [Fact]
+    public async Task A_failed_save_leaves_no_job()
+    {
+        var container = Container();
+        var key = Unique("taken");
+        await using (var scope = container.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+            db.Orders.Add(new Order { Number = key });
+            await db.SaveChangesAsync(Ct);
+        }
+        await using (var scope = container.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+            db.Orders.Add(new Order { Number = key + "-other" });
+            db.Orders.Add(new Order { Number = key });
+            db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(1, key)), o => o.CorrelationKey(key));
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(Ct));
+        }
+
+        Assert.Equal(0, await JobsAsync(key));
+        Assert.Equal(0, await OrdersAsync(key + "-other"));
+    }
+
+    [Fact]
+    public async Task A_refused_enqueue_takes_the_rows_of_its_save_with_it()
+    {
+        var key = Unique("refused");
+        await using var scope = Container().CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        db.Orders.Add(new Order { Number = key });
+        db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(1, key)), o =>
+            o.CorrelationKey(key).TenantName(Unique("no-tenant"))
+        );
+
+        await Assert.ThrowsAnyAsync<Exception>(() => db.SaveChangesAsync(Ct));
+
+        Assert.Equal(0, await OrdersAsync(key));
+        Assert.Equal(0, await JobsAsync(key));
+    }
+
+    [Fact]
+    public async Task A_save_retried_after_its_jobs_were_written_enqueues_once_with_the_last_attempts_key()
+    {
+        var faults = new Faults(provider);
+        var key = Unique("retried");
+        await using var scope = Container(retry: true, configure: o => o.AddInterceptors(faults)).CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        var staged = db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+        faults.FailBeforeCommitOnce();
+
+        await db.SaveChangesAsync(Ct);
+
+        Assert.Equal(2, faults.Begun);
+        Assert.Equal(1, await OrdersAsync(key));
+        Assert.Equal(1, await JobsAsync(key));
+        Assert.Equal(order.Id, (await Host.Jobs.GetInputAsync<SendInvoice>(staged.Receipt!.JobRef, Ct)).OrderId);
+    }
+
+    [Fact]
+    public async Task A_save_retried_after_a_failed_insert_enqueues_once()
+    {
+        var faults = new Faults(provider);
+        var key = Unique("insert");
+        await using var scope = Container(retry: true, configure: o => o.AddInterceptors(faults)).CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+        faults.FailOnOrderInsertOnce();
+
+        await db.SaveChangesAsync(Ct);
+
+        Assert.Equal(2, faults.Begun);
+        Assert.Equal(1, await OrdersAsync(key));
+        Assert.Equal(1, await JobsAsync(key));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_save_with_nothing_but_staged_jobs_enqueues_them_in_a_transaction_of_their_own(bool retry)
+    {
+        var faults = new Faults(provider);
+        var key = Unique("alone");
+        await using var scope = Container(retry: retry, configure: o => o.AddInterceptors(faults)).CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var staged = db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(7, key)), o => o.CorrelationKey(key));
+
+        Assert.Equal(0, await db.SaveChangesAsync(Ct));
+        Assert.Equal(1, await JobsAsync(key));
+        Assert.Equal(1, faults.Begun);
+        Assert.NotNull(staged.Receipt);
+
+        Assert.Equal(0, await db.SaveChangesAsync(Ct));
+        Assert.Equal(1, await JobsAsync(key));
+    }
+
+    [Fact]
+    public async Task A_one_statement_save_with_a_staged_job_runs_in_one_transaction_and_only_then()
+    {
+        var faults = new Faults(provider);
+        var container = Container(configure: o => o.AddInterceptors(faults));
+        var key = Unique("single");
+        await using var scope = container.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+        await db.SaveChangesAsync(Ct);
+        Assert.Equal(1, faults.Begun);
+        Assert.Equal(AutoTransactionBehavior.WhenNeeded, db.Database.AutoTransactionBehavior);
+        Assert.Equal(1, await OrdersAsync(key));
+        Assert.Equal(1, await JobsAsync(key));
+
+        // The one row and the job are one unit: a refused enqueue takes the row with it.
+        var refused = Unique("single-refused");
+        db.Orders.Add(new Order { Number = refused });
+        db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(1, refused)), o => o.TenantName(Unique("no-tenant")));
+        await Assert.ThrowsAnyAsync<Exception>(() => db.SaveChangesAsync(Ct));
+        Assert.Equal(0, await OrdersAsync(refused));
+
+        // A save with no staged job keeps EF Core's own choice: no transaction for one statement.
+        var before = faults.Begun;
+        await using var other = container.CreateAsyncScope();
+        var plain = other.ServiceProvider.GetRequiredService<ShopDb>();
+        plain.Orders.Add(new Order { Number = Unique("single-plain") });
+        await plain.SaveChangesAsync(Ct);
+        Assert.Equal(before, faults.Begun);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_staged_job_joins_the_application_transaction_and_commits_with_it(bool retry)
+    {
+        var key = Unique("joined");
+        await using var scope = Container(retry: retry).CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        StagedJob? staged = null;
+        // EF Core's rule under a retrying strategy: the application's transaction runs inside the strategy.
+        await db
+            .Database.CreateExecutionStrategy()
+            .ExecuteAsync(
+                async ct =>
+                {
+                    await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                    db.Orders.Add(order);
+                    staged = db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+                    await db.SaveChangesAsync(ct);
+                    Assert.NotNull(staged.Receipt);
+                    Assert.Equal(0, await JobsAsync(key));
+                    Assert.Equal(0, await OrdersAsync(key));
+                    await transaction.CommitAsync(ct);
+                },
+                Ct
+            );
+
+        Assert.Equal(1, await OrdersAsync(key));
+        Assert.Equal(1, await JobsAsync(key));
+        Assert.Equal(order.Id, (await Host.Jobs.GetInputAsync<SendInvoice>(staged!.Receipt!.JobRef, Ct)).OrderId);
+    }
+
+    [Fact]
+    public async Task A_rolled_back_application_transaction_leaves_no_job()
+    {
+        var key = Unique("rolled-back");
+        await using var scope = Container().CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        await using (var transaction = await db.Database.BeginTransactionAsync(Ct))
+        {
+            var order = new Order { Number = key };
+            db.Orders.Add(order);
+            db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+            await db.SaveChangesAsync(Ct);
+            await transaction.RollbackAsync(Ct);
+        }
+
+        Assert.Equal(0, await OrdersAsync(key));
+        Assert.Equal(0, await JobsAsync(key));
+    }
+
+    [Fact]
+    public async Task Enqueue_on_a_context_without_UseActa_throws_at_the_call_and_names_the_line()
+    {
+        await using var scope = Container(Registration.WithoutActa).CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+
+        var e = Assert.Throws<InvalidOperationException>(() => db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(1, "x"))));
+
+        Assert.Contains("ShopDb is not registered for Acta", e.Message, StringComparison.Ordinal);
+        Assert.Contains(".UseActa()", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Enqueue_on_a_context_built_outside_the_container_throws_at_the_call_and_names_the_registration()
+    {
+        var builder = new DbContextOptionsBuilder<ShopDb>();
+        ShopDatabase.UseShop(builder, provider, Database.ConnectionString, retry: false).UseActa();
+        await using var db = new ShopDb(builder.Options);
+
+        var e = Assert.Throws<InvalidOperationException>(() => db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(1, "x"))));
+
+        Assert.Contains("AddDbContext", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UseActa_twice_writes_each_staged_job_once()
+    {
+        var key = Unique("twice");
+        await using var scope = Container(configure: o => o.UseActa()).CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+
+        await db.SaveChangesAsync(Ct);
+
+        Assert.Equal(1, await JobsAsync(key));
+    }
+
+    [Fact]
+    public async Task A_pooled_context_carries_no_staged_job_into_its_next_rental()
+    {
+        var container = Container(Registration.Pooled);
+        var failed = Unique("pool-failed");
+        var unsaved = Unique("pool-unsaved");
+        var saved = Unique("pool-saved");
+        Guid instance;
+        await using (var scope = container.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+            instance = db.ContextId.InstanceId;
+            db.Orders.Add(new Order { Number = failed });
+            await db.SaveChangesAsync(Ct);
+        }
+        await using (var scope = container.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+            Assert.Equal(instance, db.ContextId.InstanceId);
+            db.Orders.Add(new Order { Number = failed });
+            db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(1, failed)), o => o.CorrelationKey(failed));
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(Ct));
+        }
+        await using (var scope = container.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+            Assert.Equal(instance, db.ContextId.InstanceId);
+            db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(1, unsaved)), o => o.CorrelationKey(unsaved));
+        }
+        await using (var scope = container.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+            Assert.Equal(instance, db.ContextId.InstanceId);
+            var order = new Order { Number = saved };
+            db.Orders.Add(order);
+            db.Enqueue(order, Invoice, o => o.CorrelationKey(saved));
+            await db.SaveChangesAsync(Ct);
+            Assert.Equal(0, await db.SaveChangesAsync(Ct));
+        }
+
+        Assert.Equal(0, await JobsAsync(failed));
+        Assert.Equal(0, await JobsAsync(unsaved));
+        Assert.Equal(1, await JobsAsync(saved));
+    }
+
+    [Fact]
+    public async Task A_synchronous_save_with_staged_jobs_is_refused_and_keeps_them()
+    {
+        var key = Unique("sync");
+        await using var scope = Container().CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+
+        var e = Assert.Throws<InvalidOperationException>(() => db.SaveChanges());
+
+        Assert.Contains("SaveChangesAsync", e.Message, StringComparison.Ordinal);
+        Assert.Equal(0, await OrdersAsync(key));
+        Assert.Equal(0, await JobsAsync(key));
+        await db.SaveChangesAsync(Ct);
+        Assert.Equal(1, await OrdersAsync(key));
+        Assert.Equal(1, await JobsAsync(key));
+        // With nothing staged, the synchronous save works as before.
+        db.Orders.Add(new Order { Number = Unique("sync-plain") });
+        Assert.Equal(1, db.SaveChanges());
+    }
+
+    [Fact]
+    public async Task A_cancelled_save_keeps_its_jobs_and_restores_the_transaction_behaviour()
+    {
+        var faults = new Faults(provider);
+        var key = Unique("cancelled");
+        await using var scope = Container(configure: o => o.AddInterceptors(faults)).CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+
+        // Cancelled before the save began.
+        var first = new Order { Number = key + "-1" };
+        db.Orders.Add(first);
+        db.Enqueue(first, Invoice, o => o.CorrelationKey(key));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => db.SaveChangesAsync(new CancellationToken(true)));
+        Assert.Equal(AutoTransactionBehavior.WhenNeeded, db.Database.AutoTransactionBehavior);
+        await db.SaveChangesAsync(Ct);
+        Assert.Equal(1, await OrdersAsync(key + "-1"));
+        Assert.Equal(1, await JobsAsync(key));
+
+        // Cancelled after Acta wrote the job, before the commit.
+        using var cancel = new CancellationTokenSource();
+        var second = new Order { Number = key + "-2" };
+        db.Orders.Add(second);
+        var staged = db.Enqueue(second, Invoice, o => o.CorrelationKey(key));
+        faults.BeforeCommit = () =>
+        {
+            cancel.Cancel();
+            return Task.CompletedTask;
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => db.SaveChangesAsync(cancel.Token));
+        Assert.Null(staged.Receipt);
+        Assert.Equal(0, await OrdersAsync(key + "-2"));
+        Assert.Equal(1, await JobsAsync(key));
+        Assert.Equal(AutoTransactionBehavior.WhenNeeded, db.Database.AutoTransactionBehavior);
+
+        // The kept job joins the application's transaction and commits with the kept row.
+        await using (var transaction = await db.Database.BeginTransactionAsync(Ct))
+        {
+            await db.SaveChangesAsync(Ct);
+            await transaction.CommitAsync(Ct);
+        }
+        Assert.Equal(1, await OrdersAsync(key + "-2"));
+        Assert.Equal(2, await JobsAsync(key));
+        Assert.NotNull(staged.Receipt);
+    }
+
+    [Fact]
+    public async Task A_worker_is_woken_once_the_job_has_committed()
+    {
+        var wakeup = new RecordingWakeup();
+        var key = Unique("woken");
+        await using var scope = Container(wakeup: wakeup).CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var committedAtWake = -1;
+        wakeup.OnWake = async () => committedAtWake = await JobsAsync(key);
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+
+        await db.SaveChangesAsync(Ct);
+
+        Assert.Equal(1, wakeup.Wakes);
+        Assert.Equal(1, committedAtWake);
+
+        // Inside the application's transaction the wake waits for the application's commit.
+        var joined = Unique("woken-joined");
+        committedAtWake = -1;
+        wakeup.OnWake = async () => committedAtWake = await JobsAsync(joined);
+        await using (var transaction = await db.Database.BeginTransactionAsync(Ct))
+        {
+            db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(0, joined)), o => o.CorrelationKey(joined));
+            await db.SaveChangesAsync(Ct);
+            Assert.Equal(1, wakeup.Wakes);
+            await transaction.CommitAsync(Ct);
+        }
+        Assert.Equal(2, wakeup.Wakes);
+        Assert.Equal(1, committedAtWake);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task A_wake_that_fails_after_the_commit_is_logged_and_never_fails_the_save(bool cancelled, bool logging)
+    {
+        Exception failure = cancelled ? new OperationCanceledException("wake cancelled") : new InvalidOperationException("wake failed");
+        var lines = new RecordingLoggerProvider();
+        var key = Unique("wake-failed");
+        await using var scope = Container(wakeup: new ThrowingWakeup(failure), logging: logging ? lines : null).CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        var staged = db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+
+        await db.SaveChangesAsync(Ct);
+
+        Assert.NotNull(staged.Receipt);
+        Assert.Equal(1, await OrdersAsync(key));
+        Assert.Equal(1, await JobsAsync(key));
+
+        // The application's own commit returns normally too.
+        var joined = Unique("wake-failed-joined");
+        await using (var transaction = await db.Database.BeginTransactionAsync(Ct))
+        {
+            db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(0, joined)), o => o.CorrelationKey(joined));
+            await db.SaveChangesAsync(Ct);
+            await transaction.CommitAsync(Ct);
+        }
+        Assert.Equal(1, await JobsAsync(joined));
+        Assert.Equal(logging ? 2 : 0, lines.Lines.Count(l => l is ("Acta.EntityFrameworkCore", LogLevel.Warning)));
+    }
+
+    [Fact]
+    public async Task On_SQLite_saves_with_staged_jobs_beside_a_running_worker_complete()
+    {
+        if (provider != Provider.Sqlite)
+        {
+            Assert.Skip("SQLite's one writer is what this proves.");
+        }
+        const int saves = 5;
+        var container = Container();
+        using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var committed = new ConcurrentQueue<JobRef>();
+        // The worker claims and completes each job while the next save holds the database's one write lock.
+        var saving = Task.Run(
+            async () =>
+            {
+                for (var i = 0; i < saves; i++)
+                {
+                    await using var scope = container.CreateAsyncScope();
+                    var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+                    var order = new Order { Number = Unique($"beside-{i}") };
+                    db.Orders.Add(order);
+                    var staged = db.Enqueue(order, Invoice);
+                    await db.SaveChangesAsync(guard.Token);
+                    committed.Enqueue(staged.Receipt!.JobRef);
+                }
+            },
+            guard.Token
+        );
+        var completed = 0;
+        while (completed < saves)
+        {
+            if (committed.TryDequeue(out var job))
+            {
+                Assert.Equal(ActaRunStatus.Completed, await Host.RunOnceAsync(job, guard.Token));
+                completed++;
+            }
+            else if (saving.IsCompleted)
+            {
+                await saving;
+            }
+            else
+            {
+                await Task.Yield();
+            }
+        }
+        await saving;
+    }
+
+    [Fact]
+    public async Task A_save_whose_job_carries_a_taken_idempotency_key_commits_its_rows_and_answers_the_existing_job()
+    {
+        var container = Container();
+        var key = Unique("idempotent");
+        StagedJob first,
+            second;
+        await using (var scope = container.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+            var order = new Order { Number = key + "-1" };
+            db.Orders.Add(order);
+            first = db.Enqueue(order, Invoice, o => o.IdempotencyKey(key).CorrelationKey(key));
+            await db.SaveChangesAsync(Ct);
+        }
+        await using (var scope = container.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+            var order = new Order { Number = key + "-2" };
+            db.Orders.Add(order);
+            second = db.Enqueue(order, Invoice, o => o.IdempotencyKey(key).CorrelationKey(key));
+            await db.SaveChangesAsync(Ct);
+        }
+
+        Assert.Equal(EnqueueJobAction.Inserted, first.Receipt?.Action);
+        Assert.Equal(EnqueueJobAction.Deduplicated, second.Receipt?.Action);
+        Assert.Equal(first.Receipt!.JobRef, second.Receipt!.JobRef);
+        Assert.Equal(1, await JobsAsync(key));
+        Assert.Equal(2, await OrdersAsync(key));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_commit_that_landed_and_reported_a_failure_is_retried_rows_and_jobs_alike_unless_the_job_has_an_idempotency_key(
+        bool idempotencyKey
+    )
+    {
+        var faults = new Faults(provider);
+        var key = Unique("unknown-commit");
+        await using var scope = Container(retry: true, configure: o => o.AddInterceptors(faults)).CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        db.Notes.Add(new Note { Text = key });
+        var staged = db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(0, key)), o =>
+        {
+            o.CorrelationKey(key);
+            if (idempotencyKey)
+            {
+                o.IdempotencyKey(key);
+            }
+        });
+        faults.FailAfterCommitOnce();
+
+        await db.SaveChangesAsync(Ct);
+
+        Assert.Equal(2, await NotesAsync(key));
+        Assert.Equal(idempotencyKey ? 1 : 2, await JobsAsync(key));
+        Assert.Equal(idempotencyKey ? EnqueueJobAction.Deduplicated : EnqueueJobAction.Inserted, staged.Receipt?.Action);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public async Task A_failed_step_commits_its_rows_and_jobs_with_the_next_steps_save_only_when_they_share_a_context(
+        bool contextPerStep,
+        int leaked
+    )
+    {
+        var key = Unique("charge");
+        var job = contextPerStep
+            ? await Host.Jobs.EnqueueAsync(EntityFrameworkCoreJobs.ChargePerStep(new ChargeOrderPerStep(key)), ct: Ct)
+            : await Host.Jobs.EnqueueAsync(EntityFrameworkCoreJobs.ChargeScoped(new ChargeOrder(key)), ct: Ct);
+
+        Assert.Equal(ActaRunStatus.Failed, await Host.RunOnceAsync(job.JobRef, Ct));
+
+        Assert.Equal(1, await OrdersAsync(key + "-released"));
+        Assert.Equal(leaked, await OrdersAsync(key + "-charged"));
+        Assert.Equal(leaked, await JobsAsync(key));
+    }
+
+    [Fact]
+    public void The_package_runs_on_EF_Core_10()
+    {
+        Assert.Equal(10, typeof(DbContext).Assembly.GetName().Version?.Major);
+    }
+
+    private static JobCall<SendInvoice> Invoice(Order order) =>
+        EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(order.Id, order.Number));
+
+    /// <summary>
+    /// The application's container for one spec: the shared host's <see cref="IJobs"/>, a wake transport, and the shop
+    /// context registered the way the spec names.
+    /// </summary>
+    private ServiceProvider Container(
+        Registration registration = Registration.Scoped,
+        bool retry = false,
+        Action<DbContextOptionsBuilder>? configure = null,
+        IWorkerWakeup? wakeup = null,
+        ILoggerProvider? logging = null
+    )
+    {
+        var database = Database;
+        void Options(DbContextOptionsBuilder o)
+        {
+            ShopDatabase.UseShop(o, provider, database.ConnectionString, retry);
+            if (registration != Registration.WithoutActa)
+            {
+                o.UseActa();
+            }
+            configure?.Invoke(o);
+        }
+        var services = new ServiceCollection();
+        services.AddSingleton(database.Host.Jobs);
+        services.AddSingleton(wakeup ?? database.Host.Services.GetRequiredService<IWorkerWakeup>());
+        if (logging is not null)
+        {
+            services.AddLogging(b => b.AddProvider(logging));
+        }
+        _ = registration switch
+        {
+            Registration.Pooled => services.AddDbContextPool<ShopDb>(Options),
+            Registration.Factory => services.AddDbContextFactory<ShopDb>(Options),
+            _ => services.AddDbContext<ShopDb>(Options),
+        };
+        var container = services.BuildServiceProvider(validateScopes: true);
+        _containers.Add(container);
+        return container;
+    }
+
+    /// <summary>The jobs carrying <paramref name="correlationKey"/>, committed ones only.</summary>
+    private async Task<int> JobsAsync(string correlationKey) =>
+        (
+            await Host.Operations.Ledger.ListJobsAsync(
+                new ListJobsQuery(JobNamespace: Database.Namespace, CorrelationKey: correlationKey),
+                Ct
+            )
+        )
+            .Items
+            .Count;
+
+    private async Task<int> OrdersAsync(string prefix)
+    {
+        await using var db = Plain();
+        return await db.Orders.CountAsync(o => o.Number.StartsWith(prefix), Ct);
+    }
+
+    private async Task<int> NotesAsync(string prefix)
+    {
+        await using var db = Plain();
+        return await db.Notes.CountAsync(n => n.Text.StartsWith(prefix), Ct);
+    }
+
+    /// <summary>A context of its own, without Acta, so a count reads only what has committed.</summary>
+    private ShopDb Plain()
+    {
+        var builder = new DbContextOptionsBuilder<ShopDb>();
+        ShopDatabase.UseShop(builder, provider, Database.ConnectionString, retry: false);
+        return new ShopDb(builder.Options);
+    }
+}
+
+public sealed class PostgresStagedEnqueueSpec(TestDatabases databases) : StagedEnqueueSpec(Provider.Postgres, databases);
+
+public sealed class SqlServerStagedEnqueueSpec(TestDatabases databases) : StagedEnqueueSpec(Provider.SqlServer, databases);
+
+public sealed class SqliteStagedEnqueueSpec(TestDatabases databases) : StagedEnqueueSpec(Provider.Sqlite, databases);

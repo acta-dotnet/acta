@@ -97,7 +97,9 @@ Server, set `ACTA_LOCAL_PROVIDER` and provide `ConnectionStrings:acta`, `ACTA_TE
 samples create the named database (`acta-dev`) when it is absent and apply migrations, because
 `MigrateOnStartup` is enabled in dev; the login therefore needs database-creation
 permission. Provider tests create the separate `acta-test` database and apply its `acta_test`
-schema automatically on first run.
+schema automatically on first run. `tests/Acta.Tests.EntityFrameworkCore` creates `acta-test-ef` beside it on the
+same server, with Acta's `acta` schema and its own shop tables, and keeps it between runs; on SQLite it takes a temp
+file for the run and deletes it.
 
 **Schemas.** The default schema is `acta`: demos, manual dev, and your own deployments install
 there, in the `acta-dev` database. The conformance suite runs in the `acta-test` database under its
@@ -156,9 +158,15 @@ Full suite, CI-equivalent (needs the containers healthy; `tests/Acta.runsettings
 
 ```bash
 docker compose up -d --wait --wait-timeout 300
-dotnet test Acta.slnx -c Release --settings tests/Acta.runsettings
+dotnet test Acta.slnx -c Release --settings tests/Acta.runsettings --filter "FullyQualifiedName!~Acta.Tests.EntityFrameworkCore."
+dotnet test tests/Acta.Tests.EntityFrameworkCore -c Release --settings tests/Acta.runsettings
 dotnet test learn/Learn.slnx -c Release --settings tests/Acta.runsettings
 ```
+
+One SQL Server suite runs against an instance at a time, because its deadlock counter is instance-wide (see [Tests and
+time](#tests-and-time)). `dotnet test Acta.slnx` runs its test projects at once, and both
+`Acta.Tests.Conformance.SqlServer` and `Acta.Tests.EntityFrameworkCore` use SQL Server, so the solution-wide run
+filters the EF Core tests out and they run on their own after it, in CI as here.
 
 See [Testing custom jobs](./docs/developer-guide.md#testing-custom-jobs) for the test taxonomy and
 [Schema migrations](#schema-migrations) for the migration workflow.
@@ -178,7 +186,7 @@ A test passes or fails on what the code did, never on how fast the machine ran i
 - A test never repeats a deadlock: the server fixtures run with `DeadlockRetryAttempts = 1`, and `DeadlockCensusSpec` fails the run when the server's deadlock counter moved. Fix the lock order; schema work in a test goes through `TestDdl`, one batch at a time. On SQL Server the counter is instance-wide, so run one SQL Server suite per instance at a time.
 - A real timer is armed after the setup it would race, not before, and a probe that holds a handler while the fact acts keeps the framework's five-minute timeout (`chaos-holding`).
 
-To check a change against a starved runner, pin the full suite to two cores and run it several times: `taskset -c 0,1 dotnet test Acta.slnx -c Release --settings tests/Acta.runsettings` on Linux, or `start "" /affinity 3 /wait /b dotnet test Acta.slnx -c Release --settings tests\Acta.runsettings` from `cmd` on Windows.
+To check a change against a starved runner, pin the full suite's commands in [Test matrix](#test-matrix) to two cores and run them several times: prefix each with `taskset -c 0,1` on Linux, or with `start "" /affinity 3 /wait /b` from `cmd` on Windows.
 
 ### Tests that run in parallel
 
@@ -354,7 +362,8 @@ dotnet restore Acta.slnx
 cd src/Acta.Dashboard/DashboardApp && npm ci && npm test && npm run build && npm run size && cd -
 dotnet build Acta.slnx -c Release -p:ActaDashboardSkipNpm=true
 docker compose up -d --wait --wait-timeout 300
-dotnet test Acta.slnx -c Release --settings tests/Acta.runsettings
+dotnet test Acta.slnx -c Release --settings tests/Acta.runsettings --filter "FullyQualifiedName!~Acta.Tests.EntityFrameworkCore."
+dotnet test tests/Acta.Tests.EntityFrameworkCore -c Release --settings tests/Acta.runsettings
 dotnet test learn/Learn.slnx -c Release --settings tests/Acta.runsettings
 dotnet csharpier check .
 dotnet run --project tools/Acta.Emit -- check
@@ -708,7 +717,7 @@ Every field Acta logs is a mapped field in an operator's index for as long as th
 | `ActaDurationMs` | long | a span in milliseconds (clock skew, a drain) |
 | `ActaDetail` | string | the line's human-read value; one shared name, so a one-off value never becomes a new index field |
 
-- src logs only through `ActaLog` (in Acta, also used by Acta.Redis) and `ActaAspNetCoreLog`, as `[LoggerMessage]` methods: a disabled level costs one check and no formatting. `LogVocabularyTests` holds the list above, each method's parameter names and types against it, and bans a log call anywhere else in src.
+- src logs only through `ActaLog` (in Acta, also used by Acta.Redis and Acta.EntityFrameworkCore) and `ActaAspNetCoreLog`, as `[LoggerMessage]` methods: a disabled level costs one check and no formatting. `LogVocabularyTests` holds the list above, each method's parameter names and types against it, and bans a log call anywhere else in src.
 - `ActaLog.BeginJobScope` stamps `ActaJobId`, `ActaJobRef`, `ActaJobName`, `ActaNamespace`, `ActaExecutionNumber`, `ActaWorkerId`, and `ActaCorrelationKey` on every line of an attempt, the handler's own lines included; `JobLogScopeTests` pins them.
 - The success path logs nothing per job. Failures, misconfigurations and rare events log, even where the ledger also records them. Acta's only Debug line is a retried attempt's exception with its stack: the attempt's Warning names the exception's type and message, so an outage downstream warns one short line per attempt.
 - A value an operator would not filter or chart by goes into the message text or `ActaDetail`. A new field needs the one thing an operator does with it, written in the table.
@@ -727,6 +736,7 @@ Where code lives in `src/`, and the tests that hold it there.
 - `src/Acta.Postgres`, `src/Acta.SqlServer`, and `src/Acta.Sqlite` each hold the `Use{Provider}` registration, the `{Provider}Migrations` class, and outbox staging at the project root, the dialect and the migrator (which is also the startup bootstrap) under `Services/`, and its migrations under `Migrations/`, named `M{yyyyMMddHHmmss}_{name}.sql`.
 - `src/Acta.AspNetCore` is the HTTP API: `MapActaApi`, the routes in `Operations/<Group>/`, and the `Http/` helpers (route shapes, binding, validation, the JSON context, headers). It references only `Acta`, and sees only its public types.
 - `src/Acta.Dashboard` is the dashboard: the Svelte app in `DashboardApp/`, and at the project root `MapActa`, which maps the dashboard and the API in one call, and the code that serves the app. It references only `Acta.AspNetCore`, which grants it its internals, and names no type of `Acta`.
+- `src/Acta.EntityFrameworkCore` stages jobs on an EF Core context: `UseActa()` on the context's options and `Enqueue` on the context at the project root, and the save interceptor that writes the jobs. It references `Acta`, uses its public types and `ActaLog`, and is the one shipped project that references EF Core.
 - `src/Acta.Redis` is the Redis wakeup, `src/Acta.Testing` the test host and runners, and `src/Acta.Generators` the source generators.
 - A file holds one top-level type and is named for it, with the generic arities of one name together and a partial type's other files named `Type.Part.cs`; a type that exactly one other type references, tests aside, sits below that type in its file instead, and a reference from an interface's implementation counts as the interface's, so a type that only an interface and its implementations reference sits below the interface, unless a layout rule gives it a file of its own, or the two files differ in namespace, analyzer rulings, or test allowlist entries.
 
@@ -837,7 +847,7 @@ Definitions the boxes rest on: a worker is one process runtime registered for on
 | `LogVocabularyTests` | src logs only through `ActaLog` and `ActaAspNetCoreLog`, whose `[LoggerMessage]` methods take only the log-field vocabulary at its declared types |
 | `FileNameTests` | every file in `src/Acta` named for its first top-level type, a partial type's other files `Type.Part.cs` |
 | `PublicApiContractTests` | the public types and members of every shipped assembly match `PublicApiSurface.approved.txt` |
-| `ArchitectureBoundaryTests` | `Acta.AspNetCore` references only `Acta`, and `Acta.Dashboard` only `Acta.AspNetCore` |
+| `ArchitectureBoundaryTests` | `Acta.AspNetCore` references only `Acta`, and `Acta.Dashboard` only `Acta.AspNetCore`; EF Core reaches only `Acta.EntityFrameworkCore`, its tests, its how-to, and `Acta.Tests`, through any project's whole reference closure |
 | `ExceptionBaseTests` | every exception type a shipped assembly defines, public or not, derives from `ActaException` |
 
 Every rule holds with no known exception: a single violation fails its test.

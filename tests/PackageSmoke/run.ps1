@@ -38,9 +38,9 @@ else {
     dotnet build "$root/src/Acta.Generators/Acta.Generators.csproj" -c Release --nologo
     if ($LASTEXITCODE -ne 0) { throw 'build failed: Acta.Generators' }
 
-    # Redis, Testing, and AspNetCore are packed here and consumed below; Acta.Dashboard needs Node-built
-    # dashboard assets so it is only consumed when an existing feed (CI) already contains it.
-    foreach ($project in @('Acta', 'Acta.Redis', 'Acta.Testing', 'Acta.AspNetCore') + $providers) {
+    # Redis, Testing, AspNetCore, and EntityFrameworkCore are packed here and consumed below; Acta.Dashboard needs
+    # Node-built dashboard assets so it is only consumed when an existing feed (CI) already contains it.
+    foreach ($project in @('Acta', 'Acta.Redis', 'Acta.Testing', 'Acta.AspNetCore', 'Acta.EntityFrameworkCore') + $providers) {
         dotnet pack "$root/src/$project/$project.csproj" -c Release -o $feed --nologo
         if ($LASTEXITCODE -ne 0) { throw "pack failed: $project" }
     }
@@ -193,7 +193,7 @@ try {
 
     # Non-provider packages, each layered once on the cheapest provider (Sqlite) so their dependency
     # graphs are consume-proven from the feed too. Dashboard only exists in a CI-produced feed.
-    $extras = @('Acta.Redis', 'Acta.Testing', 'Acta.AspNetCore')
+    $extras = @('Acta.Redis', 'Acta.Testing', 'Acta.AspNetCore', 'Acta.EntityFrameworkCore')
     if (Get-ChildItem $feed -Filter 'Acta.Dashboard.*.nupkg' -ErrorAction SilentlyContinue) { $extras += 'Acta.Dashboard' }
     foreach ($extra in $extras) {
         $packages = @(Get-ChildItem $feed -Filter "$extra.*.nupkg")

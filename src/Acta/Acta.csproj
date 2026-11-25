@@ -53,6 +53,8 @@
     <InternalsVisibleTo Include="Acta.Sqlite" />
     <!-- The Redis wake transport composes the internal InProcessWakeup for its local delivery layer. -->
     <InternalsVisibleTo Include="Acta.Redis" />
+    <!-- The EF Core package logs a failed wake after a committed save through ActaLog, as all of src logs. -->
+    <InternalsVisibleTo Include="Acta.EntityFrameworkCore" />
     <!-- Code-emission tool reads the [DbTable]/[DbColumn] attribute graph and the ActaSchema metadata
          to render DDL and docs. -->
     <InternalsVisibleTo Include="Acta.Emit" />
