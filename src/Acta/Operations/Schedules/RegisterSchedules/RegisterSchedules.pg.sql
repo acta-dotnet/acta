@@ -5,7 +5,7 @@ CREATE TEMP TABLE _reg_lock ON COMMIT DROP AS
 SELECT 1 AS granted FROM (SELECT pg_advisory_xact_lock(hashtext('{{schema}}.schedules'), @p_namespace_id)) AS l;
 
 DROP TABLE IF EXISTS pg_temp._reg_slots;
-CREATE TEMP TABLE _reg_slots (definition_id INT PRIMARY KEY, slot_id BIGINT NOT NULL) ON COMMIT DROP;
+CREATE TEMP TABLE _reg_slots (definition_id INT4 PRIMARY KEY, slot_id BIGINT NOT NULL) ON COMMIT DROP;
 
 -- The permanent jobs whose input this deploy changes, read before the upsert below overwrites it. An input write
 -- moves the job's version, as an input update does, so one checked against the version it read never lands unseen.

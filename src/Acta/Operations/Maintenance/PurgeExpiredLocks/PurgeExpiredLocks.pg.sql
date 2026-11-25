@@ -14,4 +14,4 @@ deleted AS (
     WHERE t.lock_key = d.lock_key
     RETURNING 1
 )
-SELECT count(*)::INT AS deleted_count FROM deleted;
+SELECT count(*)::INT4 AS deleted_count FROM deleted;

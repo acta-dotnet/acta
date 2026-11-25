@@ -1,5 +1,5 @@
 CREATE OR REPLACE FUNCTION {{schema}}.reclaim_stuck_jobs(
-    p_namespace_id INT
+    p_namespace_id INT4
 )
 RETURNS TABLE (job_id BIGINT, to_status SMALLINT, parent_job_id BIGINT, job_ref UUID, lane_repaired SMALLINT)
 LANGUAGE plpgsql

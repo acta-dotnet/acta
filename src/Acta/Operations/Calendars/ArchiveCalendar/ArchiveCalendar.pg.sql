@@ -36,7 +36,7 @@ SELECT
                 )
                 OR s.availability_calendar_name = c.calendar_name
             )
-    )::INT AS dependent_count
+    )::INT4 AS dependent_count
 FROM _archive_calendar_namespace t
 INNER JOIN {{schema}}.calendars c ON c.namespace_id = t.namespace_id
 WHERE

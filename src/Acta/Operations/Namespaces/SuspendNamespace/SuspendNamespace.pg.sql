@@ -2,7 +2,7 @@
 -- comes first in a statement of its own (docs/sql-internals.md, "Schedule lock"), so an admission or a manual firing
 -- that read the namespace Active lands before the suspension or, after it, admits nothing.
 DROP TABLE IF EXISTS pg_temp._suspend_namespace_lock;
-CREATE TEMP TABLE _suspend_namespace_lock (namespace_id INT NOT NULL) ON COMMIT DROP;
+CREATE TEMP TABLE _suspend_namespace_lock (namespace_id INT4 NOT NULL) ON COMMIT DROP;
 
 INSERT INTO _suspend_namespace_lock (namespace_id)
 SELECT l.namespace_id

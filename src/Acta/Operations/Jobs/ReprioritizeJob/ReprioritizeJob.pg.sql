@@ -7,10 +7,10 @@ CREATE TEMP TABLE _reprioritize_job_lane (lane_id BIGINT NOT NULL) ON COMMIT DRO
 CREATE TEMP TABLE _reprioritize_job (
     from_status SMALLINT NOT NULL,
     from_version BIGINT NOT NULL,
-    namespace_id INT NOT NULL,
+    namespace_id INT4 NOT NULL,
     lineage_root_job_id BIGINT,
-    definition_id INT NOT NULL,
-    tenant_id INT,
+    definition_id INT4 NOT NULL,
+    tenant_id INT4,
     execution_number BIGINT NOT NULL
 ) ON COMMIT DROP;
 

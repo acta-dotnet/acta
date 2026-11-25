@@ -3,7 +3,7 @@
 DROP TABLE IF EXISTS pg_temp._acknowledge_alert;
 CREATE TEMP TABLE _acknowledge_alert (
     alert_id BIGINT NOT NULL,
-    namespace_id INT NOT NULL,
+    namespace_id INT4 NOT NULL,
     job_id BIGINT,
     already_acknowledged BOOLEAN NOT NULL
 ) ON COMMIT DROP;

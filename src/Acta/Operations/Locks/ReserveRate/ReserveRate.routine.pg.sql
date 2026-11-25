@@ -11,9 +11,9 @@
 CREATE OR REPLACE FUNCTION {{schema}}.reserve_rate(
     p_lock_key VARCHAR,
     p_job_id BIGINT,
-    p_rate_interval_ms INT,
-    p_rate_burst INT,
-    p_grace_seconds INT,
+    p_rate_interval_ms INT4,
+    p_rate_burst INT4,
+    p_grace_seconds INT4,
     p_hold_token UUID
 )
 RETURNS TABLE (resume_at_utc TIMESTAMPTZ, admitted BOOLEAN, wait_ms BIGINT)

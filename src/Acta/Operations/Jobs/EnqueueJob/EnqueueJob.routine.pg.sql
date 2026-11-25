@@ -12,7 +12,7 @@ CREATE OR REPLACE FUNCTION {{schema}}.enqueue_job(
     p_input BYTEA DEFAULT NULL,
     p_concurrency_key VARCHAR DEFAULT NULL,
     p_next_run_at_utc TIMESTAMPTZ DEFAULT NULL,
-    p_delay_seconds INT DEFAULT NULL,
+    p_delay_seconds INT4 DEFAULT NULL,
     p_parent_job_id BIGINT DEFAULT NULL,
     p_tenant_name VARCHAR DEFAULT NULL,
     p_tenant_override BOOLEAN DEFAULT FALSE,
@@ -21,28 +21,28 @@ CREATE OR REPLACE FUNCTION {{schema}}.enqueue_job(
     p_tag_value_search VARCHAR [] DEFAULT NULL,
     p_lane_name VARCHAR DEFAULT NULL,
     p_parent_execution_number BIGINT DEFAULT NULL,
-    p_parent_worker_id INT DEFAULT NULL
+    p_parent_worker_id INT4 DEFAULT NULL
 )
-RETURNS TABLE (ordinal INT, job_id BIGINT, job_ref UUID, action INT)
+RETURNS TABLE (ordinal INT4, job_id BIGINT, job_ref UUID, action INT4)
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_ns_id INT;
+    v_ns_id INT4;
     v_ns_status SMALLINT;
-    v_def_id INT;
+    v_def_id INT4;
     v_def_priority SMALLINT;
     v_def_event_recording SMALLINT;
     v_def_status SMALLINT;
     v_def_tenant_req SMALLINT;
-    v_tenant_id INT;
+    v_tenant_id INT4;
     v_tenant_status SMALLINT;
     v_lineage BIGINT;
     v_parent_corr VARCHAR;
-    v_parent_tenant INT;
+    v_parent_tenant INT4;
     v_job_id BIGINT;
     v_held_id BIGINT;
     v_held_ref UUID;
-    v_held_tenant INT;
+    v_held_tenant INT4;
     v_lane VARCHAR;
     v_lane_id BIGINT;
 BEGIN

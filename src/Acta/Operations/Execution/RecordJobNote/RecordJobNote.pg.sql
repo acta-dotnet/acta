@@ -44,4 +44,4 @@ FROM {{schema}}.jobs j
 INNER JOIN owner o ON o.job_id = j.job_id
 RETURNING 1
 )
-SELECT count(*)::INT AS inserted FROM inserted;
+SELECT count(*)::INT4 AS inserted FROM inserted;

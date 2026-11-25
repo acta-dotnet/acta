@@ -5,13 +5,13 @@ DROP TABLE IF EXISTS pg_temp._trigger_schedule_lock;
 DROP TABLE IF EXISTS pg_temp._trigger_schedule_slot;
 DROP TABLE IF EXISTS pg_temp._trigger_schedule_target;
 DROP TABLE IF EXISTS pg_temp._trigger_schedule_action;
-CREATE TEMP TABLE _trigger_schedule_lock (granted INT NOT NULL) ON COMMIT DROP;
+CREATE TEMP TABLE _trigger_schedule_lock (granted INT4 NOT NULL) ON COMMIT DROP;
 CREATE TEMP TABLE _trigger_schedule_slot (
     job_status_code SMALLINT NOT NULL,
     firing_status_code SMALLINT,
     execution_number BIGINT NOT NULL
 ) ON COMMIT DROP;
-CREATE TEMP TABLE _trigger_schedule_target (schedule_id INT NOT NULL, schedule_status_code SMALLINT NOT NULL) ON COMMIT DROP;
+CREATE TEMP TABLE _trigger_schedule_target (schedule_id INT4 NOT NULL, schedule_status_code SMALLINT NOT NULL) ON COMMIT DROP;
 CREATE TEMP TABLE _trigger_schedule_action (action SMALLINT NOT NULL) ON COMMIT DROP;
 
 INSERT INTO _trigger_schedule_lock (granted)

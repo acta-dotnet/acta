@@ -25,7 +25,7 @@ SELECT
                 )
                 OR s.availability_calendar_name = f.calendar_name
             )
-    )::INT AS dependent_count
+    )::INT4 AS dependent_count
 FROM (
     SELECT
         c.namespace_id,

@@ -9,10 +9,10 @@
 CREATE OR REPLACE FUNCTION {{schema}}.wait_job_signal(
     p_job_id BIGINT,
     p_execution_number BIGINT,
-    p_leased_by_worker_id INT,
+    p_leased_by_worker_id INT4,
     p_checkpoint_kind_code SMALLINT,
     p_checkpoint_name VARCHAR,
-    p_timeout_seconds INT DEFAULT NULL,
+    p_timeout_seconds INT4 DEFAULT NULL,
     p_due_at_utc TIMESTAMPTZ DEFAULT NULL
 )
 RETURNS TABLE (
@@ -30,7 +30,7 @@ DECLARE
     v_fmt SMALLINT;
     v_val BYTEA;
     v_due TIMESTAMPTZ;
-    v_armed INT;
+    v_armed INT4;
     v_outcome SMALLINT := 1 /* WaitJobSignalOutcomeCode.SuspendPending */;
     v_expired_due TIMESTAMPTZ;
 BEGIN

@@ -4,13 +4,13 @@ DROP TABLE IF EXISTS pg_temp._update_job_input;
 CREATE TEMP TABLE _update_job_input (
     from_status SMALLINT NOT NULL,
     from_version BIGINT NOT NULL,
-    namespace_id INT NOT NULL,
+    namespace_id INT4 NOT NULL,
     lineage_root_job_id BIGINT,
-    definition_id INT NOT NULL,
-    tenant_id INT,
+    definition_id INT4 NOT NULL,
+    tenant_id INT4,
     execution_number BIGINT NOT NULL,
     old_format_id SMALLINT NOT NULL,
-    old_bytes INT
+    old_bytes INT4
 ) ON COMMIT DROP;
 
 INSERT INTO _update_job_input (

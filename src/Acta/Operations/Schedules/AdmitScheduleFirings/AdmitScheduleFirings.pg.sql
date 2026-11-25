@@ -12,7 +12,7 @@ SELECT
     g.ordinal, g.job_id, g.expected_job_version, g.schedule_id, g.expected_state_version, g.admit, g.envelope,
     g.job_ref, g.idempotency_key, g.trigger_message, g.trigger_actor, g.trigger_details
 FROM json_to_recordset(@p_groups::json) AS g (
-    ordinal INT, job_id BIGINT, expected_job_version BIGINT, schedule_id INT, expected_state_version BIGINT, admit BOOLEAN,
+    ordinal INT4, job_id BIGINT, expected_job_version BIGINT, schedule_id INT4, expected_state_version BIGINT, admit BOOLEAN,
     envelope TEXT, job_ref UUID, idempotency_key VARCHAR, trigger_message VARCHAR, trigger_actor VARCHAR, trigger_details TEXT);
 CREATE TEMP TABLE _adm_rows ON COMMIT DROP AS
 SELECT
@@ -21,14 +21,14 @@ SELECT
     a.pause_ended, a.admitted_details, a.skipped_details, a.expired_details, a.evaluation_error,
     a.expire_paused, a.check_only
 FROM json_to_recordset(@p_rows::json) AS a (
-    group_ordinal INT, schedule_id INT, schedule_name VARCHAR, expected_version BIGINT, expected_schedule_version BIGINT,
+    group_ordinal INT4, schedule_id INT4, schedule_name VARCHAR, expected_version BIGINT, expected_schedule_version BIGINT,
     next_occurrence_at_utc TIMESTAMPTZ, next_evaluation_at_utc TIMESTAMPTZ,
     evaluation_status_code SMALLINT, pause_ended BOOLEAN, admitted_details TEXT, skipped_details TEXT,
     expired_details TEXT, evaluation_error VARCHAR, expire_paused BOOLEAN, check_only BOOLEAN);
 CREATE TEMP TABLE _adm_slots (job_id BIGINT NOT NULL, valid BOOLEAN NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _adm_states (schedule_id INT NOT NULL, version BIGINT NOT NULL, schedule_version BIGINT NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _adm_valid (ordinal INT NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _adm_lock (granted INT NOT NULL) ON COMMIT DROP;
+CREATE TEMP TABLE _adm_states (schedule_id INT4 NOT NULL, version BIGINT NOT NULL, schedule_version BIGINT NOT NULL) ON COMMIT DROP;
+CREATE TEMP TABLE _adm_valid (ordinal INT4 NOT NULL) ON COMMIT DROP;
+CREATE TEMP TABLE _adm_lock (granted INT4 NOT NULL) ON COMMIT DROP;
 
 INSERT INTO _adm_lock (granted)
 SELECT 1 FROM (SELECT pg_advisory_xact_lock_shared(hashtext('{{schema}}.schedules'), @p_namespace_id)) AS l;

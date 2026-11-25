@@ -9,10 +9,10 @@ CREATE TEMP TABLE _pause_job (
     from_status SMALLINT NOT NULL,
     from_version BIGINT NOT NULL,
     lane_id BIGINT,
-    namespace_id INT NOT NULL,
+    namespace_id INT4 NOT NULL,
     lineage_root_job_id BIGINT,
-    definition_id INT NOT NULL,
-    tenant_id INT,
+    definition_id INT4 NOT NULL,
+    tenant_id INT4,
     execution_number BIGINT NOT NULL,
     applied BOOLEAN NOT NULL
 ) ON COMMIT DROP;

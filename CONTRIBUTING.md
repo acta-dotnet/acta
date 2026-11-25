@@ -424,6 +424,8 @@ LIMIT 1;
   `x, x_override, x_effective` policy triples stay on one line per family); the same latitude
   covers recurring paired predicates in `WHERE` (the tag owner `entity_code = N AND entity_id = x`
   idiom).
+- PostgreSQL SQL spells a 32-bit integer `INT4`, never `INTEGER` or `INT`, because other
+  PostgreSQL-compatible databases read those words as another width.
 - Target line length 140, matching `.csharpierrc.json`.
 
 ## C# comment style

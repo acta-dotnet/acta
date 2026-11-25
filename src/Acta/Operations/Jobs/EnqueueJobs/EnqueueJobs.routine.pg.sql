@@ -1,7 +1,7 @@
 -- Lock order: the batch's lanes in id order, then the parent rows (docs/sql-internals.md,
 -- "Lane lock order").
 CREATE OR REPLACE FUNCTION {{schema}}.enqueue_jobs(
-    p_b_ordinal INT [],
+    p_b_ordinal INT4 [],
     p_b_job_ref UUID [],
     p_b_namespace_name VARCHAR [],
     p_b_job_name VARCHAR [],
@@ -12,29 +12,29 @@ CREATE OR REPLACE FUNCTION {{schema}}.enqueue_jobs(
     p_b_input BYTEA [],
     p_b_concurrency_key VARCHAR [],
     p_b_next_run_at_utc TIMESTAMPTZ [],
-    p_b_delay_seconds INT [],
+    p_b_delay_seconds INT4 [],
     p_b_parent_job_id BIGINT [],
     p_b_tenant_name VARCHAR [],
     p_b_tenant_override BOOLEAN [],
-    p_tag_ordinal INT [],
+    p_tag_ordinal INT4 [],
     p_tag_name VARCHAR [],
     p_tag_value VARCHAR [],
     p_tag_value_search VARCHAR [],
     p_b_lane_name VARCHAR [] DEFAULT NULL
 )
-RETURNS TABLE (ordinal INT, job_id BIGINT, job_ref UUID, action INT)
+RETURNS TABLE (ordinal INT4, job_id BIGINT, job_ref UUID, action INT4)
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    batch_count INT;
-    inserted_count INT;
-    resolved_count INT;
-    laned_count INT;
-    ns_active_count INT;
-    parent_count INT;
-    parent_live INT;
-    lane_count INT;
-    locked_count INT;
+    batch_count INT4;
+    inserted_count INT4;
+    resolved_count INT4;
+    laned_count INT4;
+    ns_active_count INT4;
+    parent_count INT4;
+    parent_live INT4;
+    lane_count INT4;
+    locked_count INT4;
     locked_lane RECORD;
     v_lane VARCHAR [];
 BEGIN
@@ -92,7 +92,7 @@ BEGIN
     lane_count := 0;
     IF laned_count > 0 THEN
         CREATE TEMP TABLE IF NOT EXISTS _enq_lanes (
-            namespace_id INT NOT NULL,
+            namespace_id INT4 NOT NULL,
             lane_name VARCHAR NOT NULL,
             lane_id BIGINT,
             busy BOOLEAN,
@@ -257,15 +257,15 @@ BEGIN
     -- An open transaction keeps the temp table an older routine made across a migration, so new columns take a new name.
     CREATE TEMP TABLE IF NOT EXISTS _enq_rows (
         job_id BIGINT PRIMARY KEY,
-        ordinal INT NOT NULL,
+        ordinal INT4 NOT NULL,
         job_ref UUID NOT NULL,
         parent_job_id BIGINT,
         lineage_root_job_id BIGINT,
         idempotency_key VARCHAR,
         correlation_key VARCHAR,
-        namespace_id INT NOT NULL,
-        definition_id INT NOT NULL,
-        tenant_id INT,
+        namespace_id INT4 NOT NULL,
+        definition_id INT4 NOT NULL,
+        tenant_id INT4,
         input_format_id SMALLINT NOT NULL,
         input BYTEA,
         concurrency_key VARCHAR,
@@ -278,7 +278,7 @@ BEGIN
         lane_busy BOOLEAN,
         held_id BIGINT,
         held_ref UUID,
-        held_tenant INT
+        held_tenant INT4
     ) ON COMMIT DROP;
     TRUNCATE _enq_rows;
 

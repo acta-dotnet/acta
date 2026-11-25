@@ -10,11 +10,11 @@ CREATE TEMP TABLE _pub_rows ON COMMIT DROP AS
 SELECT
     r.schedule_id, r.expected_version, r.expected_state_version, r.next_occurrence_at_utc, r.retimed_details, r.skipped_details
 FROM json_to_recordset(@p_rows::json) AS r (
-    schedule_id INT, expected_version BIGINT, expected_state_version BIGINT, next_occurrence_at_utc TIMESTAMPTZ, retimed_details TEXT,
+    schedule_id INT4, expected_version BIGINT, expected_state_version BIGINT, next_occurrence_at_utc TIMESTAMPTZ, retimed_details TEXT,
     skipped_details TEXT);
-CREATE TEMP TABLE _pub_lock (granted INT NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _pub_states (schedule_id INT NOT NULL, version BIGINT NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _pub_valid (ok INT NOT NULL) ON COMMIT DROP;
+CREATE TEMP TABLE _pub_lock (granted INT4 NOT NULL) ON COMMIT DROP;
+CREATE TEMP TABLE _pub_states (schedule_id INT4 NOT NULL, version BIGINT NOT NULL) ON COMMIT DROP;
+CREATE TEMP TABLE _pub_valid (ok INT4 NOT NULL) ON COMMIT DROP;
 
 INSERT INTO _pub_lock (granted)
 SELECT 1

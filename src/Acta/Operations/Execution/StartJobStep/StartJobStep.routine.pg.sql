@@ -1,7 +1,7 @@
 CREATE OR REPLACE FUNCTION {{schema}}.start_job_step(
     p_job_id BIGINT,
     p_execution_number BIGINT,
-    p_leased_by_worker_id INT,
+    p_leased_by_worker_id INT4,
     p_step_name VARCHAR,
     p_at_most_once BOOLEAN
 )

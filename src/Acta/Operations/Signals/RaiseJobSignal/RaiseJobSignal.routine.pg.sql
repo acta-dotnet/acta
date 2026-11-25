@@ -24,10 +24,10 @@ DECLARE
     v_landing VARCHAR;
     v_child_ref VARCHAR;
     v_from_status SMALLINT;
-    v_namespace_id INT;
+    v_namespace_id INT4;
     v_lineage_root_job_id BIGINT;
-    v_definition_id INT;
-    v_tenant_id INT;
+    v_definition_id INT4;
+    v_tenant_id INT4;
     v_execution_number BIGINT;
     v_event_recording SMALLINT;
     v_details BYTEA;

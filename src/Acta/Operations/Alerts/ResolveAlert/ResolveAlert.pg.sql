@@ -3,7 +3,7 @@
 DROP TABLE IF EXISTS pg_temp._resolve_alert;
 CREATE TEMP TABLE _resolve_alert (
     alert_id BIGINT NOT NULL,
-    namespace_id INT NOT NULL,
+    namespace_id INT4 NOT NULL,
     job_id BIGINT,
     already_resolved BOOLEAN NOT NULL
 ) ON COMMIT DROP;

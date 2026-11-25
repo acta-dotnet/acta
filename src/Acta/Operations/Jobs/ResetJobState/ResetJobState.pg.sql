@@ -49,4 +49,4 @@ recorded AS (
     FROM target t
     WHERE t.event_recording_code = 20 /* EventRecordingCode.Audit */
 )
-SELECT count(*)::INT AS applied FROM target;
+SELECT count(*)::INT4 AS applied FROM target;

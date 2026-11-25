@@ -19,7 +19,7 @@ deleted AS (
     WHERE e.worker_id = d.worker_id AND e.event_id = d.event_id
 )
 SELECT
-    (SELECT count(*)::INT FROM event_del) AS deleted_count,
+    (SELECT count(*)::INT4 FROM event_del) AS deleted_count,
     COALESCE(l.created_at_utc, @p_after_created_utc) AS last_created_utc,
     COALESCE(l.event_id, @p_after_event_id) AS last_event_id
 FROM (SELECT 1) one

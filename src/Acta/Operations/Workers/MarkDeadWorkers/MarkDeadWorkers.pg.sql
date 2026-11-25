@@ -38,4 +38,4 @@ evt AS (
     FROM dead d
     RETURNING 1
 )
-SELECT count(*)::INT AS marked FROM dead;
+SELECT count(*)::INT4 AS marked FROM dead;

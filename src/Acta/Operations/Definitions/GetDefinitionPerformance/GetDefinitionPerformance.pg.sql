@@ -3,7 +3,7 @@
 -- figures, which keeps order, so a percentile taken over the counts is the exact percentile truncated the same way.
 SELECT
     -- An interval is numbered once per group: EXTRACT answers numeric, which a row pays for and date_bin does not.
-    (EXTRACT(EPOCH FROM a.interval_start_utc - @p_created_from_utc) / @p_interval_seconds)::integer AS interval_number,
+    (EXTRACT(EPOCH FROM a.interval_start_utc - @p_created_from_utc) / @p_interval_seconds)::int4 AS interval_number,
     a.event_code,
     a.duration_group_ms,
     a.wait_group_ms,

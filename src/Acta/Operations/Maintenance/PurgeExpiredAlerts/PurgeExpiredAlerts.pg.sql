@@ -18,8 +18,8 @@ deleted AS (
     RETURNING a.delivery_status_code
 )
 SELECT
-    count(*)::INT AS deleted_count,
+    count(*)::INT4 AS deleted_count,
     count(*) FILTER (
         WHERE delivery_status_code IN (10 /* AlertDeliveryStatusCode.Pending */, 20 /* AlertDeliveryStatusCode.Retrying */)
-    )::INT AS undelivered_count
+    )::INT4 AS undelivered_count
 FROM deleted;

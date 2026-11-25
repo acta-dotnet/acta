@@ -83,7 +83,7 @@ DELETE FROM {{schema}}.jobs j WHERE j.job_id = ANY (ARRAY(SELECT p.job_id FROM _
 DELETE FROM {{schema}}.jobs_state r WHERE r.job_id = ANY (ARRAY(SELECT p.job_id FROM _purge_jobs p));
 
 SELECT
-    (SELECT count(*)::INT FROM _purge_jobs) AS deleted_count,
+    (SELECT count(*)::INT4 FROM _purge_jobs) AS deleted_count,
     l.retention_until_utc AS next_retention_utc,
     COALESCE(l.job_id, 0) AS next_job_id
 FROM (SELECT 1) one

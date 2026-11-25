@@ -3,8 +3,8 @@
 CREATE TEMP TABLE IF NOT EXISTS _retire_lanes (lane_id BIGINT PRIMARY KEY) ON COMMIT DROP;
 CREATE TEMP TABLE IF NOT EXISTS _retire_action (action SMALLINT NOT NULL, version BIGINT) ON COMMIT DROP;
 CREATE TEMP TABLE IF NOT EXISTS _retire_cancelled (job_id BIGINT NOT NULL, parent_job_id BIGINT, job_ref UUID NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE IF NOT EXISTS _retire_promoted (promoted INT NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE IF NOT EXISTS _retire_lock (granted INT NOT NULL) ON COMMIT DROP;
+CREATE TEMP TABLE IF NOT EXISTS _retire_promoted (promoted INT4 NOT NULL) ON COMMIT DROP;
+CREATE TEMP TABLE IF NOT EXISTS _retire_lock (granted INT4 NOT NULL) ON COMMIT DROP;
 
 -- The namespace's schedule lock, exclusive, before any row lock (docs/sql-internals.md, "Schedule lock").
 INSERT INTO _retire_lock (granted)

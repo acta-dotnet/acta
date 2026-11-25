@@ -14,7 +14,7 @@ FROM (
 
 DROP TABLE IF EXISTS pg_temp._update_definition_overrides;
 CREATE TEMP TABLE _update_definition_overrides (
-    namespace_id INT NOT NULL,
+    namespace_id INT4 NOT NULL,
     version BIGINT NOT NULL,
     meter VARCHAR NOT NULL,
     stamp TIMESTAMPTZ NOT NULL

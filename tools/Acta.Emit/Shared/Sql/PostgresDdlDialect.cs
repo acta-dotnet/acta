@@ -29,7 +29,7 @@ internal sealed class PostgresDdlDialect : SqlDdlDialect
             DbKind.Boolean => "boolean",
             DbKind.Byte => "smallint",
             DbKind.Int16 => "smallint",
-            DbKind.Int32 => "integer",
+            DbKind.Int32 => "int4",
             DbKind.Int64 => "bigint",
             DbKind.Guid => "uuid",
             DbKind.UtcInstant => "timestamptz",

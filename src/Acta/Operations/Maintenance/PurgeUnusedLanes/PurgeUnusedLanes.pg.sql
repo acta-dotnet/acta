@@ -21,4 +21,4 @@ WITH deleted AS (
         AND NOT EXISTS (SELECT 1 FROM {{schema}}.jobs_state r WHERE r.lane_id = l.lane_id)
     RETURNING 1
 )
-SELECT count(*)::INT AS deleted_count FROM deleted;
+SELECT count(*)::INT4 AS deleted_count FROM deleted;

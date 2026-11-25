@@ -1,12 +1,12 @@
 CREATE OR REPLACE FUNCTION {{schema}}.extend_worker_leases(
-    p_leased_by_worker_id INT,
-    p_lease_ttl_seconds INT,
+    p_leased_by_worker_id INT4,
+    p_lease_ttl_seconds INT4,
     p_draining BOOLEAN,
     p_job_ids BIGINT[],
     p_execution_numbers BIGINT[],
     p_lock_keys VARCHAR[],
     p_hold_tokens UUID[],
-    p_recovery_interval_seconds INT
+    p_recovery_interval_seconds INT4
 )
 RETURNS TABLE (
     job_id BIGINT,
@@ -20,7 +20,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     v_new_expiry TIMESTAMPTZ := now() + (p_lease_ttl_seconds * INTERVAL '1 second');
-    v_namespace_id INT;
+    v_namespace_id INT4;
     v_was_dead BOOLEAN;
     v_recovery_claimed BOOLEAN := FALSE;
 BEGIN

@@ -88,8 +88,8 @@ FROM (
     -- headline reads them, so any other status skips both reads and answers null.
     LEFT JOIN LATERAL (
         SELECT
-            count(*) FILTER (WHERE e.event_code = 9 /* EventCode.JobExecutionFailed */)::int AS failed_executions,
-            count(*) FILTER (WHERE e.event_code = 10 /* EventCode.JobExecutionOrphaned */)::int AS orphaned_executions
+            count(*) FILTER (WHERE e.event_code = 9 /* EventCode.JobExecutionFailed */)::int4 AS failed_executions,
+            count(*) FILTER (WHERE e.event_code = 10 /* EventCode.JobExecutionOrphaned */)::int4 AS orphaned_executions
         FROM {{schema}}.events e
         WHERE
             r.job_status_code = 100 /* JobStatusCode.Succeeded */

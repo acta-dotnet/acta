@@ -26,6 +26,9 @@ public static partial class DialectLeakageAssert
         ("OUTPUT INSERTED", new(@"\bOUTPUT\s+INSERTED\b", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
         ("HOLDLOCK", Word("HOLDLOCK")),
         ("READPAST", Word("READPAST")),
+        // Valid PostgreSQL, but another width on compatible servers (CONTRIBUTING.md, "SQL style").
+        ("INTEGER (write INT4)", Word("INTEGER")),
+        ("INT (write INT4)", Word("INT")),
     ];
 
     private static readonly (string Token, Regex Pattern)[] MssqlBanned =
@@ -118,7 +121,7 @@ public static partial class DialectLeakageAssert
     private static Regex Top() => new(@"\bTOP\s*(\(|\d)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     // A bracketed single identifier with nothing else inside ([order], [Group]) is T-SQL bracket-quoting.
-    // pg's own array syntax (VARCHAR[], ARRAY[]::INT[]) always leaves the brackets empty or numeric, so
+    // pg's own array syntax (VARCHAR[], ARRAY[]::INT4[]) always leaves the brackets empty or numeric, so
     // it never matches this shape.
     private static Regex BracketIdentifier() => new(@"\[[A-Za-z_][A-Za-z0-9_]*\]", RegexOptions.Compiled);
 

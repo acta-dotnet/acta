@@ -4,9 +4,9 @@ DROP TABLE IF EXISTS pg_temp._purge_job;
 DROP TABLE IF EXISTS pg_temp._purge_job_action;
 CREATE TEMP TABLE _purge_job (
     from_status SMALLINT NOT NULL,
-    namespace_id INT NOT NULL,
-    definition_id INT NOT NULL,
-    tenant_id INT,
+    namespace_id INT4 NOT NULL,
+    definition_id INT4 NOT NULL,
+    tenant_id INT4,
     lineage_root_job_id BIGINT,
     parent_job_id BIGINT,
     eligible BOOLEAN NOT NULL

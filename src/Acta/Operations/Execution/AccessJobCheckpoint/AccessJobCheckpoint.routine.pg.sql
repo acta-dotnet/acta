@@ -2,17 +2,17 @@ CREATE OR REPLACE FUNCTION {{schema}}.access_job_checkpoint(
     p_action SMALLINT,
     p_job_id BIGINT,
     p_execution_number BIGINT,
-    p_leased_by_worker_id INT,
+    p_leased_by_worker_id INT4,
     p_checkpoint_kind_code SMALLINT,
     p_checkpoint_name VARCHAR,
     p_value_format_id SMALLINT,
     p_value BYTEA
 )
-RETURNS TABLE (found INT, value_format_id SMALLINT, value BYTEA, version BIGINT)
+RETURNS TABLE (found INT4, value_format_id SMALLINT, value BYTEA, version BIGINT)
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_deleted INTEGER;
+    v_deleted INT4;
 BEGIN
     IF p_action IN (10 /* AccessJobCheckpointAction.Set */, 30 /* AccessJobCheckpointAction.GetOrSet */)
        AND (p_value_format_id = 0 /* JobPayloadFormat.None */ OR p_value IS NULL) THEN

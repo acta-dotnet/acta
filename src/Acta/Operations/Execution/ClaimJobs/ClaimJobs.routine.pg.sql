@@ -1,14 +1,14 @@
 CREATE OR REPLACE FUNCTION {{schema}}.claim_jobs(
-    p_namespace_id INT,
-    p_leased_by_worker_id INT,
-    p_claim_limit INT,
-    p_lease_ttl_seconds INT,
-    p_excluded_definition_ids INT[] DEFAULT '{}',
+    p_namespace_id INT4,
+    p_leased_by_worker_id INT4,
+    p_claim_limit INT4,
+    p_lease_ttl_seconds INT4,
+    p_excluded_definition_ids INT4[] DEFAULT '{}',
     p_claim_from_utc TIMESTAMPTZ DEFAULT NULL
 )
 RETURNS TABLE (
     job_id BIGINT,
-    definition_id INT,
+    definition_id INT4,
     execution_number BIGINT,
     idempotency_key VARCHAR,
     job_kind_code SMALLINT,
@@ -18,14 +18,14 @@ RETURNS TABLE (
     input BYTEA,
     next_run_at_utc TIMESTAMPTZ,
     created_at_utc TIMESTAMPTZ,
-    failure_count INT,
+    failure_count INT4,
     job_ref UUID,
-    tenant_id INT,
+    tenant_id INT4,
     db_now TIMESTAMPTZ,
     next_ready_at_utc TIMESTAMPTZ,
     lane_id BIGINT,
     parent_job_id BIGINT,
-    schedule_id INT
+    schedule_id INT4
 )
 LANGUAGE sql
 AS $$
@@ -137,7 +137,7 @@ AS $$
     UNION ALL
     SELECT
         NULL::bigint,
-        NULL::int,
+        NULL::int4,
         NULL::bigint,
         NULL::varchar,
         NULL::smallint,
@@ -149,7 +149,7 @@ AS $$
         NULL::timestamptz,
         NULL::smallint,
         NULL::uuid,
-        NULL::int,
+        NULL::int4,
         c.db_now,
         /* The earliest head across the bands: each band's first index row is its earliest instant. */
         (SELECT MIN(head.next_run_at_utc)
@@ -178,7 +178,7 @@ AS $$
             ) head),
         NULL::bigint,
         NULL::bigint,
-        NULL::int
+        NULL::int4
     FROM clock c
     WHERE NOT EXISTS (SELECT 1 FROM updated)
     ORDER BY job_id NULLS LAST;

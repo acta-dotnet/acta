@@ -1,9 +1,9 @@
 CREATE OR REPLACE FUNCTION {{schema}}.arm_or_consume_job_sleep_timer(
     p_job_id BIGINT,
     p_execution_number BIGINT,
-    p_leased_by_worker_id INT,
+    p_leased_by_worker_id INT4,
     p_checkpoint_name VARCHAR,
-    p_delay_seconds INT DEFAULT NULL,
+    p_delay_seconds INT4 DEFAULT NULL,
     p_resume_at_utc TIMESTAMPTZ DEFAULT NULL
 )
 RETURNS TABLE (

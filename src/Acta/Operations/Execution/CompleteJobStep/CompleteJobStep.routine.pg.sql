@@ -1,7 +1,7 @@
 CREATE OR REPLACE FUNCTION {{schema}}.complete_job_step(
     p_job_id BIGINT,
     p_execution_number BIGINT,
-    p_leased_by_worker_id INT,
+    p_leased_by_worker_id INT4,
     p_step_name VARCHAR,
     p_succeeded BOOLEAN,
     p_result_format_id SMALLINT,
@@ -16,7 +16,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     v_now TIMESTAMPTZ := now();
-    v_rows INT;
+    v_rows INT4;
 BEGIN
     -- The step changes only while this attempt holds the job's row, share-locked to commit before the step row
     -- (docs/sql-internals.md, "Execution fence").

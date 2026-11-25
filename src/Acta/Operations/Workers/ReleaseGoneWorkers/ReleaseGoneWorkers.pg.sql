@@ -1,5 +1,5 @@
 WITH gone AS (
-    SELECT g.worker_id::int AS worker_id
+    SELECT g.worker_id::int4 AS worker_id
     FROM json_array_elements_text(@p_worker_ids::json) AS g (worker_id)
 ),
 

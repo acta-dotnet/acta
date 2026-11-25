@@ -24,6 +24,13 @@ public sealed class DialectLeakageAssertTests
 
     [Fact]
     public void Clean_snippet_passes() => Assert.Empty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", "SELECT 1;"));
+
+    [Fact]
+    public void Pg_integer_without_its_width_fails_and_int4_passes()
+    {
+        Assert.NotEmpty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", "SELECT count(*)::int FROM x;"));
+        Assert.Empty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", "SELECT count(*)::INT4, NULL::INT4[] FROM x;"));
+    }
 }
 
 public sealed class SqlStyleAssertTests
