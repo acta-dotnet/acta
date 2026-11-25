@@ -214,9 +214,9 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
             failures.Add($"JobsOptions.AlertChannelValidationMode has undefined value {(byte)options.AlertChannelValidationMode}.");
         }
 
-        if (!Enum.IsDefined(options.PayloadContractDriftMode))
+        if (!Enum.IsDefined(options.ContractDriftMode))
         {
-            failures.Add($"JobsOptions.PayloadContractDriftMode has undefined value {(byte)options.PayloadContractDriftMode}.");
+            failures.Add($"JobsOptions.ContractDriftMode has undefined value {(byte)options.ContractDriftMode}.");
         }
     }
 }

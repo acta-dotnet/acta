@@ -48,7 +48,7 @@ internal sealed class CatalogRegistrar(
         var storedContracts = (await _definitions.ListDefinitionContractsAsync(namespaceId, transaction, ct)).Contracts;
         ValidateScheduledDelivery(ns, allDescriptors, storedContracts);
         var contractDrifts = ContractDriftDetector.Detect(allDescriptors, storedContracts);
-        ContractDriftPolicy.Apply(_options.Value.PayloadContractDriftMode, contractDrifts, ns, _log);
+        ContractDriftPolicy.Apply(_options.Value.ContractDriftMode, contractDrifts, ns, _log);
         var resolve = await ValidateCalendarsAsync(ns, namespaceId, allDescriptors, transaction, ct);
 
         var registered = await _definitions.RegisterDefinitionsAsync(

@@ -199,7 +199,7 @@ public sealed class JobsOptions
     /// by their own stored format id; it affects enqueues made from then on and the CLR type old rows
     /// dispatch into. Default <c>Warn</c>.
     /// </summary>
-    public PayloadContractDriftMode PayloadContractDriftMode { get; set; } = PayloadContractDriftMode.Warn;
+    public ContractDriftMode ContractDriftMode { get; set; } = ContractDriftMode.Warn;
 
     /// <summary>
     /// Per-process; must differ across a rolling deploy (it identifies the build). Opaque deployment

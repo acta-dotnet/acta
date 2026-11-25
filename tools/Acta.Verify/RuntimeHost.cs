@@ -96,7 +96,7 @@ internal static class RuntimeHost
                 {
                     o.HeartbeatInterval = TimeSpan.FromSeconds(heartbeat);
                 }
-                o.PayloadContractDriftMode = PayloadContractDriftMode.Fail;
+                o.ContractDriftMode = ContractDriftMode.Fail;
                 if (Environment.GetEnvironmentVariable("ACTA_VERIFY_FIXTURE") is { } fixture)
                 {
                     o.DeploymentVersion = "verify-fixture-" + fixture;

@@ -156,8 +156,8 @@ public sealed class RegisterDefinitionsSpec : ActaStorageTestBase<ConformanceFix
         var incoming = ImmutableArray.Create(Def(job, 1, typeof(string)));
         var drifts = ContractDriftDetector.Detect(incoming, stored);
 
-        Assert.Throws<PayloadContractDriftException>(() =>
-            ContractDriftPolicy.Apply(PayloadContractDriftMode.Fail, drifts, TestNamespace, NullLogger.Instance)
+        Assert.Throws<ContractDriftException>(() =>
+            ContractDriftPolicy.Apply(ContractDriftMode.Fail, drifts, TestNamespace, NullLogger.Instance)
         );
 
         var after = await ReadAsync(job, ct);

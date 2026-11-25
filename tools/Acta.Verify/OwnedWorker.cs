@@ -91,7 +91,7 @@ internal sealed class OwnedWorker : IDisposable
     {
         while (await reader.ReadLineAsync() is { } line)
         {
-            _contractRejected |= line.Contains("PayloadContractDriftException", StringComparison.Ordinal);
+            _contractRejected |= line.Contains("ContractDriftException", StringComparison.Ordinal);
             if (readiness && line.StartsWith("ACTA_VERIFY_SETTINGS ", StringComparison.Ordinal))
             {
                 var values = line.Split(' ')[1..].Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray();

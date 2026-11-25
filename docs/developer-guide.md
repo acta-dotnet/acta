@@ -800,7 +800,7 @@ alert settings, or lease/heartbeat relationships fail fast.
 | `MaxInlinePayloadBytes` | 1 MiB | cluster data | The cap on what a caller sends, for inline writes and the HTTP request body. A handler's or a step's result past it is stored with a warning, up to 16 MiB or this cap where it is set higher. |
 | `AlertFailureThreshold` | 3 | cluster data | Automatic failure count threshold for escalation. |
 | `AlertChannelValidationMode` | `Warn` | startup policy | `Off`, `Warn`, or `Fail` when definitions route to missing alert channels. |
-| `PayloadContractDriftMode` | `Warn` | deploy policy | `Warn` or `Fail` when a deploy changes input or result contract columns. |
+| `ContractDriftMode` | `Warn` | deploy policy | `Warn` or `Fail` when a deploy changes input or result contract columns. |
 | `DeploymentVersion` | assembly informational version | per process | The version a deploy records and a worker starts as, written to `deployments` and `workers`; it must identify the build and differ across releases. |
 | `EnvironmentName` | `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then `Production` | per process | Matched against a `[Schedule]`'s `Environments`; a schedule without environments is deployed everywhere. |
 | `AllowClockSkew` | `false` | startup policy | Downgrades excessive host/database clock skew from failure to warning. |
@@ -945,7 +945,7 @@ A job enqueued before a deploy can run after it, so a new handler must process t
 - **Keep the job name** for changes old payloads survive: an optional, nullable, or defaulted field, a result field old readers tolerate, or new behavior that keeps the meaning of existing fields.
 - **Use a new versioned name** (`send-invoice-v2`) when old payloads would be misread or rejected: a renamed, removed, or retyped field, a changed meaning, another input type or payload format, or required data old rows cannot supply. Put the new version right under the old one: from then on there are two handlers to maintain, until the old one's rows have finished. Keep the old handler registered until none of its rows can still run, wait, or be restarted. Dropping a handler cancels nothing: its rows stay Ready until a build carries it again or an operator retires the definition.
 
-`PayloadContractDriftMode` compares only the stored input and result type names and payload formats when a deploy runs; it is not a JSON schema check. Set it to `Fail` where a deploy should stop on such a change.
+`ContractDriftMode` compares only the stored input and result type names and payload formats when a deploy runs; it is not a JSON schema check. Set it to `Fail` where a deploy should stop on such a change.
 
 ### Renaming a step, variable, signal or timer
 

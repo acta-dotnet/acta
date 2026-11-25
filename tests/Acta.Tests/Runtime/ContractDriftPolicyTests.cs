@@ -15,21 +15,19 @@ public class ContractDriftPolicyTests
     [Fact]
     public void Fail_mode_with_drift_throws()
     {
-        Assert.Throws<PayloadContractDriftException>(() =>
-            ContractDriftPolicy.Apply(PayloadContractDriftMode.Fail, [Drift], "ns", NullLogger.Instance)
-        );
+        Assert.Throws<ContractDriftException>(() => ContractDriftPolicy.Apply(ContractDriftMode.Fail, [Drift], "ns", NullLogger.Instance));
     }
 
     [Fact]
     public void Warn_mode_with_drift_does_not_throw()
     {
-        ContractDriftPolicy.Apply(PayloadContractDriftMode.Warn, [Drift], "ns", NullLogger.Instance);
+        ContractDriftPolicy.Apply(ContractDriftMode.Warn, [Drift], "ns", NullLogger.Instance);
     }
 
     [Fact]
     public void Fail_mode_with_no_drift_does_not_throw()
     {
-        ContractDriftPolicy.Apply(PayloadContractDriftMode.Fail, [], "ns", NullLogger.Instance);
+        ContractDriftPolicy.Apply(ContractDriftMode.Fail, [], "ns", NullLogger.Instance);
     }
 
     // The warning names each part of the contract that changed, with its stored and its new value, and no other part.
@@ -56,7 +54,7 @@ public class ContractDriftPolicyTests
         );
         var logger = new RecordingLogger();
 
-        ContractDriftPolicy.Apply(PayloadContractDriftMode.Warn, [new ContractDrift("ship-order", stored, incoming)], "shipping", logger);
+        ContractDriftPolicy.Apply(ContractDriftMode.Warn, [new ContractDrift("ship-order", stored, incoming)], "shipping", logger);
 
         Assert.Equal(expected, Assert.Single(logger.Details));
     }

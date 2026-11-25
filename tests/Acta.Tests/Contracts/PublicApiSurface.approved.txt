@@ -424,6 +424,11 @@ sealed record Acta.CodeManifestEntry
     System.String Description { get;init; }
 static class Acta.CodeManifests
     static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> All { get; }
+sealed class Acta.ContractDriftException : Acta.ActaException
+    .ctor(System.String message)
+enum Acta.ContractDriftMode : System.Byte
+    Fail = 2
+    Warn = 1
 enum Acta.ControlAction : System.Byte
     Accepted = 4
     AlreadyInState = 6
@@ -1678,7 +1683,7 @@ sealed class Acta.JobWaitTimeoutException : Acta.ActaException
 sealed class Acta.JobsOptions
     .ctor()
     Acta.AlertChannelValidationMode AlertChannelValidationMode { get;set; }
-    Acta.PayloadContractDriftMode PayloadContractDriftMode { get;set; }
+    Acta.ContractDriftMode ContractDriftMode { get;set; }
     System.Boolean AllowClockSkew { get;set; }
     System.Boolean RunSystemJobs { get;set; }
     System.Int32 AlertFailureThreshold { get;set; }
@@ -2299,11 +2304,6 @@ sealed record Acta.PauseScheduleResponse : Acta.IScheduleControlResponse
     System.Nullable<System.DateTime> NextOccurrenceAtUtc { get;init; }
     System.Nullable<System.DateTime> PausedUntilUtc { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
-sealed class Acta.PayloadContractDriftException : Acta.ActaException
-    .ctor(System.String message)
-enum Acta.PayloadContractDriftMode : System.Byte
-    Fail = 2
-    Warn = 1
 sealed class Acta.PayloadTooLargeException : Acta.ActaException
     .ctor(System.String entryPoint, System.Int32 actualBytes, System.Int32 maxBytes)
     System.Int32 ActualBytes { get; }

@@ -77,7 +77,7 @@ internal static class RegistrationCases
                     "startup-contract-guard",
                     "root",
                     rejected,
-                    "Worker process reported PayloadContractDriftException under the engine's Fail guard."
+                    "Worker process reported ContractDriftException under the engine's Fail guard."
                 )
             );
         }

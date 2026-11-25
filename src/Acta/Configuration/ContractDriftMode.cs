@@ -4,7 +4,7 @@ namespace Acta;
 /// What a deploy does when it would change a definition's contract columns
 /// (input or result type, payload format) relative to the stored row.
 /// </summary>
-public enum PayloadContractDriftMode : byte
+public enum ContractDriftMode : byte
 {
     /// <summary>Apply the change and log a warning. The default.</summary>
     Warn = 1,

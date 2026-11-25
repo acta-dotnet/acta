@@ -211,11 +211,11 @@ public sealed class JobsOptionsValidatorTests
         var result = Validate(o =>
         {
             o.AlertChannelValidationMode = (AlertChannelValidationMode)99;
-            o.PayloadContractDriftMode = (PayloadContractDriftMode)99;
+            o.ContractDriftMode = (ContractDriftMode)99;
         });
         Assert.True(result.Failed);
         Assert.Contains("AlertChannelValidationMode", result.FailureMessage);
-        Assert.Contains("PayloadContractDriftMode", result.FailureMessage);
+        Assert.Contains("ContractDriftMode", result.FailureMessage);
     }
 
     [Fact]

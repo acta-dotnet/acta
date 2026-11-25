@@ -11,7 +11,7 @@ internal sealed record ContractDrift(string JobName, DefinitionContract Stored, 
 
 /// <summary>
 /// Compares incoming descriptor contracts against the stored rows and reports the changes.
-/// Pure: callers decide whether to warn or fail based on <see cref="PayloadContractDriftMode"/>.
+/// Pure: callers decide whether to warn or fail based on <see cref="ContractDriftMode"/>.
 /// </summary>
 internal static class ContractDriftDetector
 {
@@ -51,25 +51,25 @@ internal static class ContractDriftDetector
 }
 
 /// <summary>
-/// Applies <see cref="PayloadContractDriftMode"/> to detected contract drift: fails the deploy
+/// Applies <see cref="ContractDriftMode"/> to detected contract drift: fails the deploy
 /// under Fail, logs a warning per drift under Warn. The warning is framed as live contract drift,
 /// not corruption of already-enqueued rows.
 /// </summary>
 internal static class ContractDriftPolicy
 {
-    public static void Apply(PayloadContractDriftMode mode, IReadOnlyList<ContractDrift> drifts, string ns, ILogger log)
+    public static void Apply(ContractDriftMode mode, IReadOnlyList<ContractDrift> drifts, string ns, ILogger log)
     {
         if (drifts.Count == 0)
         {
             return;
         }
 
-        if (mode == PayloadContractDriftMode.Fail)
+        if (mode == ContractDriftMode.Fail)
         {
             var names = string.Join(", ", drifts.Select(d => d.JobName));
-            throw new PayloadContractDriftException(
+            throw new ContractDriftException(
                 $"Payload contract drift in namespace '{ns}' for: {names}. "
-                    + "The deploy is refused because PayloadContractDriftMode is Fail; nothing was written."
+                    + "The deploy is refused because ContractDriftMode is Fail; nothing was written."
             );
         }
 
