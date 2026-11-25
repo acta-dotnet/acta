@@ -161,6 +161,13 @@
     "dotnet run --project learn/200-durable-execution/224-check-step -- crash",
     "dotnet run --project learn/200-durable-execution/224-check-step -- recover"
   ],
+  "225-step-idempotency-key": [
+    "[first run] the provider took the charge; the process dies before Acta records the step",
+    "[provider] a repeat of key",
+    "the retry sent the first run's key: True",
+    ": 1 charge at the provider, 1 payment row",
+    "monthly fee: 2 firings, 2 charges under 2 keys"
+  ],
   "301-fail-job": ["status=Failed, failureCount=0"],
   "302-cancel-job": ["status=Cancelled"],
   "303-pause-job": ["status=Paused", "[v042] migration applied", "status=Succeeded"],

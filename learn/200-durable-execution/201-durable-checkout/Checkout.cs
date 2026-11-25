@@ -38,9 +38,9 @@ public sealed class CheckoutJob
         // inventory, payment, or mail service must persist and honor the same contract.
         await context.RunStepAsync(
             "reserve-inventory",
-            async innerCt =>
+            async (step, ct) =>
             {
-                await Task.Delay(150, innerCt);
+                await Task.Delay(150, ct);
                 Console.WriteLine($"[{order.OrderId}] inventory request: idempotency-key=reservation:{order.OrderId}");
             },
             ct
@@ -48,9 +48,9 @@ public sealed class CheckoutJob
 
         var charge = await context.RunStepAsync(
             "charge-card",
-            async innerCt =>
+            async (step, ct) =>
             {
-                await Task.Delay(150, innerCt);
+                await Task.Delay(150, ct);
                 Console.WriteLine($"[{order.OrderId}] payment request: idempotency-key=payment:{order.OrderId}");
                 return new ChargeResult($"ch_{order.OrderId}");
             },
@@ -70,10 +70,10 @@ public sealed class CheckoutJob
 
         await context.RunStepAsync(
             "send-receipt",
-            async innerCt =>
+            async (step, ct) =>
             {
-                var storedChargeId = await context.GetVariableAsync<string>("charge-id", innerCt);
-                await Task.Delay(100, innerCt);
+                var storedChargeId = await context.GetVariableAsync<string>("charge-id", ct);
+                await Task.Delay(100, ct);
                 Console.WriteLine($"[{order.OrderId}] receipt request for {storedChargeId}: idempotency-key=receipt:{order.OrderId}");
             },
             ct

@@ -76,7 +76,7 @@
 <p>The step's start is recorded before its body runs. When the process dies inside the body, the replay does not call it again: the step throws <code>StepInterruptedException</code> instead.</p>
 <figure class="listing"><figcaption><span class="file">at-most-once-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy at-most-once-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> context.RunStepAsync(</span>
 <span class="hl">    <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,</span>
-<span class="hl">    _ =&gt;</span>
+<span class="hl">    (step, ct) =&gt;</span>
 <span class="hl">    {</span>
 <span class="hl">        <span class="c">// Simulated external system: this write cannot share Acta's SQL transaction.</span></span>
 <span class="hl">        File.AppendAllText(SideEffectFile(context.JobRef), <span class="s">$&quot;{input.OrderId}:{input.AmountCents}{Environment.NewLine}&quot;</span>);</span>
@@ -95,7 +95,7 @@
 {
     <span class="k">await</span> context.RunStepAsync(
         <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,
-        _ =&gt;
+        (step, ct) =&gt;
         {
             <span class="c">// Simulated external system: this write cannot share Acta's SQL transaction.</span>
             File.AppendAllText(SideEffectFile(context.JobRef), <span class="s">$&quot;{input.OrderId}:{input.AmountCents}{Environment.NewLine}&quot;</span>);
@@ -163,8 +163,9 @@ dotnet run --project learn/200-durable-execution/220-at-most-once-step -- recove
             <li><a href="/learn/210-step-retry" data-id="210"><span class="rail-n">4</span>Compensate when the last attempt fails</a></li>
             <li aria-current="page"><a href="/learn/220-at-most-once-step" data-id="220"><span class="rail-n">5</span>Refuse to repeat a side effect after a crash</a></li>
             <li><a href="/learn/224-check-step" data-id="224"><span class="rail-n">6</span>Ask the provider before repeating a step after a crash</a></li>
-            <li><a href="/learn/201-durable-checkout" data-id="201"><span class="rail-n">7</span>Build a checkout that waits for a review and a timer</a></li>
-            <li><a href="/learn/208-progress" data-id="208"><span class="rail-n">8</span>Report how far along a job is</a></li>
+            <li><a href="/learn/225-step-idempotency-key" data-id="225"><span class="rail-n">7</span>Charge a card once with the step's idempotency key</a></li>
+            <li><a href="/learn/201-durable-checkout" data-id="201"><span class="rail-n">8</span>Build a checkout that waits for a review and a timer</a></li>
+            <li><a href="/learn/208-progress" data-id="208"><span class="rail-n">9</span>Report how far along a job is</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="220" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/210-step-retry" rel="prev" aria-label="Previous: Compensate when the last attempt fails">Previous</a><a href="/learn/224-check-step" rel="next" aria-label="Next: Ask the provider before repeating a step after a crash">Next</a></p>

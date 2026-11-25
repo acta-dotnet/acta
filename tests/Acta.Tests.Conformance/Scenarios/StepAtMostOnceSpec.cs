@@ -21,7 +21,7 @@ internal static class AtMostOnceStepHandler
     private static Task ChargeAsync(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             StepName,
-            _ =>
+            (step, ct) =>
             {
                 BodyInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
                 return Task.CompletedTask;
@@ -42,10 +42,10 @@ internal static class AtMostOnceStepHandler
     public static Task RunNestedOutcomeUnknownAsync(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             "checkout",
-            token =>
+            (step, ct) =>
             {
                 CheckoutInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
-                return RunOutcomeUnknownAsync(ctx, token);
+                return RunOutcomeUnknownAsync(ctx, ct);
             },
             o => o.AtMostOnce(),
             ct
@@ -55,7 +55,7 @@ internal static class AtMostOnceStepHandler
     public static Task RunOutcomeUnknownAsync(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             StepName,
-            _ =>
+            (step, ct) =>
             {
                 BodyInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
                 throw new OutcomeUnknownException("The capture timed out after the request left.", new TimeoutException());
@@ -67,11 +67,11 @@ internal static class AtMostOnceStepHandler
     public static Task RunWaitInsideAsync(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             StepName,
-            async token =>
+            async (step, ct) =>
             {
                 try
                 {
-                    await ctx.WaitSignalAsync("approval", token);
+                    await ctx.WaitSignalAsync("approval", ct);
                 }
                 catch (Exception ex)
                 {
@@ -97,7 +97,7 @@ internal static class AtMostOnceStepHandler
             carried = ex;
         }
 
-        await ctx.RunStepAsync(StepName, _ => Task.FromException(carried!), o => o.AtMostOnce(), ct);
+        await ctx.RunStepAsync(StepName, (step, ct) => Task.FromException(carried!), o => o.AtMostOnce(), ct);
     }
 
     public static async Task RunCaughtAsync(JobContext ctx, CancellationToken ct)

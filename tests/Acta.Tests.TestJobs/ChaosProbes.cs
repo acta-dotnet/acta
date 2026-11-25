@@ -79,7 +79,7 @@ public static class ChaosProbes
     {
         await ctx.RunStepAsync(
             "durable-side-effect",
-            async _ =>
+            async (step, ct) =>
             {
                 JobStepProbes.BodyInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
                 await Task.CompletedTask;

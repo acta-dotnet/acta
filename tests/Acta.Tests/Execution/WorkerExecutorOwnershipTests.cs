@@ -49,7 +49,7 @@ public sealed class WorkerExecutorOwnershipTests
             static (ctx, token) =>
                 ctx.RunStepAsync(
                     WorkerExecutorHarness.StepName,
-                    static _ => Task.FromException(new InvalidOperationException("boom")),
+                    static (step, ct) => Task.FromException(new InvalidOperationException("boom")),
                     o => o.AtMostOnce(),
                     token
                 )

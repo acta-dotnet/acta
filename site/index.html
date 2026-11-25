@@ -152,7 +152,7 @@
 <span class="k">public</span> <span class="k">async</span> Task Process(Order order, JobContext ctx, CancellationToken ct)
 {
     <span class="k">var</span> booking = <span class="k">await</span> ctx.RunStepAsync(<span class="s">"book-shipment"</span>,
-        c =&gt; shipping.BookAsync(order.Id, $<span class="s">"booking:{order.Id}"</span>, c), ct);
+        (step, ct) =&gt; shipping.BookAsync(order.Id, $<span class="s">"booking:{order.Id}"</span>, ct), ct);
 
     <span class="k">if</span> (!booking.Confirmed)
     {
@@ -161,14 +161,14 @@
     }
 
     <span class="k">var</span> charge = <span class="k">await</span> ctx.RunStepAsync(<span class="s">"charge-card"</span>,
-        c =&gt; payments.ChargeConfirmedAsync(order, $<span class="s">"payment:{order.Id}"</span>, c), ct);
+        (step, ct) =&gt; payments.ChargeConfirmedAsync(order, $<span class="s">"payment:{order.Id}"</span>, ct), ct);
 
     <span class="k">var</span> invoice = <span class="k">await</span> ctx.RunStepAsync(<span class="s">"issue-invoice"</span>,
-        c =&gt; invoices.IssueAsync(order.Id, booking.Id, charge.Id,
-            $<span class="s">"invoice:{order.Id}"</span>, c), ct);
+        (step, ct) =&gt; invoices.IssueAsync(order.Id, booking.Id, charge.Id,
+            $<span class="s">"invoice:{order.Id}"</span>, ct), ct);
 
     <span class="k">await</span> ctx.RunStepAsync(<span class="s">"send-receipt"</span>,
-        c =&gt; mail.ReceiptAsync(invoice.Id, $<span class="s">"receipt:{invoice.Id}"</span>, c), ct);
+        (step, ct) =&gt; mail.ReceiptAsync(invoice.Id, $<span class="s">"receipt:{invoice.Id}"</span>, ct), ct);
 }</code></pre>
           </div>
           <ol class="flow-rows" aria-label="Order steps and their dependencies">
@@ -233,7 +233,7 @@
     prepared.ThrowIfAnyFailed();
 
     <span class="k">await</span> ctx.RunStepAsync(<span class="s">"request-review"</span>,
-        c =&gt; proofs.RequestReviewAsync(proofId, c), ct);
+        (step, ct) =&gt; proofs.RequestReviewAsync(proofId, ct), ct);
 
     <span class="k">foreach</span> (<span class="k">var</span> role <span class="k">in</span> <span class="k">new</span>[] { <span class="s">"author"</span>, <span class="s">"editor"</span> })
     {
@@ -248,7 +248,7 @@
     }
 
     <span class="k">await</span> ctx.RunStepAsync(<span class="s">"publish"</span>,
-        c =&gt; proofs.PublishAsync(proofId, c), ct);
+        (step, ct) =&gt; proofs.PublishAsync(proofId, ct), ct);
 }</code></pre>
           </div>
           <ol class="flow-rows" aria-label="Manuscript workflow and durable records">

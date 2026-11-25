@@ -43,7 +43,7 @@ public sealed class RuntimeJobContextCancellationTests
         await callerCts.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            ctx.RunStepAsync("cancelled-step", token => Task.FromCanceled(token), ct: callerCts.Token)
+            ctx.RunStepAsync("cancelled-step", (step, ct) => Task.FromCanceled(ct), ct: callerCts.Token)
         );
 
         Assert.DoesNotContain(db.Calls, call => call.Stem == "CompleteJobStep");
@@ -90,7 +90,7 @@ public sealed class RuntimeJobContextCancellationTests
         await callerCts.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            ctx.RunStepAsync("cancelled-step", token => Task.FromCanceled(token), callerCts.Token)
+            ctx.RunStepAsync("cancelled-step", (step, ct) => Task.FromCanceled(ct), callerCts.Token)
         );
 
         Assert.DoesNotContain(db.Calls, call => call.Stem == "CompleteJobStep");

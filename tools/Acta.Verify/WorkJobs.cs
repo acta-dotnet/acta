@@ -74,17 +74,17 @@ public sealed class WorkHandler(EffectClient effects)
         long sum = 0;
         if (input.EffectMode is not null)
         {
-            Func<CancellationToken, Task> effect = async token =>
+            Func<StepContext, CancellationToken, Task> effect = async (step, ct) =>
             {
-                await effects.CallAsync("effect", input.Key, null, input.EffectMode == "idempotent", input.WorkMs, token);
+                await effects.CallAsync("effect", input.Key, null, input.EffectMode == "idempotent", input.WorkMs, ct);
                 if (input.Boundary == "effect" && ctx.ExecutionNumber == 1)
                 {
-                    await effects.CallAsync("barrier", input.Key, "effect", false, 0, token);
+                    await effects.CallAsync("barrier", input.Key, "effect", false, 0, ct);
                 }
             };
             await (
                 input.EffectMode == "checked"
-                    ? ctx.RunStepWithCheckAsync("effect", effect, token => effects.AppliedAsync(input.Key, token), ct)
+                    ? ctx.RunStepWithCheckAsync("effect", effect, (step, ct) => effects.AppliedAsync(input.Key, ct), ct)
                     : ctx.RunStepAsync("effect", effect, configure: input.AtMostOnce ? o => o.AtMostOnce() : null, ct: ct)
             );
             if (input.Boundary == "completion" && ctx.ExecutionNumber == 1)
@@ -94,16 +94,16 @@ public sealed class WorkHandler(EffectClient effects)
         }
         for (var i = 1; i <= input.Steps; i++)
         {
-            var step = i;
+            var number = i;
             sum += await ctx.RunStepAsync(
                 $"step-{i}",
-                async token =>
+                async (step, ct) =>
                 {
                     if (input.Boundary == "checkpoint")
                     {
-                        await ctx.NoteAsync($"checkpoint-body {step}", token);
+                        await ctx.NoteAsync($"checkpoint-body {number}", ct);
                     }
-                    return step * 7L;
+                    return number * 7L;
                 },
                 ct: ct
             );

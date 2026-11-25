@@ -79,9 +79,9 @@
 {
     <span class="k">await</span> ctx.RunStepAsync(
         <span class="s ct" data-ct="step" tabindex="0">&quot;charge&quot;</span>,
-        <span class="k">async</span> inner =&gt;
+        <span class="k">async</span> (step, ct) =&gt;
         {
-<span class="hl">            <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;stage&quot;</span>, <span class="s">&quot;charging&quot;</span>, inner);</span>
+<span class="hl">            <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;stage&quot;</span>, <span class="s">&quot;charging&quot;</span>, ct);</span>
             <span class="k">if</span> (ctx.ExecutionNumber == 1)
             {
                 <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">&quot;the payment provider timed out&quot;</span>);
@@ -90,7 +90,7 @@
         ct
     );
 
-    <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;hand-to-warehouse&quot;</span>, <span class="k">async</span> inner =&gt; <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;stage&quot;</span>, <span class="s">&quot;packing&quot;</span>, inner), ct);
+    <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;hand-to-warehouse&quot;</span>, <span class="k">async</span> (step, ct) =&gt; <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;stage&quot;</span>, <span class="s">&quot;packing&quot;</span>, ct), ct);
     <span class="k">await</span> ctx.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;packed&quot;</span>, ct);
     <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;stage&quot;</span>, <span class="s">&quot;shipped&quot;</span>, ct);
 }</code></pre></figure>

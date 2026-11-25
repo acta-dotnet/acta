@@ -10470,7 +10470,8 @@
                           "createdAtUtc": "2026-06-12T06:00:00Z",
                           "modifiedAtUtc": "2026-06-12T06:00:00Z",
                           "startedExecutionNumber": 2,
-                          "recordedExecutionNumber": null
+                          "recordedExecutionNumber": null,
+                          "idempotencyKey": "8cede747-6e2f-8fdb-a04f-4501b3d3c158"
                         }
                       ],
                       "nextCursor": null,
@@ -20419,7 +20420,8 @@
           "createdAtUtc",
           "modifiedAtUtc",
           "startedExecutionNumber",
-          "recordedExecutionNumber"
+          "recordedExecutionNumber",
+          "idempotencyKey"
         ],
         "type": "object",
         "properties": {
@@ -20460,9 +20462,13 @@
             ],
             "description": "The number of the job's execution that recorded the step's outcome: its success, its failure, or its interruption; null while the step is pending.",
             "format": "int64"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "The idempotency key the step's body and check are handed, the one a provider holds the step's effect under: a UUID in its dashed lowercase form, 36 characters, the same for as long as the step's row stands."
           }
         },
-        "description": "One step of a job: its name, its status, the failure that ended an at-most-once step, when the step was first started and last written, and which executions of the job started it and recorded its outcome. The step's memoized result stays the engine's."
+        "description": "One step of a job: its name, its status, the failure that ended an at-most-once step, when the step was first started and last written, which executions of the job started it and recorded its outcome, and its idempotency key. The step's memoized result stays the engine's."
       },
       "ListJobStepsResponse": {
         "required": [

@@ -175,7 +175,7 @@ public async Task ImportFiles(JobContext ctx, CancellationToken ct)
     // A manual trigger carries no occurrence, so a step freezes the hour once for every re-entry.
     var hour = await ctx.RunStepAsync(
         "hour",
-        _ => Task.FromResult(ctx.TriggeringSchedules.Count > 0 ? ctx.TriggeringSchedules[0].OccurrenceAtUtc : DateTime.UtcNow),
+        (step, ct) => Task.FromResult(ctx.TriggeringSchedules.Count > 0 ? ctx.TriggeringSchedules[0].OccurrenceAtUtc : DateTime.UtcNow),
         ct
     );
 }
@@ -188,14 +188,14 @@ A step retries through its job. A body that throws fails the attempt, which spen
 `ctx.IsLastAttempt` is true when a retryable failure of this attempt would end the job for good, or on a permanent job its current firing (the next firing starts with a fresh budget): the failures already charged leave no `MaxAttempts` budget for a retry, or the retry's backoff would land past a `Strict` deadline. It counts charged failures, not `ExecutionNumber`, which also rises on reclaims and on resumes that spend nothing. The completion reads the time left to a `Strict` deadline again when it lands, so when that time is close to the backoff the answer can change between the read and the landing.
 
 ```csharp
-await ctx.RunStepAsync("reserve-stock", ReserveStockAsync, ct);
+await ctx.RunStepAsync("reserve-stock", (step, ct) => ReserveStockAsync(ct), ct);
 try
 {
-    await ctx.RunStepAsync("charge-card", ChargeCardAsync, ct);
+    await ctx.RunStepAsync("charge-card", (step, ct) => ChargeCardAsync(step.IdempotencyKey, ct), ct);
 }
 catch (Exception ex) when (ctx.EndsJob(ex))
 {
-    await ctx.RunStepAsync("release-stock", ReleaseStockAsync, ct);
+    await ctx.RunStepAsync("release-stock", (step, ct) => ReleaseStockAsync(ct), ct);
     throw;
 }
 ```
@@ -210,23 +210,60 @@ A crash between an outside effect and the step's record runs the body again. Thr
 
 | Guard | Use it when | After a crash in the window |
 | --- | --- | --- |
-| An idempotency key | The provider deduplicates by a key you send. | The body runs again and the provider recognises the repeat. The strongest guard, because the provider decides. |
+| An idempotency key, `step.IdempotencyKey` | The provider deduplicates by a key you send. | The body runs again and the provider recognises the repeat. The strongest guard, because the provider decides. |
 | A check, `RunStepWithCheckAsync` | The provider can be asked whether it saw the effect. | The check is asked; a found effect is recorded as the step's result, and the body does not run. |
 | An at-most-once step, `AtMostOnce()` | The effect can be neither asked about nor repeated. | The body never runs again: the step is interrupted, and a person or the handler reconciles. |
 
 A check usually prevents the repeat and can still let one through. An at-most-once step never repeats and can leave the effect undone, and it records that the outcome is unknown, which a check cannot say. Neither is exactly-once.
+
+#### The step's idempotency key
+
+Every step body and check is handed the step: `(step, ct) => ...`. `step.IdempotencyKey` is a key for the step's outside effect, and it stays the same for as long as the step's row does: across a retry, a crash, a reclaim, a restart, and a later firing of a permanent job that finishes a step an earlier firing began. It is new when the step's row is new in a later execution: after `ctx.ResetStateAsync` when the next firing runs, and after a failed at-most-once step is restarted. The key is a UUID (version 8) in its dashed lowercase form, 36 characters, derived from the job's ref, the step's name, and the execution that started the step's row, so it fits a provider that takes only a UUID or caps a key near 36 characters. `step.IdempotencyKeyFor("refund")` gives each of several effects in one body a key of its own, and `IJobs.ListStepsAsync` reads a step's key back as `IdempotencyKey`, to find its effect at the provider.
+
+```csharp
+var charge = await ctx.RunStepAsync(
+    "charge-card",
+    (step, ct) => payments.CreateAsync(
+        new PaymentIntentCreateOptions { Amount = order.AmountCents, Currency = "eur", Customer = order.CustomerId },
+        new RequestOptions { IdempotencyKey = step.IdempotencyKey },
+        ct),
+    ct);
+```
+
+Three rules shape such a step, shown here with Stripe's behaviour:
+
+- **A provider keeps a result under its key.** Stripe keeps it at least 24 hours and answers a repeat with the first result, failures included. A declined card stays declined under its key, so charging again needs a new step or a new job, not a retry.
+- **A provider refuses other parameters under one key.** Build the call from the job's input, never from the clock or a fresh read, so a repeat sends what the first call sent.
+- **A key from the business operation stays the stronger choice where one exists.** Two jobs for one order have two step keys, so an order that can be enqueued twice is charged under a key of the order's own, or the enqueue carries the order's idempotency key.
+
+A step's own database write is made safe to repeat with its key too. Keep the key in a unique column of the row the step writes, and a repeat writes nothing new:
+
+```csharp
+await ctx.RunStepAsync("record-payment", async (step, ct) =>
+{
+    // payments.idempotency_key is unique, so a repeat of the step inserts no second row (PostgreSQL and SQLite syntax).
+    await db.ExecuteAsync(
+        "INSERT INTO payments (idempotency_key, order_id, charge_id) VALUES (@key, @order, @charge) "
+            + "ON CONFLICT (idempotency_key) DO NOTHING",
+        new { key = step.IdempotencyKey, order = order.Id, charge = charge.Id });
+}, ct);
+```
+
+A write that cannot be repeated by itself, such as adding to a balance, commits in one transaction with an insert into a table of applied keys: when the key is already there, the step's transaction writes nothing.
+
+`ctx.ResetStateAsync` brings two limits. A reset followed by the same step inside one execution keeps the key, because the execution that starts the new row is the same one. An attempt killed after its reset runs again under new keys, because the retry's reset removes the rows the killed attempt started, so a provider that took the first call sees a second one under a new key. A charge in a job that resets its steps needs a business key. Runnable version: [`learn/200-durable-execution/225-step-idempotency-key`](../learn/200-durable-execution/225-step-idempotency-key/).
 
 #### Steps with a check
 
 ```csharp
 var chargeId = await ctx.RunStepWithCheckAsync(
     "charge-card",
-    ct => bank.ChargeAsync(order.Key, order.Amount, ct),   // the body
-    ct => bank.FindChargeAsync(order.Key, ct),             // the check
+    (step, ct) => bank.ChargeAsync(order.Key, order.Amount, ct),   // the body
+    (step, ct) => bank.FindChargeAsync(order.Key, ct),             // the check
     ct);
 ```
 
-The check is asked only when the step was started and has no recorded result, in the same attempt or a later one. A value it finds is recorded as the step's result, and the body does not run; `null` (`false` for a step with no result) means the provider never saw the effect, and the body runs. The check is not asked on a first start, nor after `ctx.ResetStateAsync`, which removes the step.
+The check is handed the same `step` as its body, so a provider that can be searched by the key the body sent is asked by `step.IdempotencyKey`. The check is asked only when the step was started and has no recorded result, in the same attempt or a later one. A value it finds is recorded as the step's result, and the body does not run; `null` (`false` for a step with no result) means the provider never saw the effect, and the body runs. The check is not asked on a first start, nor after `ctx.ResetStateAsync`, which removes the step.
 
 Write the two lambdas so that "the effect exists" means "the body finished":
 
@@ -245,7 +282,7 @@ For a side effect where running twice is worse than not running (charging a card
 ```csharp
 try
 {
-    await ctx.RunStepAsync("charge-card", ChargeCardAsync, o => o.AtMostOnce());
+    await ctx.RunStepAsync("charge-card", (step, ct) => ChargeCardAsync(ct), o => o.AtMostOnce());
 }
 catch (StepInterruptedException)
 {
@@ -261,11 +298,11 @@ A body that throws leaves the step `Failed`, and `RunStepAsync` throws `StepFail
 A body that cannot know whether its effect happened, such as a capture that timed out after the request left, throws `OutcomeUnknownException` instead of failing. The step then ends as a crash ends it: it stays started, `RunStepAsync` throws `StepInterruptedException`, and neither a retry nor a restart runs the body again, so an operator restart cannot charge twice.
 
 ```csharp
-await ctx.RunStepAsync("charge-card", async token =>
+await ctx.RunStepAsync("charge-card", async (step, ct) =>
 {
     try
     {
-        await payments.CaptureAsync(orderId, token);
+        await payments.CaptureAsync(orderId, ct);
     }
     catch (TimeoutException ex)
     {

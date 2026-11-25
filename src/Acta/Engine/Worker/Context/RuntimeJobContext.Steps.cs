@@ -9,30 +9,30 @@ internal sealed partial class RuntimeJobContext
 {
     private protected override Task RunStepCoreAsync(
         string name,
-        Func<CancellationToken, Task> body,
+        Func<StepContext, CancellationToken, Task> body,
         StepOptions options,
-        Func<CancellationToken, Task<bool>>? check,
+        Func<StepContext, CancellationToken, Task<bool>>? check,
         CancellationToken ct
     ) =>
         RunStepImplAsync<bool>(
             name,
             [DebuggerDisableUserUnhandledExceptions]
-            async (token) =>
+            async (step, token) =>
             {
-                await body(token);
+                await body(step, token);
                 return false;
             },
             storeResult: false,
             options,
-            check is null ? null : async token => (await check(token), false),
+            check is null ? null : async (step, token) => (await check(step, token), false),
             ct
         );
 
     private protected override Task<TResult> RunStepCoreAsync<TResult>(
         string name,
-        Func<CancellationToken, Task<TResult>> body,
+        Func<StepContext, CancellationToken, Task<TResult>> body,
         StepOptions options,
-        Func<CancellationToken, Task<(bool Found, TResult Value)>>? check,
+        Func<StepContext, CancellationToken, Task<(bool Found, TResult Value)>>? check,
         CancellationToken ct
     ) => RunStepImplAsync(name, body, storeResult: true, options, check, ct);
 
@@ -45,10 +45,10 @@ internal sealed partial class RuntimeJobContext
     [DebuggerDisableUserUnhandledExceptions]
     private async Task<TResult> RunStepImplAsync<TResult>(
         string name,
-        Func<CancellationToken, Task<TResult>> body,
+        Func<StepContext, CancellationToken, Task<TResult>> body,
         bool storeResult,
         StepOptions options,
-        Func<CancellationToken, Task<(bool Found, TResult Value)>>? check,
+        Func<StepContext, CancellationToken, Task<(bool Found, TResult Value)>>? check,
         CancellationToken ct
     )
     {
@@ -73,6 +73,8 @@ internal sealed partial class RuntimeJobContext
                 throw new InvalidOperationException($"start_job_step returned an unknown outcome for job {JobId}, step '{name}'.");
         }
 
+        // The stored started number, so a step an earlier execution began keeps the key it was begun under.
+        var step = new StepContext(name, JobRef, start.StartedExecutionNumber);
         TResult value;
         (bool Found, TResult Value) found = default;
         try
@@ -80,10 +82,10 @@ internal sealed partial class RuntimeJobContext
             // Only a step started before can have had its effect without a record, so only then is the outside world asked.
             if (check is not null && start.Outcome == StartJobStepOutcomeCode.InvokeAgain)
             {
-                found = await check(ct);
+                found = await check(step, ct);
             }
 
-            value = found.Found ? found.Value : await body(ct);
+            value = found.Found ? found.Value : await body(step, ct);
         }
         catch (JobControlException control) when (options.AtMostOnce && control is not (HandlerFailException or HandlerCancelException))
         {

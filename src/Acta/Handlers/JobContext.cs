@@ -64,8 +64,8 @@ public abstract partial class JobContext
 
     /// <summary>
     /// The durable id of the firing this execution belongs to, the same across its retries and reclaims; null for an
-    /// ordinary job. Not an idempotency key for external effects, which still need the application's own. A UUIDv7, so
-    /// its hex starts with its timestamp: in a name segment, prefix a letter (<c>$"plan.f{ctx.FiringId:N}"</c>).
+    /// ordinary job. Not an idempotency key for external effects, which take <see cref="StepContext.IdempotencyKey"/>. A
+    /// UUIDv7, so its hex starts with its timestamp: in a name segment, prefix a letter (<c>$"plan.f{ctx.FiringId:N}"</c>).
     /// </summary>
     public virtual Guid? FiringId => null;
 
@@ -74,8 +74,8 @@ public abstract partial class JobContext
     /// firing of a permanent job, and every reclaim. It is not the retry count, which a job read answers as
     /// <c>FailureCount</c>. The same number the ledger records as <c>execution_number</c>, so
     /// <c>(JobId, ExecutionNumber)</c> identifies this execution in the timeline. It changes on every retry, so an external
-    /// call's idempotency key comes from the business operation instead. Defaults to <c>1</c> for test contexts that
-    /// do not set it.
+    /// call's idempotency key is the step's <see cref="StepContext.IdempotencyKey"/> or one from the business operation.
+    /// Defaults to <c>1</c> for test contexts that do not set it.
     /// </summary>
     public virtual long ExecutionNumber => 1;
 

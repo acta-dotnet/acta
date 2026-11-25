@@ -99,10 +99,10 @@ public sealed class SlowSuccessJob(IJobs jobs)
             var name = $"step-{step}";
             await ctx.RunStepAsync(
                 name,
-                async token =>
+                async (step, ct) =>
                 {
-                    await StepBodyNote.WriteAsync(jobs, ctx, name, token);
-                    await Task.Delay(input.StepDelayMs, token);
+                    await StepBodyNote.WriteAsync(jobs, ctx, name, ct);
+                    await Task.Delay(input.StepDelayMs, ct);
                 },
                 ct: ct
             );
@@ -195,10 +195,10 @@ public static class AtMostOnceChargeJob
         await ctx.NoteAsync($"tenant {ctx.TenantName ?? "-"}", ct);
         await ctx.RunStepAsync(
             "charge",
-            async token =>
+            async (step, ct) =>
             {
-                await ctx.NoteAsync("charge-body", token);
-                await Task.Delay(input.WorkMs, token);
+                await ctx.NoteAsync("charge-body", ct);
+                await Task.Delay(input.WorkMs, ct);
             },
             options => options.AtMostOnce(),
             ct
@@ -269,10 +269,10 @@ public sealed class LanedJob(IJobs jobs)
             var name = $"step-{step}";
             await ctx.RunStepAsync(
                 name,
-                async token =>
+                async (step, ct) =>
                 {
-                    await StepBodyNote.WriteAsync(jobs, ctx, name, token);
-                    await Task.Delay(input.StepDelayMs, token);
+                    await StepBodyNote.WriteAsync(jobs, ctx, name, ct);
+                    await Task.Delay(input.StepDelayMs, ct);
                 },
                 ct: ct
             );

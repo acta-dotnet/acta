@@ -59,7 +59,12 @@ public sealed class RuntimeJobContextCheckStepTests
         var carried = new RescheduleJobException(TimeSpan.FromMinutes(1), reasonMessage: null);
 
         var refused = await Assert.ThrowsAsync<StepFailedException>(() =>
-            ctx.RunStepWithCheckAsync("approve", _ => Task.FromException(carried), _ => Task.FromResult(false), CancellationToken.None)
+            ctx.RunStepWithCheckAsync(
+                "approve",
+                (step, ct) => Task.FromException(carried),
+                (step, ct) => Task.FromResult(false),
+                CancellationToken.None
+            )
         );
 
         Assert.Equal("approve", refused.StepName);

@@ -24,11 +24,11 @@ internal static class SwallowedControlHandler
     public static Task RunSwallowedWaitInStepAsync(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             StepName,
-            async token =>
+            async (step, ct) =>
             {
                 try
                 {
-                    await ctx.WaitSignalAsync("approval", token);
+                    await ctx.WaitSignalAsync("approval", ct);
                 }
                 catch (JobControlException)
                 {
@@ -46,7 +46,7 @@ internal static class SwallowedControlHandler
         }
         finally
         {
-            await ctx.RunStepAsync(StepName, static _ => Task.CompletedTask, ct);
+            await ctx.RunStepAsync(StepName, static (step, ct) => Task.CompletedTask, ct);
         }
     }
 }

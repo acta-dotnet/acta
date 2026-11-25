@@ -162,11 +162,11 @@ namespace Acta.Learn.Wallets
             // The wait is a row in the database, not a call held open, so it can last days. Once a step is
             // recorded, a later run reuses it. When the receipt fails and the job runs again, the payment is not
             // requested again, the job does not wait again, and the grain is not told again.
-            await context.RunStepAsync("request-payment", _ => PaymentProvider.RequestAsync(input.Amount), ct);
+            await context.RunStepAsync("request-payment", (step, ct) => PaymentProvider.RequestAsync(input.Amount), ct);
             await context.WaitSignalAsync("payment-confirmed", ct);
             var wallet = grains.GetGrain<IWalletGrain>(input.WalletId);
-            await context.RunStepAsync("add-to-balance", _ => wallet.AddToBalanceAsync(input.TopUpId, input.Amount), ct);
-            await context.RunStepAsync("send-receipt", _ => Receipts.SendAsync(input.Amount, context.ExecutionNumber), ct);
+            await context.RunStepAsync("add-to-balance", (step, ct) => wallet.AddToBalanceAsync(input.TopUpId, input.Amount), ct);
+            await context.RunStepAsync("send-receipt", (step, ct) => Receipts.SendAsync(input.Amount, context.ExecutionNumber), ct);
             // learn: end
         }
     }

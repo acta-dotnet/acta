@@ -125,7 +125,7 @@ internal sealed class WorkerExecutorHarness(
     /// </summary>
     public async Task<RunOnceStatus> RunAsync(Func<JobContext, CancellationToken, Task>? handler = null)
     {
-        handler ??= static (ctx, token) => ctx.RunStepAsync(StepName, static _ => Task.CompletedTask, ct: token);
+        handler ??= static (ctx, token) => ctx.RunStepAsync(StepName, static (step, ct) => Task.CompletedTask, ct: token);
         _entry = new InFlightJob(Job(), leaseRunway: null, _workerCts.Token);
         _store.OnStepCompletion = cancelAttemptOnStepCompletion ? _entry.Cancel : null;
         _locks.OnRateRequest =
@@ -220,7 +220,7 @@ internal sealed class WorkerExecutorHarness(
         _entry = new InFlightJob(Job(), leaseRunway: TimeSpan.Zero, _workerCts.Token);
         var descriptor = Descriptor(
             jobName,
-            static (ctx, token) => ctx.RunStepAsync(StepName, static _ => Task.CompletedTask, ct: token),
+            static (ctx, token) => ctx.RunStepAsync(StepName, static (step, ct) => Task.CompletedTask, ct: token),
             maxAttempts,
             backoff,
             concurrencyLimit,

@@ -48,11 +48,11 @@ public sealed class ChaosJobs(IJobs jobs)
         await ctx.NoteAsync($"tenant {ctx.TenantName ?? "-"}", ct);
         await ctx.RunStepAsync(
             "effect",
-            async token =>
+            async (step, ct) =>
             {
                 // Its own operation, so the note survives when the step's outcome does not.
-                await ctx.NoteAsync("charge-body", token);
-                await Task.Delay(input.WorkMs, token);
+                await ctx.NoteAsync("charge-body", ct);
+                await Task.Delay(input.WorkMs, ct);
             },
             options => options.AtMostOnce(),
             ct
@@ -65,15 +65,15 @@ public sealed class ChaosJobs(IJobs jobs)
         long sum = 0;
         for (var i = 1; i <= input.Steps; i++)
         {
-            var step = i;
-            var name = $"step-{step}";
+            var number = i;
+            var name = $"step-{number}";
             sum += await ctx.RunStepAsync(
                 name,
-                async token =>
+                async (step, ct) =>
                 {
-                    await NoteStepBodyAsync(ctx, name, token);
-                    await Task.Delay(input.WorkMs, token);
-                    return step * 7L;
+                    await NoteStepBodyAsync(ctx, name, ct);
+                    await Task.Delay(input.WorkMs, ct);
+                    return number * 7L;
                 },
                 ct: ct
             );

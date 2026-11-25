@@ -2913,6 +2913,21 @@
   - A restart keeps a started step, and the execution after it records the step under the started number
   - A step run again after a reset in a later execution is a new row started by that execution
 
+### A step's idempotency key holds for as long as the step's row
+- **Contract:** A step keeps one idempotency key across a retry, a crash, a reclaim, a restart and a later firing, and a row new in a later execution has a new one.
+- **Guarantees:**
+  - A body that failed after its effect is retried under the key it was first handed
+  - Two discriminators give a step two keys of their own, and each holds across a retry
+  - An attempt lost after its body ran and before the step was recorded is run again under the same key
+  - A step whose attempt the recovery pass reclaims runs again under the same key
+  - A restart of a job that failed with its step started runs the step under the same key
+  - A per-period step a firing began and a later firing finishes keeps one key
+  - A step a firing reset is a new row under a new key when the next firing runs it
+  - A failed at-most-once step that a restart removes runs again under a new key
+  - A check is handed the key its body was handed
+  - A reset followed by the same step inside one execution keeps the key
+  - An attempt lost after its reset runs again under a new key
+
 ### A step that returns null is done with no result and replays as null
 - **Contract:** A step whose body returns null records no result and replays as null without its body, which a non-nullable value type refuses.
 - **Guarantees:**

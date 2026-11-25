@@ -19,7 +19,7 @@ public sealed class WorkerExecutorOutcomeTests
 
         var outcome = await harness.RunAsync(
             static (ctx, ct) =>
-                ctx.RunStepAsync(WorkerExecutorHarness.StepName, async token => await ctx.FailAsync("bad input", token), ct: ct)
+                ctx.RunStepAsync(WorkerExecutorHarness.StepName, async (step, ct) => await ctx.FailAsync("bad input", ct), ct: ct)
         );
 
         Assert.Equal(RunOnceStatus.Failed, outcome);
@@ -72,7 +72,7 @@ public sealed class WorkerExecutorOutcomeTests
         var harness = new WorkerExecutorHarness(replayedStepResult: "\"not a number\""u8.ToArray());
 
         var outcome = await harness.RunAsync(
-            static (ctx, ct) => ctx.RunStepAsync(WorkerExecutorHarness.StepName, static _ => Task.FromResult(42), ct)
+            static (ctx, ct) => ctx.RunStepAsync(WorkerExecutorHarness.StepName, static (step, ct) => Task.FromResult(42), ct)
         );
 
         // Every attempt would read the same stored bytes, so no retry can help.

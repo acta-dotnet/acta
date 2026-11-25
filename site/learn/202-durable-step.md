@@ -11,7 +11,7 @@ The lines that matter:
 ```csharp
 await context.RunStepAsync(
     "start-freeze-cycle",
-    _ =>
+    (step, ct) =>
     {
         Console.WriteLine($"[{box.BoxId}] requesting START-FREEZE with stable idempotency key freeze:{box.BoxId}");
         return Task.CompletedTask;
@@ -25,7 +25,7 @@ In `durable-step.cs` (excerpt):
 ```csharp
 await context.RunStepAsync(
     "start-freeze-cycle",
-    _ =>
+    (step, ct) =>
     {
         Console.WriteLine($"[{box.BoxId}] requesting START-FREEZE with stable idempotency key freeze:{box.BoxId}");
         return Task.CompletedTask;

@@ -20,7 +20,7 @@ public async Task Handle(FetchForecast input, JobContext context, CancellationTo
 {
     await context.RunStepAsync(
         "reserve-slot",
-        async inner =>
+        async (step, ct) =>
         {
             Console.WriteLine($"[{input.City}] report slot reserved");
             await Task.CompletedTask;
@@ -32,10 +32,10 @@ public async Task Handle(FetchForecast input, JobContext context, CancellationTo
     {
         await context.RunStepAsync(
             "call-weather-api",
-            async inner =>
+            async (step, ct) =>
             {
                 Console.WriteLine($"[{input.City}] calling weather API (attempt {context.ExecutionNumber})");
-                await Task.Delay(50, inner);
+                await Task.Delay(50, ct);
                 if (input.City == "Atlantis" || context.ExecutionNumber < 3)
                 {
                     throw new InvalidOperationException("weather API timeout");
@@ -51,7 +51,7 @@ public async Task Handle(FetchForecast input, JobContext context, CancellationTo
         // skips this block, which is why the release is a step of its own and safe to repeat.
         await context.RunStepAsync(
             "release-slot",
-            async inner =>
+            async (step, ct) =>
             {
                 Console.WriteLine($"[{input.City}] report slot released; the job fails for good");
                 await Task.CompletedTask;
@@ -78,7 +78,7 @@ catch (Exception ex) when (context.EndsJob(ex))
     // skips this block, which is why the release is a step of its own and safe to repeat.
     await context.RunStepAsync(
         "release-slot",
-        async inner =>
+        async (step, ct) =>
         {
             Console.WriteLine($"[{input.City}] report slot released; the job fails for good");
             await Task.CompletedTask;
@@ -96,10 +96,10 @@ try
 {
     await context.RunStepAsync(
         "call-weather-api",
-        async inner =>
+        async (step, ct) =>
         {
             Console.WriteLine($"[{input.City}] calling weather API (attempt {context.ExecutionNumber})");
-            await Task.Delay(50, inner);
+            await Task.Delay(50, ct);
             if (input.City == "Atlantis" || context.ExecutionNumber < 3)
             {
                 throw new InvalidOperationException("weather API timeout");
@@ -115,7 +115,7 @@ catch (Exception ex) when (context.EndsJob(ex))
     // skips this block, which is why the release is a step of its own and safe to repeat.
     await context.RunStepAsync(
         "release-slot",
-        async inner =>
+        async (step, ct) =>
         {
             Console.WriteLine($"[{input.City}] report slot released; the job fails for good");
             await Task.CompletedTask;

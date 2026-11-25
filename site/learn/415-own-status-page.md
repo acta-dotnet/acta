@@ -9,7 +9,7 @@ The status says where the job is in Acta's terms. What it is doing in your terms
 The lines that matter:
 
 ```csharp
-await ctx.SetVariableAsync("stage", "charging", inner);
+await ctx.SetVariableAsync("stage", "charging", ct);
 ```
 
 In `own-status-page.cs` (excerpt):
@@ -20,9 +20,9 @@ public async Task Handle(PrepareOrder order, JobContext ctx, CancellationToken c
 {
     await ctx.RunStepAsync(
         "charge",
-        async inner =>
+        async (step, ct) =>
         {
-            await ctx.SetVariableAsync("stage", "charging", inner);
+            await ctx.SetVariableAsync("stage", "charging", ct);
             if (ctx.ExecutionNumber == 1)
             {
                 throw new InvalidOperationException("the payment provider timed out");
@@ -31,7 +31,7 @@ public async Task Handle(PrepareOrder order, JobContext ctx, CancellationToken c
         ct
     );
 
-    await ctx.RunStepAsync("hand-to-warehouse", async inner => await ctx.SetVariableAsync("stage", "packing", inner), ct);
+    await ctx.RunStepAsync("hand-to-warehouse", async (step, ct) => await ctx.SetVariableAsync("stage", "packing", ct), ct);
     await ctx.WaitSignalAsync("packed", ct);
     await ctx.SetVariableAsync("stage", "shipped", ct);
 }

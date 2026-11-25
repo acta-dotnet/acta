@@ -137,7 +137,7 @@ namespace Acta.Learn.OperatorRestart
             Console.WriteLine($"[{input.Id}] bare handler entry #{Interlocked.Increment(ref _handlerEntries)}");
             await context.RunStepAsync(
                 "prepare-report",
-                _ =>
+                (step, ct) =>
                 {
                     Console.WriteLine($"[{input.Id}] preparation step body invoked; its recorded success can be reused");
                     return Task.CompletedTask;

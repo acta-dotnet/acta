@@ -46,9 +46,9 @@ namespace Acta.Learn.StepChain
             // finished body again. A result over `MaxInlinePayloadBytes` is stored with a warning, up to 16 MiB.
             var fetched = await context.RunStepAsync(
                 "fetch",
-                async inner =>
+                async (step, ct) =>
                 {
-                    await Task.Delay(50, inner);
+                    await Task.Delay(50, ct);
                     Console.WriteLine($"[{doc.DocId}] fetched");
                     return new FetchedDocument(doc.DocId, 4096);
                 },
@@ -59,9 +59,9 @@ namespace Acta.Learn.StepChain
             // learn: 2. Use it in the next step
             var extracted = await context.RunStepAsync(
                 "extract-text",
-                async inner =>
+                async (step, ct) =>
                 {
-                    await Task.Delay(50, inner);
+                    await Task.Delay(50, ct);
                     Console.WriteLine($"[{doc.DocId}] extracted text from {fetched.Bytes} bytes");
                     return new ExtractedText(doc.DocId, 600);
                 },
@@ -71,9 +71,9 @@ namespace Acta.Learn.StepChain
 
             var summary = await context.RunStepAsync(
                 "summarize",
-                async inner =>
+                async (step, ct) =>
                 {
-                    await Task.Delay(50, inner);
+                    await Task.Delay(50, ct);
                     Console.WriteLine($"[{doc.DocId}] summarized {extracted.Words} words");
                     return new Summary(doc.DocId, $"{extracted.Words}-word digest");
                 },

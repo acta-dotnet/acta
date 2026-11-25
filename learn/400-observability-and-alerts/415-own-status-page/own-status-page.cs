@@ -82,12 +82,12 @@ namespace Acta.Learn.OwnStatusPage
         {
             await ctx.RunStepAsync(
                 "charge",
-                async inner =>
+                async (step, ct) =>
                 {
                     // learn: 1. Keep what the screen shows in a variable
                     // The status says where the job is in Acta's terms. What it is doing in your terms is a variable
                     // the handler writes as the work advances, inside the step, so a replay does not write it again.
-                    await ctx.SetVariableAsync("stage", "charging", inner);
+                    await ctx.SetVariableAsync("stage", "charging", ct);
                     // learn: end
                     if (ctx.ExecutionNumber == 1)
                     {
@@ -97,7 +97,7 @@ namespace Acta.Learn.OwnStatusPage
                 ct
             );
 
-            await ctx.RunStepAsync("hand-to-warehouse", async inner => await ctx.SetVariableAsync("stage", "packing", inner), ct);
+            await ctx.RunStepAsync("hand-to-warehouse", async (step, ct) => await ctx.SetVariableAsync("stage", "packing", ct), ct);
             await ctx.WaitSignalAsync("packed", ct);
             await ctx.SetVariableAsync("stage", "shipped", ct);
         }

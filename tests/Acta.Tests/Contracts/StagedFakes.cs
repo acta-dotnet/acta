@@ -27,7 +27,19 @@ internal static class StagedFakes
         var jobs = fakes.Jobs;
         jobs.StoredInput = Json("""{"invoiceId":42}""");
         jobs.StoredResult = Json("""{"sent":true}""");
-        jobs.StoredSteps = [new ListJobStepsItem("post-invoice", StepStatusCode.Pending, null, At, At, 2, null)];
+        jobs.StoredSteps =
+        [
+            new ListJobStepsItem(
+                "post-invoice",
+                StepStatusCode.Pending,
+                null,
+                At,
+                At,
+                2,
+                null,
+                new StepContext("post-invoice", FakeJobs.FoundJobRef, 2).IdempotencyKey
+            ),
+        ];
         // A signal the job awaited before and an operator raised, so its payload is stored and no wait is pending.
         var approval = Json("""{"approved":true}""");
         jobs.StoredCheckpoints =

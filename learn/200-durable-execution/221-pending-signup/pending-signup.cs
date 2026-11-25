@@ -84,7 +84,7 @@ namespace Acta.Learn.PendingSignup
         {
             await ctx.RunStepAsync(
                 "send-confirmation",
-                _ =>
+                (step, ct) =>
                 {
                     Console.WriteLine($"[{input.Email}] confirmation email sent");
                     return Task.CompletedTask;
@@ -109,7 +109,7 @@ namespace Acta.Learn.PendingSignup
             // adds nothing.
             await ctx.RunStepAsync(
                 "create-user",
-                _ =>
+                (step, ct) =>
                 {
                     users.CreateIfAbsent(input.Email, input.DisplayName);
                     Console.WriteLine($"[{input.Email}] user created");

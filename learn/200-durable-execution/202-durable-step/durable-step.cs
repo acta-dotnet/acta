@@ -92,7 +92,7 @@ namespace Acta.Learn.DurableStep
             // A process crash after the external request but before Acta records success could invoke a normal step body again.
             await context.RunStepAsync(
                 "start-freeze-cycle",
-                _ =>
+                (step, ct) =>
                 {
                     Console.WriteLine($"[{box.BoxId}] requesting START-FREEZE with stable idempotency key freeze:{box.BoxId}");
                     return Task.CompletedTask;

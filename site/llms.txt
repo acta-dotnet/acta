@@ -173,12 +173,19 @@ public static class ShippingHandlers
 
 ## Steps
 
-`await ctx.RunStepAsync("name", ct => ...)` is a named run-once step. On re-entry a completed step
-returns its recorded result instead of running the body. That promise has two conditions:
+`await ctx.RunStepAsync("name", (step, ct) => ...)` is a named run-once step. On re-entry a completed step
+returns its recorded result instead of running the body. Every body and check takes `(step, ct)`. That promise has
+two conditions:
 
 - The outcome is durable only after it is recorded. A crash after the side effect ran but before
-  the outcome landed re-runs the body on replay, so the body must be idempotent, usually via a
-  stable key derived from the job, never from the attempt. Where the provider can be asked, give the step a check:
+  the outcome landed re-runs the body on replay, so the body must be idempotent: send `step.IdempotencyKey`
+  with the effect (Stripe: `new RequestOptions { IdempotencyKey = step.IdempotencyKey }`), keep it in a unique
+  column of the step's own write, or use a key from the business operation, the stronger choice where one exists,
+  since two jobs for one order have two step keys; never a key from the attempt. The step key stays the same across
+  a retry, a crash, a reclaim, a restart and a later firing that finishes the step, and is new once the step's row is
+  new (after `ResetStateAsync` when the next firing runs, or a restart of a failed at-most-once step). A reset and
+  the same step in one execution keep one key, and an attempt killed after its reset runs again under new keys, so a
+  charge in a job that resets its steps takes a business key. Where the provider can be asked, give the step a check:
   `ctx.RunStepWithCheckAsync(name, body, check)` asks it only when the step was started and never recorded, records
   a value it finds as the result without running the body, and runs the body on `null` (`false` for a step with no
   result). One outside effect per step, no wait inside the body (it fails the job at once), a lookup keyed to this
@@ -246,13 +253,13 @@ public sealed class WebhookJobs(HttpClient http)
     {
         try
         {
-            await ctx.RunStepAsync("post", async token =>
+            await ctx.RunStepAsync("post", async (step, ct) =>
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, input.Url);
                 // The receiver's idempotency key comes from the JOB (stable across attempts), never the attempt.
                 request.Headers.Add("Idempotency-Key", input.DeliveryId.ToString());
                 request.Content = new StringContent(input.Payload);
-                using var response = await http.SendAsync(request, token);
+                using var response = await http.SendAsync(request, ct);
                 if ((int)response.StatusCode is >= 400 and < 500 and not 408 and not 429)
                 {
                     throw new WebhookRejected((int)response.StatusCode);
@@ -285,7 +292,7 @@ would record success with the refusal in it, and a restart would never send agai
 | static/instance fields for progress | `SetVariableAsync` / `GetVariableOrDefaultAsync` | fields die with the process; variables are rows |
 | computing a value fixed once (a quote, a snapshot) in a bare line | `await ctx.GetOrSetVariableAsync("quote", ct => ..., ct)` after the step that produced it, with a factory that returns a value: null stores nothing | the first stored value stays; a bare line recomputes on every re-entry |
 | `Task.Delay` or `Thread.Sleep` | `await ctx.SleepAsync("cool-down", delay, ct: ct)` | delays hold a worker; durable sleep frees it and survives deploys |
-| calling an API directly in the body | `await ctx.RunStepAsync("charge", ct => ...)` | a step records its outcome, so a retry does not repeat recorded work |
+| calling an API directly in the body | `await ctx.RunStepAsync("charge", (step, ct) => ...)` | a step records its outcome, so a retry does not repeat recorded work |
 | `catch { }` around the body | let it throw, or `await ctx.FailAsync(reason)` | swallowing turns a retryable failure into a silent success |
 | `catch (Exception)` around a wait, sleep or ctx call | `catch (Exception ex) when (ex is not JobControlException)`, or `when (ctx.EndsJob(ex))` to compensate | the call ends the attempt by throwing a `JobControlException` (a `finally` still runs); a handler that swallows it and returns fails at once, and `ACTA0151` warns at build time |
 | polling a flag in a loop | `var r = await ctx.WaitSignalAsync("approved", timeout, ct)` | polling burns a worker; a signal parks the job, and the timeout keeps it from parking forever |
@@ -510,7 +517,7 @@ must be refused, and give an enum a first value that grants nothing (`Unset`).
   the alert channel runs on the `sys.alerts` pass, so it reaches a channel within about a minute. The line runs again on every
   re-entry, like any bare line: without a `deduplicationKey` each run inserts another alert, and with one a
   repeat folds into the open alert, counting an occurrence, while a repeat after it was resolved opens a new one.
-  To raise it once, raise it in a step: `await ctx.RunStepAsync("ring-engineer", _ => ctx.AlertAsync(...), ct)`.
+  To raise it once, raise it in a step: `await ctx.RunStepAsync("ring-engineer", (step, ct) => ctx.AlertAsync(...), ct)`.
 - `acta.Definitions.UpdateOverridesAsync` replaces the definition's whole override set, and a null field clears
   that override: read `Overrides` from `GetAsync`, change it with `with { ConcurrencyLimit = 4 }`, and send it back
   with the definition's `version`. Workers take the change on their next heartbeat (`HeartbeatInterval`, 45

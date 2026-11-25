@@ -11,8 +11,8 @@ The lines that matter:
 ```csharp
 var chargeId = await context.RunStepWithCheckAsync(
     "charge-card",
-    ct => bank.ChargeAsync(order.Key, order.Amount, ct),
-    ct => bank.FindChargeAsync(order.Key, ct),
+    (step, ct) => bank.ChargeAsync(order.Key, order.Amount, ct),
+    (step, ct) => bank.FindChargeAsync(order.Key, ct),
     ct
 );
 ```
@@ -27,14 +27,14 @@ public sealed class ShipOrderJob(Bank bank, Carrier carrier)
     {
         var chargeId = await context.RunStepWithCheckAsync(
             "charge-card",
-            ct => bank.ChargeAsync(order.Key, order.Amount, ct),
-            ct => bank.FindChargeAsync(order.Key, ct),
+            (step, ct) => bank.ChargeAsync(order.Key, order.Amount, ct),
+            (step, ct) => bank.FindChargeAsync(order.Key, ct),
             ct
         );
 
         await context.WaitSignalAsync("packed", ct);
 
-        await context.RunStepAsync("book-carrier", ct => carrier.BookAsync(order, ct), ct);
+        await context.RunStepAsync("book-carrier", (step, ct) => carrier.BookAsync(order, ct), ct);
 
         return chargeId;
     }
@@ -61,14 +61,14 @@ public sealed class ShipOrderJob(Bank bank, Carrier carrier)
     {
         var chargeId = await context.RunStepWithCheckAsync(
             "charge-card",
-            ct => bank.ChargeAsync(order.Key, order.Amount, ct),
-            ct => bank.FindChargeAsync(order.Key, ct),
+            (step, ct) => bank.ChargeAsync(order.Key, order.Amount, ct),
+            (step, ct) => bank.FindChargeAsync(order.Key, ct),
             ct
         );
 
         await context.WaitSignalAsync("packed", ct);
 
-        await context.RunStepAsync("book-carrier", ct => carrier.BookAsync(order, ct), ct);
+        await context.RunStepAsync("book-carrier", (step, ct) => carrier.BookAsync(order, ct), ct);
 
         return chargeId;
     }
@@ -80,7 +80,7 @@ public sealed class ShipOrderJob(Bank bank, Carrier carrier)
 The lines that matter:
 
 ```csharp
-await context.RunStepAsync("book-carrier", ct => carrier.BookAsync(order, ct), ct);
+await context.RunStepAsync("book-carrier", (step, ct) => carrier.BookAsync(order, ct), ct);
 ```
 
 In `check-step.cs` (excerpt):
@@ -93,14 +93,14 @@ public sealed class ShipOrderJob(Bank bank, Carrier carrier)
     {
         var chargeId = await context.RunStepWithCheckAsync(
             "charge-card",
-            ct => bank.ChargeAsync(order.Key, order.Amount, ct),
-            ct => bank.FindChargeAsync(order.Key, ct),
+            (step, ct) => bank.ChargeAsync(order.Key, order.Amount, ct),
+            (step, ct) => bank.FindChargeAsync(order.Key, ct),
             ct
         );
 
         await context.WaitSignalAsync("packed", ct);
 
-        await context.RunStepAsync("book-carrier", ct => carrier.BookAsync(order, ct), ct);
+        await context.RunStepAsync("book-carrier", (step, ct) => carrier.BookAsync(order, ct), ct);
 
         return chargeId;
     }
@@ -130,7 +130,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 - Look the effect up by a key taken from this job's input, and answer only for this step's own effect. A wrong "found" skips the body and stores that value for good; a miss only runs the body again.
 - One outside effect per step, and no wait inside its body: a wait there fails the job at once. Put the wait between steps.
 - The check must change nothing: it can be asked more than once.
-- This narrows the window in which a step repeats. It is not exactly-once: an attempt whose lease expired can still be mid-call when the next one asks, and a provider can answer late. An idempotency key at the provider is the stronger guard, and an at-most-once step is the one for an effect that can be neither asked about nor repeated: [Refuse to repeat a side effect after a crash](/learn/220-at-most-once-step.md).
+- This narrows the window in which a step repeats. It is not exactly-once: an attempt whose lease expired can still be mid-call when the next one asks, and a provider can answer late. An idempotency key at the provider is the stronger guard ([Charge a card once with the step's idempotency key](/learn/225-step-idempotency-key.md)), and an at-most-once step is the one for an effect that can be neither asked about nor repeated: [Refuse to repeat a side effect after a crash](/learn/220-at-most-once-step.md).
 - `"charge-card"` and `"book-carrier"` are the keys to each step's stored result, and `"packed"` names the signal the job waits on. Rename `"charge-card"` and the step is a new one: its check is not asked and the card is charged again.
 - The name in `[Job("ship-order")]` and the namespace in `Run<CheckStepJobs>("check-step")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `ShipOrder` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `ship-order-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
@@ -156,4 +156,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to build a checkout that waits for a review and a timer](/learn/201-durable-checkout.md)
+- [How to charge a card once with the step's idempotency key](/learn/225-step-idempotency-key.md)

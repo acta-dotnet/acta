@@ -11,7 +11,7 @@ The step's start is recorded before its body runs. When the process dies inside 
 ```csharp
 await context.RunStepAsync(
     "charge-card",
-    _ =>
+    (step, ct) =>
     {
         // Simulated external system: this write cannot share Acta's SQL transaction.
         File.AppendAllText(SideEffectFile(context.JobRef), $"{input.OrderId}:{input.AmountCents}{Environment.NewLine}");
@@ -50,7 +50,7 @@ try
 {
     await context.RunStepAsync(
         "charge-card",
-        _ =>
+        (step, ct) =>
         {
             // Simulated external system: this write cannot share Acta's SQL transaction.
             File.AppendAllText(SideEffectFile(context.JobRef), $"{input.OrderId}:{input.AmountCents}{Environment.NewLine}");

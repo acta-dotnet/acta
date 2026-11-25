@@ -1,0 +1,78 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Acta;
+
+/// <summary>
+/// The step a body or a check runs for: its name, and an idempotency key for the step's outside effect. The key holds
+/// for as long as the step's row does: across a retry, a crash, a reclaim, a restart, and a later firing that finishes
+/// the step. It is new when the row is new in a later execution: after <c>ResetStateAsync</c>, or after a failed
+/// at-most-once step is restarted. A reset has two limits. A reset followed by the same step in one execution keeps the
+/// key, so a provider answers the second effect as a repeat of the first. An attempt killed after its reset runs again
+/// under new keys, so a provider that took the first call sees a second one. Computing a key does no I/O.
+/// </summary>
+public readonly record struct StepContext
+{
+    private readonly JobRef _job;
+    private readonly long _startedExecutionNumber;
+
+    internal StepContext(string name, JobRef job, long startedExecutionNumber)
+    {
+        Name = name;
+        _job = job;
+        _startedExecutionNumber = startedExecutionNumber;
+    }
+
+    /// <summary>The step's name, as it is stored: trimmed and lowercased.</summary>
+    public string Name { get; }
+
+    /// <summary>
+    /// The key to send with the step's effect, such as Stripe's <c>RequestOptions.IdempotencyKey</c>, or to keep in a
+    /// unique column of the step's own write: a UUID (version 8) in its dashed lowercase form, 36 characters, from the
+    /// job's ref, the step's name, and the execution that started the step's row. A key from the business operation is
+    /// the stronger choice where one exists, since two jobs for one order have two step keys.
+    /// </summary>
+    public string IdempotencyKey => Key(discriminator: null);
+
+    /// <summary>
+    /// A key of its own for one of several effects a body has, such as a capture and a refund: the
+    /// <see cref="IdempotencyKey"/> of this step and <paramref name="discriminator"/> together. A discriminator is a
+    /// key (printable ASCII without whitespace, at most 128 characters, trimmed) and holds no <c>/</c>.
+    /// </summary>
+    public string IdempotencyKeyFor(string discriminator)
+    {
+        discriminator = KeySyntax.Canonicalize(discriminator, nameof(discriminator));
+        return discriminator.Contains('/', StringComparison.Ordinal)
+            ? throw new ArgumentException("A discriminator must not hold '/'.", nameof(discriminator))
+            : Key(discriminator);
+    }
+
+    /// <summary>
+    /// SHA-256 over the UTF-8 of <c>{job uuid}/{step name}/{started execution number}</c>, then <c>/{discriminator}</c>
+    /// when there is one, its first 16 bytes stamped as a version 8 UUID (RFC 9562). A stored key, so it never changes.
+    /// </summary>
+    private string Key(string? discriminator)
+    {
+        // At most 310 bytes: a uuid's 32 digits, three separators, a number of at most 19 digits, and a name and a
+        // discriminator of at most 128 ASCII characters each.
+        Span<byte> text = stackalloc byte[3 * NameSyntax.ExtendedMaxLength];
+        _job.Value.TryFormat(text, out var length, "N");
+        text[length++] = (byte)'/';
+        length += Encoding.UTF8.GetBytes(Name, text[length..]);
+        text[length++] = (byte)'/';
+        _startedExecutionNumber.TryFormat(text[length..], out var digits, provider: CultureInfo.InvariantCulture);
+        length += digits;
+        if (discriminator is not null)
+        {
+            text[length++] = (byte)'/';
+            length += Encoding.UTF8.GetBytes(discriminator, text[length..]);
+        }
+
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(text[..length], hash);
+        hash[6] = (byte)((hash[6] & 0x0F) | 0x80); // version 8
+        hash[8] = (byte)((hash[8] & 0x3F) | 0x80); // the RFC 9562 variant
+        return new Guid(hash[..16], bigEndian: true).ToString();
+    }
+}

@@ -8,17 +8,17 @@ public abstract partial class JobContext
     private readonly AsyncLocal<(string Name, bool AtMostOnce)?> _markedStep = new();
 
     /// <summary>
-    /// Runs <paramref name="body"/> as a durable, replay-safe step named <paramref name="name"/> (kebab-case, unique
-    /// per Job). The first pass runs the body and records the outcome; a replay of a succeeded step returns without
-    /// re-running it. A body that throws fails the attempt, and the parent <c>[Job]</c>'s <c>MaxAttempts</c> and
-    /// <c>Backoff</c> retry it: the retry replays the steps that succeeded and runs this one again. The body must be
-    /// idempotent: a crash after the side effect but before the record re-runs it, and so does the resume after a wait
-    /// inside the body. <paramref name="configure"/> chooses <see cref="StepOptionsBuilder.AtMostOnce"/>.
+    /// Runs <paramref name="body"/> as a durable step named <paramref name="name"/> (kebab-case, unique per Job): the first
+    /// pass records the outcome, and a replay of a succeeded step returns without re-running it. A body that throws fails
+    /// the attempt, and the parent <c>[Job]</c>'s <c>MaxAttempts</c> and <c>Backoff</c> retry it: the retry replays the
+    /// steps that succeeded and runs this one again. The body must be idempotent: a crash after the side effect but before
+    /// the record re-runs it, and so does the resume after a wait inside it. Send <see cref="StepContext.IdempotencyKey"/>
+    /// with the effect. <paramref name="configure"/> chooses <see cref="StepOptionsBuilder.AtMostOnce"/>.
     /// </summary>
     [DebuggerDisableUserUnhandledExceptions]
     public async Task RunStepAsync(
         string name,
-        Func<CancellationToken, Task> body,
+        Func<StepContext, CancellationToken, Task> body,
         Action<StepOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
@@ -32,18 +32,18 @@ public abstract partial class JobContext
     }
 
     /// <summary>
-    /// <see cref="RunStepAsync(string, Func{CancellationToken, Task}, Action{StepOptionsBuilder}, CancellationToken)"/>
+    /// <see cref="RunStepAsync(string, Func{StepContext, CancellationToken, Task}, Action{StepOptionsBuilder}, CancellationToken)"/>
     /// with <paramref name="ct"/> in the third position: no <c>configure</c>, no named <c>ct: ct</c>.
     /// </summary>
     /// <param name="name">Stable kebab-case step name, unique per Job; durable identity across replays.</param>
-    /// <param name="body">The side-effecting work; receives a cancellation token linked to the attempt.</param>
+    /// <param name="body">The side-effecting work; receives the step and a cancellation token linked to the attempt.</param>
     /// <param name="ct">Cancellation; linked with the per-attempt <see cref="CancellationToken"/>.</param>
-    public Task RunStepAsync(string name, Func<CancellationToken, Task> body, CancellationToken ct) =>
+    public Task RunStepAsync(string name, Func<StepContext, CancellationToken, Task> body, CancellationToken ct) =>
         RunStepAsync(name, body, configure: null, ct: ct);
 
     /// <summary>
     /// Result-returning variant of
-    /// <see cref="RunStepAsync(string, Func{CancellationToken, Task}, Action{StepOptionsBuilder}, CancellationToken)"/>:
+    /// <see cref="RunStepAsync(string, Func{StepContext, CancellationToken, Task}, Action{StepOptionsBuilder}, CancellationToken)"/>:
     /// a replay of a succeeded step returns the stored result as <typeparamref name="TResult"/> without re-running the body,
     /// or throws <see cref="StepResultContractMismatchException"/> when it no longer fits. A null result stores none and
     /// replays as null; one that cannot be serialized or stored throws <see cref="StepFailedException"/>. Wrap each
@@ -52,7 +52,7 @@ public abstract partial class JobContext
     [DebuggerDisableUserUnhandledExceptions]
     public async Task<TResult> RunStepAsync<TResult>(
         string name,
-        Func<CancellationToken, Task<TResult>> body,
+        Func<StepContext, CancellationToken, Task<TResult>> body,
         Action<StepOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
@@ -66,58 +66,71 @@ public abstract partial class JobContext
     }
 
     /// <summary>
-    /// Convenience overload of
-    /// <see cref="RunStepAsync{TResult}(string, Func{CancellationToken, Task{TResult}}, Action{StepOptionsBuilder}, CancellationToken)"/>:
-    /// <paramref name="ct"/> takes the third position when no <c>configure</c> override is
-    /// needed, instead of requiring the named <c>ct: ct</c> form. Equivalent to <c>configure: null</c>.
+    /// <see cref="RunStepAsync{TResult}(string, Func{StepContext, CancellationToken, Task{TResult}}, Action{StepOptionsBuilder}, CancellationToken)"/>
+    /// with <paramref name="ct"/> in the third position: no <c>configure</c>, no named <c>ct: ct</c>.
     /// </summary>
-    public Task<TResult> RunStepAsync<TResult>(string name, Func<CancellationToken, Task<TResult>> body, CancellationToken ct) =>
-        RunStepAsync(name, body, configure: null, ct: ct);
+    public Task<TResult> RunStepAsync<TResult>(
+        string name,
+        Func<StepContext, CancellationToken, Task<TResult>> body,
+        CancellationToken ct
+    ) => RunStepAsync(name, body, configure: null, ct: ct);
 
     /// <summary>
     /// Runs <paramref name="body"/> as a durable step whose <paramref name="check"/> asks the outside world whether the body's
     /// effect already happened. The check is asked only when the step was started and has no recorded result, in the same
     /// attempt or a later one: never on a first start, and never after <c>ResetStateAsync</c>. A value it answers is recorded
-    /// as the step's result and the body does not run; null runs the body. The check must change nothing and answer only for
-    /// this step's own effect. A wait, sleep, reschedule, pause or child wait in the body fails the job at once.
+    /// as the step's result and the body does not run; null runs the body. The check is handed the body's
+    /// <see cref="StepContext"/>, must change nothing, and answers only for this step's own effect. A wait, sleep,
+    /// reschedule, pause or child wait in the body fails the job at once.
     /// </summary>
     public Task<TResult> RunStepWithCheckAsync<TResult>(
         string name,
-        Func<CancellationToken, Task<TResult>> body,
-        Func<CancellationToken, Task<TResult?>> check,
+        Func<StepContext, CancellationToken, Task<TResult>> body,
+        Func<StepContext, CancellationToken, Task<TResult?>> check,
         CancellationToken ct = default
     )
         where TResult : class?
     {
         ArgumentNullException.ThrowIfNull(check);
-        return RunCheckStepAsync(name, body, async token => await check(token) is { } found ? (true, found) : (false, default!), ct);
+        return RunCheckStepAsync(
+            name,
+            body,
+            async (step, token) => await check(step, token) is { } found ? (true, found) : (false, default!),
+            ct
+        );
     }
 
-    /// <inheritdoc cref="RunStepWithCheckAsync{TResult}(string, Func{CancellationToken, Task{TResult}}, Func{CancellationToken, Task{TResult}}, CancellationToken)"/>
+    /// <inheritdoc cref="RunStepWithCheckAsync{TResult}(string, Func{StepContext, CancellationToken, Task{TResult}}, Func{StepContext, CancellationToken, Task{TResult}}, CancellationToken)"/>
     public Task<TResult> RunStepWithCheckAsync<TResult>(
         string name,
-        Func<CancellationToken, Task<TResult>> body,
-        Func<CancellationToken, Task<TResult?>> check,
+        Func<StepContext, CancellationToken, Task<TResult>> body,
+        Func<StepContext, CancellationToken, Task<TResult?>> check,
         CancellationToken ct = default
     )
         where TResult : struct
     {
         ArgumentNullException.ThrowIfNull(check);
-        return RunCheckStepAsync(name, body, async token => await check(token) is { } found ? (true, found) : (false, default), ct);
+        return RunCheckStepAsync(
+            name,
+            body,
+            async (step, token) => await check(step, token) is { } found ? (true, found) : (false, default),
+            ct
+        );
     }
 
     /// <summary>
     /// Runs <paramref name="body"/>, which has no result, as a durable step whose <paramref name="check"/> asks the outside
     /// world whether its effect already happened. The check is asked only when the step was started and has no recorded
     /// result, in the same attempt or a later one: never on a first start, and never after <c>ResetStateAsync</c>. True records
-    /// the step as succeeded and the body does not run; false runs the body. The check must change nothing and answer only
-    /// for this step's own effect. A wait, sleep, reschedule, pause or child wait in the body fails the job at once.
+    /// the step as succeeded and the body does not run; false runs the body. The check is handed the body's
+    /// <see cref="StepContext"/>, must change nothing, and answers only for this step's own effect. A wait, sleep,
+    /// reschedule, pause or child wait in the body fails the job at once.
     /// </summary>
     [DebuggerDisableUserUnhandledExceptions]
     public async Task RunStepWithCheckAsync(
         string name,
-        Func<CancellationToken, Task> body,
-        Func<CancellationToken, Task<bool>> check,
+        Func<StepContext, CancellationToken, Task> body,
+        Func<StepContext, CancellationToken, Task<bool>> check,
         CancellationToken ct = default
     )
     {
@@ -134,8 +147,8 @@ public abstract partial class JobContext
     [DebuggerDisableUserUnhandledExceptions]
     private async Task<TResult> RunCheckStepAsync<TResult>(
         string name,
-        Func<CancellationToken, Task<TResult>> body,
-        Func<CancellationToken, Task<(bool Found, TResult Value)>> check,
+        Func<StepContext, CancellationToken, Task<TResult>> body,
+        Func<StepContext, CancellationToken, Task<(bool Found, TResult Value)>> check,
         CancellationToken ct
     )
     {
@@ -202,26 +215,27 @@ public abstract partial class JobContext
     /// <summary>
     /// Subclass sink: runs the void step orchestration (start, check, body, record). Returns normally on success; a body
     /// failure propagates, or for an at-most-once step becomes <see cref="StepFailedException"/>. A
-    /// <paramref name="check"/> is asked only when the step was started before and has no recorded result.
+    /// <paramref name="check"/> is asked only when the step was started before and has no recorded result. The body and the
+    /// check are handed one <see cref="StepContext"/>, numbered by the execution that started the step's row.
     /// </summary>
     private protected abstract Task RunStepCoreAsync(
         string name,
-        Func<CancellationToken, Task> body,
+        Func<StepContext, CancellationToken, Task> body,
         StepOptions options,
-        Func<CancellationToken, Task<bool>>? check,
+        Func<StepContext, CancellationToken, Task<bool>>? check,
         CancellationToken ct
     );
 
     /// <summary>
     /// Subclass sink: result-returning step orchestration. Returns the (possibly replayed or found) result;
     /// throws as described on
-    /// <see cref="RunStepCoreAsync(string, Func{CancellationToken, Task}, StepOptions, Func{CancellationToken, Task{bool}}, CancellationToken)"/>.
+    /// <see cref="RunStepCoreAsync(string, Func{StepContext, CancellationToken, Task}, StepOptions, Func{StepContext, CancellationToken, Task{bool}}, CancellationToken)"/>.
     /// </summary>
     private protected abstract Task<TResult> RunStepCoreAsync<TResult>(
         string name,
-        Func<CancellationToken, Task<TResult>> body,
+        Func<StepContext, CancellationToken, Task<TResult>> body,
         StepOptions options,
-        Func<CancellationToken, Task<(bool Found, TResult Value)>>? check,
+        Func<StepContext, CancellationToken, Task<(bool Found, TResult Value)>>? check,
         CancellationToken ct
     );
 }

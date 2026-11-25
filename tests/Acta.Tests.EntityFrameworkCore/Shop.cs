@@ -66,7 +66,7 @@ internal static class ChargeSteps
         {
             await ctx.RunStepAsync(
                 "charge-card",
-                _ =>
+                (step, ct) =>
                 {
                     var db = contextForStep();
                     db.Orders.Add(new Order { Number = number + "-charged" });
@@ -80,11 +80,11 @@ internal static class ChargeSteps
         {
             await ctx.RunStepAsync(
                 "release-stock",
-                async t =>
+                async (step, ct) =>
                 {
                     var db = contextForStep();
                     db.Orders.Add(new Order { Number = number + "-released" });
-                    await db.SaveChangesAsync(t);
+                    await db.SaveChangesAsync(ct);
                 },
                 ct
             );

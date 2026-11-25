@@ -20,7 +20,7 @@ internal static class StepFailureProbes
     public static Task Fail(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             "always-fails",
-            async bodyCt =>
+            async (step, ct) =>
             {
                 RecordInvocation(ctx.JobId);
                 await Task.CompletedTask;

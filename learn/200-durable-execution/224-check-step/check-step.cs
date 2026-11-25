@@ -162,8 +162,8 @@ namespace Acta.Learn.CheckStep
             // not run.
             var chargeId = await context.RunStepWithCheckAsync(
                 "charge-card",
-                ct => bank.ChargeAsync(order.Key, order.Amount, ct),
-                ct => bank.FindChargeAsync(order.Key, ct),
+                (step, ct) => bank.ChargeAsync(order.Key, order.Amount, ct),
+                (step, ct) => bank.FindChargeAsync(order.Key, ct),
                 ct
             );
             // learn: end
@@ -174,7 +174,7 @@ namespace Acta.Learn.CheckStep
             // learn: end
 
             // learn: 3. Give each outside effect a step of its own
-            await context.RunStepAsync("book-carrier", ct => carrier.BookAsync(order, ct), ct);
+            await context.RunStepAsync("book-carrier", (step, ct) => carrier.BookAsync(order, ct), ct);
             // learn: end
 
             return chargeId;

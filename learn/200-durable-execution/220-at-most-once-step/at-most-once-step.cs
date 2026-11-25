@@ -160,7 +160,7 @@ namespace Acta.Learn.AtMostOnceStep
                 // replay does not call it again: the step throws `StepInterruptedException` instead.
                 await context.RunStepAsync(
                     "charge-card",
-                    _ =>
+                    (step, ct) =>
                     {
                         // Simulated external system: this write cannot share Acta's SQL transaction.
                         File.AppendAllText(SideEffectFile(context.JobRef), $"{input.OrderId}:{input.AmountCents}{Environment.NewLine}");

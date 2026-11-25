@@ -121,10 +121,10 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var running = current.Ctx.RunStepAsync(
             "charge",
-            async token =>
+            async (step, ct) =>
             {
                 entered.TrySetResult();
-                await release.Task.WaitAsync(token);
+                await release.Task.WaitAsync(ct);
                 return 42;
             },
             step => step.AtMostOnce(),
@@ -138,7 +138,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
             () =>
                 old.Ctx.RunStepAsync(
                     "charge",
-                    _ =>
+                    (step, ct) =>
                     {
                         bodyRan = true;
                         return Task.FromResult(13);
@@ -173,10 +173,10 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         {
             stale = attempt.Ctx.RunStepAsync(
                 "ship",
-                async token =>
+                async (step, ct) =>
                 {
                     entered.TrySetResult();
-                    await release.Task.WaitAsync(token);
+                    await release.Task.WaitAsync(ct);
                     return 13;
                 },
                 ct
@@ -196,7 +196,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
             ct
         );
 
-        Assert.Equal(7, await current.Ctx.RunStepAsync("ship", _ => Task.FromResult(7), ct));
+        Assert.Equal(7, await current.Ctx.RunStepAsync("ship", (step, ct) => Task.FromResult(7), ct));
         var step = await ReadStepAsync(current.Claim.JobId, "ship", ct);
         Assert.Equal(StepStatusCode.Succeeded, step.Status);
         await AssertCompletionAcceptedAsync(current, ct);

@@ -88,9 +88,9 @@ Console.WriteLine(<span class="s">$&quot;[{order.OrderId}] approval observed by 
 <p>Normal durable steps replay completed outcomes, but an in-flight body can run again after a crash. These simulated external calls therefore carry stable idempotency keys. A real inventory, payment, or mail service must persist and honor the same contract.</p>
 <figure class="listing"><figcaption><span class="file">Checkout.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Checkout.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> context.RunStepAsync(</span>
 <span class="hl">    <span class="s ct" data-ct="step" tabindex="0">&quot;reserve-inventory&quot;</span>,</span>
-<span class="hl">    <span class="k">async</span> innerCt =&gt;</span>
+<span class="hl">    <span class="k">async</span> (step, ct) =&gt;</span>
 <span class="hl">    {</span>
-<span class="hl">        <span class="k">await</span> Task.Delay(150, innerCt);</span>
+<span class="hl">        <span class="k">await</span> Task.Delay(150, ct);</span>
 <span class="hl">        Console.WriteLine(<span class="s">$&quot;[{order.OrderId}] inventory request: idempotency-key=reservation:{order.OrderId}&quot;</span>);</span>
 <span class="hl">    },</span>
 <span class="hl">    ct</span>
@@ -98,9 +98,9 @@ Console.WriteLine(<span class="s">$&quot;[{order.OrderId}] approval observed by 
 <span class="hl"> </span>
 <span class="hl"><span class="k">var</span> charge = <span class="k">await</span> context.RunStepAsync(</span>
 <span class="hl">    <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,</span>
-<span class="hl">    <span class="k">async</span> innerCt =&gt;</span>
+<span class="hl">    <span class="k">async</span> (step, ct) =&gt;</span>
 <span class="hl">    {</span>
-<span class="hl">        <span class="k">await</span> Task.Delay(150, innerCt);</span>
+<span class="hl">        <span class="k">await</span> Task.Delay(150, ct);</span>
 <span class="hl">        Console.WriteLine(<span class="s">$&quot;[{order.OrderId}] payment request: idempotency-key=payment:{order.OrderId}&quot;</span>);</span>
 <span class="hl">        <span class="k">return</span> <span class="k">new</span> ChargeResult(<span class="s">$&quot;ch_{order.OrderId}&quot;</span>);</span>
 <span class="hl">    },</span>
@@ -181,11 +181,12 @@ WHERE job_id = @jobId;</code></pre></figure>
             <li><a href="/learn/210-step-retry" data-id="210"><span class="rail-n">4</span>Compensate when the last attempt fails</a></li>
             <li><a href="/learn/220-at-most-once-step" data-id="220"><span class="rail-n">5</span>Refuse to repeat a side effect after a crash</a></li>
             <li><a href="/learn/224-check-step" data-id="224"><span class="rail-n">6</span>Ask the provider before repeating a step after a crash</a></li>
-            <li aria-current="page"><a href="/learn/201-durable-checkout" data-id="201"><span class="rail-n">7</span>Build a checkout that waits for a review and a timer</a></li>
-            <li><a href="/learn/208-progress" data-id="208"><span class="rail-n">8</span>Report how far along a job is</a></li>
+            <li><a href="/learn/225-step-idempotency-key" data-id="225"><span class="rail-n">7</span>Charge a card once with the step's idempotency key</a></li>
+            <li aria-current="page"><a href="/learn/201-durable-checkout" data-id="201"><span class="rail-n">8</span>Build a checkout that waits for a review and a timer</a></li>
+            <li><a href="/learn/208-progress" data-id="208"><span class="rail-n">9</span>Report how far along a job is</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="201" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/224-check-step" rel="prev" aria-label="Previous: Ask the provider before repeating a step after a crash">Previous</a><a href="/learn/208-progress" rel="next" aria-label="Next: Report how far along a job is">Next</a></p>
+        <p class="rail-turn"><a href="/learn/225-step-idempotency-key" rel="prev" aria-label="Previous: Charge a card once with the step's idempotency key">Previous</a><a href="/learn/208-progress" rel="next" aria-label="Next: Report how far along a job is">Next</a></p>
       </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">

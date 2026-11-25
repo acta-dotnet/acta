@@ -45,7 +45,7 @@ namespace Acta.Learn.StepRetry
         {
             await context.RunStepAsync(
                 "reserve-slot",
-                async inner =>
+                async (step, ct) =>
                 {
                     Console.WriteLine($"[{input.City}] report slot reserved");
                     await Task.CompletedTask;
@@ -57,10 +57,10 @@ namespace Acta.Learn.StepRetry
             {
                 await context.RunStepAsync(
                     "call-weather-api",
-                    async inner =>
+                    async (step, ct) =>
                     {
                         Console.WriteLine($"[{input.City}] calling weather API (attempt {context.ExecutionNumber})");
-                        await Task.Delay(50, inner);
+                        await Task.Delay(50, ct);
                         if (input.City == "Atlantis" || context.ExecutionNumber < 3)
                         {
                             throw new InvalidOperationException("weather API timeout");
@@ -78,7 +78,7 @@ namespace Acta.Learn.StepRetry
                 // skips this block, which is why the release is a step of its own and safe to repeat.
                 await context.RunStepAsync(
                     "release-slot",
-                    async inner =>
+                    async (step, ct) =>
                     {
                         Console.WriteLine($"[{input.City}] report slot released; the job fails for good");
                         await Task.CompletedTask;

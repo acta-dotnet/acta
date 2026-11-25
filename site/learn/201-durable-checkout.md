@@ -39,9 +39,9 @@ The lines that matter:
 ```csharp
 await context.RunStepAsync(
     "reserve-inventory",
-    async innerCt =>
+    async (step, ct) =>
     {
-        await Task.Delay(150, innerCt);
+        await Task.Delay(150, ct);
         Console.WriteLine($"[{order.OrderId}] inventory request: idempotency-key=reservation:{order.OrderId}");
     },
     ct
@@ -49,9 +49,9 @@ await context.RunStepAsync(
 
 var charge = await context.RunStepAsync(
     "charge-card",
-    async innerCt =>
+    async (step, ct) =>
     {
-        await Task.Delay(150, innerCt);
+        await Task.Delay(150, ct);
         Console.WriteLine($"[{order.OrderId}] payment request: idempotency-key=payment:{order.OrderId}");
         return new ChargeResult($"ch_{order.OrderId}");
     },
@@ -64,9 +64,9 @@ In `Checkout.cs` (excerpt):
 ```csharp
 await context.RunStepAsync(
     "reserve-inventory",
-    async innerCt =>
+    async (step, ct) =>
     {
-        await Task.Delay(150, innerCt);
+        await Task.Delay(150, ct);
         Console.WriteLine($"[{order.OrderId}] inventory request: idempotency-key=reservation:{order.OrderId}");
     },
     ct
@@ -74,9 +74,9 @@ await context.RunStepAsync(
 
 var charge = await context.RunStepAsync(
     "charge-card",
-    async innerCt =>
+    async (step, ct) =>
     {
-        await Task.Delay(150, innerCt);
+        await Task.Delay(150, ct);
         Console.WriteLine($"[{order.OrderId}] payment request: idempotency-key=payment:{order.OrderId}");
         return new ChargeResult($"ch_{order.OrderId}");
     },

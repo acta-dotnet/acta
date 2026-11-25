@@ -164,27 +164,30 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
 
     private protected override async Task RunStepCoreAsync(
         string name,
-        Func<CancellationToken, Task> body,
+        Func<StepContext, CancellationToken, Task> body,
         StepOptions options,
-        Func<CancellationToken, Task<bool>>? check,
+        Func<StepContext, CancellationToken, Task<bool>>? check,
         CancellationToken ct
     )
     {
         Steps.Add((name, options, check is not null));
-        await body(ct);
+        await body(Step(name), ct);
     }
 
     private protected override async Task<TResult> RunStepCoreAsync<TResult>(
         string name,
-        Func<CancellationToken, Task<TResult>> body,
+        Func<StepContext, CancellationToken, Task<TResult>> body,
         StepOptions options,
-        Func<CancellationToken, Task<(bool Found, TResult Value)>>? check,
+        Func<StepContext, CancellationToken, Task<(bool Found, TResult Value)>>? check,
         CancellationToken ct
     )
     {
         Steps.Add((name, options, check is not null));
-        return await body(ct);
+        return await body(Step(name), ct);
     }
+
+    /// <summary>The step as a first start in this execution opens it, so its key follows the runtime's protocol.</summary>
+    private StepContext Step(string name) => new(name, JobRef, ExecutionNumber);
 
     private protected override Task<Guid?> AcquireLockCoreAsync(string key, CancellationToken ct)
     {

@@ -16,8 +16,13 @@ public sealed class RunStepAsyncOverloadTests
         var viaPositional = new RecordingJobContext();
         var viaNamed = new RecordingJobContext();
 
-        await viaPositional.RunStepAsync("reserve-stock", _ => Task.CompletedTask, TestContext.Current.CancellationToken);
-        await viaNamed.RunStepAsync("reserve-stock", _ => Task.CompletedTask, configure: null, ct: TestContext.Current.CancellationToken);
+        await viaPositional.RunStepAsync("reserve-stock", (step, ct) => Task.CompletedTask, TestContext.Current.CancellationToken);
+        await viaNamed.RunStepAsync(
+            "reserve-stock",
+            (step, ct) => Task.CompletedTask,
+            configure: null,
+            ct: TestContext.Current.CancellationToken
+        );
 
         var positional = Assert.Single(viaPositional.Steps);
         var named = Assert.Single(viaNamed.Steps);
@@ -34,12 +39,12 @@ public sealed class RunStepAsyncOverloadTests
 
         var positionalResult = await viaPositional.RunStepAsync(
             "charge-card",
-            _ => Task.FromResult(42),
+            (step, ct) => Task.FromResult(42),
             TestContext.Current.CancellationToken
         );
         var namedResult = await viaNamed.RunStepAsync(
             "charge-card",
-            _ => Task.FromResult(42),
+            (step, ct) => Task.FromResult(42),
             configure: null,
             ct: TestContext.Current.CancellationToken
         );
@@ -57,10 +62,10 @@ public sealed class RunStepAsyncOverloadTests
 
         await ctx.RunStepAsync(
             "ship",
-            async c =>
+            async (step, ct) =>
             {
                 await Task.Yield();
-                c.ThrowIfCancellationRequested();
+                ct.ThrowIfCancellationRequested();
             },
             TestContext.Current.CancellationToken
         );
@@ -75,10 +80,10 @@ public sealed class RunStepAsyncOverloadTests
 
         var result = await ctx.RunStepAsync(
             "reserve-stock",
-            async c =>
+            async (step, ct) =>
             {
                 await Task.Yield();
-                return c.IsCancellationRequested ? -1 : 7;
+                return ct.IsCancellationRequested ? -1 : 7;
             },
             TestContext.Current.CancellationToken
         );

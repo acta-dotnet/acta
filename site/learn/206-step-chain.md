@@ -11,9 +11,9 @@ Typed durable steps: each result is recorded once, so on replay the chain rebuil
 ```csharp
 var fetched = await context.RunStepAsync(
     "fetch",
-    async inner =>
+    async (step, ct) =>
     {
-        await Task.Delay(50, inner);
+        await Task.Delay(50, ct);
         Console.WriteLine($"[{doc.DocId}] fetched");
         return new FetchedDocument(doc.DocId, 4096);
     },
@@ -28,9 +28,9 @@ var fetched = await context.RunStepAsync(
 ```csharp
 var extracted = await context.RunStepAsync(
     "extract-text",
-    async inner =>
+    async (step, ct) =>
     {
-        await Task.Delay(50, inner);
+        await Task.Delay(50, ct);
         Console.WriteLine($"[{doc.DocId}] extracted text from {fetched.Bytes} bytes");
         return new ExtractedText(doc.DocId, 600);
     },

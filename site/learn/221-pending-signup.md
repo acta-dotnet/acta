@@ -26,7 +26,7 @@ Only now does the sign-up become a real user. The insert is keyed by the email, 
 ```csharp
 await ctx.RunStepAsync(
     "create-user",
-    _ =>
+    (step, ct) =>
     {
         users.CreateIfAbsent(input.Email, input.DisplayName);
         Console.WriteLine($"[{input.Email}] user created");

@@ -1,4 +1,5 @@
--- One keyset page of the job's steps, newest first; the memoized result stays the engine's.
+-- One keyset page of the job's steps, newest first; the memoized result stays the engine's. The job's ref is what the
+-- step's idempotency key is derived from.
 SELECT
     s.step_name AS name,
     s.step_status_code AS status,
@@ -6,8 +7,10 @@ SELECT
     s.created_at_utc,
     s.modified_at_utc,
     s.started_execution_number,
-    s.recorded_execution_number
+    s.recorded_execution_number,
+    j.job_ref
 FROM {{schema}}.steps s
+INNER JOIN {{schema}}.jobs j ON j.job_id = s.job_id
 WHERE
     s.job_id = @p_job_id
     AND (

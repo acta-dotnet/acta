@@ -44,7 +44,7 @@ public sealed class AtMostOnceSuspensionTests
         var ct = TestContext.Current.CancellationToken;
 
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            ctx.RunStepAsync("charge", token => SuspendingCalls[call](ctx, token), o => o.AtMostOnce(), ct)
+            ctx.RunStepAsync("charge", (step, ct) => SuspendingCalls[call](ctx, ct), o => o.AtMostOnce(), ct)
         );
 
         Assert.Contains("AtMostOnce step 'charge'", refused.Message, StringComparison.Ordinal);
@@ -61,16 +61,16 @@ public sealed class AtMostOnceSuspensionTests
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             ctx.RunStepAsync(
                 "charge",
-                token => ctx.RunStepAsync("inner", inner => ctx.WaitSignalAsync("approval", inner), token),
+                (step, ct) => ctx.RunStepAsync("inner", (step, ct) => ctx.WaitSignalAsync("approval", ct), ct),
                 o => o.AtMostOnce(),
                 ct
             )
         );
-        await ctx.RunStepAsync("charge-again", _ => Task.CompletedTask, o => o.AtMostOnce(), ct);
+        await ctx.RunStepAsync("charge-again", (step, ct) => Task.CompletedTask, o => o.AtMostOnce(), ct);
 
         // Outside an at-most-once body the same waits run: after one, and inside an ordinary step.
         await ctx.WaitSignalAsync("approval", ct);
-        await ctx.RunStepAsync("approve", token => ctx.WaitSignalAsync("approval", token), ct);
+        await ctx.RunStepAsync("approve", (step, ct) => ctx.WaitSignalAsync("approval", ct), ct);
         Assert.Equal(["wait:approval", "wait:approval"], ctx.Events);
     }
 
@@ -91,31 +91,34 @@ public sealed class AtMostOnceSuspensionTests
     }
 
     // The three forms of RunStepWithCheckAsync around the same body, with a check that finds nothing.
-    private static readonly Dictionary<string, Func<JobContext, Func<CancellationToken, Task>, CancellationToken, Task>> CheckForms = new()
+    private static readonly Dictionary<
+        string,
+        Func<JobContext, Func<StepContext, CancellationToken, Task>, CancellationToken, Task>
+    > CheckForms = new()
     {
         ["reference"] = (ctx, body, ct) =>
             ctx.RunStepWithCheckAsync(
                 "charge",
-                async token =>
+                async (step, ct) =>
                 {
-                    await body(token);
+                    await body(step, ct);
                     return "ch_1";
                 },
-                _ => Task.FromResult<string?>(null),
+                (step, ct) => Task.FromResult<string?>(null),
                 ct
             ),
         ["value"] = (ctx, body, ct) =>
             ctx.RunStepWithCheckAsync(
                 "charge",
-                async token =>
+                async (step, ct) =>
                 {
-                    await body(token);
+                    await body(step, ct);
                     return 1;
                 },
-                _ => Task.FromResult<int?>(null),
+                (step, ct) => Task.FromResult<int?>(null),
                 ct
             ),
-        ["no result"] = (ctx, body, ct) => ctx.RunStepWithCheckAsync("charge", body, _ => Task.FromResult(false), ct),
+        ["no result"] = (ctx, body, ct) => ctx.RunStepWithCheckAsync("charge", body, (step, ct) => Task.FromResult(false), ct),
     };
 
     // The refusal is a StepFailedException, which no retry runs again: a retry would ask the check, find the body's
@@ -128,7 +131,7 @@ public sealed class AtMostOnceSuspensionTests
         var ct = TestContext.Current.CancellationToken;
 
         var refused = await Assert.ThrowsAsync<StepFailedException>(() =>
-            CheckForms[form](ctx, token => SuspendingCalls[call](ctx, token), ct)
+            CheckForms[form](ctx, (step, ct) => SuspendingCalls[call](ctx, ct), ct)
         );
 
         Assert.Equal("charge", refused.StepName);
@@ -145,14 +148,22 @@ public sealed class AtMostOnceSuspensionTests
 
         Assert.Equal(
             "ch_1",
-            await ctx.RunStepWithCheckAsync("charge", _ => Task.FromResult("ch_1"), _ => Task.FromResult<string?>(null), ct)
+            await ctx.RunStepWithCheckAsync(
+                "charge",
+                (step, ct) => Task.FromResult("ch_1"),
+                (step, ct) => Task.FromResult<string?>(null),
+                ct
+            )
         );
-        Assert.Equal(3, await ctx.RunStepWithCheckAsync("count", _ => Task.FromResult(3), _ => Task.FromResult<int?>(null), ct));
-        await ctx.RunStepWithCheckAsync("refund", _ => Task.CompletedTask, _ => Task.FromResult(false), ct);
+        Assert.Equal(
+            3,
+            await ctx.RunStepWithCheckAsync("count", (step, ct) => Task.FromResult(3), (step, ct) => Task.FromResult<int?>(null), ct)
+        );
+        await ctx.RunStepWithCheckAsync("refund", (step, ct) => Task.CompletedTask, (step, ct) => Task.FromResult(false), ct);
 
         // A wait after a check step runs, and so does one inside an ordinary step.
         await ctx.WaitSignalAsync("approval", ct);
-        await ctx.RunStepAsync("approve", token => ctx.WaitSignalAsync("approval", token), ct);
+        await ctx.RunStepAsync("approve", (step, ct) => ctx.WaitSignalAsync("approval", ct), ct);
         Assert.Equal(["wait:approval", "wait:approval"], ctx.Events);
         Assert.Equal([true, true, true, false], ctx.Steps.Select(step => step.Checked));
     }

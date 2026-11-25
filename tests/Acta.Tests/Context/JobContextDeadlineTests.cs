@@ -82,17 +82,17 @@ public class JobContextDeadlineTests
 
         private protected override Task RunStepCoreAsync(
             string name,
-            Func<CancellationToken, Task> body,
+            Func<StepContext, CancellationToken, Task> body,
             StepOptions options,
-            Func<CancellationToken, Task<bool>>? check,
+            Func<StepContext, CancellationToken, Task<bool>>? check,
             CancellationToken ct
         ) => throw new NotSupportedException();
 
         private protected override Task<TResult> RunStepCoreAsync<TResult>(
             string name,
-            Func<CancellationToken, Task<TResult>> body,
+            Func<StepContext, CancellationToken, Task<TResult>> body,
             StepOptions options,
-            Func<CancellationToken, Task<(bool Found, TResult Value)>>? check,
+            Func<StepContext, CancellationToken, Task<(bool Found, TResult Value)>>? check,
             CancellationToken ct
         ) => throw new NotSupportedException();
 

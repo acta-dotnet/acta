@@ -28,7 +28,7 @@ public sealed class OrderJob(Warehouse warehouse)
     {
         await context.RunStepAsync(
             "reserve-stock",
-            _ =>
+            (step, ct) =>
             {
                 warehouse.Reserve(order.OrderId);
                 return Task.CompletedTask;
@@ -44,7 +44,7 @@ public sealed class OrderJob(Warehouse warehouse)
             return new OrderResult(order.OrderId, Charged: false);
         }
 
-        await context.RunStepAsync("charge", _ => Task.CompletedTask, ct);
+        await context.RunStepAsync("charge", (step, ct) => Task.CompletedTask, ct);
         return new OrderResult(order.OrderId, Charged: true);
     }
 }

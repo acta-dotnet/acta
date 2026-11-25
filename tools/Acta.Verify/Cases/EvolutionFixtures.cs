@@ -17,12 +17,12 @@ public static class EvolutionFixtureHandler
         int result;
         if (Environment.GetEnvironmentVariable("ACTA_VERIFY_FIXTURE") == "v2")
         {
-            var value = await ctx.RunStepAsync("value", _ => Task.FromResult(new FixtureValueV2(7)), ct: ct);
+            var value = await ctx.RunStepAsync("value", (step, ct) => Task.FromResult(new FixtureValueV2(7)), ct: ct);
             result = value.Value + value.Additional;
         }
         else
         {
-            var value = await ctx.RunStepAsync("value", _ => Task.FromResult(new FixtureValueV1(7)), ct: ct);
+            var value = await ctx.RunStepAsync("value", (step, ct) => Task.FromResult(new FixtureValueV1(7)), ct: ct);
             result = value.Value;
         }
         await ctx.WaitSignalAsync("continue", ct);

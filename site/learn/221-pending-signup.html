@@ -85,7 +85,7 @@
 <p>Only now does the sign-up become a real user. The insert is keyed by the email, so a repeat of the step adds nothing.</p>
 <figure class="listing"><figcaption><span class="file">pending-signup.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy pending-signup.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> ctx.RunStepAsync(</span>
 <span class="hl">    <span class="s ct" data-ct="step" tabindex="0">&quot;create-user&quot;</span>,</span>
-<span class="hl">    _ =&gt;</span>
+<span class="hl">    (step, ct) =&gt;</span>
 <span class="hl">    {</span>
 <span class="hl">        users.CreateIfAbsent(input.Email, input.DisplayName);</span>
 <span class="hl">        Console.WriteLine(<span class="s">$&quot;[{input.Email}] user created&quot;</span>);</span>

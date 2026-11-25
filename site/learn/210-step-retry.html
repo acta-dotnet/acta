@@ -79,7 +79,7 @@
 {
     <span class="k">await</span> context.RunStepAsync(
         <span class="s ct" data-ct="step" tabindex="0">&quot;reserve-slot&quot;</span>,
-        <span class="k">async</span> inner =&gt;
+        <span class="k">async</span> (step, ct) =&gt;
         {
             Console.WriteLine(<span class="s">$&quot;[{input.City}] report slot reserved&quot;</span>);
             <span class="k">await</span> Task.CompletedTask;
@@ -91,10 +91,10 @@
     {
         <span class="k">await</span> context.RunStepAsync(
             <span class="s ct" data-ct="step" tabindex="0">&quot;call-weather-api&quot;</span>,
-            <span class="k">async</span> inner =&gt;
+            <span class="k">async</span> (step, ct) =&gt;
             {
                 Console.WriteLine(<span class="s">$&quot;[{input.City}] calling weather API (attempt {context.ExecutionNumber})&quot;</span>);
-                <span class="k">await</span> Task.Delay(50, inner);
+                <span class="k">await</span> Task.Delay(50, ct);
                 <span class="k">if</span> (input.City == <span class="s">&quot;Atlantis&quot;</span> || context.ExecutionNumber &lt; 3)
                 {
                     <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">&quot;weather API timeout&quot;</span>);
@@ -110,7 +110,7 @@
         <span class="c">// skips this block, which is why the release is a step of its own and safe to repeat.</span>
         <span class="k">await</span> context.RunStepAsync(
             <span class="s ct" data-ct="step" tabindex="0">&quot;release-slot&quot;</span>,
-            <span class="k">async</span> inner =&gt;
+            <span class="k">async</span> (step, ct) =&gt;
             {
                 Console.WriteLine(<span class="s">$&quot;[{input.City}] report slot released; the job fails for good&quot;</span>);
                 <span class="k">await</span> Task.CompletedTask;
@@ -129,10 +129,10 @@
 {
     <span class="k">await</span> context.RunStepAsync(
         <span class="s ct" data-ct="step" tabindex="0">&quot;call-weather-api&quot;</span>,
-        <span class="k">async</span> inner =&gt;
+        <span class="k">async</span> (step, ct) =&gt;
         {
             Console.WriteLine(<span class="s">$&quot;[{input.City}] calling weather API (attempt {context.ExecutionNumber})&quot;</span>);
-            <span class="k">await</span> Task.Delay(50, inner);
+            <span class="k">await</span> Task.Delay(50, ct);
             <span class="k">if</span> (input.City == <span class="s">&quot;Atlantis&quot;</span> || context.ExecutionNumber &lt; 3)
             {
                 <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">&quot;weather API timeout&quot;</span>);
@@ -148,7 +148,7 @@
 <span class="hl">    <span class="c">// skips this block, which is why the release is a step of its own and safe to repeat.</span></span>
 <span class="hl">    <span class="k">await</span> context.RunStepAsync(</span>
 <span class="hl">        <span class="s ct" data-ct="step" tabindex="0">&quot;release-slot&quot;</span>,</span>
-<span class="hl">        <span class="k">async</span> inner =&gt;</span>
+<span class="hl">        <span class="k">async</span> (step, ct) =&gt;</span>
 <span class="hl">        {</span>
 <span class="hl">            Console.WriteLine(<span class="s">$&quot;[{input.City}] report slot released; the job fails for good&quot;</span>);</span>
 <span class="hl">            <span class="k">await</span> Task.CompletedTask;</span>
@@ -182,8 +182,9 @@ Console.WriteLine(<span class="s">$&quot;[{input.City}] forecast stored&quot;</s
             <li aria-current="page"><a href="/learn/210-step-retry" data-id="210"><span class="rail-n">4</span>Compensate when the last attempt fails</a></li>
             <li><a href="/learn/220-at-most-once-step" data-id="220"><span class="rail-n">5</span>Refuse to repeat a side effect after a crash</a></li>
             <li><a href="/learn/224-check-step" data-id="224"><span class="rail-n">6</span>Ask the provider before repeating a step after a crash</a></li>
-            <li><a href="/learn/201-durable-checkout" data-id="201"><span class="rail-n">7</span>Build a checkout that waits for a review and a timer</a></li>
-            <li><a href="/learn/208-progress" data-id="208"><span class="rail-n">8</span>Report how far along a job is</a></li>
+            <li><a href="/learn/225-step-idempotency-key" data-id="225"><span class="rail-n">7</span>Charge a card once with the step's idempotency key</a></li>
+            <li><a href="/learn/201-durable-checkout" data-id="201"><span class="rail-n">8</span>Build a checkout that waits for a review and a timer</a></li>
+            <li><a href="/learn/208-progress" data-id="208"><span class="rail-n">9</span>Report how far along a job is</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="210" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/216-variable-lifecycle" rel="prev" aria-label="Previous: Check, delete, and default a job's variables">Previous</a><a href="/learn/220-at-most-once-step" rel="next" aria-label="Next: Refuse to repeat a side effect after a crash">Next</a></p>

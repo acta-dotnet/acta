@@ -22,10 +22,20 @@ public sealed class JobStepsEndpointTests
         StartedAtUtc.AddMinutes(1),
         StartedAtUtc.AddMinutes(2),
         1,
-        1
+        1,
+        "5d1f8e2a-93c4-8b07-a6e1-2f4c9d0b7e35"
     );
 
-    private static readonly ListJobStepsItem Charge = new("charge", StepStatusCode.Succeeded, null, StartedAtUtc, StartedAtUtc, 1, 1);
+    private static readonly ListJobStepsItem Charge = new(
+        "charge",
+        StepStatusCode.Succeeded,
+        null,
+        StartedAtUtc,
+        StartedAtUtc,
+        1,
+        1,
+        "c0a4b7e9-1d62-8f35-9b8a-7e30d5c1f264"
+    );
 
     private static (FakeOperations Fakes, List<ListJobStepsQuery> Queries) Recording()
     {
@@ -81,6 +91,7 @@ public sealed class JobStepsEndpointTests
         Assert.Equal("ship", items[0].GetProperty("name").GetString());
         Assert.Equal("failed", items[0].GetProperty("status").GetString());
         Assert.Equal("Carrier timed out.", items[0].GetProperty("failureMessage").GetString());
+        Assert.Equal(Ship.IdempotencyKey, items[0].GetProperty("idempotencyKey").GetString());
         Assert.Equal("charge", items[1].GetProperty("name").GetString());
         Assert.Equal("succeeded", items[1].GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, items[1].GetProperty("failureMessage").ValueKind);

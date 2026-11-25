@@ -12,16 +12,15 @@ namespace Acta.Tests.Context;
 public sealed class RunStepWithCheckAsyncTests
 {
     [Theory]
-    [InlineData("t => api.ChargeAsync(t), t => api.FindChargeAsync(t), ct", "reference")]
-    [InlineData("t => api.ChargeAsync(t), t => api.FindChargeAsync(t)", "reference")]
-    [InlineData("t => api.ChargeAsync(t), _ => api.FindChargeAsync(), ct", "reference")]
-    [InlineData("api.ChargeAsync, api.FindChargeAsync, ct", "reference")]
-    [InlineData("t => api.CountAsync(t), t => api.FindCountAsync(t), ct", "value")]
-    [InlineData("t => api.CountAsync(t), t => api.FindCountAsync(t)", "value")]
-    [InlineData("t => api.SendAsync(t), t => api.WasSentAsync(t), ct", "no result")]
-    [InlineData("t => api.SendAsync(t), t => api.WasSentAsync(t)", "no result")]
-    [InlineData("t => api.ApproveAsync(t), t => api.WasApprovedAsync(t), ct", "value")]
-    [InlineData("t => api.ApproveAsync(t), t => api.WasSentAsync(t), ct", "no result")]
+    [InlineData("(step, ct) => api.ChargeAsync(ct), (step, ct) => api.FindChargeAsync(ct), ct", "reference")]
+    [InlineData("(step, ct) => api.ChargeAsync(ct), (step, ct) => api.FindChargeAsync(ct)", "reference")]
+    [InlineData("(step, ct) => api.ChargeAsync(ct), (step, ct) => api.FindChargeAsync(), ct", "reference")]
+    [InlineData("(step, ct) => api.CountAsync(ct), (step, ct) => api.FindCountAsync(ct), ct", "value")]
+    [InlineData("(step, ct) => api.CountAsync(ct), (step, ct) => api.FindCountAsync(ct)", "value")]
+    [InlineData("(step, ct) => api.SendAsync(ct), (step, ct) => api.WasSentAsync(ct), ct", "no result")]
+    [InlineData("(step, ct) => api.SendAsync(ct), (step, ct) => api.WasSentAsync(ct)", "no result")]
+    [InlineData("(step, ct) => api.ApproveAsync(ct), (step, ct) => api.WasApprovedAsync(ct), ct", "value")]
+    [InlineData("(step, ct) => api.ApproveAsync(ct), (step, ct) => api.WasSentAsync(ct), ct", "no result")]
     public void A_check_binds_the_form_of_its_step(string arguments, string form)
     {
         var (bound, diagnostics) = Compile($"await ctx.RunStepWithCheckAsync(\"charge-card\", {arguments});");
@@ -31,9 +30,9 @@ public sealed class RunStepWithCheckAsyncTests
     }
 
     [Theory]
-    [InlineData("t => api.ChargeAsync(t), t => api.FindCountAsync(t), ct", "CS1662")]
-    [InlineData("t => api.ChargeAsync(t), o => o.AtMostOnce(), ct", "CS1061")]
-    [InlineData("t => api.MaybeCountAsync(t), t => api.FindCountAsync(t), ct", "CS1662")]
+    [InlineData("(step, ct) => api.ChargeAsync(ct), (step, ct) => api.FindCountAsync(ct), ct", "CS1662")]
+    [InlineData("(step, ct) => api.ChargeAsync(ct), o => o.AtMostOnce(), ct", "CS0453")]
+    [InlineData("(step, ct) => api.MaybeCountAsync(ct), (step, ct) => api.FindCountAsync(ct), ct", "CS1662")]
     public void A_check_that_does_not_fit_its_step_does_not_compile(string arguments, string error)
     {
         var (_, diagnostics) = Compile($"await ctx.RunStepWithCheckAsync(\"charge-card\", {arguments});");
@@ -45,11 +44,11 @@ public sealed class RunStepWithCheckAsyncTests
     // compile, and a nullable check binds the value form.
     [Theory]
     [InlineData(
-        "var approved = await ctx.RunStepWithCheckAsync(\"approve\", t => api.ApproveAsync(t), t => api.WasSentAsync(t), ct);",
+        "var approved = await ctx.RunStepWithCheckAsync(\"approve\", (step, ct) => api.ApproveAsync(ct), (step, ct) => api.WasSentAsync(ct), ct);",
         "CS0815"
     )]
     [InlineData(
-        "bool approved = await ctx.RunStepWithCheckAsync(\"approve\", t => api.ApproveAsync(t), t => api.WasSentAsync(t), ct);",
+        "bool approved = await ctx.RunStepWithCheckAsync(\"approve\", (step, ct) => api.ApproveAsync(ct), (step, ct) => api.WasSentAsync(ct), ct);",
         "CS0029"
     )]
     public void A_bool_result_read_from_a_bool_check_does_not_compile(string statement, string error) =>
@@ -60,10 +59,10 @@ public sealed class RunStepWithCheckAsyncTests
     public void A_nullable_reference_body_names_its_type_argument()
     {
         var inferred = Compile(
-            "await ctx.RunStepWithCheckAsync(\"charge-card\", t => api.MaybeAsync(t), t => api.FindChargeAsync(t), ct);"
+            "await ctx.RunStepWithCheckAsync(\"charge-card\", (step, ct) => api.MaybeAsync(ct), (step, ct) => api.FindChargeAsync(ct), ct);"
         );
         var named = Compile(
-            "await ctx.RunStepWithCheckAsync<string?>(\"charge-card\", t => api.MaybeAsync(t), t => api.FindChargeAsync(t), ct);"
+            "await ctx.RunStepWithCheckAsync<string?>(\"charge-card\", (step, ct) => api.MaybeAsync(ct), (step, ct) => api.FindChargeAsync(ct), ct);"
         );
 
         Assert.Equal("reference", inferred.Form);
@@ -81,22 +80,37 @@ public sealed class RunStepWithCheckAsyncTests
         var refused = new[]
         {
             await Assert.ThrowsAsync<ArgumentNullException>(() =>
-                ctx.RunStepWithCheckAsync("charge", null!, _ => Task.FromResult<string?>(null), ct)
+                ctx.RunStepWithCheckAsync("charge", null!, (step, ct) => Task.FromResult<string?>(null), ct)
             ),
             await Assert.ThrowsAsync<ArgumentNullException>(() =>
-                ctx.RunStepWithCheckAsync("charge", _ => Task.FromResult("ch_1"), (Func<CancellationToken, Task<string?>>)null!, ct)
+                ctx.RunStepWithCheckAsync(
+                    "charge",
+                    (step, ct) => Task.FromResult("ch_1"),
+                    (Func<StepContext, CancellationToken, Task<string?>>)null!,
+                    ct
+                )
             ),
             await Assert.ThrowsAsync<ArgumentNullException>(() =>
-                ctx.RunStepWithCheckAsync("count", null!, _ => Task.FromResult<int?>(null), ct)
+                ctx.RunStepWithCheckAsync("count", null!, (step, ct) => Task.FromResult<int?>(null), ct)
             ),
             await Assert.ThrowsAsync<ArgumentNullException>(() =>
-                ctx.RunStepWithCheckAsync("count", _ => Task.FromResult(1), (Func<CancellationToken, Task<int?>>)null!, ct)
+                ctx.RunStepWithCheckAsync(
+                    "count",
+                    (step, ct) => Task.FromResult(1),
+                    (Func<StepContext, CancellationToken, Task<int?>>)null!,
+                    ct
+                )
             ),
             await Assert.ThrowsAsync<ArgumentNullException>(() =>
-                ctx.RunStepWithCheckAsync("refund", null!, _ => Task.FromResult(false), ct)
+                ctx.RunStepWithCheckAsync("refund", null!, (step, ct) => Task.FromResult(false), ct)
             ),
             await Assert.ThrowsAsync<ArgumentNullException>(() =>
-                ctx.RunStepWithCheckAsync("refund", _ => Task.CompletedTask, (Func<CancellationToken, Task<bool>>)null!, ct)
+                ctx.RunStepWithCheckAsync(
+                    "refund",
+                    (step, ct) => Task.CompletedTask,
+                    (Func<StepContext, CancellationToken, Task<bool>>)null!,
+                    ct
+                )
             ),
         };
 
