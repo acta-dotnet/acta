@@ -868,6 +868,8 @@ A job that arrives early is booked the next free turn. A turn under a quarter se
 
 The meter bounds admissions, not the gaps between starts. With `R` the rate per second, `B` the burst (one second's worth of the rate, at least one), and `W` the longest a booked turn is honoured past its instant (one second, or one interval when that is longer), any `T` seconds hold at most `R*(T+W)+B` admissions while every turn honoured was booked at the current rate; after an override, turns booked at the old rate still land at their instants. A turn later than `W` goes back through the meter, and so does one more than fifteen minutes late, once the sweep has taken its reservation: a job that waits that long for a worker waits for a new turn. A delayed reservation can be admitted next to an on-time one, and a handler starts a moment after its admission, so `RateLimit` alone is not a hard quota for a partner API that rejects bursts.
 
+For a partner's quota, read the bound as counts over a window of the rate's own period, a minute for `N/m` and an hour for `N/h`. A meter of one per second or slower can admit two more than it declares: `60/m` up to 62, `100/h` up to 102, `10/h` up to 12. A faster meter can admit two seconds' worth of its rate more: `600/m` up to 620 in a minute, and `10/s` up to 30 in one second. A hard cap per second therefore needs a third of it declared, `10/s` for a cap of 30.
+
 ## Enqueue, schedule, and follow a job
 
 ```csharp

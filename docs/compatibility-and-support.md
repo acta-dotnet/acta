@@ -46,6 +46,32 @@ Published on [nuget.org](https://www.nuget.org/packages?q=Acta):
 Source-generated dispatch (`Acta.Generators`) ships bundled inside these packages; there is no
 separate reference. Repository tooling (`Acta.Verify`, `Acta.Emit`) is not published to NuGet.
 
+## Freeze policy
+
+From 1.0.0 the data model is frozen: the schema, the persisted codes, the stored names, and the stored
+serialized contracts. Freezing preserves compatibility and does not prohibit evolution. A 1.x release changes
+the data model by an additive migration that keeps a rolling deploy working, so an older build runs against the
+migrated database, and never by a re-cut baseline. The .NET and HTTP surfaces are not frozen with it, and a
+change to either is kept minimal ([naming conventions](../CONTRIBUTING.md#naming-conventions)).
+
+| Change | After 1.0 |
+| --- | --- |
+| A new table | Allowed |
+| A new nullable column | Allowed |
+| A new index | Allowed |
+| A longer text column | Allowed |
+| A routine body or a view body | Allowed |
+| A new code | Allowed |
+| Renaming or dropping a column | Not allowed |
+| Changing a column's type | Not allowed |
+| Renumbering or reinterpreting a code | Not allowed |
+| Changing a stored name's form or meaning | Not allowed |
+| Breaking a stored serialized contract | Not allowed |
+
+A routine body or a view body keeps the parameters, results and meaning the builds that share a database rely on
+([provisioning, compatibility, and SQL access](./sql-internals.md#provisioning-compatibility-and-sql-access)), and the
+forms of stored names are in [architecture decisions](./architecture-decisions.md#storage-and-naming).
+
 ## Patch policy
 
 Fixes ship in the next published version of the latest minor only. There are no backports, no LTS

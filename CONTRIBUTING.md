@@ -246,7 +246,8 @@ sources beside their operations and under `src/Acta/Schema/Views/` are the autho
   does not ship are tolerated, so an older worker starts against a newer database. It reads names,
   not bodies.
 - From 1.0.0 the history is frozen: a change ships as an additive migration that keeps a rolling
-  deploy working, never a rename, drop, retype, or re-cut baseline.
+  deploy working, never a rename, drop, retype, or re-cut baseline
+  ([freeze policy](./docs/compatibility-and-support.md#freeze-policy)).
 
 Every statement carries its own existence guard, because the published schema script concatenates
 every migration and runs them all, so the guards are what let one file serve a fresh install and an

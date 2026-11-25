@@ -68,7 +68,7 @@ Ask these in order and stop at the first yes.
 - A duplicate external side effect would be unrecoverable, and you cannot make it idempotent,
   guarded, or reconciled with durable step semantics.
 - Workers in more than one language share the orchestration. Acta is .NET only.
-- You need a frozen data model today. Acta is a release candidate: its schema freezes at 1.0.0, and
+- You need a frozen data model today. Acta is a release candidate: its schema freezes at 1.0.0 ([what that allows](./compatibility-and-support.md#freeze-policy)), and
   until then any candidate may re-cut it, and a database from an earlier candidate is then dropped and
   provisioned again.
 

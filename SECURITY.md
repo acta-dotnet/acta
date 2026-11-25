@@ -12,7 +12,7 @@ Until 1.0.0 ships, that is the latest release candidate; from 1.0.0 on, nothing 
 
 The data model, the schema and the persisted codes, is frozen from 1.0, and a
 supported-versions window is stated properly. The support matrix, supported .NET target, and the
-patch policy that takes effect at 1.0 are stated in [docs/compatibility-and-support.md](./docs/compatibility-and-support.md).
+patch policy that takes effect at 1.0 are stated in [docs/compatibility-and-support.md](./docs/compatibility-and-support.md), which tables what a 1.x release may and may not change under the [freeze policy](./docs/compatibility-and-support.md#freeze-policy).
 
 ## Reporting a vulnerability
 

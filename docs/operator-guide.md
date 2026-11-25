@@ -482,7 +482,7 @@ worker's `last_seen_at_utc` first; recovery is automatic once the lease lapses.
 ## Production guide
 
 Production-facing checklist for running Acta safely. The data model, the schema and the persisted
-codes, is frozen at 1.0, and schema changes ship only as additive migrations, so this is the guidance
+codes, is frozen at 1.0, and schema changes ship only as additive migrations ([freeze policy](./compatibility-and-support.md#freeze-policy)), so this is the guidance
 for production deployments, not for an evaluation.
 
 ### Production checklist
@@ -1473,11 +1473,17 @@ Timers are job-internal checkpoints. The owning job becomes claimable when the t
 ### Step State
 
 ```sql
-SELECT job_id, job_ref, namespace_name, definition_name, step_name, step_status, failure_message, result_format, result_text
+SELECT job_id, job_ref, namespace_name, definition_name, step_name, step_status, failure_message,
+       started_execution_number, recorded_execution_number, result_format, result_text
   FROM acta.steps_view
  WHERE job_id = :job_id
  ORDER BY step_name;
 ```
+
+`started_execution_number` is the execution of the job that inserted the step's row, and never changes;
+`recorded_execution_number` is the execution that recorded its outcome, and is null while the step is `pending`.
+A step's idempotency key is not a column: `IJobs.ListStepsAsync`, `GET /jobs/{jobRef}/steps` and the dashboard
+report it.
 
 A succeeded step replays from stored result. A step whose body throws fails the job's attempt and
 stays `pending`, so the job's retry, under its own budget, runs it again, or asks its check first when it has

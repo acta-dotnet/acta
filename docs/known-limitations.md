@@ -5,22 +5,23 @@ Known boundaries to review before using Acta in production-like environments.
 ## Stability status
 
 Acta 1.0 is in release candidates. rc.14 folded the candidates' migrations into one baseline and gave the
-persisted codes their final ids, rc.15 re-cut that baseline, and until 1.0.0 a candidate may still change the schema, by a migration on
+persisted codes their final ids, rc.15 and rc.16 each re-cut that baseline, and until 1.0.0 a candidate may still change the schema, by a migration on
 that baseline, the way every 1.x release will on 1.0.0's, or by another re-cut
 ([release notes](./release-notes.md)). A database provisioned under another baseline is dropped and provisioned
 again, and a SQLite file is deleted: no migration translates one baseline into another. From 1.0.0 the data model is frozen, the
 schema and the persisted codes, and the migration history with it: schema changes ship only
 as additive migrations and the baseline is never re-cut, so a database provisioned by a 1.x build
-upgrades by migration alone. The public API is not frozen with it; changes to it after 1.0.0 are kept
+upgrades by migration alone. The [freeze policy](./compatibility-and-support.md#freeze-policy) says what a 1.x
+release may and may not change. The public API is not frozen with it; changes to it after 1.0.0 are kept
 minimal.
 
 Every baseline statement is existence-guarded, so a later build's re-cut baseline applied over a pre-1.0
 database would change nothing and keep, for example, an rc.9 database's 32-bit
 `jobs_state.execution_number` and its `events` table without the `actor` column this build writes.
 Startup and migration apply refuse such a database instead, naming the baseline its history holds. A
-history row is still only a migration name and when it was
-applied, never a fingerprint of the schema, so an operator who adapts the applied script keeps the
-recorded row and carries the difference themselves.
+history row is a migration name, when it was applied, and the hash of the file when Acta's own runner applied
+it, never a fingerprint of the schema, so an operator who adapts the applied script keeps the recorded row and
+carries the difference themselves.
 
 Reprovisioning is a manual step, and it is destructive.
 
@@ -35,14 +36,14 @@ Execution is at-least-once, and a handler re-enters from the top with its comple
 - **SQLite pickup can wait a Windows timer tick.** A write that meets another commit holding SQLite's lock waits in SQLite's busy handler, which sleeps in whole milliseconds that Windows rounds up to a 15.6 ms tick, so one job at a time picks up in about 20 ms where the server providers take 3.
 - **A worker can claim a job it has no handler for.** It hands the job back once and stops claiming that definition for its own lifetime; with no worker carrying it, the job waits Ready until a build with the handler returns or an operator retires the definition, and a backlog of such jobs slows that worker's claims meanwhile.
 - **Applications that share a database must share a `HeartbeatInterval`.** A recovery pass marks dead every worker silent for longer than its own `WorkerDeadAfter`, in every namespace, so the application with the shorter interval marks the other's workers dead between their beats, and each next beat revives them: a `worker.died` and a `worker.started` every time. Jobs are unaffected, since a lease is judged by its own expiry.
-- **A rate limit paces admissions, not starts.** At a steady rate any `T` seconds hold at most `R*(T+W)+B` admissions, `W` being the longest a booked turn is honoured late: one second, or one interval when that is longer. A turn more than fifteen minutes late may be swept, so a job that waits that long for a worker, on a meter slower than one per fifteen minutes, waits for a new turn. A delayed reservation can be admitted next to an on-time one, so `RateLimit` alone is not a hard quota for a partner API that rejects bursts.
+- **A rate limit paces admissions, not starts.** At a steady rate any `T` seconds hold at most `R*(T+W)+B` admissions, `W` being the longest a booked turn is honoured late: one second, or one interval when that is longer. A turn more than fifteen minutes late may be swept, so a job that waits that long for a worker, on a meter slower than one per fifteen minutes, waits for a new turn. A delayed reservation can be admitted next to an on-time one, so `RateLimit` alone is not a hard quota for a partner API that rejects bursts. In counts: a window of the rate's own period can hold two admissions more than declared on a meter of one per second or slower (`60/m` up to 62, `100/h` 102, `10/h` 12), and two seconds' worth of the rate more on a faster one (`600/m` up to 620, `10/s` up to 30 in one second). A hard per-second cap needs a third of it declared.
 - **One rate meter is one row lock**, about a thousand admissions a second cluster-wide. A turn under a quarter second away is waited out holding the executor, and a worker that dies in that wait costs the job one attempt.
 - **A handler lock stops at the namespace.** `RunWithLockAsync` keys are scoped to the job's namespace, as concurrency slots and rate meters are, so two namespaces never serialize on one key. Jobs that share one external single-writer resource belong in one namespace.
 - **A meter can run at two rates** when a deploy moves a definition onto another meter or a retune races a worker start. Workers warn, and one override on any participant fixes it.
 - **A provider error at admission bounces the attempt**: it is rescheduled with a message that says so and no reason, spends no budget, and raises no alert; a concurrency slot it took without an answer stays taken for up to one lease.
 - **A wait deadline added in a code upgrade arms at the job's next claim**, so a job already suspended under the old code needs a reschedule.
 - **A wait inside a step runs the step's body again up to the wait** on every resume, so what the body does before the wait must be idempotent. An at-most-once body, and the body of a step with a check, cannot wait at all: the call throws.
-- **A check narrows the window in which a step repeats; it does not close it.** `RunStepWithCheckAsync` asks the provider before it runs a started, unrecorded step again. An attempt whose lease expired can still be mid-call when the next one asks, a provider can answer late, and a handler that resets its state on every attempt is never asked. An idempotency key at the provider is the stronger guard, and an at-most-once step is the one that never repeats.
+- **A check narrows the window in which a step repeats; it does not close it.** `RunStepWithCheckAsync` asks the provider before it runs a started, unrecorded step again. An attempt whose lease expired can still be mid-call when the next one asks, a provider can answer late, and a handler that resets its state on every attempt is never asked. An idempotency key at the provider, `step.IdempotencyKey` or one from the business operation, is the stronger guard, and an at-most-once step is the one that never repeats. A step's key has [two limits under `ResetStateAsync`](./developer-guide.md#the-steps-idempotency-key).
 - **Compensating on `ctx.IsLastAttempt` is best effort.** A worker crash or a lost lease on the last attempt skips the catch block, and a reclaim can spend the budget and fail the job with no handler code running. Make the compensation an idempotent step, and run work whose compensation must happen as a child job: the parent compensates when the child lands Failed, since `WaitChildAsync` survives crashes.
 - **A descendant walk that stops early leaves the rest of the tree running.** It stops when the process walking it dies, or when an operator's cancel hits a database error after its caller stopped waiting. Cancelling the job again walks them. A restart of the job also ends its walk, and the restarted job keeps the descendants the walk had not reached.
 - **A permanent job keeps what it adds on each fire.** Its steps and the children it started stay as long as the job, which lives as long as its schedule, so a child or a step named per period is never purged. Declare the definition `ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence` for work that should drain with retention ([delivery and capacity](./scheduling.md#delivery-and-capacity)).
