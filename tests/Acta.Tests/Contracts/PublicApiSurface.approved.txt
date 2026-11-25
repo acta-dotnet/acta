@@ -1437,6 +1437,7 @@ sealed record Acta.JobDescriptor
     System.String? Backoff { get;init; }
     System.String? Description { get;init; }
     System.String? DisplayName { get;init; }
+    System.String? DurableNames { get;init; }
     System.String? InputTemplateJson { get;init; }
     System.String? Lane { get;init; }
     System.String? RateLimit { get;init; }

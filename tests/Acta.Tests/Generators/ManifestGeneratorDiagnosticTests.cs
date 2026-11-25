@@ -46,12 +46,17 @@ public class ManifestGeneratorDiagnosticTests
             )
         );
 
-        var driver = CSharpGeneratorDriver.Create(
-            generators: [new ActaManifestGenerator().AsSourceGenerator()],
-            optionsProvider: new TestConfigOptionsProvider(rootNamespace, enableAotAnalyzer)
-        );
+        var options = new TestConfigOptionsProvider(rootNamespace, enableAotAnalyzer);
+        var result = CSharpGeneratorDriver
+            .Create(generators: [new ActaManifestGenerator().AsSourceGenerator()], optionsProvider: options)
+            .RunGeneratorsAndUpdateCompilation(compilation, out output, out _)
+            .GetRunResult();
 
-        return driver.RunGeneratorsAndUpdateCompilation(compilation, out output, out _).GetRunResult();
+        // The manifest names the constants DurableNameGenerator emits, which a build runs beside it.
+        CSharpGeneratorDriver
+            .Create(generators: [new DurableNameGenerator().AsSourceGenerator()], optionsProvider: options)
+            .RunGeneratorsAndUpdateCompilation(output, out output, out _);
+        return result;
     }
 
     private static Diagnostic[] Of(GeneratorDriverRunResult result, string id) => [.. result.Diagnostics.Where(d => d.Id == id)];

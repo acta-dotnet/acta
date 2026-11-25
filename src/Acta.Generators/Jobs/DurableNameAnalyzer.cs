@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using System.Linq;
-using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
+using static Acta.Generators.DurableNameTemplate;
 
 namespace Acta.Generators;
 
@@ -16,13 +16,6 @@ namespace Acta.Generators;
 internal sealed class DurableNameAnalyzer : DiagnosticAnalyzer
 {
     private const int MaxLength = 128;
-
-    // Stands for an interpolation hole: any text, so every check around it gives it the benefit of the doubt.
-    private const char Hole = '\u0001';
-
-    // Stands for a hole of an integral type with no format or alignment, whose text starts with a digit or '-' and so
-    // can never start a segment.
-    private const char NumberHole = '\u0002';
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
         ImmutableArray.Create(ManifestDiagnostics.InvalidDurableName);
@@ -43,19 +36,9 @@ internal sealed class DurableNameAnalyzer : DiagnosticAnalyzer
 
     private static void Analyze(OperationAnalysisContext context, INamedTypeSymbol jobContext)
     {
-        var invocation = (IInvocationOperation)context.Operation;
-        if (!IsOrDerives(invocation.TargetMethod.ContainingType, jobContext))
+        foreach (var argument in DurableNameCollector.NameArguments((IInvocationOperation)context.Operation, jobContext))
         {
-            return;
-        }
-
-        foreach (var argument in invocation.Arguments)
-        {
-            if (
-                argument.Parameter is { Name: "name" or "groupName", Type.SpecialType: SpecialType.System_String }
-                && Template(argument.Value) is { } template
-                && Problem(template) is { } problem
-            )
+            if (DurableNameTemplate.Read(argument.Value) is { } template && Problem(template) is { } problem)
             {
                 context.ReportDiagnostic(
                     Diagnostic.Create(
@@ -69,65 +52,6 @@ internal sealed class DurableNameAnalyzer : DiagnosticAnalyzer
             }
         }
     }
-
-    private static bool IsOrDerives(INamedTypeSymbol? type, INamedTypeSymbol jobContext)
-    {
-        for (var current = type; current is not null; current = current.BaseType)
-        {
-            if (SymbolEqualityComparer.Default.Equals(current, jobContext))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>The name's text with each interpolation hole as <see cref="Hole"/>, or null when none of it is known.</summary>
-    private static string? Template(IOperation value)
-    {
-        while (value is IConversionOperation conversion)
-        {
-            value = conversion.Operand;
-        }
-
-        if (value.ConstantValue is { HasValue: true, Value: string constant })
-        {
-            return constant;
-        }
-
-        if (value is not IInterpolatedStringOperation interpolated)
-        {
-            return null;
-        }
-
-        var text = new StringBuilder();
-        foreach (var part in interpolated.Parts)
-        {
-            text.Append(
-                part switch
-                {
-                    IInterpolatedStringTextOperation { Text.ConstantValue.Value: string literal } => literal,
-                    IInterpolationOperation { Expression.Type.SpecialType: var type, FormatString: null, Alignment: null }
-                        when IsIntegral(type) => NumberHole.ToString(),
-                    _ => Hole.ToString(),
-                }
-            );
-        }
-
-        return text.ToString();
-    }
-
-    private static bool IsIntegral(SpecialType type) =>
-        type
-            is SpecialType.System_Byte
-                or SpecialType.System_SByte
-                or SpecialType.System_Int16
-                or SpecialType.System_UInt16
-                or SpecialType.System_Int32
-                or SpecialType.System_UInt32
-                or SpecialType.System_Int64
-                or SpecialType.System_UInt64;
 
     /// <summary>Why <paramref name="template"/> can never pass the rule, or null when some value of its holes could.</summary>
     private static string? Problem(string template)

@@ -34,7 +34,7 @@ internal static class ManifestSourceWriter
         ISet<string> contractCollisions
     )
     {
-        var namespaceName = string.Join(".", rootNamespace.Split('.').Select(GeneratorText.EscapeIdentifier));
+        var namespaceName = NamespaceName(rootNamespace);
 
         // A job whose generated names collide names its argument record by its dispatch suffix, which no member name
         // can match, since a member name has no underscore.
@@ -67,10 +67,9 @@ internal static class ManifestSourceWriter
         sb.AppendLine("    public static global::Acta.JobDescriptorManifest Descriptors { get; } =");
         sb.AppendLine("        new global::Acta.JobDescriptorManifest(");
         sb.AppendLine("            Descriptors: global::System.Collections.Immutable.ImmutableArray.Create<global::Acta.JobDescriptor>(");
-        var dispatch = $"global::{namespaceName}.GeneratedHandlerDispatch";
         for (var i = 0; i < jobs.Length; i++)
         {
-            EmitDescriptor(sb, jobs[i], dispatch, jobs[i].DispatchSuffix(i), i == jobs.Length - 1 ? "" : ",", customFormatById);
+            EmitDescriptor(sb, jobs[i], namespaceName, jobs[i].DispatchSuffix(i), i == jobs.Length - 1 ? "" : ",", customFormatById);
         }
         sb.AppendLine("            ));");
         EmitCalls(sb, jobs, manifestTypeName, contractCollisions);
@@ -92,16 +91,20 @@ internal static class ManifestSourceWriter
         return sb.ToString();
     }
 
+    internal static string NamespaceName(string rootNamespace) =>
+        string.Join(".", rootNamespace.Split('.').Select(GeneratorText.EscapeIdentifier));
+
     /// <summary>One <c>JobDescriptor</c> of the manifest, followed by <paramref name="trailing"/>.</summary>
     private static void EmitDescriptor(
         StringBuilder sb,
         DiscoveredJob j,
-        string dispatch,
+        string namespaceName,
         string dispatchSuffix,
         string trailing,
         IReadOnlyDictionary<string, byte> customFormatById
     )
     {
+        var dispatch = $"global::{namespaceName}.GeneratedHandlerDispatch";
         sb.AppendLine($"                new global::Acta.JobDescriptor(");
         sb.AppendLine($"                    JobName: \"{j.JobName}\",");
         sb.AppendLine($"                    HandlerType: typeof({DisplayName(j.HandlerType!)}),");
@@ -123,38 +126,30 @@ internal static class ManifestSourceWriter
         sb.AppendLine($"                    Invoker: {dispatch}.Invoke_{dispatchSuffix},");
         sb.AppendLine($"                    DeserializeInput: {dispatch}.DeserializeInput_{dispatchSuffix},");
         var serExpr = j.ResultType is null ? "null" : $"{dispatch}.SerializeResult_{dispatchSuffix}";
-
-        var policyLines = PolicyLines(j);
-
-        var hasSchedules = !j.Schedules.IsDefaultOrEmpty;
-        if (policyLines.Count == 0 && !hasSchedules)
+        sb.AppendLine($"                    SerializeResult: {serExpr})");
+        sb.AppendLine("                {");
+        sb.AppendLine(
+            $"                    DurableNames = global::{namespaceName}.{DurableNameGenerator.TypeName}.{j.DurableNamesMember},"
+        );
+        foreach (var line in PolicyLines(j))
         {
-            sb.AppendLine($"                    SerializeResult: {serExpr}){trailing}");
+            sb.AppendLine($"                    {line}");
         }
-        else
+        if (!j.Schedules.IsDefaultOrEmpty)
         {
-            sb.AppendLine($"                    SerializeResult: {serExpr})");
-            sb.AppendLine("                {");
-            foreach (var line in policyLines)
+            sb.AppendLine(
+                "                    Schedules = global::System.Collections.Immutable.ImmutableArray.Create<global::Acta.ScheduleDescriptor>("
+            );
+            EmitScheduleDescriptors(sb, j);
+            sb.AppendLine("                    ),");
+            // A none-format job seeds an empty payload; the registrar never asks it for a default input.
+            if (j.InputPayloadFormatName != "none")
             {
-                sb.AppendLine($"                    {line}");
+                sb.AppendLine($"                    CreateDefaultInput = static () => new {InputTypeExpr(j)}(),");
+                sb.AppendLine($"                    SerializeInput = {dispatch}.SerializeInput_{dispatchSuffix},");
             }
-            if (hasSchedules)
-            {
-                sb.AppendLine(
-                    "                    Schedules = global::System.Collections.Immutable.ImmutableArray.Create<global::Acta.ScheduleDescriptor>("
-                );
-                EmitScheduleDescriptors(sb, j);
-                sb.AppendLine("                    ),");
-                // A none-format job seeds an empty payload; the registrar never asks it for a default input.
-                if (j.InputPayloadFormatName != "none")
-                {
-                    sb.AppendLine($"                    CreateDefaultInput = static () => new {InputTypeExpr(j)}(),");
-                    sb.AppendLine($"                    SerializeInput = {dispatch}.SerializeInput_{dispatchSuffix},");
-                }
-            }
-            sb.AppendLine($"                }}{trailing}");
         }
+        sb.AppendLine($"                }}{trailing}");
     }
 
     /// <summary>The descriptor's init lines for every policy the attribute set away from its default.</summary>

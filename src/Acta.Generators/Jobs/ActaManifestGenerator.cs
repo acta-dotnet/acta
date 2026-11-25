@@ -56,13 +56,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             .Where(static f => f is not null)
             .Select(static (f, _) => f!.Value);
 
-        var rootNamespace = context.AnalyzerConfigOptionsProvider.Select(
-            static (provider, _) =>
-            {
-                provider.GlobalOptions.TryGetValue("build_property.RootNamespace", out var ns);
-                return string.IsNullOrWhiteSpace(ns) ? "Acta.Generated" : ns!;
-            }
-        );
+        var rootNamespace = RootNamespace(context);
 
         var orphanSchedules = context
             .SyntaxProvider.ForAttributeWithMetadataName(
@@ -88,6 +82,15 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             Emit(spc, tuple.Left.Left.Left, tuple.Left.Left.Right, tuple.Left.Right, tuple.Right)
         );
     }
+
+    internal static IncrementalValueProvider<string> RootNamespace(IncrementalGeneratorInitializationContext context) =>
+        context.AnalyzerConfigOptionsProvider.Select(
+            static (provider, _) =>
+            {
+                provider.GlobalOptions.TryGetValue("build_property.RootNamespace", out var ns);
+                return string.IsNullOrWhiteSpace(ns) ? "Acta.Generated" : ns!;
+            }
+        );
 
     /// <summary>
     /// A [Schedule] rides a [Job] definition; without one it would silently never fire.
@@ -287,6 +290,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             JobName: jobName,
             HandlerType: method.ContainingType,
             MethodName: method.Name,
+            DurableNamesMember: DurableNameGenerator.MemberName(method),
             IsStaticMethod: method.IsStatic,
             InputType: inputType,
             InputParameters: parameterModel.InputParameters,
@@ -606,6 +610,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         string JobName,
         INamedTypeSymbol? HandlerType,
         string MethodName,
+        string DurableNamesMember,
         bool IsStaticMethod,
         ITypeSymbol? InputType,
         ImmutableArray<IParameterSymbol> InputParameters,
