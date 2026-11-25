@@ -2,14 +2,6 @@
 
 `EnqueueAsync` takes your open transaction, so the order row and the job that fulfils it commit together, or neither exists.
 
-- Section: Start jobs, step 11
-- Program: `learn/000-fundamentals/029-enqueue-in-transaction` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/029-enqueue-in-transaction
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Insert the record and enqueue its job on one transaction
 
 `connection` is a `SqliteConnection` the program opens on Acta's own connection string, so the orders table and Acta's tables are in one database. The transaction is yours: Acta writes the job through it and never commits it, rolls it back, or retries it. No worker sees the job before the commit.
@@ -125,14 +117,12 @@ Checked every release. Before each release, Acta Verify runs this program and ch
    - c) It stays ready until someone cancels it
    - Answer: b. The job's row was written through the same transaction as the order's row, so the rollback took both, and no worker ever saw the job.
 
-## Not in the packages
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/029-enqueue-in-transaction/enqueue-in-transaction.cs)
 
-`UseLocalDatabase` is a helper of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server. Do not copy it into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+Verified with every Acta release
+
+`UseLocalDatabase` is a helper of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to save an entity and start its job in one EF Core save](/learn/030-enqueue-with-ef-core.md)
-
-## More
-
-- [The whole program](/learn/029-enqueue-in-transaction.program.md): every file as compiled, 103 lines.

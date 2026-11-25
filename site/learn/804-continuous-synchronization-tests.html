@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Test without sleeps or polling","item":"https://useacta.net/learn#s-test"},{"@type":"ListItem","position":3,"name":"How to test a recurring synchronization job","item":"https://useacta.net/learn/804-continuous-synchronization-tests"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/804-continuous-synchronization-tests.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/804-continuous-synchronization-tests.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,25 +67,20 @@
       <div class="howto-meta">
         <span class="status checked">Runs as a test</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/800-testing/804-continuous-synchronization-tests"><code>learn/800-testing/804-continuous-synchronization-tests</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/804-continuous-synchronization-tests.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
-<div class="step"><h2><span class="step-n">1</span>Make the schedule due and admit one firing</h2>
+      <article class="howto">
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Make the schedule due and admit one firing</h2>
 <p>The test waits for no clock: it makes the schedule due, and one admission pass fires the permanent job.</p>
-<figure class="listing"><figcaption><span class="file">ContinuousSynchronizationTests.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">private</span> <span class="k">async</span> Task AdmitAsync()
+<figure class="listing"><figcaption><span class="file">ContinuousSynchronizationTests.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy ContinuousSynchronizationTests.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">private</span> <span class="k">async</span> Task AdmitAsync()
 {
 <span class="hl">    <span class="k">await</span> _host.ForceScheduleDueAsync(Schedule, Ct);</span>
 <span class="hl">    Assert.Equal(1, (<span class="k">await</span> _host.AdmitOnceAsync(Namespace, Ct)).Admitted);</span>
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Drive the firing as one run</h2>
-<figure class="listing"><figcaption><span class="file">ContinuousSynchronizationTests.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">private</span> <span class="k">async</span> Task&lt;ActaRunStatus&gt; FireAsync()
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Drive the firing as one run</h2>
+<figure class="listing"><figcaption><span class="file">ContinuousSynchronizationTests.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy ContinuousSynchronizationTests.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">private</span> <span class="k">async</span> Task&lt;ActaRunStatus&gt; FireAsync()
 {
 <span class="hl">    <span class="k">await</span> AdmitAsync();</span>
 <span class="hl">    <span class="k">return</span> <span class="k">await</span> _host.RunOnceAsync(_slot, Ct);</span>
@@ -95,345 +90,24 @@
 
 <span class="c">/// &lt;summary&gt;The watermark as the operator sees it, 0 before the first batch: the job's one variable.&lt;/summary&gt;</span>
 <span class="k">private</span> <span class="k">async</span> Task&lt;<span class="k">long</span>&gt; WatermarkAsync() =&gt; <span class="k">await</span> _host.Jobs.GetVariableOrDefaultAsync&lt;<span class="k">long</span>&gt;(_slot, <span class="s">&quot;watermark&quot;</span>, Ct);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Lose an attempt, and let recovery reclaim it</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Lose an attempt, and let recovery reclaim it</h2>
 <p>The lease lapses and recovery reclaims the firing: the job is Ready again, the attempt charged.</p>
-<figure class="listing"><figcaption><span class="file">ContinuousSynchronizationTests.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="hl"><span class="k">await</span> _host.ExpireExecutionLeaseAsync(_slot, Ct);</span>
+<figure class="listing"><figcaption><span class="file">ContinuousSynchronizationTests.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy ContinuousSynchronizationTests.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> _host.ExpireExecutionLeaseAsync(_slot, Ct);</span>
 <span class="hl">Assert.Equal(1, (<span class="k">await</span> _host.RunRecoveryOnceAsync(Namespace, Ct)).ReclaimedJobs);</span>
 <span class="hl">Assert.Equal(JobStatusCode.Ready, (<span class="k">await</span> JobAsync()).Status);</span></code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Run it</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Run it</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet test learn/800-testing/804-continuous-synchronization-tests</code></pre></figure>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet test learn/800-testing/804-continuous-synchronization-tests</code></pre></figure>
 <p class="proof checked"><b>Runs as a test.</b> This program is a test project: it passes or fails with the test suite.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li><code>&quot;sync-orders&quot;</code> and the variable <code>&quot;watermark&quot;</code> are the strings the job stores its work under, and this test reads them by name. They are permanent once jobs exist under them. A renamed variable reads as absent, so renaming it in the job and in the test together keeps the test green while the stored job no longer knows how far it had read.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/800-testing/804-continuous-synchronization-tests"><code>learn/800-testing/804-continuous-synchronization-tests</code></a>, as it is compiled.</p>
-<details class="source-file"><summary><span class="file-name">ContinuousSynchronizationTests.cs</span><span class="file-size">316 lines</span></summary><figure class="listing"><figcaption><span class="file">ContinuousSynchronizationTests.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to test a recurring synchronization job</span>
-<span class="c">// Tests for the permanent synchronization job of</span>
-<span class="c">// [109-continuous-synchronization](../../100-scheduling/109-continuous-synchronization/): a schedule forced due and</span>
-<span class="c">// one firing driven at a time, and a lost attempt reclaimed with the next execution continuing at the watermark. Run</span>
-<span class="c">// it with `dotnet test learn/800-testing/804-continuous-synchronization-tests`.</span>
-<span class="k">using</span> System.Text.Json;
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.ContinuousSynchronization;
-<span class="k">using</span> Acta.Sqlite;
-<span class="k">using</span> Acta.Testing;
-<span class="k">using</span> Microsoft.Data.Sqlite;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Xunit;
-
-<span class="c">/// &lt;summary&gt;</span>
-<span class="c">/// The lab's claims, each driven through the real runtime on a throwaway SQLite file: the schedule is forced due, one</span>
-<span class="c">/// admission pass admits the firing, one run executes it. No loop runs and nothing sleeps, so a firing is a line of</span>
-<span class="c">/// the test rather than five seconds of wall clock.</span>
-<span class="c">/// &lt;/summary&gt;</span>
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ContinuousSynchronizationTests : IAsyncLifetime
-{
-    <span class="k">private</span> <span class="k">const</span> <span class="k">string</span> Namespace = <span class="s">&quot;continuous-sync&quot;</span>;
-    <span class="k">private</span> <span class="k">static</span> <span class="k">readonly</span> ScheduleLookup Schedule = <span class="k">new</span>(Namespace, <span class="s">&quot;sync-orders&quot;</span>, <span class="s">&quot;every-5s&quot;</span>);
-
-    <span class="k">private</span> <span class="k">readonly</span> <span class="k">string</span> _schema = <span class="s">&quot;acta_test_&quot;</span> + Guid.NewGuid().ToString(<span class="s">&quot;N&quot;</span>)[..12];
-    <span class="k">private</span> <span class="k">readonly</span> TestCrashSignal _crash = <span class="k">new</span>();
-    <span class="k">private</span> <span class="k">readonly</span> ShopOutage _outage = <span class="k">new</span>();
-    <span class="k">private</span> IActaTestHost _host = <span class="k">null</span>!;
-    <span class="k">private</span> ShopFeed _shop = <span class="k">null</span>!;
-    <span class="k">private</span> OrderStore _store = <span class="k">null</span>!;
-    <span class="k">private</span> <span class="k">string</span> _connectionString = <span class="k">null</span>!;
-    <span class="k">private</span> JobRef _slot;
-
-    <span class="k">private</span> <span class="k">static</span> CancellationToken Ct =&gt; TestContext.Current.CancellationToken;
-
-    <span class="k">public</span> <span class="k">async</span> ValueTask InitializeAsync()
-    {
-        <span class="c">// The feed and the orders live in the same file as Acta's tables, as they do in the lab.</span>
-        _connectionString = <span class="s">$&quot;Data Source={_schema}.db&quot;</span>;
-        _shop = <span class="k">new</span> ShopFeed(_connectionString, _outage);
-        _store = <span class="k">new</span> OrderStore(_connectionString);
-        _host = <span class="k">await</span> ActaTestHost.StartAsync(
-            (j, schema) =&gt;
-            {
-                j.UseSqlite(sqlite =&gt;
-                {
-                    sqlite.ConnectionString = _connectionString;
-                    sqlite.MigrateOnStartup = <span class="k">true</span>;
-                });
-                j.Run&lt;ContinuousSynchronizationJobs&gt;(Namespace);
-            },
-            <span class="k">new</span> ActaTestHostOptions
-            {
-                Schema = _schema,
-                ConfigureServices = services =&gt;
-                {
-                    services.AddSingleton(_shop);
-                    services.AddSingleton(_store);
-                    services.AddSingleton&lt;CrashSignal&gt;(_crash);
-                    <span class="c">// Only the lab's schedule is in the namespace, so an admission pass admits that one or nothing.</span>
-                    services.Configure&lt;JobsOptions&gt;(o =&gt; o.RunSystemJobs = <span class="k">false</span>);
-                },
-            },
-            Ct
-        );
-        <span class="k">await</span> _shop.EnsureCreatedAsync(Ct);
-        <span class="k">await</span> _store.EnsureCreatedAsync(Ct);
-        _slot = (<span class="k">await</span> _host.Operations.Schedules.GetAsync(Schedule, Ct))!.JobRef!.Value;
-    }
-
-    <span class="k">public</span> <span class="k">async</span> ValueTask DisposeAsync()
-    {
-        <span class="k">await</span> _host.DisposeAsync();
-        SqliteConnection.ClearAllPools();
-        File.Delete(<span class="s">$&quot;{_schema}.db&quot;</span>);
-    }
-
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task A_firing_syncs_one_bounded_batch_and_moves_the_watermark_to_its_last_change()
-    {
-        <span class="k">await</span> _shop.AppendAsync(50, Ct);
-
-        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> FireAsync());
-        Assert.Equal(40, <span class="k">await</span> WatermarkAsync()); <span class="c">// one batch of forty, then the firing returns</span>
-        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> FireAsync());
-        Assert.Equal(50, <span class="k">await</span> WatermarkAsync());
-        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> FireAsync());
-        Assert.Equal(50, <span class="k">await</span> WatermarkAsync()); <span class="c">// up to date: nothing to apply, nothing moved</span>
-        Assert.Equal((40, 50), <span class="k">await</span> _store.SummaryAsync(Ct));
-    }
-
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task The_watermark_is_a_variable_on_the_job_and_outlives_the_firing_that_wrote_it()
-    {
-        <span class="k">await</span> _shop.AppendAsync(20, Ct);
-        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> FireAsync());
-
-        <span class="c">// Idle, no attempt running, and the watermark is still there: a row of the job's, not of the attempt's.</span>
-        Assert.Equal(JobStatusCode.Idle, (<span class="k">await</span> JobAsync()).Status);
-        <span class="k">var</span> checkpoints = (<span class="k">await</span> _host.Jobs.ListCheckpointsAsync(<span class="k">new</span> ListJobCheckpointsQuery(_slot), Ct)).Items;
-        <span class="k">var</span> watermark = Assert.Single(checkpoints, c =&gt; c.Kind == CheckpointKindCode.Variable);
-        Assert.Equal(<span class="s">&quot;watermark&quot;</span>, watermark.Name);
-        Assert.Equal(20, <span class="k">await</span> _host.Jobs.GetVariableOrDefaultAsync&lt;<span class="k">long</span>&gt;(_slot, <span class="s">&quot;watermark&quot;</span>, Ct));
-    }
-
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Repeated_firings_use_one_permanent_job_identity()
-    {
-        <span class="k">await</span> _shop.AppendAsync(100, Ct);
-        <span class="k">var</span> before = (<span class="k">await</span> JobAsync()).JobRef;
-        <span class="k">var</span> firings = <span class="k">new</span> List&lt;Guid&gt;();
-
-        <span class="k">for</span> (<span class="k">var</span> firing = 1; firing &lt;= 3; firing++)
-        {
-            Assert.Equal(JobStatusCode.Idle, (<span class="k">await</span> JobAsync()).Status);
-            Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> FireAsync());
-            <span class="k">var</span> job = <span class="k">await</span> JobAsync();
-            Assert.Equal((before, JobStatusCode.Idle, firing), (job.JobRef, job.Status, job.ExecutionNumber));
-            firings.Add(<span class="k">await</span> FiringIdAsync());
-        }
-
-        <span class="c">// Every firing was admitted by the schedule and left an envelope with a firing id of its own.</span>
-        Assert.Equal(3, (<span class="k">await</span> EventsAsync(EventCode.ScheduleAdmitted)).Count);
-        Assert.Equal(3, firings.Distinct().Count());
-    }
-
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task The_schedule_cursor_and_the_watermark_move_apart()
-    {
-        <span class="c">// A firing with nothing to sync still moves Acta's cursor; the job's watermark stays.</span>
-        <span class="k">var</span> forcedAt = DateTime.UtcNow;
-        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> FireAsync());
-        <span class="k">var</span> afterFiring = <span class="k">await</span> NextOccurrenceAsync();
-        Assert.True(afterFiring &gt; forcedAt, <span class="s">&quot;the cursor moved past the forced occurrence&quot;</span>);
-        Assert.Equal(0, <span class="k">await</span> WatermarkAsync());
-
-        <span class="c">// A manual trigger syncs the backlog and moves the watermark; the cursor stays where the firing left it.</span>
-        <span class="k">await</span> _shop.AppendAsync(10, Ct);
-        Assert.Equal(ControlAction.Applied, (<span class="k">await</span> _host.Operations.Schedules.TriggerAsync(Schedule, ct: Ct)).Action);
-        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> _host.RunOnceAsync(_slot, Ct));
-        Assert.Equal(10, <span class="k">await</span> WatermarkAsync());
-        Assert.Equal(afterFiring, <span class="k">await</span> NextOccurrenceAsync());
-    }
-
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task A_lost_attempt_is_reclaimed_and_the_next_execution_continues_at_the_watermark()
-    {
-        <span class="k">await</span> _shop.AppendAsync(60, Ct);
-        _crash.CrashAfter = 40;
-
-        <span class="c">// The attempt applies its batch, writes the watermark, and then stalls at the crash point, holding its lease.</span>
-        <span class="k">await</span> AdmitAsync();
-        <span class="k">var</span> lost = _host.RunOnceAsync(_slot, Ct);
-        <span class="k">await</span> _crash.Reached.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
-        Assert.Equal(40, <span class="k">await</span> WatermarkAsync());
-        <span class="k">var</span> firing = <span class="k">await</span> FiringIdAsync();
-
-        <span class="c">// learn: 3. Lose an attempt, and let recovery reclaim it</span>
-        <span class="c">// The lease lapses and recovery reclaims the firing: the job is Ready again, the attempt charged.</span>
-<span class="hl">        <span class="k">await</span> _host.ExpireExecutionLeaseAsync(_slot, Ct);</span>
-<span class="hl">        Assert.Equal(1, (<span class="k">await</span> _host.RunRecoveryOnceAsync(Namespace, Ct)).ReclaimedJobs);</span>
-<span class="hl">        Assert.Equal(JobStatusCode.Ready, (<span class="k">await</span> JobAsync()).Status);</span>
-        <span class="c">// learn: end</span>
-
-        <span class="c">// The dead attempt ends and its late outcome is fenced out. The next execution re-enters from the top, reads</span>
-        <span class="c">// the watermark the lost one wrote, and applies the batch it owed: in the same drive, which re-claims the</span>
-        <span class="c">// reclaimed row, or in a fresh one when that drive claimed nothing more.</span>
-        _crash.Release.TrySetResult();
-        <span class="k">var</span> outcome = <span class="k">await</span> lost;
-        <span class="k">if</span> (outcome != ActaRunStatus.Completed)
-        {
-            Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> _host.RunOnceAsync(_slot, Ct));
-        }
-        <span class="k">var</span> job = <span class="k">await</span> JobAsync();
-        Assert.Equal((JobStatusCode.Idle, 2), (job.Status, job.ExecutionNumber));
-        Assert.Equal(60, <span class="k">await</span> WatermarkAsync());
-        Assert.Equal((40, 60), <span class="k">await</span> _store.SummaryAsync(Ct));
-
-        <span class="k">var</span> orphaned = <span class="k">await</span> EventsAsync(EventCode.JobExecutionOrphaned);
-        Assert.Equal(1, Assert.Single(orphaned).ExecutionNumber);
-        Assert.Single(<span class="k">await</span> EventsAsync(EventCode.ScheduleAdmitted)); <span class="c">// one firing, two executions</span>
-        Assert.Equal(firing, <span class="k">await</span> FiringIdAsync()); <span class="c">// the same firing id in both executions</span>
-    }
-
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task A_failed_attempt_keeps_the_watermark_it_wrote_for_the_retry()
-    {
-        <span class="k">await</span> _shop.AppendAsync(60, Ct);
-        _crash.CrashAfter = 40;
-        _crash.Release.TrySetResult(); <span class="c">// the crash point throws at once: the attempt fails with budget left</span>
-
-        Assert.Equal(ActaRunStatus.Rearmed, <span class="k">await</span> FireAsync());
-        Assert.Equal(40, <span class="k">await</span> WatermarkAsync());
-
-        <span class="c">// The retry is the same firing, one execution later; it reads 40 and applies the twenty changes after it.</span>
-        <span class="k">await</span> _host.ForceJobDueAsync(_slot, Ct);
-        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> _host.RunOnceAsync(_slot, Ct));
-        <span class="k">var</span> job = <span class="k">await</span> JobAsync();
-        Assert.Equal((JobStatusCode.Idle, 2), (job.Status, job.ExecutionNumber));
-        Assert.Equal(60, <span class="k">await</span> WatermarkAsync());
-        Assert.Equal((40, 60), <span class="k">await</span> _store.SummaryAsync(Ct));
-        Assert.Single(<span class="k">await</span> EventsAsync(EventCode.ScheduleAdmitted));
-    }
-
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task A_replayed_batch_changes_nothing()
-    {
-        <span class="k">await</span> _shop.AppendAsync(20, Ct);
-        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> FireAsync());
-        <span class="k">var</span> synced = <span class="k">await</span> _store.SummaryAsync(Ct);
-
-        <span class="k">await</span> _store.ApplyAsync(<span class="k">await</span> _shop.ChangesAfterAsync(0, 20, Ct), Ct);
-
-        Assert.Equal(synced, <span class="k">await</span> _store.SummaryAsync(Ct));
-    }
-
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task A_batch_that_fails_mid_apply_advances_nothing()
-    {
-        <span class="k">await</span> _shop.AppendAsync(5, Ct);
-        <span class="k">await</span> _shop.AppendAsync([<span class="k">new</span> OrderChange(0, <span class="s">&quot;ORD-1005&quot;</span>, <span class="s">&quot;paid&quot;</span>, -1)], Ct);
-
-        Assert.Equal(ActaRunStatus.Rearmed, <span class="k">await</span> FireAsync()); <span class="c">// the attempt failed with budget left</span>
-        Assert.Equal(0, <span class="k">await</span> WatermarkAsync());
-        Assert.Equal((0, 0), <span class="k">await</span> _store.SummaryAsync(Ct));
-    }
-
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Changes_that_accumulated_while_nothing_fired_are_drained_by_the_following_firings()
-    {
-        <span class="k">await</span> _shop.AppendAsync(100, Ct);
-
-        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> FireAsync());
-        Assert.Equal(40, <span class="k">await</span> WatermarkAsync());
-        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> FireAsync());
-        Assert.Equal(80, <span class="k">await</span> WatermarkAsync());
-        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> FireAsync());
-        Assert.Equal(100, <span class="k">await</span> WatermarkAsync());
-    }
-
-    <span class="k">private</span> <span class="k">async</span> Task AdmitAsync()
-    {
-        <span class="c">// learn: 1. Make the schedule due and admit one firing</span>
-        <span class="c">// The test waits for no clock: it makes the schedule due, and one admission pass fires the permanent job.</span>
-<span class="hl">        <span class="k">await</span> _host.ForceScheduleDueAsync(Schedule, Ct);</span>
-<span class="hl">        Assert.Equal(1, (<span class="k">await</span> _host.AdmitOnceAsync(Namespace, Ct)).Admitted);</span>
-        <span class="c">// learn: end</span>
-    }
-
-    <span class="k">private</span> <span class="k">async</span> Task&lt;ActaRunStatus&gt; FireAsync()
-    {
-        <span class="c">// learn: 2. Drive the firing as one run</span>
-<span class="hl">        <span class="k">await</span> AdmitAsync();</span>
-<span class="hl">        <span class="k">return</span> <span class="k">await</span> _host.RunOnceAsync(_slot, Ct);</span>
-        <span class="c">// learn: end</span>
-    }
-
-    <span class="k">private</span> <span class="k">async</span> Task&lt;GetJobResponse&gt; JobAsync() =&gt; (<span class="k">await</span> _host.Jobs.GetAsync(_slot, Ct))!;
-
-    <span class="c">/// &lt;summary&gt;The watermark as the operator sees it, 0 before the first batch: the job's one variable.&lt;/summary&gt;</span>
-    <span class="k">private</span> <span class="k">async</span> Task&lt;<span class="k">long</span>&gt; WatermarkAsync() =&gt; <span class="k">await</span> _host.Jobs.GetVariableOrDefaultAsync&lt;<span class="k">long</span>&gt;(_slot, <span class="s">&quot;watermark&quot;</span>, Ct);
-
-    <span class="c">/// &lt;summary&gt;</span>
-    <span class="c">/// The firing id from the envelope the admitter wrote, read from &lt;c&gt;checkpoints_view&lt;/c&gt; as the lab prints it: the</span>
-    <span class="c">/// envelope is the scheduler's, so the handler-state read leaves it out.</span>
-    <span class="c">/// &lt;/summary&gt;</span>
-    <span class="k">private</span> <span class="k">async</span> Task&lt;Guid&gt; FiringIdAsync()
-    {
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> connection = <span class="k">new</span> SqliteConnection(_connectionString);
-        <span class="k">await</span> connection.OpenAsync(Ct);
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> command = connection.CreateCommand();
-        command.CommandText = <span class="s">&quot;SELECT value_text FROM main.acta_checkpoints_view WHERE job_id = @job AND checkpoint_kind = 'firing'&quot;</span>;
-        command.Parameters.AddWithValue(<span class="s">&quot;@job&quot;</span>, (<span class="k">await</span> JobAsync()).JobId);
-        <span class="k">var</span> envelope = JsonDocument.Parse((<span class="k">string</span>)(<span class="k">await</span> command.ExecuteScalarAsync(Ct))!);
-        <span class="k">return</span> envelope.RootElement.GetProperty(<span class="s">&quot;firingId&quot;</span>).GetGuid();
-    }
-
-    <span class="k">private</span> <span class="k">async</span> Task&lt;DateTime?&gt; NextOccurrenceAsync() =&gt;
-        Assert
-            .Single(
-                (
-                    <span class="k">await</span> _host.Operations.Schedules.ListAsync(<span class="k">new</span> ListSchedulesQuery(JobNamespace: Namespace, JobName: <span class="s">&quot;sync-orders&quot;</span>), Ct)
-                ).Items
-            )
-            .NextOccurrenceAtUtc;
-
-    <span class="k">private</span> <span class="k">async</span> Task&lt;IReadOnlyList&lt;ListEventsItem&gt;&gt; EventsAsync(EventCode code) =&gt;
-        (<span class="k">await</span> _host.Operations.Ledger.ListEventsAsync(<span class="k">new</span> ListEventsQuery(Job: _slot, EventCode: code, PageSize: 100), Ct)).Items;
-
-    <span class="c">/// &lt;summary&gt;</span>
-    <span class="c">/// The lab's crash point, as a test can hold it: the attempt that wrote the watermark at CrashAfter stalls there</span>
-    <span class="c">/// until the test releases it, then dies like a lost process, with no completion of its own. Released in advance,</span>
-    <span class="c">/// it dies at once, which is an ordinary failed attempt.</span>
-    <span class="c">/// &lt;/summary&gt;</span>
-    <span class="k">private</span> <span class="k">sealed</span> <span class="k">class</span> TestCrashSignal : CrashSignal
-    {
-        <span class="k">public</span> <span class="k">long</span>? CrashAfter { <span class="k">get</span>; <span class="k">set</span>; }
-
-        <span class="k">public</span> TaskCompletionSource Reached { <span class="k">get</span>; } = <span class="k">new</span>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        <span class="k">public</span> TaskCompletionSource Release { <span class="k">get</span>; } = <span class="k">new</span>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        <span class="k">public</span> <span class="k">override</span> <span class="k">async</span> Task AfterBatchAsync(<span class="k">long</span> committedChangeId, CancellationToken ct)
-        {
-            <span class="k">if</span> (committedChangeId != CrashAfter)
-            {
-                <span class="k">return</span>;
-            }
-
-            CrashAfter = <span class="k">null</span>;
-            Reached.TrySetResult();
-            <span class="k">await</span> Release.Task;
-            <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">&quot;The worker is gone.&quot;</span>);
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/701-enqueue-only-reference">How to enqueue from a process that runs no worker</a><span>Deploy and scale</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li><code>&quot;sync-orders&quot;</code> and the variable <code>&quot;watermark&quot;</code> are the strings the job stores its work under, and this test reads them by name. They are permanent once jobs exist under them. A renamed variable reads as absent, so renaming it in the job and in the test together keeps the test green while the stored job no longer knows how far it had read.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/800-testing/804-continuous-synchronization-tests/ContinuousSynchronizationTests.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/701-enqueue-only-reference">How to enqueue from a process that runs no worker</a><span>Deploy and scale</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/804-continuous-synchronization-tests.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/804-continuous-synchronization-tests.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-test">Test without sleeps or polling</a></p>
         <ol>
             <li><a href="/learn/801-testing-jobs" data-id="801"><span class="rail-n">1</span>Test a handler with the test host</a></li>
@@ -442,8 +116,8 @@
             <li aria-current="page"><a href="/learn/804-continuous-synchronization-tests" data-id="804"><span class="rail-n">4</span>Test a recurring synchronization job</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="804" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/803-first-job-tests" rel="prev">Previous</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/803-first-job-tests" rel="prev" aria-label="Previous: Test the first-job guide's app">Previous</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

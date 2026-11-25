@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Keep another system in sync","item":"https://useacta.net/learn#s-sync"},{"@type":"ListItem","position":3,"name":"How to keep another system in sync with a permanent job","item":"https://useacta.net/learn/109-continuous-synchronization"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/109-continuous-synchronization.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/109-continuous-synchronization.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span><span class="mark">Lab</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/100-scheduling/109-continuous-synchronization"><code>learn/100-scheduling/109-continuous-synchronization</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/109-continuous-synchronization.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Fire the job on a schedule</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Fire the job on a schedule</h2>
 <p>The schedule fires the one permanent job every five seconds. A firing does one bounded batch and returns, so between firings the job is <code>Idle</code> and holds no thread.</p>
-<figure class="listing"><figcaption><span class="file">SyncOrdersJob.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">const</span> <span class="k">int</span> BatchSize = 40;
+<figure class="listing"><figcaption><span class="file">SyncOrdersJob.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy SyncOrdersJob.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">const</span> <span class="k">int</span> BatchSize = 40;
 
 <span class="hl"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sync-orders&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;2s&quot;</span></span>, <span class="st" data-st="event-recording" tabindex="0">EventRecording = EventRecordingCode.Audit</span>)]</span></span>
 <span class="hl"><span class="a">[Schedule(<span class="s">&quot;every-5s&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;PT5S&quot;</span></span>)]</span></span>
@@ -100,28 +95,28 @@
     <span class="c">// The lab's switch for killing the worker after a batch; a job of your own has no such line.</span>
     <span class="k">await</span> crash.AfterBatchAsync(head, ct);
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Read the watermark and ask for what changed after it</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Read the watermark and ask for what changed after it</h2>
 <p>The call to the service is a bare line on purpose: a read is safe to repeat, and on a permanent job a step would answer from an earlier firing's record. A firing that finds nothing returns; the next one comes on schedule.</p>
-<figure class="listing"><figcaption><span class="file">SyncOrdersJob.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="hl"><span class="k">var</span> watermark = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, 0L, ct);</span>
+<figure class="listing"><figcaption><span class="file">SyncOrdersJob.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy SyncOrdersJob.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> watermark = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, 0L, ct);</span>
 <span class="hl"><span class="k">var</span> changes = <span class="k">await</span> shop.ChangesAfterAsync(watermark, BatchSize, ct);</span>
 <span class="hl"><span class="k">if</span> (changes.Count == 0)</span>
 <span class="hl">{</span>
 <span class="hl">    Console.WriteLine(<span class="s">$&quot;[sync-orders] execution {ctx.ExecutionNumber}: up to date at change {watermark}&quot;</span>);</span>
 <span class="hl">    <span class="k">return</span>;</span>
 <span class="hl">}</span></code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Let the service hand out its changes in a fixed order</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Let the service hand out its changes in a fixed order</h2>
 <p>The pattern needs one thing from the service: changes come in a fixed order, and a caller can ask for the ones after the last one it saw. An API with a <code>since</code> or a cursor parameter fits the same way.</p>
-<figure class="listing"><figcaption><span class="file">ShopFeed.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">await</span> <span class="k">using</span> <span class="k">var</span> connection = <span class="k">new</span> SqliteConnection(connectionString);
+<figure class="listing"><figcaption><span class="file">ShopFeed.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy ShopFeed.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">await</span> <span class="k">using</span> <span class="k">var</span> connection = <span class="k">new</span> SqliteConnection(connectionString);
 <span class="k">await</span> connection.OpenAsync(ct);
 <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> command = connection.CreateCommand();
 <span class="hl">command.CommandText =</span>
 <span class="hl">    <span class="s">&quot;SELECT change_id, order_id, status, amount_cents FROM shop_changes WHERE change_id &gt; @since ORDER BY change_id LIMIT @take&quot;</span>;</span></code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Save the work first and the watermark after</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Save the work first and the watermark after</h2>
 <p>The orders land first and the watermark after them: an attempt that dies between the two replays one batch, which the upsert absorbs; the other order would skip one.</p>
-<figure class="listing"><figcaption><span class="file">SyncOrdersJob.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sync-orders&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;2s&quot;</span></span>, <span class="st" data-st="event-recording" tabindex="0">EventRecording = EventRecordingCode.Audit</span>)]</span>
+<figure class="listing"><figcaption><span class="file">SyncOrdersJob.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy SyncOrdersJob.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sync-orders&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;2s&quot;</span></span>, <span class="st" data-st="event-recording" tabindex="0">EventRecording = EventRecordingCode.Audit</span>)]</span>
 <span class="a">[Schedule(<span class="s">&quot;every-5s&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;PT5S&quot;</span></span>)]</span>
 <span class="k">public</span> <span class="k">async</span> Task Sync(JobContext ctx, CancellationToken ct)
 {
@@ -140,10 +135,10 @@
     <span class="c">// The lab's switch for killing the worker after a batch; a job of your own has no such line.</span>
     <span class="k">await</span> crash.AfterBatchAsync(head, ct);
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">5</span>Make the save an upsert that keeps the newer change</h2>
+</section>
+<section class="step" id="step-5"><h2><span class="step-n">5</span>Make the save an upsert that keeps the newer change</h2>
 <p>A batch applied twice then changes nothing. The statement is SQLite's; write the same keep-the-newer upsert in your own database's dialect.</p>
-<figure class="listing"><figcaption><span class="file">OrderStore.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">await</span> <span class="k">using</span> <span class="k">var</span> upsert = connection.CreateCommand();
+<figure class="listing"><figcaption><span class="file">OrderStore.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy OrderStore.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">await</span> <span class="k">using</span> <span class="k">var</span> upsert = connection.CreateCommand();
 upsert.Transaction = (SqliteTransaction)transaction;
 <span class="hl">upsert.CommandText = <span class="s">&quot;&quot;&quot;</span></span>
 <span class="hl"><span class="s">    INSERT INTO local_orders (order_id, status, amount_cents, last_change_id) VALUES (@order, @status, @amount, @change)</span></span>
@@ -155,18 +150,18 @@ upsert.Parameters.AddWithValue(<span class="s">&quot;@status&quot;</span>, chang
 upsert.Parameters.AddWithValue(<span class="s">&quot;@amount&quot;</span>, change.AmountCents);
 upsert.Parameters.AddWithValue(<span class="s">&quot;@change&quot;</span>, change.ChangeId);
 <span class="k">await</span> upsert.ExecuteNonQueryAsync(ct);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">6</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-6"><h2><span class="step-n">6</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/100-scheduling/109-continuous-synchronization</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>[sync-orders] execution 1: 40 changes applied, watermark 40
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/100-scheduling/109-continuous-synchronization</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">[sync-orders] execution 1: 40 changes applied, watermark 40
 [sync-orders] execution 3: 40 changes applied, watermark 120
 feed head: change 120; local orders: 40 (newest change 120)</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>Never loop forever inside the handler and never poll from it. A firing that finds nothing to do returns, and the next firing comes on schedule.</li><li>The watermark is a durable variable on the job. Acta carries it across firings, retries, and workers, so no table of your own has to remember how far the sync got.</li><li>The service has to hand out changes in a fixed order and keep them. For a source that fires once or forgets, capture it into a durable feed of your own first.</li><li>Firings that came due while no worker ran are skipped, not queued. The next firing reads the watermark and catches up by itself.</li><li>With the default heartbeat, a killed worker's firing comes back three to about seven minutes after its last heartbeat; on SQLite a restart brings it back at once. The lab shortens the heartbeat so you can watch.</li><li>A sync that writes back to the other system needs that system's idempotency key, so a repeated batch does not act twice there.</li><li><code>&quot;watermark&quot;</code> is the key to how far <code>sync-orders</code> has read. A renamed variable reads as absent, as if the job had never synchronized.</li><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;sync-orders&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></div>
-<div class="step plain-step"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">The worker is killed right after a batch was saved and the watermark written. What does the next execution do?</p><ol class="check-options"><li><button type="button">Starts again from change 0</button></li><li><button type="button">Reads the watermark the dead attempt wrote and applies the next batch</button></li><li><button type="button">Nothing, until someone restarts the job by hand</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>Reads the watermark the dead attempt wrote and applies the next batch.</b> The next worker, or the same one restarted, reclaims the firing, runs the handler from its first line, and reads the watermark. Same job, same firing, one more execution number.</p></details></div><div class="check" data-answer="0"><p class="check-q">An attempt dies after the orders were saved but before the watermark moved. What happens to that batch?</p><ol class="check-options"><li><button type="button">It is applied a second time, and the upsert changes nothing</button></li><li><button type="button">It is skipped</button></li><li><button type="button">The job fails for good</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>It is applied a second time, and the upsert changes nothing.</b> The retry reads the old watermark and gets the same changes. Each order keeps only a newer change than the one it holds, so the replay leaves the data as it was.</p></details></div></div>
-<details class="step lab-notes"><summary>The lab behind it: one permanent job keeps an external system synchronized</summary>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>Never loop forever inside the handler and never poll from it. A firing that finds nothing to do returns, and the next firing comes on schedule.</li><li>The watermark is a durable variable on the job. Acta carries it across firings, retries, and workers, so no table of your own has to remember how far the sync got.</li><li>The service has to hand out changes in a fixed order and keep them. For a source that fires once or forgets, capture it into a durable feed of your own first.</li><li>Firings that came due while no worker ran are skipped, not queued. The next firing reads the watermark and catches up by itself.</li><li>With the default heartbeat, a killed worker's firing comes back three to about seven minutes after its last heartbeat; on SQLite a restart brings it back at once. The lab shortens the heartbeat so you can watch.</li><li>A sync that writes back to the other system needs that system's idempotency key, so a repeated batch does not act twice there.</li><li><code>&quot;watermark&quot;</code> is the key to how far <code>sync-orders</code> has read. A renamed variable reads as absent, as if the job had never synchronized.</li><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;sync-orders&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
+<section class="step plain-step" id="check-yourself"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">The worker is killed right after a batch was saved and the watermark written. What does the next execution do?</p><ol class="check-options"><li><button type="button">Starts again from change 0</button></li><li><button type="button">Reads the watermark the dead attempt wrote and applies the next batch</button></li><li><button type="button">Nothing, until someone restarts the job by hand</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>Reads the watermark the dead attempt wrote and applies the next batch.</b> The next worker, or the same one restarted, reclaims the firing, runs the handler from its first line, and reads the watermark. Same job, same firing, one more execution number.</p></details></div><div class="check" data-answer="0"><p class="check-q">An attempt dies after the orders were saved but before the watermark moved. What happens to that batch?</p><ol class="check-options"><li><button type="button">It is applied a second time, and the upsert changes nothing</button></li><li><button type="button">It is skipped</button></li><li><button type="button">The job fails for good</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>It is applied a second time, and the upsert changes nothing.</b> The retry reads the old watermark and gets the same changes. Each order keeps only a newer change than the one it holds, so the replay leaves the data as it was.</p></details></div></section>
+<details class="step lab-notes" id="notes"><summary>The lab behind it: one permanent job keeps an external system synchronized</summary>
 <p>This program is an Engineering Lab: beside the how-to it prints the rows that show what happened, and its notes weigh the design against the alternatives.</p>
 <h3>The problem</h3>
 <p>An application has to stay current with an external system, a web shop here, that publishes changes faster than anyone wants to poll by hand: orders are created, paid, and shipped all day. The usual answer is a loop in a hosted service with a timer, a retry policy, a table that remembers how far the loop got, and a prayer that the process is running. When the process dies mid-batch, the loop's in-memory position dies with it, and nothing says whether the last batch landed.</p>
@@ -174,7 +169,7 @@ feed head: change 120; local orders: 40 (newest change 120)</code></pre></figure
 <ul class="plain"><li>A <code>BackgroundService</code> with a <code>PeriodicTimer</code>: progress lives in memory or in a hand-maintained table, and nothing records what each run did.</li><li>A queue that fans out &quot;sync now&quot; messages to workers, plus a state table, plus a scheduler to enqueue them.</li><li>A platform cron that starts a process per tick, which must find its own position and never overlap the previous tick.</li><li>A workflow engine with a long-running activity that loops forever.</li></ul>
 <h3>Why this design</h3>
 <p>One permanent job, <code>sync-orders</code>, with one schedule, <code>every-5s</code>, and one durable variable, <code>watermark</code>. The handler, as <code>SyncOrdersJob.cs</code> has it without its console lines and the lab's crash switch:</p>
-<figure class="listing"><figcaption><span class="note">C#</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sync-orders&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;2s&quot;</span></span>, <span class="st" data-st="event-recording" tabindex="0">EventRecording = EventRecordingCode.Audit</span>)]</span>
+<figure class="listing"><figcaption><span class="note">C#</span><button class="copy" type="button" aria-label="Copy C#">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sync-orders&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;2s&quot;</span></span>, <span class="st" data-st="event-recording" tabindex="0">EventRecording = EventRecordingCode.Audit</span>)]</span>
 <span class="a">[Schedule(<span class="s">&quot;every-5s&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;PT5S&quot;</span></span>)]</span>
 <span class="k">public</span> <span class="k">async</span> Task Sync(JobContext ctx, CancellationToken ct)
 {
@@ -194,7 +189,7 @@ feed head: change 120; local orders: 40 (newest change 120)</code></pre></figure
 <p>The feed's contract carries the correctness: change ids only grow, changes come back in id order, and none is ever deleted. A source without ordered, retained change tracking cannot be synchronized by watermark, and this lab does not pretend otherwise.</p>
 <h3>Run the experiment</h3>
 <p>Everything runs on embedded SQLite from a fresh clone; the lab keeps its own database file. The first command runs the whole story through three firings and exits; the rest reproduce the crash by hand, in two terminals, with a real process kill (<code>Environment.FailFast</code>). The tests in <a href="/learn/804-continuous-synchronization-tests"><code>804-continuous-synchronization-tests</code></a> prove the same recovery inside one process instead, by expiring the lease and fencing the late attempt, and Acta's release validation kills worker processes at scale.</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code># 1. Seed 120 order changes, watch three firings sync them in batches of forty, print the rows, exit.
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash"># 1. Seed 120 order changes, watch three firings sync them in batches of forty, print the rows, exit.
 dotnet run --project learn/100-scheduling/109-continuous-synchronization
 
 # 2. Terminal one: run the worker; a firing every five seconds.
@@ -221,7 +216,7 @@ dotnet run --project learn/100-scheduling/109-continuous-synchronization -- rese
 <h3>Rows to inspect</h3>
 <p>Run with <code>--all-columns</code> to execute the visible <code>SELECT *</code> Explore query first. The default Notice queries select the fields that prove the lesson, and the text below explains their meaning. The rows below are from a run on 2026-10-30.</p>
 <p><b>After the tour (step 1).</b> Three firings synced 120 changes in three batches of forty, and the job is back to <code>Idle</code> with no lease; the cursor already names the next occurrence, the envelope records how the last firing settled, and the watermark sits on the job as a variable.</p>
-<figure class="listing"><figcaption><span class="note">Text</span><button class="copy" type="button">Copy</button></figcaption><pre><code>job_ref                              | job_status | execution_number | failure_count | leased_by_worker_host_name | lease_expires_at_utc
+<figure class="listing"><figcaption><span class="note">Text</span><button class="copy" type="button" aria-label="Copy Text">Copy</button></figcaption><pre><code class="language-text">job_ref                              | job_status | execution_number | failure_count | leased_by_worker_host_name | lease_expires_at_utc
 01a18cba-b966-7a5a-aaf2-83061ba0af99 | idle       | 3                | 0             | NULL                       | NULL
 
 schedule_name | schedule_status | next_occurrence_at_utc   | next_evaluation_at_utc   | evaluation_status
@@ -244,11 +239,11 @@ event_id | event                   | execution_number
 feed head: change 120; local orders: 40 (newest change 120)</code></pre></figure>
 <p><code>jobs_view</code> is one row for the whole run: the same <code>job_ref</code>, one more <code>execution_number</code> per firing. <code>schedules_view</code> is Acta's progress, the cursor and when the engine looks again. <code>checkpoints_view</code> holds both the firing envelope under <code>sys.firing</code>, the schedule that admitted the firing, its occurrence, and the firing's settlement, and the handler's watermark under its own name, kind <code>variable</code>, written by <code>SetVariableAsync</code> and nowhere else. The ledger alternates an admission and a settlement per firing; an admission row carries the execution number the job had when it was admitted, so the one that opened execution 1 reads 0. The last line is the destination, the one table that is the application's.</p>
 <p><b>After the crash (step 4).</b> Sixty more changes were published and the worker was armed. Its next firing applied one batch, wrote watermark 160, and the process killed itself before the attempt completed. The worker's last lines:</p>
-<figure class="listing"><figcaption><span class="note">Text</span><button class="copy" type="button">Copy</button></figcaption><pre><code>[sync-orders] execution 7: 40 changes applied, watermark 160
+<figure class="listing"><figcaption><span class="note">Text</span><button class="copy" type="button" aria-label="Copy Text">Copy</button></figcaption><pre><code class="language-text">[sync-orders] execution 7: 40 changes applied, watermark 160
 [sync-orders] crash armed: the batch through change 160 is committed; the process disappears now.
 Process terminated.</code></pre></figure>
 <p>The rows the dead process left behind: the job still <code>executing</code> under a lease nobody will renew, the envelope still <code>pending</code>, the watermark at the batch the dead worker applied, and the feed twenty changes ahead of it.</p>
-<figure class="listing"><figcaption><span class="note">Text</span><button class="copy" type="button">Copy</button></figcaption><pre><code>job_ref                              | job_status | execution_number | failure_count | leased_by_worker_host_name | lease_expires_at_utc
+<figure class="listing"><figcaption><span class="note">Text</span><button class="copy" type="button" aria-label="Copy Text">Copy</button></figcaption><pre><code class="language-text">job_ref                              | job_status | execution_number | failure_count | leased_by_worker_host_name | lease_expires_at_utc
 01a18cba-b966-7a5a-aaf2-83061ba0af99 | executing  | 7                | 0             | worker-host-01             | 2026-10-30 12:14:08.857Z
 
 checkpoint_name | checkpoint_status | value_text
@@ -259,7 +254,7 @@ watermark       | variable        | 160        | 2026-10-30 12:14:04.877Z
 
 feed head: change 180; local orders: 40 (newest change 160)</code></pre></figure>
 <p><b>After the restart (step 6).</b> The restarted worker found the killed worker's process gone, released its lease and reclaimed the firing, and the claim ran it as execution 8 of the same job and the same firing. The handler re-entered from the top, read watermark 160, and applied the twenty changes the dead process never reached; the firings after it found nothing to do.</p>
-<figure class="listing"><figcaption><span class="note">Text</span><button class="copy" type="button">Copy</button></figcaption><pre><code>[sync-orders] execution 8: 20 changes applied, watermark 180
+<figure class="listing"><figcaption><span class="note">Text</span><button class="copy" type="button" aria-label="Copy Text">Copy</button></figcaption><pre><code class="language-text">[sync-orders] execution 8: 20 changes applied, watermark 180
 [sync-orders] execution 9: up to date at change 180
 
 event_id | event                   | execution_number | event_message                        | details_text
@@ -284,556 +279,12 @@ feed head: change 180; local orders: 40 (newest change 180)</code></pre></figure
 <h3>Source trail</h3>
 <ul class="plain"><li><a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">The related Engineering Lab</a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/109-continuous-synchronization/continuous-synchronization.cs"><code>continuous-synchronization.cs</code></a>, <a href="https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/109-continuous-synchronization/SyncOrdersJob.cs"><code>SyncOrdersJob.cs</code></a>, <a href="https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/109-continuous-synchronization/OrderStore.cs"><code>OrderStore.cs</code></a>, <a href="https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/109-continuous-synchronization/ShopFeed.cs"><code>ShopFeed.cs</code></a></li><li>The tests that prove each claim without sleeping: <a href="/learn/804-continuous-synchronization-tests"><code>804-continuous-synchronization-tests</code></a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/src/Acta/Engine/Scheduling/ScheduleAdmitter.cs"><code>ScheduleAdmitter.cs</code></a>, the admission pass that moves the permanent job from <code>Idle</code> to <code>Ready</code></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/src/Acta/Operations/Execution/ReclaimStuckJobs/ReclaimStuckJobs.routine.pg.sql"><code>ReclaimStuckJobs.routine.pg.sql</code></a>, the recovery that reclaims a lost firing</li><li><a href="https://github.com/acta-dotnet/acta/blob/main/docs/scheduling.md">Scheduling and calendars</a>, the page on schedules</li></ul>
 </details>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/100-scheduling/109-continuous-synchronization"><code>learn/100-scheduling/109-continuous-synchronization</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> and <code>LearnLab</code> are helpers of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">continuous-synchronization.cs</span><span class="file-size">244 lines</span></summary><figure class="listing"><figcaption><span class="file">continuous-synchronization.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to keep another system in sync with a permanent job</span>
-<span class="c">// One permanent job calls a service on a schedule and keeps a watermark of how far it got. Each firing syncs one</span>
-<span class="c">// bounded batch and returns; the watermark is the job's own durable variable, read at the top of every execution, so</span>
-<span class="c">// a recovered firing continues where the lost one stopped.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Labs;
-<span class="k">using</span> Acta.Learn.ContinuousSynchronization;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">const</span> <span class="k">string</span> jobNamespace = <span class="s">&quot;continuous-sync&quot;</span>;
-<span class="k">const</span> <span class="k">string</span> jobName = <span class="s">&quot;sync-orders&quot;</span>;
-<span class="k">const</span> <span class="k">string</span> scheduleName = <span class="s">&quot;every-5s&quot;</span>;
-<span class="k">var</span> labDatabase = Path.Combine(Path.GetTempPath(), <span class="s">&quot;acta-continuous-sync.db&quot;</span>);
-<span class="k">var</span> crashMarker = Path.Combine(Path.GetTempPath(), <span class="s">&quot;acta-continuous-sync-crash.txt&quot;</span>);
-<span class="k">var</span> outageMarker = Path.Combine(Path.GetTempPath(), <span class="s">&quot;acta-continuous-sync-outage.txt&quot;</span>);
-<span class="k">var</span> mode = args.FirstOrDefault(a =&gt; !a.StartsWith(<span class="s">&quot;--&quot;</span>, StringComparison.Ordinal))?.ToLowerInvariant() ?? <span class="s">&quot;tour&quot;</span>;
-
-<span class="k">if</span> (mode <span class="k">is</span> <span class="k">not</span> (<span class="s">&quot;tour&quot;</span> or <span class="s">&quot;worker&quot;</span> or <span class="s">&quot;more&quot;</span> or <span class="s">&quot;crash&quot;</span> or <span class="s">&quot;outage&quot;</span> or <span class="s">&quot;inspect&quot;</span> or <span class="s">&quot;reset&quot;</span>))
-{
-    PrintCommands();
-    <span class="k">return</span>;
-}
-
-<span class="k">if</span> (mode == <span class="s">&quot;reset&quot;</span>)
-{
-    <span class="k">foreach</span> (<span class="k">var</span> file <span class="k">in</span> <span class="k">new</span>[] { labDatabase, crashMarker, outageMarker })
-    {
-        File.Delete(file);
-    }
-    Console.WriteLine(<span class="s">&quot;The lab's database and markers are gone; the next run starts from nothing.&quot;</span>);
-    <span class="k">return</span>;
-}
-
-<span class="k">if</span> (mode == <span class="s">&quot;crash&quot;</span>)
-{
-    File.WriteAllText(crashMarker, DateTime.UtcNow.ToString(<span class="s">&quot;O&quot;</span>));
-    Console.WriteLine(<span class="s">&quot;Armed: the worker kills its process after the next batch it commits.&quot;</span>);
-    <span class="k">return</span>;
-}
-
-<span class="k">if</span> (mode == <span class="s">&quot;outage&quot;</span>)
-{
-    <span class="k">if</span> (File.Exists(outageMarker))
-    {
-        File.Delete(outageMarker);
-        Console.WriteLine(<span class="s">&quot;The shop feed is reachable again; the next retry succeeds.&quot;</span>);
-    }
-    <span class="k">else</span>
-    {
-        File.WriteAllText(outageMarker, DateTime.UtcNow.ToString(<span class="s">&quot;O&quot;</span>));
-        Console.WriteLine(
-            <span class="s">&quot;The shop feed is down: the next firing fails and retries under the job's budget. Run outage again to restore it.&quot;</span>
-        );
-    }
-    <span class="k">return</span>;
-}
-
-<span class="c">// The mode word and the lab switches are not configuration; everything else still reaches the host.</span>
-<span class="k">var</span> hostArgs = args.Where(a =&gt; a != mode &amp;&amp; a <span class="k">is</span> <span class="k">not</span> <span class="s">&quot;--brief&quot;</span> and <span class="k">not</span> <span class="s">&quot;--pause&quot;</span> and <span class="k">not</span> <span class="s">&quot;--all-columns&quot;</span>).ToArray();
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(hostArgs);
-<span class="k">var</span> provider = LocalDatabase.ResolveProvider(builder.Configuration);
-<span class="k">if</span> (!LocalDatabase.IsSqlite(provider))
-{
-    Console.WriteLine(<span class="s">&quot;This lab runs on embedded SQLite: its shop feed and local orders live in the same file as Acta's tables.&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;Unset ACTA_LOCAL_PROVIDER (or set it to sqlite) and run again.&quot;</span>);
-    <span class="k">return</span>;
-}
-
-<span class="c">// One file of its own, so reset can start the story from nothing without touching another how-to's database.</span>
-builder.Configuration[<span class="s">&quot;ConnectionStrings:acta&quot;</span>] ??= <span class="s">$&quot;Data Source={labDatabase}&quot;</span>;
-<span class="k">var</span> connectionString = LocalDatabase.ResolveConnectionString(builder.Configuration, provider);
-<span class="k">var</span> outage = <span class="k">new</span> ShopOutage { IsActive = () =&gt; File.Exists(outageMarker) };
-<span class="k">var</span> shop = <span class="k">new</span> ShopFeed(connectionString, outage);
-<span class="k">var</span> store = <span class="k">new</span> OrderStore(connectionString);
-<span class="k">await</span> shop.EnsureCreatedAsync(<span class="k">default</span>);
-<span class="k">await</span> store.EnsureCreatedAsync(<span class="k">default</span>);
-
-<span class="k">var</span> lab = <span class="k">new</span> LearnLab(builder.Configuration, args);
-builder.Services.AddSingleton(shop);
-builder.Services.AddSingleton(store);
-builder.Services.AddSingleton&lt;CrashSignal&gt;(<span class="k">new</span> ProcessCrashSignal(crashMarker));
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    <span class="k">if</span> (mode <span class="k">is</span> <span class="s">&quot;tour&quot;</span> or <span class="s">&quot;worker&quot;</span>)
-    {
-        j.Run&lt;ContinuousSynchronizationJobs&gt;(jobNamespace);
-        <span class="c">// One knob shortens the whole coordination triple in proportion: a 1 s beat gives a 4 s lease and a 7 s</span>
-        <span class="c">// dead-worker window, so a restarted worker recovers a lost firing in seconds instead of minutes.</span>
-        j.ConfigureOptions(o =&gt; o.HeartbeatInterval = TimeSpan.FromSeconds(1));
-    }
-    <span class="k">else</span>
-    {
-        j.Reference&lt;ContinuousSynchronizationJobs&gt;(jobNamespace);
-    }
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-<span class="k">var</span> schedules = host.Services.GetRequiredService&lt;IActaOperations&gt;().Schedules;
-
-<span class="k">if</span> (mode == <span class="s">&quot;more&quot;</span>)
-{
-    <span class="k">var</span> count = args.Select(a =&gt; <span class="k">int</span>.TryParse(a, <span class="k">out</span> <span class="k">var</span> n) ? n : 0).FirstOrDefault(n =&gt; n &gt; 0);
-    <span class="k">var</span> head = <span class="k">await</span> shop.AppendAsync(count == 0 ? 60 : count, <span class="k">default</span>);
-    Console.WriteLine(<span class="s">$&quot;The shop published more changes; the feed now ends at change {head}.&quot;</span>);
-    <span class="k">await</span> host.StopAsync();
-    <span class="k">return</span>;
-}
-
-<span class="k">if</span> (mode == <span class="s">&quot;inspect&quot;</span>)
-{
-    <span class="k">await</span> ShowStateAsync(lab, jobs, schedules, store, shop);
-    <span class="k">await</span> host.StopAsync();
-    <span class="k">return</span>;
-}
-
-<span class="k">if</span> (<span class="k">await</span> shop.HeadAsync(<span class="k">default</span>) == 0)
-{
-    <span class="k">var</span> seeded = <span class="k">await</span> shop.AppendAsync(120, <span class="k">default</span>);
-    Console.WriteLine(<span class="s">$&quot;Seeded the shop feed with {seeded} order changes; the local orders hold none yet.&quot;</span>);
-}
-
-<span class="k">if</span> (mode == <span class="s">&quot;worker&quot;</span>)
-{
-    Console.WriteLine(
-        <span class="s">&quot;The worker is running; the schedule fires every five seconds. In another terminal: more, crash, outage, inspect. Ctrl+C stops it.&quot;</span>
-    );
-    <span class="k">await</span> host.WaitForShutdownAsync();
-    <span class="k">return</span>;
-}
-
-Console.WriteLine(<span class="s">&quot;Watching three firings of one permanent job...&quot;</span>);
-<span class="k">var</span> slot = <span class="k">await</span> SlotRefAsync(schedules);
-<span class="k">using</span> <span class="k">var</span> tourTimeout = <span class="k">new</span> CancellationTokenSource(TimeSpan.FromSeconds(45));
-<span class="k">while</span> ((<span class="k">await</span> jobs.GetAsync(slot, tourTimeout.Token))?.ExecutionNumber &lt; 3)
-{
-    <span class="k">await</span> Task.Delay(250, tourTimeout.Token);
-}
-
-<span class="k">await</span> ShowStateAsync(lab, jobs, schedules, store, shop);
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">static</span> <span class="k">async</span> Task&lt;JobRef&gt; SlotRefAsync(ISchedules schedules)
-{
-    <span class="k">var</span> schedule = (<span class="k">await</span> schedules.ListAsync(<span class="k">new</span> ListSchedulesQuery(JobNamespace: jobNamespace, JobName: jobName))).Items.Single(s =&gt;
-        s.ScheduleName == scheduleName
-    );
-    <span class="k">return</span> schedule.JobRef!.Value;
-}
-
-<span class="k">static</span> <span class="k">async</span> Task&lt;<span class="k">long</span>&gt; SlotIdAsync(IJobs jobs, ISchedules schedules) =&gt; (<span class="k">await</span> jobs.GetIdAsync(<span class="k">await</span> SlotRefAsync(schedules)))!.JobId;
-
-<span class="k">static</span> <span class="k">async</span> Task ShowStateAsync(LearnLab lab, IJobs jobs, ISchedules schedules, OrderStore store, ShopFeed shop)
-{
-    <span class="k">var</span> slotId = <span class="k">await</span> SlotIdAsync(jobs, schedules);
-    <span class="k">await</span> lab.ShowAllAsync(
-        <span class="s">&quot;Explore the complete permanent job record&quot;</span>,
-        <span class="s">&quot;&quot;&quot;</span>
-<span class="s">        SELECT *</span>
-<span class="s">        FROM jobs_view</span>
-<span class="s">        WHERE job_id = @slotId</span>
-<span class="s">        &quot;&quot;&quot;</span>,
-        <span class="k">new</span> { slotId }
-    );
-    <span class="k">await</span> lab.ShowAsync(
-        <span class="s">&quot;One durable job identity, one row, Idle between firings&quot;</span>,
-        <span class="s">&quot;&quot;&quot;</span>
-<span class="s">        SELECT job_ref, job_status, execution_number, failure_count, leased_by_worker_host_name, lease_expires_at_utc</span>
-<span class="s">        FROM jobs_view</span>
-<span class="s">        WHERE job_id = @slotId</span>
-<span class="s">        &quot;&quot;&quot;</span>,
-        <span class="k">new</span> { slotId }
-    );
-    <span class="k">await</span> lab.ShowAsync(
-        <span class="s">&quot;Acta's progress: the schedule cursor and when the engine next looks&quot;</span>,
-        <span class="s">&quot;&quot;&quot;</span>
-<span class="s">        SELECT schedule_name, schedule_status, next_occurrence_at_utc, next_evaluation_at_utc, evaluation_status</span>
-<span class="s">        FROM schedules_view</span>
-<span class="s">        WHERE namespace_name = @jobNamespace AND definition_name = @jobName</span>
-<span class="s">        &quot;&quot;&quot;</span>,
-        <span class="k">new</span> { jobNamespace, jobName }
-    );
-    <span class="k">await</span> lab.ShowAsync(
-        <span class="s">&quot;The firing envelope: which schedule admitted the running or last firing, and how it settled&quot;</span>,
-        <span class="s">&quot;&quot;&quot;</span>
-<span class="s">        SELECT checkpoint_name, checkpoint_status, value_text</span>
-<span class="s">        FROM checkpoints_view</span>
-<span class="s">        WHERE job_id = @slotId AND checkpoint_kind = 'firing'</span>
-<span class="s">        &quot;&quot;&quot;</span>,
-        <span class="k">new</span> { slotId }
-    );
-    <span class="k">await</span> lab.ShowAsync(
-        <span class="s">&quot;The job's own progress: the watermark, a durable variable on the job that every execution reads first&quot;</span>,
-        <span class="s">&quot;&quot;&quot;</span>
-<span class="s">        SELECT checkpoint_name, checkpoint_kind, value_text, modified_at_utc</span>
-<span class="s">        FROM checkpoints_view</span>
-<span class="s">        WHERE job_id = @slotId AND checkpoint_kind = 'variable'</span>
-<span class="s">        &quot;&quot;&quot;</span>,
-        <span class="k">new</span> { slotId }
-    );
-    <span class="k">await</span> lab.ShowAsync(
-        <span class="s">&quot;The ledger: admissions, settlements, and a lost attempt reclaimed&quot;</span>,
-        <span class="s">&quot;&quot;&quot;</span>
-<span class="s">        SELECT event_id, event, execution_number, event_message, details_text</span>
-<span class="s">        FROM events_view</span>
-<span class="s">        WHERE entity = 'job' AND entity_id = @slotId</span>
-<span class="s">        ORDER BY event_id DESC LIMIT 8</span>
-<span class="s">        &quot;&quot;&quot;</span>,
-        <span class="k">new</span> { slotId }
-    );
-    <span class="k">await</span> lab.ShowAsync(
-        <span class="s">&quot;The lost attempt and what followed: the reclaim, the execution that finished its firing, and the next admission&quot;</span>,
-        <span class="s">&quot;&quot;&quot;</span>
-<span class="s">        SELECT event_id, event, execution_number, event_message, details_text</span>
-<span class="s">        FROM events_view</span>
-<span class="s">        WHERE entity = 'job' AND entity_id = @slotId AND event_id &gt;= (</span>
-<span class="s">            SELECT COALESCE(MIN(event_id), 0)</span>
-<span class="s">            FROM events_view</span>
-<span class="s">            WHERE entity = 'job' AND entity_id = @slotId AND event IN ('job.execution-orphaned', 'job.execution-failed')</span>
-<span class="s">        )</span>
-<span class="s">        ORDER BY event_id LIMIT 5</span>
-<span class="s">        &quot;&quot;&quot;</span>,
-        <span class="k">new</span> { slotId }
-    );
-    <span class="k">var</span> (orders, lastChangeId) = <span class="k">await</span> store.SummaryAsync(<span class="k">default</span>);
-    Console.WriteLine();
-    Console.WriteLine(<span class="s">&quot;--- The destination against the feed ---&quot;</span>);
-    Console.WriteLine(<span class="s">$&quot;feed head: change {await shop.HeadAsync(default)}; local orders: {orders} (newest change {lastChangeId})&quot;</span>);
-}
-
-<span class="k">static</span> <span class="k">void</span> PrintCommands()
-{
-    Console.WriteLine(<span class="s">&quot;dotnet run --project learn/100-scheduling/109-continuous-synchronization -- &lt;mode&gt;&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;  tour     seed the feed, watch three firings, print the rows, exit (the default)&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;  worker   run the worker until Ctrl+C, or until an armed crash&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;  more [n] publish n more shop changes (default 60)&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;  crash    arm a process crash after the next committed batch&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;  outage   switch the shop feed off, or back on&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;  inspect  print the job, the cursor, the envelope, the watermark, and the ledger&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;  reset    delete the lab's database and markers&quot;</span>);
-}</code></pre></figure>
-</details>
-<details class="source-file"><summary><span class="file-name">CrashSignal.cs</span><span class="file-size">40 lines</span></summary><figure class="listing"><figcaption><span class="file">CrashSignal.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">namespace</span> Acta.Learn.ContinuousSynchronization;
-
-<span class="c">/// &lt;summary&gt;</span>
-<span class="c">/// Where the lab injects failure: called after every batch, once the orders and the watermark are durable, so a crash</span>
-<span class="c">/// lands at the worst moment, before Acta's attempt completes. The lab's process kills itself when armed; a test</span>
-<span class="c">/// replaces this with something it can observe.</span>
-<span class="c">/// &lt;/summary&gt;</span>
-<span class="k">public</span> <span class="k">abstract</span> <span class="k">class</span> CrashSignal
-{
-    <span class="k">public</span> <span class="k">abstract</span> Task AfterBatchAsync(<span class="k">long</span> committedChangeId, CancellationToken ct);
-}
-
-<span class="c">/// &lt;summary&gt;Never fires.&lt;/summary&gt;</span>
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> NoCrashSignal : CrashSignal
-{
-    <span class="k">public</span> <span class="k">override</span> Task AfterBatchAsync(<span class="k">long</span> committedChangeId, CancellationToken ct) =&gt; Task.CompletedTask;
-}
-
-<span class="c">/// &lt;summary&gt;</span>
-<span class="c">/// Armed by a marker file the lab's crash command writes. The marker goes before the process does, so the restarted</span>
-<span class="c">/// worker recovers the firing instead of crashing on the same batch again.</span>
-<span class="c">/// &lt;/summary&gt;</span>
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ProcessCrashSignal(<span class="k">string</span> markerPath) : CrashSignal
-{
-    <span class="k">public</span> <span class="k">override</span> Task AfterBatchAsync(<span class="k">long</span> committedChangeId, CancellationToken ct)
-    {
-        <span class="k">if</span> (!File.Exists(markerPath))
-        {
-            <span class="k">return</span> Task.CompletedTask;
-        }
-
-        File.Delete(markerPath);
-        Console.WriteLine(
-            <span class="s">$&quot;[sync-orders] crash armed: the batch through change {committedChangeId} is committed; the process disappears now.&quot;</span>
-        );
-        Console.Out.Flush();
-        Environment.FailFast(<span class="s">&quot;Intentional worker crash for the continuous-synchronization lab.&quot;</span>);
-        <span class="k">return</span> Task.CompletedTask;
-    }
-}</code></pre></figure>
-</details>
-<details class="source-file"><summary><span class="file-name">OrderStore.cs</span><span class="file-size">82 lines</span></summary><figure class="listing"><figcaption><span class="file">OrderStore.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">using</span> Microsoft.Data.Sqlite;
-
-<span class="k">namespace</span> Acta.Learn.ContinuousSynchronization;
-
-<span class="c">/// &lt;summary&gt;</span>
-<span class="c">/// The application's side of the synchronization: the local copy of the orders. A batch is applied as one upsert per</span>
-<span class="c">/// order in one transaction, and an order keeps only a newer change than the one it holds, so a batch applied twice</span>
-<span class="c">/// changes nothing. The store knows nothing about how far the sync has come; that is the job's watermark variable.</span>
-<span class="c">/// &lt;/summary&gt;</span>
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> OrderStore(<span class="k">string</span> connectionString)
-{
-    <span class="k">public</span> <span class="k">async</span> Task EnsureCreatedAsync(CancellationToken ct)
-    {
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> connection = <span class="k">new</span> SqliteConnection(connectionString);
-        <span class="k">await</span> connection.OpenAsync(ct);
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> command = connection.CreateCommand();
-        command.CommandText = <span class="s">&quot;&quot;&quot;</span>
-<span class="s">            CREATE TABLE IF NOT EXISTS local_orders (</span>
-<span class="s">                order_id TEXT PRIMARY KEY,</span>
-<span class="s">                status TEXT NOT NULL,</span>
-<span class="s">                amount_cents INTEGER NOT NULL,</span>
-<span class="s">                last_change_id INTEGER NOT NULL</span>
-<span class="s">            )</span>
-<span class="s">            &quot;&quot;&quot;</span>;
-        <span class="k">await</span> command.ExecuteNonQueryAsync(ct);
-    }
-
-    <span class="c">/// &lt;summary&gt;</span>
-    <span class="c">/// Applies one batch in one transaction. A change older than what an order already holds is ignored, which is what</span>
-    <span class="c">/// makes a replayed batch harmless. A change with a negative amount is refused, and then nothing of the batch is</span>
-    <span class="c">/// kept.</span>
-    <span class="c">/// &lt;/summary&gt;</span>
-    <span class="k">public</span> <span class="k">async</span> Task ApplyAsync(IReadOnlyList&lt;OrderChange&gt; changes, CancellationToken ct)
-    {
-        <span class="k">if</span> (changes.Count == 0)
-        {
-            <span class="k">return</span>;
-        }
-
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> connection = <span class="k">new</span> SqliteConnection(connectionString);
-        <span class="k">await</span> connection.OpenAsync(ct);
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> transaction = <span class="k">await</span> connection.BeginTransactionAsync(ct);
-        <span class="k">foreach</span> (<span class="k">var</span> change <span class="k">in</span> changes)
-        {
-            <span class="k">if</span> (change.AmountCents &lt; 0)
-            {
-                <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">$&quot;Change {change.ChangeId} carries a negative amount; the batch is refused.&quot;</span>);
-            }
-
-            <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> upsert = connection.CreateCommand();
-            upsert.Transaction = (SqliteTransaction)transaction;
-            <span class="c">// learn: 5. Make the save an upsert that keeps the newer change</span>
-            <span class="c">// A batch applied twice then changes nothing. The statement is SQLite's; write the same keep-the-newer</span>
-            <span class="c">// upsert in your own database's dialect.</span>
-<span class="hl">            upsert.CommandText = <span class="s">&quot;&quot;&quot;</span></span>
-<span class="hl"><span class="s">                INSERT INTO local_orders (order_id, status, amount_cents, last_change_id) VALUES (@order, @status, @amount, @change)</span></span>
-<span class="hl"><span class="s">                ON CONFLICT (order_id) DO UPDATE SET status = excluded.status, amount_cents = excluded.amount_cents, last_change_id = excluded.last_change_id</span></span>
-<span class="hl"><span class="s">                WHERE excluded.last_change_id &gt; local_orders.last_change_id</span></span>
-<span class="hl"><span class="s">                &quot;&quot;&quot;</span>;</span>
-            <span class="c">// learn: end</span>
-            upsert.Parameters.AddWithValue(<span class="s">&quot;@order&quot;</span>, change.OrderId);
-            upsert.Parameters.AddWithValue(<span class="s">&quot;@status&quot;</span>, change.Status);
-            upsert.Parameters.AddWithValue(<span class="s">&quot;@amount&quot;</span>, change.AmountCents);
-            upsert.Parameters.AddWithValue(<span class="s">&quot;@change&quot;</span>, change.ChangeId);
-            <span class="k">await</span> upsert.ExecuteNonQueryAsync(ct);
-        }
-
-        <span class="k">await</span> transaction.CommitAsync(ct);
-    }
-
-    <span class="c">/// &lt;summary&gt;How many orders the local copy holds and the newest change any of them reflects.&lt;/summary&gt;</span>
-    <span class="k">public</span> <span class="k">async</span> Task&lt;(<span class="k">long</span> Orders, <span class="k">long</span> LastChangeId)&gt; SummaryAsync(CancellationToken ct)
-    {
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> connection = <span class="k">new</span> SqliteConnection(connectionString);
-        <span class="k">await</span> connection.OpenAsync(ct);
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> command = connection.CreateCommand();
-        command.CommandText = <span class="s">&quot;SELECT COUNT(*), COALESCE(MAX(last_change_id), 0) FROM local_orders&quot;</span>;
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> reader = <span class="k">await</span> command.ExecuteReaderAsync(ct);
-        <span class="k">await</span> reader.ReadAsync(ct);
-        <span class="k">return</span> (reader.GetInt64(0), reader.GetInt64(1));
-    }
-}</code></pre></figure>
-</details>
-<details class="source-file"><summary><span class="file-name">ShopFeed.cs</span><span class="file-size">123 lines</span></summary><figure class="listing"><figcaption><span class="file">ShopFeed.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">using</span> Microsoft.Data.Sqlite;
-
-<span class="k">namespace</span> Acta.Learn.ContinuousSynchronization;
-
-<span class="c">/// &lt;summary&gt;One change the shop published: the order it concerns and the state the order reached.&lt;/summary&gt;</span>
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> OrderChange(<span class="k">long</span> ChangeId, <span class="k">string</span> OrderId, <span class="k">string</span> Status, <span class="k">long</span> AmountCents);
-
-<span class="c">/// &lt;summary&gt;Thrown by the feed while an outage is switched on; the attempt fails and Acta retries it under the job's budget.&lt;/summary&gt;</span>
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ShopUnavailableException() : Exception(<span class="s">&quot;The shop change feed is unavailable; try again later.&quot;</span>);
-
-<span class="c">/// &lt;summary&gt;A switch the lab flips to make the feed unavailable, so a transient failure and its retry can be watched.&lt;/summary&gt;</span>
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ShopOutage
-{
-    <span class="k">public</span> Func&lt;<span class="k">bool</span>&gt; IsActive { <span class="k">get</span>; <span class="k">set</span>; } = () =&gt; <span class="k">false</span>;
-}
-
-<span class="c">/// &lt;summary&gt;</span>
-<span class="c">/// The mock external system: a web shop that publishes order changes as an append-only feed. Its change-tracking contract,</span>
-<span class="c">/// the one the handler's watermark relies on, is that every change gets a change id greater than every earlier one,</span>
-<span class="c">/// changes are served in that order, and no change is ever deleted, so a reader that remembers the last id it</span>
-<span class="c">/// processed can always ask for what came after it. The feed lives in the lab's own SQLite file beside Acta's tables,</span>
-<span class="c">/// as a stand-in for a remote API; the handler reads it through this class and never through Acta.</span>
-<span class="c">/// &lt;/summary&gt;</span>
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ShopFeed(<span class="k">string</span> connectionString, ShopOutage outage)
-{
-    <span class="k">private</span> <span class="k">const</span> <span class="k">int</span> OrderCount = 40;
-    <span class="k">private</span> <span class="k">static</span> <span class="k">readonly</span> <span class="k">string</span>[] Statuses = [<span class="s">&quot;created&quot;</span>, <span class="s">&quot;paid&quot;</span>, <span class="s">&quot;shipped&quot;</span>];
-
-    <span class="k">public</span> <span class="k">async</span> Task EnsureCreatedAsync(CancellationToken ct)
-    {
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> connection = <span class="k">new</span> SqliteConnection(connectionString);
-        <span class="k">await</span> connection.OpenAsync(ct);
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> command = connection.CreateCommand();
-        command.CommandText = <span class="s">&quot;&quot;&quot;</span>
-<span class="s">            CREATE TABLE IF NOT EXISTS shop_changes (</span>
-<span class="s">                change_id INTEGER PRIMARY KEY AUTOINCREMENT,</span>
-<span class="s">                order_id TEXT NOT NULL,</span>
-<span class="s">                status TEXT NOT NULL,</span>
-<span class="s">                amount_cents INTEGER NOT NULL</span>
-<span class="s">            )</span>
-<span class="s">            &quot;&quot;&quot;</span>;
-        <span class="k">await</span> command.ExecuteNonQueryAsync(ct);
-    }
-
-    <span class="c">/// &lt;summary&gt;The next changes after &lt;paramref name=&quot;sinceChangeId&quot;/&gt;, oldest first, at most &lt;paramref name=&quot;take&quot;/&gt;.&lt;/summary&gt;</span>
-    <span class="k">public</span> <span class="k">async</span> Task&lt;IReadOnlyList&lt;OrderChange&gt;&gt; ChangesAfterAsync(<span class="k">long</span> sinceChangeId, <span class="k">int</span> take, CancellationToken ct)
-    {
-        <span class="k">if</span> (outage.IsActive())
-        {
-            <span class="k">throw</span> <span class="k">new</span> ShopUnavailableException();
-        }
-
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> connection = <span class="k">new</span> SqliteConnection(connectionString);
-        <span class="k">await</span> connection.OpenAsync(ct);
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> command = connection.CreateCommand();
-        <span class="c">// learn: 3. Let the service hand out its changes in a fixed order</span>
-        <span class="c">// The pattern needs one thing from the service: changes come in a fixed order, and a caller can ask for the</span>
-        <span class="c">// ones after the last one it saw. An API with a `since` or a cursor parameter fits the same way.</span>
-<span class="hl">        command.CommandText =</span>
-<span class="hl">            <span class="s">&quot;SELECT change_id, order_id, status, amount_cents FROM shop_changes WHERE change_id &gt; @since ORDER BY change_id LIMIT @take&quot;</span>;</span>
-        <span class="c">// learn: end</span>
-        command.Parameters.AddWithValue(<span class="s">&quot;@since&quot;</span>, sinceChangeId);
-        command.Parameters.AddWithValue(<span class="s">&quot;@take&quot;</span>, take);
-        <span class="k">var</span> changes = <span class="k">new</span> List&lt;OrderChange&gt;(take);
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> reader = <span class="k">await</span> command.ExecuteReaderAsync(ct);
-        <span class="k">while</span> (<span class="k">await</span> reader.ReadAsync(ct))
-        {
-            changes.Add(<span class="k">new</span> OrderChange(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3)));
-        }
-
-        <span class="k">return</span> changes;
-    }
-
-    <span class="c">/// &lt;summary&gt;The id of the newest change, 0 when the feed is empty.&lt;/summary&gt;</span>
-    <span class="k">public</span> <span class="k">async</span> Task&lt;<span class="k">long</span>&gt; HeadAsync(CancellationToken ct)
-    {
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> connection = <span class="k">new</span> SqliteConnection(connectionString);
-        <span class="k">await</span> connection.OpenAsync(ct);
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> command = connection.CreateCommand();
-        command.CommandText = <span class="s">&quot;SELECT COALESCE(MAX(change_id), 0) FROM shop_changes&quot;</span>;
-        <span class="k">return</span> (<span class="k">long</span>)(<span class="k">await</span> command.ExecuteScalarAsync(ct))!;
-    }
-
-    <span class="c">/// &lt;summary&gt;</span>
-    <span class="c">/// Publishes &lt;paramref name=&quot;count&quot;/&gt; more changes: the forty orders move through created, paid, and shipped in</span>
-    <span class="c">/// turn, derived from the change id alone, so a feed seeded the same way reads the same on every machine.</span>
-    <span class="c">/// &lt;/summary&gt;</span>
-    <span class="k">public</span> <span class="k">async</span> Task&lt;<span class="k">long</span>&gt; AppendAsync(<span class="k">int</span> count, CancellationToken ct)
-    {
-        <span class="k">var</span> head = <span class="k">await</span> HeadAsync(ct);
-        <span class="k">var</span> changes = Enumerable
-            .Range(1, count)
-            .Select(i =&gt;
-            {
-                <span class="k">var</span> id = head + i;
-                <span class="k">var</span> order = 1000 + (id - 1) % OrderCount;
-                <span class="k">var</span> step = (<span class="k">int</span>)((id - 1) / OrderCount) % Statuses.Length;
-                <span class="k">return</span> <span class="k">new</span> OrderChange(id, <span class="s">$&quot;ORD-{order}&quot;</span>, Statuses[step], 1000 + id * 7);
-            });
-        <span class="k">return</span> <span class="k">await</span> AppendAsync(changes, ct);
-    }
-
-    <span class="c">/// &lt;summary&gt;Publishes the given changes in order; the feed assigns the ids, so the ones on the records are ignored.&lt;/summary&gt;</span>
-    <span class="k">public</span> <span class="k">async</span> Task&lt;<span class="k">long</span>&gt; AppendAsync(IEnumerable&lt;OrderChange&gt; changes, CancellationToken ct)
-    {
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> connection = <span class="k">new</span> SqliteConnection(connectionString);
-        <span class="k">await</span> connection.OpenAsync(ct);
-        <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> transaction = <span class="k">await</span> connection.BeginTransactionAsync(ct);
-        <span class="k">foreach</span> (<span class="k">var</span> change <span class="k">in</span> changes)
-        {
-            <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> insert = connection.CreateCommand();
-            insert.Transaction = (SqliteTransaction)transaction;
-            insert.CommandText = <span class="s">&quot;INSERT INTO shop_changes (order_id, status, amount_cents) VALUES (@order, @status, @amount)&quot;</span>;
-            insert.Parameters.AddWithValue(<span class="s">&quot;@order&quot;</span>, change.OrderId);
-            insert.Parameters.AddWithValue(<span class="s">&quot;@status&quot;</span>, change.Status);
-            insert.Parameters.AddWithValue(<span class="s">&quot;@amount&quot;</span>, change.AmountCents);
-            <span class="k">await</span> insert.ExecuteNonQueryAsync(ct);
-        }
-
-        <span class="k">await</span> transaction.CommitAsync(ct);
-        <span class="k">return</span> <span class="k">await</span> HeadAsync(ct);
-    }
-}</code></pre></figure>
-</details>
-<details class="source-file"><summary><span class="file-name">SyncOrdersJob.cs</span><span class="file-size">46 lines</span></summary><figure class="listing"><figcaption><span class="file">SyncOrdersJob.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">namespace</span> Acta.Learn.ContinuousSynchronization;
-
-<span class="c">/// &lt;summary&gt;</span>
-<span class="c">/// One permanent job keeps the local orders current. The schedule fires it every five seconds; a firing applies at</span>
-<span class="c">/// most one batch of &lt;see cref=&quot;BatchSize&quot;/&gt; changes and returns, so the job sits Idle between firings and no thread</span>
-<span class="c">/// loops. The watermark, the id of the last shop change applied, is the job's own durable variable: Acta carries it</span>
-<span class="c">/// across firings, retries, and workers, and the handler reads it at the top of every execution, so an attempt that</span>
-<span class="c">/// dies after a batch is continued at the next batch by whichever worker runs the job next.</span>
-<span class="c">/// &lt;/summary&gt;</span>
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> SyncOrdersJob(ShopFeed shop, OrderStore store, CrashSignal crash)
-{
-    <span class="k">public</span> <span class="k">const</span> <span class="k">int</span> BatchSize = 40;
-
-    <span class="c">// learn: 1. Fire the job on a schedule</span>
-    <span class="c">// The schedule fires the one permanent job every five seconds. A firing does one bounded batch and returns, so</span>
-    <span class="c">// between firings the job is `Idle` and holds no thread.</span>
-<span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sync-orders&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;2s&quot;</span></span>, <span class="st" data-st="event-recording" tabindex="0">EventRecording = EventRecordingCode.Audit</span>)]</span></span>
-<span class="hl">    <span class="a">[Schedule(<span class="s">&quot;every-5s&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;PT5S&quot;</span></span>)]</span></span>
-    <span class="c">// learn: end</span>
-    <span class="k">public</span> <span class="k">async</span> Task Sync(JobContext ctx, CancellationToken ct)
-    {
-        <span class="c">// learn: 2. Read the watermark and ask for what changed after it</span>
-        <span class="c">// The call to the service is a bare line on purpose: a read is safe to repeat, and on a permanent job a step</span>
-        <span class="c">// would answer from an earlier firing's record. A firing that finds nothing returns; the next one comes on</span>
-        <span class="c">// schedule.</span>
-<span class="hl">        <span class="k">var</span> watermark = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, 0L, ct);</span>
-<span class="hl">        <span class="k">var</span> changes = <span class="k">await</span> shop.ChangesAfterAsync(watermark, BatchSize, ct);</span>
-<span class="hl">        <span class="k">if</span> (changes.Count == 0)</span>
-<span class="hl">        {</span>
-<span class="hl">            Console.WriteLine(<span class="s">$&quot;[sync-orders] execution {ctx.ExecutionNumber}: up to date at change {watermark}&quot;</span>);</span>
-<span class="hl">            <span class="k">return</span>;</span>
-<span class="hl">        }</span>
-        <span class="c">// learn: end</span>
-
-        <span class="c">// learn: 4. Save the work first and the watermark after</span>
-        <span class="c">// The orders land first and the watermark after them: an attempt that dies between the two replays one batch,</span>
-        <span class="c">// which the upsert absorbs; the other order would skip one.</span>
-<span class="hl">        <span class="k">await</span> store.ApplyAsync(changes, ct);</span>
-<span class="hl">        <span class="k">var</span> head = changes[^1].ChangeId;</span>
-<span class="hl">        <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, head, ct);</span>
-        <span class="c">// learn: end</span>
-        Console.WriteLine(<span class="s">$&quot;[sync-orders] execution {ctx.ExecutionNumber}: {changes.Count} changes applied, watermark {head}&quot;</span>);
-        <span class="c">// The lab's switch for killing the worker after a batch; a job of your own has no such line.</span>
-        <span class="k">await</span> crash.AfterBatchAsync(head, ct);
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/203-durable-variable">How to keep a value across retries</a><span>Keep another system in sync</span></li></ul></div>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/tree/main/learn/100-scheduling/109-continuous-synchronization">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> and <code>LearnLab</code> are helpers of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/203-durable-variable">How to keep a value across retries</a><span>Keep another system in sync</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/109-continuous-synchronization.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/109-continuous-synchronization.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-sync">Keep another system in sync</a></p>
         <ol>
             <li aria-current="page"><a href="/learn/109-continuous-synchronization" data-id="109"><span class="rail-n">1</span>Keep another system in sync with a permanent job</a></li>
@@ -841,8 +292,8 @@ Console.WriteLine(<span class="s">&quot;Watching three firings of one permanent 
             <li><a href="/learn/306-reschedule" data-id="306"><span class="rail-n">3</span>Check again later without spending a retry</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="109" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><span></span><a href="/learn/203-durable-variable" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><span></span><a href="/learn/203-durable-variable" rel="next" aria-label="Next: Keep a value across retries">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

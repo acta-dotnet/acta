@@ -2,14 +2,6 @@
 
 `db.Enqueue(...)` from `Acta.EntityFrameworkCore` stages a job on your DbContext, and the ordinary `SaveChangesAsync` writes it in the transaction that saves the entity, so the order and the job that fulfils it commit together, or neither exists.
 
-- Section: Start jobs, step 12
-- Program: `learn/000-fundamentals/030-enqueue-with-ef-core` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/030-enqueue-with-ef-core
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Register the context with UseActa()
 
 `UseActa()` lets the context stage jobs. The context is registered in the container that holds Acta, because its save enqueues through that container's `IJobs`, and it uses Acta's own database, which lets one transaction cover both.
@@ -176,14 +168,12 @@ Checked every release. Before each release, Acta Verify runs this program and ch
    - c) It runs once any other context saves
    - Answer: b. The job is written in the transaction that saves the order, so the rollback leaves neither. A failed save keeps its staged jobs, as EF Core keeps the order it could not save, so a corrected save writes both, and disposing the context drops them.
 
-## Not in the packages
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/030-enqueue-with-ef-core/enqueue-with-ef-core.cs)
 
-`UseLocalDatabase` is a helper of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server. Do not copy it into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+Verified with every Acta release
+
+`UseLocalDatabase` is a helper of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to find a job by its idempotency key](/learn/014-read-by-idempotency-key.md)
-
-## More
-
-- [The whole program](/learn/030-enqueue-with-ef-core.program.md): every file as compiled, 120 lines.

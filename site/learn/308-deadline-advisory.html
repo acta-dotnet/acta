@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Decide what happens when work fails","item":"https://useacta.net/learn#s-failure"},{"@type":"ListItem","position":3,"name":"How to run an overdue job in a reduced mode","item":"https://useacta.net/learn/308-deadline-advisory"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/308-deadline-advisory.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/308-deadline-advisory.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/300-failure-and-recovery/308-deadline-advisory"><code>learn/300-failure-and-recovery/308-deadline-advisory</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/308-deadline-advisory.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Make the deadline advisory</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Make the deadline advisory</h2>
 <p>Advisory makes the deadline informational: unlike Strict (307), the engine never cancels an overdue job. The handler reads context.IsOverdue (and context.TimeUntilDeadline) and degrades on its own; here it emits a quick summary instead of the expensive full report when it is late. To show an overdue job the program holds the first run past the deadline, as 307 does.</p>
-<figure class="listing"><figcaption><span class="file">deadline-advisory.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> GenerateReportJob
+<figure class="listing"><figcaption><span class="file">deadline-advisory.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy deadline-advisory.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> GenerateReportJob
 {
 <span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;generate-report&quot;</span>, <span class="st" data-st="deadline" tabindex="0">Deadline = <span class="s">&quot;2s&quot;</span></span>, <span class="st" data-st="deadline-behavior" tabindex="0">DeadlineBehavior = DeadlineBehaviorCode.Advisory</span>)]</span></span>
     <span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task Handle(GenerateReport input, JobContext context, CancellationToken ct)
@@ -97,9 +92,9 @@
         Console.WriteLine(<span class="s">$&quot;[{context.JobRef}] {input.Quarter} report done.&quot;</span>);
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Ask whether the job is overdue, and do less when it is</h2>
-<figure class="listing"><figcaption><span class="file">deadline-advisory.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> GenerateReportJob
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Ask whether the job is overdue, and do less when it is</h2>
+<figure class="listing"><figcaption><span class="file">deadline-advisory.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy deadline-advisory.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> GenerateReportJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;generate-report&quot;</span>, <span class="st" data-st="deadline" tabindex="0">Deadline = <span class="s">&quot;2s&quot;</span></span>, <span class="st" data-st="deadline-behavior" tabindex="0">DeadlineBehavior = DeadlineBehaviorCode.Advisory</span>)]</span>
     <span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task Handle(GenerateReport input, JobContext context, CancellationToken ct)
@@ -117,95 +112,21 @@
         Console.WriteLine(<span class="s">$&quot;[{context.JobRef}] {input.Quarter} report done.&quot;</span>);
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/300-failure-and-recovery/308-deadline-advisory</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>emitting a quick q3 summary.
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/300-failure-and-recovery/308-deadline-advisory</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">emitting a quick q3 summary.
 ] status=Succeeded</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;generate-report&quot;)]</code> and the namespace in <code>Run&lt;DeadlineAdvisoryJobs&gt;(&quot;deadline-advisory&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>GenerateReport</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>generate-report-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/300-failure-and-recovery/308-deadline-advisory"><code>learn/300-failure-and-recovery/308-deadline-advisory</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">deadline-advisory.cs</span><span class="file-size">69 lines</span></summary><figure class="listing"><figcaption><span class="file">deadline-advisory.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to run an overdue job in a reduced mode</span>
-<span class="c">// With `DeadlineBehavior = Advisory` an overdue job still runs. The handler reads `IsOverdue` and chooses a reduced</span>
-<span class="c">// path.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.DeadlineAdvisory;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;DeadlineAdvisoryJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;deadline-advisory&quot;</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-
-<span class="c">// Same timing as 307 (2s deadline, first run held 4s), so the job is overdue when the handler starts.</span>
-<span class="c">// An Advisory deadline never auto-terminates: the handler runs anyway and decides what to do.</span>
-<span class="k">var</span> handle = <span class="k">await</span> jobs.ScheduleAsync(<span class="k">new</span> GenerateReport(<span class="s">&quot;q3&quot;</span>), TimeSpan.FromSeconds(4));
-Console.WriteLine(<span class="s">$&quot;[{DateTime.UtcNow:HH:mm:ss}] enqueued; 2s deadline, but the first run is held 4s.&quot;</span>);
-
-GetJobResponse? snapshot;
-<span class="k">do</span>
-{
-    <span class="k">await</span> Task.Delay(500);
-    snapshot = <span class="k">await</span> jobs.GetAsync(handle);
-} <span class="k">while</span> (snapshot <span class="k">is</span> <span class="k">null</span> or { Status: <span class="k">not</span> (JobStatusCode.Succeeded or JobStatusCode.Failed or JobStatusCode.Cancelled) });
-
-<span class="c">// Done: the handler ran past the deadline and chose the reduced path itself.</span>
-Console.WriteLine(<span class="s">$&quot;[{DateTime.UtcNow:HH:mm:ss}] status={snapshot.Status}&quot;</span>);
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.DeadlineAdvisory
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> GenerateReport(<span class="k">string</span> Quarter);
-
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> GenerateReportJob
-    {
-        <span class="c">// learn: 1. Make the deadline advisory</span>
-        <span class="c">// Advisory makes the deadline informational: unlike Strict (307), the engine never cancels an</span>
-        <span class="c">// overdue job. The handler reads context.IsOverdue (and context.TimeUntilDeadline) and degrades on its</span>
-        <span class="c">// own; here it emits a quick summary instead of the expensive full report when it is late. To show an</span>
-        <span class="c">// overdue job the program holds the first run past the deadline, as 307 does.</span>
-<span class="hl">        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;generate-report&quot;</span>, <span class="st" data-st="deadline" tabindex="0">Deadline = <span class="s">&quot;2s&quot;</span></span>, <span class="st" data-st="deadline-behavior" tabindex="0">DeadlineBehavior = DeadlineBehaviorCode.Advisory</span>)]</span></span>
-        <span class="c">// learn: end</span>
-        <span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task Handle(GenerateReport input, JobContext context, CancellationToken ct)
-        {
-            <span class="c">// learn: 2. Ask whether the job is overdue, and do less when it is</span>
-<span class="hl">            <span class="k">if</span> (context.IsOverdue)</span>
-<span class="hl">            {</span>
-<span class="hl">                Console.WriteLine(</span>
-<span class="hl">                    <span class="s">$&quot;[{context.JobRef}] running late by {context.TimeUntilDeadline}; emitting a quick {input.Quarter} summary.&quot;</span></span>
-<span class="hl">                );</span>
-<span class="hl">                <span class="k">return</span>;</span>
-<span class="hl">            }</span>
-            <span class="c">// learn: end</span>
-
-            Console.WriteLine(<span class="s">$&quot;[{context.JobRef}] on time; building the full {input.Quarter} report...&quot;</span>);
-            <span class="k">await</span> Task.Delay(TimeSpan.FromSeconds(1), ct);
-            Console.WriteLine(<span class="s">$&quot;[{context.JobRef}] {input.Quarter} report done.&quot;</span>);
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/207-run-with-lock">How to let one job at a time touch a resource</a><span>Control order and load</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;generate-report&quot;)]</code> and the namespace in <code>Run&lt;DeadlineAdvisoryJobs&gt;(&quot;deadline-advisory&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>GenerateReport</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>generate-report-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/300-failure-and-recovery/308-deadline-advisory/deadline-advisory.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/207-run-with-lock">How to let one job at a time touch a resource</a><span>Control order and load</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/308-deadline-advisory.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/308-deadline-advisory.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-failure">Decide what happens when work fails</a></p>
         <ol>
             <li><a href="/learn/016-max-attempts" data-id="016"><span class="rail-n">1</span>Limit how many times a job retries</a></li>
@@ -219,8 +140,8 @@ Console.WriteLine(<span class="s">$&quot;[{DateTime.UtcNow:HH:mm:ss}] status={sn
             <li aria-current="page"><a href="/learn/308-deadline-advisory" data-id="308"><span class="rail-n">9</span>Run an overdue job in a reduced mode</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="308" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/307-deadline-strict" rel="prev">Previous</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/307-deadline-strict" rel="prev" aria-label="Previous: Drop a job that is past its deadline">Previous</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

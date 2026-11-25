@@ -2,14 +2,6 @@
 
 A step with a check asks the outside world whether its effect already happened before it runs its body again. The first run dies right after the bank charges the card, before Acta records the step; the next run asks the bank, finds the charge, and does not charge again.
 
-- Section: Make work survive a crash, step 6
-- Program: `learn/200-durable-execution/224-check-step` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/224-check-step
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Give the step a check
 
 After a crash between the charge and its record, the check finds the charge by the order's key and the body does not run.
@@ -156,14 +148,12 @@ Checked every release. Before each release, Acta Verify runs this program and ch
    - c) A wait inside a step's body would charge the card again
    - Answer: a. A wait inside an ordinary step's body works, since its resume runs the body again up to the wait.
 
-## Not in the packages
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/224-check-step/check-step.cs)
 
-`UseLocalDatabase` and `LearnLab` are helpers of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server and prints its rows. Do not copy them into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+Verified with every Acta release
+
+`UseLocalDatabase` and `LearnLab` are helpers of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to build a checkout that waits for a review and a timer](/learn/201-durable-checkout.md)
-
-## More
-
-- [The whole program](/learn/224-check-step.program.md): every file as compiled, 183 lines.

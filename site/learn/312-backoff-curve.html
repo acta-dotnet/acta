@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Decide what happens when work fails","item":"https://useacta.net/learn#s-failure"},{"@type":"ListItem","position":3,"name":"How to set how long a job waits between retries","item":"https://useacta.net/learn/312-backoff-curve"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/312-backoff-curve.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/312-backoff-curve.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,118 +67,34 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/300-failure-and-recovery/312-backoff-curve"><code>learn/300-failure-and-recovery/312-backoff-curve</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/312-backoff-curve.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Write the backoff on the job</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Write the backoff on the job</h2>
 <p>Exponential backoff: delays double per failure (1s, 2s, 4s) up to MaxAttempts=4. exact makes the curve deterministic so NextRunAtUtc gaps are observable.</p>
-<figure class="listing"><figcaption><span class="file">backoff-curve.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> FlakyTransferJob
+<figure class="listing"><figcaption><span class="file">backoff-curve.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy backoff-curve.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> FlakyTransferJob
 {
 <span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;flaky-transfer&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 4</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;1s..8s x2 exact&quot;</span></span>)]</span></span>
     <span class="k">public</span> <span class="k">static</span> Task Handle(FlakyTransfer input) =&gt;
         <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">$&quot;Transfer {input.Id} failed: upstream unavailable.&quot;</span>);
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/300-failure-and-recovery/312-backoff-curve</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>failure #3: next retry at
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/300-failure-and-recovery/312-backoff-curve</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">failure #3: next retry at
 job ended: status=Failed failureCount=4</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>With no <code>Backoff</code>, retries back off from a minute to a day over 15 attempts, about 4.4 days in all.</li><li>Between two attempts a job waits in the database under its name. The name in <code>[Job(&quot;flaky-transfer&quot;)]</code> and the namespace in <code>Run&lt;BackoffCurveJobs&gt;(&quot;backoff-curve&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>FlakyTransfer</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>flaky-transfer-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/300-failure-and-recovery/312-backoff-curve"><code>learn/300-failure-and-recovery/312-backoff-curve</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">backoff-curve.cs</span><span class="file-size">74 lines</span></summary><figure class="listing"><figcaption><span class="file">backoff-curve.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to set how long a job waits between retries</span>
-<span class="c">// `Backoff` on the job sets how the wait between retries grows: `1s..8s x2 exact` starts at one second, doubles with</span>
-<span class="c">// each failure, and stops growing at eight.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.BackoffCurve;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-<span class="k">using</span> Microsoft.Extensions.Logging;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;BackoffCurveJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;backoff-curve&quot;</span>);
-});
-
-<span class="c">// Quiet expected-failure noise; the handler always throws on purpose.</span>
-builder.Logging.AddFilter(<span class="s">&quot;Acta&quot;</span>, LogLevel.Error);
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-
-Console.WriteLine(<span class="s">&quot;Enqueueing a flaky job - it always throws to exhaust MaxAttempts=4.&quot;</span>);
-Console.WriteLine(
-    <span class="s">&quot;Curve: initial=1s, multiplier=2, max=8s, jitter=0 -&gt; 3 retry gaps ~1s, 2s, 4s after MaxAttempts=4 is exhausted, then Failed.&quot;</span>
-);
-
-<span class="k">var</span> outcome = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> FlakyTransfer(<span class="s">&quot;txn-1&quot;</span>));
-
-<span class="c">// Poll until the job reaches a terminal status, printing NextRunAtUtc after each rearm.</span>
-<span class="k">int</span> lastFailureCount = 0;
-<span class="k">while</span> (<span class="k">true</span>)
-{
-    <span class="k">await</span> Task.Delay(200);
-    <span class="k">var</span> snapshot = <span class="k">await</span> jobs.GetAsync(outcome);
-    <span class="k">if</span> (snapshot <span class="k">is</span> <span class="k">null</span>)
-        <span class="k">break</span>;
-
-    <span class="k">if</span> (snapshot.FailureCount != lastFailureCount &amp;&amp; snapshot.NextRunAtUtc.HasValue)
-    {
-        <span class="k">var</span> gap = snapshot.NextRunAtUtc.Value - DateTime.UtcNow;
-        Console.WriteLine(
-            <span class="s">$&quot;failure #{snapshot.FailureCount}: next retry at {snapshot.NextRunAtUtc.Value:HH:mm:ss.fff} UTC (in ~{gap.TotalSeconds:F1}s)&quot;</span>
-        );
-        lastFailureCount = snapshot.FailureCount;
-    }
-
-    <span class="k">if</span> (snapshot.Status <span class="k">is</span> JobStatusCode.Failed or JobStatusCode.Succeeded or JobStatusCode.Cancelled)
-    {
-        Console.WriteLine(<span class="s">$&quot;job ended: status={snapshot.Status} failureCount={snapshot.FailureCount}&quot;</span>);
-        <span class="k">break</span>;
-    }
-}
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.BackoffCurve
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> FlakyTransfer(<span class="k">string</span> Id);
-
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> FlakyTransferJob
-    {
-        <span class="c">// learn: Write the backoff on the job</span>
-        <span class="c">// Exponential backoff: delays double per failure (1s, 2s, 4s) up to MaxAttempts=4.</span>
-        <span class="c">// exact makes the curve deterministic so NextRunAtUtc gaps are observable.</span>
-<span class="hl">        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;flaky-transfer&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 4</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;1s..8s x2 exact&quot;</span></span>)]</span></span>
-        <span class="c">// learn: end</span>
-        <span class="k">public</span> <span class="k">static</span> Task Handle(FlakyTransfer input) =&gt;
-            <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">$&quot;Transfer {input.Id} failed: upstream unavailable.&quot;</span>);
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/301-fail-job">How to fail a job for good, with no retry</a><span>Decide what happens when work fails</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>With no <code>Backoff</code>, retries back off from a minute to a day over 15 attempts, about 4.4 days in all.</li><li>Between two attempts a job waits in the database under its name. The name in <code>[Job(&quot;flaky-transfer&quot;)]</code> and the namespace in <code>Run&lt;BackoffCurveJobs&gt;(&quot;backoff-curve&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>FlakyTransfer</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>flaky-transfer-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/300-failure-and-recovery/312-backoff-curve/backoff-curve.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/301-fail-job">How to fail a job for good, with no retry</a><span>Decide what happens when work fails</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/312-backoff-curve.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/312-backoff-curve.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-failure">Decide what happens when work fails</a></p>
         <ol>
             <li><a href="/learn/016-max-attempts" data-id="016"><span class="rail-n">1</span>Limit how many times a job retries</a></li>
@@ -192,8 +108,8 @@ Console.WriteLine(
             <li><a href="/learn/308-deadline-advisory" data-id="308"><span class="rail-n">9</span>Run an overdue job in a reduced mode</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="312" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/016-max-attempts" rel="prev">Previous</a><a href="/learn/301-fail-job" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/016-max-attempts" rel="prev" aria-label="Previous: Limit how many times a job retries">Previous</a><a href="/learn/301-fail-job" rel="next" aria-label="Next: Fail a job for good, with no retry">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

@@ -2,14 +2,6 @@
 
 A cron cannot name the days a country takes off. An occurrence calendar can: local times on the weekdays you list, minus the dates you exclude. The list is data an operator publishes, so next year's holidays need no deploy.
 
-- Section: Run work on a schedule, step 10
-- Program: `learn/100-scheduling/114-holiday-calendar` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/114-holiday-calendar
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. List the holidays in a calendar definition
 
 A `daily-local-time` definition fires at each of `times` on each of `days`, and skips every date in `excludedDates`. Paste the whole list of holidays: one that falls on a weekend is skipped twice over.
@@ -128,14 +120,12 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 - A job on a schedule runs across every deploy, for as long as the application lives. The name in `[Job("daily-report")]` and the namespace in `Run<HolidayCalendarJobs>("reports")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 
-## Not in the packages
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/114-holiday-calendar/holiday-calendar.cs)
 
-`UseLocalDatabase` is a helper of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server. Do not copy it into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+Verified with every Acta release
+
+`UseLocalDatabase` is a helper of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to make every occurrence its own job](/learn/110-per-occurrence-delivery.md)
-
-## More
-
-- [The whole program](/learn/114-holiday-calendar.program.md): every file as compiled, 107 lines.

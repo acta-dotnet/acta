@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Run work on a schedule","item":"https://useacta.net/learn#s-schedule"},{"@type":"ListItem","position":3,"name":"How to keep a schedule inside office hours","item":"https://useacta.net/learn/112-office-hours"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/112-office-hours.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/112-office-hours.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/100-scheduling/112-office-hours"><code>learn/100-scheduling/112-office-hours</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/112-office-hours.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Write the hours as a calendar definition</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Write the hours as a calendar definition</h2>
 <p>A <code>weekly-availability</code> definition opens windows by weekday. <code>dateOverrides</code> replaces one date's windows: the Friday before the holiday closes at noon, and <code>[]</code> closes the holiday itself. <code>&quot;timeZone&quot;: &quot;schedule&quot;</code> reads the hours in the zone of the schedule that names the calendar.</p>
-<figure class="listing"><figcaption><span class="file">office-hours.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> Definitions
+<figure class="listing"><figcaption><span class="file">office-hours.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy office-hours.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> Definitions
 {
 <span class="hl">    <span class="k">public</span> <span class="k">const</span> <span class="k">string</span> OfficeHours = <span class="s">&quot;&quot;&quot;</span></span>
 <span class="hl"><span class="s">        {</span></span>
@@ -92,10 +87,10 @@
 <span class="hl"><span class="s">        }</span></span>
 <span class="hl"><span class="s">        &quot;&quot;&quot;</span>;</span>
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Preview the draft, then publish it</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Preview the draft, then publish it</h2>
 <p>The preview answers the draft's next windows from any instant, in the zone you name, so the hours can be read before a schedule follows them. This one starts on the Friday before a public holiday.</p>
-<figure class="listing"><figcaption><span class="file">office-hours.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">var</span> calendars = seedHost.Services.GetRequiredService&lt;IActaOperations&gt;().Calendars;
+<figure class="listing"><figcaption><span class="file">office-hours.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy office-hours.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> calendars = seedHost.Services.GetRequiredService&lt;IActaOperations&gt;().Calendars;
 
 <span class="hl"><span class="k">var</span> draft = <span class="k">await</span> calendars.SaveDraftAsync(officeHours, CalendarRoleCode.Availability, Definitions.OfficeHours);</span>
 <span class="hl"><span class="k">var</span> friday = <span class="k">new</span> DateTimeOffset(2027, 10, 29, 0, 0, 0, TimeSpan.Zero);</span>
@@ -109,10 +104,10 @@
 current = draft.Version.Value;
 
 <span class="k">await</span> seedHost.StopAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Name the calendar on the schedule</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Name the calendar on the schedule</h2>
 <p><code>Availability</code> names the calendar, and <code>TimeZoneId</code> is the zone its hours are read in. A tick outside the windows is left out; the next one inside them fires.</p>
-<figure class="listing"><figcaption><span class="file">office-hours.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> SyncCrmJob
+<figure class="listing"><figcaption><span class="file">office-hours.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy office-hours.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> SyncCrmJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sync-crm&quot;</span>)]</span>
 <span class="hl">    <span class="a">[Schedule(<span class="s">&quot;quarter-hourly&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;*/15 * * * *&quot;</span></span>, <span class="st" data-st="availability" tabindex="0">Availability = <span class="s">&quot;office-hours&quot;</span></span>, <span class="st" data-st="time-zone-id" tabindex="0">TimeZoneId = <span class="s">&quot;Europe/Ljubljana&quot;</span></span>)]</span></span>
@@ -122,133 +117,23 @@ current = draft.Version.Value;
         <span class="k">return</span> Task.CompletedTask;
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/100-scheduling/112-office-hours</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>open Fri 2027-10-29 09:00 to 12:00
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/100-scheduling/112-office-hours</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">open Fri 2027-10-29 09:00 to 12:00
 open Tue 2027-11-02 09:00 to 12:00
 open Tue 2027-11-02 13:00 to 17:00
 inside office hours: True</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;sync-crm&quot;)]</code> and the namespace in <code>Run&lt;OfficeHoursJobs&gt;(&quot;crm&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/100-scheduling/112-office-hours"><code>learn/100-scheduling/112-office-hours</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">office-hours.cs</span><span class="file-size">105 lines</span></summary><figure class="listing"><figcaption><span class="file">office-hours.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to keep a schedule inside office hours</span>
-<span class="c">// An availability calendar is the open time a schedule may fire in: windows by weekday, with a date closed or given</span>
-<span class="c">// other hours. A schedule names it, and an occurrence outside every window is left out, never moved.</span>
-<span class="k">using</span> System.Globalization;
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.OfficeHours;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="c">// A family in sys is shared: every namespace binds it by its plain name.</span>
-<span class="k">var</span> officeHours = <span class="k">new</span> CalendarLookup(<span class="s">&quot;sys&quot;</span>, <span class="s">&quot;office-hours&quot;</span>);
-<span class="k">var</span> zone = TimeZoneInfo.FindSystemTimeZoneById(<span class="s">&quot;Europe/Ljubljana&quot;</span>);
-<span class="k">string</span> Local(DateTime utc, <span class="k">string</span> format) =&gt;
-    TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone).ToString(format, CultureInfo.InvariantCulture);
-
-<span class="c">// Phase 1: a deploy step publishes the calendar before the jobs that name it start. An enqueue-only host (no Run&lt;&gt;)</span>
-<span class="c">// still bootstraps the schema, and the operations need no worker.</span>
-<span class="k">long</span> current;
-{
-    <span class="k">var</span> seed = Host.CreateApplicationBuilder(args);
-    seed.Services.UseActa(j =&gt; j.UseLocalDatabase(seed.Configuration));
-    <span class="k">using</span> <span class="k">var</span> seedHost = seed.Build();
-    <span class="k">await</span> seedHost.StartAsync();
-
-    <span class="k">var</span> calendars = seedHost.Services.GetRequiredService&lt;IActaOperations&gt;().Calendars;
-
-    <span class="c">// learn: 2. Preview the draft, then publish it</span>
-    <span class="c">// The preview answers the draft's next windows from any instant, in the zone you name, so the hours can be read</span>
-    <span class="c">// before a schedule follows them. This one starts on the Friday before a public holiday.</span>
-<span class="hl">    <span class="k">var</span> draft = <span class="k">await</span> calendars.SaveDraftAsync(officeHours, CalendarRoleCode.Availability, Definitions.OfficeHours);</span>
-<span class="hl">    <span class="k">var</span> friday = <span class="k">new</span> DateTimeOffset(2027, 10, 29, 0, 0, 0, TimeSpan.Zero);</span>
-<span class="hl">    <span class="k">var</span> preview = (<span class="k">await</span> calendars.PreviewAsync(officeHours, draft.Version!.Value, friday, count: 5, timeZoneId: <span class="s">&quot;Europe/Ljubljana&quot;</span>))!;</span>
-<span class="hl">    <span class="k">foreach</span> (<span class="k">var</span> window <span class="k">in</span> preview.Windows)</span>
-<span class="hl">    {</span>
-<span class="hl">        Console.WriteLine(<span class="s">$&quot;open {Local(window.StartUtc, &quot;ddd yyyy-MM-dd HH:mm&quot;)} to {Local(window.EndUtc!.Value, &quot;HH:mm&quot;)}&quot;</span>);</span>
-<span class="hl">    }</span>
-<span class="hl"> </span>
-<span class="hl">    <span class="k">await</span> calendars.PublishAsync(officeHours, draft.Version.Value, reasonMessage: <span class="s">&quot;Office hours&quot;</span>);</span>
-    <span class="c">// learn: end</span>
-    current = draft.Version.Value;
-
-    <span class="k">await</span> seedHost.StopAsync();
-}
-
-<span class="c">// Phase 2: the start deploys sync-crm, whose schedule names office-hours. The deploy checks that the family has a</span>
-<span class="c">// published version.</span>
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;OfficeHoursJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;crm&quot;</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="c">// The cron ticks every quarter of an hour, day and night; the schedule's next occurrence is the first tick inside a</span>
-<span class="c">// window. The namespace also lists the system jobs' schedules (alerts, retention), so the read names the job.</span>
-<span class="k">var</span> operations = host.Services.GetRequiredService&lt;IActaOperations&gt;();
-<span class="k">var</span> schedule = (<span class="k">await</span> operations.Schedules.ListAsync(<span class="k">new</span> ListSchedulesQuery(JobNamespace: <span class="s">&quot;crm&quot;</span>, JobName: <span class="s">&quot;sync-crm&quot;</span>))).Items.Single();
-<span class="k">var</span> next = schedule.NextOccurrenceAtUtc!.Value;
-<span class="k">var</span> from = <span class="k">new</span> DateTimeOffset(next, TimeSpan.Zero);
-<span class="k">var</span> open = (<span class="k">await</span> operations.Calendars.PreviewAsync(officeHours, current, from, count: 1, timeZoneId: <span class="s">&quot;Europe/Ljubljana&quot;</span>))!.Windows[0];
-Console.WriteLine(<span class="s">$&quot;Next firing {Local(next, &quot;ddd yyyy-MM-dd HH:mm&quot;)}; inside office hours: {open.StartUtc &lt;= next &amp;&amp; next &lt; open.EndUtc}&quot;</span>);
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.OfficeHours
-{
-    <span class="k">public</span> <span class="k">readonly</span> <span class="k">record</span> <span class="k">struct</span> SyncCrm;
-
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> Definitions
-    {
-        <span class="c">// learn: 1. Write the hours as a calendar definition</span>
-        <span class="c">// A `weekly-availability` definition opens windows by weekday. `dateOverrides` replaces one date's windows:</span>
-        <span class="c">// the Friday before the holiday closes at noon, and `[]` closes the holiday itself. `&quot;timeZone&quot;: &quot;schedule&quot;`</span>
-        <span class="c">// reads the hours in the zone of the schedule that names the calendar.</span>
-<span class="hl">        <span class="k">public</span> <span class="k">const</span> <span class="k">string</span> OfficeHours = <span class="s">&quot;&quot;&quot;</span></span>
-<span class="hl"><span class="s">            {</span></span>
-<span class="hl"><span class="s">              &quot;kind&quot;: &quot;weekly-availability&quot;,</span></span>
-<span class="hl"><span class="s">              &quot;timeZone&quot;: &quot;schedule&quot;,</span></span>
-<span class="hl"><span class="s">              &quot;weekly&quot;: [</span></span>
-<span class="hl"><span class="s">                { &quot;days&quot;: [&quot;Monday&quot;, &quot;Tuesday&quot;, &quot;Wednesday&quot;, &quot;Thursday&quot;, &quot;Friday&quot;], &quot;windows&quot;: [[&quot;09:00&quot;, &quot;12:00&quot;], [&quot;13:00&quot;, &quot;17:00&quot;]] }</span></span>
-<span class="hl"><span class="s">              ],</span></span>
-<span class="hl"><span class="s">              &quot;dateOverrides&quot;: { &quot;2027-10-29&quot;: [[&quot;09:00&quot;, &quot;12:00&quot;]], &quot;2027-11-01&quot;: [] }</span></span>
-<span class="hl"><span class="s">            }</span></span>
-<span class="hl"><span class="s">            &quot;&quot;&quot;</span>;</span>
-        <span class="c">// learn: end</span>
-    }
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> SyncCrmJob
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sync-crm&quot;</span>)]</span>
-        <span class="c">// learn: 3. Name the calendar on the schedule</span>
-        <span class="c">// `Availability` names the calendar, and `TimeZoneId` is the zone its hours are read in. A tick outside the</span>
-        <span class="c">// windows is left out; the next one inside them fires.</span>
-<span class="hl">        <span class="a">[Schedule(<span class="s">&quot;quarter-hourly&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;*/15 * * * *&quot;</span></span>, <span class="st" data-st="availability" tabindex="0">Availability = <span class="s">&quot;office-hours&quot;</span></span>, <span class="st" data-st="time-zone-id" tabindex="0">TimeZoneId = <span class="s">&quot;Europe/Ljubljana&quot;</span></span>)]</span></span>
-        <span class="c">// learn: end</span>
-        <span class="k">public</span> Task Handle(SyncCrm input, CancellationToken ct)
-        {
-            Console.WriteLine(<span class="s">$&quot;{DateTime.UtcNow:HH:mm:ss} UTC synced the CRM&quot;</span>);
-            <span class="k">return</span> Task.CompletedTask;
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/113-business-day-schedule">How to run a job on the last business day of each month</a><span>Run work on a schedule</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;sync-crm&quot;)]</code> and the namespace in <code>Run&lt;OfficeHoursJobs&gt;(&quot;crm&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/112-office-hours/office-hours.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/113-business-day-schedule">How to run a job on the last business day of each month</a><span>Run work on a schedule</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/112-office-hours.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/112-office-hours.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-schedule">Run work on a schedule</a></p>
         <ol>
             <li><a href="/learn/101-recurring-job" data-id="101"><span class="rail-n">1</span>Run a job on a repeating schedule</a></li>
@@ -266,8 +151,8 @@ Console.WriteLine(<span class="s">$&quot;Next firing {Local(next, &quot;ddd yyyy
             <li><a href="/learn/214-reset-state" data-id="214"><span class="rail-n">13</span>Start each firing of a recurring job clean</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="112" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/108-calendar-catalog" rel="prev">Previous</a><a href="/learn/113-business-day-schedule" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/108-calendar-catalog" rel="prev" aria-label="Previous: Drive a schedule from a published calendar">Previous</a><a href="/learn/113-business-day-schedule" rel="next" aria-label="Next: Run a job on the last business day of each month">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

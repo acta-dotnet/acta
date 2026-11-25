@@ -2,14 +2,6 @@
 
 `Acta.Testing` runs the real runtime on a real database with no background loop: `RunOnceAsync` decides when a job executes, so a test drives one attempt at a time. Run it with `dotnet test learn/800-testing/801-testing-jobs`.
 
-- Section: Test without sleeps or polling, step 1
-- Program: `learn/800-testing/801-testing-jobs` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Runs as a test. This program is a test project: it passes or fails with the test suite.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/801-testing-jobs
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Start one test host for the test class
 
 The fixture starts the host, and migrates its schema, once per test class rather than once per test.
@@ -123,14 +115,12 @@ Runs as a test. This program is a test project: it passes or fails with the test
 - The name in `[Job("echo")]` and the namespace in `Run<TestingJobs>("testing-jobs")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `Echo` is stored with each job as its input, and `EchoResult` as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `echo-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
-## Not in the packages
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/tree/main/learn/800-testing/801-testing-jobs)
 
-`UseLocalDatabase` is a helper of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server. Do not copy it into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+Verified with every Acta release
+
+`UseLocalDatabase` is a helper of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to test a job that waits for a signal](/learn/802-testing-durable-jobs.md)
-
-## More
-
-- [The whole program](/learn/801-testing-jobs.program.md): every file as compiled, 107 lines.

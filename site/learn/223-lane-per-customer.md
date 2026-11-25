@@ -2,14 +2,6 @@
 
 A lane runs its jobs one at a time, in enqueue order. A lane per customer keeps each customer's commands in order and lets the customers run side by side.
 
-- Section: Control order and load, step 3
-- Program: `learn/200-durable-execution/223-lane-per-customer` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/223-lane-per-customer
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Name the customer's lane when you enqueue
 
 The jobs of one lane run one at a time, in the order they were enqueued. Each customer has a lane of its own, so a slow command holds back that customer's next commands and nobody else's.
@@ -95,14 +87,12 @@ Checked every release. Before each release, Acta Verify runs this program and ch
    - c) It is cancelled
    - Answer: b. A failing head keeps retrying in place and holds its lane, so the order holds across retries. Customer b's lane is not touched by it.
 
-## Not in the packages
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/223-lane-per-customer/lane-per-customer.cs)
 
-`UseLocalDatabase` is a helper of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server. Do not copy it into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+Verified with every Acta release
+
+`UseLocalDatabase` is a helper of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to inspect a job from the command line](/learn/021-jobs-cli.md)
-
-## More
-
-- [The whole program](/learn/223-lane-per-customer.program.md): every file as compiled, 101 lines.

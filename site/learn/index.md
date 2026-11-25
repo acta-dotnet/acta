@@ -1,18 +1,6 @@
-# Learn Acta: the how-tos, for coding agents
+# Learn Acta: the how-tos
 
-> Each how-to teaches one task with a small compiled program from the Acta repository: the handler, the call that starts it, the command that runs it, and the lines it must print. Every link below is plain Markdown.
-
-Read /llms.txt first. It is the contract: the rules every handler follows. This index answers "show me the smallest working example of the task".
-
-## How to use a how-to
-
-- The numbered steps are what you write. The code is lifted from the program named on the page, which compiles; an excerpt can use a name declared outside it, and the whole-program file declares every one.
-- "Its output must contain" lists the lines the program prints when the task works. The release check reads the same lines.
-- `UseLocalDatabase` and `LearnLab` appear in the programs' host code. They are helpers of the repository, not of the packages: in an application write `UseSqlite`, `UsePostgres` or `UseSqlServer`.
-- Rows printed by a lab come from SQL views, the operator's contract. Application code reads the same facts through `IJobs` and `IActaOperations`.
-- A how-to is short on purpose. Its whole program, and the notes kept beside it, are in a second file named at its end, `<name>.program.md`; open that only when the steps are not enough.
-- The how-tos describe the release /llms.txt names at its top.
-- Addresses are relative to this file's site. The page for people is the same address without `.md`.
+> Each how-to teaches one task with a small compiled program from the Acta repository: the handler, the call that starts it, the command that runs it, and the lines it must print.
 
 ## The short tour
 

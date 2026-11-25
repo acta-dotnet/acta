@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Deploy and scale","item":"https://useacta.net/learn#s-deploy"},{"@type":"ListItem","position":3,"name":"How to recover the work of a killed worker","item":"https://useacta.net/learn/705-worker-crash-recovery"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/705-worker-crash-recovery.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/705-worker-crash-recovery.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status proven">Proven by other suites</span><span class="mark">Lab</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/700-topology-and-deployment/705-worker-crash-recovery"><code>learn/700-topology-and-deployment/705-worker-crash-recovery</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/705-worker-crash-recovery.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Give the job a retry budget, because a crash spends an attempt</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Give the job a retry budget, because a crash spends an attempt</h2>
 <p>Nothing in the handler recovers the job. A worker that dies stops heartbeating, the lease on its job lapses, and another worker reclaims the job as a failed attempt and runs it again.</p>
-<figure class="listing"><figcaption><span class="file">worker-crash-recovery.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="hl"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;crash-recovery-probe&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;0s&quot;</span></span>)]</span></span>
+<figure class="listing"><figcaption><span class="file">worker-crash-recovery.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy worker-crash-recovery.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;crash-recovery-probe&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;0s&quot;</span></span>)]</span></span>
 <span class="k">public</span> <span class="k">async</span> Task Handle(CrashRecoveryProbe input, CancellationToken ct)
 {
     Console.WriteLine(<span class="s">$&quot;[{role.Name}] executing {input.ProbeId}; ordinary handler code is at-least-once.&quot;</span>);
@@ -100,10 +95,10 @@
     <span class="k">await</span> Task.Delay(100, ct);
     Console.WriteLine(<span class="s">&quot;[worker-b] replay completed; production code would need idempotency or durable steps.&quot;</span>);
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Shorten the heartbeat only to watch the recovery</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Shorten the heartbeat only to watch the recovery</h2>
 <p>One knob shortens the whole coordination triple in proportion: a 1s beat gives a 4s lease and a 7s dead-worker window, which is what makes the kill below observable in seconds instead of minutes.</p>
-<figure class="listing"><figcaption><span class="file">worker-crash-recovery.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code>builder.Services.UseActa(j =&gt;
+<figure class="listing"><figcaption><span class="file">worker-crash-recovery.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy worker-crash-recovery.cs">Copy</button></figcaption><pre><code class="language-csharp">builder.Services.UseActa(j =&gt;
 {
     j.UseLocalDatabase(builder.Configuration, applyMigrations: mode == <span class="s">&quot;worker-a&quot;</span>);
     <span class="k">if</span> (mode <span class="k">is</span> <span class="s">&quot;worker-a&quot;</span> or <span class="s">&quot;worker-b&quot;</span>)
@@ -120,14 +115,14 @@
         j.Reference&lt;WorkerCrashRecoveryJobs&gt;(jobNamespace);
     }
 });</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Run it</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Run it</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery</code></pre></figure>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery</code></pre></figure>
 <p class="proof proven"><b>Proven by other suites.</b> The release check does not run this program. Needs PostgreSQL or SQL Server and two worker processes, one killed mid-job while the other reclaims its work; Verify's chaos scenario and WorkerCrashRecoveryChaosSpec prove the same behaviour.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>Run it in four terminals against one PostgreSQL or SQL Server database, each with <code>dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery -- &lt;mode&gt;</code>: <code>worker-a</code>, <code>enqueue</code>, <code>inspect</code>, then <code>worker-b</code>. With no mode the program prints these commands and exits.</li><li>On SQLite a restart brings a lost attempt back at once: a starting worker releases the work of processes on the same machine that have ended. A server database waits out the lease: three to about seven minutes with the default heartbeat.</li><li>The reclaim is <code>job.execution-orphaned</code> on the timeline, with the reason <code>lease-expired</code>, or <code>process-ended</code> after a SQLite restart.</li><li>A crash counts against the retry budget, and a reclaimed job is due again at once, without the backoff.</li><li>A job that is waiting or sleeping holds no lease and needs no recovery.</li><li>The name in <code>[Job(&quot;crash-recovery-probe&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>CrashRecoveryProbe</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>crash-recovery-probe-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<details class="step lab-notes"><summary>The lab behind it: SQL-backed crash recovery without a leader</summary>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>Run it in four terminals against one PostgreSQL or SQL Server database, each with <code>dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery -- &lt;mode&gt;</code>: <code>worker-a</code>, <code>enqueue</code>, <code>inspect</code>, then <code>worker-b</code>. With no mode the program prints these commands and exits.</li><li>On SQLite a restart brings a lost attempt back at once: a starting worker releases the work of processes on the same machine that have ended. A server database waits out the lease: three to about seven minutes with the default heartbeat.</li><li>The reclaim is <code>job.execution-orphaned</code> on the timeline, with the reason <code>lease-expired</code>, or <code>process-ended</code> after a SQLite restart.</li><li>A crash counts against the retry budget, and a reclaimed job is due again at once, without the backoff.</li><li>A job that is waiting or sleeping holds no lease and needs no recovery.</li><li>The name in <code>[Job(&quot;crash-recovery-probe&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>CrashRecoveryProbe</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>crash-recovery-probe-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<details class="step lab-notes" id="notes"><summary>The lab behind it: SQL-backed crash recovery without a leader</summary>
 <p>This program is an Engineering Lab: beside the how-to it prints the rows that show what happened, and its notes weigh the design against the alternatives.</p>
 <h3>The problem</h3>
 <p>Replacing a broker means the database must handle claim races, ownership, leases, dead workers, and replay after the process disappears at the worst moment.</p>
@@ -139,7 +134,7 @@
 <p>Claim and completion traffic consume database capacity and compete with application traffic. Lease recovery is at-least-once, so handler work can repeat. This design targets application jobs, not high-throughput event streaming.</p>
 <h3>Run the experiment</h3>
 <p>This is intentionally a real distributed-provider lab, since its two workers run at once. One SQLite host recovers across restarts without waiting out the lease: its next start finds a predecessor on the same machine whose process has ended, marks it dead, and reclaims its job at once, as <a href="/learn/220-at-most-once-step">220</a> shows with its <code>crash</code> and <code>recover</code> runs. Set <code>ACTA_LOCAL_PROVIDER=postgres</code> or <code>sqlserver</code> plus <code>ACTA_TEST_PG</code>/<code>ACTA_TEST_MSSQL</code>, then use separate terminals:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery -- worker-a
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery -- worker-a
 dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery -- enqueue
 dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery -- inspect
 dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery -- worker-b</code></pre></figure>
@@ -154,241 +149,12 @@ dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery
 <h3>Source trail</h3>
 <ul class="plain"><li><a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">The SQL-queue Engineering Lab</a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">The leaderless-recovery Engineering Lab</a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/705-worker-crash-recovery/worker-crash-recovery.cs"><code>worker-crash-recovery.cs</code></a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/src/Acta/Engine/Recovery/RecoveryPass.cs"><code>RecoveryPass.cs</code></a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/tests/Acta.Tests.Conformance/Engine/Recovery/WorkerCrashRecoveryChaosSpec.cs"><code>WorkerCrashRecoveryChaosSpec.cs</code></a></li></ul>
 </details>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/700-topology-and-deployment/705-worker-crash-recovery"><code>learn/700-topology-and-deployment/705-worker-crash-recovery</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> and <code>LearnLab</code> are helpers of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">worker-crash-recovery.cs</span><span class="file-size">224 lines</span></summary><figure class="listing"><figcaption><span class="file">worker-crash-recovery.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to recover the work of a killed worker</span>
-<span class="c">// A worker process is killed in the middle of a job, and another worker reclaims the job once its lease has lapsed.</span>
-<span class="c">// The program runs on PostgreSQL or SQL Server.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Labs;
-<span class="k">using</span> Acta.Learn.WorkerCrashRecovery;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">const</span> <span class="k">string</span> jobNamespace = <span class="s">&quot;worker-crash-recovery&quot;</span>;
-<span class="k">var</span> currentJobFile = Path.Combine(Path.GetTempPath(), <span class="s">&quot;acta-worker-crash-recovery-current-job.txt&quot;</span>);
-<span class="k">var</span> currentSessionFile = Path.Combine(Path.GetTempPath(), <span class="s">&quot;acta-worker-crash-recovery-current-session.txt&quot;</span>);
-<span class="k">var</span> mode = args.FirstOrDefault(a =&gt; !a.StartsWith(<span class="s">&quot;--&quot;</span>, StringComparison.Ordinal))?.ToLowerInvariant();
-
-<span class="k">if</span> (mode <span class="k">is</span> <span class="k">not</span> (<span class="s">&quot;worker-a&quot;</span> or <span class="s">&quot;worker-b&quot;</span> or <span class="s">&quot;enqueue&quot;</span> or <span class="s">&quot;inspect&quot;</span>))
-{
-    PrintCommands();
-    <span class="k">return</span>;
-}
-
-<span class="c">// Keep provider/configuration switches, but do not pass the bare role to .NET's configuration parser.</span>
-<span class="k">var</span> hostArgs = args.Where(a =&gt;
-        !<span class="k">string</span>.Equals(a, mode, StringComparison.OrdinalIgnoreCase) &amp;&amp; a <span class="k">is</span> <span class="k">not</span> <span class="s">&quot;--brief&quot;</span> and <span class="k">not</span> <span class="s">&quot;--pause&quot;</span> and <span class="k">not</span> <span class="s">&quot;--all-columns&quot;</span>
-    )
-    .ToArray();
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(hostArgs);
-<span class="k">var</span> provider = LocalDatabase.ResolveProvider(builder.Configuration);
-<span class="k">if</span> (LocalDatabase.IsSqlite(provider))
-{
-    Console.WriteLine(<span class="s">&quot;This lab intentionally requires PostgreSQL or SQL Server so two processes are real peer workers.&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;Set ACTA_LOCAL_PROVIDER=postgres (or sqlserver) and the matching ACTA_TEST_* connection string.&quot;</span>);
-    PrintCommands();
-    <span class="k">return</span>;
-}
-
-<span class="k">string</span> sessionId;
-<span class="k">if</span> (mode == <span class="s">&quot;worker-a&quot;</span>)
-{
-    sessionId = Guid.CreateVersion7().ToString(<span class="s">&quot;N&quot;</span>);
-    File.WriteAllText(currentSessionFile, sessionId);
-}
-<span class="k">else</span> <span class="k">if</span> (mode <span class="k">is</span> <span class="s">&quot;worker-b&quot;</span> or <span class="s">&quot;enqueue&quot;</span> or <span class="s">&quot;inspect&quot;</span>)
-{
-    <span class="k">if</span> (!File.Exists(currentSessionFile) || <span class="k">string</span>.IsNullOrWhiteSpace(sessionId = File.ReadAllText(currentSessionFile).Trim()))
-    {
-        Console.WriteLine(<span class="s">&quot;No current crash-recovery session exists. Start worker-a first.&quot;</span>);
-        <span class="k">return</span>;
-    }
-}
-<span class="k">else</span>
-{
-    sessionId = <span class="s">&quot;none&quot;</span>;
-}
-
-<span class="k">var</span> lab = <span class="k">new</span> LearnLab(builder.Configuration, args);
-builder.Services.AddSingleton(<span class="k">new</span> WorkerRole(mode, sessionId));
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration, applyMigrations: mode == <span class="s">&quot;worker-a&quot;</span>);
-    <span class="k">if</span> (mode <span class="k">is</span> <span class="s">&quot;worker-a&quot;</span> or <span class="s">&quot;worker-b&quot;</span>)
-    {
-        j.Run&lt;WorkerCrashRecoveryJobs&gt;(jobNamespace);
-        j.ConfigureOptions(o =&gt;
-        {
-            <span class="c">// learn: 2. Shorten the heartbeat only to watch the recovery</span>
-            <span class="c">// One knob shortens the whole coordination triple in proportion: a 1s beat gives a 4s lease</span>
-            <span class="c">// and a 7s dead-worker window, which is what makes the kill below observable in seconds</span>
-            <span class="c">// instead of minutes.</span>
-<span class="hl">            o.HeartbeatInterval = TimeSpan.FromSeconds(1);</span>
-            <span class="c">// learn: end</span>
-            o.DeploymentVersion = <span class="s">$&quot;{mode}:{sessionId[..8]}&quot;</span>;
-        });
-    }
-    <span class="k">else</span>
-    {
-        j.Reference&lt;WorkerCrashRecoveryJobs&gt;(jobNamespace);
-    }
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-
-<span class="k">if</span> (mode == <span class="s">&quot;enqueue&quot;</span>)
-{
-    <span class="k">var</span> enqueued = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> CrashRecoveryProbe(<span class="s">$&quot;probe-{sessionId}&quot;</span>, sessionId), o =&gt;
-        o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(IdempotencyKey.ForDefinition(<span class="s">&quot;crash-recovery-probe&quot;</span>, <span class="s">$&quot;crash-recovery-probe-{sessionId}&quot;</span>))</span>
-    );
-    File.WriteAllText(currentJobFile, enqueued.JobRef.ToString());
-    Console.WriteLine(<span class="s">$&quot;Enqueued {enqueued.JobRef}. Worker A should claim it and terminate at the marked failure point.&quot;</span>);
-    <span class="k">await</span> host.StopAsync();
-    <span class="k">return</span>;
-}
-
-<span class="k">if</span> (mode == <span class="s">&quot;worker-a&quot;</span>)
-{
-    Console.WriteLine(<span class="s">$&quot;Worker A is ready for session {sessionId[..8]}. In another terminal run enqueue; this process will fail fast.&quot;</span>);
-    <span class="k">await</span> host.WaitForShutdownAsync();
-    <span class="k">return</span>;
-}
-
-<span class="k">if</span> (!File.Exists(currentJobFile) || !JobRef.TryParse(File.ReadAllText(currentJobFile).Trim(), <span class="k">out</span> <span class="k">var</span> currentJobRef))
-{
-    Console.WriteLine(<span class="s">&quot;No current probe marker exists. Start worker-a and run enqueue first.&quot;</span>);
-    <span class="k">await</span> host.StopAsync();
-    <span class="k">return</span>;
-}
-<span class="k">var</span> probe = <span class="k">await</span> jobs.GetAsync(currentJobRef);
-<span class="k">if</span> (probe <span class="k">is</span> <span class="k">null</span>)
-{
-    Console.WriteLine(<span class="s">$&quot;The marker names {currentJobRef}, but that job is not in this database. Use the same provider for every command.&quot;</span>);
-    <span class="k">await</span> host.StopAsync();
-    <span class="k">return</span>;
-}
-
-<span class="k">if</span> (mode == <span class="s">&quot;inspect&quot;</span>)
-{
-    <span class="k">await</span> ShowStateAsync(lab, probe.JobId, sessionId);
-    <span class="k">await</span> host.StopAsync();
-    <span class="k">return</span>;
-}
-
-<span class="k">await</span> ShowStateAsync(lab, probe.JobId, sessionId);
-Console.WriteLine(<span class="s">&quot;Worker B is live. Waiting for A's short lab lease to lapse; B's heartbeat takes the recovery pass once a lease...&quot;</span>);
-
-<span class="k">using</span> <span class="k">var</span> recoveryTimeout = <span class="k">new</span> CancellationTokenSource(TimeSpan.FromSeconds(30));
-<span class="k">while</span> ((<span class="k">await</span> jobs.GetAsync(probe.JobRef, recoveryTimeout.Token))?.Status.IsFinished != <span class="k">true</span>)
-{
-    <span class="k">await</span> Task.Delay(100, recoveryTimeout.Token);
-}
-<span class="k">await</span> ShowStateAsync(lab, probe.JobId, sessionId);
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">static</span> <span class="k">async</span> Task ShowStateAsync(LearnLab lab, <span class="k">long</span> jobId, <span class="k">string</span> sessionId)
-{
-    <span class="k">await</span> lab.ShowAllAsync(
-        <span class="s">&quot;Explore the complete recoverable job record&quot;</span>,
-        <span class="s">&quot;&quot;&quot;</span>
-<span class="s">        SELECT *</span>
-<span class="s">        FROM jobs_view</span>
-<span class="s">        WHERE job_id = @jobId</span>
-<span class="s">        &quot;&quot;&quot;</span>,
-        <span class="k">new</span> { jobId }
-    );
-    <span class="k">await</span> lab.ShowAsync(
-        <span class="s">&quot;The database is the shared authority for ownership and recovery&quot;</span>,
-        <span class="s">&quot;&quot;&quot;</span>
-<span class="s">        SELECT job_ref, job_status, execution_number, failure_count, leased_by_worker_id, leased_by_worker_host_name, lease_expires_at_utc</span>
-<span class="s">        FROM jobs_view</span>
-<span class="s">        WHERE job_id = @jobId</span>
-<span class="s">        &quot;&quot;&quot;</span>,
-        <span class="k">new</span> { jobId }
-    );
-    <span class="k">await</span> lab.ShowAsync(
-        <span class="s">&quot;Worker heartbeats are ordinary inspectable rows&quot;</span>,
-        <span class="s">&quot;&quot;&quot;</span>
-<span class="s">        SELECT worker_id, worker_status, deployment_version, host_name, process_id, last_seen_at_utc</span>
-<span class="s">        FROM workers_view</span>
-<span class="s">        WHERE namespace_name = @jobNamespace AND deployment_version IN (@workerADeployment, @workerBDeployment)</span>
-<span class="s">        ORDER BY worker_id</span>
-<span class="s">        &quot;&quot;&quot;</span>,
-        <span class="k">new</span>
-        {
-            jobNamespace = <span class="s">&quot;worker-crash-recovery&quot;</span>,
-            workerADeployment = <span class="s">$&quot;worker-a:{sessionId[..8]}&quot;</span>,
-            workerBDeployment = <span class="s">$&quot;worker-b:{sessionId[..8]}&quot;</span>,
-        }
-    );
-    <span class="k">await</span> lab.ShowAsync(
-        <span class="s">&quot;The event ledger retains claim loss and replay&quot;</span>,
-        <span class="s">&quot;&quot;&quot;</span>
-<span class="s">        SELECT event, execution_number, details_text, worker_id</span>
-<span class="s">        FROM events_view</span>
-<span class="s">        WHERE entity = 'job' AND entity_id = @jobId</span>
-<span class="s">        ORDER BY event_id</span>
-<span class="s">        &quot;&quot;&quot;</span>,
-        <span class="k">new</span> { jobId }
-    );
-}
-
-<span class="k">static</span> <span class="k">void</span> PrintCommands()
-{
-    Console.WriteLine(<span class="s">&quot;Run in this order against one PostgreSQL or SQL Server database:&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;  dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery -- worker-a&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;  dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery -- enqueue&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;  dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery -- inspect&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;  dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery -- worker-b&quot;</span>);
-}
-
-<span class="k">namespace</span> Acta.Learn.WorkerCrashRecovery
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> WorkerRole(<span class="k">string</span> Name, <span class="k">string</span> SessionId);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> CrashRecoveryProbe(<span class="k">string</span> ProbeId, <span class="k">string</span>? SessionId = <span class="k">null</span>);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> CrashRecoveryJob(WorkerRole role)
-    {
-        <span class="c">// learn: 1. Give the job a retry budget, because a crash spends an attempt</span>
-        <span class="c">// Nothing in the handler recovers the job. A worker that dies stops heartbeating, the lease on its job lapses,</span>
-        <span class="c">// and another worker reclaims the job as a failed attempt and runs it again.</span>
-<span class="hl">        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;crash-recovery-probe&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;0s&quot;</span></span>)]</span></span>
-        <span class="c">// learn: end</span>
-        <span class="k">public</span> <span class="k">async</span> Task Handle(CrashRecoveryProbe input, CancellationToken ct)
-        {
-            Console.WriteLine(<span class="s">$&quot;[{role.Name}] executing {input.ProbeId}; ordinary handler code is at-least-once.&quot;</span>);
-            <span class="k">if</span> (role.Name == <span class="s">&quot;worker-a&quot;</span> &amp;&amp; input.SessionId == role.SessionId)
-            {
-                Console.WriteLine(<span class="s">&quot;[worker-a] worst moment reached: side effect may have happened; process disappears before completion.&quot;</span>);
-                Console.Out.Flush();
-                Environment.FailFast(<span class="s">&quot;Intentional worker-a crash for the SQL recovery lab.&quot;</span>);
-            }
-
-            <span class="k">if</span> (role.Name == <span class="s">&quot;worker-a&quot;</span>)
-            {
-                <span class="k">var</span> staleSession = input.SessionId <span class="k">is</span> { Length: &gt;= 8 } ? input.SessionId[..8] : <span class="s">&quot;legacy&quot;</span>;
-                Console.WriteLine(<span class="s">$&quot;[worker-a] stale probe from session {staleSession} completed without crashing the current session.&quot;</span>);
-                <span class="k">return</span>;
-            }
-
-            <span class="k">await</span> Task.Delay(100, ct);
-            Console.WriteLine(<span class="s">&quot;[worker-b] replay completed; production code would need idempotency or durable steps.&quot;</span>);
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/707-orleans-integration">How to integrate Acta with Orleans</a><span>Deploy and scale</span></li></ul></div>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/705-worker-crash-recovery/worker-crash-recovery.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> and <code>LearnLab</code> are helpers of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/707-orleans-integration">How to integrate Acta with Orleans</a><span>Deploy and scale</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/705-worker-crash-recovery.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/705-worker-crash-recovery.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-deploy">Deploy and scale</a></p>
         <ol>
             <li><a href="/learn/701-enqueue-only-reference" data-id="701"><span class="rail-n">1</span>Enqueue from a process that runs no worker</a></li>
@@ -402,8 +168,8 @@ Console.WriteLine(<span class="s">&quot;Worker B is live. Waiting for A's short 
             <li><a href="/learn/904-worker-tuning" data-id="904"><span class="rail-n">9</span>Set how many jobs a worker runs at once</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="705" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/706-sqlite-restart" rel="prev">Previous</a><a href="/learn/707-orleans-integration" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/706-sqlite-restart" rel="prev" aria-label="Previous: Restart a crashed app on SQLite and get its work back">Previous</a><a href="/learn/707-orleans-integration" rel="next" aria-label="Next: Integrate Acta with Orleans">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

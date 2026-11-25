@@ -36,19 +36,8 @@
 .ask-none { margin: 0; padding: 1rem 0.2rem; border-bottom: 1px solid var(--hair-soft); color: var(--muted); }
 .ask-none a { color: var(--verdi); text-underline-offset: 3px; }
 
-/* ---- the reader switch: the same page for a person or for an agent ---- */
-.reader { display: inline-flex; align-items: center; gap: 3px; margin-top: 1.5rem; padding: 3px; border: 1px solid var(--hair); border-radius: var(--r-pill); background: var(--panel); }
-.reader-label { padding: 0 0.45rem 0 0.8rem; font-size: 0.8rem; color: var(--faint); }
-.reader button { padding: 0.36rem 0.9rem; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); font: 500 0.84rem var(--sans); cursor: pointer; }
-.reader button:hover { color: var(--text); }
-.reader button[aria-pressed="true"] { background: var(--verdi-wash); color: var(--verdi); }
-.reader button[data-reader="agent"][aria-pressed="true"] { background: var(--sky-wash); color: var(--sky); }
-.agent-face { min-width: 0; padding-bottom: 3rem; }
-.agent-face .listing pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.agent-face .hint { margin-top: 0.4rem; }
-
-/* ---- three ways in: titled paragraphs on a rule, as the site's facts are ---- */
-.doors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem 3rem; padding-top: 3rem; padding-bottom: 0; }
+/* ---- two ways in: titled paragraphs on a rule, as the site's facts are ---- */
+.doors { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.5rem 3rem; padding-top: 3rem; padding-bottom: 0; }
 .door { display: flex; flex-direction: column; gap: 0.45rem; padding-top: 1.1rem; border-top: 1px solid var(--hair); color: var(--muted); font-size: 0.97rem; text-decoration: none; }
 .door b { font-family: var(--serif); font-weight: 500; font-size: 1.4rem; line-height: 1.2; color: var(--text); }
 .door i { margin-top: 0.3rem; font-style: normal; font-weight: 500; font-size: 0.9rem; color: var(--verdi); }
@@ -103,10 +92,6 @@ a.door:hover { border-top-color: var(--verdi); }
 .section-more { grid-column: 2; justify-self: start; margin: 0.6rem 0 0 3rem; white-space: normal; line-height: 1.5; }
 .sections-ask { margin-top: 3rem; padding-top: 1.4rem; border-top: 1px solid var(--hair); max-width: none; }
 
-.prompts { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin-top: 2.2rem; }
-.prompts .listing { margin: 0; }
-.prompts pre { white-space: pre-wrap; }
-
 /* ---- lists of links on a rule ---- */
 .next-links { max-width: 46rem; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hair); }
 .next-links.wide { max-width: none; margin-top: 2.2rem; }
@@ -125,7 +110,6 @@ a.door:hover { border-top-color: var(--verdi); }
 .newcomer { padding-top: 0; padding-bottom: 4.5rem; }
 .newcomer h2 { padding-top: 2.4rem; border-top: 1px solid var(--hair); font-size: clamp(1.6rem, 2.4vw, 2.1rem); }
 .howto-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.8rem; margin-top: 1.5rem; }
-.howto-meta .reader { margin: 0 0 0 auto; }
 .status { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.22rem 0.75rem; border-radius: var(--r-pill); font-size: 0.82rem; font-weight: 500; }
 .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .status.checked { background: var(--verdi-wash); color: var(--verdi); }
@@ -142,7 +126,7 @@ a.door:hover { border-top-color: var(--verdi); }
 .howto b { color: var(--text); font-weight: 600; }
 .howto ul.plain, .howto ol.plain { max-width: 46rem; margin: 0 0 1.1rem; padding-left: 1.2rem; }
 .howto .plain li { margin: 0 0 0.4rem; }
-.step { margin: 0 0 2.8rem; }
+.step { margin: 0 0 2.8rem; padding: 0; }
 .step h2 { display: flex; align-items: baseline; gap: 0.8rem; max-width: none; margin: 0 0 0.8rem; font-size: clamp(1.4rem, 2.2vw, 1.75rem); line-height: 1.2; }
 /* The number sits on the heading's baseline and is half its size, so lifting it by half the difference of the two
    cap heights puts the circle's centre on the centre of the heading's capitals, on the first line of any heading. */
@@ -166,7 +150,6 @@ a.door:hover { border-top-color: var(--verdi); }
 }
 .listing figcaption::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--verdi); opacity: 0.8; }
 .listing.output figcaption::before { background: var(--oxide); }
-.listing.agent figcaption::before { background: var(--sky); }
 .listing figcaption .file { color: var(--text); }
 .listing figcaption .note { flex: 1; }
 .listing .copy { display: inline-flex; align-items: center; min-height: 2rem; margin-left: auto; padding: 0.25rem 0.8rem; font-size: 0.68rem; text-decoration: none; }
@@ -193,13 +176,7 @@ a.door:hover { border-top-color: var(--verdi); }
 .check-why summary { width: fit-content; cursor: pointer; font-size: 0.9rem; color: var(--verdi); }
 .howto .check-why p { margin: 0.6rem 0 0; font-size: 0.97rem; color: var(--muted); }
 
-.source-file { margin: 0.6rem 0; border: 1px solid var(--hair); border-radius: var(--r-panel); background: var(--panel-2); }
-.source-file summary { display: flex; align-items: center; gap: 0.8rem; padding: 0.7rem 1.1rem; cursor: pointer; font: 0.84rem var(--mono); color: var(--text); list-style: none; }
-.source-file summary::-webkit-details-marker { display: none; }
-.source-file summary::before { content: "+"; width: 1ch; color: var(--verdi); }
-.source-file[open] summary::before { content: "-"; }
-.file-size { margin-left: auto; font-size: 0.75rem; color: var(--faint); }
-.source-file .listing { margin: 0; border: 0; border-top: 1px solid var(--hair); border-radius: 0 0 var(--r-panel) var(--r-panel); }
+.source-link { padding-top: 1.7rem; border-top: 1px solid var(--hair); }
 
 /* the section's list beside the how-to */
 .howto-rail { position: sticky; top: 7rem; max-height: calc(100vh - 8rem); overflow-y: auto; padding-left: 1.4rem; border-left: 1px solid var(--hair); font-size: 0.9rem; }
@@ -221,7 +198,6 @@ a.door:hover { border-top-color: var(--verdi); }
 @media (max-width: 1040px) {
   .howto-body { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
   .howto-rail { position: static; max-height: none; padding: 1.4rem 0 0; border-left: 0; border-top: 1px solid var(--hair); }
-  .howto-meta .reader { margin-left: 0; }
 }
 @media (max-width: 900px) {
   .doors { grid-template-columns: 1fr; gap: 1.6rem; }
@@ -230,7 +206,6 @@ a.door:hover { border-top-color: var(--verdi); }
   .learn-section-head { position: static; }
   .entries, .section-more { grid-column: 1; }
   .section-more { margin-left: 0; }
-  .prompts { grid-template-columns: 1fr; }
   .next-links.wide li { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
@@ -246,7 +221,7 @@ a.door:hover { border-top-color: var(--verdi); }
   .ask-field, .ask-try button, .entry-step, .check-options button { transition: none; }
 }
 @media print {
-  .reader, .ask-try, .howto-rail, .done-toggle { display: none; }
+  .ask-try, .howto-rail, .done-toggle { display: none; }
   .howto-body { grid-template-columns: 1fr; }
 }
 

@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Split work across child jobs","item":"https://useacta.net/learn#s-children"},{"@type":"ListItem","position":3,"name":"How to handle child jobs that fail","item":"https://useacta.net/learn/219-child-failure-outcomes"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/219-child-failure-outcomes.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/219-child-failure-outcomes.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/219-child-failure-outcomes"><code>learn/200-durable-execution/219-child-failure-outcomes</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/219-child-failure-outcomes.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Carry on without the items that failed</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Carry on without the items that failed</h2>
 <p>The map does not throw for a failed item. <code>Failed</code> lists them, and this parent returns a partial result and lands Succeeded.</p>
-<figure class="listing"><figcaption><span class="file">child-failure-outcomes.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">string</span>[] ids = [<span class="s">&quot;item-a&quot;</span>, <span class="s">&quot;item-b&quot;</span>, <span class="s">&quot;item-c&quot;</span>];
+<figure class="listing"><figcaption><span class="file">child-failure-outcomes.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy child-failure-outcomes.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">string</span>[] ids = [<span class="s">&quot;item-a&quot;</span>, <span class="s">&quot;item-b&quot;</span>, <span class="s">&quot;item-c&quot;</span>];
 
 <span class="hl"><span class="k">var</span> result = <span class="k">await</span> context.MapAsync(</span>
 <span class="hl">    <span class="s ct" data-ct="child" tabindex="0">&quot;process&quot;</span>,</span>
@@ -97,10 +92,10 @@
 <span class="hl">}</span>
 
 <span class="k">return</span> <span class="k">new</span> MapReport(<span class="s">$&quot;{succeeded}/{ids.Length} items succeeded&quot;</span>);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Or fail the parent with its failed child</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Or fail the parent with its failed child</h2>
 <p>ThrowIfAnyFailed throws ChildGroupException; the parent lands Failed.</p>
-<figure class="listing"><figcaption><span class="file">child-failure-outcomes.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// Scenario 2: two children enqueued and waited for; one child fails. The handler calls</span>
+<figure class="listing"><figcaption><span class="file">child-failure-outcomes.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy child-failure-outcomes.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// Scenario 2: two children enqueued and waited for; one child fails. The handler calls</span>
 <span class="c">// ThrowIfAnyFailed on the outcome, and the parent lands Failed at once, with no retry.</span>
 <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;run-join-escalated&quot;</span>)]</span>
 <span class="k">public</span> <span class="k">async</span> Task HandleJoinEscalated(RunJoinEscalated _, JobContext context, CancellationToken ct)
@@ -117,160 +112,22 @@
 
 <span class="hl">    result.ThrowIfAnyFailed();</span>
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/200-durable-execution/219-child-failure-outcomes</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>item item-b failed (status=Failed); continuing without it
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/200-durable-execution/219-child-failure-outcomes</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">item item-b failed (status=Failed); continuing without it
 parent: Succeeded, report: 2/3 items succeeded
 parent: Failed (expected Failed)</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>A child alerts on its own failure even when the parent handles it. When the parent reports the failure, declare the child <code>AlertProfile = AlertProfileCode.None</code>.</li><li>A failed child carries the message it failed with in <code>FailureMessage</code>.</li><li><code>ThrowIfAnyFailed()</code> fails the parent at once, with no retry: a retry would find the same failed child. To recover, restart the child, then the parent.</li><li><code>&quot;process&quot;</code>, <code>&quot;alpha&quot;</code> and <code>&quot;beta&quot;</code> are how each parent finds the children it already started. A renamed child is new work.</li><li>A parent and its children are each stored under their own job name. The name in each <code>[Job(...)]</code>, such as <code>[Job(&quot;run-map-soft&quot;)]</code>,, and the namespace in <code>Run&lt;ChildFailureOutcomesJobs&gt;(&quot;child-failure-outcomes&quot;)</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>MapReport</code> is stored with each job as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>run-map-soft-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/219-child-failure-outcomes"><code>learn/200-durable-execution/219-child-failure-outcomes</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">child-failure-outcomes.cs</span><span class="file-size">133 lines</span></summary><figure class="listing"><figcaption><span class="file">child-failure-outcomes.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to handle child jobs that fail</span>
-<span class="c">// A group of children never throws by itself. A failed child shows in the `Failed` list of the wait or the map, and</span>
-<span class="c">// `ThrowIfAnyFailed` is how the parent chooses to fail with it.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.ChildFailureOutcomes;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;ChildFailureOutcomesJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;child-failure-outcomes&quot;</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-
-<span class="c">// --- Scenario 1: MapAsync, soft handling ---</span>
-<span class="c">// The handler inspects MapOutcome.Failed and returns a partial result; the parent lands Succeeded.</span>
-Console.WriteLine(<span class="s">&quot;--- scenario 1: map with one failing item, soft handling ---&quot;</span>);
-<span class="k">var</span> mapOutcome = <span class="k">await</span> jobs.CallAsync(ChildFailureOutcomesJobs.RunMapSoft());
-Console.WriteLine(<span class="s">$&quot;parent: {mapOutcome.Status}, report: {mapOutcome.ValueOrThrow().Summary}&quot;</span>);
-
-<span class="c">// --- Scenario 2: WaitChildrenAsync, ThrowIfAnyFailed escalation ---</span>
-<span class="c">// The handler calls ThrowIfAnyFailed after a child fails; ChildGroupException fails the parent at once,</span>
-<span class="c">// since a retry would find the same failed child. The driver reads the Failed status without the</span>
-<span class="c">// exception propagating here.</span>
-Console.WriteLine(<span class="s">&quot;--- scenario 2: children with one failing, ThrowIfAnyFailed ---&quot;</span>);
-<span class="k">var</span> joinOutcome = <span class="k">await</span> jobs.CallAsync&lt;RunJoinEscalated&gt;(<span class="k">new</span> RunJoinEscalated());
-Console.WriteLine(<span class="s">$&quot;parent: {joinOutcome.Status} (expected Failed)&quot;</span>);
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.ChildFailureOutcomes
-{
-    <span class="c">// ---- scenario 1 inputs and results ----</span>
-
-    <span class="k">public</span> <span class="k">readonly</span> <span class="k">record</span> <span class="k">struct</span> RunMapSoft;
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> ProcessItem(<span class="k">string</span> Id, <span class="k">bool</span> ShouldFail);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> MapReport(<span class="k">string</span> Summary);
-
-    <span class="c">// ---- scenario 2 inputs ----</span>
-
-    <span class="k">public</span> <span class="k">readonly</span> <span class="k">record</span> <span class="k">struct</span> RunJoinEscalated;
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> RunChild(<span class="k">string</span> Name, <span class="k">bool</span> ShouldFail);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> FailureScenarioJobs
-    {
-        <span class="c">// Scenario 1: map over three items; one item is rigged to fail. After waiting, the handler</span>
-        <span class="c">// checks MapOutcome.Failed and returns a partial summary; the parent lands Succeeded.</span>
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;run-map-soft&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task&lt;MapReport&gt; HandleMapSoft(RunMapSoft _, JobContext context, CancellationToken ct)
-        {
-            <span class="k">string</span>[] ids = [<span class="s">&quot;item-a&quot;</span>, <span class="s">&quot;item-b&quot;</span>, <span class="s">&quot;item-c&quot;</span>];
-
-            <span class="c">// learn: 1. Carry on without the items that failed</span>
-            <span class="c">// The map does not throw for a failed item. `Failed` lists them, and this parent returns a partial result</span>
-            <span class="c">// and lands Succeeded.</span>
-<span class="hl">            <span class="k">var</span> result = <span class="k">await</span> context.MapAsync(</span>
-<span class="hl">                <span class="s ct" data-ct="child" tabindex="0">&quot;process&quot;</span>,</span>
-<span class="hl">                ids,</span>
-<span class="hl">                itemKey: id =&gt; id,</span>
-<span class="hl">                child: id =&gt; <span class="k">new</span> ProcessItem(id, ShouldFail: id == <span class="s">&quot;item-b&quot;</span>),</span>
-<span class="hl">                ct</span>
-<span class="hl">            );</span>
-<span class="hl"> </span>
-<span class="hl">            <span class="k">var</span> succeeded = result.Items.Count(i =&gt; i.Outcome.Succeeded);</span>
-<span class="hl"> </span>
-<span class="hl">            <span class="k">foreach</span> (<span class="k">var</span> f <span class="k">in</span> result.Failed)</span>
-<span class="hl">            {</span>
-<span class="hl">                Console.WriteLine(<span class="s">$&quot;  item {f.Key} failed (status={f.Outcome.Status}); continuing without it&quot;</span>);</span>
-<span class="hl">            }</span>
-            <span class="c">// learn: end</span>
-
-            <span class="k">return</span> <span class="k">new</span> MapReport(<span class="s">$&quot;{succeeded}/{ids.Length} items succeeded&quot;</span>);
-        }
-
-        <span class="c">// FailAsync ends the job Failed at once, with no retry, and leaves MaxAttempts to absorb crashes; a thrown</span>
-        <span class="c">// exception would retry, and MaxAttempts = 1 would fail the job on its first crash too.</span>
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;process-item&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task ProcessItemHandler(ProcessItem input, JobContext context, CancellationToken ct)
-        {
-            <span class="k">await</span> Task.Delay(100, ct);
-            <span class="k">if</span> (input.ShouldFail)
-            {
-                Console.WriteLine(<span class="s">$&quot;  item {input.Id}: failing&quot;</span>);
-                <span class="k">await</span> context.FailAsync(<span class="s">$&quot;item {input.Id} failed intentionally&quot;</span>, ct);
-            }
-            Console.WriteLine(<span class="s">$&quot;  item {input.Id}: done&quot;</span>);
-        }
-
-        <span class="c">// Scenario 2: two children enqueued and waited for; one child fails. The handler calls</span>
-        <span class="c">// ThrowIfAnyFailed on the outcome, and the parent lands Failed at once, with no retry.</span>
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;run-join-escalated&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task HandleJoinEscalated(RunJoinEscalated _, JobContext context, CancellationToken ct)
-        {
-            <span class="k">var</span> alpha = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;alpha&quot;</span>, <span class="k">new</span> RunChild(<span class="s">&quot;alpha&quot;</span>, ShouldFail: <span class="k">false</span>), ct);
-            <span class="k">var</span> beta = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;beta&quot;</span>, <span class="k">new</span> RunChild(<span class="s">&quot;beta&quot;</span>, ShouldFail: <span class="k">true</span>), ct);
-
-            <span class="k">var</span> result = <span class="k">await</span> context.WaitChildrenAsync([alpha, beta], ct);
-
-            <span class="k">foreach</span> (<span class="k">var</span> child <span class="k">in</span> result.Failed)
-            {
-                Console.WriteLine(<span class="s">$&quot;  child {child.JobRef} failed (status={child.Status})&quot;</span>);
-            }
-
-            <span class="c">// learn: 2. Or fail the parent with its failed child</span>
-            <span class="c">// ThrowIfAnyFailed throws ChildGroupException; the parent lands Failed.</span>
-<span class="hl">            result.ThrowIfAnyFailed();</span>
-            <span class="c">// learn: end</span>
-        }
-
-        <span class="c">// FailAsync, as in process-item: the failing child ends at once and keeps its budget for crashes.</span>
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;run-child&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task RunChildHandler(RunChild input, JobContext context, CancellationToken ct)
-        {
-            <span class="k">await</span> Task.Delay(100, ct);
-            <span class="k">if</span> (input.ShouldFail)
-            {
-                Console.WriteLine(<span class="s">$&quot;  child {input.Name}: failing&quot;</span>);
-                <span class="k">await</span> context.FailAsync(<span class="s">$&quot;child {input.Name} failed intentionally&quot;</span>, ct);
-            }
-            Console.WriteLine(<span class="s">$&quot;  child {input.Name}: done&quot;</span>);
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/704-cross-namespace-child">How to start a child job in another namespace</a><span>Split work across child jobs</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A child alerts on its own failure even when the parent handles it. When the parent reports the failure, declare the child <code>AlertProfile = AlertProfileCode.None</code>.</li><li>A failed child carries the message it failed with in <code>FailureMessage</code>.</li><li><code>ThrowIfAnyFailed()</code> fails the parent at once, with no retry: a retry would find the same failed child. To recover, restart the child, then the parent.</li><li><code>&quot;process&quot;</code>, <code>&quot;alpha&quot;</code> and <code>&quot;beta&quot;</code> are how each parent finds the children it already started. A renamed child is new work.</li><li>A parent and its children are each stored under their own job name. The name in each <code>[Job(...)]</code>, such as <code>[Job(&quot;run-map-soft&quot;)]</code>,, and the namespace in <code>Run&lt;ChildFailureOutcomesJobs&gt;(&quot;child-failure-outcomes&quot;)</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>MapReport</code> is stored with each job as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>run-map-soft-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/219-child-failure-outcomes/child-failure-outcomes.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/704-cross-namespace-child">How to start a child job in another namespace</a><span>Split work across child jobs</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/219-child-failure-outcomes.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/219-child-failure-outcomes.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-children">Split work across child jobs</a></p>
         <ol>
             <li><a href="/learn/211-child-jobs" data-id="211"><span class="rail-n">1</span>Start child jobs and wait for them</a></li>
@@ -284,8 +141,8 @@ Console.WriteLine(<span class="s">$&quot;parent: {joinOutcome.Status} (expected 
             <li><a href="/learn/602-chained-jobs" data-id="602"><span class="rail-n">9</span>Chain jobs into a pipeline</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="219" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/222-find-child-job" rel="prev">Previous</a><a href="/learn/704-cross-namespace-child" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/222-find-child-job" rel="prev" aria-label="Previous: Find the child job that handles one item">Previous</a><a href="/learn/704-cross-namespace-child" rel="next" aria-label="Next: Start a child job in another namespace">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

@@ -2,14 +2,6 @@
 
 The first-job guide's app verbatim: typed result, a failure that is final and one that retries, explanation, cancel, and a wait that times out without stopping the job.
 
-- Section: Take the first steps, step 8
-- Program: `learn/000-fundamentals/026-first-job` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/026-first-job
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Write the jobs: one that retries and returns a result, one that fails for good
 
 A result-bearing job: its handler books the shipment and returns the label. The default policy, 15 attempts with backoff from one minute, suits a flaky carrier: a timeout costs an attempt, not the order.
@@ -283,10 +275,10 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 - The names in `[Job("ship-order")]` and `[Job("print-label")]`, and the namespace in `Run<ShippingJobs>("shipping")`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `ShipOrder` is stored with each job as its input, and `ShipmentLabel` as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `ship-order-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/tree/main/learn/000-fundamentals/026-first-job)
+
+Verified with every Acta release
+
 ## Next
 
 - [How to enqueue by the input's type](/learn/009-typed-enqueue.md)
-
-## More
-
-- [The whole program](/learn/026-first-job.program.md): every file as compiled, 165 lines.

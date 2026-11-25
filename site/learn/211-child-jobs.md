@@ -2,14 +2,6 @@
 
 A parent starts child jobs by name, suspends without holding a worker until every child has finished, and reads their results.
 
-- Section: Split work across child jobs, step 1
-- Program: `learn/200-durable-execution/211-child-jobs` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/211-child-jobs
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Start each child under a name
 
 On a replay of the parent, the same name answers the child that is already there, so no child starts twice.
@@ -119,14 +111,84 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 - A parent and its children are each stored under their own job name. The names in `[Job("build-snowman")]` and `[Job("roll-snowball")]`, and the namespace in `Run<ChildJobsManifest>("child-jobs")`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `BuildSnowman` is stored with each job as its input, and `FinishedSnowman` as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `build-snowman-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
-## Not in the packages
+## The lab behind it: child jobs are ordinary jobs; the join is a latch
 
-`UseLocalDatabase` and `LearnLab` are helpers of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server and prints its rows. Do not copy them into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+This program is an Engineering Lab: beside the how-to it prints the rows that show what happened, and its notes weigh the design against the alternatives.
+
+### The problem
+
+Parallel sub-work needs independent execution and failure evidence, while the parent must wait without
+holding a process or worker.
+
+### Common approaches
+
+- Run tasks in memory and join before the handler returns.
+- Use durable steps inside one job identity.
+- Create independently claimable child jobs and durable parent-owned latches.
+- Move the graph to an external workflow engine.
+
+### Why this design
+
+Acta children are normal jobs with their own retries, workers, results, and events. The parent suspends
+without a lease; child terminal outcomes set checkpoints owned by the parent, which later re-enters and
+joins the results.
+
+This lab enqueues each child with `EnqueueChildAsync` and waits for all of them with one `WaitChildrenAsync`, so
+every latch is visible. When the children come from a list, `MapAsync` does the same over the same latches
+in one call; lab 215 shows both, and lab 212 uses `MapAsync` for a map-reduce.
+
+### Trade-offs
+
+Independent jobs create more rows, claims, serialization, and failure policy than steps. The parent
+handler still replays, and child names/latches are durable contract keys.
+
+### Run the experiment
+
+```bash
+dotnet run --project learn/200-durable-execution/211-child-jobs
+```
+
+### Rows to inspect
+
+Run with `--all-columns` to execute the visible `SELECT *` Explore query first. The default Notice
+queries select the fields that prove the lesson, and the text below explains their meaning.
+
+While children run, `jobs_view` shows a suspended, unleased parent plus independently executing children
+linked by `parent_job_id`/`lineage_root_job_id`. `checkpoints_view` shows pending child latches. The final
+snapshot proves the parent resumed on a later execution.
+
+### Break it
+
+Run the built-in child failure:
+
+```bash
+dotnet run --project learn/200-durable-execution/211-child-jobs -- --fail-child
+```
+
+The head child exhausts two attempts, the parent resumes from its latch and ends failed, and the program
+prints both terminal rows instead of waiting only for success. Expected framework stack traces are
+suppressed; `events_view` retains the complete failure evidence. Continue with lab 219 for explicit
+child-failure outcome policy.
+
+### When not to use
+
+Prefer steps when work belongs to one identity, needs no independent ownership, and row/claim overhead
+matters. Prefer child jobs for separate retries, parallelism, observability, or worker namespaces. Use a
+workflow engine for very large or externally authored graphs.
+
+### Source trail
+
+- [The related Engineering Lab](https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md)
+- [`child-jobs.cs`](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/211-child-jobs/child-jobs.cs)
+- [`JobContext.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta/Handlers/JobContext.cs)
+- [`ListStaleJobChildLatches.sqlite.sql`](https://github.com/acta-dotnet/acta/blob/main/src/Acta/Operations/Execution/ListStaleJobChildLatches/ListStaleJobChildLatches.sqlite.sql)
+
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/211-child-jobs/child-jobs.cs)
+
+Verified with every Acta release
+
+`UseLocalDatabase` and `LearnLab` are helpers of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to call another job and use its result](/learn/213-call-child.md)
-
-## More
-
-- [The whole program and its notes](/learn/211-child-jobs.program.md): every file as compiled, 209 lines, and the notes on the design, the rows to inspect, and how to break it.

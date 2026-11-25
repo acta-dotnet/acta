@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Split work across child jobs","item":"https://useacta.net/learn#s-children"},{"@type":"ListItem","position":3,"name":"How to fan out over a list and merge the results","item":"https://useacta.net/learn/212-fan-out-join"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/212-fan-out-join.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/212-fan-out-join.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/212-fan-out-join"><code>learn/200-durable-execution/212-fan-out-join</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/212-fan-out-join.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Map the list onto child jobs</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Map the list onto child jobs</h2>
 <p>MapAsync starts one child per chunk and waits for all of them. Each child is keyed by its range, so a replay finds the same children by name. A child given as its generated call types the map, so each item's outcome carries the child's result and the merge reads no child by id.</p>
-<figure class="listing"><figcaption><span class="file">fan-out-join.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;add-numbers&quot;</span>)]</span>
+<figure class="listing"><figcaption><span class="file">fan-out-join.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy fan-out-join.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;add-numbers&quot;</span>)]</span>
 <span class="k">public</span> <span class="k">async</span> Task&lt;SumResult&gt; Handle(AddNumbers request, JobContext context, CancellationToken ct)
 {
 <span class="hl">    <span class="k">var</span> chunks = <span class="k">await</span> context.MapAsync(</span>
@@ -97,10 +92,10 @@
 
     <span class="k">return</span> <span class="k">new</span> SumResult(chunks.Items.Sum(item =&gt; item.Outcome.ValueOrThrow().Value));
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Stop if a child failed, then merge the results</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Stop if a child failed, then merge the results</h2>
 <p>The map does not throw for a failed child; the parent asks, and decides. <code>FailAsync</code> ends the handler there, so the merge runs only when every chunk succeeded.</p>
-<figure class="listing"><figcaption><span class="file">fan-out-join.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;add-numbers&quot;</span>)]</span>
+<figure class="listing"><figcaption><span class="file">fan-out-join.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy fan-out-join.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;add-numbers&quot;</span>)]</span>
 <span class="k">public</span> <span class="k">async</span> Task&lt;SumResult&gt; Handle(AddNumbers request, JobContext context, CancellationToken ct)
 {
     <span class="k">var</span> chunks = <span class="k">await</span> context.MapAsync(
@@ -118,110 +113,20 @@
 <span class="hl"> </span>
 <span class="hl">    <span class="k">return</span> <span class="k">new</span> SumResult(chunks.Items.Sum(item =&gt; item.Outcome.ValueOrThrow().Value));</span>
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/200-durable-execution/212-fan-out-join</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>sum 1..1000 = 500500</code></pre></figure>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/200-durable-execution/212-fan-out-join</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">sum 1..1000 = 500500</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>A child's name on the job reads is its <code>IdempotencyKey</code>: <code>{map}/{key}</code> for a map's child. List a parent's children with <code>acta.Ledger.ListJobsAsync(new ListJobsQuery(Parent: parent.JobRef))</code>.</li><li>A failed or cancelled child never throws in the parent by itself. The wait answers an outcome: call <code>ThrowIfAnyFailed()</code> to fail with it, or branch on <code>Failed</code>.</li><li>The parent wakes only when the child it is waiting on lands, so it can run several times before the group is done. Keep the work before the wait in a step.</li><li>A group does not limit how many of its children run at once; that is <code>ConcurrencyLimit</code> on the child's definition.</li><li><code>&quot;chunk&quot;</code> is how the parent finds the children it already started. A renamed child is new work: every chunk is added up again.</li><li>A parent and its children are each stored under their own job name. The names in <code>[Job(&quot;add-numbers&quot;)]</code> and <code>[Job(&quot;sum-range&quot;)]</code>, and the namespace in <code>Run&lt;FanOutJoinJobs&gt;(&quot;fan-out-join&quot;)</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>AddNumbers</code> is stored with each job as its input, and <code>SumResult</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>add-numbers-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/212-fan-out-join"><code>learn/200-durable-execution/212-fan-out-join</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">fan-out-join.cs</span><span class="file-size">85 lines</span></summary><figure class="listing"><figcaption><span class="file">fan-out-join.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to fan out over a list and merge the results</span>
-<span class="c">// `MapAsync` starts one child job per item of a list, waits for them all, and hands back each item's result for the</span>
-<span class="c">// parent to merge.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.FanOutJoin;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;FanOutJoinJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;fan-out-join&quot;</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-
-<span class="c">// Map-reduce as child jobs: replay finds the same children by name, so no chunk is summed twice.</span>
-<span class="c">// Compare 601-fan-out, where the children are fire-and-forget and nothing merges.</span>
-<span class="k">var</span> outcome = <span class="k">await</span> jobs.CallAsync(FanOutJoinJobs.AddNumbers(<span class="k">new</span> AddNumbers([<span class="k">new</span>(1, 250), <span class="k">new</span>(251, 500), <span class="k">new</span>(501, 750), <span class="k">new</span>(751, 1000)])));
-
-Console.WriteLine(<span class="s">$&quot;sum 1..1000 = {outcome.ValueOrThrow().Total}&quot;</span>);
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.FanOutJoin
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> AddNumbers(SumRange[] Chunks);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> SumRange(<span class="k">long</span> From, <span class="k">long</span> To);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> PartialSum(<span class="k">long</span> Value);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> SumResult(<span class="k">long</span> Total);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> AddNumbersJobs
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;add-numbers&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task&lt;SumResult&gt; Handle(AddNumbers request, JobContext context, CancellationToken ct)
-        {
-            <span class="c">// learn: 1. Map the list onto child jobs</span>
-            <span class="c">// MapAsync starts one child per chunk and waits for all of them. Each child is keyed by its range,</span>
-            <span class="c">// so a replay finds the same children by name. A child given as its generated call types the map,</span>
-            <span class="c">// so each item's outcome carries the child's result and the merge reads no child by id.</span>
-<span class="hl">            <span class="k">var</span> chunks = <span class="k">await</span> context.MapAsync(</span>
-<span class="hl">                <span class="s ct" data-ct="child" tabindex="0">&quot;chunk&quot;</span>,</span>
-<span class="hl">                request.Chunks,</span>
-<span class="hl">                itemKey: chunk =&gt; <span class="s">$&quot;{chunk.From}-{chunk.To}&quot;</span>,</span>
-<span class="hl">                child: chunk =&gt; FanOutJoinJobs.SumRange(chunk),</span>
-<span class="hl">                ct</span>
-<span class="hl">            );</span>
-            <span class="c">// learn: end</span>
-
-            <span class="c">// learn: 2. Stop if a child failed, then merge the results</span>
-            <span class="c">// The map does not throw for a failed child; the parent asks, and decides. `FailAsync` ends the handler</span>
-            <span class="c">// there, so the merge runs only when every chunk succeeded.</span>
-<span class="hl">            <span class="k">if</span> (!chunks.Succeeded)</span>
-<span class="hl">            {</span>
-<span class="hl">                <span class="k">await</span> context.FailAsync(<span class="s">&quot;a chunk failed&quot;</span>, ct);</span>
-<span class="hl">            }</span>
-<span class="hl"> </span>
-<span class="hl">            <span class="k">return</span> <span class="k">new</span> SumResult(chunks.Items.Sum(item =&gt; item.Outcome.ValueOrThrow().Value));</span>
-            <span class="c">// learn: end</span>
-        }
-
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sum-range&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task&lt;PartialSum&gt; Sum(SumRange range, CancellationToken ct)
-        {
-            <span class="k">await</span> Task.Delay(150, ct);
-
-            <span class="k">var</span> sum = 0L;
-            <span class="k">for</span> (<span class="k">var</span> n = range.From; n &lt;= range.To; n++)
-            {
-                sum += n;
-            }
-
-            Console.WriteLine(<span class="s">$&quot;chunk {range.From}..{range.To} = {sum}&quot;</span>);
-            <span class="k">return</span> <span class="k">new</span> PartialSum(sum);
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/215-map-wait-children">How to fan out to child jobs with Map or WaitChildren</a><span>Split work across child jobs</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A child's name on the job reads is its <code>IdempotencyKey</code>: <code>{map}/{key}</code> for a map's child. List a parent's children with <code>acta.Ledger.ListJobsAsync(new ListJobsQuery(Parent: parent.JobRef))</code>.</li><li>A failed or cancelled child never throws in the parent by itself. The wait answers an outcome: call <code>ThrowIfAnyFailed()</code> to fail with it, or branch on <code>Failed</code>.</li><li>The parent wakes only when the child it is waiting on lands, so it can run several times before the group is done. Keep the work before the wait in a step.</li><li>A group does not limit how many of its children run at once; that is <code>ConcurrencyLimit</code> on the child's definition.</li><li><code>&quot;chunk&quot;</code> is how the parent finds the children it already started. A renamed child is new work: every chunk is added up again.</li><li>A parent and its children are each stored under their own job name. The names in <code>[Job(&quot;add-numbers&quot;)]</code> and <code>[Job(&quot;sum-range&quot;)]</code>, and the namespace in <code>Run&lt;FanOutJoinJobs&gt;(&quot;fan-out-join&quot;)</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>AddNumbers</code> is stored with each job as its input, and <code>SumResult</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>add-numbers-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/212-fan-out-join/fan-out-join.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/215-map-wait-children">How to fan out to child jobs with Map or WaitChildren</a><span>Split work across child jobs</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/212-fan-out-join.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/212-fan-out-join.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-children">Split work across child jobs</a></p>
         <ol>
             <li><a href="/learn/211-child-jobs" data-id="211"><span class="rail-n">1</span>Start child jobs and wait for them</a></li>
@@ -235,8 +140,8 @@ Console.WriteLine(<span class="s">$&quot;sum 1..1000 = {outcome.ValueOrThrow().T
             <li><a href="/learn/602-chained-jobs" data-id="602"><span class="rail-n">9</span>Chain jobs into a pipeline</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="212" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/213-call-child" rel="prev">Previous</a><a href="/learn/215-map-wait-children" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/213-call-child" rel="prev" aria-label="Previous: Call another job and use its result">Previous</a><a href="/learn/215-map-wait-children" rel="next" aria-label="Next: Fan out to child jobs with Map or WaitChildren">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

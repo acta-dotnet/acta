@@ -1,4 +1,4 @@
-// The Learn section's page script: copy buttons, the person/agent switch, the question on the hub,
+// The Learn section's page script: copy buttons, the question on the hub,
 // the check questions, and which how-tos this reader has marked done (kept in this browser only).
 (() => {
   const store = {
@@ -18,30 +18,6 @@
     } catch { button.textContent = 'Select and copy'; }
     setTimeout(() => { button.textContent = 'Copy'; delete button.dataset.copied; copyStatus.textContent = ''; }, 1600);
   });
-
-  // The same page as a person reads it, or as the Markdown an agent receives.
-  const readers = [...document.querySelectorAll('[data-reader]')];
-  const personFace = document.querySelector('.person-face'), agentFace = document.querySelector('.agent-face');
-  let markdownLoaded = false;
-  async function readAs(reader) {
-    readers.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.reader === reader)));
-    personFace.hidden = reader === 'agent';
-    agentFace.hidden = reader !== 'agent';
-    store.set('acta-learn-reader', reader);
-    if (reader !== 'agent' || markdownLoaded) return;
-    markdownLoaded = true;
-    const url = readers.find(button => button.dataset.md).dataset.md, body = document.getElementById('md-body');
-    try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(String(response.status));
-      const text = await response.text();
-      body.textContent = text;
-      const tokens = Math.max(100, Math.round(text.length / 400) * 100);
-      document.querySelector('[data-md-size]').textContent = `${(new Blob([text]).size / 1024).toFixed(1)} KB, about ${tokens.toLocaleString('en')} tokens`;
-    } catch { body.textContent = `Could not load ${url}.`; }
-  }
-  readers.forEach(button => button.addEventListener('click', () => readAs(button.dataset.reader)));
-  if (store.get('acta-learn-reader', 'person') === 'agent') readAs('agent');
 
   // Done marks: a filled step in every list that names the how-to.
   const done = new Set(store.get('acta-learn-done', []));

@@ -2,14 +2,6 @@
 
 The input is a record: Acta stores it with the job and hands it to the handler as its first parameter.
 
-- Section: Take the first steps, step 2
-- Program: `learn/000-fundamentals/002-job-input` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/002-job-input
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Write the input as a record
 
 The input is plain data. Acta serializes it, stores it with the job, and hands it to the handler.
@@ -111,14 +103,12 @@ Checked every release. Before each release, Acta Verify runs this program and ch
    - c) A new type for an existing field
    - Answer: b. The stored rows have no value for the new field, so it needs a default. A renamed, removed or retyped field needs a new job name beside the old one.
 
-## Not in the packages
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/002-job-input/job-input.cs)
 
-`UseLocalDatabase` is a helper of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server. Do not copy it into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+Verified with every Acta release
+
+`UseLocalDatabase` is a helper of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to return a result and wait for it](/learn/003-job-result.md)
-
-## More
-
-- [The whole program](/learn/002-job-input.program.md): every file as compiled, 51 lines.

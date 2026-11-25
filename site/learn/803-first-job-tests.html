@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Test without sleeps or polling","item":"https://useacta.net/learn#s-test"},{"@type":"ListItem","position":3,"name":"How to test the first-job guide's app","item":"https://useacta.net/learn/803-first-job-tests"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/803-first-job-tests.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/803-first-job-tests.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Runs as a test</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/800-testing/803-first-job-tests"><code>learn/800-testing/803-first-job-tests</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/803-first-job-tests.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Start the real runtime on a throwaway database</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Start the real runtime on a throwaway database</h2>
 <p>The real runtime on a throwaway SQLite file; no claim loop runs, so nothing executes until a test drives a tick.</p>
-<figure class="listing"><figcaption><span class="file">ShippingTests.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">private</span> <span class="k">static</span> CancellationToken Ct =&gt; TestContext.Current.CancellationToken;
+<figure class="listing"><figcaption><span class="file">ShippingTests.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy ShippingTests.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">private</span> <span class="k">static</span> CancellationToken Ct =&gt; TestContext.Current.CancellationToken;
 
 <span class="k">public</span> <span class="k">async</span> ValueTask InitializeAsync()
 {
@@ -97,9 +92,9 @@
 <span class="hl">        Ct</span>
 <span class="hl">    );</span>
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Drive one tick and read the typed result</h2>
-<figure class="listing"><figcaption><span class="file">ShippingTests.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="a">[Fact]</span>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Drive one tick and read the typed result</h2>
+<figure class="listing"><figcaption><span class="file">ShippingTests.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy ShippingTests.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Fact]</span>
 <span class="k">public</span> <span class="k">async</span> Task A_shipped_order_has_a_typed_label()
 {
     <span class="k">var</span> job = <span class="k">await</span> _host.Jobs.EnqueueAsync(ShippingJobs.ShipOrder(<span class="k">new</span> ShipOrder(1042)), ct: Ct);
@@ -110,10 +105,10 @@
 <span class="hl">    <span class="k">var</span> label = <span class="k">await</span> job.GetResultAsync(Ct);</span>
 <span class="hl">    Assert.Equal(<span class="s">&quot;AP00001042&quot;</span>, label.TrackingNumber);</span>
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Make the retry due now instead of waiting for it</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Make the retry due now instead of waiting for it</h2>
 <p>The first booking times out (<code>TimeoutsLeft = 1</code>), so the first tick fails and re-arms. The retry is due about a minute out under the default backoff; the test makes it due now.</p>
-<figure class="listing"><figcaption><span class="file">ShippingTests.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="a">[Fact]</span>
+<figure class="listing"><figcaption><span class="file">ShippingTests.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy ShippingTests.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Fact]</span>
 <span class="k">public</span> <span class="k">async</span> Task A_carrier_timeout_costs_an_attempt_and_the_retry_ships()
 {
     _carrier.TimeoutsLeft = 1;
@@ -125,141 +120,18 @@
 <span class="hl">    Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> _host.RunOnceAsync(job, Ct));</span>
     Assert.Equal(<span class="s">&quot;AP00001044&quot;</span>, (<span class="k">await</span> job.GetResultAsync(Ct)).TrackingNumber);
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Run it</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Run it</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet test learn/800-testing/803-first-job-tests</code></pre></figure>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet test learn/800-testing/803-first-job-tests</code></pre></figure>
 <p class="proof checked"><b>Runs as a test.</b> This program is a test project: it passes or fails with the test suite.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>The namespace in <code>Run&lt;ShippingJobs&gt;(&quot;shipping&quot;)</code> and the job names this test drives are the same strings the app stores with every job. Treat them as permanent once jobs exist under them: renaming one in the app and in the test together keeps the test green, and leaves the jobs already stored with no handler to run them.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/800-testing/803-first-job-tests"><code>learn/800-testing/803-first-job-tests</code></a>, as it is compiled.</p>
-<details class="source-file"><summary><span class="file-name">ShippingTests.cs</span><span class="file-size">118 lines</span></summary><figure class="listing"><figcaption><span class="file">ShippingTests.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// File: ShippingTests.cs</span>
-<span class="c">// How to test the first-job guide's app</span>
-<span class="c">// The test of the first-job app ([026-first-job](../../000-fundamentals/026-first-job/)), as the first-job guide</span>
-<span class="c">// shows it: the real runtime on a throwaway SQLite file, driven one tick at a time, with a retry made due at once.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Sqlite;
-<span class="k">using</span> Acta.Testing;
-<span class="k">using</span> Microsoft.Data.Sqlite;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Shipping;
-<span class="k">using</span> Xunit;
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ShippingTests : IAsyncLifetime
-{
-    <span class="k">private</span> <span class="k">readonly</span> Carrier _carrier = <span class="k">new</span>();
-    <span class="k">private</span> <span class="k">readonly</span> LabelPrinter _printer = <span class="k">new</span>();
-    <span class="k">private</span> <span class="k">readonly</span> <span class="k">string</span> _database = <span class="s">$&quot;shipping-{Guid.NewGuid():N}.db&quot;</span>;
-    <span class="k">private</span> IActaTestHost _host = <span class="k">null</span>!;
-
-    <span class="k">private</span> <span class="k">static</span> CancellationToken Ct =&gt; TestContext.Current.CancellationToken;
-
-    <span class="k">public</span> <span class="k">async</span> ValueTask InitializeAsync()
-    {
-        <span class="c">// learn: 1. Start the real runtime on a throwaway database</span>
-        <span class="c">// The real runtime on a throwaway SQLite file; no claim loop runs, so nothing executes until a test</span>
-        <span class="c">// drives a tick.</span>
-<span class="hl">        _host = <span class="k">await</span> ActaTestHost.StartAsync(</span>
-<span class="hl">            (j, _) =&gt;</span>
-<span class="hl">            {</span>
-<span class="hl">                j.UseSqlite(sqlite =&gt;</span>
-<span class="hl">                {</span>
-<span class="hl">                    sqlite.ConnectionString = <span class="s">$&quot;Data Source={_database}&quot;</span>;</span>
-<span class="hl">                    sqlite.MigrateOnStartup = <span class="k">true</span>;</span>
-<span class="hl">                });</span>
-<span class="hl">                j.Run&lt;ShippingJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;shipping&quot;</span>);</span>
-<span class="hl">            },</span>
-<span class="hl">            <span class="k">new</span> ActaTestHostOptions { ConfigureServices = services =&gt; services.AddSingleton(_carrier).AddSingleton(_printer) },</span>
-<span class="hl">            Ct</span>
-<span class="hl">        );</span>
-        <span class="c">// learn: end</span>
-    }
-
-    <span class="k">public</span> <span class="k">async</span> ValueTask DisposeAsync()
-    {
-        <span class="k">await</span> _host.DisposeAsync();
-        SqliteConnection.ClearAllPools(); <span class="c">// the pool keeps the file open; release it before deleting</span>
-        File.Delete(_database);
-    }
-
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task A_shipped_order_has_a_typed_label()
-    {
-        <span class="k">var</span> job = <span class="k">await</span> _host.Jobs.EnqueueAsync(ShippingJobs.ShipOrder(<span class="k">new</span> ShipOrder(1042)), ct: Ct);
-        Assert.Equal(JobStatusCode.Ready, (<span class="k">await</span> job.GetStatusAsync(Ct))?.Status);
-
-        <span class="c">// learn: 2. Drive one tick and read the typed result</span>
-<span class="hl">        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> _host.RunOnceAsync(job, Ct));</span>
-<span class="hl"> </span>
-<span class="hl">        <span class="k">var</span> label = <span class="k">await</span> job.GetResultAsync(Ct);</span>
-<span class="hl">        Assert.Equal(<span class="s">&quot;AP00001042&quot;</span>, label.TrackingNumber);</span>
-        <span class="c">// learn: end</span>
-    }
-
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task A_carrier_timeout_costs_an_attempt_and_the_retry_ships()
-    {
-        _carrier.TimeoutsLeft = 1;
-        <span class="k">var</span> job = <span class="k">await</span> _host.Jobs.EnqueueAsync(ShippingJobs.ShipOrder(<span class="k">new</span> ShipOrder(1044)), ct: Ct);
-
-        Assert.Equal(ActaRunStatus.Rearmed, <span class="k">await</span> _host.RunOnceAsync(job, Ct));
-
-        <span class="c">// learn: 3. Make the retry due now instead of waiting for it</span>
-        <span class="c">// The first booking times out (`TimeoutsLeft = 1`), so the first tick fails and re-arms. The retry is due about a</span>
-        <span class="c">// minute out under the default backoff; the test makes it due now.</span>
-<span class="hl">        <span class="k">await</span> _host.ForceJobDueAsync(job, Ct);</span>
-<span class="hl">        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> _host.RunOnceAsync(job, Ct));</span>
-        <span class="c">// learn: end</span>
-        Assert.Equal(<span class="s">&quot;AP00001044&quot;</span>, (<span class="k">await</span> job.GetResultAsync(Ct)).TrackingNumber);
-    }
-
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task A_one_attempt_job_fails_for_good_and_explains_itself()
-    {
-        _printer.Online = <span class="k">false</span>;
-        <span class="k">var</span> job = <span class="k">await</span> _host.Jobs.EnqueueAsync(<span class="k">new</span> PrintLabel(<span class="s">&quot;AP00001042&quot;</span>), ct: Ct);
-
-        Assert.Equal(ActaRunStatus.Failed, <span class="k">await</span> _host.RunOnceAsync(job, Ct));
-
-        <span class="k">var</span> why = <span class="k">await</span> job.ExplainAsync(Ct);
-        Assert.NotNull(why);
-        Assert.Equal(JobStatusCode.Failed, why.Status);
-        Assert.Contains(<span class="s">&quot;Printer offline&quot;</span>, why.Reason ?? <span class="s">&quot;&quot;</span>);
-    }
-
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task A_wait_timeout_ends_the_wait_and_not_the_job()
-    {
-        <span class="k">var</span> job = <span class="k">await</span> _host.Jobs.EnqueueAsync(<span class="k">new</span> ShipOrder(7), ct: Ct);
-
-        <span class="k">var</span> outcome = <span class="k">await</span> job.WaitAsync(TimeSpan.FromMilliseconds(50), Ct);
-
-        Assert.True(outcome.TimedOut);
-        Assert.Equal(JobStatusCode.Ready, (<span class="k">await</span> job.GetStatusAsync(Ct))?.Status);
-        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> _host.RunOnceAsync(job, Ct));
-    }
-
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task A_queued_job_cancels_and_never_runs()
-    {
-        <span class="k">var</span> job = <span class="k">await</span> _host.Jobs.ScheduleAsync(<span class="k">new</span> ShipOrder(8), TimeSpan.FromHours(1), ct: Ct);
-
-        <span class="k">var</span> cancelled = <span class="k">await</span> job.CancelAsync(reasonMessage: <span class="s">&quot;customer withdrew the order&quot;</span>, ct: Ct);
-
-        Assert.Equal(ControlAction.Applied, cancelled.Action);
-        Assert.Equal(ActaRunStatus.NothingClaimed, <span class="k">await</span> _host.RunOnceAsync(job, Ct));
-        Assert.Equal(JobStatusCode.Cancelled, (<span class="k">await</span> job.GetStatusAsync(Ct))?.Status);
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/804-continuous-synchronization-tests">How to test a recurring synchronization job</a><span>Test without sleeps or polling</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The namespace in <code>Run&lt;ShippingJobs&gt;(&quot;shipping&quot;)</code> and the job names this test drives are the same strings the app stores with every job. Treat them as permanent once jobs exist under them: renaming one in the app and in the test together keeps the test green, and leaves the jobs already stored with no handler to run them.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/800-testing/803-first-job-tests/ShippingTests.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/804-continuous-synchronization-tests">How to test a recurring synchronization job</a><span>Test without sleeps or polling</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/803-first-job-tests.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/803-first-job-tests.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-test">Test without sleeps or polling</a></p>
         <ol>
             <li><a href="/learn/801-testing-jobs" data-id="801"><span class="rail-n">1</span>Test a handler with the test host</a></li>
@@ -268,8 +140,8 @@
             <li><a href="/learn/804-continuous-synchronization-tests" data-id="804"><span class="rail-n">4</span>Test a recurring synchronization job</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="803" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/802-testing-durable-jobs" rel="prev">Previous</a><a href="/learn/804-continuous-synchronization-tests" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/802-testing-durable-jobs" rel="prev" aria-label="Previous: Test a job that waits for a signal">Previous</a><a href="/learn/804-continuous-synchronization-tests" rel="next" aria-label="Next: Test a recurring synchronization job">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

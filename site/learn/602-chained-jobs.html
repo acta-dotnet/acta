@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Split work across child jobs","item":"https://useacta.net/learn#s-children"},{"@type":"ListItem","position":3,"name":"How to chain jobs into a pipeline","item":"https://useacta.net/learn/602-chained-jobs"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/602-chained-jobs.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/602-chained-jobs.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/600-job-composition/602-chained-jobs"><code>learn/600-job-composition/602-chained-jobs</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/602-chained-jobs.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Enqueue the next stage as the last act of this one</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Enqueue the next stage as the last act of this one</h2>
 <p>The enqueue happens before this stage completes, so a replay repeats it. The key, taken from the document, makes the repeat answer the existing job.</p>
-<figure class="listing"><figcaption><span class="file">chained-jobs.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> IngestDocumentJob(IJobs jobs)
+<figure class="listing"><figcaption><span class="file">chained-jobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy chained-jobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> IngestDocumentJob(IJobs jobs)
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;ingest-document&quot;</span>)]</span>
     <span class="k">public</span> <span class="k">async</span> Task Handle(IngestDocument input, CancellationToken ct)
@@ -88,10 +83,10 @@
 <span class="hl">        <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> RenderPdf(input.FileName), o =&gt; o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(<span class="s">$&quot;render-{input.FileName}&quot;</span>)</span>, ct);</span>
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Let the next stage hand on the same way</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Let the next stage hand on the same way</h2>
 <p>Every stage enqueues the one after it under a key of its own; the last stage enqueues nothing.</p>
-<figure class="listing"><figcaption><span class="file">chained-jobs.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> RenderPdfJob(IJobs jobs)
+<figure class="listing"><figcaption><span class="file">chained-jobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy chained-jobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> RenderPdfJob(IJobs jobs)
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;render-pdf&quot;</span>)]</span>
     <span class="k">public</span> <span class="k">async</span> Task Handle(RenderPdf input, CancellationToken ct)
@@ -100,103 +95,22 @@
 <span class="hl">        <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> ArchiveFile(input.FileName), o =&gt; o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(<span class="s">$&quot;archive-{input.FileName}&quot;</span>)</span>, ct);</span>
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/600-job-composition/602-chained-jobs</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>ingested report.md
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/600-job-composition/602-chained-jobs</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">ingested report.md
 rendered report.md -&gt; PDF
 archived report.md - pipeline done</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>A parent and its children are each stored under their own job name. The names in <code>[Job(&quot;ingest-document&quot;)]</code>, <code>[Job(&quot;render-pdf&quot;)]</code> and <code>[Job(&quot;archive-file&quot;)]</code>, and the namespace in <code>Run&lt;ChainedJobsManifest&gt;(&quot;chained-jobs&quot;)</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>IngestDocument</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>ingest-document-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/600-job-composition/602-chained-jobs"><code>learn/600-job-composition/602-chained-jobs</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">chained-jobs.cs</span><span class="file-size">76 lines</span></summary><figure class="listing"><figcaption><span class="file">chained-jobs.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to chain jobs into a pipeline</span>
-<span class="c">// Each stage is a job of its own that enqueues the next one, with an idempotency key so a replayed handoff starts</span>
-<span class="c">// no second pipeline.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.ChainedJobs;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;ChainedJobsManifest&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;chained-jobs&quot;</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-
-<span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> IngestDocument(<span class="s">&quot;report.md&quot;</span>));
-Console.WriteLine(<span class="s">&quot;Enqueued the first stage. Worker is running - press Ctrl+C to stop.&quot;</span>);
-
-<span class="k">await</span> host.WaitForShutdownAsync();
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.ChainedJobs
-{
-    <span class="c">// Each stage enqueues the next. Unlike 206's in-handler step chain, every stage is its own durable</span>
-    <span class="c">// job, so a crash mid-pipeline re-runs only the in-flight stage; stages already finished are not</span>
-    <span class="c">// re-executed.</span>
-    <span class="c">//</span>
-    <span class="c">// What a crash CAN repeat is the handoff itself. The enqueue happens before the stage completes,</span>
-    <span class="c">// so a replay enqueues the next stage again. Each handoff therefore carries an idempotency key</span>
-    <span class="c">// derived from the document, which makes the replay return the existing job rather than a second</span>
-    <span class="c">// pipeline running beside the first.</span>
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> IngestDocument(<span class="k">string</span> FileName);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> RenderPdf(<span class="k">string</span> FileName);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> ArchiveFile(<span class="k">string</span> FileName);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> IngestDocumentJob(IJobs jobs)
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;ingest-document&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task Handle(IngestDocument input, CancellationToken ct)
-        {
-            Console.WriteLine(<span class="s">$&quot;ingested {input.FileName}&quot;</span>);
-            <span class="c">// learn: 1. Enqueue the next stage as the last act of this one</span>
-            <span class="c">// The enqueue happens before this stage completes, so a replay repeats it. The key, taken from the</span>
-            <span class="c">// document, makes the repeat answer the existing job.</span>
-<span class="hl">            <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> RenderPdf(input.FileName), o =&gt; o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(<span class="s">$&quot;render-{input.FileName}&quot;</span>)</span>, ct);</span>
-            <span class="c">// learn: end</span>
-        }
-    }
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> RenderPdfJob(IJobs jobs)
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;render-pdf&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task Handle(RenderPdf input, CancellationToken ct)
-        {
-            Console.WriteLine(<span class="s">$&quot;rendered {input.FileName} -&gt; PDF&quot;</span>);
-            <span class="c">// learn: 2. Let the next stage hand on the same way</span>
-            <span class="c">// Every stage enqueues the one after it under a key of its own; the last stage enqueues nothing.</span>
-<span class="hl">            <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> ArchiveFile(input.FileName), o =&gt; o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(<span class="s">$&quot;archive-{input.FileName}&quot;</span>)</span>, ct);</span>
-            <span class="c">// learn: end</span>
-        }
-    }
-
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> ArchiveFileJob
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;archive-file&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(ArchiveFile input) =&gt; Console.WriteLine(<span class="s">$&quot;archived {input.FileName} - pipeline done&quot;</span>);
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/016-max-attempts">How to limit how many times a job retries</a><span>Decide what happens when work fails</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A parent and its children are each stored under their own job name. The names in <code>[Job(&quot;ingest-document&quot;)]</code>, <code>[Job(&quot;render-pdf&quot;)]</code> and <code>[Job(&quot;archive-file&quot;)]</code>, and the namespace in <code>Run&lt;ChainedJobsManifest&gt;(&quot;chained-jobs&quot;)</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>IngestDocument</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>ingest-document-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/600-job-composition/602-chained-jobs/chained-jobs.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/016-max-attempts">How to limit how many times a job retries</a><span>Decide what happens when work fails</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/602-chained-jobs.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/602-chained-jobs.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-children">Split work across child jobs</a></p>
         <ol>
             <li><a href="/learn/211-child-jobs" data-id="211"><span class="rail-n">1</span>Start child jobs and wait for them</a></li>
@@ -210,8 +124,8 @@ Console.WriteLine(<span class="s">&quot;Enqueued the first stage. Worker is runn
             <li aria-current="page"><a href="/learn/602-chained-jobs" data-id="602"><span class="rail-n">9</span>Chain jobs into a pipeline</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="602" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/601-fan-out" rel="prev">Previous</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/601-fan-out" rel="prev" aria-label="Previous: Enqueue many independent jobs from a handler">Previous</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

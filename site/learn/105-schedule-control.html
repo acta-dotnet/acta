@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Run work on a schedule","item":"https://useacta.net/learn#s-schedule"},{"@type":"ListItem","position":3,"name":"How to pause and resume a schedule","item":"https://useacta.net/learn/105-schedule-control"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/105-schedule-control.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/105-schedule-control.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/100-scheduling/105-schedule-control"><code>learn/100-scheduling/105-schedule-control</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/105-schedule-control.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Name the schedule</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Name the schedule</h2>
 <p>A schedule is named by its namespace, its job, and its own name. The development start deploys the schedule before the worker starts, so its row exists once StartAsync returns.</p>
-<figure class="listing"><figcaption><span class="file">schedule-control.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">using</span> <span class="k">var</span> host = builder.Build();
+<figure class="listing"><figcaption><span class="file">schedule-control.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy schedule-control.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">using</span> <span class="k">var</span> host = builder.Build();
 <span class="k">await</span> host.StartAsync();
 
 <span class="k">var</span> schedules = host.Services.GetRequiredService&lt;IActaOperations&gt;().Schedules;
@@ -91,10 +86,10 @@ Console.WriteLine(<span class="s">&quot;Pausing schedule indefinitely...&quot;</
 
 <span class="k">var</span> r1 = <span class="k">await</span> schedules.PauseAsync(lookup, untilUtc: <span class="k">null</span>, reasonMessage: <span class="s">&quot;maintenance window&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;After indefinite pause: status={r1.Status} next-run={r1.NextOccurrenceAtUtc?.ToString(&quot;O&quot;) ?? &quot;(none)&quot;}&quot;</span>);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Pause it until someone resumes it</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Pause it until someone resumes it</h2>
 <p>An indefinite pause: the schedule does not fire until an operator explicitly resumes it.</p>
-<figure class="listing"><figcaption><span class="file">schedule-control.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">var</span> lookup = <span class="k">new</span> ScheduleLookup(<span class="s">&quot;schedule-control&quot;</span>, <span class="s">&quot;hourly-report&quot;</span>, <span class="s">&quot;every-hour&quot;</span>);
+<figure class="listing"><figcaption><span class="file">schedule-control.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy schedule-control.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> lookup = <span class="k">new</span> ScheduleLookup(<span class="s">&quot;schedule-control&quot;</span>, <span class="s">&quot;hourly-report&quot;</span>, <span class="s">&quot;every-hour&quot;</span>);
 
 Console.WriteLine(<span class="s">&quot;Pausing schedule indefinitely...&quot;</span>);
 
@@ -105,10 +100,10 @@ Console.WriteLine(<span class="s">$&quot;After indefinite pause: status={r1.Stat
 Console.WriteLine(<span class="s">$&quot;Replacing with timed pause until {resumeAt:O}...&quot;</span>);
 <span class="k">var</span> r2 = <span class="k">await</span> schedules.PauseAsync(lookup, untilUtc: resumeAt, reasonMessage: <span class="s">&quot;drain window&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;After timed pause: status={r2.Status} paused-until={r2.PausedUntilUtc?.ToString(&quot;O&quot;) ?? &quot;(none)&quot;}&quot;</span>);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Or pause it until an instant</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Or pause it until an instant</h2>
 <p>A timed pause: the scheduler resumes the schedule by itself when the timestamp passes.</p>
-<figure class="listing"><figcaption><span class="file">schedule-control.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code>Console.WriteLine(<span class="s">&quot;Pausing schedule indefinitely...&quot;</span>);
+<figure class="listing"><figcaption><span class="file">schedule-control.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy schedule-control.cs">Copy</button></figcaption><pre><code class="language-csharp">Console.WriteLine(<span class="s">&quot;Pausing schedule indefinitely...&quot;</span>);
 
 <span class="k">var</span> r1 = <span class="k">await</span> schedules.PauseAsync(lookup, untilUtc: <span class="k">null</span>, reasonMessage: <span class="s">&quot;maintenance window&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;After indefinite pause: status={r1.Status} next-run={r1.NextOccurrenceAtUtc?.ToString(&quot;O&quot;) ?? &quot;(none)&quot;}&quot;</span>);
@@ -122,10 +117,10 @@ Console.WriteLine(<span class="s">&quot;Resuming schedule...&quot;</span>);
 
 <span class="k">var</span> r3 = <span class="k">await</span> schedules.ResumeAsync(lookup, reasonMessage: <span class="s">&quot;drain complete&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;After resume: status={r3.Status} next-run={r3.NextOccurrenceAtUtc?.ToString(&quot;O&quot;) ?? &quot;(none)&quot;}&quot;</span>);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Resume it</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Resume it</h2>
 <p>A resume clears the pause and keeps the cursor; the next admission pass decides any missed occurrence.</p>
-<figure class="listing"><figcaption><span class="file">schedule-control.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code>Console.WriteLine(<span class="s">&quot;Resuming schedule...&quot;</span>);
+<figure class="listing"><figcaption><span class="file">schedule-control.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy schedule-control.cs">Copy</button></figcaption><pre><code class="language-csharp">Console.WriteLine(<span class="s">&quot;Resuming schedule...&quot;</span>);
 
 <span class="hl"><span class="k">var</span> r3 = <span class="k">await</span> schedules.ResumeAsync(lookup, reasonMessage: <span class="s">&quot;drain complete&quot;</span>);</span>
 Console.WriteLine(<span class="s">$&quot;After resume: status={r3.Status} next-run={r3.NextOccurrenceAtUtc?.ToString(&quot;O&quot;) ?? &quot;(none)&quot;}&quot;</span>);
@@ -134,9 +129,9 @@ Console.WriteLine(<span class="s">$&quot;After resume: status={r3.Status} next-r
 <span class="k">var</span> page = <span class="k">await</span> queries.Schedules.ListAsync(<span class="k">new</span> ListSchedulesQuery(JobNamespace: <span class="s">&quot;schedule-control&quot;</span>));
 <span class="k">var</span> item = page.Items.FirstOrDefault(i =&gt; i.ScheduleName == <span class="s">&quot;every-hour&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;Query confirms: status={item?.Status} next-run={item?.NextOccurrenceAtUtc?.ToString(&quot;O&quot;) ?? &quot;(none)&quot;}&quot;</span>);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">5</span>The job it acts on</h2>
-<figure class="listing"><figcaption><span class="file">schedule-control.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> HourlyReportJob
+</section>
+<section class="step" id="step-5"><h2><span class="step-n">5</span>The job it acts on</h2>
+<figure class="listing"><figcaption><span class="file">schedule-control.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy schedule-control.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> HourlyReportJob
 {
     <span class="c">// 1h interval: will not fire during the short demo run, so only schedule-control is exercised.</span>
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;hourly-report&quot;</span>, <span class="st" data-st="event-recording" tabindex="0">EventRecording = EventRecordingCode.Failures</span>)]</span>
@@ -147,106 +142,23 @@ Console.WriteLine(<span class="s">$&quot;Query confirms: status={item?.Status} n
         Console.WriteLine(<span class="s">&quot;hourly report generated&quot;</span>);
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">6</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-6"><h2><span class="step-n">6</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/100-scheduling/105-schedule-control</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>After indefinite pause: status=Paused
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/100-scheduling/105-schedule-control</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">After indefinite pause: status=Paused
 After timed pause: status=Paused paused-until=
 After resume: status=Active
 Query confirms: status=Active</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;hourly-report&quot;)]</code> and the namespace in <code>Run&lt;ScheduleControlJobs&gt;(&quot;schedule-control&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/100-scheduling/105-schedule-control"><code>learn/100-scheduling/105-schedule-control</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">schedule-control.cs</span><span class="file-size">78 lines</span></summary><figure class="listing"><figcaption><span class="file">schedule-control.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to pause and resume a schedule</span>
-<span class="c">// `operations.Schedules` pauses a schedule from outside the handler, for good or until an instant, and resumes it.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.ScheduleControl;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;ScheduleControlJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;schedule-control&quot;</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> schedules = host.Services.GetRequiredService&lt;IActaOperations&gt;().Schedules;
-<span class="k">var</span> queries = host.Services.GetRequiredService&lt;IActaOperations&gt;();
-
-<span class="c">// learn: 1. Name the schedule</span>
-<span class="c">// A schedule is named by its namespace, its job, and its own name.</span>
-<span class="c">// The development start deploys the schedule before the worker starts, so its row exists once StartAsync returns.</span>
-<span class="hl"><span class="k">var</span> lookup = <span class="k">new</span> ScheduleLookup(<span class="s">&quot;schedule-control&quot;</span>, <span class="s">&quot;hourly-report&quot;</span>, <span class="s">&quot;every-hour&quot;</span>);</span>
-
-<span class="c">// learn: end</span>
-
-Console.WriteLine(<span class="s">&quot;Pausing schedule indefinitely...&quot;</span>);
-
-<span class="c">// learn: 2. Pause it until someone resumes it</span>
-<span class="c">// An indefinite pause: the schedule does not fire until an operator explicitly resumes it.</span>
-<span class="hl"><span class="k">var</span> r1 = <span class="k">await</span> schedules.PauseAsync(lookup, untilUtc: <span class="k">null</span>, reasonMessage: <span class="s">&quot;maintenance window&quot;</span>);</span>
-
-<span class="c">// learn: end</span>
-Console.WriteLine(<span class="s">$&quot;After indefinite pause: status={r1.Status} next-run={r1.NextOccurrenceAtUtc?.ToString(&quot;O&quot;) ?? &quot;(none)&quot;}&quot;</span>);
-
-<span class="c">// learn: 3. Or pause it until an instant</span>
-<span class="c">// A timed pause: the scheduler resumes the schedule by itself when the timestamp passes.</span>
-<span class="hl"><span class="k">var</span> resumeAt = DateTime.UtcNow.AddHours(2);</span>
-<span class="hl">Console.WriteLine(<span class="s">$&quot;Replacing with timed pause until {resumeAt:O}...&quot;</span>);</span>
-<span class="hl"><span class="k">var</span> r2 = <span class="k">await</span> schedules.PauseAsync(lookup, untilUtc: resumeAt, reasonMessage: <span class="s">&quot;drain window&quot;</span>);</span>
-
-<span class="c">// learn: end</span>
-Console.WriteLine(<span class="s">$&quot;After timed pause: status={r2.Status} paused-until={r2.PausedUntilUtc?.ToString(&quot;O&quot;) ?? &quot;(none)&quot;}&quot;</span>);
-
-Console.WriteLine(<span class="s">&quot;Resuming schedule...&quot;</span>);
-
-<span class="c">// learn: 4. Resume it</span>
-<span class="c">// A resume clears the pause and keeps the cursor; the next admission pass decides any missed occurrence.</span>
-<span class="hl"><span class="k">var</span> r3 = <span class="k">await</span> schedules.ResumeAsync(lookup, reasonMessage: <span class="s">&quot;drain complete&quot;</span>);</span>
-
-<span class="c">// learn: end</span>
-Console.WriteLine(<span class="s">$&quot;After resume: status={r3.Status} next-run={r3.NextOccurrenceAtUtc?.ToString(&quot;O&quot;) ?? &quot;(none)&quot;}&quot;</span>);
-
-<span class="c">// Confirm via the query surface that the schedule is active again and has a next-run time.</span>
-<span class="k">var</span> page = <span class="k">await</span> queries.Schedules.ListAsync(<span class="k">new</span> ListSchedulesQuery(JobNamespace: <span class="s">&quot;schedule-control&quot;</span>));
-<span class="k">var</span> item = page.Items.FirstOrDefault(i =&gt; i.ScheduleName == <span class="s">&quot;every-hour&quot;</span>);
-Console.WriteLine(<span class="s">$&quot;Query confirms: status={item?.Status} next-run={item?.NextOccurrenceAtUtc?.ToString(&quot;O&quot;) ?? &quot;(none)&quot;}&quot;</span>);
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.ScheduleControl
-{
-    <span class="k">public</span> <span class="k">readonly</span> <span class="k">record</span> <span class="k">struct</span> GenerateHourlyReport;
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> HourlyReportJob
-    {
-        <span class="c">// 1h interval: will not fire during the short demo run, so only schedule-control is exercised.</span>
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;hourly-report&quot;</span>, <span class="st" data-st="event-recording" tabindex="0">EventRecording = EventRecordingCode.Failures</span>)]</span>
-        <span class="a">[Schedule(<span class="s">&quot;every-hour&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;1h&quot;</span></span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task Handle(GenerateHourlyReport input, CancellationToken ct)
-        {
-            <span class="k">await</span> Task.Delay(100, ct);
-            Console.WriteLine(<span class="s">&quot;hourly report generated&quot;</span>);
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/108-calendar-catalog">How to drive a schedule from a published calendar</a><span>Run work on a schedule</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;hourly-report&quot;)]</code> and the namespace in <code>Run&lt;ScheduleControlJobs&gt;(&quot;schedule-control&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/105-schedule-control/schedule-control.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/108-calendar-catalog">How to drive a schedule from a published calendar</a><span>Run work on a schedule</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/105-schedule-control.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/105-schedule-control.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-schedule">Run work on a schedule</a></p>
         <ol>
             <li><a href="/learn/101-recurring-job" data-id="101"><span class="rail-n">1</span>Run a job on a repeating schedule</a></li>
@@ -264,8 +176,8 @@ Console.WriteLine(<span class="s">$&quot;Query confirms: status={item?.Status} n
             <li><a href="/learn/214-reset-state" data-id="214"><span class="rail-n">13</span>Start each firing of a recurring job clean</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="105" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/106-schedule-misfire" rel="prev">Previous</a><a href="/learn/108-calendar-catalog" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/106-schedule-misfire" rel="prev" aria-label="Previous: Decide what happens to runs a schedule missed">Previous</a><a href="/learn/108-calendar-catalog" rel="next" aria-label="Next: Drive a schedule from a published calendar">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

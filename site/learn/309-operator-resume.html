@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Watch and control running work","item":"https://useacta.net/learn#s-operate"},{"@type":"ListItem","position":3,"name":"How to pause and resume a job from outside","item":"https://useacta.net/learn/309-operator-resume"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/309-operator-resume.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/309-operator-resume.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/300-failure-and-recovery/309-operator-resume"><code>learn/300-failure-and-recovery/309-operator-resume</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/309-operator-resume.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Pause the job</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Pause the job</h2>
 <p>The job is not yet claimable (delayed), so the transition is Applied.</p>
-<figure class="listing"><figcaption><span class="file">operator-resume.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// Enqueue with a 5-second delay so the job sits in a schedulable state and the pause lands before</span>
+<figure class="listing"><figcaption><span class="file">operator-resume.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-resume.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// Enqueue with a 5-second delay so the job sits in a schedulable state and the pause lands before</span>
 <span class="c">// the worker can claim it. The delay is resolved on the database clock (db_now + 5s).</span>
 <span class="k">var</span> handle = <span class="k">await</span> jobs.ScheduleAsync(<span class="k">new</span> ProcessReport(<span class="s">&quot;q3-summary&quot;</span>), TimeSpan.FromSeconds(5));
 Console.WriteLine(<span class="s">$&quot;Enqueued job {handle.JobRef} with a 5-second delay.&quot;</span>);
@@ -89,25 +84,25 @@ Console.WriteLine(<span class="s">$&quot;PauseAsync -&gt; action={pauseResult.Ac
 
 <span class="k">var</span> resumeResult = <span class="k">await</span> jobs.ResumeAsync(handle, <span class="s">&quot;review complete&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;ResumeAsync -&gt; action={resumeResult.Action} status={resumeResult.Status}&quot;</span>);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Resume it</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Resume it</h2>
 <p>A resume moves the Paused job back to Ready at the due time it kept, so the worker claims it once the 5-second delay is up.</p>
-<figure class="listing"><figcaption><span class="file">operator-resume.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">var</span> pauseResult = <span class="k">await</span> jobs.PauseAsync(handle, <span class="s">&quot;review window&quot;</span>);
+<figure class="listing"><figcaption><span class="file">operator-resume.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-resume.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> pauseResult = <span class="k">await</span> jobs.PauseAsync(handle, <span class="s">&quot;review window&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;PauseAsync -&gt; action={pauseResult.Action} status={pauseResult.Status}&quot;</span>);
 
 <span class="hl"><span class="k">var</span> resumeResult = <span class="k">await</span> jobs.ResumeAsync(handle, <span class="s">&quot;review complete&quot;</span>);</span>
 Console.WriteLine(<span class="s">$&quot;ResumeAsync -&gt; action={resumeResult.Action} status={resumeResult.Status}&quot;</span>);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Read the answer: a finished job refuses</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Read the answer: a finished job refuses</h2>
 <p>A pause of a terminal (Succeeded) job is Rejected, because terminal jobs cannot be paused.</p>
-<figure class="listing"><figcaption><span class="file">operator-resume.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code>Console.WriteLine(<span class="s">$&quot;Job finished with status={status}&quot;</span>);
+<figure class="listing"><figcaption><span class="file">operator-resume.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-resume.cs">Copy</button></figcaption><pre><code class="language-csharp">Console.WriteLine(<span class="s">$&quot;Job finished with status={status}&quot;</span>);
 
 <span class="hl"><span class="k">var</span> rejectedResult = <span class="k">await</span> jobs.PauseAsync(handle, <span class="s">&quot;too late&quot;</span>);</span>
 <span class="hl">Console.WriteLine(<span class="s">$&quot;PauseAsync on terminal -&gt; action={rejectedResult.Action} blocking-status={rejectedResult.Status}&quot;</span>);</span></code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Read the reasons on the timeline</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Read the reasons on the timeline</h2>
 <p>Each control leaves an event that carries the reason it was given.</p>
-<figure class="listing"><figcaption><span class="file">operator-resume.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code>Console.WriteLine(<span class="s">$&quot;Job finished with status={status}&quot;</span>);
+<figure class="listing"><figcaption><span class="file">operator-resume.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-resume.cs">Copy</button></figcaption><pre><code class="language-csharp">Console.WriteLine(<span class="s">$&quot;Job finished with status={status}&quot;</span>);
 
 <span class="k">var</span> rejectedResult = <span class="k">await</span> jobs.PauseAsync(handle, <span class="s">&quot;too late&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;PauseAsync on terminal -&gt; action={rejectedResult.Action} blocking-status={rejectedResult.Status}&quot;</span>);
@@ -120,9 +115,9 @@ Console.WriteLine(<span class="s">$&quot;PauseAsync on terminal -&gt; action={re
 <span class="hl">}</span>
 
 <span class="k">await</span> host.StopAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">5</span>The job it acts on</h2>
-<figure class="listing"><figcaption><span class="file">operator-resume.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ProcessReportJob
+</section>
+<section class="step" id="step-5"><h2><span class="step-n">5</span>The job it acts on</h2>
+<figure class="listing"><figcaption><span class="file">operator-resume.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-resume.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ProcessReportJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;process-report&quot;</span>)]</span>
     <span class="k">public</span> <span class="k">async</span> Task Handle(ProcessReport input, CancellationToken ct)
@@ -132,115 +127,23 @@ Console.WriteLine(<span class="s">$&quot;PauseAsync on terminal -&gt; action={re
         Console.WriteLine(<span class="s">$&quot;[{input.Name}] processing done&quot;</span>);
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">6</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-6"><h2><span class="step-n">6</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/300-failure-and-recovery/309-operator-resume</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>PauseAsync -&gt; action=Applied status=Paused
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/300-failure-and-recovery/309-operator-resume</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">PauseAsync -&gt; action=Applied status=Paused
 ResumeAsync -&gt; action=Applied status=Ready
 Job finished with status=Succeeded
 PauseAsync on terminal -&gt; action=Rejected blocking-status=Succeeded</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>An operator can pause, resume or restart a job long after it was enqueued, and the job asks for its handler by name. The name in <code>[Job(&quot;process-report&quot;)]</code> and the namespace in <code>Run&lt;OperatorResumeJobs&gt;(&quot;operator-resume&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ProcessReport</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>process-report-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/300-failure-and-recovery/309-operator-resume"><code>learn/300-failure-and-recovery/309-operator-resume</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">operator-resume.cs</span><span class="file-size">87 lines</span></summary><figure class="listing"><figcaption><span class="file">operator-resume.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to pause and resume a job from outside</span>
-<span class="c">// `IJobs.PauseAsync` and `ResumeAsync` pause and resume a job from outside its handler. Each answers whether it was</span>
-<span class="c">// applied or rejected, and its reason lands on the job's timeline.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.OperatorResume;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;OperatorResumeJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;operator-resume&quot;</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-<span class="k">var</span> queries = host.Services.GetRequiredService&lt;IActaOperations&gt;();
-
-<span class="c">// Enqueue with a 5-second delay so the job sits in a schedulable state and the pause lands before</span>
-<span class="c">// the worker can claim it. The delay is resolved on the database clock (db_now + 5s).</span>
-<span class="k">var</span> handle = <span class="k">await</span> jobs.ScheduleAsync(<span class="k">new</span> ProcessReport(<span class="s">&quot;q3-summary&quot;</span>), TimeSpan.FromSeconds(5));
-Console.WriteLine(<span class="s">$&quot;Enqueued job {handle.JobRef} with a 5-second delay.&quot;</span>);
-
-<span class="c">// learn: 1. Pause the job</span>
-<span class="c">// The job is not yet claimable (delayed), so the transition is Applied.</span>
-<span class="hl"><span class="k">var</span> pauseResult = <span class="k">await</span> jobs.PauseAsync(handle, <span class="s">&quot;review window&quot;</span>);</span>
-
-<span class="c">// learn: end</span>
-Console.WriteLine(<span class="s">$&quot;PauseAsync -&gt; action={pauseResult.Action} status={pauseResult.Status}&quot;</span>);
-
-<span class="c">// learn: 2. Resume it</span>
-<span class="c">// A resume moves the Paused job back to Ready at the due time it kept, so the worker claims it once the</span>
-<span class="c">// 5-second delay is up.</span>
-<span class="hl"><span class="k">var</span> resumeResult = <span class="k">await</span> jobs.ResumeAsync(handle, <span class="s">&quot;review complete&quot;</span>);</span>
-
-<span class="c">// learn: end</span>
-Console.WriteLine(<span class="s">$&quot;ResumeAsync -&gt; action={resumeResult.Action} status={resumeResult.Status}&quot;</span>);
-
-<span class="c">// Poll until the worker finishes the job (terminal status).</span>
-JobStatusCode? status;
-<span class="k">do</span>
-{
-    <span class="k">await</span> Task.Delay(300);
-    status = (<span class="k">await</span> jobs.GetStatusAsync(handle))?.Status;
-} <span class="k">while</span> (status <span class="k">is</span> <span class="k">not</span> <span class="k">null</span> &amp;&amp; !status.Value.IsFinished);
-
-Console.WriteLine(<span class="s">$&quot;Job finished with status={status}&quot;</span>);
-
-<span class="c">// learn: 3. Read the answer: a finished job refuses</span>
-<span class="c">// A pause of a terminal (Succeeded) job is Rejected, because terminal jobs cannot be paused.</span>
-<span class="hl"><span class="k">var</span> rejectedResult = <span class="k">await</span> jobs.PauseAsync(handle, <span class="s">&quot;too late&quot;</span>);</span>
-<span class="hl">Console.WriteLine(<span class="s">$&quot;PauseAsync on terminal -&gt; action={rejectedResult.Action} blocking-status={rejectedResult.Status}&quot;</span>);</span>
-
-<span class="c">// learn: end</span>
-
-<span class="c">// learn: 4. Read the reasons on the timeline</span>
-<span class="c">// Each control leaves an event that carries the reason it was given.</span>
-<span class="hl"><span class="k">var</span> events = <span class="k">await</span> queries.Ledger.ListEventsAsync(<span class="k">new</span> ListEventsQuery(Job: handle));</span>
-<span class="hl"><span class="k">foreach</span> (<span class="k">var</span> ev <span class="k">in</span> events.Items)</span>
-<span class="hl">{</span>
-<span class="hl">    <span class="k">if</span> (ev.EventCode <span class="k">is</span> EventCode.JobPaused or EventCode.JobResumed)</span>
-<span class="hl">        Console.WriteLine(<span class="s">$&quot;  event={ev.EventCode} message={ev.Message ?? &quot;(none)&quot;} details={ev.DetailsText ?? &quot;(none)&quot;}&quot;</span>);</span>
-<span class="hl">}</span>
-
-<span class="c">// learn: end</span>
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.OperatorResume
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> ProcessReport(<span class="k">string</span> Name);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ProcessReportJob
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;process-report&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task Handle(ProcessReport input, CancellationToken ct)
-        {
-            Console.WriteLine(<span class="s">$&quot;[{input.Name}] processing started&quot;</span>);
-            <span class="k">await</span> Task.Delay(200, ct);
-            Console.WriteLine(<span class="s">$&quot;[{input.Name}] processing done&quot;</span>);
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/310-operator-restart">How to restart a failed job and keep its history</a><span>Watch and control running work</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>An operator can pause, resume or restart a job long after it was enqueued, and the job asks for its handler by name. The name in <code>[Job(&quot;process-report&quot;)]</code> and the namespace in <code>Run&lt;OperatorResumeJobs&gt;(&quot;operator-resume&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ProcessReport</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>process-report-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/300-failure-and-recovery/309-operator-resume/operator-resume.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/310-operator-restart">How to restart a failed job and keep its history</a><span>Watch and control running work</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/309-operator-resume.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/309-operator-resume.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-operate">Watch and control running work</a></p>
         <ol>
             <li><a href="/learn/021-jobs-cli" data-id="021"><span class="rail-n">1</span>Inspect a job from the command line</a></li>
@@ -260,8 +163,8 @@ Console.WriteLine(<span class="s">$&quot;Job finished with status={status}&quot;
             <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">15</span>Choose how many events a job records</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="309" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/305-operator-cancel" rel="prev">Previous</a><a href="/learn/310-operator-restart" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/305-operator-cancel" rel="prev" aria-label="Previous: Cancel a running job from outside">Previous</a><a href="/learn/310-operator-restart" rel="next" aria-label="Next: Restart a failed job and keep its history">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

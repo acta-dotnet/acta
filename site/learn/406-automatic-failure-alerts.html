@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Get told when something breaks","item":"https://useacta.net/learn#s-alerts"},{"@type":"ListItem","position":3,"name":"How to get an alert when a job fails","item":"https://useacta.net/learn/406-automatic-failure-alerts"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/406-automatic-failure-alerts.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/406-automatic-failure-alerts.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/400-observability-and-alerts/406-automatic-failure-alerts"><code>learn/400-observability-and-alerts/406-automatic-failure-alerts</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/406-automatic-failure-alerts.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Say on the job when its failures alert, and where</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Say on the job when its failures alert, and where</h2>
 <p>AlertProfile = OnFailure + AlertChannelName routes automatic alerts to the &quot;default&quot; log channel. RunbookUrl surfaces on the delivered alert log line (LogAlertTransport prints runbook=...), not on list queries. Backoff = 0s skips the wait between retries. The program cancels the job during its third attempt, so the alert stays at the FirstFailure stage.</p>
-<figure class="listing"><figcaption><span class="file">automatic-failure-alerts.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> ProcessReportJob
+<figure class="listing"><figcaption><span class="file">automatic-failure-alerts.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy automatic-failure-alerts.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> ProcessReportJob
 {
 <span class="hl">    <span class="a">[Job(</span></span>
 <span class="hl"><span class="a">        <span class="s ct" data-ct="job" tabindex="0">&quot;process-report&quot;</span>,</span></span>
@@ -95,137 +90,21 @@
         <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">$&quot;Report store unavailable for '{input.ReportId}'.&quot;</span>);
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/400-observability-and-alerts/406-automatic-failure-alerts</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>Cancelling job to stay in the FirstFailure stage...
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/400-observability-and-alerts/406-automatic-failure-alerts</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">Cancelling job to stay in the FirstFailure stage...
 alert kind=FirstFailure severity=Warning occurrences=2 channel='default'</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>The alert is not instant: <code>sys.alerts</code> turns failure events into alerts once a minute, so one appears up to about two minutes after the failure.</li><li>The name in <code>[Job(&quot;process-report&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ProcessReport</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>process-report-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/400-observability-and-alerts/406-automatic-failure-alerts"><code>learn/400-observability-and-alerts/406-automatic-failure-alerts</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">automatic-failure-alerts.cs</span><span class="file-size">111 lines</span></summary><figure class="listing"><figcaption><span class="file">automatic-failure-alerts.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to get an alert when a job fails</span>
-<span class="c">// A failing job raises an alert by itself, with no `AlertAsync` in the handler. `AlertProfile` on the job says when,</span>
-<span class="c">// and repeats of the same job's failure count up on one alert rather than opening new ones.</span>
-
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.AutomaticFailureAlerts;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-
-    <span class="c">// The Run lambda overload lets us declare alert channels alongside the manifest.</span>
-    j.Run(<span class="s">&quot;automatic-failure-alerts&quot;</span>, w =&gt;
-    {
-        w.AddManifest&lt;AutomaticFailureAlertsJobs&gt;();
-
-        <span class="c">// The &quot;default&quot; log channel exists implicitly. Declaring it here overrides the implicit</span>
-        <span class="c">// startup configuration; no channel endpoint/config is persisted in SQL.</span>
-        w.AddAlertChannel(<span class="s">&quot;default&quot;</span>, AlertTransportKinds.Log, endpoint: <span class="s">&quot;default&quot;</span>);
-    });
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-<span class="k">var</span> queries = host.Services.GetRequiredService&lt;IActaOperations&gt;();
-
-Console.WriteLine(<span class="s">&quot;Enqueueing a job that always fails with the same reason...&quot;</span>);
-<span class="k">var</span> outcome = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> ProcessReport(<span class="s">&quot;monthly-2024-06&quot;</span>));
-
-<span class="c">// Let the job fail twice (well under the default AlertFailureThreshold of 3).</span>
-<span class="c">// The handler delays 2 s per attempt so two failures take ~4 s; at 5 s the third</span>
-<span class="c">// attempt is still Executing.</span>
-<span class="k">await</span> Task.Delay(5000);
-
-<span class="c">// Cancel during the third attempt to keep the lesson to the FirstFailure stage only.</span>
-<span class="c">// (Three or more retryable failures would trigger a separate ThresholdReached alert. The cancel</span>
-<span class="c">// ends the job as Cancelled at once; the third attempt's own throw lands after it and changes nothing.)</span>
-Console.WriteLine(<span class="s">&quot;Cancelling job to stay in the FirstFailure stage...&quot;</span>);
-<span class="k">await</span> jobs.CancelAsync(outcome, <span class="s">&quot;demo cancelled after two failures&quot;</span>);
-
-<span class="c">// Automatic alerts are NOT raised at failure time. The sys.alerts permanent job on a</span>
-<span class="c">// Cron.EveryMinute sweep generates them, and a sweep reads only events older than two command</span>
-<span class="c">// timeouts (60 s by default), so the row appears one to two minutes after the failure. A sweep</span>
-<span class="c">// that falls between the two failures crossing that age raises the alert with one occurrence and</span>
-<span class="c">// the next sweep adds the second, so the poll waits until the alert shows both.</span>
-Console.WriteLine(<span class="s">&quot;waiting for the sys.alerts sweep, one to two minutes...&quot;</span>);
-<span class="k">var</span> deadline = DateTime.UtcNow.AddSeconds(150);
-ListAlertsResponse? alertPage = <span class="k">null</span>;
-<span class="k">while</span> (DateTime.UtcNow &lt; deadline)
-{
-    alertPage = <span class="k">await</span> queries.Alerts.ListAsync(<span class="k">new</span> ListAlertsQuery(JobNamespace: <span class="s">&quot;automatic-failure-alerts&quot;</span>));
-    <span class="k">if</span> (alertPage.Items.Any(alert =&gt; alert.OccurrenceCount &gt;= 2))
-        <span class="k">break</span>;
-    <span class="k">await</span> Task.Delay(2000);
-}
-
-<span class="k">if</span> (alertPage <span class="k">is</span> <span class="k">null</span> || alertPage.Items.Count == 0)
-{
-    Console.WriteLine(<span class="s">&quot;No alert arrived within the poll window.&quot;</span>);
-}
-<span class="k">else</span>
-{
-    <span class="k">foreach</span> (<span class="k">var</span> alert <span class="k">in</span> alertPage.Items)
-    {
-        Console.WriteLine(
-            <span class="s">$&quot;alert kind={alert.Kind} severity={alert.Severity} &quot;</span>
-                + <span class="s">$&quot;occurrences={alert.OccurrenceCount} channel='{alert.ChannelName}' delivery={alert.DeliveryStatus}&quot;</span>
-        );
-        Console.WriteLine(<span class="s">$&quot;  title: {alert.Title}&quot;</span>);
-        <span class="c">// RunbookUrl is not on ListAlertsItem (the query projection); it is resolved at delivery</span>
-        <span class="c">// time onto AlertNotification.RunbookUrl. To see it, look at the delivered</span>
-        <span class="c">// &quot;Acta alert ... runbook=https://...&quot; log line above, emitted by LogAlertTransport.</span>
-    }
-}
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.AutomaticFailureAlerts
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> ProcessReport(<span class="k">string</span> ReportId);
-
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> ProcessReportJob
-    {
-        <span class="c">// learn: Say on the job when its failures alert, and where</span>
-        <span class="c">// AlertProfile = OnFailure + AlertChannelName routes automatic alerts to the &quot;default&quot;</span>
-        <span class="c">// log channel. RunbookUrl surfaces on the delivered alert log line (LogAlertTransport prints</span>
-        <span class="c">// runbook=...), not on list queries.</span>
-        <span class="c">// Backoff = 0s skips the wait between retries. The program cancels the job during its third</span>
-        <span class="c">// attempt, so the alert stays at the FirstFailure stage.</span>
-<span class="hl">        <span class="a">[Job(</span></span>
-<span class="hl"><span class="a">            <span class="s ct" data-ct="job" tabindex="0">&quot;process-report&quot;</span>,</span></span>
-<span class="hl"><span class="a">            AlertProfile = AlertProfileCode.OnFailure,</span></span>
-<span class="hl"><span class="a">            AlertChannelName = <span class="s">&quot;default&quot;</span>,</span></span>
-<span class="hl"><span class="a">            RunbookUrl = <span class="s">&quot;https://runbooks.example.com/process-report&quot;</span>,</span></span>
-<span class="hl"><span class="a">            <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 10</span>,</span></span>
-<span class="hl"><span class="a">            <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;0s&quot;</span></span></span></span>
-<span class="hl"><span class="a">        )]</span></span>
-        <span class="c">// learn: end</span>
-        <span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task Handle(ProcessReport input, CancellationToken ct)
-        {
-            <span class="k">await</span> Task.Delay(2000, ct);
-            <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">$&quot;Report store unavailable for '{input.ReportId}'.&quot;</span>);
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/402-alerts">How to raise an alert from a handler</a><span>Get told when something breaks</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The alert is not instant: <code>sys.alerts</code> turns failure events into alerts once a minute, so one appears up to about two minutes after the failure.</li><li>The name in <code>[Job(&quot;process-report&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ProcessReport</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>process-report-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/400-observability-and-alerts/406-automatic-failure-alerts/automatic-failure-alerts.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/402-alerts">How to raise an alert from a handler</a><span>Get told when something breaks</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/406-automatic-failure-alerts.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/406-automatic-failure-alerts.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-alerts">Get told when something breaks</a></p>
         <ol>
             <li aria-current="page"><a href="/learn/406-automatic-failure-alerts" data-id="406"><span class="rail-n">1</span>Get an alert when a job fails</a></li>
@@ -235,8 +114,8 @@ ListAlertsResponse? alertPage = <span class="k">null</span>;
             <li><a href="/learn/411-alert-escalation" data-id="411"><span class="rail-n">5</span>Escalate an alert as failures add up</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="406" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><span></span><a href="/learn/402-alerts" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><span></span><a href="/learn/402-alerts" rel="next" aria-label="Next: Raise an alert from a handler">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

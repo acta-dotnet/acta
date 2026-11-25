@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Deploy and scale","item":"https://useacta.net/learn#s-deploy"},{"@type":"ListItem","position":3,"name":"How to wake workers across processes with Redis","item":"https://useacta.net/learn/903-redis-wakeup"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/903-redis-wakeup.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/903-redis-wakeup.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,122 +67,37 @@
       <div class="howto-meta">
         <span class="status proven">Proven by other suites</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/900-runtime-and-tuning/903-redis-wakeup"><code>learn/900-runtime-and-tuning/903-redis-wakeup</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/903-redis-wakeup.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Turn the Redis wake-up on in every process</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Turn the Redis wake-up on in every process</h2>
 <p>Redis pub/sub wake: an enqueue in any process wakes workers in every process. Redis is a latency accelerator, not a correctness dependency; if it's down, workers fall back to polling at their <code>SafetyPollInterval</code>. <code>redis</code> is a StackExchange.Redis configuration string such as &quot;localhost:6379&quot;, and the call comes from the <code>Acta.Redis</code> package.</p>
-<figure class="listing"><figcaption><span class="file">redis-wakeup.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code>j.UseLocalDatabase(builder.Configuration);
+<figure class="listing"><figcaption><span class="file">redis-wakeup.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy redis-wakeup.cs">Copy</button></figcaption><pre><code class="language-csharp">j.UseLocalDatabase(builder.Configuration);
 
 <span class="hl">j.UseRedisWakeup(redis);</span></code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>The job it acts on</h2>
-<figure class="listing"><figcaption><span class="file">redis-wakeup.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> PingJob
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>The job it acts on</h2>
+<figure class="listing"><figcaption><span class="file">redis-wakeup.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy redis-wakeup.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> PingJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;ping&quot;</span>)]</span>
     <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(Ping input) =&gt;
         Console.WriteLine(<span class="s">$&quot;{DateTime.Now:HH:mm:ss.fff} woke and ran a ping enqueued at {input.EnqueuedAt}&quot;</span>);
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Run it</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Run it</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/900-runtime-and-tuning/903-redis-wakeup</code></pre></figure>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/900-runtime-and-tuning/903-redis-wakeup</code></pre></figure>
 <p class="proof proven"><b>Proven by other suites.</b> The release check does not run this program. Needs a Redis server and a second process that enqueues while this one waits; RedisWakeupTests and Verify's throughput-redis rate ladder prove the same behaviour.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;ping&quot;)]</code> and the namespace in <code>Reference&lt;RedisWakeupJobs&gt;(&quot;redis-wakeup&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>Ping</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>ping-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/900-runtime-and-tuning/903-redis-wakeup"><code>learn/900-runtime-and-tuning/903-redis-wakeup</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">redis-wakeup.cs</span><span class="file-size">75 lines</span></summary><figure class="listing"><figcaption><span class="file">redis-wakeup.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to wake workers across processes with Redis</span>
-<span class="c">// `UseRedisWakeup` announces each enqueue over Redis, so a worker in another process starts the job within</span>
-<span class="c">// milliseconds instead of at its next poll.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.RedisWakeup;
-<span class="k">using</span> Acta.Redis;
-<span class="k">using</span> Microsoft.Extensions.Configuration;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="c">// Two roles (&quot;worker&quot;/&quot;enqueue&quot;) so a wake can cross a process boundary via Redis.</span>
-<span class="k">var</span> role = args.Length &gt; 0 ? args[0] : <span class="s">&quot;worker&quot;</span>;
-
-<span class="c">// No args to the builder: a bare &quot;worker&quot;/&quot;enqueue&quot; would trip the command-line config parser.</span>
-<span class="k">var</span> builder = Host.CreateApplicationBuilder();
-
-<span class="k">var</span> redis = builder.Configuration.GetConnectionString(<span class="s">&quot;redis&quot;</span>) ?? Environment.GetEnvironmentVariable(<span class="s">&quot;ACTA_TEST_REDIS&quot;</span>) ?? <span class="s">&quot;localhost:6379&quot;</span>;
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-
-    <span class="c">// learn: Turn the Redis wake-up on in every process</span>
-    <span class="c">// Redis pub/sub wake: an enqueue in any process wakes workers in every process. Redis is a</span>
-    <span class="c">// latency accelerator, not a correctness dependency; if it's down, workers fall back to polling at their</span>
-    <span class="c">// `SafetyPollInterval`. `redis` is a StackExchange.Redis configuration string such as &quot;localhost:6379&quot;, and</span>
-    <span class="c">// the call comes from the `Acta.Redis` package.</span>
-<span class="hl">    j.UseRedisWakeup(redis);</span>
-    <span class="c">// learn: end</span>
-
-    <span class="k">if</span> (role == <span class="s">&quot;enqueue&quot;</span>)
-    {
-        <span class="c">// Reference gives typed enqueue with no worker loop in this process.</span>
-        j.Reference&lt;RedisWakeupJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;redis-wakeup&quot;</span>);
-    }
-    <span class="k">else</span>
-    {
-        j.Run&lt;RedisWakeupJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;redis-wakeup&quot;</span>);
-
-        <span class="c">// Poll once a minute on purpose: a millisecond start then proves it was the Redis wake, not the poll.</span>
-        j.ConfigureOptions(o =&gt; o.SafetyPollInterval = TimeSpan.FromSeconds(60));
-    }
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-
-<span class="k">if</span> (role == <span class="s">&quot;enqueue&quot;</span>)
-{
-    <span class="k">await</span> host.StartAsync();
-    <span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-    <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> Ping(DateTime.Now.ToString(<span class="s">&quot;HH:mm:ss.fff&quot;</span>)));
-    Console.WriteLine(<span class="s">&quot;Enqueued a ping. A worker in another process should print it within milliseconds.&quot;</span>);
-    <span class="k">await</span> host.StopAsync();
-    <span class="k">return</span>;
-}
-
-Console.WriteLine(<span class="s">&quot;Worker running (it polls only every 60s). In another terminal, enqueue a ping:&quot;</span>);
-Console.WriteLine(<span class="s">&quot;  dotnet run --project learn/900-runtime-and-tuning/903-redis-wakeup -- enqueue&quot;</span>);
-Console.WriteLine(<span class="s">&quot;It shows up here almost instantly - that is the Redis wake, not the poll. Ctrl+C to stop.&quot;</span>);
-
-<span class="k">await</span> host.StartAsync();
-<span class="k">await</span> host.WaitForShutdownAsync();
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.RedisWakeup
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> Ping(<span class="k">string</span> EnqueuedAt);
-
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> PingJob
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;ping&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(Ping input) =&gt;
-            Console.WriteLine(<span class="s">$&quot;{DateTime.Now:HH:mm:ss.fff} woke and ran a ping enqueued at {input.EnqueuedAt}&quot;</span>);
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/904-worker-tuning">How to set how many jobs a worker runs at once</a><span>Deploy and scale</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;ping&quot;)]</code> and the namespace in <code>Reference&lt;RedisWakeupJobs&gt;(&quot;redis-wakeup&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>Ping</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>ping-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/900-runtime-and-tuning/903-redis-wakeup/redis-wakeup.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/904-worker-tuning">How to set how many jobs a worker runs at once</a><span>Deploy and scale</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/903-redis-wakeup.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/903-redis-wakeup.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-deploy">Deploy and scale</a></p>
         <ol>
             <li><a href="/learn/701-enqueue-only-reference" data-id="701"><span class="rail-n">1</span>Enqueue from a process that runs no worker</a></li>
@@ -196,8 +111,8 @@ Console.WriteLine(<span class="s">&quot;It shows up here almost instantly - that
             <li><a href="/learn/904-worker-tuning" data-id="904"><span class="rail-n">9</span>Set how many jobs a worker runs at once</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="903" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/901-native-aot-json" rel="prev">Previous</a><a href="/learn/904-worker-tuning" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/901-native-aot-json" rel="prev" aria-label="Previous: Give Acta a JSON context for Native AOT">Previous</a><a href="/learn/904-worker-tuning" rel="next" aria-label="Next: Set how many jobs a worker runs at once">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

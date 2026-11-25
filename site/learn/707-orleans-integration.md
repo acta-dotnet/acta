@@ -2,14 +2,6 @@
 
 You run an app whose users each have a wallet in EUR. The wallet is a grain: the live object, with an address, its state in memory, answering one call at a time. Topping it up is a job: recorded step by step in the database, retried when it fails, and able to wait for days. The grain enqueues the job and returns, and the job's handler calls the grain back as its last step.
 
-- Section: Deploy and scale, step 5
-- Program: `learn/700-topology-and-deployment/707-orleans-integration` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/707-orleans-integration
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Run the silo and the worker in one application
 
 The silo hosts the grains and the Acta worker runs the jobs. In one application they share its services, so a grain can take IJobs and a handler can take IGrainFactory.
@@ -340,14 +332,12 @@ Checked every release. Before each release, Acta Verify runs this program and ch
    - c) Jobs have no results
    - Answer: b. By default a grain answers one call at a time, so `AddToBalanceAsync` would wait behind the `TopUpAsync` that is waiting for it.
 
-## Not in the packages
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/707-orleans-integration/orleans-integration.cs)
 
-`UseLocalDatabase` and `LearnLab` are helpers of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server and prints its rows. Do not copy them into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+Verified with every Acta release
+
+`UseLocalDatabase` and `LearnLab` are helpers of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to change a job's input without breaking the jobs already stored](/learn/502-job-versions.md)
-
-## More
-
-- [The whole program](/learn/707-orleans-integration.program.md): every file as compiled, 193 lines.

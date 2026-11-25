@@ -2,14 +2,6 @@
 
 `Reference<TManifest>()` lets a process enqueue a namespace's jobs by type without running a worker for it. `Run<TManifest>()` is the process that executes them.
 
-- Section: Deploy and scale, step 1
-- Program: `learn/700-topology-and-deployment/701-enqueue-only-reference` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/701-enqueue-only-reference
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Reference the jobs in the process that only enqueues
 
 `Reference` makes the jobs enqueueable by type and starts no claim loop, so this process never runs a handler.
@@ -120,14 +112,12 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 - The name in `[Job("welcome-user")]` and the namespace in `Run<EnqueueOnlyReferenceJobs>("enqueue-only-reference")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `WelcomeUser` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `welcome-user-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
-## Not in the packages
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/701-enqueue-only-reference/enqueue-only-reference.cs)
 
-`UseLocalDatabase` is a helper of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server. Do not copy it into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+Verified with every Acta release
+
+`UseLocalDatabase` is a helper of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to run two namespaces in one process](/learn/703-namespaces-in-one-process.md)
-
-## More
-
-- [The whole program](/learn/701-enqueue-only-reference.program.md): every file as compiled, 73 lines.

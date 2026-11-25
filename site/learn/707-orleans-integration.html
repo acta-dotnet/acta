@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Deploy and scale","item":"https://useacta.net/learn#s-deploy"},{"@type":"ListItem","position":3,"name":"How to integrate Acta with Orleans","item":"https://useacta.net/learn/707-orleans-integration"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/707-orleans-integration.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/707-orleans-integration.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/700-topology-and-deployment/707-orleans-integration"><code>learn/700-topology-and-deployment/707-orleans-integration</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/707-orleans-integration.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Run the silo and the worker in one application</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Run the silo and the worker in one application</h2>
 <p>The silo hosts the grains and the Acta worker runs the jobs. In one application they share its services, so a grain can take IJobs and a handler can take IGrainFactory.</p>
-<figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
+<figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy orleans-integration.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
 <span class="k">var</span> lab = <span class="k">new</span> LearnLab(builder.Configuration, args);
 builder.Logging.AddFilter(<span class="s">&quot;Acta&quot;</span>, LogLevel.Error);
 builder.Logging.AddFilter(<span class="s">&quot;Orleans&quot;</span>, LogLevel.Error);
@@ -97,10 +92,10 @@ builder.Logging.AddFilter(<span class="s">&quot;Orleans&quot;</span>, LogLevel.E
 
 <span class="k">using</span> <span class="k">var</span> host = builder.Build();
 <span class="k">await</span> host.StartAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Enqueue from the grain and return</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Enqueue from the grain and return</h2>
 <p>The grain hands the top-up to Acta and stays free for its next call, the job's own call back included. The idempotency key makes a repeated TopUpAsync find the same job: the grain keeps no record that it already asked. It answers with the job's ref as a Guid, which a grain call carries and IJobs takes as it is.</p>
-<figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> WalletGrain([PersistentState(<span class="s">&quot;wallet&quot;</span>)] IPersistentState&lt;WalletState&gt; wallet, IJobs jobs) : Grain, IWalletGrain
+<figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy orleans-integration.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> WalletGrain([PersistentState(<span class="s">&quot;wallet&quot;</span>)] IPersistentState&lt;WalletState&gt; wallet, IJobs jobs) : Grain, IWalletGrain
 {
 <span class="hl">    <span class="k">public</span> <span class="k">async</span> Task&lt;Guid&gt; TopUpAsync(<span class="k">string</span> topUpId, <span class="k">decimal</span> amount)</span>
 <span class="hl">    {</span>
@@ -119,10 +114,10 @@ builder.Logging.AddFilter(<span class="s">&quot;Orleans&quot;</span>, LogLevel.E
 
     <span class="k">public</span> Task&lt;<span class="k">decimal</span>&gt; GetBalanceAsync() =&gt; Task.FromResult(wallet.State.Balance);
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Let the job retry by itself</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Let the job retry by itself</h2>
 <p>The receipt's mail server is down on the first attempt. Nobody has to call again: the job runs once more after its backoff, and the attempt and its error are on the job's record.</p>
-<figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> TopUpWalletJob(IGrainFactory grains)
+<figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy orleans-integration.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> TopUpWalletJob(IGrainFactory grains)
 {
 <span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;top-up-wallet&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;1s&quot;</span></span>)]</span></span>
     <span class="k">public</span> <span class="k">async</span> Task Handle(TopUpWallet input, JobContext context, CancellationToken ct)
@@ -134,10 +129,10 @@ builder.Logging.AddFilter(<span class="s">&quot;Orleans&quot;</span>, LogLevel.E
         <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;send-receipt&quot;</span>, _ =&gt; Receipts.SendAsync(input.Amount, context.ExecutionNumber), ct);
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Wait for the payment and call the grain back</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Wait for the payment and call the grain back</h2>
 <p>The wait is a row in the database, not a call held open, so it can last days. Once a step is recorded, a later run reuses it. When the receipt fails and the job runs again, the payment is not requested again, the job does not wait again, and the grain is not told again.</p>
-<figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> TopUpWalletJob(IGrainFactory grains)
+<figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy orleans-integration.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> TopUpWalletJob(IGrainFactory grains)
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;top-up-wallet&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;1s&quot;</span></span>)]</span>
     <span class="k">public</span> <span class="k">async</span> Task Handle(TopUpWallet input, JobContext context, CancellationToken ct)
@@ -149,10 +144,10 @@ builder.Logging.AddFilter(<span class="s">&quot;Orleans&quot;</span>, LogLevel.E
 <span class="hl">        <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;send-receipt&quot;</span>, _ =&gt; Receipts.SendAsync(input.Amount, context.ExecutionNumber), ct);</span>
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">5</span>Raise the job's signal when the payment provider confirms</h2>
+</section>
+<section class="step" id="step-5"><h2><span class="step-n">5</span>Raise the job's signal when the payment provider confirms</h2>
 <p>A job's ref names it everywhere: one word, unique across namespaces, so any code that has IJobs reaches the job with it. The app gave the ref to the payment provider as its reference, and here the program stands in for the provider's confirmation, which carries it back.</p>
-<figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// The top-up is not finished, and the grain is free: it answers from the state it holds in memory.</span>
+<figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy orleans-integration.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// The top-up is not finished, and the grain is free: it answers from the state it holds in memory.</span>
 Console.WriteLine(<span class="s">$&quot;balance before the payment was confirmed: {await wallet.GetBalanceAsync()} EUR&quot;</span>);
 
 <span class="hl"><span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();</span>
@@ -161,10 +156,10 @@ Console.WriteLine(<span class="s">$&quot;balance before the payment was confirme
 <span class="k">var</span> done = <span class="k">await</span> jobs.WaitAsync(topUp);
 done.ThrowIfFailed();
 Console.WriteLine(<span class="s">$&quot;balance after the payment was confirmed: {await wallet.GetBalanceAsync()} EUR&quot;</span>);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">6</span>Make the call a job sends safe to receive twice</h2>
+</section>
+<section class="step" id="step-6"><h2><span class="step-n">6</span>Make the call a job sends safe to receive twice</h2>
 <p>The grain owns its state and saves it when it chooses. The call can arrive again if the job's step was not yet recorded, so the wallet adds a top-up once, by its id.</p>
-<figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> WalletGrain([PersistentState(<span class="s">&quot;wallet&quot;</span>)] IPersistentState&lt;WalletState&gt; wallet, IJobs jobs) : Grain, IWalletGrain
+<figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy orleans-integration.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> WalletGrain([PersistentState(<span class="s">&quot;wallet&quot;</span>)] IPersistentState&lt;WalletState&gt; wallet, IJobs jobs) : Grain, IWalletGrain
 {
     <span class="k">public</span> <span class="k">async</span> Task&lt;Guid&gt; TopUpAsync(<span class="k">string</span> topUpId, <span class="k">decimal</span> amount)
     {
@@ -183,10 +178,10 @@ Console.WriteLine(<span class="s">$&quot;balance after the payment was confirmed
 
     <span class="k">public</span> Task&lt;<span class="k">decimal</span>&gt; GetBalanceAsync() =&gt; Task.FromResult(wallet.State.Balance);
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">7</span>Read what the job recorded with a plain query</h2>
+</section>
+<section class="step" id="step-7"><h2><span class="step-n">7</span>Read what the job recorded with a plain query</h2>
 <p>The grain holds the balance in memory. What the job did is rows in the database the application already has: one job for the top-up, though it was asked for twice, each step recorded once, and each attempt with its error.</p>
-<figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">var</span> done = <span class="k">await</span> jobs.WaitAsync(topUp);
+<figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy orleans-integration.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> done = <span class="k">await</span> jobs.WaitAsync(topUp);
 done.ThrowIfFailed();
 Console.WriteLine(<span class="s">$&quot;balance after the payment was confirmed: {await wallet.GetBalanceAsync()} EUR&quot;</span>);
 
@@ -221,223 +216,25 @@ Console.WriteLine(<span class="s">$&quot;balance after the payment was confirmed
 <span class="hl">);</span>
 
 <span class="k">await</span> host.StopAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">8</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-8"><h2><span class="step-n">8</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/700-topology-and-deployment/707-orleans-integration</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>sending the receipt for 100 EUR (attempt 2)
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/700-topology-and-deployment/707-orleans-integration</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">sending the receipt for 100 EUR (attempt 2)
 send-receipt
 balance before the payment was confirmed: 0 EUR
 balance after the payment was confirmed: 100 EUR
 top-up-wallet</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>Each does what it is good at. The grain is the live object: it has an address, owns its state, and answers from memory. Acta runs and records the work the grain starts: its steps, its retries, and what happened to it.</li><li>The grain hands the work over and returns. A grain that waited for the job inside the call could not take the job's own call back, since by default it answers one call at a time.</li><li>The enqueue carries an idempotency key. The grain's state and the job are saved separately, so a call that is repeated must find the job the first call made. The grain answers with the job's ref, and the ref is how the rest of the application reaches the job: it is one word, unique across namespaces, so the payment provider's confirmation needs nothing else to find it.</li><li>The grain method a job calls must be safe to receive twice. The call is repeated if the job stopped after the grain was told and before the step was recorded, so the wallet adds a top-up once, by its id.</li><li>A step that finished is not run again. The receipt fails on the first attempt and the job runs a second time: the payment is requested once, the job waits once, and the wallet is told once.</li><li>What the job did is rows in the database: the job, each step with its outcome and each attempt with its error, read with a plain query. The wallet's balance is in memory and in the storage the grain writes to.</li><li>Where your own record lives in the database Acta uses, the enqueue can join your transaction, and the record and its job commit together: <a href="/learn/029-enqueue-in-transaction">Save a record and start its job in one transaction</a>. A grain's storage is its own, so here the key does that work.</li><li>A grain can do this alone, and where that is enough it should: it saves how far the top-up got and takes the provider's confirmation as another call. To retry by itself, or to notice a confirmation that never came, it also needs a reminder and its own count of attempts. A job brings those: recorded steps, a wait, a retry policy, and a history an operator can read.</li><li>This program runs the silo and the worker in one application, with localhost clustering and the grain's state in memory storage. It shows nothing about a worker in another process or a cluster of several silos.</li><li><code>&quot;request-payment&quot;</code>, <code>&quot;add-to-balance&quot;</code> and <code>&quot;send-receipt&quot;</code> are the keys to each step's stored result, and <code>&quot;payment-confirmed&quot;</code> names the signal the job waits on. Rename <code>&quot;request-payment&quot;</code> and the provider is asked again for a payment it already took.</li><li>A job that waits for a signal or a timer can stay stored for days. The name in <code>[Job(&quot;top-up-wallet&quot;)]</code> and the namespace in <code>Run&lt;WalletsJobs&gt;(&quot;wallets&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>TopUpWallet</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>top-up-wallet-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">The wallet's <code>TopUpAsync</code> is called a second time with the same top-up while its job still exists. What does Acta do?</p><ol class="check-options"><li><button type="button">It enqueues a second job</button></li><li><button type="button">It answers with the first job, since both calls carry the same idempotency key</button></li><li><button type="button">It refuses the call with an error</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>It answers with the first job, since both calls carry the same idempotency key.</b> The grain keeps no record of its own that it already asked, so the key is what makes the repeated call safe.</p></details></div><div class="check" data-answer="1"><p class="check-q">Why does <code>TopUpAsync</code> return as soon as the job is enqueued and not wait for the payment?</p><ol class="check-options"><li><button type="button">The grain cannot read a job's result</button></li><li><button type="button">A grain that waited for the job could not take the job's call back</button></li><li><button type="button">Jobs have no results</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>A grain that waited for the job could not take the job's call back.</b> By default a grain answers one call at a time, so <code>AddToBalanceAsync</code> would wait behind the <code>TopUpAsync</code> that is waiting for it.</p></details></div></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/700-topology-and-deployment/707-orleans-integration"><code>learn/700-topology-and-deployment/707-orleans-integration</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> and <code>LearnLab</code> are helpers of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">orleans-integration.cs</span><span class="file-size">193 lines</span></summary><figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to integrate Acta with Orleans</span>
-<span class="c">// You run an app whose users each have a wallet in EUR. The wallet is a grain: the live object, with an address, its</span>
-<span class="c">// state in memory, answering one call at a time. Topping it up is a job: recorded step by step in the database,</span>
-<span class="c">// retried when it fails, and able to wait for days. The grain enqueues the job and returns, and the job's handler</span>
-<span class="c">// calls the grain back as its last step.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Labs;
-<span class="k">using</span> Acta.Learn.Wallets;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-<span class="k">using</span> Microsoft.Extensions.Logging;
-<span class="k">using</span> Orleans.Hosting;
-<span class="k">using</span> Orleans.Runtime;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-<span class="k">var</span> lab = <span class="k">new</span> LearnLab(builder.Configuration, args);
-builder.Logging.AddFilter(<span class="s">&quot;Acta&quot;</span>, LogLevel.Error);
-builder.Logging.AddFilter(<span class="s">&quot;Orleans&quot;</span>, LogLevel.Error);
-
-<span class="c">// learn: 1. Run the silo and the worker in one application</span>
-<span class="c">// The silo hosts the grains and the Acta worker runs the jobs. In one application they share its services, so a</span>
-<span class="c">// grain can take IJobs and a handler can take IGrainFactory.</span>
-<span class="hl">builder.UseOrleans(silo =&gt;</span>
-<span class="hl">{</span>
-<span class="hl">    silo.UseLocalhostClustering();</span>
-<span class="hl">    silo.AddMemoryGrainStorageAsDefault();</span>
-<span class="hl">});</span>
-<span class="hl">builder.Services.UseActa(j =&gt;</span>
-<span class="hl">{</span>
-<span class="hl">    j.UseLocalDatabase(builder.Configuration);</span>
-<span class="hl">    j.Run&lt;WalletsJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;wallets&quot;</span>);</span>
-<span class="hl">});</span>
-
-<span class="c">// learn: end</span>
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="c">// A user tops up their wallet with 100 EUR, and taps the button twice. The wallet answers each tap with the ref of</span>
-<span class="c">// the job that does it, the same ref both times. The top-up has an id of its own for each run, so a second run</span>
-<span class="c">// does not find the first run's job.</span>
-<span class="k">var</span> wallet = host.Services.GetRequiredService&lt;IGrainFactory&gt;().GetGrain&lt;IWalletGrain&gt;(1001);
-<span class="k">var</span> topUpId = <span class="s">$&quot;top-{Guid.CreateVersion7():N}&quot;</span>;
-<span class="k">var</span> topUp = <span class="k">await</span> wallet.TopUpAsync(topUpId, 100m);
-<span class="k">await</span> wallet.TopUpAsync(topUpId, 100m);
-
-<span class="c">// The top-up is not finished, and the grain is free: it answers from the state it holds in memory.</span>
-Console.WriteLine(<span class="s">$&quot;balance before the payment was confirmed: {await wallet.GetBalanceAsync()} EUR&quot;</span>);
-
-<span class="c">// learn: 5. Raise the job's signal when the payment provider confirms</span>
-<span class="c">// A job's ref names it everywhere: one word, unique across namespaces, so any code that has IJobs reaches the job</span>
-<span class="c">// with it. The app gave the ref to the payment provider as its reference, and here the program stands in for the</span>
-<span class="c">// provider's confirmation, which carries it back.</span>
-<span class="hl"><span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();</span>
-<span class="hl"><span class="k">await</span> jobs.RaiseSignalAsync(topUp, <span class="s">&quot;payment-confirmed&quot;</span>);</span>
-
-<span class="c">// learn: end</span>
-
-<span class="k">var</span> done = <span class="k">await</span> jobs.WaitAsync(topUp);
-done.ThrowIfFailed();
-Console.WriteLine(<span class="s">$&quot;balance after the payment was confirmed: {await wallet.GetBalanceAsync()} EUR&quot;</span>);
-
-<span class="c">// learn: 7. Read what the job recorded with a plain query</span>
-<span class="c">// The grain holds the balance in memory. What the job did is rows in the database the application already has:</span>
-<span class="c">// one job for the top-up, though it was asked for twice, each step recorded once, and each attempt with its error.</span>
-<span class="hl"><span class="k">await</span> lab.ShowAsync(</span>
-<span class="hl">    <span class="s">&quot;One job for the top-up, though it was asked for twice&quot;</span>,</span>
-<span class="hl">    <span class="s">&quot;&quot;&quot;</span></span>
-<span class="hl"><span class="s">    SELECT definition_name, job_status, execution_number</span></span>
-<span class="hl"><span class="s">    FROM jobs_view</span></span>
-<span class="hl"><span class="s">    WHERE idempotency_key = @topUpId</span></span>
-<span class="hl"><span class="s">    &quot;&quot;&quot;</span>,</span>
-<span class="hl">    <span class="k">new</span> { topUpId }</span>
-<span class="hl">);</span>
-<span class="hl"><span class="k">await</span> lab.ShowAsync(</span>
-<span class="hl">    <span class="s">&quot;Each step recorded once, though the job ran twice&quot;</span>,</span>
-<span class="hl">    <span class="s">&quot;&quot;&quot;</span></span>
-<span class="hl"><span class="s">    SELECT step_name, step_status</span></span>
-<span class="hl"><span class="s">    FROM steps_view</span></span>
-<span class="hl"><span class="s">    WHERE job_id = @jobId</span></span>
-<span class="hl"><span class="s">    ORDER BY created_at_utc</span></span>
-<span class="hl"><span class="s">    &quot;&quot;&quot;</span>,</span>
-<span class="hl">    <span class="k">new</span> { jobId = done.JobId }</span>
-<span class="hl">);</span>
-<span class="hl"><span class="k">await</span> lab.ShowAsync(</span>
-<span class="hl">    <span class="s">&quot;Both attempts, with the first one's error&quot;</span>,</span>
-<span class="hl">    <span class="s">&quot;&quot;&quot;</span></span>
-<span class="hl"><span class="s">    SELECT event, execution_number, event_message</span></span>
-<span class="hl"><span class="s">    FROM events_view</span></span>
-<span class="hl"><span class="s">    WHERE entity = 'job' AND entity_id = @jobId</span></span>
-<span class="hl"><span class="s">    ORDER BY event_id</span></span>
-<span class="hl"><span class="s">    &quot;&quot;&quot;</span>,</span>
-<span class="hl">    <span class="k">new</span> { jobId = done.JobId }</span>
-<span class="hl">);</span>
-
-<span class="c">// learn: end</span>
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.Wallets
-{
-    <span class="k">public</span> <span class="k">interface</span> IWalletGrain : IGrainWithIntegerKey
-    {
-        Task&lt;Guid&gt; TopUpAsync(<span class="k">string</span> topUpId, <span class="k">decimal</span> amount);
-        Task AddToBalanceAsync(<span class="k">string</span> topUpId, <span class="k">decimal</span> amount);
-        Task&lt;<span class="k">decimal</span>&gt; GetBalanceAsync();
-    }
-
-    <span class="a">[GenerateSerializer]</span>
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> WalletState
-    {
-        <span class="a">[Id(0)]</span>
-        <span class="k">public</span> <span class="k">decimal</span> Balance { <span class="k">get</span>; <span class="k">set</span>; }
-
-        <span class="a">[Id(1)]</span>
-        <span class="k">public</span> HashSet&lt;<span class="k">string</span>&gt; TopUps { <span class="k">get</span>; <span class="k">set</span>; } = [];
-    }
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> WalletGrain([PersistentState(<span class="s">&quot;wallet&quot;</span>)] IPersistentState&lt;WalletState&gt; wallet, IJobs jobs) : Grain, IWalletGrain
-    {
-        <span class="c">// learn: 2. Enqueue from the grain and return</span>
-        <span class="c">// The grain hands the top-up to Acta and stays free for its next call, the job's own call back included.</span>
-        <span class="c">// The idempotency key makes a repeated TopUpAsync find the same job: the grain keeps no record that it</span>
-        <span class="c">// already asked. It answers with the job's ref as a Guid, which a grain call carries and IJobs takes as it is.</span>
-<span class="hl">        <span class="k">public</span> <span class="k">async</span> Task&lt;Guid&gt; TopUpAsync(<span class="k">string</span> topUpId, <span class="k">decimal</span> amount)</span>
-<span class="hl">        {</span>
-<span class="hl">            <span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> TopUpWallet(<span class="k">this</span>.GetPrimaryKeyLong(), topUpId, amount), o =&gt; o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(topUpId)</span>);</span>
-<span class="hl">            <span class="k">return</span> job.JobRef;</span>
-<span class="hl">        }</span>
-
-        <span class="c">// learn: end</span>
-
-        <span class="c">// learn: 6. Make the call a job sends safe to receive twice</span>
-        <span class="c">// The grain owns its state and saves it when it chooses. The call can arrive again if the job's step was</span>
-        <span class="c">// not yet recorded, so the wallet adds a top-up once, by its id.</span>
-<span class="hl">        <span class="k">public</span> <span class="k">async</span> Task AddToBalanceAsync(<span class="k">string</span> topUpId, <span class="k">decimal</span> amount)</span>
-<span class="hl">        {</span>
-<span class="hl">            <span class="k">if</span> (wallet.State.TopUps.Add(topUpId))</span>
-<span class="hl">            {</span>
-<span class="hl">                wallet.State.Balance += amount;</span>
-<span class="hl">                <span class="k">await</span> wallet.WriteStateAsync();</span>
-<span class="hl">            }</span>
-<span class="hl">        }</span>
-
-        <span class="c">// learn: end</span>
-
-        <span class="k">public</span> Task&lt;<span class="k">decimal</span>&gt; GetBalanceAsync() =&gt; Task.FromResult(wallet.State.Balance);
-    }
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> TopUpWallet(<span class="k">long</span> WalletId, <span class="k">string</span> TopUpId, <span class="k">decimal</span> Amount);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> TopUpWalletJob(IGrainFactory grains)
-    {
-        <span class="c">// learn: 3. Let the job retry by itself</span>
-        <span class="c">// The receipt's mail server is down on the first attempt. Nobody has to call again: the job runs once more</span>
-        <span class="c">// after its backoff, and the attempt and its error are on the job's record.</span>
-<span class="hl">        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;top-up-wallet&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;1s&quot;</span></span>)]</span></span>
-        <span class="c">// learn: end</span>
-        <span class="k">public</span> <span class="k">async</span> Task Handle(TopUpWallet input, JobContext context, CancellationToken ct)
-        {
-            <span class="c">// learn: 4. Wait for the payment and call the grain back</span>
-            <span class="c">// The wait is a row in the database, not a call held open, so it can last days. Once a step is</span>
-            <span class="c">// recorded, a later run reuses it. When the receipt fails and the job runs again, the payment is not</span>
-            <span class="c">// requested again, the job does not wait again, and the grain is not told again.</span>
-<span class="hl">            <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;request-payment&quot;</span>, _ =&gt; PaymentProvider.RequestAsync(input.Amount), ct);</span>
-<span class="hl">            <span class="k">await</span> context.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;payment-confirmed&quot;</span>, ct);</span>
-<span class="hl">            <span class="k">var</span> wallet = grains.GetGrain&lt;IWalletGrain&gt;(input.WalletId);</span>
-<span class="hl">            <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;add-to-balance&quot;</span>, _ =&gt; wallet.AddToBalanceAsync(input.TopUpId, input.Amount), ct);</span>
-<span class="hl">            <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;send-receipt&quot;</span>, _ =&gt; Receipts.SendAsync(input.Amount, context.ExecutionNumber), ct);</span>
-            <span class="c">// learn: end</span>
-        }
-    }
-
-    <span class="c">// Stands in for the payment provider.</span>
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> PaymentProvider
-    {
-        <span class="k">public</span> <span class="k">static</span> Task RequestAsync(<span class="k">decimal</span> amount)
-        {
-            Console.WriteLine(<span class="s">$&quot;asking the payment provider for {amount} EUR&quot;</span>);
-            <span class="k">return</span> Task.CompletedTask;
-        }
-    }
-
-    <span class="c">// Stands in for the mail server, which is down the first time a receipt is sent.</span>
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> Receipts
-    {
-        <span class="k">public</span> <span class="k">static</span> Task SendAsync(<span class="k">decimal</span> amount, <span class="k">long</span> attempt)
-        {
-            Console.WriteLine(<span class="s">$&quot;sending the receipt for {amount} EUR (attempt {attempt})&quot;</span>);
-            <span class="k">return</span> attempt == 1 ? <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">&quot;the mail server timed out&quot;</span>) : Task.CompletedTask;
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/502-job-versions">How to change a job's input without breaking the jobs already stored</a><span>Deploy and scale</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>Each does what it is good at. The grain is the live object: it has an address, owns its state, and answers from memory. Acta runs and records the work the grain starts: its steps, its retries, and what happened to it.</li><li>The grain hands the work over and returns. A grain that waited for the job inside the call could not take the job's own call back, since by default it answers one call at a time.</li><li>The enqueue carries an idempotency key. The grain's state and the job are saved separately, so a call that is repeated must find the job the first call made. The grain answers with the job's ref, and the ref is how the rest of the application reaches the job: it is one word, unique across namespaces, so the payment provider's confirmation needs nothing else to find it.</li><li>The grain method a job calls must be safe to receive twice. The call is repeated if the job stopped after the grain was told and before the step was recorded, so the wallet adds a top-up once, by its id.</li><li>A step that finished is not run again. The receipt fails on the first attempt and the job runs a second time: the payment is requested once, the job waits once, and the wallet is told once.</li><li>What the job did is rows in the database: the job, each step with its outcome and each attempt with its error, read with a plain query. The wallet's balance is in memory and in the storage the grain writes to.</li><li>Where your own record lives in the database Acta uses, the enqueue can join your transaction, and the record and its job commit together: <a href="/learn/029-enqueue-in-transaction">Save a record and start its job in one transaction</a>. A grain's storage is its own, so here the key does that work.</li><li>A grain can do this alone, and where that is enough it should: it saves how far the top-up got and takes the provider's confirmation as another call. To retry by itself, or to notice a confirmation that never came, it also needs a reminder and its own count of attempts. A job brings those: recorded steps, a wait, a retry policy, and a history an operator can read.</li><li>This program runs the silo and the worker in one application, with localhost clustering and the grain's state in memory storage. It shows nothing about a worker in another process or a cluster of several silos.</li><li><code>&quot;request-payment&quot;</code>, <code>&quot;add-to-balance&quot;</code> and <code>&quot;send-receipt&quot;</code> are the keys to each step's stored result, and <code>&quot;payment-confirmed&quot;</code> names the signal the job waits on. Rename <code>&quot;request-payment&quot;</code> and the provider is asked again for a payment it already took.</li><li>A job that waits for a signal or a timer can stay stored for days. The name in <code>[Job(&quot;top-up-wallet&quot;)]</code> and the namespace in <code>Run&lt;WalletsJobs&gt;(&quot;wallets&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>TopUpWallet</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>top-up-wallet-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="check-yourself"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">The wallet's <code>TopUpAsync</code> is called a second time with the same top-up while its job still exists. What does Acta do?</p><ol class="check-options"><li><button type="button">It enqueues a second job</button></li><li><button type="button">It answers with the first job, since both calls carry the same idempotency key</button></li><li><button type="button">It refuses the call with an error</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>It answers with the first job, since both calls carry the same idempotency key.</b> The grain keeps no record of its own that it already asked, so the key is what makes the repeated call safe.</p></details></div><div class="check" data-answer="1"><p class="check-q">Why does <code>TopUpAsync</code> return as soon as the job is enqueued and not wait for the payment?</p><ol class="check-options"><li><button type="button">The grain cannot read a job's result</button></li><li><button type="button">A grain that waited for the job could not take the job's call back</button></li><li><button type="button">Jobs have no results</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>A grain that waited for the job could not take the job's call back.</b> By default a grain answers one call at a time, so <code>AddToBalanceAsync</code> would wait behind the <code>TopUpAsync</code> that is waiting for it.</p></details></div></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/707-orleans-integration/orleans-integration.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> and <code>LearnLab</code> are helpers of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/502-job-versions">How to change a job's input without breaking the jobs already stored</a><span>Deploy and scale</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/707-orleans-integration.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/707-orleans-integration.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-deploy">Deploy and scale</a></p>
         <ol>
             <li><a href="/learn/701-enqueue-only-reference" data-id="701"><span class="rail-n">1</span>Enqueue from a process that runs no worker</a></li>
@@ -451,8 +248,8 @@ Console.WriteLine(<span class="s">$&quot;balance after the payment was confirmed
             <li><a href="/learn/904-worker-tuning" data-id="904"><span class="rail-n">9</span>Set how many jobs a worker runs at once</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="707" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/705-worker-crash-recovery" rel="prev">Previous</a><a href="/learn/502-job-versions" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/705-worker-crash-recovery" rel="prev" aria-label="Previous: Recover the work of a killed worker">Previous</a><a href="/learn/502-job-versions" rel="next" aria-label="Next: Change a job's input without breaking the jobs already stored">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

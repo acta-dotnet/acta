@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Start jobs","item":"https://useacta.net/learn#s-start"},{"@type":"ListItem","position":3,"name":"How to save a record and start its job in one transaction","item":"https://useacta.net/learn/029-enqueue-in-transaction"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/029-enqueue-in-transaction.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/029-enqueue-in-transaction.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/000-fundamentals/029-enqueue-in-transaction"><code>learn/000-fundamentals/029-enqueue-in-transaction</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/029-enqueue-in-transaction.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Insert the record and enqueue its job on one transaction</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Insert the record and enqueue its job on one transaction</h2>
 <p><code>connection</code> is a <code>SqliteConnection</code> the program opens on Acta's own connection string, so the orders table and Acta's tables are in one database. The transaction is yours: Acta writes the job through it and never commits it, rolls it back, or retries it. No worker sees the job before the commit.</p>
-<figure class="listing"><figcaption><span class="file">enqueue-in-transaction.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// A run of its own, so a second run against the same file adds its own two orders.</span>
+<figure class="listing"><figcaption><span class="file">enqueue-in-transaction.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy enqueue-in-transaction.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// A run of its own, so a second run against the same file adds its own two orders.</span>
 <span class="k">var</span> run = Guid.NewGuid().ToString(<span class="s">&quot;N&quot;</span>)[..8];
 <span class="k">var</span> (kept, dropped) = (<span class="s">$&quot;order-{run}-kept&quot;</span>, <span class="s">$&quot;order-{run}-dropped&quot;</span>);
 
@@ -90,10 +85,10 @@
 <span class="hl">    committed = <span class="k">await</span> jobs.EnqueueAsync(transaction, <span class="k">new</span> FulfilOrder(kept));</span>
 <span class="hl">    <span class="k">await</span> transaction.CommitAsync();</span>
 <span class="hl">}</span></code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Roll back, and neither the record nor the job exists</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Roll back, and neither the record nor the job exists</h2>
 <p>The answer of an enqueue is provisional until the commit. After a rollback its job ref names nothing.</p>
-<figure class="listing"><figcaption><span class="file">enqueue-in-transaction.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="hl">EnqueueJobResponse rolledBack;</span>
+<figure class="listing"><figcaption><span class="file">enqueue-in-transaction.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy enqueue-in-transaction.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl">EnqueueJobResponse rolledBack;</span>
 <span class="hl"><span class="k">await</span> <span class="k">using</span> (<span class="k">var</span> transaction = connection.BeginTransaction())</span>
 <span class="hl">{</span>
 <span class="hl">    <span class="k">await</span> ExecuteAsync(transaction, <span class="s">&quot;INSERT INTO shop_orders (order_id) VALUES (@id)&quot;</span>, dropped);</span>
@@ -106,138 +101,30 @@ Console.WriteLine(<span class="s">$&quot;committed:   order row {await OrderExis
 Console.WriteLine(<span class="s">$&quot;rolled back: order row {await OrderExistsAsync(dropped)}, job {await JobAsync(rolledBack.JobRef)}&quot;</span>);
 
 <span class="k">await</span> host.StopAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>The job it acts on</h2>
-<figure class="listing"><figcaption><span class="file">enqueue-in-transaction.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> FulfilOrderJob
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>The job it acts on</h2>
+<figure class="listing"><figcaption><span class="file">enqueue-in-transaction.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy enqueue-in-transaction.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> FulfilOrderJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;fulfil-order&quot;</span>)]</span>
     <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(FulfilOrder order) =&gt; Console.WriteLine(<span class="s">$&quot;[{order.OrderId[^4..]}] order fulfilled&quot;</span>);
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/000-fundamentals/029-enqueue-in-transaction</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>[kept] order fulfilled
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/000-fundamentals/029-enqueue-in-transaction</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">[kept] order fulfilled
 committed:   order row yes, job succeeded
 rolled back: order row no, job none</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>The transaction is yours. Acta never opens, commits, rolls back, disposes, or retries it, and any exception inside it means rolling back the whole of it.</li><li>The answer of the enqueue is provisional until the commit and dead after a rollback. Keep or show the job's ref only once the commit has returned.</li><li>No wake-up is published for an enqueue in a transaction, so a worker finds the job on its next poll after the commit.</li><li>There is no <code>CallAsync</code> in a transaction and no handle: the job is invisible until the commit, so nothing could wait for it.</li><li>The record's table has to live in the database Acta uses. Work for a separate database is handed over through an outbox.</li><li>A request that may arrive twice still needs an idempotency key on the enqueue, as in <a href="/learn/010-idempotency-key">keep a repeated request from creating a second job</a>.</li><li>The name in <code>[Job(&quot;fulfil-order&quot;)]</code> and the namespace in <code>Run&lt;EnqueueInTransactionJobs&gt;(&quot;enqueue-in-transaction&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>FulfilOrder</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>fulfil-order-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">The transaction rolls back after the enqueue. What happens to the job?</p><ol class="check-options"><li><button type="button">It runs, and fails when it finds no order</button></li><li><button type="button">It never existed</button></li><li><button type="button">It stays ready until someone cancels it</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>It never existed.</b> The job's row was written through the same transaction as the order's row, so the rollback took both, and no worker ever saw the job.</p></details></div></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/000-fundamentals/029-enqueue-in-transaction"><code>learn/000-fundamentals/029-enqueue-in-transaction</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">enqueue-in-transaction.cs</span><span class="file-size">103 lines</span></summary><figure class="listing"><figcaption><span class="file">enqueue-in-transaction.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to save a record and start its job in one transaction</span>
-<span class="c">// `EnqueueAsync` takes your open transaction, so the order row and the job that fulfils it commit together, or</span>
-<span class="c">// neither exists.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.EnqueueInTransaction;
-<span class="k">using</span> Microsoft.Data.Sqlite;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-<span class="k">var</span> provider = LocalDatabase.ResolveProvider(builder.Configuration);
-<span class="k">if</span> (!LocalDatabase.IsSqlite(provider))
-{
-    Console.WriteLine(<span class="s">&quot;This how-to keeps its orders table in the same SQLite file as Acta's tables.&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;Unset ACTA_LOCAL_PROVIDER (or set it to sqlite) and run again.&quot;</span>);
-    <span class="k">return</span>;
-}
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;EnqueueInTransactionJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;enqueue-in-transaction&quot;</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-
-<span class="c">// The application's own table lives in the database Acta uses, which is what lets one transaction cover both.</span>
-<span class="k">await</span> <span class="k">using</span> <span class="k">var</span> connection = <span class="k">new</span> SqliteConnection(LocalDatabase.ResolveConnectionString(builder.Configuration, provider));
-<span class="k">await</span> connection.OpenAsync();
-<span class="k">await</span> ExecuteAsync(<span class="k">null</span>, <span class="s">&quot;CREATE TABLE IF NOT EXISTS shop_orders (order_id TEXT PRIMARY KEY)&quot;</span>);
-
-<span class="c">// A run of its own, so a second run against the same file adds its own two orders.</span>
-<span class="k">var</span> run = Guid.NewGuid().ToString(<span class="s">&quot;N&quot;</span>)[..8];
-<span class="k">var</span> (kept, dropped) = (<span class="s">$&quot;order-{run}-kept&quot;</span>, <span class="s">$&quot;order-{run}-dropped&quot;</span>);
-
-<span class="c">// learn: 1. Insert the record and enqueue its job on one transaction</span>
-<span class="c">// `connection` is a `SqliteConnection` the program opens on Acta's own connection string, so the orders table and</span>
-<span class="c">// Acta's tables are in one database.</span>
-<span class="c">// The transaction is yours: Acta writes the job through it and never commits it, rolls it back, or retries it. No</span>
-<span class="c">// worker sees the job before the commit.</span>
-<span class="hl">EnqueueJobResponse committed;</span>
-<span class="hl"><span class="k">await</span> <span class="k">using</span> (<span class="k">var</span> transaction = connection.BeginTransaction())</span>
-<span class="hl">{</span>
-<span class="hl">    <span class="k">await</span> ExecuteAsync(transaction, <span class="s">&quot;INSERT INTO shop_orders (order_id) VALUES (@id)&quot;</span>, kept);</span>
-<span class="hl">    committed = <span class="k">await</span> jobs.EnqueueAsync(transaction, <span class="k">new</span> FulfilOrder(kept));</span>
-<span class="hl">    <span class="k">await</span> transaction.CommitAsync();</span>
-<span class="hl">}</span>
-
-<span class="c">// learn: end</span>
-
-<span class="c">// learn: 2. Roll back, and neither the record nor the job exists</span>
-<span class="c">// The answer of an enqueue is provisional until the commit. After a rollback its job ref names nothing.</span>
-<span class="hl">EnqueueJobResponse rolledBack;</span>
-<span class="hl"><span class="k">await</span> <span class="k">using</span> (<span class="k">var</span> transaction = connection.BeginTransaction())</span>
-<span class="hl">{</span>
-<span class="hl">    <span class="k">await</span> ExecuteAsync(transaction, <span class="s">&quot;INSERT INTO shop_orders (order_id) VALUES (@id)&quot;</span>, dropped);</span>
-<span class="hl">    rolledBack = <span class="k">await</span> jobs.EnqueueAsync(transaction, <span class="k">new</span> FulfilOrder(dropped));</span>
-<span class="hl">    <span class="k">await</span> transaction.RollbackAsync();</span>
-<span class="hl">}</span>
-
-<span class="c">// learn: end</span>
-
-<span class="k">await</span> jobs.WaitAsync(committed.JobRef);
-Console.WriteLine(<span class="s">$&quot;committed:   order row {await OrderExistsAsync(kept)}, job {await JobAsync(committed.JobRef)}&quot;</span>);
-Console.WriteLine(<span class="s">$&quot;rolled back: order row {await OrderExistsAsync(dropped)}, job {await JobAsync(rolledBack.JobRef)}&quot;</span>);
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">async</span> Task&lt;<span class="k">string</span>&gt; JobAsync(JobRef jobRef) =&gt; (<span class="k">await</span> jobs.GetAsync(jobRef))?.Status.Code ?? <span class="s">&quot;none&quot;</span>;
-
-<span class="k">async</span> Task&lt;<span class="k">string</span>&gt; OrderExistsAsync(<span class="k">string</span> orderId)
-{
-    <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> command = connection.CreateCommand();
-    command.CommandText = <span class="s">&quot;SELECT COUNT(*) FROM shop_orders WHERE order_id = @id&quot;</span>;
-    command.Parameters.AddWithValue(<span class="s">&quot;@id&quot;</span>, orderId);
-    <span class="k">return</span> (<span class="k">long</span>)(<span class="k">await</span> command.ExecuteScalarAsync())! == 1 ? <span class="s">&quot;yes&quot;</span> : <span class="s">&quot;no&quot;</span>;
-}
-
-<span class="k">async</span> Task ExecuteAsync(SqliteTransaction? transaction, <span class="k">string</span> sql, <span class="k">string</span>? orderId = <span class="k">null</span>)
-{
-    <span class="k">await</span> <span class="k">using</span> <span class="k">var</span> command = connection.CreateCommand();
-    command.Transaction = transaction;
-    command.CommandText = sql;
-    <span class="k">if</span> (orderId <span class="k">is</span> <span class="k">not</span> <span class="k">null</span>)
-    {
-        command.Parameters.AddWithValue(<span class="s">&quot;@id&quot;</span>, orderId);
-    }
-    <span class="k">await</span> command.ExecuteNonQueryAsync();
-}
-
-<span class="k">namespace</span> Acta.Learn.EnqueueInTransaction
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> FulfilOrder(<span class="k">string</span> OrderId);
-
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> FulfilOrderJob
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;fulfil-order&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(FulfilOrder order) =&gt; Console.WriteLine(<span class="s">$&quot;[{order.OrderId[^4..]}] order fulfilled&quot;</span>);
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/030-enqueue-with-ef-core">How to save an entity and start its job in one EF Core save</a><span>Start jobs</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The transaction is yours. Acta never opens, commits, rolls back, disposes, or retries it, and any exception inside it means rolling back the whole of it.</li><li>The answer of the enqueue is provisional until the commit and dead after a rollback. Keep or show the job's ref only once the commit has returned.</li><li>No wake-up is published for an enqueue in a transaction, so a worker finds the job on its next poll after the commit.</li><li>There is no <code>CallAsync</code> in a transaction and no handle: the job is invisible until the commit, so nothing could wait for it.</li><li>The record's table has to live in the database Acta uses. Work for a separate database is handed over through an outbox.</li><li>A request that may arrive twice still needs an idempotency key on the enqueue, as in <a href="/learn/010-idempotency-key">keep a repeated request from creating a second job</a>.</li><li>The name in <code>[Job(&quot;fulfil-order&quot;)]</code> and the namespace in <code>Run&lt;EnqueueInTransactionJobs&gt;(&quot;enqueue-in-transaction&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>FulfilOrder</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>fulfil-order-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="check-yourself"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">The transaction rolls back after the enqueue. What happens to the job?</p><ol class="check-options"><li><button type="button">It runs, and fails when it finds no order</button></li><li><button type="button">It never existed</button></li><li><button type="button">It stays ready until someone cancels it</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>It never existed.</b> The job's row was written through the same transaction as the order's row, so the rollback took both, and no worker ever saw the job.</p></details></div></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/029-enqueue-in-transaction/enqueue-in-transaction.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/030-enqueue-with-ef-core">How to save an entity and start its job in one EF Core save</a><span>Start jobs</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/029-enqueue-in-transaction.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/029-enqueue-in-transaction.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-start">Start jobs</a></p>
         <ol>
             <li><a href="/learn/009-typed-enqueue" data-id="009"><span class="rail-n">1</span>Enqueue by the input's type</a></li>
@@ -261,8 +148,8 @@ Console.WriteLine(<span class="s">$&quot;rolled back: order row {await OrderExis
             <li><a href="/learn/501-payload-formats" data-id="501"><span class="rail-n">19</span>Store a job's payload in a custom format</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="029" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/028-one-job-per-period" rel="prev">Previous</a><a href="/learn/030-enqueue-with-ef-core" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/028-one-job-per-period" rel="prev" aria-label="Previous: Allow one job per hour or per day">Previous</a><a href="/learn/030-enqueue-with-ef-core" rel="next" aria-label="Next: Save an entity and start its job in one EF Core save">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

@@ -85,6 +85,99 @@ public sealed class LearnEmitterTests : IDisposable
     }
 
     [Fact]
+    public void A_page_ends_with_a_link_to_its_program_on_main_and_embeds_no_whole_program()
+    {
+        Write($"{HowTo}/Other.cs", "public sealed class OnlyInTheSecondFile;");
+
+        var emitted = LearnEmitter.Emit(_root);
+
+        const string Folder = "https://github.com/acta-dotnet/acta/tree/main/learn/000-basics/001-first";
+        Assert.Contains(
+            $"<div class=\"step source-link\"><p><a href=\"{Folder}\">View complete source on GitHub</a></p>\n<p>Verified with every Acta release</p></div>",
+            emitted[Page],
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            $"[View complete source on GitHub]({Folder})\n\nVerified with every Acta release\n",
+            emitted["site/learn/001-first.md"],
+            StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(emitted, pair => pair.Key.EndsWith(".program.md", StringComparison.Ordinal));
+        Assert.DoesNotContain(emitted, pair => pair.Value.Contains("OnlyInTheSecondFile", StringComparison.Ordinal));
+        Assert.DoesNotContain("The whole program", emitted[Page], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_program_of_one_file_is_linked_by_its_file()
+    {
+        var page = LearnEmitter.Emit(_root)[Page];
+
+        Assert.Contains(
+            "href=\"https://github.com/acta-dotnet/acta/blob/main/learn/000-basics/001-first/first.cs\">View complete source on GitHub</a>",
+            page,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void A_program_that_calls_a_repository_helper_says_so_beside_the_source_link_on_the_page_and_in_the_twin()
+    {
+        Write(
+            $"{HowTo}/first.cs",
+            Program.Replace("using Acta;", "using Acta;\nj.UseLocalDatabase(builder.Configuration);", StringComparison.Ordinal)
+        );
+
+        var emitted = LearnEmitter.Emit(_root);
+
+        const string Note = "is a helper of the Acta repository, not of the packages: in your own app, register the database with";
+        Assert.Contains(
+            $"<p class=\"hint\"><code>UseLocalDatabase</code> {Note} <code>UseSqlite</code>",
+            emitted[Page],
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            $"Verified with every Acta release\n\n`UseLocalDatabase` {Note} `UseSqlite`",
+            emitted["site/learn/001-first.md"],
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void The_notes_of_the_readme_are_on_the_page_and_in_the_twin_before_the_source_link()
+    {
+        Write($"{HowTo}/README.md", "# How to greet someone\n\n## Why a row\n\nThe job is stored first.\n");
+
+        var emitted = LearnEmitter.Emit(_root);
+
+        Assert.Contains("<summary>Notes on the program</summary>", emitted[Page], StringComparison.Ordinal);
+        Assert.Contains("<h3>Why a row</h3>", emitted[Page], StringComparison.Ordinal);
+        var twin = emitted["site/learn/001-first.md"];
+        Assert.Contains("## Notes on the program\n\n### Why a row\n\nThe job is stored first.\n", twin, StringComparison.Ordinal);
+        Assert.True(
+            twin.IndexOf("## Notes on the program", StringComparison.Ordinal)
+                < twin.IndexOf("[View complete source", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void The_one_set_of_pages_is_readable_as_it_is_served()
+    {
+        var emitted = LearnEmitter.Emit(_root);
+
+        var page = emitted[Page];
+        Assert.Contains("<section class=\"step\" id=\"step-1\"><h2>", page, StringComparison.Ordinal);
+        Assert.Contains("<pre><code class=\"language-csharp\">", page, StringComparison.Ordinal);
+        Assert.Contains("<pre><code class=\"language-bash\">", page, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Copy first.cs\">Copy</button>", page, StringComparison.Ordinal);
+        foreach (var text in new[] { page, emitted["site/learn.html"] })
+        {
+            Assert.DoesNotContain("data-reader", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("agent-face", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("id=\"agents\"", text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void A_rule_and_a_question_in_the_readme_reach_the_page()
     {
         Write(

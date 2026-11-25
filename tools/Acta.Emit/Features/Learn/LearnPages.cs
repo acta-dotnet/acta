@@ -69,7 +69,7 @@ internal sealed partial class LearnPages
               <meta name="twitter:card" content="summary_large_image" />{structured}
               <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
               <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-              <link rel="alternate" type="text/markdown" href="{md}" title="This page as Markdown, for coding agents" />
+              <link rel="alternate" type="text/markdown" href="{md}" title="This page as Markdown" />
               {_preloads}
               {_fontStyle}
               <link rel="stylesheet" href="/assets/site.css" />
@@ -90,22 +90,26 @@ internal sealed partial class LearnPages
             """;
     }
 
-    private static string ReaderSwitch(string md) =>
-        $"""
-            <div class="reader" role="group" aria-label="Read this page as">
-                    <span class="reader-label">Read as</span>
-                    <button type="button" data-reader="person" aria-pressed="true">a person</button>
-                    <button type="button" data-reader="agent" aria-pressed="false" data-md="{md}">an agent</button>
-                  </div>
-            """;
+    /// <summary>The program on GitHub: its file when it is one, its folder when it is several.</summary>
+    private static string SourceUrl(HowTo entry) =>
+        entry.Files is [var only] ? $"{Repository}/blob/main/{entry.Dir}/{only.Name}" : $"{Repository}/tree/main/{entry.Dir}";
 
-    private static string AgentFace(string md) =>
-        $"""
-            <article class="agent-face" hidden>
-                    <figure class="listing agent"><figcaption><span class="file">{md}</span><span class="note" data-md-size></span><a class="copy" href="{md}">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-                    <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-                  </article>
-            """;
+    /// <summary>
+    /// What a reader who copies an excerpt needs to know: a helper the program calls is the repository's, not the
+    /// packages'. The page and its Markdown twin both say it in these words.
+    /// </summary>
+    private static string HelperNote(HowTo entry) =>
+        $"{string.Join(" and ", entry.Helpers)} {(entry.Helpers.Count > 1 ? "are helpers" : "is a helper")} of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.";
+
+    /// <summary>What a page and its twin say when the how-to's README has no rules of its own.</summary>
+    private const string HandlerContract =
+        $"This page shows the code. The rules it relies on, starting with the handler running again from its first line, are in [the handler contract]({Repository}/blob/main/docs/developer-guide.md#handler-contract).";
+
+    private const string LabNote =
+        "This program is an Engineering Lab: beside the how-to it prints the rows that show what happened, and its notes weigh the design against the alternatives.";
+
+    private static string NotesTitle(HowTo entry) =>
+        entry.Lab ? LabPrefix().Replace(entry.Heading ?? "", "The lab behind it: ") : "Notes on the program";
 
     /// <summary>A listing whose emphasised lines carry a band.</summary>
     private static string RowsHtml(IReadOnlyList<ShownRow> rows)
@@ -131,7 +135,7 @@ internal sealed partial class LearnPages
 
     private static string Marks(HowTo entry) => entry.Lab ? "<span class=\"mark\">Lab</span>" : "";
 
-    // ---- one how-to: the person's page ----
+    // ---- one how-to: its page ----
 
     private List<(string Title, string Html)> Steps(HowTo entry)
     {
@@ -140,29 +144,28 @@ internal sealed partial class LearnPages
                 (
                     step.Title,
                     (step.Prose.Length > 0 ? $"<p>{_text.Inline(step.Prose, entry.Dir)}</p>\n" : "")
-                        + LearnText.Listing(step.File, step.Part ? "excerpt" : "", RowsHtml(step.Rows))
+                        + LearnText.Listing(step.File, step.Part ? "excerpt" : "", "csharp", RowsHtml(step.Rows))
                 )
             )
             .ToList();
         var status = StatusOf(entry);
         var run =
             $"<p>From a clone of <a href=\"{Repository}\">the Acta repository</a>, with the .NET 10 SDK:</p>\n"
-            + LearnText.Listing(null, "Terminal", Esc(entry.Command));
+            + LearnText.Listing(null, "Terminal", "bash", Esc(entry.Command));
         if (entry.Prints is not null)
         {
-            run += LearnText.Listing(null, "Its output must contain", Esc(string.Join('\n', entry.Prints)), output: true);
+            run += LearnText.Listing(null, "Its output must contain", "text", Esc(string.Join('\n', entry.Prints)), output: true);
         }
         run += $"<p class=\"proof {status.Key}\"><b>{Esc(status.Label)}.</b> {Esc(status.Text)}</p>\n";
         if (entry.Rules.Count == 0)
         {
-            run +=
-                $"<p class=\"hint\">This page shows the code. The rules it relies on, starting with the handler running again from its first line, are in <a href=\"{Repository}/blob/main/docs/developer-guide.md#handler-contract\">the handler contract</a>.</p>\n";
+            run += $"<p class=\"hint\">{_text.Inline(HandlerContract)}</p>\n";
         }
         list.Add((entry.Prints is not null ? "Run it and check the output" : "Run it", run));
         return list;
     }
 
-    private string PersonFace(HowTo entry)
+    private string Article(HowTo entry)
     {
         var html = new StringBuilder();
         var steps = Steps(entry);
@@ -170,7 +173,7 @@ internal sealed partial class LearnPages
         {
             html.Append(
                 CultureInfo.InvariantCulture,
-                $"<div class=\"step\"><h2><span class=\"step-n\">{n + 1}</span>{Esc(steps[n].Title)}</h2>\n{steps[n].Html}</div>\n"
+                $"<section class=\"step\" id=\"step-{n + 1}\"><h2><span class=\"step-n\">{n + 1}</span>{Esc(steps[n].Title)}</h2>\n{steps[n].Html}</section>\n"
             );
         }
         if (entry.Rules.Count > 0)
@@ -178,12 +181,12 @@ internal sealed partial class LearnPages
             var rules = string.Concat(entry.Rules.Select(rule => $"<li>{_text.Inline(rule, entry.Dir)}</li>"));
             html.Append(
                 CultureInfo.InvariantCulture,
-                $"<div class=\"step plain-step\"><h2>Remember</h2><ul class=\"rules\">{rules}</ul></div>\n"
+                $"<section class=\"step plain-step\" id=\"remember\"><h2>Remember</h2><ul class=\"rules\">{rules}</ul></section>\n"
             );
         }
         if (entry.Checks.Count > 0)
         {
-            html.Append("<div class=\"step plain-step\"><h2>Check yourself</h2>");
+            html.Append("<section class=\"step plain-step\" id=\"check-yourself\"><h2>Check yourself</h2>");
             foreach (var check in entry.Checks)
             {
                 var options = string.Concat(
@@ -194,44 +197,29 @@ internal sealed partial class LearnPages
                     $"<div class=\"check\" data-answer=\"{check.Answer}\"><p class=\"check-q\">{_text.Inline(check.Question, entry.Dir)}</p><ol class=\"check-options\">{options}</ol><details class=\"check-why\"><summary>Show the answer</summary><p><b>{_text.Inline(check.Options[check.Answer], entry.Dir)}.</b> {_text.Inline(check.Why, entry.Dir)}</p></details></div>"
                 );
             }
-            html.Append("</div>\n");
+            html.Append("</section>\n");
         }
 
         // The notes stay on the page, folded, so the how-to above them stays short.
         if (entry.Notes.Length > 0)
         {
-            var summary = entry.Lab ? LabPrefix().Replace(entry.Heading ?? "", "The lab behind it: ") : "Notes on the program";
-            var lab = entry.Lab
-                ? "<p>This program is an Engineering Lab: beside the how-to it prints the rows that show what happened, and its notes weigh the design against the alternatives.</p>\n"
-                : "";
+            var lab = entry.Lab ? $"<p>{LabNote}</p>\n" : "";
             html.Append(
                 CultureInfo.InvariantCulture,
-                $"<details class=\"step lab-notes\"><summary>{_text.Inline(summary)}</summary>\n{lab}{_text.Blocks(entry.Notes, entry.Dir)}</details>\n"
+                $"<details class=\"step lab-notes\" id=\"notes\"><summary>{_text.Inline(NotesTitle(entry))}</summary>\n{lab}{_text.Blocks(entry.Notes, entry.Dir)}</details>\n"
             );
         }
 
-        var first = _library.ById["001"];
-        var helpers =
-            entry.Helpers.Count > 0
-                ? $"<p class=\"hint\">{_text.Inline(string.Join(" and ", entry.Helpers))} {(entry.Helpers.Count > 1 ? "are helpers" : "is a helper")} of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href=\"{first.Url}\">{Esc(first.Title.ToLowerInvariant())}</a>.</p>\n"
-                : "";
-        var files = string.Join(
-            '\n',
-            entry.Files.Select(file =>
-            {
-                var rows = file.Rows.Select(row => new ShownRow(row.Source, row.Kind == RowKind.Code && row.Step >= 0)).ToList();
-                return $"<details class=\"source-file\"><summary><span class=\"file-name\">{Esc(file.Name)}</span><span class=\"file-size\">{file.Rows.Count} lines</span></summary>{LearnText.Listing(file.Name, null, RowsHtml(rows))}</details>";
-            })
-        );
+        var helpers = entry.Helpers.Count > 0 ? $"\n<p class=\"hint\">{_text.Inline(HelperNote(entry))}</p>" : "";
         html.Append(
             CultureInfo.InvariantCulture,
-            $"<div class=\"step plain-step\"><h2>The whole program</h2>\n<p>Every file of <a href=\"{Repository}/tree/main/{entry.Dir}\"><code>{Esc(entry.Dir)}</code></a>, as it is compiled.</p>\n{helpers}{files}</div>\n"
+            $"<div class=\"step source-link\"><p><a href=\"{SourceUrl(entry)}\">View complete source on GitHub</a></p>\n<p>Verified with every Acta release</p>{helpers}</div>\n"
         );
         if (entry.Onward is { } onward)
         {
             html.Append(
                 CultureInfo.InvariantCulture,
-                $"<div class=\"step plain-step\"><h2>Where to go next</h2><ul class=\"next-links\"><li><a href=\"{onward.Url}\">{Esc(onward.Title)}</a><span>{Esc(onward.Section.Title)}</span></li></ul></div>\n"
+                $"<section class=\"step plain-step\" id=\"next\"><h2>Where to go next</h2><ul class=\"next-links\"><li><a href=\"{onward.Url}\">{Esc(onward.Title)}</a><span>{Esc(onward.Section.Title)}</span></li></ul></section>\n"
             );
         }
         var face = html.ToString();
@@ -250,8 +238,12 @@ internal sealed partial class LearnPages
                 $"<li{(e == entry ? " aria-current=\"page\"" : "")}><a href=\"{e.Url}\" data-id=\"{e.Id}\"><span class=\"rail-n\">{e.Step}</span>{Esc(e.ShortTitle)}</a></li>"
             )
         );
-        var previous = entry.Before is { } before ? $"<a href=\"{before.Url}\" rel=\"prev\">Previous</a>" : "<span></span>";
-        var next = entry.After is { } after ? $"<a href=\"{after.Url}\" rel=\"next\">Next</a>" : "";
+        var previous = entry.Before is { } before
+            ? $"<a href=\"{before.Url}\" rel=\"prev\" aria-label=\"Previous: {Esc(before.ShortTitle)}\">Previous</a>"
+            : "<span></span>";
+        var next = entry.After is { } after
+            ? $"<a href=\"{after.Url}\" rel=\"next\" aria-label=\"Next: {Esc(after.ShortTitle)}\">Next</a>"
+            : "";
         var sectionName = Esc(section.Title.ToLowerInvariant());
         var body = $"""
                 <header class="wrap page-head howto-head">
@@ -262,21 +254,19 @@ internal sealed partial class LearnPages
                   <div class="howto-meta">
                     <span class="status {status.Key}">{Esc(status.Label)}</span>{Marks(entry)}
                     <a class="program" href="{Repository}/tree/main/{entry.Dir}"><code>{Esc(entry.Dir)}</code></a>
-                    {ReaderSwitch(entry.Url + ".md")}
                   </div>
                 </header>
                 <div class="wrap howto-body">
-                  <article class="howto person-face">
-            {PersonFace(entry)}      </article>
-                  {AgentFace(entry.Url + ".md")}
-                  <aside class="howto-rail" aria-label="This section">
+                  <article class="howto">
+            {Article(entry)}      </article>
+                  <nav class="howto-rail" aria-label="This section">
                     <p class="rail-head"><a href="/learn#s-{section.Key}">{Esc(section.Title)}</a></p>
                     <ol>
                         {rail}
                     </ol>
                     <button class="button done-toggle" type="button" data-done-toggle="{entry.Id}" aria-pressed="false">Mark as done</button>
                     <p class="rail-turn">{previous}{next}</p>
-                  </aside>
+                  </nav>
                 </div>
                 <section class="wrap newcomer" aria-labelledby="newcomer-title">
                   <h2 id="newcomer-title">New to Acta?</h2>

@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Take the first steps","item":"https://useacta.net/learn#s-first-steps"},{"@type":"ListItem","position":3,"name":"How to run your first job","item":"https://useacta.net/learn/001-hello-acta"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/001-hello-acta.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/001-hello-acta.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,27 +67,22 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/000-fundamentals/001-hello-acta"><code>learn/000-fundamentals/001-hello-acta</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/001-hello-acta.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Write the job</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Write the job</h2>
 <p>A job is a method with <code>[Job(&quot;name&quot;)]</code> on it, and the record is its input. Acta stores the input as a row and calls the method with it.</p>
-<figure class="listing"><figcaption><span class="file">hello-acta.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> HelloJob
+<figure class="listing"><figcaption><span class="file">hello-acta.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy hello-acta.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> HelloJob
 {
 <span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;hello&quot;</span>)]</span></span>
 <span class="hl">    <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(Hello input) =&gt; Console.WriteLine(<span class="s">$&quot;Hello, {input.Name}!&quot;</span>);</span>
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Register Acta and start a worker</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Register Acta and start a worker</h2>
 <p><code>UseSqlite</code> says where the job rows live: one file, no server. Swap it for <code>UsePostgres</code> or <code>UseSqlServer</code>, with that server's connection string, to target a server; later how-tos fold this setup into <code>UseLocalDatabase</code>. <code>Run&lt;HelloActaJobs&gt;(&quot;hello-acta&quot;)</code> registers every job of the project under the namespace <code>hello-acta</code> and starts a worker for it. <code>HelloActaJobs</code> is generated at build time from the <code>[Job]</code> methods.</p>
-<figure class="listing"><figcaption><span class="file">hello-acta.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
+<figure class="listing"><figcaption><span class="file">hello-acta.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy hello-acta.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =&gt;
 {
@@ -104,10 +99,10 @@ builder.Services.UseActa(j =&gt;
 <span class="k">await</span> host.StartAsync();
 
 <span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Enqueue it</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Enqueue it</h2>
 <p><code>EnqueueAsync</code> writes the job as a row and returns. The type of the input picks the job, so there is no name string to get wrong.</p>
-<figure class="listing"><figcaption><span class="file">hello-acta.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">using</span> <span class="k">var</span> host = builder.Build();
+<figure class="listing"><figcaption><span class="file">hello-acta.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy hello-acta.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">using</span> <span class="k">var</span> host = builder.Build();
 <span class="k">await</span> host.StartAsync();
 
 <span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
@@ -117,83 +112,20 @@ Console.WriteLine(<span class="s">&quot;Enqueued. The worker is running - press 
 
 <span class="k">await</span> host.WaitForShutdownAsync();
 <span class="k">await</span> host.StopAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/000-fundamentals/001-hello-acta</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>Hello, World!</code></pre></figure>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/000-fundamentals/001-hello-acta</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">Hello, World!</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;hello&quot;)]</code> goes into the database, the dashboard, and alerts. Keep it lowercase with dashes, and treat it as permanent once jobs exist under it.</li><li>The namespace in <code>Run&lt;HelloActaJobs&gt;(&quot;hello-acta&quot;)</code> is permanent too: every job is stored under it and there is no rename. Name it for the work the app owns, such as <code>billing</code>, not for an environment or a version.</li><li><code>MigrateOnStartup = true</code> is for your own machine. In production a deploy step runs <code>jobs migrate</code>.</li><li>The process that enqueues can also run the job. You can split the two later without changing the handler.</li></ul></div>
-<div class="step plain-step"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q"><code>EnqueueAsync</code> has returned and the worker has not picked the job up yet. Where is the job?</p><ol class="check-options"><li><button type="button">In the memory of the running process</button></li><li><button type="button">In a row of the SQLite file</button></li><li><button type="button">In a separate queue service</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>In a row of the SQLite file.</b> The job is a durable row before anything runs it. Stop the process now and the row is still there for the next start.</p></details></div></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/000-fundamentals/001-hello-acta"><code>learn/000-fundamentals/001-hello-acta</code></a>, as it is compiled.</p>
-<details class="source-file"><summary><span class="file-name">hello-acta.cs</span><span class="file-size">58 lines</span></summary><figure class="listing"><figcaption><span class="file">hello-acta.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to run your first job</span>
-<span class="c">// One `[Job]` method, one enqueue, and a worker that runs it.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.HelloActa;
-<span class="k">using</span> Acta.Sqlite;
-<span class="k">using</span> Microsoft.Extensions.Configuration;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    <span class="c">// learn: 2. Register Acta and start a worker</span>
-    <span class="c">// `UseSqlite` says where the job rows live: one file, no server. Swap it for `UsePostgres` or `UseSqlServer`, with</span>
-    <span class="c">// that server's connection string, to target a server; later how-tos fold this setup into `UseLocalDatabase`.</span>
-    <span class="c">// `Run&lt;HelloActaJobs&gt;(&quot;hello-acta&quot;)` registers every job of the project under the namespace `hello-acta` and</span>
-    <span class="c">// starts a worker for it. `HelloActaJobs` is generated at build time from the `[Job]` methods.</span>
-<span class="hl">    j.UseSqlite(sqlite =&gt;</span>
-<span class="hl">    {</span>
-<span class="hl">        sqlite.ConnectionString = builder.Configuration.GetConnectionString(<span class="s">&quot;acta&quot;</span>)</span>
-<span class="hl">            ?? <span class="s">$&quot;Data Source={Path.Combine(Path.GetTempPath(), &quot;acta-local.db&quot;)}&quot;</span>;</span>
-<span class="hl">        sqlite.MigrateOnStartup = <span class="k">true</span>;</span>
-<span class="hl">    });</span>
-<span class="hl">    j.Run&lt;HelloActaJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;hello-acta&quot;</span>);</span>
-    <span class="c">// learn: end</span>
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-
-<span class="c">// learn: 3. Enqueue it</span>
-<span class="c">// `EnqueueAsync` writes the job as a row and returns. The type of the input picks the job, so there is no name</span>
-<span class="c">// string to get wrong.</span>
-<span class="hl"><span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> Hello(<span class="s">&quot;World&quot;</span>));</span>
-
-<span class="c">// learn: end</span>
-Console.WriteLine(<span class="s">&quot;Enqueued. The worker is running - press Ctrl+C to stop.&quot;</span>);
-
-<span class="k">await</span> host.WaitForShutdownAsync();
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.HelloActa
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> Hello(<span class="k">string</span> Name);
-
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> HelloJob
-    {
-        <span class="c">// learn: 1. Write the job</span>
-        <span class="c">// A job is a method with `[Job(&quot;name&quot;)]` on it, and the record is its input. Acta stores the input as a row</span>
-        <span class="c">// and calls the method with it.</span>
-<span class="hl">        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;hello&quot;</span>)]</span></span>
-<span class="hl">        <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(Hello input) =&gt; Console.WriteLine(<span class="s">$&quot;Hello, {input.Name}!&quot;</span>);</span>
-        <span class="c">// learn: end</span>
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/002-job-input">How to pass typed input to a job</a><span>Take the first steps</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;hello&quot;)]</code> goes into the database, the dashboard, and alerts. Keep it lowercase with dashes, and treat it as permanent once jobs exist under it.</li><li>The namespace in <code>Run&lt;HelloActaJobs&gt;(&quot;hello-acta&quot;)</code> is permanent too: every job is stored under it and there is no rename. Name it for the work the app owns, such as <code>billing</code>, not for an environment or a version.</li><li><code>MigrateOnStartup = true</code> is for your own machine. In production a deploy step runs <code>jobs migrate</code>.</li><li>The process that enqueues can also run the job. You can split the two later without changing the handler.</li></ul></section>
+<section class="step plain-step" id="check-yourself"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q"><code>EnqueueAsync</code> has returned and the worker has not picked the job up yet. Where is the job?</p><ol class="check-options"><li><button type="button">In the memory of the running process</button></li><li><button type="button">In a row of the SQLite file</button></li><li><button type="button">In a separate queue service</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>In a row of the SQLite file.</b> The job is a durable row before anything runs it. Stop the process now and the row is still there for the next start.</p></details></div></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/001-hello-acta/hello-acta.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/002-job-input">How to pass typed input to a job</a><span>Take the first steps</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/001-hello-acta.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/001-hello-acta.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-first-steps">Take the first steps</a></p>
         <ol>
             <li aria-current="page"><a href="/learn/001-hello-acta" data-id="001"><span class="rail-n">1</span>Run your first job</a></li>
@@ -206,8 +138,8 @@ Console.WriteLine(<span class="s">&quot;Enqueued. The worker is running - press 
             <li><a href="/learn/026-first-job" data-id="026"><span class="rail-n">8</span>Build the first-job guide's app</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="001" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><span></span><a href="/learn/002-job-input" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><span></span><a href="/learn/002-job-input" rel="next" aria-label="Next: Pass typed input to a job">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

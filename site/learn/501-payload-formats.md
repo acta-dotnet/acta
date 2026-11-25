@@ -2,14 +2,6 @@
 
 A job names the format its payload is stored in: JSON by default, or a format of your own. This program adds two custom formats, `scalar-v1` and `json-gzip`, and runs the same echo job through each.
 
-- Section: Start jobs, step 19
-- Program: `learn/500-payloads/501-payload-formats` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/501-payload-formats
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Give each format a name and an id
 
 The name is what a job writes in its attribute, so it is a constant. The id is stored with every payload: pick one from 128 to 255 and never change it. The ids below 128 are Acta's own.
@@ -132,14 +124,82 @@ Checked every release. Before each release, Acta Verify runs this program and ch
    - c) A change to the database
    - Answer: b. The format is stored with each job, so a handler that reads another format is another job.
 
-## Not in the packages
+## The lab behind it: payload format is a durable contract choice
 
-`UseLocalDatabase` and `LearnLab` are helpers of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server and prints its rows. Do not copy them into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+This program is an Engineering Lab: beside the how-to it prints the rows that show what happened, and its notes weigh the design against the alternatives.
+
+### The problem
+
+One mandatory JSON representation is convenient, but it can waste bytes and CPU for dense or tiny
+payloads. Choosing only the smallest encoding, however, can make operations and contract evolution much
+harder.
+
+### Common approaches
+
+| Format | Strength | Cost |
+| --- | --- | --- |
+| JSON | Inspectable, interoperable, easy to evolve | Larger and often slower |
+| Binary codec (MessagePack, protobuf) | Compact and fast | A package to depend on, and less SQL/operator readability |
+| Gzip JSON | Preserves the JSON model with fewer bytes | CPU cost and no direct readability |
+| Custom scalar | Minimal representation | Tight contract and migration burden |
+
+### Why this design
+
+Acta makes the codec name/identifier part of the durable job definition. Custom serializers are
+registered explicitly and source-validated. The runtime can therefore round-trip several formats
+without pretending that opaque bytes have no contract.
+
+### Trade-offs
+
+Every long-lived format needs compatibility, deployment-order, and migration discipline. Compact custom
+formats reduce operator readability, and compression may cost more CPU than the saved storage is worth.
+
+### Run the experiment
+
+```bash
+dotnet run --project learn/500-payloads/501-payload-formats
+```
+
+The program runs a built-in JSON baseline plus two custom formats, gzip JSON and a custom scalar, times
+serialization separately from the batch-enqueue round trip, waits for completion, and executes the printed
+byte-size comparison. Both custom serializers are plain .NET with no package: a binary codec plugs into the
+same `IJobPayloadSerializer` seam. Every run gets a fresh correlation key, so completion waits and
+measurements exclude historical rows.
+
+### Rows to inspect
+
+Run with `--all-columns` to execute the visible `SELECT *` Explore query first. The default Notice
+queries select the fields that prove the lesson, and the text below explains their meaning.
+
+`jobs_view` shows the durable format and whether input is human-readable. The second query deliberately
+descends to `jobs`/`jobs_state` to measure physical bytes; `{{bytes:...}}` and `{{schema}}` are expanded by
+the lab for SQLite, PostgreSQL, or SQL Server. Base tables are internal, not an application query API.
+
+### Break it
+
+Remove one serializer registration and observe startup/contract failure rather than silent decoding with
+the wrong codec. Change the payload shape without a compatibility plan and consider how old rows decode.
+
+### When not to use
+
+Stay with JSON when volume is modest, inspection matters, or ecosystem interoperability dominates. Use
+blob/object references rather than any inline codec for genuinely large payloads. Benchmark realistic
+data before choosing compression.
+
+### Source trail
+
+- [The related Engineering Lab](https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md)
+- [`Primer.cs`](https://github.com/acta-dotnet/acta/blob/main/learn/500-payloads/501-payload-formats/Primer.cs)
+- [`ScalarV1Serializer.cs`](https://github.com/acta-dotnet/acta/blob/main/learn/500-payloads/501-payload-formats/Serializers/ScalarV1Serializer.cs)
+- [`JobPayloadSerializerRegistry.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta/Payloads/JobPayloadSerializerRegistry.cs)
+- [`ActaManifestGenerator.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta.Generators/Jobs/ActaManifestGenerator.cs)
+
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/tree/main/learn/500-payloads/501-payload-formats)
+
+Verified with every Acta release
+
+`UseLocalDatabase` and `LearnLab` are helpers of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to run a job on a repeating schedule](/learn/101-recurring-job.md)
-
-## More
-
-- [The whole program and its notes](/learn/501-payload-formats.program.md): every file as compiled, 435 lines, and the notes on the design, the rows to inspect, and how to break it.

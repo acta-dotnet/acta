@@ -71,11 +71,9 @@ internal sealed partial class LearnPages
                     <button type="button" data-ask="stop retrying after three attempts">stop retrying after three attempts</button>
                   </p>
                   <div class="ask-results" id="ask-results" role="region" aria-live="polite" hidden></div>
-                  <p class="lede">Every answer is a short how-to: the handler, the call that starts it, the command that runs it, and the lines it must print. The code is lifted from programs in the Acta repository, and each page says how its program is checked. Each page is also plain Markdown, so your coding agent learns from the page you read.</p>
-                  {ReaderSwitch("/learn/index.md")}
+                  <p class="lede">Every answer is a short how-to: the handler, the call that starts it, the command that runs it, and the lines it must print. The code is lifted from programs in the Acta repository, and each page says how its program is checked.</p>
                 </header>
 
-                <div class="person-face">
                 <section class="wrap doors" aria-label="Where to start">
                   <a class="door" href="/learn/first-project">
                     <b>Build the first project</b>
@@ -87,11 +85,6 @@ internal sealed partial class LearnPages
                     <span>The how-tos that cover the model end to end, in order.</span>
                     <ol class="tour">{tour}</ol>
                   </div>
-                  <a class="door" href="#agents">
-                    <b>Hand it to your coding agent</b>
-                    <span>Paste one prompt. The agent reads the same how-tos as Markdown and builds from them.</span>
-                    <i>See the prompts</i>
-                  </a>
                 </section>
 
                 <section class="wrap choices" id="which-one">
@@ -110,21 +103,6 @@ internal sealed partial class LearnPages
                   <p class="hint sections-ask">Looking for a how-to that is not here? <a href="{Repository}/issues/new">Tell us what you were trying to do</a>, and it becomes the next one.</p>
                 </section>
 
-                <section class="wrap" id="agents">
-                  <p class="record">for coding agents</p>
-                  <h2>Your coding agent reads the same how-tos.</h2>
-                  <p class="lede">An agent does not need this page's design. It needs the smallest working example of the task, the rules that go with it, and a way to tell that it worked.</p>
-                  <div class="facts">
-                    <div><b>Every how-to is also Markdown</b><p>Add <code>.md</code> to a how-to's address and it answers as plain text: the same steps, code, rules and checks. Switch any page to "an agent" to see it.</p></div>
-                    <div><b>One index lists them all</b><p><a href="/learn/index.md"><code>/learn/index.md</code></a> names every how-to by task, section by section, each with one line on what it teaches.</p></div>
-                    <div><b>The output is the answer key</b><p>A how-to names the lines its program must print. The release check reads the same lines, so the page and the code cannot drift apart.</p></div>
-                  </div>
-                  <div class="prompts">
-                    <figure class="listing"><figcaption><span class="note">Prompt: build from the how-tos</span><button class="copy" type="button">Copy</button></figcaption><pre><code>Read https://useacta.net/llms.txt, then https://useacta.net/learn/index.md. Pick the how-tos that match this task and read each one as Markdown: [describe the task]. Build it, run it once, and show me its job ref and its jobs explain output.</code></pre></figure>
-                    <figure class="listing"><figcaption><span class="note">Prompt: teach me</span><button class="copy" type="button">Copy</button></figcaption><pre><code>Read https://useacta.net/learn/index.md and take me through the short tour, one how-to at a time. After each one that has a check question, ask me the question before you show the answer.</code></pre></figure>
-                  </div>
-                </section>
-
                 <section class="wrap" id="more">
                   <p class="record">keep going</p>
                   <h2>Explainers you can play with, and the guides behind the how-tos.</h2>
@@ -139,14 +117,11 @@ internal sealed partial class LearnPages
                     <li><a href="{Repository}/blob/main/docs/operator-guide.md">Operator guide</a><span>How to deploy, monitor, control, and troubleshoot Acta.</span></li>
                   </ul>
                 </section>
-                </div>
-
-                <div class="wrap">{AgentFace("/learn/index.md")}</div>
                 <script type="application/json" id="how-to-index">{index}</script>
             """;
         return Page(
             "Learn Acta · how-tos for durable workflows and jobs in .NET",
-            "How to do one thing at a time with Acta: short how-tos with the handler, the call that starts it, the command that runs it, and the output it must print. Sectioned from the first job to production, and published as Markdown for coding agents.",
+            "How to do one thing at a time with Acta: short how-tos with the handler, the call that starts it, the command that runs it, and the output it must print. Sectioned from the first job to production.",
             "/learn",
             "/learn/index.md",
             body,

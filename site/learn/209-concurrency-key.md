@@ -2,14 +2,6 @@
 
 A `ConcurrencyKey` on the enqueue lets one job at a time run for that key. `ConcurrencyLimit` on the job gives a key several slots, and `RateLimit` meters how often attempts are admitted.
 
-- Section: Control order and load, step 2
-- Program: `learn/200-durable-execution/209-concurrency-key` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/209-concurrency-key
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Give jobs that must not overlap the same key
 
 Shared concurrency key serializes whole jobs: the key is taken after claim, before the handler; a worker claiming the second job while it's held releases back to Ready (no executor tied up). Contrast 207-run-with-lock, which serializes only a section while the waiter holds its executor.
@@ -109,14 +101,123 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 - The names in `[Job("ping-endpoint")]`, `[Job("reindex-shard")]` and `[Job("rebuild-index")]`, and the namespace in `Run<ConcurrencyKeyJobs>("concurrency-key")`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `PingEndpoint` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `ping-endpoint-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
-## Not in the packages
+## The lab behind it: admission control without a blocked worker
 
-`UseLocalDatabase` and `LearnLab` are helpers of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server and prints its rows. Do not copy them into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+This program is an Engineering Lab: beside the how-to it prints the rows that show what happened, and its notes weigh the design against the alternatives.
+
+### The problem
+
+Two jobs for the same hot resource must not execute together. Taking a lock inside both handlers can
+serialize the work, but the loser has already consumed an executor while it waits.
+
+### Common approaches
+
+| Mechanism | Best fit |
+| --- | --- |
+| `RunWithLockAsync` | A critical section inside a handler |
+| `ConcurrencyKey` (+ `ConcurrencyLimit`) | Admission control for the whole execution, one job at a time or N |
+| `RateLimit` | Admission control on how often, not how many |
+| Lane (`.Lane(...)`, `[Job(Lane = ...)]`) | One job at a time per lane, in enqueue order |
+| Queue partitioning | High-volume, stable partition keys |
+| Database uniqueness | Preventing duplicate durable records |
+| External distributed lock | Coordination beyond Acta's database |
+
+### Why this design
+
+Acta acquires the concurrency-key lease after claim but before handler invocation. A loser is re-armed
+`ready` with a short delay and releases its worker. The event reason makes this budget-neutral bounce
+visible instead of looking like an application failure.
+
+`[Job(ConcurrencyLimit = N)]` sizes that gate. The key then owns N lock slot leases instead of one, so N
+attempts run together and the N+1th bounces the same way. The lab's second handler, `reindex-shard`,
+declares a limit of 2 and supplies no enqueue key, so the definition name is the key: a limit alone
+throttles the whole definition. The limit is an operator-overridable policy value on the definition row.
+
+`[Job(RateLimit = "N/s")]` is the third gate and meters how often attempts start, which a limit cannot
+express: five a second is not the same shape as five at once. The lab's third handler,
+`ping-endpoint`, declares "5/s". A job that arrives before its turn is booked the next free instant
+and re-arms once at exactly that instant, rather than a crowd re-racing a counter; a turn less than a
+quarter second away is waited out in process instead, with no re-arm. `RateName` puts several
+definitions of the namespace on one meter; definitions that share one must declare the same rate.
+
+`ConcurrencyKey` provides admission, not ordering. While workers hold valid leases on all of the key's
+lock slots (one, unless a limit sizes it), no other job with that namespace and key is admitted; the exclusion is as strong as the lease, which a
+heartbeat renews while the handler runs. Admission order is unspecified: under sustained arrivals that
+keep a key held, an older job can be repeatedly overtaken, and Acta does not bound its wait. Use it for
+exclusive *unordered* work.
+
+### Trade-offs
+
+Contention adds claim/re-arm traffic, and on a key that never goes idle a bounced job can starve. A
+bounce returns the job to `ready` with its next run pushed a few seconds out, so at the instant the
+key frees the bounced job is not in the claim candidate set at all: a job enqueued later can take the
+key ahead of it, and the arrival after that can do the same. Ordering the claim scan differently
+cannot repair that, because the starved job is not among the rows being ordered.
+
+The lock is scoped to Acta work in this database; it does not coordinate unrelated applications
+unless they share the same protocol.
+
+### Run the experiment
+
+```bash
+dotnet run --project learn/200-durable-execution/209-concurrency-key
+```
+
+The lab discovers which racing job acquired the key, then inspects the owner and competitor before both
+finish.
+
+### Rows to inspect
+
+Run with `--all-columns` to execute the visible `SELECT *` Explore query first. The default Notice
+queries select the fields that prove the lesson, and the text below explains their meaning.
+
+`jobs_view` shows the owner executing and the competitor ready without a worker. The lab also descends
+one level into the internal `locks` table to reveal the named holder (the key's lock slot rows are
+`<namespace id>.sem.<key>.<slot>`, and the meter's are its `.rate.ping-endpoint` bucket and
+reservations), then uses `events_view` to show the `concurrency-key-held` and `rate-limited` reasons. Base tables are implementation detail; use the curated views or `IJobs` for
+normal operations.
+
+### Break it
+
+Increase the handler delay and enqueue more jobs with the same key. Watch repeated admission bounces.
+Then give each job a different key to see concurrency return.
+
+### When not to use
+
+Not when you need order. `ConcurrencyKey` is the middle one of three, and only the third one orders
+anything:
+
+1. **Best-effort serial dispatch under restricted conditions.** One worker process for the namespace,
+   `MaxConcurrentExecutors = 1`, equal priority, and jobs that are immediately due. That gives serial
+   execution, not strict FIFO: retries, delayed eligibility, priority changes, and operator actions all
+   reorder the queue, and Acta does not enforce that only one process runs the namespace, so this is an
+   operational promise you keep, not an invariant Acta checks. The claim
+   scan orders by priority, then by next-run instant, then by `JobId`; `JobId` is a stable
+   tie-breaker within one claim, not a multi-producer FIFO guarantee, because database identities are
+   allocation order, not commit order.
+2. **Exclusive unordered work.** `ConcurrencyKey`, exactly as this lab shows it.
+3. **Strict ordered processing.** A lane: `.Lane("customer-42")` on the enqueue, or
+   `[Job(Lane = "...")]` on the definition, runs the lane's jobs one at a time in enqueue order.
+   Head-of-line blocking is the price: a failing head retries in place and holds everything behind it,
+   so the design needs a poison-item policy.
+
+Use queue partitioning when per-key ordering must scale past one job at a time per lane. Use a unique constraint when the
+real invariant is “only one record may exist.” Use an external lock when non-Acta participants must
+coordinate too.
+
+### Source trail
+
+- [The related Engineering Lab](https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md)
+- [`concurrency-key.cs`](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/209-concurrency-key/concurrency-key.cs)
+- [`ExecutionAdmission.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta/Engine/Worker/ExecutionAdmission.cs)
+- [`LockEntity.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta/Domain/Entities/LockEntity.cs)
+
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/209-concurrency-key/concurrency-key.cs)
+
+Verified with every Acta release
+
+`UseLocalDatabase` and `LearnLab` are helpers of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to apply each customer's commands in order while other customers keep moving](/learn/223-lane-per-customer.md)
-
-## More
-
-- [The whole program and its notes](/learn/209-concurrency-key.program.md): every file as compiled, 256 lines, and the notes on the design, the rows to inspect, and how to break it.

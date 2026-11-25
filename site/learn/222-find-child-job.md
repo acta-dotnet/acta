@@ -2,14 +2,6 @@
 
 A child's name on the reads is its idempotency key, `{map}/{key}` for a child that a map started. List the parent's children and pick the one that carries the item's key.
 
-- Section: Split work across child jobs, step 5
-- Program: `learn/200-durable-execution/222-find-child-job` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/222-find-child-job
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Start each child under the item's own key
 
 `itemKey` names each child after its item. The name is stored as the child's idempotency key, and it is how a replay of the parent and a reader from outside find the same child.
@@ -146,14 +138,12 @@ Checked every release. Before each release, Acta Verify runs this program and ch
    - c) `send-invoice/6`
    - Answer: b. The name the map was given comes first, then the item's key. The job's own name, `send-invoice`, is not part of it.
 
-## Not in the packages
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/222-find-child-job/find-child-job.cs)
 
-`UseLocalDatabase` is a helper of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server. Do not copy it into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+Verified with every Acta release
+
+`UseLocalDatabase` is a helper of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to handle child jobs that fail](/learn/219-child-failure-outcomes.md)
-
-## More
-
-- [The whole program](/learn/222-find-child-job.program.md): every file as compiled, 81 lines.

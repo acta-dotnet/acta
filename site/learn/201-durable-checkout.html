@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Make work survive a crash","item":"https://useacta.net/learn#s-survive"},{"@type":"ListItem","position":3,"name":"How to build a checkout that waits for a review and a timer","item":"https://useacta.net/learn/201-durable-checkout"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/201-durable-checkout.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/201-durable-checkout.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span><span class="mark">Lab</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/201-durable-checkout"><code>learn/200-durable-execution/201-durable-checkout</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/201-durable-checkout.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Wait for the review before anything is charged</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Wait for the review before anything is charged</h2>
 <p>No thread or executor waits here. Acta stores the signal checkpoint, releases the lease, and re-enters this handler from the top after another actor raises the signal. <code>CancelAsync</code> ends the handler there, so the lines after it run only for an approved order.</p>
-<figure class="listing"><figcaption><span class="file">Checkout.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="hl"><span class="k">var</span> decision = <span class="k">await</span> context.WaitSignalAsync&lt;FraudDecision&gt;(<span class="s ct" data-ct="signal" tabindex="0">&quot;fraud-review&quot;</span>, ct);</span>
+<figure class="listing"><figcaption><span class="file">Checkout.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Checkout.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> decision = <span class="k">await</span> context.WaitSignalAsync&lt;FraudDecision&gt;(<span class="s ct" data-ct="signal" tabindex="0">&quot;fraud-review&quot;</span>, ct);</span>
 <span class="hl"><span class="k">if</span> (decision <span class="k">is</span> <span class="k">not</span> { Approved: <span class="k">true</span> })</span>
 <span class="hl">{</span>
 <span class="hl">    <span class="k">await</span> context.CancelAsync(<span class="s">$&quot;fraud review rejected by {decision?.Reviewer}&quot;</span>, ct);</span>
@@ -88,10 +83,10 @@
 <span class="c">// Deliberately ordinary, repeat-safe diagnostic code: it runs after the signal replay and</span>
 <span class="c">// again after the timer replay. External side effects belong in idempotent durable steps.</span>
 Console.WriteLine(<span class="s">$&quot;[{order.OrderId}] approval observed by handler; reviewer={decision!.Reviewer}&quot;</span>);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Put each outside call in a step</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Put each outside call in a step</h2>
 <p>Normal durable steps replay completed outcomes, but an in-flight body can run again after a crash. These simulated external calls therefore carry stable idempotency keys. A real inventory, payment, or mail service must persist and honor the same contract.</p>
-<figure class="listing"><figcaption><span class="file">Checkout.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="hl"><span class="k">await</span> context.RunStepAsync(</span>
+<figure class="listing"><figcaption><span class="file">Checkout.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Checkout.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> context.RunStepAsync(</span>
 <span class="hl">    <span class="s ct" data-ct="step" tabindex="0">&quot;reserve-inventory&quot;</span>,</span>
 <span class="hl">    <span class="k">async</span> innerCt =&gt;</span>
 <span class="hl">    {</span>
@@ -115,30 +110,30 @@ Console.WriteLine(<span class="s">$&quot;[{order.OrderId}] approval observed by 
 <span class="k">var</span> chargeId = <span class="k">await</span> context.GetOrSetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;charge-id&quot;</span>, () =&gt; charge.ChargeId, ct);
 
 <span class="k">await</span> context.SleepAsync(<span class="s ct" data-ct="timer" tabindex="0">&quot;settlement-delay&quot;</span>, TimeSpan.FromSeconds(5), <span class="s">&quot;simulated settlement window&quot;</span>, ct);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Keep a value in a variable</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Keep a value in a variable</h2>
 <p>Get-or-set demonstrates that the variable row is read, not rewritten, on handler re-entry.</p>
-<figure class="listing"><figcaption><span class="file">Checkout.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="hl"><span class="k">var</span> chargeId = <span class="k">await</span> context.GetOrSetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;charge-id&quot;</span>, () =&gt; charge.ChargeId, ct);</span>
+<figure class="listing"><figcaption><span class="file">Checkout.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Checkout.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> chargeId = <span class="k">await</span> context.GetOrSetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;charge-id&quot;</span>, () =&gt; charge.ChargeId, ct);</span>
 
 <span class="k">await</span> context.SleepAsync(<span class="s ct" data-ct="timer" tabindex="0">&quot;settlement-delay&quot;</span>, TimeSpan.FromSeconds(5), <span class="s">&quot;simulated settlement window&quot;</span>, ct);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Wait out the settlement window with a named timer</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Wait out the settlement window with a named timer</h2>
 <p>The named timer stores an intention in SQL. It does not preserve a process-local continuation.</p>
-<figure class="listing"><figcaption><span class="file">Checkout.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">var</span> chargeId = <span class="k">await</span> context.GetOrSetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;charge-id&quot;</span>, () =&gt; charge.ChargeId, ct);
+<figure class="listing"><figcaption><span class="file">Checkout.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Checkout.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> chargeId = <span class="k">await</span> context.GetOrSetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;charge-id&quot;</span>, () =&gt; charge.ChargeId, ct);
 
 <span class="hl"><span class="k">await</span> context.SleepAsync(<span class="s ct" data-ct="timer" tabindex="0">&quot;settlement-delay&quot;</span>, TimeSpan.FromSeconds(5), <span class="s">&quot;simulated settlement window&quot;</span>, ct);</span></code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">5</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-5"><h2><span class="step-n">5</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/200-durable-execution/201-durable-checkout</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>fraud-review raised: approved
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/200-durable-execution/201-durable-checkout</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">fraud-review raised: approved
 approval observed by handler; reviewer=alice
 receipt request for ch_order-
 4. Done - one identity completed through three handler entries</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li><code>&quot;reserve-inventory&quot;</code>, <code>&quot;charge-card&quot;</code> and <code>&quot;send-receipt&quot;</code> are the keys to each step's stored result. Rename <code>&quot;charge-card&quot;</code> and a checkout that already charged the card charges it again.</li><li><code>&quot;fraud-review&quot;</code> and <code>&quot;settlement-delay&quot;</code> name the signal and the timer a checkout waits on. A renamed one is a different signal or timer, so let the waiting checkouts finish first.</li><li><code>&quot;charge-id&quot;</code> is the key to a stored value. A renamed variable reads as absent.</li><li>A job that waits for a signal or a timer can stay stored for days. The name in <code>[Job(&quot;checkout&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>Checkout</code> is stored with each job as its input, and <code>CheckoutResult</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>checkout-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<details class="step lab-notes"><summary>The lab behind it: the schema is the runtime</summary>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li><code>&quot;reserve-inventory&quot;</code>, <code>&quot;charge-card&quot;</code> and <code>&quot;send-receipt&quot;</code> are the keys to each step's stored result. Rename <code>&quot;charge-card&quot;</code> and a checkout that already charged the card charges it again.</li><li><code>&quot;fraud-review&quot;</code> and <code>&quot;settlement-delay&quot;</code> name the signal and the timer a checkout waits on. A renamed one is a different signal or timer, so let the waiting checkouts finish first.</li><li><code>&quot;charge-id&quot;</code> is the key to a stored value. A renamed variable reads as absent.</li><li>A job that waits for a signal or a timer can stay stored for days. The name in <code>[Job(&quot;checkout&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>Checkout</code> is stored with each job as its input, and <code>CheckoutResult</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>checkout-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<details class="step lab-notes" id="notes"><summary>The lab behind it: the schema is the runtime</summary>
 <p>This program is an Engineering Lab: beside the how-to it prints the rows that show what happened, and its notes weigh the design against the alternatives.</p>
 <h3>The problem</h3>
 <p>A checkout crosses inventory, payment, human review, a time boundary, and notification. A process can stop between any two instructions. Retrying a handler does not by itself say which work may repeat, what the checkout is waiting for, or how an operator can prove what happened.</p>
@@ -151,20 +146,20 @@ receipt request for ch_order-
 <p>The handler re-enters from the top after each durable wait. Completed steps replay their stored outcome, but a normal step body can still run again if the process dies after its external side effect and before Acta records completion. The example therefore passes stable idempotency keys to its simulated external systems. A real inventory, payment, or mail API must persist and honor those keys.</p>
 <p>Every named step and checkpoint is also a durable contract and an additional row. This is more explicit and inspectable than a process-local continuation, but it is not free and it is not exactly-once execution.</p>
 <h3>Run the experiment</h3>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/200-durable-execution/201-durable-checkout</code></pre></figure>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/200-durable-execution/201-durable-checkout</code></pre></figure>
 <p>The program creates one uniquely scoped checkout, holds it long enough to inspect the enqueue state, then walks automatically through four snapshots:</p>
 <ol class="plain"><li>Enqueued but not yet executed.</li><li>Suspended on fraud review with no worker lease.</li><li>Waiting on a durable settlement timer with no worker lease.</li><li>Done, with steps, checkpoints, result, split job and job-state rows, and events visible.</li></ol>
 <p>Use <code>--brief</code> to skip row output. Use <code>--all-columns</code> to add the complete <code>jobs_view</code> record at the fraud-review boundary.</p>
 <h3>Rows to inspect</h3>
 <p>The default Notice queries select only the fields that prove each claim. With <code>--all-columns</code>, the lab first runs this explicit Explore query:</p>
-<figure class="listing"><figcaption><span class="note">sql</span><button class="copy" type="button">Copy</button></figcaption><pre><code>SELECT *
+<figure class="listing"><figcaption><span class="note">sql</span><button class="copy" type="button" aria-label="Copy sql">Copy</button></figcaption><pre><code class="language-sql">SELECT *
 FROM jobs_view
 WHERE job_id = @jobId;</code></pre></figure>
 <p>The program primarily queries <code>jobs_view</code>, <code>steps_view</code>, <code>checkpoints_view</code>, and <code>events_view</code>. It goes one level deeper only to compare <code>jobs</code> with <code>jobs_state</code> and to show the result stored on the <code>jobs_state</code> row. Those base tables explain Acta's design; applications should normally use <code>IJobs</code>, and operational tooling should prefer the curated views. Base tables are not the storage compatibility contract.</p>
 <p>Notice that <code>execution_number</code> reaches three while every step keeps the one outcome it recorded. The plain approval log appears twice because signal and timer recovery both re-enter the handler; the completed step bodies are replay-skipped after their outcomes have been recorded.</p>
 <h3>Break it</h3>
 <p>Reject the fraud review:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/200-durable-execution/201-durable-checkout -- --reject</code></pre></figure>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/200-durable-execution/201-durable-checkout -- --reject</code></pre></figure>
 <p>The same signal mechanism now ends the checkout as <code>cancelled</code>. The review runs before inventory and payment, so the resulting rows prove that nothing was reserved or charged: no step, timer, or terminal result was created.</p>
 <p>This lab does not stage a process kill. Use <a href="/learn/220-at-most-once-step"><code>220-at-most-once-step</code></a> for the ambiguous side-effect crash window and <a href="/learn/705-worker-crash-recovery"><code>705-worker-crash-recovery</code></a> for lease expiry and takeover by another worker.</p>
 <h3>When not to use</h3>
@@ -172,411 +167,12 @@ WHERE job_id = @jobId;</code></pre></figure>
 <h3>Source trail</h3>
 <ul class="plain"><li><a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">The Engineering Labs</a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/201-durable-checkout/Checkout.cs"><code>Checkout.cs</code></a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/src/Acta/Handlers/JobContext.cs"><code>JobContext.cs</code></a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/src/Acta/Domain/Entities/JobEntity.cs"><code>JobEntity.cs</code></a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/src/Acta/Domain/Entities/JobStateEntity.cs"><code>JobStateEntity.cs</code></a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/src/Acta/Domain/Entities/CheckpointEntity.cs"><code>CheckpointEntity.cs</code></a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/src/Acta/Domain/Entities/StepEntity.cs"><code>StepEntity.cs</code></a></li></ul>
 </details>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/201-durable-checkout"><code>learn/200-durable-execution/201-durable-checkout</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> and <code>LearnLab</code> are helpers of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">Program.cs</span><span class="file-size">29 lines</span></summary><figure class="listing"><figcaption><span class="file">Program.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to build a checkout that waits for a review and a timer</span>
-<span class="c">// One handler reads top to bottom as a checkout: wait for a fraud review, reserve, charge, wait out a settlement</span>
-<span class="c">// window, send the receipt. Each stage is a signal, a step, a variable, or a timer that survives a restart.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Labs;
-<span class="k">using</span> Acta.Learn.DurableCheckout;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-<span class="k">var</span> runId = Guid.NewGuid().ToString(<span class="s">&quot;N&quot;</span>)[..16];
-<span class="k">var</span> scenario = <span class="k">new</span> CheckoutLabScenario(
-    Namespace: <span class="s">$&quot;checkout-lab-{runId}&quot;</span>,
-    OrderId: <span class="s">$&quot;order-{runId}&quot;</span>,
-    RejectFraudReview: args.Contains(<span class="s">&quot;--reject&quot;</span>, StringComparer.OrdinalIgnoreCase)
-);
-
-builder.Services.AddSingleton(scenario);
-builder.Services.AddSingleton(<span class="k">new</span> LearnLab(builder.Configuration, args));
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;DurableCheckoutJobs&gt;(scenario.Namespace);
-});
-
-builder.Services.AddHostedService&lt;Primer&gt;();
-
-<span class="k">await</span> builder.Build().RunAsync();</code></pre></figure>
-</details>
-<details class="source-file"><summary><span class="file-name">Checkout.cs</span><span class="file-size">84 lines</span></summary><figure class="listing"><figcaption><span class="file">Checkout.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">namespace</span> Acta.Learn.DurableCheckout;
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> Checkout(<span class="k">string</span> OrderId, <span class="k">decimal</span> Amount);
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> ChargeResult(<span class="k">string</span> ChargeId);
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> FraudDecision(<span class="k">bool</span> Approved, <span class="k">string</span> Reviewer);
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> CheckoutResult(<span class="k">string</span> OrderId, <span class="k">string</span> ChargeId);
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> CheckoutJob
-{
-    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;checkout&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task&lt;CheckoutResult&gt; Handle(Checkout order, JobContext context, CancellationToken ct)
-    {
-        <span class="c">// The review comes first, so a rejected order has reserved and charged nothing and needs no refund.</span>
-        <span class="k">if</span> (order.Amount &gt;= 500m)
-        {
-            <span class="c">// learn: 1. Wait for the review before anything is charged</span>
-            <span class="c">// No thread or executor waits here. Acta stores the signal checkpoint, releases the lease,</span>
-            <span class="c">// and re-enters this handler from the top after another actor raises the signal. `CancelAsync`</span>
-            <span class="c">// ends the handler there, so the lines after it run only for an approved order.</span>
-<span class="hl">            <span class="k">var</span> decision = <span class="k">await</span> context.WaitSignalAsync&lt;FraudDecision&gt;(<span class="s ct" data-ct="signal" tabindex="0">&quot;fraud-review&quot;</span>, ct);</span>
-<span class="hl">            <span class="k">if</span> (decision <span class="k">is</span> <span class="k">not</span> { Approved: <span class="k">true</span> })</span>
-<span class="hl">            {</span>
-<span class="hl">                <span class="k">await</span> context.CancelAsync(<span class="s">$&quot;fraud review rejected by {decision?.Reviewer}&quot;</span>, ct);</span>
-<span class="hl">            }</span>
-            <span class="c">// learn: end</span>
-
-            <span class="c">// Deliberately ordinary, repeat-safe diagnostic code: it runs after the signal replay and</span>
-            <span class="c">// again after the timer replay. External side effects belong in idempotent durable steps.</span>
-            Console.WriteLine(<span class="s">$&quot;[{order.OrderId}] approval observed by handler; reviewer={decision!.Reviewer}&quot;</span>);
-        }
-
-        <span class="c">// learn: 2. Put each outside call in a step</span>
-        <span class="c">// Normal durable steps replay completed outcomes, but an in-flight body can run again after a</span>
-        <span class="c">// crash. These simulated external calls therefore carry stable idempotency keys. A real</span>
-        <span class="c">// inventory, payment, or mail service must persist and honor the same contract.</span>
-<span class="hl">        <span class="k">await</span> context.RunStepAsync(</span>
-<span class="hl">            <span class="s ct" data-ct="step" tabindex="0">&quot;reserve-inventory&quot;</span>,</span>
-<span class="hl">            <span class="k">async</span> innerCt =&gt;</span>
-<span class="hl">            {</span>
-<span class="hl">                <span class="k">await</span> Task.Delay(150, innerCt);</span>
-<span class="hl">                Console.WriteLine(<span class="s">$&quot;[{order.OrderId}] inventory request: idempotency-key=reservation:{order.OrderId}&quot;</span>);</span>
-<span class="hl">            },</span>
-<span class="hl">            ct</span>
-<span class="hl">        );</span>
-<span class="hl"> </span>
-<span class="hl">        <span class="k">var</span> charge = <span class="k">await</span> context.RunStepAsync(</span>
-<span class="hl">            <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,</span>
-<span class="hl">            <span class="k">async</span> innerCt =&gt;</span>
-<span class="hl">            {</span>
-<span class="hl">                <span class="k">await</span> Task.Delay(150, innerCt);</span>
-<span class="hl">                Console.WriteLine(<span class="s">$&quot;[{order.OrderId}] payment request: idempotency-key=payment:{order.OrderId}&quot;</span>);</span>
-<span class="hl">                <span class="k">return</span> <span class="k">new</span> ChargeResult(<span class="s">$&quot;ch_{order.OrderId}&quot;</span>);</span>
-<span class="hl">            },</span>
-<span class="hl">            ct</span>
-<span class="hl">        );</span>
-        <span class="c">// learn: end</span>
-
-        <span class="c">// learn: 3. Keep a value in a variable</span>
-        <span class="c">// Get-or-set demonstrates that the variable row is read, not rewritten, on handler re-entry.</span>
-<span class="hl">        <span class="k">var</span> chargeId = <span class="k">await</span> context.GetOrSetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;charge-id&quot;</span>, () =&gt; charge.ChargeId, ct);</span>
-        <span class="c">// learn: end</span>
-
-        <span class="c">// learn: 4. Wait out the settlement window with a named timer</span>
-        <span class="c">// The named timer stores an intention in SQL. It does not preserve a process-local continuation.</span>
-<span class="hl">        <span class="k">await</span> context.SleepAsync(<span class="s ct" data-ct="timer" tabindex="0">&quot;settlement-delay&quot;</span>, TimeSpan.FromSeconds(5), <span class="s">&quot;simulated settlement window&quot;</span>, ct);</span>
-        <span class="c">// learn: end</span>
-
-        <span class="k">await</span> context.RunStepAsync(
-            <span class="s ct" data-ct="step" tabindex="0">&quot;send-receipt&quot;</span>,
-            <span class="k">async</span> innerCt =&gt;
-            {
-                <span class="k">var</span> storedChargeId = <span class="k">await</span> context.GetVariableAsync&lt;<span class="k">string</span>&gt;(<span class="s ct" data-ct="variable" tabindex="0">&quot;charge-id&quot;</span>, innerCt);
-                <span class="k">await</span> Task.Delay(100, innerCt);
-                Console.WriteLine(<span class="s">$&quot;[{order.OrderId}] receipt request for {storedChargeId}: idempotency-key=receipt:{order.OrderId}&quot;</span>);
-            },
-            ct
-        );
-
-        <span class="k">return</span> <span class="k">new</span> CheckoutResult(order.OrderId, chargeId);
-    }
-}</code></pre></figure>
-</details>
-<details class="source-file"><summary><span class="file-name">Primer.cs</span><span class="file-size">279 lines</span></summary><figure class="listing"><figcaption><span class="file">Primer.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">using</span> Acta.Labs;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">namespace</span> Acta.Learn.DurableCheckout;
-
-<span class="k">internal</span> <span class="k">sealed</span> <span class="k">record</span> CheckoutLabScenario(<span class="k">string</span> Namespace, <span class="k">string</span> OrderId, <span class="k">bool</span> RejectFraudReview);
-
-<span class="k">internal</span> <span class="k">sealed</span> <span class="k">class</span> Primer(IJobs jobs, LearnLab lab, CheckoutLabScenario scenario, IHostApplicationLifetime lifetime) : BackgroundService
-{
-    <span class="k">protected</span> <span class="k">override</span> <span class="k">async</span> Task ExecuteAsync(CancellationToken ct)
-    {
-        Console.WriteLine(<span class="s">$&quot;HERO 201 run: namespace={scenario.Namespace}, order={scenario.OrderId}&quot;</span>);
-
-        <span class="c">// Hold the job in the future so the first snapshot is deterministic on every provider. Releasing</span>
-        <span class="c">// it through IJobs below is an audited operator action; no worker can race the enqueue snapshot.</span>
-        <span class="k">var</span> checkout = <span class="k">await</span> jobs.EnqueueAsync(
-            <span class="k">new</span> Checkout(scenario.OrderId, 2_499m),
-            options =&gt; options.<span class="st" data-st="delayed" tabindex="0">Delayed(TimeSpan.FromHours(1))</span>,
-            ct
-        );
-
-        <span class="k">await</span> lab.ShowAsync(
-            <span class="s">&quot;1. Enqueued - stable identity exists before the first execution&quot;</span>,
-            <span class="s">&quot;&quot;&quot;</span>
-<span class="s">            SELECT job_ref, namespace_name, job_status, execution_number, next_run_at_utc, leased_by_worker_id, lease_expires_at_utc</span>
-<span class="s">            FROM jobs_view</span>
-<span class="s">            WHERE job_id = @jobId</span>
-<span class="s">            &quot;&quot;&quot;</span>,
-            <span class="k">new</span> { jobId = checkout.JobId },
-            ct
-        );
-        <span class="k">await</span> ShowSplitStateAsync(<span class="s">&quot;The append-mostly job row and hot jobs_state row start together&quot;</span>, checkout.JobId, ct);
-
-        <span class="k">var</span> release = <span class="k">await</span> jobs.RescheduleAsync(
-            checkout,
-            DateTime.UnixEpoch,
-            <span class="s">&quot;release the HERO 201 enqueue snapshot&quot;</span>,
-            <span class="s">&quot;how-to-201&quot;</span>,
-            ct: ct
-        );
-        <span class="k">if</span> (release.Action != ControlAction.Applied)
-        {
-            <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">$&quot;Could not release checkout {checkout.JobRef}: {release.Action}.&quot;</span>);
-        }
-
-        <span class="k">await</span> WaitForAsync(
-            checkout.JobRef,
-            snapshot =&gt; snapshot.Status == JobStatusCode.Suspended &amp;&amp; snapshot.ExecutionNumber == 1,
-            <span class="s">&quot;fraud-review suspension&quot;</span>,
-            ct
-        );
-
-        <span class="k">await</span> lab.ShowAllAsync(
-            <span class="s">&quot;Explore - the complete checkout record at the fraud-review boundary&quot;</span>,
-            <span class="s">&quot;&quot;&quot;</span>
-<span class="s">            SELECT *</span>
-<span class="s">            FROM jobs_view</span>
-<span class="s">            WHERE job_id = @jobId</span>
-<span class="s">            &quot;&quot;&quot;</span>,
-            <span class="k">new</span> { jobId = checkout.JobId },
-            ct
-        );
-        <span class="k">await</span> lab.ShowAsync(
-            <span class="s">&quot;2. Fraud wait - the job is suspended and owns no worker&quot;</span>,
-            <span class="s">&quot;&quot;&quot;</span>
-<span class="s">            SELECT job_ref, job_status, execution_number, leased_by_worker_id, lease_expires_at_utc</span>
-<span class="s">            FROM jobs_view</span>
-<span class="s">            WHERE job_id = @jobId</span>
-<span class="s">            &quot;&quot;&quot;</span>,
-            <span class="k">new</span> { jobId = checkout.JobId },
-            ct
-        );
-        <span class="k">await</span> lab.ShowAsync(
-            <span class="s">&quot;Nothing is reserved or charged before the review: no step has run&quot;</span>,
-            <span class="s">&quot;&quot;&quot;</span>
-<span class="s">            SELECT step_name, step_status, result_format</span>
-<span class="s">            FROM steps_view</span>
-<span class="s">            WHERE job_id = @jobId</span>
-<span class="s">            ORDER BY created_at_utc</span>
-<span class="s">            &quot;&quot;&quot;</span>,
-            <span class="k">new</span> { jobId = checkout.JobId },
-            ct
-        );
-        <span class="k">await</span> lab.ShowAsync(
-            <span class="s">&quot;The pending approval is a checkpoint row&quot;</span>,
-            <span class="s">&quot;&quot;&quot;</span>
-<span class="s">            SELECT checkpoint_name, checkpoint_kind, checkpoint_status, value_format, due_at_utc, modified_at_utc</span>
-<span class="s">            FROM checkpoints_view</span>
-<span class="s">            WHERE job_id = @jobId</span>
-<span class="s">            ORDER BY checkpoint_name</span>
-<span class="s">            &quot;&quot;&quot;</span>,
-            <span class="k">new</span> { jobId = checkout.JobId },
-            ct
-        );
-
-        <span class="k">var</span> decision = <span class="k">new</span> FraudDecision(!scenario.RejectFraudReview, <span class="s">&quot;alice&quot;</span>);
-        <span class="k">await</span> jobs.RaiseSignalAsync(checkout, <span class="s">&quot;fraud-review&quot;</span>, decision, ct);
-        Console.WriteLine(<span class="s">$&quot;[{scenario.OrderId}] fraud-review raised: {(decision.Approved ? &quot;approved&quot; : &quot;rejected&quot;)}&quot;</span>);
-
-        <span class="k">if</span> (scenario.RejectFraudReview)
-        {
-            <span class="k">await</span> WaitForAsync(checkout.JobRef, snapshot =&gt; snapshot.Status == JobStatusCode.Cancelled, <span class="s">&quot;fraud rejection cancellation&quot;</span>, ct);
-            <span class="k">await</span> lab.ShowAsync(
-                <span class="s">&quot;3. Rejected - cancellation is terminal and no timer or receipt was created&quot;</span>,
-                <span class="s">&quot;&quot;&quot;</span>
-<span class="s">                SELECT job_ref, job_status, execution_number, failure_count, result_format</span>
-<span class="s">                FROM jobs_view</span>
-<span class="s">                WHERE job_id = @jobId</span>
-<span class="s">                &quot;&quot;&quot;</span>,
-                <span class="k">new</span> { jobId = checkout.JobId },
-                ct
-            );
-            <span class="k">await</span> lab.ShowAsync(
-                <span class="s">&quot;No step ran: inventory and payment come after the review&quot;</span>,
-                <span class="s">&quot;&quot;&quot;</span>
-<span class="s">                SELECT step_name, step_status, result_format</span>
-<span class="s">                FROM steps_view</span>
-<span class="s">                WHERE job_id = @jobId</span>
-<span class="s">                ORDER BY created_at_utc</span>
-<span class="s">                &quot;&quot;&quot;</span>,
-                <span class="k">new</span> { jobId = checkout.JobId },
-                ct
-            );
-            <span class="k">await</span> lab.ShowAsync(
-                <span class="s">&quot;The rejected signal is latched, but no timer checkpoint exists&quot;</span>,
-                <span class="s">&quot;&quot;&quot;</span>
-<span class="s">                SELECT checkpoint_name, checkpoint_kind, checkpoint_status, value_format, due_at_utc</span>
-<span class="s">                FROM checkpoints_view</span>
-<span class="s">                WHERE job_id = @jobId</span>
-<span class="s">                ORDER BY checkpoint_name</span>
-<span class="s">                &quot;&quot;&quot;</span>,
-                <span class="k">new</span> { jobId = checkout.JobId },
-                ct
-            );
-            <span class="k">await</span> lab.ShowAsync(
-                <span class="s">&quot;Cancellation stores no result on the jobs_state row&quot;</span>,
-                <span class="s">&quot;&quot;&quot;</span>
-<span class="s">                SELECT job_id, execution_number, result_format_id</span>
-<span class="s">                FROM {{schema}}.jobs_state</span>
-<span class="s">                WHERE job_id = @jobId</span>
-<span class="s">                &quot;&quot;&quot;</span>,
-                <span class="k">new</span> { jobId = checkout.JobId },
-                ct
-            );
-            <span class="k">await</span> ShowLedgerAsync(checkout.JobId, ct);
-            lifetime.StopApplication();
-            <span class="k">return</span>;
-        }
-
-        <span class="k">await</span> WaitForAsync(
-            checkout.JobRef,
-            snapshot =&gt; snapshot.Status == JobStatusCode.Ready &amp;&amp; snapshot.ExecutionNumber == 2,
-            <span class="s">&quot;settlement timer&quot;</span>,
-            ct
-        );
-        <span class="k">await</span> lab.ShowAsync(
-            <span class="s">&quot;3. Timer wait - the next intention is durable and the worker lease is released&quot;</span>,
-            <span class="s">&quot;&quot;&quot;</span>
-<span class="s">            SELECT job_ref, job_status, execution_number, next_run_at_utc, leased_by_worker_id, lease_expires_at_utc</span>
-<span class="s">            FROM jobs_view</span>
-<span class="s">            WHERE job_id = @jobId</span>
-<span class="s">            &quot;&quot;&quot;</span>,
-            <span class="k">new</span> { jobId = checkout.JobId },
-            ct
-        );
-        <span class="k">await</span> lab.ShowAsync(
-            <span class="s">&quot;The signal is latched, the charge is a variable, and the settlement timer is pending&quot;</span>,
-            <span class="s">&quot;&quot;&quot;</span>
-<span class="s">            SELECT checkpoint_name, checkpoint_kind, checkpoint_status, due_at_utc, modified_at_utc</span>
-<span class="s">            FROM checkpoints_view</span>
-<span class="s">            WHERE job_id = @jobId</span>
-<span class="s">            ORDER BY checkpoint_name</span>
-<span class="s">            &quot;&quot;&quot;</span>,
-            <span class="k">new</span> { jobId = checkout.JobId },
-            ct
-        );
-
-        <span class="k">await</span> WaitForAsync(checkout.JobRef, snapshot =&gt; snapshot.Status == JobStatusCode.Succeeded, <span class="s">&quot;terminal completion&quot;</span>, ct);
-        <span class="k">await</span> lab.ShowAsync(
-            <span class="s">&quot;4. Done - one identity completed through three handler entries&quot;</span>,
-            <span class="s">&quot;&quot;&quot;</span>
-<span class="s">            SELECT job_ref, job_status, execution_number, failure_count, result_format, leased_by_worker_id</span>
-<span class="s">            FROM jobs_view</span>
-<span class="s">            WHERE job_id = @jobId</span>
-<span class="s">            &quot;&quot;&quot;</span>,
-            <span class="k">new</span> { jobId = checkout.JobId },
-            ct
-        );
-        <span class="k">await</span> lab.ShowAsync(
-            <span class="s">&quot;All external operations have one successful durable outcome&quot;</span>,
-            <span class="s">&quot;&quot;&quot;</span>
-<span class="s">            SELECT step_name, step_status, result_format</span>
-<span class="s">            FROM steps_view</span>
-<span class="s">            WHERE job_id = @jobId</span>
-<span class="s">            ORDER BY created_at_utc</span>
-<span class="s">            &quot;&quot;&quot;</span>,
-            <span class="k">new</span> { jobId = checkout.JobId },
-            ct
-        );
-        <span class="k">await</span> lab.ShowAsync(
-            <span class="s">&quot;The variable survived, the signal stayed latched, and the timer was consumed&quot;</span>,
-            <span class="s">&quot;&quot;&quot;</span>
-<span class="s">            SELECT checkpoint_name, checkpoint_kind, checkpoint_status, value_format, due_at_utc, modified_at_utc</span>
-<span class="s">            FROM checkpoints_view</span>
-<span class="s">            WHERE job_id = @jobId</span>
-<span class="s">            ORDER BY checkpoint_name</span>
-<span class="s">            &quot;&quot;&quot;</span>,
-            <span class="k">new</span> { jobId = checkout.JobId },
-            ct
-        );
-        <span class="k">await</span> lab.ShowAsync(
-            <span class="s">&quot;The terminal result is stored on the jobs_state row, beside the execution that produced it&quot;</span>,
-            <span class="s">&quot;&quot;&quot;</span>
-<span class="s">            SELECT job_id, execution_number, result_format_id</span>
-<span class="s">            FROM {{schema}}.jobs_state</span>
-<span class="s">            WHERE job_id = @jobId</span>
-<span class="s">            &quot;&quot;&quot;</span>,
-            <span class="k">new</span> { jobId = checkout.JobId },
-            ct
-        );
-        <span class="k">await</span> ShowSplitStateAsync(<span class="s">&quot;The stable job row stayed put while the jobs_state row advanced&quot;</span>, checkout.JobId, ct);
-        <span class="k">await</span> ShowLedgerAsync(checkout.JobId, ct);
-
-        lifetime.StopApplication();
-    }
-
-    <span class="k">private</span> <span class="k">async</span> Task&lt;GetJobResponse&gt; WaitForAsync(
-        JobRef job,
-        Func&lt;GetJobResponse, <span class="k">bool</span>&gt; predicate,
-        <span class="k">string</span> description,
-        CancellationToken ct
-    )
-    {
-        <span class="k">using</span> <span class="k">var</span> timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(60));
-        <span class="k">try</span>
-        {
-            <span class="k">while</span> (<span class="k">true</span>)
-            {
-                <span class="k">var</span> snapshot = <span class="k">await</span> jobs.GetAsync(job, timeout.Token);
-                <span class="k">if</span> (snapshot <span class="k">is</span> <span class="k">not</span> <span class="k">null</span> &amp;&amp; predicate(snapshot))
-                {
-                    <span class="k">return</span> snapshot;
-                }
-                <span class="k">await</span> Task.Delay(50, timeout.Token);
-            }
-        }
-        <span class="k">catch</span> (OperationCanceledException) <span class="k">when</span> (!ct.IsCancellationRequested)
-        {
-            <span class="k">throw</span> <span class="k">new</span> TimeoutException(<span class="s">$&quot;Timed out waiting for {description} on job {job}.&quot;</span>);
-        }
-    }
-
-    <span class="k">private</span> Task ShowSplitStateAsync(<span class="k">string</span> title, <span class="k">long</span> jobId, CancellationToken ct) =&gt;
-        lab.ShowAsync(
-            title,
-            <span class="s">&quot;&quot;&quot;</span>
-<span class="s">            SELECT j.job_id, j.input_format_id AS stable_input_format, j.created_at_utc AS stable_created_at_utc, r.job_status_code AS state_status_code, r.execution_number AS state_executions, r.failure_count AS state_failures, r.leased_by_worker_id AS state_worker, r.modified_at_utc AS state_modified_at_utc</span>
-<span class="s">            FROM {{schema}}.jobs AS j</span>
-<span class="s">            INNER JOIN {{schema}}.jobs_state AS r ON r.job_id = j.job_id</span>
-<span class="s">            WHERE j.job_id = @jobId</span>
-<span class="s">            &quot;&quot;&quot;</span>,
-            <span class="k">new</span> { jobId },
-            ct
-        );
-
-    <span class="k">private</span> Task ShowLedgerAsync(<span class="k">long</span> jobId, CancellationToken ct) =&gt;
-        lab.ShowAsync(
-            <span class="s">&quot;The append-only event ledger explains every transition&quot;</span>,
-            <span class="s">&quot;&quot;&quot;</span>
-<span class="s">            SELECT event, execution_number, event_message, details_text</span>
-<span class="s">            FROM events_view</span>
-<span class="s">            WHERE entity = 'job' AND entity_id = @jobId</span>
-<span class="s">            ORDER BY event_id</span>
-<span class="s">            &quot;&quot;&quot;</span>,
-            <span class="k">new</span> { jobId },
-            ct
-        );
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/208-progress">How to report how far along a job is</a><span>Make work survive a crash</span></li></ul></div>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/201-durable-checkout">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> and <code>LearnLab</code> are helpers of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/208-progress">How to report how far along a job is</a><span>Make work survive a crash</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/201-durable-checkout.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/201-durable-checkout.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-survive">Make work survive a crash</a></p>
         <ol>
             <li><a href="/learn/202-durable-step" data-id="202"><span class="rail-n">1</span>Keep finished work from repeating on a retry</a></li>
@@ -589,8 +185,8 @@ builder.Services.AddHostedService&lt;Primer&gt;();
             <li><a href="/learn/208-progress" data-id="208"><span class="rail-n">8</span>Report how far along a job is</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="201" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/224-check-step" rel="prev">Previous</a><a href="/learn/208-progress" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/224-check-step" rel="prev" aria-label="Previous: Ask the provider before repeating a step after a crash">Previous</a><a href="/learn/208-progress" rel="next" aria-label="Next: Report how far along a job is">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

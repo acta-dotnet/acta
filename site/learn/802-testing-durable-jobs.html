@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Test without sleeps or polling","item":"https://useacta.net/learn#s-test"},{"@type":"ListItem","position":3,"name":"How to test a job that waits for a signal","item":"https://useacta.net/learn/802-testing-durable-jobs"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/802-testing-durable-jobs.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/802-testing-durable-jobs.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,13 @@
       <div class="howto-meta">
         <span class="status checked">Runs as a test</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/800-testing/802-testing-durable-jobs"><code>learn/800-testing/802-testing-durable-jobs</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/802-testing-durable-jobs.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
-<p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Drive the job to its wait</h2>
+      <article class="howto">
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Drive the job to its wait</h2>
 <p>The job under test, <code>process-order</code>, reserves stock in a step, waits for the signal <code>approval</code>, then charges. First tick: reserve runs, then the job suspends waiting for approval (re-armed, not done).</p>
-<figure class="listing"><figcaption><span class="file">OrderTests.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="a">[Fact]</span>
+<figure class="listing"><figcaption><span class="file">OrderTests.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy OrderTests.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Fact]</span>
 <span class="k">public</span> <span class="k">async</span> Task Order_reserves_once_waits_for_approval_then_charges()
 {
     <span class="k">var</span> enqueued = <span class="k">await</span> Jobs.EnqueueAsync(<span class="k">new</span> PlaceOrder(<span class="s">&quot;o-1&quot;</span>, 99m), ct: Ct);
@@ -97,10 +91,10 @@
     Assert.True(result.Charged);
     Assert.Equal(1, Warehouse.ReservationsFor(<span class="s">&quot;o-1&quot;</span>)); <span class="c">// reserve ran exactly once across the replay</span>
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Raise the signal from the test</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Raise the signal from the test</h2>
 <p>The approval API raises a typed decision; the job moves to Ready.</p>
-<figure class="listing"><figcaption><span class="file">OrderTests.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="a">[Fact]</span>
+<figure class="listing"><figcaption><span class="file">OrderTests.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy OrderTests.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Fact]</span>
 <span class="k">public</span> <span class="k">async</span> Task Order_reserves_once_waits_for_approval_then_charges()
 {
     <span class="k">var</span> enqueued = <span class="k">await</span> Jobs.EnqueueAsync(<span class="k">new</span> PlaceOrder(<span class="s">&quot;o-1&quot;</span>, 99m), ct: Ct);
@@ -118,10 +112,10 @@
     Assert.True(result.Charged);
     Assert.Equal(1, Warehouse.ReservationsFor(<span class="s">&quot;o-1&quot;</span>)); <span class="c">// reserve ran exactly once across the replay</span>
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Drive it again, and assert that it finished</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Drive it again, and assert that it finished</h2>
 <p>Second tick: the job replays (reserve is NOT re-run), the signal is Set, charge runs, Done.</p>
-<figure class="listing"><figcaption><span class="file">OrderTests.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="a">[Fact]</span>
+<figure class="listing"><figcaption><span class="file">OrderTests.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy OrderTests.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Fact]</span>
 <span class="k">public</span> <span class="k">async</span> Task Order_reserves_once_waits_for_approval_then_charges()
 {
     <span class="k">var</span> enqueued = <span class="k">await</span> Jobs.EnqueueAsync(<span class="k">new</span> PlaceOrder(<span class="s">&quot;o-1&quot;</span>, 99m), ct: Ct);
@@ -139,179 +133,19 @@
     Assert.True(result.Charged);
     Assert.Equal(1, Warehouse.ReservationsFor(<span class="s">&quot;o-1&quot;</span>)); <span class="c">// reserve ran exactly once across the replay</span>
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Run it</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Run it</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet test learn/800-testing/802-testing-durable-jobs</code></pre></figure>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet test learn/800-testing/802-testing-durable-jobs</code></pre></figure>
 <p class="proof checked"><b>Runs as a test.</b> This program is a test project: it passes or fails with the test suite.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li><code>&quot;reserve-stock&quot;</code> and <code>&quot;charge&quot;</code> are the keys to each step's stored result, and <code>&quot;approval&quot;</code> names the signal the order waits on. A test that renames one is testing a different job from the one already stored.</li><li>A job that waits for a signal or a timer can stay stored for days. The name in <code>[Job(&quot;process-order&quot;)]</code> and the namespace in <code>Run&lt;TestingDurableJobs&gt;(&quot;testing-durable&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>PlaceOrder</code> is stored with each job as its input, and <code>OrderResult</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>process-order-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/800-testing/802-testing-durable-jobs"><code>learn/800-testing/802-testing-durable-jobs</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">OrderTests.cs</span><span class="file-size">54 lines</span></summary><figure class="listing"><figcaption><span class="file">OrderTests.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to test a job that waits for a signal</span>
-<span class="c">// Each `RunOnceAsync` drives exactly one attempt, so the suspend on a signal and the resume after its raise are two</span>
-<span class="c">// explicit ticks, and the test asserts that the step before the wait ran once across the replay. Run it with</span>
-<span class="c">// `dotnet test learn/800-testing/802-testing-durable-jobs`.</span>
-<span class="k">using</span> Acta.Testing;
-<span class="k">using</span> Xunit;
-
-<span class="k">namespace</span> Acta.Learn.TestingDurable;
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> OrderTests(ActaHostFixture acta) : ActaTestBase(acta)
-{
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Order_reserves_once_waits_for_approval_then_charges()
-    {
-        <span class="k">var</span> enqueued = <span class="k">await</span> Jobs.EnqueueAsync(<span class="k">new</span> PlaceOrder(<span class="s">&quot;o-1&quot;</span>, 99m), ct: Ct);
-
-        <span class="c">// learn: 1. Drive the job to its wait</span>
-        <span class="c">// The job under test, `process-order`, reserves stock in a step, waits for the signal `approval`, then charges.</span>
-        <span class="c">// First tick: reserve runs, then the job suspends waiting for approval (re-armed, not done).</span>
-<span class="hl">        Assert.Equal(ActaRunStatus.Rearmed, <span class="k">await</span> Host.RunOnceAsync(enqueued, Ct));</span>
-<span class="hl">        Assert.Equal(JobStatusCode.Suspended, (<span class="k">await</span> enqueued.GetStatusAsync(Ct))?.Status);</span>
-        <span class="c">// learn: end</span>
-
-        <span class="c">// learn: 2. Raise the signal from the test</span>
-        <span class="c">// The approval API raises a typed decision; the job moves to Ready.</span>
-<span class="hl">        <span class="k">var</span> raise = <span class="k">await</span> Jobs.RaiseSignalAsync(enqueued, <span class="s">&quot;approval&quot;</span>, <span class="k">new</span> ApprovalDecision(<span class="k">true</span>, <span class="s">&quot;alice&quot;</span>), Ct);</span>
-<span class="hl">        Assert.Equal(ControlAction.Applied, raise.Action);</span>
-        <span class="c">// learn: end</span>
-
-        <span class="c">// learn: 3. Drive it again, and assert that it finished</span>
-        <span class="c">// Second tick: the job replays (reserve is NOT re-run), the signal is Set, charge runs, Done.</span>
-<span class="hl">        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> Host.RunOnceAsync(enqueued, Ct));</span>
-<span class="hl">        Assert.Equal(JobStatusCode.Succeeded, (<span class="k">await</span> enqueued.GetStatusAsync(Ct))?.Status);</span>
-        <span class="c">// learn: end</span>
-
-        <span class="k">var</span> result = <span class="k">await</span> enqueued.GetResultAsync&lt;OrderResult&gt;(Ct);
-        Assert.True(result.Charged);
-        Assert.Equal(1, Warehouse.ReservationsFor(<span class="s">&quot;o-1&quot;</span>)); <span class="c">// reserve ran exactly once across the replay</span>
-    }
-
-    <span class="a">[Fact]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Rejected_order_completes_without_charging()
-    {
-        <span class="k">var</span> enqueued = <span class="k">await</span> Jobs.EnqueueAsync(<span class="k">new</span> PlaceOrder(<span class="s">&quot;o-2&quot;</span>, 50m), ct: Ct);
-
-        Assert.Equal(ActaRunStatus.Rearmed, <span class="k">await</span> Host.RunOnceAsync(enqueued, Ct));
-
-        <span class="k">await</span> Jobs.RaiseSignalAsync(enqueued, <span class="s">&quot;approval&quot;</span>, <span class="k">new</span> ApprovalDecision(<span class="k">false</span>, <span class="s">&quot;bob&quot;</span>), Ct);
-
-        Assert.Equal(ActaRunStatus.Completed, <span class="k">await</span> Host.RunOnceAsync(enqueued, Ct));
-        <span class="k">var</span> result = <span class="k">await</span> enqueued.GetResultAsync&lt;OrderResult&gt;(Ct);
-        Assert.False(result.Charged);
-    }
-}</code></pre></figure>
-</details>
-<details class="source-file"><summary><span class="file-name">ActaHostFixture.cs</span><span class="file-size">49 lines</span></summary><figure class="listing"><figcaption><span class="file">ActaHostFixture.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// xUnit class fixture: one ActaTestHost per test class, like 801, for a durable multi-step job.</span>
-
-<span class="k">using</span> Acta.Testing;
-<span class="k">using</span> Microsoft.Extensions.Configuration;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Xunit;
-
-<span class="k">namespace</span> Acta.Learn.TestingDurable;
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ActaHostFixture : IAsyncLifetime
-{
-    <span class="k">public</span> IActaTestHost Host { <span class="k">get</span>; <span class="k">private</span> <span class="k">set</span>; } = <span class="k">null</span>!;
-
-    <span class="c">// The job's dependency, registered as a service rather than kept in a static field the tests would share.</span>
-    <span class="k">public</span> Warehouse Warehouse { <span class="k">get</span>; } = <span class="k">new</span>();
-
-    <span class="k">public</span> <span class="k">async</span> ValueTask InitializeAsync()
-    {
-        <span class="k">var</span> configuration = <span class="k">new</span> ConfigurationBuilder().AddEnvironmentVariables().Build();
-
-        Host = <span class="k">await</span> ActaTestHost.StartAsync(
-            (j, schema) =&gt;
-            {
-                j.UseLocalDatabase(configuration, schema);
-                j.Run&lt;TestingDurableJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;testing-durable&quot;</span>);
-            },
-            <span class="k">new</span> ActaTestHostOptions { ConfigureServices = services =&gt; services.AddSingleton(Warehouse) }
-        );
-    }
-
-    <span class="k">public</span> <span class="k">async</span> ValueTask DisposeAsync()
-    {
-        <span class="k">if</span> (Host <span class="k">is</span> <span class="k">not</span> <span class="k">null</span>)
-        {
-            <span class="k">await</span> Host.DisposeAsync();
-        }
-    }
-}
-
-<span class="k">public</span> <span class="k">abstract</span> <span class="k">class</span> ActaTestBase(ActaHostFixture acta) : IClassFixture&lt;ActaHostFixture&gt;
-{
-    <span class="k">protected</span> IActaTestHost Host =&gt; acta.Host;
-
-    <span class="k">protected</span> IJobs Jobs =&gt; acta.Host.Jobs;
-
-    <span class="k">protected</span> Warehouse Warehouse =&gt; acta.Warehouse;
-
-    <span class="k">protected</span> <span class="k">static</span> CancellationToken Ct =&gt; TestContext.Current.CancellationToken;
-}</code></pre></figure>
-</details>
-<details class="source-file"><summary><span class="file-name">OrderJob.cs</span><span class="file-size">50 lines</span></summary><figure class="listing"><figcaption><span class="file">OrderJob.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// Durable multi-step job under test: reserve stock, wait for an approval signal, then charge.</span>
-
-<span class="k">using</span> System.Collections.Concurrent;
-
-<span class="k">namespace</span> Acta.Learn.TestingDurable;
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> PlaceOrder(<span class="k">string</span> OrderId, <span class="k">decimal</span> Amount);
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> ApprovalDecision(<span class="k">bool</span> Approved, <span class="k">string</span> By);
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> OrderResult(<span class="k">string</span> OrderId, <span class="k">bool</span> Charged);
-
-<span class="c">// The stock system the job reserves against. A test registers its own instance and reads how many times an order's</span>
-<span class="c">// reservation ran, so the run-once proof holds per order even while tests share the host.</span>
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> Warehouse
-{
-    <span class="k">private</span> <span class="k">readonly</span> ConcurrentDictionary&lt;<span class="k">string</span>, <span class="k">int</span>&gt; _reservations = <span class="k">new</span>();
-
-    <span class="k">public</span> <span class="k">void</span> Reserve(<span class="k">string</span> orderId) =&gt; _reservations.AddOrUpdate(orderId, 1, (_, count) =&gt; count + 1);
-
-    <span class="k">public</span> <span class="k">int</span> ReservationsFor(<span class="k">string</span> orderId) =&gt; _reservations.GetValueOrDefault(orderId);
-}
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> OrderJob(Warehouse warehouse)
-{
-    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;process-order&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task&lt;OrderResult&gt; Handle(PlaceOrder order, JobContext context, CancellationToken ct)
-    {
-        <span class="k">await</span> context.RunStepAsync(
-            <span class="s ct" data-ct="step" tabindex="0">&quot;reserve-stock&quot;</span>,
-            _ =&gt;
-            {
-                warehouse.Reserve(order.OrderId);
-                <span class="k">return</span> Task.CompletedTask;
-            },
-            ct
-        );
-
-        <span class="c">// Suspend until the signal arrives; on resume the job replays from the top but the recorded</span>
-        <span class="c">// reserve step is NOT re-run.</span>
-        <span class="k">var</span> decision = <span class="k">await</span> context.WaitSignalAsync&lt;ApprovalDecision&gt;(<span class="s ct" data-ct="signal" tabindex="0">&quot;approval&quot;</span>, ct);
-        <span class="k">if</span> (!decision!.Approved)
-        {
-            <span class="k">return</span> <span class="k">new</span> OrderResult(order.OrderId, Charged: <span class="k">false</span>);
-        }
-
-        <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;charge&quot;</span>, _ =&gt; Task.CompletedTask, ct);
-        <span class="k">return</span> <span class="k">new</span> OrderResult(order.OrderId, Charged: <span class="k">true</span>);
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/803-first-job-tests">How to test the first-job guide's app</a><span>Test without sleeps or polling</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li><code>&quot;reserve-stock&quot;</code> and <code>&quot;charge&quot;</code> are the keys to each step's stored result, and <code>&quot;approval&quot;</code> names the signal the order waits on. A test that renames one is testing a different job from the one already stored.</li><li>A job that waits for a signal or a timer can stay stored for days. The name in <code>[Job(&quot;process-order&quot;)]</code> and the namespace in <code>Run&lt;TestingDurableJobs&gt;(&quot;testing-durable&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>PlaceOrder</code> is stored with each job as its input, and <code>OrderResult</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>process-order-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/tree/main/learn/800-testing/802-testing-durable-jobs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/803-first-job-tests">How to test the first-job guide's app</a><span>Test without sleeps or polling</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/802-testing-durable-jobs.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/802-testing-durable-jobs.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-test">Test without sleeps or polling</a></p>
         <ol>
             <li><a href="/learn/801-testing-jobs" data-id="801"><span class="rail-n">1</span>Test a handler with the test host</a></li>
@@ -320,8 +154,8 @@
             <li><a href="/learn/804-continuous-synchronization-tests" data-id="804"><span class="rail-n">4</span>Test a recurring synchronization job</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="802" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/801-testing-jobs" rel="prev">Previous</a><a href="/learn/803-first-job-tests" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/801-testing-jobs" rel="prev" aria-label="Previous: Test a handler with the test host">Previous</a><a href="/learn/803-first-job-tests" rel="next" aria-label="Next: Test the first-job guide's app">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

@@ -2,14 +2,6 @@
 
 `IJobs` reads one job for a page of your own: its status, a value the handler keeps for the screen, and a sentence that says why the job is where it is.
 
-- Section: Watch and control running work, step 3
-- Program: `learn/400-observability-and-alerts/415-own-status-page` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/415-own-status-page
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Keep what the screen shows in a variable
 
 The status says where the job is in Acta's terms. What it is doing in your terms is a variable the handler writes as the work advances, inside the step, so a replay does not write it again.
@@ -157,14 +149,12 @@ Checked every release. Before each release, Acta Verify runs this program and ch
    - c) Failed
    - Answer: b. `executing` says a worker claimed the job, not that the worker is alive. `LeaseLapsed` is true once its lease has run out, and recovery brings the job back by itself; nothing has failed.
 
-## Not in the packages
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/400-observability-and-alerts/415-own-status-page/own-status-page.cs)
 
-`UseLocalDatabase` is a helper of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server. Do not copy it into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+Verified with every Acta release
+
+`UseLocalDatabase` is a helper of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to read why a job did what it did](/learn/404-read-event-timeline.md)
-
-## More
-
-- [The whole program](/learn/415-own-status-page.program.md): every file as compiled, 105 lines.

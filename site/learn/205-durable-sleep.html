@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Wait for people, events, and time","item":"https://useacta.net/learn#s-wait"},{"@type":"ListItem","position":3,"name":"How to wait for time to pass without a running process","item":"https://useacta.net/learn/205-durable-sleep"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/205-durable-sleep.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/205-durable-sleep.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span><span class="mark">Lab</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/205-durable-sleep"><code>learn/200-durable-execution/205-durable-sleep</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/205-durable-sleep.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Sleep by name in the handler</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Sleep by name in the handler</h2>
 <p><code>SleepAsync</code> stores the due time as a row, frees the worker, and ends this execution. When the time comes the handler runs again from its first line, and the sleep, now over, lets it carry on.</p>
-<figure class="listing"><figcaption><span class="file">durable-sleep.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> FollowUpJob
+<figure class="listing"><figcaption><span class="file">durable-sleep.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy durable-sleep.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> FollowUpJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;send-follow-up&quot;</span>)]</span>
     <span class="k">public</span> <span class="k">async</span> Task Handle(SendFollowUp input, JobContext context, CancellationToken ct)
@@ -92,17 +87,17 @@
         Console.WriteLine(<span class="s">$&quot;[{input.UserEmail}] follow-up is due; delivery still needs its own idempotency policy&quot;</span>);
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/200-durable-execution/205-durable-sleep</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>preserving the cool-down in a durable timer
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/200-durable-execution/205-durable-sleep</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">preserving the cool-down in a durable timer
 follow-up is due; delivery still needs its own idempotency policy</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li><code>Task.Delay</code> holds a worker and dies with the process. A durable sleep frees the worker and survives a deploy.</li><li>Bare code before the sleep runs again when the job wakes. Put work that must not repeat in a step.</li><li>The job wakes as precisely as the database clock and the worker's polling allow, not to the millisecond.</li><li>To start a whole job later, instead of pausing inside one, see <a href="/learn/011-delayed-job">run a job once, later</a>.</li><li><code>&quot;cool-down&quot;</code> names the timer a follow-up sleeps on. A renamed timer is a different timer, so let the sleeping jobs finish before you rename it.</li><li>A job that waits for a signal or a timer can stay stored for days. The name in <code>[Job(&quot;send-follow-up&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SendFollowUp</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>send-follow-up-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">The job sleeps once and then finishes. How many times does the line <code>handler entered</code> print?</p><ol class="check-options"><li><button type="button">Once</button></li><li><button type="button">Twice</button></li><li><button type="button">Three times</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>Twice.</b> The line stands before the sleep and outside any step, so it runs on the first execution and again when the job wakes and the handler starts from the top.</p></details></div><div class="check" data-answer="1"><p class="check-q">The app is stopped an hour into a three-day sleep and started again the next morning. What happens to the job?</p><ol class="check-options"><li><button type="button">The three days start over</button></li><li><button type="button">Nothing is lost: the due time is a row, and the job wakes when it comes</button></li><li><button type="button">The job fails</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>Nothing is lost: the due time is a row, and the job wakes when it comes.</b> The due time is stored once, in the database. Any worker that is running when it comes picks the job up.</p></details></div></div>
-<details class="step lab-notes"><summary>The lab behind it: durable sleep preserves an intention</summary>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li><code>Task.Delay</code> holds a worker and dies with the process. A durable sleep frees the worker and survives a deploy.</li><li>Bare code before the sleep runs again when the job wakes. Put work that must not repeat in a step.</li><li>The job wakes as precisely as the database clock and the worker's polling allow, not to the millisecond.</li><li>To start a whole job later, instead of pausing inside one, see <a href="/learn/011-delayed-job">run a job once, later</a>.</li><li><code>&quot;cool-down&quot;</code> names the timer a follow-up sleeps on. A renamed timer is a different timer, so let the sleeping jobs finish before you rename it.</li><li>A job that waits for a signal or a timer can stay stored for days. The name in <code>[Job(&quot;send-follow-up&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SendFollowUp</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>send-follow-up-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="check-yourself"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">The job sleeps once and then finishes. How many times does the line <code>handler entered</code> print?</p><ol class="check-options"><li><button type="button">Once</button></li><li><button type="button">Twice</button></li><li><button type="button">Three times</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>Twice.</b> The line stands before the sleep and outside any step, so it runs on the first execution and again when the job wakes and the handler starts from the top.</p></details></div><div class="check" data-answer="1"><p class="check-q">The app is stopped an hour into a three-day sleep and started again the next morning. What happens to the job?</p><ol class="check-options"><li><button type="button">The three days start over</button></li><li><button type="button">Nothing is lost: the due time is a row, and the job wakes when it comes</button></li><li><button type="button">The job fails</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>Nothing is lost: the due time is a row, and the job wakes when it comes.</b> The due time is stored once, in the database. Any worker that is running when it comes picks the job up.</p></details></div></section>
+<details class="step lab-notes" id="notes"><summary>The lab behind it: durable sleep preserves an intention</summary>
 <p>This program is an Engineering Lab: beside the how-to it prints the rows that show what happened, and its notes weigh the design against the alternatives.</p>
 <h3>The problem</h3>
 <p>A process-local delay preserves a continuation only while that process lives. Long delays also tie the design to one in-memory execution even though no useful work is happening.</p>
@@ -113,14 +108,14 @@ follow-up is due; delivery still needs its own idempotency policy</code></pre></
 <h3>Trade-offs</h3>
 <p>Re-entry starts at the top; bare code before the sleep runs again. Wake-up precision is bounded by the database clock and worker polling/wakeup behavior, and every timer adds durable rows and scheduling work. Code after the sleep can also repeat if the process dies after its external side effect but before job completion. Durable sleep preserves a due intention; it does not make later delivery exactly once.</p>
 <h3>Run the experiment</h3>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/200-durable-execution/205-durable-sleep</code></pre></figure>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/200-durable-execution/205-durable-sleep</code></pre></figure>
 <p>The lab uses a three-second timer so both phases finish quickly.</p>
 <h3>Rows to inspect</h3>
 <p>Run with <code>--all-columns</code> to execute the visible <code>SELECT *</code> Explore query first. The default Notice queries select the fields that prove the lesson, and the text below explains their meaning.</p>
 <p><code>jobs_view</code> shows a future <code>next_run_at_utc</code> and no lease while <code>checkpoints_view</code> carries the timer. The same job later reaches done with a higher execution number. Views are for operations and learning; application code should normally use <code>IJobs</code>.</p>
 <h3>Break it</h3>
 <p>Run a real process boundary against one configured database:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/200-durable-execution/205-durable-sleep -- start
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/200-durable-execution/205-durable-sleep -- start
 dotnet run --project learn/200-durable-execution/205-durable-sleep -- inspect &lt;printed-job-ref&gt;
 dotnet run --project learn/200-durable-execution/205-durable-sleep -- recover &lt;printed-job-ref&gt;</code></pre></figure>
 <p><code>start</code> persists a fifteen-second timer and exits. <code>inspect</code> starts no worker and proves the same job is still stored without a lease. <code>recover</code> enqueues nothing: it starts a worker and waits for that exact identity to re-enter and finish. Contrast this with <code>Task.Delay</code>, whose process-local continuation would have disappeared.</p>
@@ -129,198 +124,12 @@ dotnet run --project learn/200-durable-execution/205-durable-sleep -- recover &l
 <h3>Source trail</h3>
 <ul class="plain"><li><a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">The related Engineering Lab</a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/205-durable-sleep/durable-sleep.cs"><code>durable-sleep.cs</code></a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/src/Acta/Operations/Execution/ArmOrConsumeJobSleepTimer/ArmOrConsumeJobSleepTimer.sqlite.sql"><code>ArmOrConsumeJobSleepTimer.sqlite.sql</code></a></li></ul>
 </details>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/205-durable-sleep"><code>learn/200-durable-execution/205-durable-sleep</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> and <code>LearnLab</code> are helpers of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">durable-sleep.cs</span><span class="file-size">181 lines</span></summary><figure class="listing"><figcaption><span class="file">durable-sleep.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to wait for time to pass without a running process</span>
-<span class="c">// A named sleep stores the due time, frees the worker, and wakes the job when the time comes.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Labs;
-<span class="k">using</span> Acta.Learn.DurableSleep;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">const</span> <span class="k">string</span> jobNamespace = <span class="s">&quot;durable-sleep&quot;</span>;
-<span class="k">var</span> commandIndex = Array.FindIndex(args, <span class="k">static</span> arg =&gt;
-    arg.Equals(<span class="s">&quot;start&quot;</span>, StringComparison.OrdinalIgnoreCase)
-    || arg.Equals(<span class="s">&quot;inspect&quot;</span>, StringComparison.OrdinalIgnoreCase)
-    || arg.Equals(<span class="s">&quot;recover&quot;</span>, StringComparison.OrdinalIgnoreCase)
-);
-<span class="k">var</span> command = commandIndex &lt; 0 ? <span class="s">&quot;run&quot;</span> : args[commandIndex].ToLowerInvariant();
-<span class="k">var</span> jobRefIndex = command <span class="k">is</span> <span class="s">&quot;inspect&quot;</span> or <span class="s">&quot;recover&quot;</span> ? commandIndex + 1 : -1;
-<span class="k">if</span> (jobRefIndex &gt;= args.Length || (jobRefIndex &gt;= 0 &amp;&amp; !JobRef.TryParse(args[jobRefIndex], <span class="k">out</span> _)))
-{
-    Console.WriteLine(<span class="s">$&quot;Usage: dotnet run --project learn/200-durable-execution/205-durable-sleep -- {command} &lt;job-ref&gt;&quot;</span>);
-    <span class="k">return</span>;
-}
-
-<span class="k">var</span> hostArgs = args.Where((_, index) =&gt; index != commandIndex &amp;&amp; index != jobRefIndex).ToArray();
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(hostArgs);
-<span class="k">var</span> lab = <span class="k">new</span> LearnLab(builder.Configuration, args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    <span class="k">if</span> (command == <span class="s">&quot;inspect&quot;</span>)
-    {
-        j.Reference&lt;DurableSleepJobs&gt;(jobNamespace);
-    }
-    <span class="k">else</span>
-    {
-        j.Run&lt;DurableSleepJobs&gt;(jobNamespace);
-    }
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-
-<span class="k">if</span> (command == <span class="s">&quot;inspect&quot;</span>)
-{
-    <span class="k">var</span> inspected = <span class="k">await</span> RequireJobAsync(jobs, args[jobRefIndex]);
-    <span class="k">await</span> ShowTimerStateAsync(lab, inspected.JobId);
-    <span class="k">await</span> host.StopAsync();
-    <span class="k">return</span>;
-}
-
-<span class="k">if</span> (command == <span class="s">&quot;recover&quot;</span>)
-{
-    <span class="k">var</span> existing = <span class="k">await</span> RequireJobAsync(jobs, args[jobRefIndex]);
-    Console.WriteLine(<span class="s">$&quot;Recovering existing durable identity {existing.JobRef}; no new job was enqueued.&quot;</span>);
-    <span class="k">var</span> recovered = <span class="k">await</span> WaitForAsync(jobs, existing.JobRef, <span class="k">static</span> snapshot =&gt; snapshot.Status.IsFinished, <span class="s">&quot;sleeping job to finish&quot;</span>);
-    EnsureDone(recovered);
-    <span class="k">await</span> ShowTimerStateAsync(lab, existing.JobId);
-    <span class="k">await</span> host.StopAsync();
-    <span class="k">return</span>;
-}
-
-<span class="k">var</span> delaySeconds = command == <span class="s">&quot;start&quot;</span> ? 15 : 3;
-<span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> SendFollowUp(<span class="s">&quot;sam@example.com&quot;</span>, delaySeconds));
-<span class="k">var</span> sleeping = <span class="k">await</span> WaitForAsync(
-    jobs,
-    job.JobRef,
-    <span class="k">static</span> snapshot =&gt; snapshot.ExecutionNumber &gt;= 1 &amp;&amp; snapshot.Status == JobStatusCode.Ready,
-    <span class="s">&quot;job to persist its durable timer&quot;</span>
-);
-<span class="k">await</span> ShowTimerStateAsync(lab, sleeping.JobId);
-
-<span class="k">if</span> (command == <span class="s">&quot;start&quot;</span>)
-{
-    Console.WriteLine();
-    Console.WriteLine(<span class="s">$&quot;Job {sleeping.JobRef} is sleeping durably. This process will now stop.&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;Inspect and recover that exact identity with:&quot;</span>);
-    Console.WriteLine(<span class="s">$&quot;  dotnet run --project learn/200-durable-execution/205-durable-sleep -- inspect {sleeping.JobRef}&quot;</span>);
-    Console.WriteLine(<span class="s">$&quot;  dotnet run --project learn/200-durable-execution/205-durable-sleep -- recover {sleeping.JobRef}&quot;</span>);
-    <span class="k">await</span> host.StopAsync();
-    <span class="k">return</span>;
-}
-
-<span class="k">var</span> terminal = <span class="k">await</span> WaitForAsync(jobs, job.JobRef, <span class="k">static</span> snapshot =&gt; snapshot.Status.IsFinished, <span class="s">&quot;sleeping job to finish&quot;</span>);
-EnsureDone(terminal);
-<span class="k">await</span> ShowTimerStateAsync(lab, job.JobId);
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">static</span> <span class="k">async</span> Task&lt;GetJobResponse&gt; RequireJobAsync(IJobs jobs, <span class="k">string</span> jobRefText)
-{
-    JobRef.TryParse(jobRefText, <span class="k">out</span> <span class="k">var</span> jobRef);
-    <span class="k">return</span> <span class="k">await</span> jobs.GetAsync(jobRef)
-        ?? <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">$&quot;Job {jobRefText} was not found. Use the same configured database for every command.&quot;</span>);
-}
-
-<span class="k">static</span> <span class="k">async</span> Task&lt;GetJobResponse&gt; WaitForAsync(IJobs jobs, JobRef job, Func&lt;GetJobResponse, <span class="k">bool</span>&gt; predicate, <span class="k">string</span> description)
-{
-    <span class="k">using</span> <span class="k">var</span> timeout = <span class="k">new</span> CancellationTokenSource(TimeSpan.FromSeconds(45));
-    <span class="k">try</span>
-    {
-        <span class="k">while</span> (<span class="k">true</span>)
-        {
-            <span class="k">var</span> snapshot = <span class="k">await</span> jobs.GetAsync(job, timeout.Token);
-            <span class="k">if</span> (snapshot <span class="k">is</span> <span class="k">not</span> <span class="k">null</span> &amp;&amp; predicate(snapshot))
-            {
-                <span class="k">return</span> snapshot;
-            }
-            <span class="k">if</span> (snapshot?.Status.IsFinished == <span class="k">true</span>)
-            {
-                <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">$&quot;Job {snapshot.JobRef} became {snapshot.Status} while waiting for {description}.&quot;</span>);
-            }
-            <span class="k">await</span> Task.Delay(50, timeout.Token);
-        }
-    }
-    <span class="k">catch</span> (OperationCanceledException) <span class="k">when</span> (timeout.IsCancellationRequested)
-    {
-        <span class="k">throw</span> <span class="k">new</span> TimeoutException(<span class="s">$&quot;Timed out waiting for {description} on job {job}.&quot;</span>);
-    }
-}
-
-<span class="k">static</span> <span class="k">void</span> EnsureDone(GetJobResponse snapshot)
-{
-    <span class="k">if</span> (snapshot.Status != JobStatusCode.Succeeded)
-    {
-        <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">$&quot;Job {snapshot.JobRef} ended {snapshot.Status}; inspect its events for the reason.&quot;</span>);
-    }
-}
-
-<span class="k">static</span> <span class="k">async</span> Task ShowTimerStateAsync(LearnLab lab, <span class="k">long</span> jobId)
-{
-    <span class="k">await</span> lab.ShowAllAsync(
-        <span class="s">&quot;Explore the complete durable-sleep job record&quot;</span>,
-        <span class="s">&quot;&quot;&quot;</span>
-<span class="s">        SELECT *</span>
-<span class="s">        FROM jobs_view</span>
-<span class="s">        WHERE job_id = @jobId</span>
-<span class="s">        &quot;&quot;&quot;</span>,
-        <span class="k">new</span> { jobId }
-    );
-    <span class="k">await</span> lab.ShowAsync(
-        <span class="s">&quot;Current durable timer and worker ownership&quot;</span>,
-        <span class="s">&quot;&quot;&quot;</span>
-<span class="s">        SELECT job_ref, job_status, execution_number, next_run_at_utc, leased_by_worker_id, lease_expires_at_utc</span>
-<span class="s">        FROM jobs_view</span>
-<span class="s">        WHERE job_id = @jobId</span>
-<span class="s">        &quot;&quot;&quot;</span>,
-        <span class="k">new</span> { jobId }
-    );
-    <span class="k">await</span> lab.ShowAsync(
-        <span class="s">&quot;Current durable timer checkpoint&quot;</span>,
-        <span class="s">&quot;&quot;&quot;</span>
-<span class="s">        SELECT checkpoint_name, checkpoint_kind, checkpoint_status, due_at_utc</span>
-<span class="s">        FROM checkpoints_view</span>
-<span class="s">        WHERE job_id = @jobId</span>
-<span class="s">        &quot;&quot;&quot;</span>,
-        <span class="k">new</span> { jobId }
-    );
-}
-
-<span class="k">namespace</span> Acta.Learn.DurableSleep
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> SendFollowUp(<span class="k">string</span> UserEmail, <span class="k">int</span> CoolDownSeconds);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> FollowUpJob
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;send-follow-up&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task Handle(SendFollowUp input, JobContext context, CancellationToken ct)
-        {
-            Console.WriteLine(<span class="s">$&quot;[{input.UserEmail}] handler entered; preserving the cool-down in a durable timer&quot;</span>);
-
-            <span class="c">// learn: Sleep by name in the handler</span>
-            <span class="c">// `SleepAsync` stores the due time as a row, frees the worker, and ends this execution. When the time comes</span>
-            <span class="c">// the handler runs again from its first line, and the sleep, now over, lets it carry on.</span>
-<span class="hl">            <span class="k">await</span> context.SleepAsync(<span class="s ct" data-ct="timer" tabindex="0">&quot;cool-down&quot;</span>, TimeSpan.FromSeconds(input.CoolDownSeconds), ct: ct);</span>
-            <span class="c">// learn: end</span>
-
-            <span class="c">// Durable sleep preserves when work becomes due; it does not make a later external delivery exactly once.</span>
-            Console.WriteLine(<span class="s">$&quot;[{input.UserEmail}] follow-up is due; delivery still needs its own idempotency policy&quot;</span>);
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/311-call-outcome-timeout">How to read the outcome of a wait that can time out</a><span>Wait for people, events, and time</span></li></ul></div>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/205-durable-sleep/durable-sleep.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> and <code>LearnLab</code> are helpers of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/311-call-outcome-timeout">How to read the outcome of a wait that can time out</a><span>Wait for people, events, and time</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/205-durable-sleep.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/205-durable-sleep.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-wait">Wait for people, events, and time</a></p>
         <ol>
             <li><a href="/learn/204-wait-signal" data-id="204"><span class="rail-n">1</span>Wait for an approval without holding a worker</a></li>
@@ -329,8 +138,8 @@ EnsureDone(terminal);
             <li><a href="/learn/311-call-outcome-timeout" data-id="311"><span class="rail-n">4</span>Read the outcome of a wait that can time out</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="205" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/221-pending-signup" rel="prev">Previous</a><a href="/learn/311-call-outcome-timeout" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/221-pending-signup" rel="prev" aria-label="Previous: Hold a sign-up until the email is confirmed">Previous</a><a href="/learn/311-call-outcome-timeout" rel="next" aria-label="Next: Read the outcome of a wait that can time out">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

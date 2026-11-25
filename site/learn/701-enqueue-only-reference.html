@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Deploy and scale","item":"https://useacta.net/learn#s-deploy"},{"@type":"ListItem","position":3,"name":"How to enqueue from a process that runs no worker","item":"https://useacta.net/learn/701-enqueue-only-reference"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/701-enqueue-only-reference.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/701-enqueue-only-reference.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/700-topology-and-deployment/701-enqueue-only-reference"><code>learn/700-topology-and-deployment/701-enqueue-only-reference</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/701-enqueue-only-reference.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Reference the jobs in the process that only enqueues</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Reference the jobs in the process that only enqueues</h2>
 <p><code>Reference</code> makes the jobs enqueueable by type and starts no claim loop, so this process never runs a handler.</p>
-<figure class="listing"><figcaption><span class="file">enqueue-only-reference.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code>frontendBuilder.Services.UseActa(j =&gt;
+<figure class="listing"><figcaption><span class="file">enqueue-only-reference.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy enqueue-only-reference.cs">Copy</button></figcaption><pre><code class="language-csharp">frontendBuilder.Services.UseActa(j =&gt;
 {
     j.UseLocalDatabase(frontendBuilder.Configuration);
 <span class="hl">    j.Reference&lt;EnqueueOnlyReferenceJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;enqueue-only-reference&quot;</span>);</span>
@@ -88,10 +83,10 @@
 <span class="k">await</span> frontendHost.StartAsync();
 
 Console.WriteLine(<span class="s">&quot;Frontend host started: Reference only - no worker, so no handler runs here.&quot;</span>);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Enqueue as usual</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Enqueue as usual</h2>
 <p>The job is a row in the shared database; the worker process claims it from there.</p>
-<figure class="listing"><figcaption><span class="file">enqueue-only-reference.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code>Console.WriteLine(<span class="s">&quot;Frontend host started: Reference only - no worker, so no handler runs here.&quot;</span>);
+<figure class="listing"><figcaption><span class="file">enqueue-only-reference.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy enqueue-only-reference.cs">Copy</button></figcaption><pre><code class="language-csharp">Console.WriteLine(<span class="s">&quot;Frontend host started: Reference only - no worker, so no handler runs here.&quot;</span>);
 
 <span class="c">// Enqueue from the frontend host; it can reach the job type through the reference.</span>
 <span class="k">var</span> frontendJobs = frontendHost.Services.GetRequiredService&lt;IJobs&gt;();
@@ -102,10 +97,10 @@ Console.WriteLine(<span class="s">$&quot;Frontend enqueued job {handle.JobRef} (
 <span class="c">// WaitAsync returns as soon as the worker finishes the job; the frontend reads the same database.</span>
 Console.WriteLine(<span class="s">&quot;Waiting for worker to drain...&quot;</span>);
 <span class="k">await</span> handle.WaitAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Run the jobs in the worker process</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Run the jobs in the worker process</h2>
 <p><code>Run</code> is the other side: the process that owns the namespace, claims its jobs, and executes them.</p>
-<figure class="listing"><figcaption><span class="file">enqueue-only-reference.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// Worker host: owns the namespace - declares its jobs, runs the claim loop, executes them.</span>
+<figure class="listing"><figcaption><span class="file">enqueue-only-reference.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy enqueue-only-reference.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// Worker host: owns the namespace - declares its jobs, runs the claim loop, executes them.</span>
 <span class="k">var</span> workerBuilder = Host.CreateApplicationBuilder(args);
 workerBuilder.Services.UseActa(j =&gt;
 {
@@ -116,106 +111,28 @@ workerBuilder.Services.UseActa(j =&gt;
 <span class="k">await</span> workerHost.StartAsync();
 
 Console.WriteLine(<span class="s">&quot;Worker host started: owns the namespace, runs the claim loop.&quot;</span>);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>The job it acts on</h2>
-<figure class="listing"><figcaption><span class="file">enqueue-only-reference.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> WelcomeUserJob
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>The job it acts on</h2>
+<figure class="listing"><figcaption><span class="file">enqueue-only-reference.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy enqueue-only-reference.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> WelcomeUserJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;welcome-user&quot;</span>)]</span>
     <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(WelcomeUser input) =&gt; Console.WriteLine(<span class="s">$&quot;[worker] executed welcome-user for {input.Username}&quot;</span>);
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">5</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-5"><h2><span class="step-n">5</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/700-topology-and-deployment/701-enqueue-only-reference</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>[worker] executed welcome-user for alice
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/700-topology-and-deployment/701-enqueue-only-reference</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">[worker] executed welcome-user for alice
 Job status after worker drain: Succeeded</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;welcome-user&quot;)]</code> and the namespace in <code>Run&lt;EnqueueOnlyReferenceJobs&gt;(&quot;enqueue-only-reference&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>WelcomeUser</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>welcome-user-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/700-topology-and-deployment/701-enqueue-only-reference"><code>learn/700-topology-and-deployment/701-enqueue-only-reference</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">enqueue-only-reference.cs</span><span class="file-size">73 lines</span></summary><figure class="listing"><figcaption><span class="file">enqueue-only-reference.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to enqueue from a process that runs no worker</span>
-<span class="c">// `Reference&lt;TManifest&gt;()` lets a process enqueue a namespace's jobs by type without running a worker for it.</span>
-<span class="c">// `Run&lt;TManifest&gt;()` is the process that executes them.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.EnqueueOnlyReference;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="c">// In production, these are two separate processes (see demos/ApiWorkerSplit).</span>
-<span class="c">// One process here so the how-to is self-contained and runnable without a second terminal.</span>
-
-<span class="c">// Worker host: owns the namespace - declares its jobs, runs the claim loop, executes them.</span>
-<span class="k">var</span> workerBuilder = Host.CreateApplicationBuilder(args);
-workerBuilder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(workerBuilder.Configuration);
-    <span class="c">// learn: 3. Run the jobs in the worker process</span>
-    <span class="c">// `Run` is the other side: the process that owns the namespace, claims its jobs, and executes them.</span>
-<span class="hl">    j.Run&lt;EnqueueOnlyReferenceJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;enqueue-only-reference&quot;</span>);</span>
-    <span class="c">// learn: end</span>
-});
-<span class="k">using</span> <span class="k">var</span> workerHost = workerBuilder.Build();
-<span class="k">await</span> workerHost.StartAsync();
-
-Console.WriteLine(<span class="s">&quot;Worker host started: owns the namespace, runs the claim loop.&quot;</span>);
-
-<span class="c">// Frontend host: Reference only - no claim loop, so it never runs a handler. This demo keeps both hosts in one</span>
-<span class="c">// assembly; a real frontend references only the shared manifest and contracts.</span>
-<span class="c">// Any process that can reach the same database and knows the manifest type can enqueue.</span>
-<span class="k">var</span> frontendBuilder = Host.CreateApplicationBuilder(args);
-frontendBuilder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(frontendBuilder.Configuration);
-    <span class="c">// learn: 1. Reference the jobs in the process that only enqueues</span>
-    <span class="c">// `Reference` makes the jobs enqueueable by type and starts no claim loop, so this process never runs a handler.</span>
-<span class="hl">    j.Reference&lt;EnqueueOnlyReferenceJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;enqueue-only-reference&quot;</span>);</span>
-    <span class="c">// learn: end</span>
-});
-<span class="k">using</span> <span class="k">var</span> frontendHost = frontendBuilder.Build();
-<span class="k">await</span> frontendHost.StartAsync();
-
-Console.WriteLine(<span class="s">&quot;Frontend host started: Reference only - no worker, so no handler runs here.&quot;</span>);
-
-<span class="c">// Enqueue from the frontend host; it can reach the job type through the reference.</span>
-<span class="k">var</span> frontendJobs = frontendHost.Services.GetRequiredService&lt;IJobs&gt;();
-
-<span class="c">// learn: 2. Enqueue as usual</span>
-<span class="c">// The job is a row in the shared database; the worker process claims it from there.</span>
-<span class="hl"><span class="k">var</span> handle = <span class="k">await</span> frontendJobs.EnqueueAsync(<span class="k">new</span> WelcomeUser(<span class="s">&quot;alice&quot;</span>));</span>
-
-<span class="c">// learn: end</span>
-Console.WriteLine(<span class="s">$&quot;Frontend enqueued job {handle.JobRef} (action={handle.Action})&quot;</span>);
-
-<span class="c">// WaitAsync returns as soon as the worker finishes the job; the frontend reads the same database.</span>
-Console.WriteLine(<span class="s">&quot;Waiting for worker to drain...&quot;</span>);
-<span class="k">await</span> handle.WaitAsync();
-
-<span class="k">var</span> snapshot = <span class="k">await</span> frontendJobs.GetAsync(handle);
-Console.WriteLine(<span class="s">$&quot;Job status after worker drain: {snapshot!.Status}&quot;</span>);
-
-<span class="k">await</span> frontendHost.StopAsync();
-<span class="k">await</span> workerHost.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.EnqueueOnlyReference
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> WelcomeUser(<span class="k">string</span> Username);
-
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> WelcomeUserJob
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;welcome-user&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(WelcomeUser input) =&gt; Console.WriteLine(<span class="s">$&quot;[worker] executed welcome-user for {input.Username}&quot;</span>);
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/703-namespaces-in-one-process">How to run two namespaces in one process</a><span>Deploy and scale</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;welcome-user&quot;)]</code> and the namespace in <code>Run&lt;EnqueueOnlyReferenceJobs&gt;(&quot;enqueue-only-reference&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>WelcomeUser</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>welcome-user-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/701-enqueue-only-reference/enqueue-only-reference.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/703-namespaces-in-one-process">How to run two namespaces in one process</a><span>Deploy and scale</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/701-enqueue-only-reference.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/701-enqueue-only-reference.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-deploy">Deploy and scale</a></p>
         <ol>
             <li aria-current="page"><a href="/learn/701-enqueue-only-reference" data-id="701"><span class="rail-n">1</span>Enqueue from a process that runs no worker</a></li>
@@ -229,8 +146,8 @@ Console.WriteLine(<span class="s">$&quot;Job status after worker drain: {snapsho
             <li><a href="/learn/904-worker-tuning" data-id="904"><span class="rail-n">9</span>Set how many jobs a worker runs at once</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="701" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><span></span><a href="/learn/703-namespaces-in-one-process" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><span></span><a href="/learn/703-namespaces-in-one-process" rel="next" aria-label="Next: Run two namespaces in one process">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

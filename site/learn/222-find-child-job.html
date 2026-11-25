@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Split work across child jobs","item":"https://useacta.net/learn#s-children"},{"@type":"ListItem","position":3,"name":"How to find the child job that handles one item","item":"https://useacta.net/learn/222-find-child-job"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/222-find-child-job.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/222-find-child-job.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/222-find-child-job"><code>learn/200-durable-execution/222-find-child-job</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/222-find-child-job.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Start each child under the item's own key</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Start each child under the item's own key</h2>
 <p><code>itemKey</code> names each child after its item. The name is stored as the child's idempotency key, and it is how a replay of the parent and a reader from outside find the same child.</p>
-<figure class="listing"><figcaption><span class="file">find-child-job.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> InvoiceJobs
+<figure class="listing"><figcaption><span class="file">find-child-job.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy find-child-job.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> InvoiceJobs
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;send-invoices&quot;</span>)]</span>
     <span class="k">public</span> <span class="k">async</span> Task Handle(SendInvoices batch, JobContext ctx, CancellationToken ct)
@@ -99,10 +94,10 @@
         Console.WriteLine(<span class="s">$&quot;invoice {invoice.InvoiceId} sent&quot;</span>);
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>List the parent's children</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>List the parent's children</h2>
 <p><code>Parent</code> restricts the job list to the children of one job. Each child shows the name it was started under.</p>
-<figure class="listing"><figcaption><span class="file">find-child-job.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
+<figure class="listing"><figcaption><span class="file">find-child-job.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy find-child-job.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
 <span class="k">var</span> operations = host.Services.GetRequiredService&lt;IActaOperations&gt;();
 
 <span class="k">var</span> parent = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> SendInvoices([5, 6, 7]));
@@ -119,10 +114,10 @@
 Console.WriteLine(<span class="s">$&quot;invoice 7: {why.Headline} {why.Reason}&quot;</span>);
 
 <span class="k">await</span> host.StopAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Pick the child that carries the item's key</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Pick the child that carries the item's key</h2>
 <p>The key is the one the map was given for that item, so a page that shows invoice 7 gets from the invoice to its job, and from there to what the job did.</p>
-<figure class="listing"><figcaption><span class="file">find-child-job.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">var</span> children = <span class="k">await</span> operations.Ledger.ListJobsAsync(<span class="k">new</span> ListJobsQuery(Parent: parent));
+<figure class="listing"><figcaption><span class="file">find-child-job.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy find-child-job.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> children = <span class="k">await</span> operations.Ledger.ListJobsAsync(<span class="k">new</span> ListJobsQuery(Parent: parent));
 <span class="k">foreach</span> (<span class="k">var</span> child <span class="k">in</span> children.Items.OrderBy(child =&gt; child.IdempotencyKey, StringComparer.Ordinal))
 {
     Console.WriteLine(<span class="s">$&quot;{child.IdempotencyKey}: {child.Status.Code}&quot;</span>);
@@ -133,110 +128,24 @@ Console.WriteLine(<span class="s">$&quot;invoice 7: {why.Headline} {why.Reason}&
 <span class="hl">Console.WriteLine(<span class="s">$&quot;invoice 7: {why.Headline} {why.Reason}&quot;</span>);</span>
 
 <span class="k">await</span> host.StopAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/200-durable-execution/222-find-child-job</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>2 of 3 invoices sent
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/200-durable-execution/222-find-child-job</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">2 of 3 invoices sent
 invoice/5: succeeded
 invoice/7: failed
 invoice 7: Failed. the customer's address bounced</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>A child's name on the job reads is its <code>IdempotencyKey</code>: the call's name for <code>EnqueueChildAsync</code>, <code>{map}/{key}</code> for a map's child.</li><li>Keys keep their case: <code>Invoice/7</code> and <code>invoice/7</code> are two keys, so build the key the same way where you start the child and where you look for it.</li><li>The list answers a page at a time, fifty jobs unless <code>PageSize</code> says otherwise and a hundred at most. A parent with more children is read page by page, as in <a href="/learn/409-operator-queries">list and page through jobs</a>.</li><li>A failed child does not fail its parent by itself, so a parent that reads <code>succeeded</code> can still have a child that failed. <a href="/learn/219-child-failure-outcomes">Handle child jobs that fail</a> shows the parent's side.</li><li><code>&quot;invoice&quot;</code> is how <code>send-invoices</code> finds the child for each item. A renamed child is new work: every invoice is sent again.</li><li>A parent and its children are each stored under their own job name. The names in <code>[Job(&quot;send-invoices&quot;)]</code> and <code>[Job(&quot;send-invoice&quot;)]</code>, and the namespace in <code>Run&lt;FindChildJobJobs&gt;(&quot;find-child-job&quot;)</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SendInvoices</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>send-invoices-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">A parent mapped invoices 5, 6 and 7 under the name <code>invoice</code>. Which idempotency key does the child for invoice 6 carry?</p><ol class="check-options"><li><button type="button"><code>6</code></button></li><li><button type="button"><code>invoice/6</code></button></li><li><button type="button"><code>send-invoice/6</code></button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b><code>invoice/6</code>.</b> The name the map was given comes first, then the item's key. The job's own name, <code>send-invoice</code>, is not part of it.</p></details></div></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/222-find-child-job"><code>learn/200-durable-execution/222-find-child-job</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">find-child-job.cs</span><span class="file-size">81 lines</span></summary><figure class="listing"><figcaption><span class="file">find-child-job.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to find the child job that handles one item</span>
-<span class="c">// A child's name on the reads is its idempotency key, `{map}/{key}` for a child that a map started. List the</span>
-<span class="c">// parent's children and pick the one that carries the item's key.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.FindChildJob;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-<span class="k">using</span> Microsoft.Extensions.Logging;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;FindChildJobJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;find-child-job&quot;</span>);
-});
-
-<span class="c">// One invoice fails on purpose; quiet the framework's warning for it.</span>
-builder.Logging.AddFilter(<span class="s">&quot;Acta&quot;</span>, LogLevel.Error);
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-<span class="k">var</span> operations = host.Services.GetRequiredService&lt;IActaOperations&gt;();
-
-<span class="k">var</span> parent = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> SendInvoices([5, 6, 7]));
-<span class="k">await</span> parent.WaitAsync();
-
-<span class="c">// learn: 2. List the parent's children</span>
-<span class="c">// `Parent` restricts the job list to the children of one job. Each child shows the name it was started under.</span>
-<span class="hl"><span class="k">var</span> children = <span class="k">await</span> operations.Ledger.ListJobsAsync(<span class="k">new</span> ListJobsQuery(Parent: parent));</span>
-<span class="hl"><span class="k">foreach</span> (<span class="k">var</span> child <span class="k">in</span> children.Items.OrderBy(child =&gt; child.IdempotencyKey, StringComparer.Ordinal))</span>
-<span class="hl">{</span>
-<span class="hl">    Console.WriteLine(<span class="s">$&quot;{child.IdempotencyKey}: {child.Status.Code}&quot;</span>);</span>
-<span class="hl">}</span>
-
-<span class="c">// learn: end</span>
-
-<span class="c">// learn: 3. Pick the child that carries the item's key</span>
-<span class="c">// The key is the one the map was given for that item, so a page that shows invoice 7 gets from the invoice to its</span>
-<span class="c">// job, and from there to what the job did.</span>
-<span class="hl"><span class="k">var</span> invoice7 = children.Items.Single(child =&gt; child.IdempotencyKey == <span class="s">&quot;invoice/7&quot;</span>);</span>
-<span class="hl"><span class="k">var</span> why = (<span class="k">await</span> jobs.ExplainAsync(invoice7.JobRef))!;</span>
-<span class="hl">Console.WriteLine(<span class="s">$&quot;invoice 7: {why.Headline} {why.Reason}&quot;</span>);</span>
-
-<span class="c">// learn: end</span>
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.FindChildJob
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> SendInvoices(<span class="k">int</span>[] InvoiceIds);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> SendInvoice(<span class="k">int</span> InvoiceId);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> InvoiceJobs
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;send-invoices&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task Handle(SendInvoices batch, JobContext ctx, CancellationToken ct)
-        {
-            <span class="c">// learn: 1. Start each child under the item's own key</span>
-            <span class="c">// `itemKey` names each child after its item. The name is stored as the child's idempotency key, and it</span>
-            <span class="c">// is how a replay of the parent and a reader from outside find the same child.</span>
-<span class="hl">            <span class="k">var</span> sent = <span class="k">await</span> ctx.MapAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;invoice&quot;</span>, batch.InvoiceIds, itemKey: id =&gt; id, child: id =&gt; <span class="k">new</span> SendInvoice(id), ct);</span>
-            <span class="c">// learn: end</span>
-            Console.WriteLine(<span class="s">$&quot;{sent.Items.Count(item =&gt; item.Outcome.Succeeded)} of {batch.InvoiceIds.Length} invoices sent&quot;</span>);
-        }
-
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;send-invoice&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task Send(SendInvoice invoice, JobContext ctx, CancellationToken ct)
-        {
-            <span class="c">// FailAsync ends the job there, Failed with no retry, so only the other invoices print as sent.</span>
-            <span class="k">if</span> (invoice.InvoiceId == 7)
-            {
-                <span class="k">await</span> ctx.FailAsync(<span class="s">&quot;the customer's address bounced&quot;</span>, ct);
-            }
-            Console.WriteLine(<span class="s">$&quot;invoice {invoice.InvoiceId} sent&quot;</span>);
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/219-child-failure-outcomes">How to handle child jobs that fail</a><span>Split work across child jobs</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A child's name on the job reads is its <code>IdempotencyKey</code>: the call's name for <code>EnqueueChildAsync</code>, <code>{map}/{key}</code> for a map's child.</li><li>Keys keep their case: <code>Invoice/7</code> and <code>invoice/7</code> are two keys, so build the key the same way where you start the child and where you look for it.</li><li>The list answers a page at a time, fifty jobs unless <code>PageSize</code> says otherwise and a hundred at most. A parent with more children is read page by page, as in <a href="/learn/409-operator-queries">list and page through jobs</a>.</li><li>A failed child does not fail its parent by itself, so a parent that reads <code>succeeded</code> can still have a child that failed. <a href="/learn/219-child-failure-outcomes">Handle child jobs that fail</a> shows the parent's side.</li><li><code>&quot;invoice&quot;</code> is how <code>send-invoices</code> finds the child for each item. A renamed child is new work: every invoice is sent again.</li><li>A parent and its children are each stored under their own job name. The names in <code>[Job(&quot;send-invoices&quot;)]</code> and <code>[Job(&quot;send-invoice&quot;)]</code>, and the namespace in <code>Run&lt;FindChildJobJobs&gt;(&quot;find-child-job&quot;)</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SendInvoices</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>send-invoices-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="check-yourself"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">A parent mapped invoices 5, 6 and 7 under the name <code>invoice</code>. Which idempotency key does the child for invoice 6 carry?</p><ol class="check-options"><li><button type="button"><code>6</code></button></li><li><button type="button"><code>invoice/6</code></button></li><li><button type="button"><code>send-invoice/6</code></button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b><code>invoice/6</code>.</b> The name the map was given comes first, then the item's key. The job's own name, <code>send-invoice</code>, is not part of it.</p></details></div></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/222-find-child-job/find-child-job.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/219-child-failure-outcomes">How to handle child jobs that fail</a><span>Split work across child jobs</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/222-find-child-job.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/222-find-child-job.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-children">Split work across child jobs</a></p>
         <ol>
             <li><a href="/learn/211-child-jobs" data-id="211"><span class="rail-n">1</span>Start child jobs and wait for them</a></li>
@@ -250,8 +159,8 @@ builder.Logging.AddFilter(<span class="s">&quot;Acta&quot;</span>, LogLevel.Erro
             <li><a href="/learn/602-chained-jobs" data-id="602"><span class="rail-n">9</span>Chain jobs into a pipeline</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="222" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/215-map-wait-children" rel="prev">Previous</a><a href="/learn/219-child-failure-outcomes" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/215-map-wait-children" rel="prev" aria-label="Previous: Fan out to child jobs with Map or WaitChildren">Previous</a><a href="/learn/219-child-failure-outcomes" rel="next" aria-label="Next: Handle child jobs that fail">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

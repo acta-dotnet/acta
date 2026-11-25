@@ -2,14 +2,6 @@
 
 A worker process is killed in the middle of a job, and another worker reclaims the job once its lease has lapsed. The program runs on PostgreSQL or SQL Server.
 
-- Section: Deploy and scale, step 4
-- Program: `learn/700-topology-and-deployment/705-worker-crash-recovery` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Proven by other suites. The release check does not run this program. Needs PostgreSQL or SQL Server and two worker processes, one killed mid-job while the other reclaims its work; Verify's chaos scenario and WorkerCrashRecoveryChaosSpec prove the same behaviour.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/705-worker-crash-recovery
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Give the job a retry budget, because a crash spends an attempt
 
 Nothing in the handler recovers the job. A worker that dies stops heartbeating, the lease on its job lapses, and another worker reclaims the job as a failed attempt and runs it again.
@@ -98,14 +90,90 @@ Proven by other suites. The release check does not run this program. Needs Postg
 - The name in `[Job("crash-recovery-probe")]` is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `CrashRecoveryProbe` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `crash-recovery-probe-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
-## Not in the packages
+## The lab behind it: SQL-backed crash recovery without a leader
 
-`UseLocalDatabase` and `LearnLab` are helpers of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server and prints its rows. Do not copy them into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+This program is an Engineering Lab: beside the how-to it prints the rows that show what happened, and its notes weigh the design against the alternatives.
+
+### The problem
+
+Replacing a broker means the database must handle claim races, ownership, leases, dead workers, and
+replay after the process disappears at the worst moment.
+
+### Common approaches
+
+- Use a broker for delivery and keep execution state elsewhere.
+- Elect a coordinator or run a dedicated recovery control plane.
+- Let peer workers coordinate through one relational authority.
+- Use an in-process queue and accept loss on restart.
+
+### Why this design
+
+Acta's claim, worker heartbeat, lease, and recovery transitions are SQL operations. Recovery rides every
+worker's heartbeat: the heartbeat that finds the namespace's pass due runs it, so no worker is a permanent leader. The lab kills worker A
+mid-attempt and lets worker B recover the same durable identity.
+
+### Trade-offs
+
+Claim and completion traffic consume database capacity and compete with application traffic. Lease
+recovery is at-least-once, so handler work can repeat. This design targets application jobs, not
+high-throughput event streaming.
+
+### Run the experiment
+
+This is intentionally a real distributed-provider lab, since its two workers run at once. One SQLite host
+recovers across restarts without waiting out the lease: its next start finds a predecessor on the same machine
+whose process has ended, marks it dead, and reclaims its job at once, as
+[220](/learn/220-at-most-once-step.md) shows with its `crash` and `recover` runs. Set `ACTA_LOCAL_PROVIDER=postgres` or
+`sqlserver` plus `ACTA_TEST_PG`/`ACTA_TEST_MSSQL`, then use separate terminals:
+
+```bash
+dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery -- worker-a
+dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery -- enqueue
+dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery -- inspect
+dotnet run --project learn/700-topology-and-deployment/705-worker-crash-recovery -- worker-b
+```
+
+Worker A intentionally exits non-zero. Both workers run short lab-only lease timings, and worker B's
+heartbeat runs the real recovery pass after expiry. Starting worker A creates a new local session token; `enqueue`,
+`inspect`, and worker B reuse it. Worker A crashes only the probe carrying that token, so an unfinished
+probe from an aborted older session cannot terminate the new experiment. Each `enqueue` also updates a
+local current-job marker, making the sequence repeatable against the same shared database.
+
+### Rows to inspect
+
+Run with `--all-columns` to execute the visible `SELECT *` Explore query first. The default Notice
+queries select the fields that prove the lesson, and the text below explains their meaning.
+
+`jobs_view` moves from executing under A to done under B with a higher execution number.
+`workers_view` is filtered to the current session's deployment versions and preserves its
+heartbeat/liveness evidence, while `events_view` records the orphaned attempt with reason
+`lease-expired`. Application code should use `IJobs`; the views are curated operator surfaces.
+
+### Break it
+
+Start two worker-B processes before recovery and observe that only one claims the recovered row. Move a
+non-idempotent side effect before worker A's crash and observe why recovery cannot promise exactly once.
+
+### When not to use
+
+Use a broker or log when event throughput, fan-out, replayable streams, or independent consumer offsets
+are the primary problem. Use a dedicated workflow/control plane when recovery authority must be separate
+from application workers.
+
+### Source trail
+
+- [The SQL-queue Engineering Lab](https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md)
+- [The leaderless-recovery Engineering Lab](https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md)
+- [`worker-crash-recovery.cs`](https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/705-worker-crash-recovery/worker-crash-recovery.cs)
+- [`RecoveryPass.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta/Engine/Recovery/RecoveryPass.cs)
+- [`WorkerCrashRecoveryChaosSpec.cs`](https://github.com/acta-dotnet/acta/blob/main/tests/Acta.Tests.Conformance/Engine/Recovery/WorkerCrashRecoveryChaosSpec.cs)
+
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/705-worker-crash-recovery/worker-crash-recovery.cs)
+
+Verified with every Acta release
+
+`UseLocalDatabase` and `LearnLab` are helpers of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to integrate Acta with Orleans](/learn/707-orleans-integration.md)
-
-## More
-
-- [The whole program and its notes](/learn/705-worker-crash-recovery.program.md): every file as compiled, 224 lines, and the notes on the design, the rows to inspect, and how to break it.

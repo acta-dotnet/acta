@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Start jobs","item":"https://useacta.net/learn#s-start"},{"@type":"ListItem","position":3,"name":"How to save an entity and start its job in one EF Core save","item":"https://useacta.net/learn/030-enqueue-with-ef-core"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/030-enqueue-with-ef-core.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/030-enqueue-with-ef-core.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/000-fundamentals/030-enqueue-with-ef-core"><code>learn/000-fundamentals/030-enqueue-with-ef-core</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/030-enqueue-with-ef-core.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Register the context with UseActa()</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Register the context with UseActa()</h2>
 <p><code>UseActa()</code> lets the context stage jobs. The context is registered in the container that holds Acta, because its save enqueues through that container's <code>IJobs</code>, and it uses Acta's own database, which lets one transaction cover both.</p>
-<figure class="listing"><figcaption><span class="file">enqueue-with-ef-core.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code>builder.Services.UseActa(j =&gt;
+<figure class="listing"><figcaption><span class="file">enqueue-with-ef-core.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy enqueue-with-ef-core.cs">Copy</button></figcaption><pre><code class="language-csharp">builder.Services.UseActa(j =&gt;
 {
     j.UseLocalDatabase(builder.Configuration);
     j.Run&lt;EnqueueWithEfCoreJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;enqueue-with-ef-core&quot;</span>);
@@ -90,10 +85,10 @@
 
 <span class="k">using</span> <span class="k">var</span> host = builder.Build();
 <span class="k">await</span> host.StartAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Stage the job, then save</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Stage the job, then save</h2>
 <p><code>db.Enqueue(order, o =&gt; ...)</code> builds the job's input when the save writes the order, so it reads the id the database generates. <code>SaveChangesAsync</code> writes the order and the job in one transaction, and <code>Receipt</code> holds the job's ref once it has.</p>
-<figure class="listing"><figcaption><span class="file">enqueue-with-ef-core.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// A number of its own, so a second run against the same file adds its own order.</span>
+<figure class="listing"><figcaption><span class="file">enqueue-with-ef-core.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy enqueue-with-ef-core.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// A number of its own, so a second run against the same file adds its own order.</span>
 <span class="k">var</span> number = <span class="s">$&quot;order-{Guid.NewGuid().ToString(&quot;N&quot;)[..8]}&quot;</span>;
 
 <span class="hl">StagedJob fulfil;</span>
@@ -106,10 +101,10 @@
 <span class="hl">    <span class="k">await</span> db.SaveChangesAsync();</span>
 <span class="hl">    Console.WriteLine(<span class="s">$&quot;saved order #{order.Id}&quot;</span>);</span>
 <span class="hl">}</span></code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>A failed save writes neither</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>A failed save writes neither</h2>
 <p>The same number again breaks the table's unique index, so the save rolls back, and the job staged beside the duplicate is never written. It stays staged on the context, as the unsaved order does, until the context is disposed.</p>
-<figure class="listing"><figcaption><span class="file">enqueue-with-ef-core.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="hl"><span class="k">await</span> <span class="k">using</span> (<span class="k">var</span> scope = host.Services.CreateAsyncScope())</span>
+<figure class="listing"><figcaption><span class="file">enqueue-with-ef-core.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy enqueue-with-ef-core.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> <span class="k">using</span> (<span class="k">var</span> scope = host.Services.CreateAsyncScope())</span>
 <span class="hl">{</span>
 <span class="hl">    <span class="k">var</span> db = scope.ServiceProvider.GetRequiredService&lt;ShopDb&gt;();</span>
 <span class="hl">    <span class="k">var</span> duplicate = <span class="k">new</span> Order { Number = number };</span>
@@ -129,156 +124,31 @@
 Console.WriteLine(<span class="s">$&quot;the order's job: {(await jobs.GetAsync(fulfil.Receipt.JobRef))?.Status.Code}&quot;</span>);
 
 <span class="k">await</span> host.StopAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>The job it acts on</h2>
-<figure class="listing"><figcaption><span class="file">enqueue-with-ef-core.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> FulfilOrderJob
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>The job it acts on</h2>
+<figure class="listing"><figcaption><span class="file">enqueue-with-ef-core.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy enqueue-with-ef-core.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> FulfilOrderJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;fulfil-order&quot;</span>)]</span>
     <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(FulfilOrder order) =&gt; Console.WriteLine(<span class="s">$&quot;fulfilled order #{order.OrderId}&quot;</span>);
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">5</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-5"><h2><span class="step-n">5</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/000-fundamentals/030-enqueue-with-ef-core</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>saved order #
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/000-fundamentals/030-enqueue-with-ef-core</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">saved order #
 fulfilled order #
 duplicate refused: its job written no
 the order's job: succeeded</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>Add <code>.UseActa()</code> to the context's options where the context is registered, in the container that holds <code>UseActa</code>. <code>db.Enqueue</code> on a context without it throws at the call and names the line to add.</li><li>Save with <code>SaveChangesAsync</code>. The synchronous <code>SaveChanges</code> refuses a context with staged jobs and writes nothing.</li><li>A job that needs a key the database generates takes the entity form, <code>db.Enqueue(order, o =&gt; ...)</code>: the order object holds its generated id only once the save has committed.</li><li><code>Receipt</code> is null until a save has written the job. Inside a transaction you opened on the context, the job and its receipt are provisional until you commit, and the save joins that transaction instead of opening its own.</li><li>A failed or cancelled save keeps its staged jobs, as EF Core keeps the entities it could not save, so saving again writes both. Disposing the context drops them.</li><li>The order's table has to live in the database Acta uses. Work for a separate database is handed over through an outbox.</li><li>Under a retrying execution strategy a commit that landed and still reported a failure is saved again, the order and the job alike. A job that must not be enqueued twice takes an idempotency key, as in <a href="/learn/010-idempotency-key">keep a repeated request from creating a second job</a>.</li><li>In a handler, give each step a context of its own from <code>IDbContextFactory&lt;T&gt;</code>: a context shared across steps saves a failed step's rows and staged jobs with the next step's save.</li><li>On SQLite the save holds the database's one write lock until it commits, so code that runs inside the save calls nothing in Acta outside it.</li><li>The name in <code>[Job(&quot;fulfil-order&quot;)]</code> and the namespace in <code>Run&lt;EnqueueWithEfCoreJobs&gt;(&quot;enqueue-with-ef-core&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>FulfilOrder</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>fulfil-order-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">The save of the duplicate order throws. What happened to the job staged beside it?</p><ol class="check-options"><li><button type="button">It was enqueued, and fails when it finds no order</button></li><li><button type="button">It was never written, and it stays staged on the context</button></li><li><button type="button">It runs once any other context saves</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>It was never written, and it stays staged on the context.</b> The job is written in the transaction that saves the order, so the rollback leaves neither. A failed save keeps its staged jobs, as EF Core keeps the order it could not save, so a corrected save writes both, and disposing the context drops them.</p></details></div></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/000-fundamentals/030-enqueue-with-ef-core"><code>learn/000-fundamentals/030-enqueue-with-ef-core</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">enqueue-with-ef-core.cs</span><span class="file-size">120 lines</span></summary><figure class="listing"><figcaption><span class="file">enqueue-with-ef-core.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to save an entity and start its job in one EF Core save</span>
-<span class="c">// `db.Enqueue(...)` from `Acta.EntityFrameworkCore` stages a job on your DbContext, and the ordinary `SaveChangesAsync`</span>
-<span class="c">// writes it in the transaction that saves the entity, so the order and the job that fulfils it commit together, or</span>
-<span class="c">// neither exists.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.EntityFrameworkCore;
-<span class="k">using</span> Acta.Learn.EnqueueWithEfCore;
-<span class="k">using</span> Microsoft.EntityFrameworkCore;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-<span class="k">using</span> Microsoft.Extensions.Logging;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-<span class="c">// The duplicate order below fails on purpose, and EF Core would log its failure as an error.</span>
-builder.Logging.AddFilter(<span class="s">&quot;Microsoft.EntityFrameworkCore&quot;</span>, LogLevel.None);
-<span class="k">var</span> provider = LocalDatabase.ResolveProvider(builder.Configuration);
-<span class="k">if</span> (!LocalDatabase.IsSqlite(provider))
-{
-    Console.WriteLine(<span class="s">&quot;This how-to keeps its orders table in the same SQLite file as Acta's tables.&quot;</span>);
-    Console.WriteLine(<span class="s">&quot;Unset ACTA_LOCAL_PROVIDER (or set it to sqlite) and run again.&quot;</span>);
-    <span class="k">return</span>;
-}
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;EnqueueWithEfCoreJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;enqueue-with-ef-core&quot;</span>);
-});
-
-<span class="c">// learn: 1. Register the context with UseActa()</span>
-<span class="c">// `UseActa()` lets the context stage jobs. The context is registered in the container that holds Acta, because its save</span>
-<span class="c">// enqueues through that container's `IJobs`, and it uses Acta's own database, which lets one transaction cover both.</span>
-<span class="hl"><span class="k">var</span> connectionString = LocalDatabase.ResolveConnectionString(builder.Configuration, provider);</span>
-<span class="hl">builder.Services.AddDbContext&lt;ShopDb&gt;(o =&gt; o.UseSqlite(connectionString).UseActa());</span>
-
-<span class="c">// learn: end</span>
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-<span class="k">await</span> <span class="k">using</span> (<span class="k">var</span> scope = host.Services.CreateAsyncScope())
-{
-    <span class="k">var</span> db = scope.ServiceProvider.GetRequiredService&lt;ShopDb&gt;();
-    <span class="k">await</span> db.Database.ExecuteSqlRawAsync(
-        <span class="s">&quot;CREATE TABLE IF NOT EXISTS ef_orders (Id INTEGER PRIMARY KEY AUTOINCREMENT, Number TEXT NOT NULL UNIQUE)&quot;</span>
-    );
-}
-
-<span class="c">// A number of its own, so a second run against the same file adds its own order.</span>
-<span class="k">var</span> number = <span class="s">$&quot;order-{Guid.NewGuid().ToString(&quot;N&quot;)[..8]}&quot;</span>;
-
-<span class="c">// learn: 2. Stage the job, then save</span>
-<span class="c">// `db.Enqueue(order, o =&gt; ...)` builds the job's input when the save writes the order, so it reads the id the database</span>
-<span class="c">// generates. `SaveChangesAsync` writes the order and the job in one transaction, and `Receipt` holds the job's ref once</span>
-<span class="c">// it has.</span>
-<span class="hl">StagedJob fulfil;</span>
-<span class="hl"><span class="k">await</span> <span class="k">using</span> (<span class="k">var</span> scope = host.Services.CreateAsyncScope())</span>
-<span class="hl">{</span>
-<span class="hl">    <span class="k">var</span> db = scope.ServiceProvider.GetRequiredService&lt;ShopDb&gt;();</span>
-<span class="hl">    <span class="k">var</span> order = <span class="k">new</span> Order { Number = number };</span>
-<span class="hl">    db.Orders.Add(order);</span>
-<span class="hl">    fulfil = db.Enqueue(order, o =&gt; EnqueueWithEfCoreJobs.FulfilOrder(<span class="k">new</span> FulfilOrder(o.Id, o.Number)));</span>
-<span class="hl">    <span class="k">await</span> db.SaveChangesAsync();</span>
-<span class="hl">    Console.WriteLine(<span class="s">$&quot;saved order #{order.Id}&quot;</span>);</span>
-<span class="hl">}</span>
-
-<span class="c">// learn: end</span>
-
-<span class="c">// learn: 3. A failed save writes neither</span>
-<span class="c">// The same number again breaks the table's unique index, so the save rolls back, and the job staged beside the duplicate</span>
-<span class="c">// is never written. It stays staged on the context, as the unsaved order does, until the context is disposed.</span>
-<span class="hl"><span class="k">await</span> <span class="k">using</span> (<span class="k">var</span> scope = host.Services.CreateAsyncScope())</span>
-<span class="hl">{</span>
-<span class="hl">    <span class="k">var</span> db = scope.ServiceProvider.GetRequiredService&lt;ShopDb&gt;();</span>
-<span class="hl">    <span class="k">var</span> duplicate = <span class="k">new</span> Order { Number = number };</span>
-<span class="hl">    db.Orders.Add(duplicate);</span>
-<span class="hl">    <span class="k">var</span> refused = db.Enqueue(duplicate, o =&gt; EnqueueWithEfCoreJobs.FulfilOrder(<span class="k">new</span> FulfilOrder(o.Id, o.Number)));</span>
-<span class="hl">    <span class="k">try</span></span>
-<span class="hl">    {</span>
-<span class="hl">        <span class="k">await</span> db.SaveChangesAsync();</span>
-<span class="hl">    }</span>
-<span class="hl">    <span class="k">catch</span> (DbUpdateException)</span>
-<span class="hl">    {</span>
-<span class="hl">        Console.WriteLine(<span class="s">$&quot;duplicate refused: its job written {(refused.Receipt is null ? &quot;no&quot; : &quot;yes&quot;)}&quot;</span>);</span>
-<span class="hl">    }</span>
-<span class="hl">}</span>
-
-<span class="c">// learn: end</span>
-
-<span class="k">await</span> jobs.WaitAsync(fulfil.Receipt!.JobRef);
-Console.WriteLine(<span class="s">$&quot;the order's job: {(await jobs.GetAsync(fulfil.Receipt.JobRef))?.Status.Code}&quot;</span>);
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.EnqueueWithEfCore
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> Order
-    {
-        <span class="k">public</span> <span class="k">int</span> Id { <span class="k">get</span>; <span class="k">set</span>; }
-
-        <span class="k">public</span> <span class="k">string</span> Number { <span class="k">get</span>; <span class="k">set</span>; } = <span class="s">&quot;&quot;</span>;
-    }
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ShopDb(DbContextOptions&lt;ShopDb&gt; options) : DbContext(options)
-    {
-        <span class="k">public</span> DbSet&lt;Order&gt; Orders =&gt; Set&lt;Order&gt;();
-
-        <span class="k">protected</span> <span class="k">override</span> <span class="k">void</span> OnModelCreating(ModelBuilder modelBuilder) =&gt; modelBuilder.Entity&lt;Order&gt;().ToTable(<span class="s">&quot;ef_orders&quot;</span>);
-    }
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> FulfilOrder(<span class="k">int</span> OrderId, <span class="k">string</span> Number);
-
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> FulfilOrderJob
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;fulfil-order&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(FulfilOrder order) =&gt; Console.WriteLine(<span class="s">$&quot;fulfilled order #{order.OrderId}&quot;</span>);
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/014-read-by-idempotency-key">How to find a job by its idempotency key</a><span>Start jobs</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>Add <code>.UseActa()</code> to the context's options where the context is registered, in the container that holds <code>UseActa</code>. <code>db.Enqueue</code> on a context without it throws at the call and names the line to add.</li><li>Save with <code>SaveChangesAsync</code>. The synchronous <code>SaveChanges</code> refuses a context with staged jobs and writes nothing.</li><li>A job that needs a key the database generates takes the entity form, <code>db.Enqueue(order, o =&gt; ...)</code>: the order object holds its generated id only once the save has committed.</li><li><code>Receipt</code> is null until a save has written the job. Inside a transaction you opened on the context, the job and its receipt are provisional until you commit, and the save joins that transaction instead of opening its own.</li><li>A failed or cancelled save keeps its staged jobs, as EF Core keeps the entities it could not save, so saving again writes both. Disposing the context drops them.</li><li>The order's table has to live in the database Acta uses. Work for a separate database is handed over through an outbox.</li><li>Under a retrying execution strategy a commit that landed and still reported a failure is saved again, the order and the job alike. A job that must not be enqueued twice takes an idempotency key, as in <a href="/learn/010-idempotency-key">keep a repeated request from creating a second job</a>.</li><li>In a handler, give each step a context of its own from <code>IDbContextFactory&lt;T&gt;</code>: a context shared across steps saves a failed step's rows and staged jobs with the next step's save.</li><li>On SQLite the save holds the database's one write lock until it commits, so code that runs inside the save calls nothing in Acta outside it.</li><li>The name in <code>[Job(&quot;fulfil-order&quot;)]</code> and the namespace in <code>Run&lt;EnqueueWithEfCoreJobs&gt;(&quot;enqueue-with-ef-core&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>FulfilOrder</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>fulfil-order-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="check-yourself"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">The save of the duplicate order throws. What happened to the job staged beside it?</p><ol class="check-options"><li><button type="button">It was enqueued, and fails when it finds no order</button></li><li><button type="button">It was never written, and it stays staged on the context</button></li><li><button type="button">It runs once any other context saves</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>It was never written, and it stays staged on the context.</b> The job is written in the transaction that saves the order, so the rollback leaves neither. A failed save keeps its staged jobs, as EF Core keeps the order it could not save, so a corrected save writes both, and disposing the context drops them.</p></details></div></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/030-enqueue-with-ef-core/enqueue-with-ef-core.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/014-read-by-idempotency-key">How to find a job by its idempotency key</a><span>Start jobs</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/030-enqueue-with-ef-core.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/030-enqueue-with-ef-core.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-start">Start jobs</a></p>
         <ol>
             <li><a href="/learn/009-typed-enqueue" data-id="009"><span class="rail-n">1</span>Enqueue by the input's type</a></li>
@@ -302,8 +172,8 @@ Console.WriteLine(<span class="s">$&quot;the order's job: {(await jobs.GetAsync(
             <li><a href="/learn/501-payload-formats" data-id="501"><span class="rail-n">19</span>Store a job's payload in a custom format</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="030" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/029-enqueue-in-transaction" rel="prev">Previous</a><a href="/learn/014-read-by-idempotency-key" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/029-enqueue-in-transaction" rel="prev" aria-label="Previous: Save a record and start its job in one transaction">Previous</a><a href="/learn/014-read-by-idempotency-key" rel="next" aria-label="Next: Find a job by its idempotency key">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Watch and control running work","item":"https://useacta.net/learn#s-operate"},{"@type":"ListItem","position":3,"name":"How to carry a correlation key from parent to child","item":"https://useacta.net/learn/408-correlation-id"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/408-correlation-id.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/408-correlation-id.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/400-observability-and-alerts/408-correlation-id"><code>learn/400-observability-and-alerts/408-correlation-id</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/408-correlation-id.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Set the correlation key when you enqueue</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Set the correlation key when you enqueue</h2>
 <p>JobExecutionOptions extends JobEnqueueOptions, so CorrelationKey is an enqueue-time option here.</p>
-<figure class="listing"><figcaption><span class="file">correlation-id.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// The caller supplies a correlation id - a W3C trace id or any opaque string up to 64 chars.</span>
+<figure class="listing"><figcaption><span class="file">correlation-id.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy correlation-id.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// The caller supplies a correlation id - a W3C trace id or any opaque string up to 64 chars.</span>
 <span class="c">// A child started with no explicit correlation id inherits the parent's automatically.</span>
 <span class="k">var</span> correlationKey = <span class="s">$&quot;trace-{Guid.NewGuid():N}&quot;</span>;
 Console.WriteLine(<span class="s">$&quot;enqueueing parent with CorrelationKey={correlationKey}&quot;</span>);
@@ -90,10 +85,10 @@ Console.WriteLine(<span class="s">$&quot;enqueueing parent with CorrelationKey={
 <span class="hl">);</span>
 outcome.ThrowIfFailed();
 Console.WriteLine(<span class="s">&quot;pipeline done&quot;</span>);</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Find every job of one trace</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Find every job of one trace</h2>
 <p>One list read finds the parent and the children that inherited its key. The program also captures the handlers' log scopes: every line carries <code>ActaCorrelationKey</code>.</p>
-<figure class="listing"><figcaption><span class="file">correlation-id.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// Operator read: CorrelationKey is both a ListJobsQuery filter and a ListJobsItem field, so one list</span>
+<figure class="listing"><figcaption><span class="file">correlation-id.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy correlation-id.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// Operator read: CorrelationKey is both a ListJobsQuery filter and a ListJobsItem field, so one list</span>
 <span class="c">// read pulls every job on a trace - parent and inherited children - with the id already on each row.</span>
 <span class="c">// (It is also on GetJobResponse via GetAsync when you want the full per-job detail.)</span>
 Console.WriteLine(<span class="s">$&quot;operator read: ListJobs filtered by CorrelationKey={correlationKey}&quot;</span>);
@@ -108,9 +103,9 @@ Console.WriteLine(<span class="s">$&quot;operator read: ListJobs filtered by Cor
 }
 
 <span class="k">await</span> host.StopAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>The job it acts on</h2>
-<figure class="listing"><figcaption><span class="file">correlation-id.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> PipelineHandler
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>The job it acts on</h2>
+<figure class="listing"><figcaption><span class="file">correlation-id.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy correlation-id.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> PipelineHandler
 {
     <span class="k">private</span> <span class="k">readonly</span> ILogger&lt;PipelineHandler&gt; _log;
 
@@ -128,141 +123,24 @@ Console.WriteLine(<span class="s">$&quot;operator read: ListJobs filtered by Cor
         _log.LogInformation(<span class="s">&quot;parent handler complete&quot;</span>);
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/400-observability-and-alerts/408-correlation-id</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>same ActaCorrelationKey in Scopes
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/400-observability-and-alerts/408-correlation-id</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">same ActaCorrelationKey in Scopes
 &quot;ActaCorrelationKey&quot;:&quot;trace-
 pipeline done
 job=process-step correlation_key=trace-
 job=run-pipeline correlation_key=trace-</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li><code>&quot;step-1&quot;</code> is how <code>run-pipeline</code> finds its child when it runs again. A renamed child is new work.</li><li>A parent and its children are each stored under their own job name. The names in <code>[Job(&quot;run-pipeline&quot;)]</code> and <code>[Job(&quot;process-step&quot;)]</code>, and the namespace in <code>Run&lt;CorrelationKeyJobs&gt;(&quot;correlation-id&quot;)</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>RunPipeline</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>run-pipeline-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/400-observability-and-alerts/408-correlation-id"><code>learn/400-observability-and-alerts/408-correlation-id</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">correlation-id.cs</span><span class="file-size">112 lines</span></summary><figure class="listing"><figcaption><span class="file">correlation-id.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to carry a correlation key from parent to child</span>
-<span class="c">// A `CorrelationKey` set on the enqueue travels with the job and with every child it starts. It is on the job row, in</span>
-<span class="c">// each handler's log scope, and a filter of the job list.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.CorrelationKey;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-<span class="k">using</span> Microsoft.Extensions.Logging;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;CorrelationKeyJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;correlation-id&quot;</span>);
-});
-
-<span class="c">// Log the program's own handler output at Information so the log-scope demo is visible.</span>
-<span class="c">// UseLocalDatabase sets the global minimum to Warning; AddFilter narrows the override to this namespace.</span>
-<span class="c">// AddJsonConsole renders structured scope properties (including ActaCorrelationKey) as key-value pairs.</span>
-builder.Services.AddLogging(l =&gt;
-{
-    l.AddFilter(<span class="s">&quot;Acta.Learn.CorrelationKey&quot;</span>, LogLevel.Information);
-    l.AddJsonConsole(o =&gt; o.IncludeScopes = <span class="k">true</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-
-<span class="c">// The caller supplies a correlation id - a W3C trace id or any opaque string up to 64 chars.</span>
-<span class="c">// A child started with no explicit correlation id inherits the parent's automatically.</span>
-<span class="k">var</span> correlationKey = <span class="s">$&quot;trace-{Guid.NewGuid():N}&quot;</span>;
-Console.WriteLine(<span class="s">$&quot;enqueueing parent with CorrelationKey={correlationKey}&quot;</span>);
-
-<span class="c">// learn: 1. Set the correlation key when you enqueue</span>
-<span class="c">// JobExecutionOptions extends JobEnqueueOptions, so CorrelationKey is an enqueue-time option here.</span>
-<span class="hl"><span class="k">var</span> outcome = <span class="k">await</span> jobs.CallAsync&lt;RunPipeline&gt;(</span>
-<span class="hl">    <span class="k">new</span> RunPipeline(<span class="s">&quot;demo&quot;</span>),</span>
-<span class="hl">    <span class="k">new</span> JobExecutionOptions { CorrelationKey = correlationKey, PollInterval = TimeSpan.FromMilliseconds(200) }</span>
-<span class="hl">);</span>
-
-<span class="c">// learn: end</span>
-outcome.ThrowIfFailed();
-Console.WriteLine(<span class="s">&quot;pipeline done&quot;</span>);
-
-<span class="c">// Operator read: CorrelationKey is both a ListJobsQuery filter and a ListJobsItem field, so one list</span>
-<span class="c">// read pulls every job on a trace - parent and inherited children - with the id already on each row.</span>
-<span class="c">// (It is also on GetJobResponse via GetAsync when you want the full per-job detail.)</span>
-Console.WriteLine(<span class="s">$&quot;operator read: ListJobs filtered by CorrelationKey={correlationKey}&quot;</span>);
-<span class="k">var</span> operations = host.Services.GetRequiredService&lt;IActaOperations&gt;();
-
-<span class="c">// learn: 2. Find every job of one trace</span>
-<span class="c">// One list read finds the parent and the children that inherited its key. The program also captures the handlers' log</span>
-<span class="c">// scopes: every line carries `ActaCorrelationKey`.</span>
-<span class="hl"><span class="k">var</span> trace = <span class="k">await</span> operations.Ledger.ListJobsAsync(</span>
-<span class="hl">    <span class="k">new</span> ListJobsQuery(JobNamespace: <span class="s">&quot;correlation-id&quot;</span>, CorrelationKey: correlationKey, PageSize: 10)</span>
-<span class="hl">);</span>
-
-<span class="c">// learn: end</span>
-<span class="k">foreach</span> (<span class="k">var</span> item <span class="k">in</span> trace.Items)
-{
-    Console.WriteLine(<span class="s">$&quot;  id={item.JobId} job={item.JobName} correlation_key={item.CorrelationKey}&quot;</span>);
-}
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.CorrelationKey
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> RunPipeline(<span class="k">string</span> RunId);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> ProcessStep(<span class="k">string</span> RunId, <span class="k">int</span> StepNumber);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> PipelineHandler
-    {
-        <span class="k">private</span> <span class="k">readonly</span> ILogger&lt;PipelineHandler&gt; _log;
-
-        <span class="k">public</span> PipelineHandler(ILogger&lt;PipelineHandler&gt; log) =&gt; _log = log;
-
-        <span class="c">// The framework opens a log scope with the job identity before calling this handler;</span>
-        <span class="c">// ActaCorrelationKey is one of the scope properties. Every log line below inherits it automatically.</span>
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;run-pipeline&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task Handle(RunPipeline input, JobContext context, CancellationToken ct)
-        {
-            _log.LogInformation(<span class="s">&quot;parent handler: RunId={RunId}; look for ActaCorrelationKey in Scopes&quot;</span>, input.RunId);
-
-            <span class="k">await</span> context.CallChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;step-1&quot;</span>, <span class="k">new</span> ProcessStep(input.RunId, 1), ct);
-
-            _log.LogInformation(<span class="s">&quot;parent handler complete&quot;</span>);
-        }
-    }
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> StepHandler
-    {
-        <span class="k">private</span> <span class="k">readonly</span> ILogger&lt;StepHandler&gt; _log;
-
-        <span class="k">public</span> StepHandler(ILogger&lt;StepHandler&gt; log) =&gt; _log = log;
-
-        <span class="c">// The child inherits the parent's correlation id at enqueue (stored on its own job row).</span>
-        <span class="c">// The framework opens the same ActaCorrelationKey scope for the child's attempt.</span>
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;process-step&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">void</span> Handle(ProcessStep input)
-        {
-            _log.LogInformation(
-                <span class="s">&quot;child handler: RunId={RunId} Step={StepNumber}; same ActaCorrelationKey in Scopes&quot;</span>,
-                input.RunId,
-                input.StepNumber
-            );
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/401-pipeline-behavior">How to wrap every handler in your own middleware</a><span>Watch and control running work</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li><code>&quot;step-1&quot;</code> is how <code>run-pipeline</code> finds its child when it runs again. A renamed child is new work.</li><li>A parent and its children are each stored under their own job name. The names in <code>[Job(&quot;run-pipeline&quot;)]</code> and <code>[Job(&quot;process-step&quot;)]</code>, and the namespace in <code>Run&lt;CorrelationKeyJobs&gt;(&quot;correlation-id&quot;)</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>RunPipeline</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>run-pipeline-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/400-observability-and-alerts/408-correlation-id/correlation-id.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/401-pipeline-behavior">How to wrap every handler in your own middleware</a><span>Watch and control running work</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/408-correlation-id.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/408-correlation-id.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-operate">Watch and control running work</a></p>
         <ol>
             <li><a href="/learn/021-jobs-cli" data-id="021"><span class="rail-n">1</span>Inspect a job from the command line</a></li>
@@ -282,8 +160,8 @@ Console.WriteLine(<span class="s">$&quot;operator read: ListJobs filtered by Cor
             <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">15</span>Choose how many events a job records</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="408" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/412-tenant-scope" rel="prev">Previous</a><a href="/learn/401-pipeline-behavior" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/412-tenant-scope" rel="prev" aria-label="Previous: Record which tenant a job is for">Previous</a><a href="/learn/401-pipeline-behavior" rel="next" aria-label="Next: Wrap every handler in your own middleware">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Split work across child jobs","item":"https://useacta.net/learn#s-children"},{"@type":"ListItem","position":3,"name":"How to enqueue many independent jobs from a handler","item":"https://useacta.net/learn/601-fan-out"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/601-fan-out.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/601-fan-out.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/600-job-composition/601-fan-out"><code>learn/600-job-composition/601-fan-out</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/601-fan-out.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Enqueue each job with a key taken from what it is</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Enqueue each job with a key taken from what it is</h2>
 <p>The handler can be retried, and a replay runs the whole loop again. With a stable key the replay gets the existing job back instead of a second copy.</p>
-<figure class="listing"><figcaption><span class="file">fan-out.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// Inject IJobs to fan a big task out into many small durable jobs the worker drains in parallel.</span>
+<figure class="listing"><figcaption><span class="file">fan-out.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy fan-out.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// Inject IJobs to fan a big task out into many small durable jobs the worker drains in parallel.</span>
 <span class="c">//</span>
 <span class="c">// Every enqueued job carries an idempotency key derived from what it is, not from when it was created.</span>
 <span class="c">// This handler is retryable, and the fan-out happens before it completes: a crash mid-loop replays</span>
@@ -98,93 +93,25 @@
 <span class="hl">        }</span>
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/600-job-composition/601-fan-out</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>fanning out 5 thumbnail jobs
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/600-job-composition/601-fan-out</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">fanning out 5 thumbnail jobs
 made thumbnail for photo #1
 made thumbnail for photo #2
 made thumbnail for photo #3
 made thumbnail for photo #4
 made thumbnail for photo #5</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>A parent and its children are each stored under their own job name. The names in <code>[Job(&quot;make-album-thumbnails&quot;)]</code> and <code>[Job(&quot;make-thumbnail&quot;)]</code>, and the namespace in <code>Run&lt;FanOutJobs&gt;(&quot;fan-out&quot;)</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>MakeAlbumThumbnails</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>make-album-thumbnails-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/600-job-composition/601-fan-out"><code>learn/600-job-composition/601-fan-out</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">fan-out.cs</span><span class="file-size">63 lines</span></summary><figure class="listing"><figcaption><span class="file">fan-out.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to enqueue many independent jobs from a handler</span>
-<span class="c">// A handler takes `IJobs` and enqueues many independent jobs, each with a stable idempotency key. Nothing links</span>
-<span class="c">// them to the handler's job and nothing waits for them (compare 212's `MapAsync`).</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.FanOut;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;FanOutJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;fan-out&quot;</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-
-<span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> MakeAlbumThumbnails(<span class="s">&quot;summer-2026&quot;</span>, 5));
-Console.WriteLine(<span class="s">&quot;Enqueued. Worker is running - press Ctrl+C to stop.&quot;</span>);
-
-<span class="k">await</span> host.WaitForShutdownAsync();
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.FanOut
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> MakeAlbumThumbnails(<span class="k">string</span> AlbumId, <span class="k">int</span> PhotoCount);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> MakeThumbnail(<span class="k">int</span> PhotoIndex);
-
-    <span class="c">// Inject IJobs to fan a big task out into many small durable jobs the worker drains in parallel.</span>
-    <span class="c">//</span>
-    <span class="c">// Every enqueued job carries an idempotency key derived from what it is, not from when it was created.</span>
-    <span class="c">// This handler is retryable, and the fan-out happens before it completes: a crash mid-loop replays</span>
-    <span class="c">// the whole loop, so without a stable key the album would grow a second copy of every thumbnail</span>
-    <span class="c">// already enqueued. With one, the replay re-enqueues and Acta returns the existing job instead.</span>
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> MakeAlbumThumbnailsJob(IJobs jobs)
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;make-album-thumbnails&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task Handle(MakeAlbumThumbnails input, CancellationToken ct)
-        {
-            Console.WriteLine(<span class="s">$&quot;fanning out {input.PhotoCount} thumbnail jobs&quot;</span>);
-            <span class="c">// learn: Enqueue each job with a key taken from what it is</span>
-            <span class="c">// The handler can be retried, and a replay runs the whole loop again. With a stable key the replay gets</span>
-            <span class="c">// the existing job back instead of a second copy.</span>
-<span class="hl">            <span class="k">for</span> (<span class="k">var</span> i = 1; i &lt;= input.PhotoCount; i++)</span>
-<span class="hl">            {</span>
-<span class="hl">                <span class="k">var</span> photo = i;</span>
-<span class="hl">                <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> MakeThumbnail(photo), o =&gt; o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(<span class="s">$&quot;thumbnail-{input.AlbumId}-{photo}&quot;</span>)</span>, ct);</span>
-<span class="hl">            }</span>
-            <span class="c">// learn: end</span>
-        }
-    }
-
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> MakeThumbnailJob
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;make-thumbnail&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(MakeThumbnail input) =&gt; Console.WriteLine(<span class="s">$&quot;  made thumbnail for photo #{input.PhotoIndex}&quot;</span>);
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/602-chained-jobs">How to chain jobs into a pipeline</a><span>Split work across child jobs</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A parent and its children are each stored under their own job name. The names in <code>[Job(&quot;make-album-thumbnails&quot;)]</code> and <code>[Job(&quot;make-thumbnail&quot;)]</code>, and the namespace in <code>Run&lt;FanOutJobs&gt;(&quot;fan-out&quot;)</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>MakeAlbumThumbnails</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>make-album-thumbnails-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/600-job-composition/601-fan-out/fan-out.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/602-chained-jobs">How to chain jobs into a pipeline</a><span>Split work across child jobs</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/601-fan-out.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/601-fan-out.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-children">Split work across child jobs</a></p>
         <ol>
             <li><a href="/learn/211-child-jobs" data-id="211"><span class="rail-n">1</span>Start child jobs and wait for them</a></li>
@@ -198,8 +125,8 @@ Console.WriteLine(<span class="s">&quot;Enqueued. Worker is running - press Ctrl
             <li><a href="/learn/602-chained-jobs" data-id="602"><span class="rail-n">9</span>Chain jobs into a pipeline</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="601" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/704-cross-namespace-child" rel="prev">Previous</a><a href="/learn/602-chained-jobs" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/704-cross-namespace-child" rel="prev" aria-label="Previous: Start a child job in another namespace">Previous</a><a href="/learn/602-chained-jobs" rel="next" aria-label="Next: Chain jobs into a pipeline">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

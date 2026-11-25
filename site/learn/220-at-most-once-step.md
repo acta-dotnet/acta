@@ -2,14 +2,6 @@
 
 An at-most-once step refuses to run its body a second time after a crash. The handler is told that the outcome is unknown, and reconciles.
 
-- Section: Make work survive a crash, step 5
-- Program: `learn/200-durable-execution/220-at-most-once-step` in https://github.com/acta-dotnet/acta (one compiled project)
-- Status: Proven by other suites. The release check does not run this program. Needs two processes in turn, one that dies inside the at-most-once step and one that recovers it; Verify's faults/at-most-once scenario and StepAtMostOnceSpec prove the same behaviour.
-- Rules: [/llms.txt](/llms.txt) is the contract every handler follows; "Remember" below carries the rules that bite this task.
-- Release: the one /llms.txt names at its top.
-- Page for people: /learn/220-at-most-once-step
-- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.
-
 ## 1. Mark the step at-most-once
 
 The step's start is recorded before its body runs. When the process dies inside the body, the replay does not call it again: the step throws `StepInterruptedException` instead.
@@ -100,14 +92,83 @@ Proven by other suites. The release check does not run this program. Needs two p
 - The name in `[Job("charge-card")]` is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `ChargeCard` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `charge-card-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
-## Not in the packages
+## The lab behind it: at most once means ambiguity, not certainty
 
-`UseLocalDatabase` and `LearnLab` are helpers of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server and prints its rows. Do not copy them into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [how to run your first job](/learn/001-hello-acta.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.
+This program is an Engineering Lab: beside the how-to it prints the rows that show what happened, and its notes weigh the design against the alternatives.
+
+### The problem
+
+No local transaction can atomically commit both a remote charge and Acta's step outcome. If the process
+dies in that gap, retrying may duplicate the charge; refusing retry leaves an unknown outcome.
+
+### Common approaches
+
+- Accept at-least-once execution and make the side effect idempotent.
+- Send an external idempotency key and query the external result.
+- Ask the external system before repeating, with a step that has a check ([Ask the provider before repeating a step after a crash](/learn/224-check-step.md)).
+- Refuse a second invocation with an at-most-once step.
+- Reconcile an ambiguous outcome and compensate or continue.
+
+### Why this design
+
+`AtMostOnce()` durably marks the step start before invoking the body. Re-entering a still-pending step
+terminalizes it as `interrupted` and throws `StepInterruptedException`; Acta never calls that body a
+second time. The handler then owns reconciliation policy. A body that learns of the same ambiguity without
+dying, a timeout after the request left, throws `OutcomeUnknownException` and ends the step the same way.
+
+### Trade-offs
+
+At-most-once exchanges possible duplication for possible omission/ambiguity. It does not prove that the
+side effect happened. That is why external idempotency plus a readable result is usually safer.
+
+### Run the experiment
+
+Use the same configured database for both commands:
+
+```bash
+dotnet run --project learn/200-durable-execution/220-at-most-once-step -- crash
+dotnet run --project learn/200-durable-execution/220-at-most-once-step -- recover
+```
+
+The first command intentionally exits non-zero after writing a simulated external charge. It creates a
+fresh durable identity and records that ref in a local current-run marker, so the two-command experiment
+can be repeated against the same database. The simulated external side-effect file is named by job ref,
+so evidence from another lab identity cannot be erased or counted as part of this one.
+
+### Rows to inspect
+
+Run with `--all-columns` to execute the visible `SELECT *` Explore query first. The default Notice
+queries select the fields that prove the lesson, and the text below explains their meaning.
+
+Before recovery, `jobs_view` is executing with a lapsed owner and `steps_view` is pending. After crash
+recovery re-arms it, the step becomes `interrupted`, and its `failure_message` says why;
+`events_view` preserves the loss and replay. On SQLite the restarted host releases the crashed
+process's job at once; on a server database the lab's short lease timings make the wait quick.
+
+### Break it
+
+Comment out `AtMostOnce()` and repeat: the body can run again after recovery. Then
+replace the file with a fake external API that accepts an idempotency key and compare the certainty it
+can provide.
+
+### When not to use
+
+Do not choose at-most-once merely to avoid thinking about idempotency. Use it only when duplicate work is
+worse than missing/ambiguous work and a reconciliation path exists.
+
+### Source trail
+
+- [The related Engineering Lab](https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md)
+- [`at-most-once-step.cs`](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/220-at-most-once-step/at-most-once-step.cs)
+- [`RuntimeJobContext.cs`](https://github.com/acta-dotnet/acta/blob/main/src/Acta/Engine/Worker/Context/RuntimeJobContext.cs)
+- [`StepAtMostOnceSpec.cs`](https://github.com/acta-dotnet/acta/blob/main/tests/Acta.Tests.Conformance/Scenarios/StepAtMostOnceSpec.cs)
+
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/220-at-most-once-step/at-most-once-step.cs)
+
+Verified with every Acta release
+
+`UseLocalDatabase` and `LearnLab` are helpers of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.
 
 ## Next
 
 - [How to ask the provider before repeating a step after a crash](/learn/224-check-step.md)
-
-## More
-
-- [The whole program and its notes](/learn/220-at-most-once-step.program.md): every file as compiled, 191 lines, and the notes on the design, the rows to inspect, and how to break it.

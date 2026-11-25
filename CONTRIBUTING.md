@@ -321,6 +321,10 @@ program: nothing about a how-to is written anywhere else.
   on. `## Check yourself` holds questions: the question in bold, its options as a list, and a
   `<details><summary>Answer</summary>` block that opens with the right option's own words and a full
   stop, then says why.
+- **Source link.** A page shows excerpts and never the whole program. It ends with a link to the program's
+  file on GitHub, or to its folder when the program has several files, on `main`. The Markdown twin at
+  the page's address with `.md` added is written from the same parsed how-to: the same sections in the
+  same order, ending with the same link.
 - **Sections.** `learn/sections.json` places every how-to in one section, and holds the
   short tour, the look-alike pairs, and the words a search should also find a how-to by. Its
   `redirects` map a renamed how-to's old slug to its folder, and the old address keeps a page

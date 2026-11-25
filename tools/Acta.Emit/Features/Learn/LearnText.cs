@@ -25,13 +25,16 @@ internal sealed partial class LearnText(LearnLibrary library)
         return all.Select(line => line[Math.Min(indent, line.Length)..]).ToList();
     }
 
-    /// <summary>A block of code with its caption and its copy button, which copies the block it stands on.</summary>
-    public static string Listing(string? file, string? note, string bodyHtml, bool output = false)
+    /// <summary>
+    /// A block of code with its caption, which names its file or its kind, and its copy button, which copies the block it
+    /// stands on. The language is marked on the code element.
+    /// </summary>
+    public static string Listing(string? file, string? note, string language, string bodyHtml, bool output = false)
     {
         var caption =
             (file is { Length: > 0 } ? $"<span class=\"file\">{Esc(file)}</span>" : "")
             + (note is { Length: > 0 } ? $"<span class=\"note\">{Esc(note)}</span>" : "");
-        return $"<figure class=\"listing{(output ? " output" : "")}\"><figcaption>{caption}<button class=\"copy\" type=\"button\">Copy</button></figcaption><pre><code>{bodyHtml}</code></pre></figure>\n";
+        return $"<figure class=\"listing{(output ? " output" : "")}\"><figcaption>{caption}<button class=\"copy\" type=\"button\" aria-label=\"Copy {Esc(file is { Length: > 0 } ? file : note ?? "")}\">Copy</button></figcaption><pre><code class=\"language-{Esc(language)}\">{bodyHtml}</code></pre></figure>\n";
     }
 
     /// <summary>Where a link leads from a page: another how-to, the site itself, or the file on GitHub.</summary>
@@ -137,7 +140,7 @@ internal sealed partial class LearnText(LearnLibrary library)
                     "text" or "" => "Text",
                     _ => lang,
                 };
-                html.Append(Listing(null, note, lang == "csharp" ? Colour(code) : Esc(code)));
+                html.Append(Listing(null, note, lang.Length > 0 ? lang : "text", lang == "csharp" ? Colour(code) : Esc(code)));
                 continue;
             }
             var heading = Heading().Match(line);

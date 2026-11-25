@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Watch and control running work","item":"https://useacta.net/learn#s-operate"},{"@type":"ListItem","position":3,"name":"How to cancel a running job from outside","item":"https://useacta.net/learn/305-operator-cancel"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/305-operator-cancel.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/305-operator-cancel.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/300-failure-and-recovery/305-operator-cancel"><code>learn/300-failure-and-recovery/305-operator-cancel</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/305-operator-cancel.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Cancel the job from outside</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Cancel the job from outside</h2>
 <p>Operator cancel from outside the handler: any process holding an IJobs trips a running job's CancellationToken.</p>
-<figure class="listing"><figcaption><span class="file">operator-cancel.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
+<figure class="listing"><figcaption><span class="file">operator-cancel.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-cancel.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
 
 <span class="k">var</span> handle = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> BigExport(<span class="s">&quot;export-1&quot;</span>));
 <span class="k">await</span> Task.Delay(500); <span class="c">// let it start running</span>
@@ -93,10 +88,10 @@ Console.WriteLine(<span class="s">$&quot;status while running: {(await handle.Ge
 Console.WriteLine(<span class="s">$&quot;final status: {snapshot!.Status}&quot;</span>);
 
 <span class="k">await</span> host.StopAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Pass the token to the work, so the cancel can stop it</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Pass the token to the work, so the cancel can stop it</h2>
 <p>The handler hands its CancellationToken to everything it awaits; the cancel from outside ends the wait here.</p>
-<figure class="listing"><figcaption><span class="file">operator-cancel.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> BigExportJob
+<figure class="listing"><figcaption><span class="file">operator-cancel.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-cancel.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> BigExportJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;big-export&quot;</span>)]</span>
     <span class="k">public</span> <span class="k">async</span> Task Handle(BigExport input, CancellationToken ct)
@@ -106,83 +101,22 @@ Console.WriteLine(<span class="s">$&quot;final status: {snapshot!.Status}&quot;<
         Console.WriteLine(<span class="s">$&quot;[{input.Id}] export finished&quot;</span>); <span class="c">// never reached</span>
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/300-failure-and-recovery/305-operator-cancel</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>[export-1] export started
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/300-failure-and-recovery/305-operator-cancel</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">[export-1] export started
 cancel result: Applied
 final status: Cancelled</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>An operator can pause, resume or restart a job long after it was enqueued, and the job asks for its handler by name. The name in <code>[Job(&quot;big-export&quot;)]</code> and the namespace in <code>Run&lt;OperatorCancelJobs&gt;(&quot;operator-cancel&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>BigExport</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>big-export-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/300-failure-and-recovery/305-operator-cancel"><code>learn/300-failure-and-recovery/305-operator-cancel</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">operator-cancel.cs</span><span class="file-size">56 lines</span></summary><figure class="listing"><figcaption><span class="file">operator-cancel.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to cancel a running job from outside</span>
-<span class="c">// `CancelAsync` on a job's handle cancels it from outside its handler. Any process that holds an `IJobs` can do it,</span>
-<span class="c">// and a running handler's `CancellationToken` trips.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.OperatorCancel;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;OperatorCancelJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;operator-cancel&quot;</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-
-<span class="k">var</span> handle = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> BigExport(<span class="s">&quot;export-1&quot;</span>));
-<span class="k">await</span> Task.Delay(500); <span class="c">// let it start running</span>
-Console.WriteLine(<span class="s">$&quot;status while running: {(await handle.GetStatusAsync())?.Status}&quot;</span>);
-
-<span class="c">// learn: Cancel the job from outside</span>
-<span class="c">// Operator cancel from outside the handler: any process holding an IJobs trips a running job's CancellationToken.</span>
-<span class="hl"><span class="k">var</span> result = <span class="k">await</span> handle.CancelAsync(<span class="s">&quot;operator aborted the export&quot;</span>);</span>
-<span class="hl">Console.WriteLine(<span class="s">$&quot;cancel result: {result.Action}&quot;</span>);</span>
-
-<span class="c">// learn: end</span>
-
-<span class="k">await</span> handle.WaitAsync();
-<span class="k">var</span> snapshot = <span class="k">await</span> jobs.GetAsync(handle);
-Console.WriteLine(<span class="s">$&quot;final status: {snapshot!.Status}&quot;</span>);
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.OperatorCancel
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> BigExport(<span class="k">string</span> Id);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> BigExportJob
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;big-export&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task Handle(BigExport input, CancellationToken ct)
-        {
-            Console.WriteLine(<span class="s">$&quot;[{input.Id}] export started&quot;</span>);
-            <span class="c">// learn: Pass the token to the work, so the cancel can stop it</span>
-            <span class="c">// The handler hands its CancellationToken to everything it awaits; the cancel from outside ends the wait here.</span>
-<span class="hl">            <span class="k">await</span> Task.Delay(TimeSpan.FromSeconds(30), ct); <span class="c">// operator cancels mid-run, so ct trips here</span></span>
-            <span class="c">// learn: end</span>
-            Console.WriteLine(<span class="s">$&quot;[{input.Id}] export finished&quot;</span>); <span class="c">// never reached</span>
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/309-operator-resume">How to pause and resume a job from outside</a><span>Watch and control running work</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>An operator can pause, resume or restart a job long after it was enqueued, and the job asks for its handler by name. The name in <code>[Job(&quot;big-export&quot;)]</code> and the namespace in <code>Run&lt;OperatorCancelJobs&gt;(&quot;operator-cancel&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>BigExport</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>big-export-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/300-failure-and-recovery/305-operator-cancel/operator-cancel.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/309-operator-resume">How to pause and resume a job from outside</a><span>Watch and control running work</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/305-operator-cancel.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/305-operator-cancel.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-operate">Watch and control running work</a></p>
         <ol>
             <li><a href="/learn/021-jobs-cli" data-id="021"><span class="rail-n">1</span>Inspect a job from the command line</a></li>
@@ -202,8 +136,8 @@ Console.WriteLine(<span class="s">$&quot;final status: {snapshot!.Status}&quot;<
             <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">15</span>Choose how many events a job records</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="305" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/409-operator-queries" rel="prev">Previous</a><a href="/learn/309-operator-resume" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/409-operator-queries" rel="prev" aria-label="Previous: List and page through jobs">Previous</a><a href="/learn/309-operator-resume" rel="next" aria-label="Next: Pause and resume a job from outside">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

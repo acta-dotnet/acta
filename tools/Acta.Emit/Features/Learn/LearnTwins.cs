@@ -6,9 +6,9 @@ using Acta.Emit.Features.Docs;
 namespace Acta.Emit.Features.Learn;
 
 /// <summary>
-/// What an agent reads: every how-to as plain Markdown at its page's address with <c>.md</c> added, its whole program
-/// in a second file, the index of them all, the section's sitemap, and the table of how-tos in the repository's
-/// reference docs.
+/// The other writers of the Learn section: every how-to as plain Markdown at its page's address with <c>.md</c> added,
+/// the index of them all, the section's sitemap, and the table of how-tos in the repository's reference docs. The
+/// Markdown is written from the same parsed how-to as its page.
 /// </summary>
 internal sealed partial class LearnPages
 {
@@ -18,31 +18,11 @@ internal sealed partial class LearnPages
 
     private static string PlainRows(IEnumerable<ShownRow> rows) => string.Join('\n', LearnText.Dedent(rows.Select(row => row.Source)));
 
-    private string NotInPackages(HowTo entry)
-    {
-        var several = entry.Helpers.Count > 1;
-        var first = _library.ById["001"];
-        return $"{string.Join(" and ", entry.Helpers)} {(several ? "are helpers" : "is a helper")} of the Acta repository (`support/`), used so every program runs on SQLite, PostgreSQL or SQL Server{(several ? " and prints its rows" : "")}. Do not copy {(several ? "them" : "it")} into an application: register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`, as in [{first.Title.ToLowerInvariant()}]({first.Url}.md). The rows a lab prints come from SQL views, which are the operator's contract; application code reads the same facts through `IJobs` and `IActaOperations`.";
-    }
-
     public string HowToMarkdown(HowTo entry)
     {
         var status = StatusOf(entry);
         string Linked(string text) => _text.MarkdownLinks(text, entry.Dir);
         var md = new StringBuilder($"# {entry.Title}\n\n{Linked(entry.Summary)}.\n\n");
-        md.Append(
-            CultureInfo.InvariantCulture,
-            $"- Section: {entry.Section.Title}, step {entry.Step}\n- Program: `{entry.Dir}` in {Repository} (one compiled project)\n"
-        );
-        md.Append(CultureInfo.InvariantCulture, $"- Status: {status.Label}. {status.Text}\n");
-        md.Append(
-            CultureInfo.InvariantCulture,
-            $"- Rules: [/llms.txt](/llms.txt) is the contract every handler follows{(entry.Rules.Count > 0 ? "; \"Remember\" below carries the rules that bite this task" : ", starting with the handler running again from its first line; read it before you copy code from here")}.\n"
-        );
-        md.Append(
-            CultureInfo.InvariantCulture,
-            $"- Release: the one /llms.txt names at its top.\n- Page for people: {entry.Url}\n- New to Acta: it is durable execution for .NET, a library with its state in the app's SQL database; the first run is in /llms.txt.\n\n"
-        );
 
         var steps = entry
             .Flow.Select(step =>
@@ -59,7 +39,12 @@ internal sealed partial class LearnPages
         {
             run += "Its output must contain:\n\n" + Fence(string.Join('\n', entry.Prints), "text") + "\n";
         }
-        steps.Add((entry.Prints is not null ? "Run it and check the output" : "Run it", run + $"{status.Label}. {status.Text}\n"));
+        run += $"{status.Label}. {status.Text}\n";
+        if (entry.Rules.Count == 0)
+        {
+            run += $"\n{HandlerContract}\n";
+        }
+        steps.Add((entry.Prints is not null ? "Run it and check the output" : "Run it", run));
         for (var n = 0; n < steps.Count; n++)
         {
             md.Append(CultureInfo.InvariantCulture, $"## {n + 1}. {steps[n].Title}\n\n{steps[n].Text}\n");
@@ -80,58 +65,31 @@ internal sealed partial class LearnPages
             );
             md.Append(CultureInfo.InvariantCulture, $"## Check yourself\n\n{string.Join('\n', questions)}\n\n");
         }
-        if (entry.Helpers.Count > 0)
-        {
-            md.Append(CultureInfo.InvariantCulture, $"## Not in the packages\n\n{NotInPackages(entry)}\n\n");
-        }
-        if (entry.Onward is { } onward)
-        {
-            md.Append(CultureInfo.InvariantCulture, $"## Next\n\n- [{onward.Title}]({onward.Url}.md)\n\n");
-        }
-
-        // The how-to ends here. What a reader rarely needs sits in a second file, so the first one stays small.
-        var lines = entry.Files.Sum(file => file.Rows.Count);
-        md.Append(
-            CultureInfo.InvariantCulture,
-            $"## More\n\n- [The whole program{(entry.Notes.Length > 0 ? " and its notes" : "")}]({entry.Url}.program.md): every file as compiled, {lines} lines{(entry.Lab ? ", and the notes on the design, the rows to inspect, and how to break it" : "")}.\n"
-        );
-        return BlankRuns().Replace(md.ToString(), "\n\n");
-    }
-
-    /// <summary>The second file of a how-to: its whole program and the notes its README keeps.</summary>
-    public string ProgramMarkdown(HowTo entry)
-    {
-        var md = new StringBuilder(
-            $"# The whole program: {entry.Title[7..]}\n\nThe how-to is [{entry.Url}.md]({entry.Url}.md). This file holds every source file of `{entry.Dir}` as it is compiled{(entry.Notes.Length > 0 ? ", and the notes kept beside the code" : "")}.\n\n"
-        );
-        if (entry.Helpers.Count > 0)
-        {
-            md.Append(CultureInfo.InvariantCulture, $"## Not in the packages\n\n{NotInPackages(entry)}\n\n");
-        }
-        md.Append(
-            CultureInfo.InvariantCulture,
-            $"## The whole program\n\n{string.Join('\n', entry.Files.Select(file => $"### {file.Name}\n\n{Fence(file.Text)}"))}\n"
-        );
         if (entry.Notes.Length > 0)
         {
+            var lab = entry.Lab ? LabNote + "\n\n" : "";
             md.Append(
                 CultureInfo.InvariantCulture,
-                $"## Notes\n\n{_text.MarkdownLinks(SecondLevelHeading().Replace(entry.Notes, "### "), entry.Dir)}\n"
+                $"## {NotesTitle(entry)}\n\n{lab}{Linked(SecondLevelHeading().Replace(entry.Notes, "### "))}\n\n"
             );
         }
-        return BlankRuns().Replace(md.ToString(), "\n\n");
+
+        var helpers = entry.Helpers.Count > 0 ? $"\n\n{HelperNote(entry)}" : "";
+        md.Append(
+            CultureInfo.InvariantCulture,
+            $"[View complete source on GitHub]({SourceUrl(entry)})\n\nVerified with every Acta release{helpers}\n\n"
+        );
+        if (entry.Onward is { } onward)
+        {
+            md.Append(CultureInfo.InvariantCulture, $"## Next\n\n- [{onward.Title}]({onward.Url}.md)\n");
+        }
+        return BlankRuns().Replace(md.ToString(), "\n\n").TrimEnd('\n') + "\n";
     }
 
     public string IndexMarkdown()
     {
         var md = new StringBuilder(
-            "# Learn Acta: the how-tos, for coding agents\n\n> Each how-to teaches one task with a small compiled program from the Acta repository: the handler, the call that starts it, the command that runs it, and the lines it must print. Every link below is plain Markdown.\n\n"
-        );
-        md.Append(
-            "Read /llms.txt first. It is the contract: the rules every handler follows. This index answers \"show me the smallest working example of the task\".\n\n"
-        );
-        md.Append(
-            "## How to use a how-to\n\n- The numbered steps are what you write. The code is lifted from the program named on the page, which compiles; an excerpt can use a name declared outside it, and the whole-program file declares every one.\n- \"Its output must contain\" lists the lines the program prints when the task works. The release check reads the same lines.\n- `UseLocalDatabase` and `LearnLab` appear in the programs' host code. They are helpers of the repository, not of the packages: in an application write `UseSqlite`, `UsePostgres` or `UseSqlServer`.\n- Rows printed by a lab come from SQL views, the operator's contract. Application code reads the same facts through `IJobs` and `IActaOperations`.\n- A how-to is short on purpose. Its whole program, and the notes kept beside it, are in a second file named at its end, `<name>.program.md`; open that only when the steps are not enough.\n- The how-tos describe the release /llms.txt names at its top.\n- Addresses are relative to this file's site. The page for people is the same address without `.md`.\n\n"
+            "# Learn Acta: the how-tos\n\n> Each how-to teaches one task with a small compiled program from the Acta repository: the handler, the call that starts it, the command that runs it, and the lines it must print.\n\n"
         );
         md.Append(
             CultureInfo.InvariantCulture,

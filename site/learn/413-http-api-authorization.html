@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Watch and control running work","item":"https://useacta.net/learn#s-operate"},{"@type":"ListItem","position":3,"name":"How to require permissions on the HTTP API","item":"https://useacta.net/learn/413-http-api-authorization"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/413-http-api-authorization.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/413-http-api-authorization.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/400-observability-and-alerts/413-http-api-authorization"><code>learn/400-observability-and-alerts/413-http-api-authorization</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/413-http-api-authorization.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Add one policy per permission</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Add one policy per permission</h2>
 <p>One policy per permission, each requiring a claim. Mapping throws when one of the four is missing.</p>
-<figure class="listing"><figcaption><span class="file">http-api-authorization.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// The host owns authentication: Acta ships none. This header scheme stands in for the host's own (cookies, JWT bearer</span>
+<figure class="listing"><figcaption><span class="file">http-api-authorization.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy http-api-authorization.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// The host owns authentication: Acta ships none. This header scheme stands in for the host's own (cookies, JWT bearer</span>
 <span class="c">// tokens, Windows) and believes the permission a caller names, which only a demo may do.</span>
 builder
     .Services.AddAuthentication(PermissionHeaderHandler.SchemeName)
@@ -97,10 +92,10 @@ builder
 builder.WebHost.UseTestServer();
 
 <span class="k">var</span> app = builder.Build();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Require the permissions on the API</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Require the permissions on the API</h2>
 <p>Every route, reads included, is then authorized against the policy named for the permission it declares.</p>
-<figure class="listing"><figcaption><span class="file">http-api-authorization.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="hl">app.MapActaApi(<span class="s">&quot;/acta/api&quot;</span>, options =&gt;</span>
+<figure class="listing"><figcaption><span class="file">http-api-authorization.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy http-api-authorization.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl">app.MapActaApi(<span class="s">&quot;/acta/api&quot;</span>, options =&gt;</span>
 <span class="hl">{</span>
 <span class="hl">    options.EnableControls = <span class="k">true</span>;</span>
 <span class="hl">    options.RequirePermissions = <span class="k">true</span>;</span>
@@ -111,18 +106,18 @@ builder.WebHost.UseTestServer();
 <span class="k">var</span> jobs = app.Services.GetRequiredService&lt;IJobs&gt;();
 <span class="k">var</span> client = app.GetTestClient();
 <span class="k">const</span> <span class="k">string</span> jobNamespace = <span class="s">&quot;http-api-authorization&quot;</span>;</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>The job it acts on</h2>
-<figure class="listing"><figcaption><span class="file">http-api-authorization.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> SampleTaskJob
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>The job it acts on</h2>
+<figure class="listing"><figcaption><span class="file">http-api-authorization.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy http-api-authorization.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> SampleTaskJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sample-task&quot;</span>)]</span>
     <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(SampleTask input) { }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/400-observability-and-alerts/413-http-api-authorization</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>GET /acta/api/v1/jobs -&gt; 401 Unauthorized
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/400-observability-and-alerts/413-http-api-authorization</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">GET /acta/api/v1/jobs -&gt; 401 Unauthorized
 GET /acta/api/v1/jobs -&gt; 200 OK
 /pause -&gt; 403 Forbidden: This operation needs the acta.control permission.
 POST /acta/api/v1/jobs -&gt; 201 Created
@@ -132,214 +127,27 @@ POST /acta/api/v1/jobs -&gt; 201 Created
 /suspend -&gt; 200 OK
 /resume -&gt; 200 OK</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;sample-task&quot;)]</code> and the namespace in <code>Run&lt;HttpApiAuthorizationJobs&gt;(&quot;http-api-authorization&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SampleTask</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>sample-task-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<details class="step lab-notes"><summary>Notes on the program</summary>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;sample-task&quot;)]</code> and the namespace in <code>Run&lt;HttpApiAuthorizationJobs&gt;(&quot;http-api-authorization&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SampleTask</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>sample-task-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<details class="step lab-notes" id="notes"><summary>Notes on the program</summary>
 <p><code>RequirePermissions = true</code> makes Acta authorize every route of its HTTP API, reads included, against the host's policy named for the route's permission: <code>acta.read</code>, <code>acta.enqueue</code>, <code>acta.control</code>, or <code>acta.admin</code>, the constants of <code>ActaPermissions</code>. The host defines the four policies with <code>AddAuthorization</code>, each requiring a claim here. The host also owns authentication, and Acta ships none, so the program defines a header scheme of its own that believes the permission a caller names, which only a demo may do.</p>
 <p>The run calls the API in-process as callers holding one permission each and prints what the server answered:</p>
 <ul class="plain"><li>With no credential, <code>GET /acta/api/v1/jobs</code> answers 401.</li><li><code>acta.read</code> reads the jobs list (200) and is refused pausing a job (403, whose detail names <code>acta.control</code>).</li><li><code>acta.enqueue</code> enqueues a job (201) and is refused pausing it (403).</li><li><code>acta.control</code> pauses it (200) and is refused purging it and suspending the namespace (403, naming <code>acta.admin</code>).</li><li><code>acta.admin</code> suspends and resumes the namespace (200).</li></ul>
 <p>Each operation names the permission it needs as <code>x-acta-permission</code> in the <a href="https://github.com/acta-dotnet/acta/blob/main/docs/reference/openapi.json">OpenAPI document</a>.</p>
 <h3>Run the experiment</h3>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/400-observability-and-alerts/413-http-api-authorization</code></pre></figure>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/400-observability-and-alerts/413-http-api-authorization</code></pre></figure>
 <p>It runs on the local SQLite database, like every how-to, and exits when the calls are done.</p>
 <h3>Break it</h3>
 <p>Delete the <code>acta.admin</code> policy and run again: mapping throws, naming the missing policy, before the host serves a request. Put it back and add <code>options.ConfigureEndpoints = group =&gt; group.AllowAnonymous();</code> to the mapping: every call answers as before, because Acta evaluates the policies in its own endpoint filter, which an <code>AllowAnonymous</code> on the routes does not switch off.</p>
 <h3>Source trail</h3>
 <ul class="plain"><li><a href="https://github.com/acta-dotnet/acta/blob/main/learn/400-observability-and-alerts/413-http-api-authorization/http-api-authorization.cs"><code>http-api-authorization.cs</code></a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/docs/operator-guide.md#permissions">Permissions in the operator guide</a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/src/Acta.AspNetCore/Http/PermissionFilter.cs"><code>PermissionFilter.cs</code></a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/tests/Acta.Tests/AspNetCore/PermissionTests.cs"><code>PermissionTests.cs</code></a></li></ul>
 </details>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/400-observability-and-alerts/413-http-api-authorization"><code>learn/400-observability-and-alerts/413-http-api-authorization</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">http-api-authorization.cs</span><span class="file-size">182 lines</span></summary><figure class="listing"><figcaption><span class="file">http-api-authorization.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to require permissions on the HTTP API</span>
-<span class="c">// `RequirePermissions` has every route of the HTTP API check the host's policy named for its permission: read,</span>
-<span class="c">// enqueue, control, or admin. A caller with no credential gets 401, and one that lacks the permission gets 403</span>
-<span class="c">// naming it.</span>
-<span class="k">using</span> System.Net;
-<span class="k">using</span> System.Net.Http.Json;
-<span class="k">using</span> System.Security.Claims;
-<span class="k">using</span> System.Text.Encodings.Web;
-<span class="k">using</span> System.Text.Json.Nodes;
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.AspNetCore;
-<span class="k">using</span> Acta.Learn.HttpApiAuthorization;
-<span class="k">using</span> Microsoft.AspNetCore.Authentication;
-<span class="k">using</span> Microsoft.AspNetCore.TestHost;
-<span class="k">using</span> Microsoft.Extensions.Options;
-
-<span class="k">var</span> builder = WebApplication.CreateBuilder(args);
-
-<span class="c">// Suppress framework noise so the program's output stays readable.</span>
-builder.Logging.SetMinimumLevel(LogLevel.Warning);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;HttpApiAuthorizationJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;http-api-authorization&quot;</span>);
-});
-
-<span class="c">// The host owns authentication: Acta ships none. This header scheme stands in for the host's own (cookies, JWT bearer</span>
-<span class="c">// tokens, Windows) and believes the permission a caller names, which only a demo may do.</span>
-builder
-    .Services.AddAuthentication(PermissionHeaderHandler.SchemeName)
-    .AddScheme&lt;AuthenticationSchemeOptions, PermissionHeaderHandler&gt;(PermissionHeaderHandler.SchemeName, <span class="k">null</span>);
-
-<span class="c">// learn: 1. Add one policy per permission</span>
-<span class="c">// One policy per permission, each requiring a claim. Mapping throws when one of the four is missing.</span>
-<span class="hl">builder.Services.AddAuthorization(options =&gt;</span>
-<span class="hl">{</span>
-<span class="hl">    options.AddPolicy(ActaPermissions.Read, policy =&gt; policy.RequireClaim(PermissionHeaderHandler.ClaimType, ActaPermissions.Read));</span>
-<span class="hl">    options.AddPolicy(ActaPermissions.Enqueue, policy =&gt; policy.RequireClaim(PermissionHeaderHandler.ClaimType, ActaPermissions.Enqueue));</span>
-<span class="hl">    options.AddPolicy(ActaPermissions.Control, policy =&gt; policy.RequireClaim(PermissionHeaderHandler.ClaimType, ActaPermissions.Control));</span>
-<span class="hl">    options.AddPolicy(ActaPermissions.Admin, policy =&gt; policy.RequireClaim(PermissionHeaderHandler.ClaimType, ActaPermissions.Admin));</span>
-<span class="hl">});</span>
-
-<span class="c">// learn: end</span>
-
-<span class="c">// UseTestServer skips binding to a real port: the HttpClient talks in-process.</span>
-builder.WebHost.UseTestServer();
-
-<span class="k">var</span> app = builder.Build();
-
-<span class="c">// EnableControls maps the routes that write. RequirePermissions authorizes every route, reads included, against the</span>
-<span class="c">// policy named for the permission the route declares. LocalOnly stays on; under RequirePermissions, LocalOnly = false</span>
-<span class="c">// would let remote callers reach the API.</span>
-Console.WriteLine(<span class="s">&quot;knob: EnableControls = true     (the routes that write are mapped; off by default)&quot;</span>);
-Console.WriteLine(<span class="s">&quot;knob: RequirePermissions = true (each route needs the host's policy named for its permission)&quot;</span>);
-Console.WriteLine();
-
-<span class="c">// learn: 2. Require the permissions on the API</span>
-<span class="c">// Every route, reads included, is then authorized against the policy named for the permission it declares.</span>
-<span class="hl">app.MapActaApi(<span class="s">&quot;/acta/api&quot;</span>, options =&gt;</span>
-<span class="hl">{</span>
-<span class="hl">    options.EnableControls = <span class="k">true</span>;</span>
-<span class="hl">    options.RequirePermissions = <span class="k">true</span>;</span>
-<span class="hl">});</span>
-
-<span class="c">// learn: end</span>
-
-<span class="k">await</span> app.StartAsync();
-
-<span class="k">var</span> jobs = app.Services.GetRequiredService&lt;IJobs&gt;();
-<span class="k">var</span> client = app.GetTestClient();
-<span class="k">const</span> <span class="k">string</span> jobNamespace = <span class="s">&quot;http-api-authorization&quot;</span>;
-
-<span class="c">// A job the host enqueues itself, delayed five minutes so the worker leaves it untouched during this demo.</span>
-<span class="k">var</span> seeded = (<span class="k">await</span> jobs.ScheduleAsync(<span class="k">new</span> SampleTask(<span class="s">&quot;seeded&quot;</span>), TimeSpan.FromMinutes(5))).JobRef;
-Console.WriteLine(<span class="s">$&quot;host enqueued delayed job: {seeded}&quot;</span>);
-
-Console.WriteLine();
-Console.WriteLine(<span class="s">&quot;No credential:&quot;</span>);
-<span class="k">await</span> CallAsync(HttpMethod.Get, <span class="s">&quot;/acta/api/v1/jobs&quot;</span>, holding: <span class="k">null</span>);
-
-Console.WriteLine();
-Console.WriteLine(<span class="s">$&quot;Holding {ActaPermissions.Read}:&quot;</span>);
-<span class="k">await</span> CallAsync(HttpMethod.Get, <span class="s">&quot;/acta/api/v1/jobs&quot;</span>, ActaPermissions.Read);
-<span class="k">await</span> CallAsync(HttpMethod.Post, <span class="s">$&quot;/acta/api/v1/jobs/{seeded}/pause&quot;</span>, ActaPermissions.Read);
-
-Console.WriteLine();
-Console.WriteLine(<span class="s">$&quot;Holding {ActaPermissions.Enqueue}:&quot;</span>);
-<span class="k">var</span> enqueued = <span class="k">await</span> CallAsync(
-    HttpMethod.Post,
-    <span class="s">&quot;/acta/api/v1/jobs&quot;</span>,
-    ActaPermissions.Enqueue,
-    <span class="k">new</span>
-    {
-        jobNamespace,
-        jobName = <span class="s">&quot;sample-task&quot;</span>,
-        input = <span class="k">new</span> { json = <span class="k">new</span> { id = <span class="s">&quot;task-1&quot;</span> } },
-        delaySeconds = 300,
-    }
-);
-<span class="k">var</span> jobRef = enqueued?[<span class="s">&quot;jobRef&quot;</span>]?.GetValue&lt;<span class="k">string</span>&gt;();
-<span class="k">await</span> CallAsync(HttpMethod.Post, <span class="s">$&quot;/acta/api/v1/jobs/{jobRef}/pause&quot;</span>, ActaPermissions.Enqueue);
-
-Console.WriteLine();
-Console.WriteLine(<span class="s">$&quot;Holding {ActaPermissions.Control}:&quot;</span>);
-<span class="k">await</span> CallAsync(HttpMethod.Post, <span class="s">$&quot;/acta/api/v1/jobs/{jobRef}/pause&quot;</span>, ActaPermissions.Control);
-<span class="k">await</span> CallAsync(HttpMethod.Post, <span class="s">$&quot;/acta/api/v1/jobs/{jobRef}/purge&quot;</span>, ActaPermissions.Control);
-<span class="k">await</span> CallAsync(HttpMethod.Post, <span class="s">$&quot;/acta/api/v1/namespaces/{jobNamespace}/suspend&quot;</span>, ActaPermissions.Control);
-
-Console.WriteLine();
-Console.WriteLine(<span class="s">$&quot;Holding {ActaPermissions.Admin}:&quot;</span>);
-<span class="k">await</span> CallAsync(HttpMethod.Post, <span class="s">$&quot;/acta/api/v1/namespaces/{jobNamespace}/suspend&quot;</span>, ActaPermissions.Admin);
-<span class="k">await</span> CallAsync(HttpMethod.Post, <span class="s">$&quot;/acta/api/v1/namespaces/{jobNamespace}/resume&quot;</span>, ActaPermissions.Admin);
-
-Console.WriteLine();
-Console.WriteLine(<span class="s">&quot;Each operation's permission is x-acta-permission in the OpenAPI document (docs/reference/openapi.json).&quot;</span>);
-
-<span class="k">await</span> app.StopAsync();
-
-<span class="c">// One call as a caller holding one permission, or none. It prints the status, and for a 403 the problem's detail,</span>
-<span class="c">// which names the permission the route needs.</span>
-<span class="k">async</span> Task&lt;JsonNode?&gt; CallAsync(HttpMethod method, <span class="k">string</span> path, <span class="k">string</span>? holding, <span class="k">object</span>? body = <span class="k">null</span>)
-{
-    <span class="k">using</span> <span class="k">var</span> request = <span class="k">new</span> HttpRequestMessage(method, path);
-    <span class="k">if</span> (holding <span class="k">is</span> <span class="k">not</span> <span class="k">null</span>)
-    {
-        request.Headers.Add(PermissionHeaderHandler.HeaderName, holding);
-    }
-
-    <span class="c">// A control is confirmed by this header or by a JSON body.</span>
-    <span class="k">if</span> (method == HttpMethod.Post)
-    {
-        request.Headers.Add(<span class="s">&quot;X-Acta-Control&quot;</span>, <span class="s">&quot;true&quot;</span>);
-    }
-
-    <span class="k">if</span> (body <span class="k">is</span> <span class="k">not</span> <span class="k">null</span>)
-    {
-        request.Content = JsonContent.Create(body);
-    }
-
-    <span class="k">using</span> <span class="k">var</span> response = <span class="k">await</span> client.SendAsync(request);
-    <span class="k">var</span> text = <span class="k">await</span> response.Content.ReadAsStringAsync();
-    <span class="k">var</span> json = text.Length &gt; 0 ? JsonNode.Parse(text) : <span class="k">null</span>;
-    <span class="k">var</span> detail = response.StatusCode == HttpStatusCode.Forbidden ? <span class="s">$&quot;: {json?[&quot;detail&quot;]?.GetValue&lt;string&gt;()}&quot;</span> : <span class="s">&quot;&quot;</span>;
-    Console.WriteLine(<span class="s">$&quot;  {method} {path} -&gt; {(int)response.StatusCode} {response.StatusCode}{detail}&quot;</span>);
-    <span class="k">return</span> json;
-}
-
-<span class="k">namespace</span> Acta.Learn.HttpApiAuthorization
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> SampleTask(<span class="k">string</span> Id);
-
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> SampleTaskJob
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sample-task&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(SampleTask input) { }
-    }
-
-    <span class="c">// Authenticates a caller as holding the one permission its X-Demo-Permission header names. A real host</span>
-    <span class="c">// authenticates its users its own way and maps their roles or claims to the four policies.</span>
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> PermissionHeaderHandler(
-        IOptionsMonitor&lt;AuthenticationSchemeOptions&gt; options,
-        ILoggerFactory logger,
-        UrlEncoder encoder
-    ) : AuthenticationHandler&lt;AuthenticationSchemeOptions&gt;(options, logger, encoder)
-    {
-        <span class="k">public</span> <span class="k">const</span> <span class="k">string</span> SchemeName = <span class="s">&quot;PermissionHeader&quot;</span>;
-        <span class="k">public</span> <span class="k">const</span> <span class="k">string</span> HeaderName = <span class="s">&quot;X-Demo-Permission&quot;</span>;
-        <span class="k">public</span> <span class="k">const</span> <span class="k">string</span> ClaimType = <span class="s">&quot;permission&quot;</span>;
-
-        <span class="k">protected</span> <span class="k">override</span> Task&lt;AuthenticateResult&gt; HandleAuthenticateAsync()
-        {
-            <span class="k">if</span> (Request.Headers[HeaderName] <span class="k">is</span> <span class="k">not</span> [{ } permission])
-            {
-                <span class="k">return</span> Task.FromResult(AuthenticateResult.NoResult());
-            }
-
-            <span class="k">var</span> identity = <span class="k">new</span> ClaimsIdentity([<span class="k">new</span> Claim(ClaimTypes.Name, <span class="s">&quot;demo-caller&quot;</span>), <span class="k">new</span> Claim(ClaimType, permission)], SchemeName);
-            <span class="k">return</span> Task.FromResult(AuthenticateResult.Success(<span class="k">new</span> AuthenticationTicket(<span class="k">new</span> ClaimsPrincipal(identity), SchemeName)));
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/414-dashboard-sign-in">How to put the dashboard behind your sign-in</a><span>Watch and control running work</span></li></ul></div>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/400-observability-and-alerts/413-http-api-authorization/http-api-authorization.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/414-dashboard-sign-in">How to put the dashboard behind your sign-in</a><span>Watch and control running work</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/413-http-api-authorization.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/413-http-api-authorization.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-operate">Watch and control running work</a></p>
         <ol>
             <li><a href="/learn/021-jobs-cli" data-id="021"><span class="rail-n">1</span>Inspect a job from the command line</a></li>
@@ -359,8 +167,8 @@ Console.WriteLine(<span class="s">&quot;Each operation's permission is x-acta-pe
             <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">15</span>Choose how many events a job records</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="413" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/410-http-api-controls" rel="prev">Previous</a><a href="/learn/414-dashboard-sign-in" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/410-http-api-controls" rel="prev" aria-label="Previous: Control jobs over HTTP">Previous</a><a href="/learn/414-dashboard-sign-in" rel="next" aria-label="Next: Put the dashboard behind your sign-in">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

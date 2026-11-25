@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Deploy and scale","item":"https://useacta.net/learn#s-deploy"},{"@type":"ListItem","position":3,"name":"How to set how many jobs a worker runs at once","item":"https://useacta.net/learn/904-worker-tuning"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/904-worker-tuning.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/904-worker-tuning.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/900-runtime-and-tuning/904-worker-tuning"><code>learn/900-runtime-and-tuning/904-worker-tuning</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/904-worker-tuning.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Cap how many jobs the worker runs at once</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Cap how many jobs the worker runs at once</h2>
 <p>Cap simultaneous in-flight executions at Cap. Each claim takes only as many rows as there are free executors, so excess work stays Ready in the database until an executor frees. Fixed at startup; not autoscaled. The program sets <code>Cap</code> to 3.</p>
-<figure class="listing"><figcaption><span class="file">worker-tuning.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code>builder.Services.UseActa(j =&gt;
+<figure class="listing"><figcaption><span class="file">worker-tuning.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy worker-tuning.cs">Copy</button></figcaption><pre><code class="language-csharp">builder.Services.UseActa(j =&gt;
 {
     j.UseLocalDatabase(builder.Configuration);
 
@@ -92,10 +87,10 @@
 
     j.Run&lt;WorkerTuningJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;worker-tuning&quot;</span>);
 });</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Bound how long an idle worker sleeps</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Bound how long an idle worker sleeps</h2>
 <p>Upper bound on idle claim-loop sleep. 1s is the default and the minimum (the validator rejects lower values as a DB-traffic guard). An enqueue wakes the worker at once, so the interval only matters for work nothing announced.</p>
-<figure class="listing"><figcaption><span class="file">worker-tuning.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code>builder.Services.UseActa(j =&gt;
+<figure class="listing"><figcaption><span class="file">worker-tuning.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy worker-tuning.cs">Copy</button></figcaption><pre><code class="language-csharp">builder.Services.UseActa(j =&gt;
 {
     j.UseLocalDatabase(builder.Configuration);
 
@@ -108,9 +103,9 @@
 
     j.Run&lt;WorkerTuningJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;worker-tuning&quot;</span>);
 });</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>The job it acts on</h2>
-<figure class="listing"><figcaption><span class="file">worker-tuning.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">static</span> <span class="k">int</span> Completed =&gt; Volatile.Read(<span class="k">ref</span> _completed);
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>The job it acts on</h2>
+<figure class="listing"><figcaption><span class="file">worker-tuning.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy worker-tuning.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">int</span> Completed =&gt; Volatile.Read(<span class="k">ref</span> _completed);
 <span class="k">public</span> <span class="k">static</span> <span class="k">int</span> PeakConcurrency =&gt; Volatile.Read(<span class="k">ref</span> _peak);
 
 <span class="c">// Each handler holds its executor for 50 ms - long enough that Cap parallel handlers</span>
@@ -136,129 +131,20 @@
     Interlocked.Increment(<span class="k">ref</span> _completed);
     Console.WriteLine(<span class="s">$&quot;[{input.Id}] done&quot;</span>);
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/900-runtime-and-tuning/904-worker-tuning</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>Peak observed concurrency: 3 (cap=3).
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/900-runtime-and-tuning/904-worker-tuning</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">Peak observed concurrency: 3 (cap=3).
 Concurrency cap respected: True</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;slow-task&quot;)]</code> and the namespace in <code>Run&lt;WorkerTuningJobs&gt;(&quot;worker-tuning&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SlowTask</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>slow-task-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/900-runtime-and-tuning/904-worker-tuning"><code>learn/900-runtime-and-tuning/904-worker-tuning</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">worker-tuning.cs</span><span class="file-size">104 lines</span></summary><figure class="listing"><figcaption><span class="file">worker-tuning.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to set how many jobs a worker runs at once</span>
-<span class="c">// `MaxConcurrentExecutors` caps how many jobs one worker runs at once, and `SafetyPollInterval` bounds how long an</span>
-<span class="c">// idle worker sleeps between looks at the database.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.WorkerTuning;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">const</span> <span class="k">int</span> Cap = 3;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-
-    j.ConfigureOptions(o =&gt;
-    {
-        <span class="c">// learn: 1. Cap how many jobs the worker runs at once</span>
-        <span class="c">// Cap simultaneous in-flight executions at Cap. Each claim takes only as many rows as there are</span>
-        <span class="c">// free executors, so excess work stays Ready in the database until an executor frees. Fixed at startup;</span>
-        <span class="c">// not autoscaled. The program sets `Cap` to 3.</span>
-<span class="hl">        o.MaxConcurrentExecutors = Cap;</span>
-        <span class="c">// learn: end</span>
-
-        <span class="c">// learn: 2. Bound how long an idle worker sleeps</span>
-        <span class="c">// Upper bound on idle claim-loop sleep. 1s is the default and the minimum (the validator rejects</span>
-        <span class="c">// lower values as a DB-traffic guard). An enqueue wakes the worker at once, so the interval only</span>
-        <span class="c">// matters for work nothing announced.</span>
-<span class="hl">        o.SafetyPollInterval = TimeSpan.FromSeconds(1);</span>
-        <span class="c">// learn: end</span>
-    });
-
-    j.Run&lt;WorkerTuningJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;worker-tuning&quot;</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-
-<span class="c">// Enqueue a batch; the wakeup signal fires as soon as the first claim poll reads them.</span>
-<span class="k">const</span> <span class="k">int</span> BatchSize = 12;
-<span class="k">var</span> requests = Enumerable
-    .Range(1, BatchSize)
-    .Select(i =&gt; <span class="k">new</span> EnqueueJobRequest(<span class="s">&quot;worker-tuning&quot;</span>, <span class="s">&quot;slow-task&quot;</span>, JobPayload.Json(<span class="k">new</span> SlowTask(i))))
-    .ToList();
-
-Console.WriteLine(<span class="s">$&quot;Enqueuing {BatchSize} jobs (cap={Cap})...&quot;</span>);
-<span class="k">await</span> jobs.EnqueueJobsAsync(requests);
-Console.WriteLine(<span class="s">&quot;Batch enqueued. Worker is draining.&quot;</span>);
-
-<span class="c">// Wait until all jobs have run; the handler increments/decrements a counter so we can observe</span>
-<span class="c">// the peak concurrency without any intrusion into the framework internals.</span>
-<span class="k">while</span> (SlowTaskJob.Completed &lt; BatchSize)
-{
-    <span class="k">await</span> Task.Delay(50);
-}
-
-Console.WriteLine(<span class="s">$&quot;All {BatchSize} jobs done. Peak observed concurrency: {SlowTaskJob.PeakConcurrency} (cap={Cap}).&quot;</span>);
-Console.WriteLine(<span class="s">$&quot;Concurrency cap respected: {SlowTaskJob.PeakConcurrency &lt;= Cap}&quot;</span>);
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.WorkerTuning
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> SlowTask(<span class="k">int</span> Id);
-
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> SlowTaskJob
-    {
-        <span class="c">// Active tracks simultaneous in-flight handlers; Completed counts finished ones.</span>
-        <span class="c">// Both are updated atomically so the peak observation is race-free.</span>
-        <span class="k">private</span> <span class="k">static</span> <span class="k">int</span> _active;
-        <span class="k">private</span> <span class="k">static</span> <span class="k">int</span> _completed;
-        <span class="k">private</span> <span class="k">static</span> <span class="k">int</span> _peak;
-
-        <span class="k">public</span> <span class="k">static</span> <span class="k">int</span> Completed =&gt; Volatile.Read(<span class="k">ref</span> _completed);
-        <span class="k">public</span> <span class="k">static</span> <span class="k">int</span> PeakConcurrency =&gt; Volatile.Read(<span class="k">ref</span> _peak);
-
-        <span class="c">// Each handler holds its executor for 50 ms - long enough that Cap parallel handlers</span>
-        <span class="c">// overlap and the peak counter exceeds 1.</span>
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;slow-task&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task Handle(SlowTask input, CancellationToken ct)
-        {
-            <span class="c">// Increment active count; update peak if this is a new high.</span>
-            <span class="k">var</span> active = Interlocked.Increment(<span class="k">ref</span> _active);
-            <span class="k">int</span> peak;
-            <span class="k">do</span>
-            {
-                peak = Volatile.Read(<span class="k">ref</span> _peak);
-                <span class="k">if</span> (active &lt;= peak)
-                    <span class="k">break</span>;
-            } <span class="k">while</span> (Interlocked.CompareExchange(<span class="k">ref</span> _peak, active, peak) != peak);
-
-            Console.WriteLine(<span class="s">$&quot;[{input.Id}] started (active={active})&quot;</span>);
-
-            <span class="k">await</span> Task.Delay(50, ct);
-
-            Interlocked.Decrement(<span class="k">ref</span> _active);
-            Interlocked.Increment(<span class="k">ref</span> _completed);
-            Console.WriteLine(<span class="s">$&quot;[{input.Id}] done&quot;</span>);
-        }
-    }
-}</code></pre></figure>
-</details></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;slow-task&quot;)]</code> and the namespace in <code>Run&lt;WorkerTuningJobs&gt;(&quot;worker-tuning&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SlowTask</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>slow-task-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/900-runtime-and-tuning/904-worker-tuning/worker-tuning.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/904-worker-tuning.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/904-worker-tuning.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-deploy">Deploy and scale</a></p>
         <ol>
             <li><a href="/learn/701-enqueue-only-reference" data-id="701"><span class="rail-n">1</span>Enqueue from a process that runs no worker</a></li>
@@ -272,8 +158,8 @@ Console.WriteLine(<span class="s">$&quot;Concurrency cap respected: {SlowTaskJob
             <li aria-current="page"><a href="/learn/904-worker-tuning" data-id="904"><span class="rail-n">9</span>Set how many jobs a worker runs at once</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="904" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/903-redis-wakeup" rel="prev">Previous</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/903-redis-wakeup" rel="prev" aria-label="Previous: Wake workers across processes with Redis">Previous</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

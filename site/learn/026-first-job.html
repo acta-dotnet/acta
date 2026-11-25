@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Take the first steps","item":"https://useacta.net/learn#s-first-steps"},{"@type":"ListItem","position":3,"name":"How to build the first-job guide's app","item":"https://useacta.net/learn/026-first-job"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/026-first-job.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/026-first-job.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/000-fundamentals/026-first-job"><code>learn/000-fundamentals/026-first-job</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/026-first-job.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Write the jobs: one that retries and returns a result, one that fails for good</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Write the jobs: one that retries and returns a result, one that fails for good</h2>
 <p>A result-bearing job: its handler books the shipment and returns the label. The default policy, 15 attempts with backoff from one minute, suits a flaky carrier: a timeout costs an attempt, not the order.</p>
-<figure class="listing"><figcaption><span class="file">Jobs.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> OrderHandlers(Carrier carrier, LabelPrinter printer)
+<figure class="listing"><figcaption><span class="file">Jobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Jobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> OrderHandlers(Carrier carrier, LabelPrinter printer)
 {
 <span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;ship-order&quot;</span>)]</span></span>
 <span class="hl">    <span class="k">public</span> <span class="k">async</span> Task&lt;ShipmentLabel&gt; Ship(ShipOrder input, CancellationToken ct) =&gt;</span>
@@ -90,10 +85,10 @@
 <span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;print-label&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 1</span>)]</span></span>
 <span class="hl">    <span class="k">public</span> Task Print(PrintLabel input, CancellationToken ct) =&gt; printer.PrintAsync(input.TrackingNumber, ct);</span>
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Register the services, Acta and the dashboard</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Register the services, Acta and the dashboard</h2>
 <p>The handlers take <code>Carrier</code> and <code>LabelPrinter</code> in their constructor, so both are registered: a service DI cannot build fails the job on its first attempt. <code>Run&lt;ShippingJobs&gt;(&quot;shipping&quot;)</code> runs every job of the project under the namespace <code>shipping</code>, and <code>MapActa</code> serves the dashboard at /acta.</p>
-<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">var</span> builder = WebApplication.CreateBuilder(args);
+<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> builder = WebApplication.CreateBuilder(args);
 
 <span class="hl">builder.Services.AddSingleton&lt;Carrier&gt;();</span>
 <span class="hl">builder.Services.AddSingleton&lt;LabelPrinter&gt;();</span>
@@ -116,10 +111,10 @@ app.MapPost(<span class="s">&quot;/orders/{orderId:int}&quot;</span>, <span clas
     <span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> ShipOrder(orderId));
     <span class="k">return</span> Results.Accepted(<span class="s">$&quot;/jobs/{job.JobRef}&quot;</span>, <span class="k">new</span> { job.JobRef });
 });</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Enqueue from an endpoint and answer with the job's ref</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Enqueue from an endpoint and answer with the job's ref</h2>
 <p>Enqueue by the input's type: nothing here reads the result, so the input is all the enqueue needs. The ref in the response is the job's public identity: logs, support, and the URLs below all carry it, never the numeric id.</p>
-<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">var</span> app = builder.Build();
+<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> app = builder.Build();
 app.MapActa(<span class="s">&quot;/acta&quot;</span>); <span class="c">// dashboard + JSON API; local-only by default, controls disabled</span>
 
 <span class="hl">app.MapPost(<span class="s">&quot;/orders/{orderId:int}&quot;</span>, <span class="k">async</span> (<span class="k">int</span> orderId, IJobs jobs) =&gt;</span>
@@ -127,10 +122,10 @@ app.MapActa(<span class="s">&quot;/acta&quot;</span>); <span class="c">// dashbo
 <span class="hl">    <span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> ShipOrder(orderId));</span>
 <span class="hl">    <span class="k">return</span> Results.Accepted(<span class="s">$&quot;/jobs/{job.JobRef}&quot;</span>, <span class="k">new</span> { job.JobRef });</span>
 <span class="hl">});</span></code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Enqueue and wait for the typed result</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Enqueue and wait for the typed result</h2>
 <p>Enqueue through the generated call and follow: it names the job and carries the result type, so the handle is a JobHandle&lt;ShipmentLabel&gt; and the label reads typed. The wait ends at the outcome or at the timeout, and a timeout stops only the wait.</p>
-<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code>app.MapPost(<span class="s">&quot;/orders/{orderId:int}&quot;</span>, <span class="k">async</span> (<span class="k">int</span> orderId, IJobs jobs) =&gt;
+<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp">app.MapPost(<span class="s">&quot;/orders/{orderId:int}&quot;</span>, <span class="k">async</span> (<span class="k">int</span> orderId, IJobs jobs) =&gt;
 {
     <span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> ShipOrder(orderId));
     <span class="k">return</span> Results.Accepted(<span class="s">$&quot;/jobs/{job.JobRef}&quot;</span>, <span class="k">new</span> { job.JobRef });
@@ -150,10 +145,10 @@ app.MapPost(<span class="s">&quot;/labels/{trackingNumber}&quot;</span>, <span c
     <span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> PrintLabel(trackingNumber));
     <span class="k">return</span> Results.Accepted(<span class="s">$&quot;/jobs/{job.JobRef}&quot;</span>, <span class="k">new</span> { job.JobRef });
 });</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">5</span>Read the status, the result, and the reason</h2>
+</section>
+<section class="step" id="step-5"><h2><span class="step-n">5</span>Read the status, the result, and the reason</h2>
 <p>Status by ref. A JobRef binds straight from the route, so a malformed ref answers 400 before the handler runs. A job keeps its row after it finishes, so this answers for the retention period.</p>
-<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code>app.MapPost(<span class="s">&quot;/labels/{trackingNumber}&quot;</span>, <span class="k">async</span> (<span class="k">string</span> trackingNumber, IJobs jobs) =&gt;
+<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp">app.MapPost(<span class="s">&quot;/labels/{trackingNumber}&quot;</span>, <span class="k">async</span> (<span class="k">string</span> trackingNumber, IJobs jobs) =&gt;
 {
     <span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> PrintLabel(trackingNumber));
     <span class="k">return</span> Results.Accepted(<span class="s">$&quot;/jobs/{job.JobRef}&quot;</span>, <span class="k">new</span> { job.JobRef });
@@ -186,10 +181,10 @@ app.MapPost(<span class="s">&quot;/jobs/{jobRef}/cancel&quot;</span>, <span clas
     <span class="k">var</span> cancelled = <span class="k">await</span> jobs.CancelAsync(jobRef, reasonMessage: <span class="s">&quot;cancelled from the orders API&quot;</span>);
     <span class="k">return</span> Results.Ok(<span class="k">new</span> { cancelled.Action, cancelled.Status });
 });</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">6</span>Cancel a job by its ref</h2>
+</section>
+<section class="step" id="step-6"><h2><span class="step-n">6</span>Cancel a job by its ref</h2>
 <p>Cancel: applied while the job has not finished; a cancelled job answers already-in-state, and any other finished one answers rejected and keeps its outcome.</p>
-<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// Why: the status in words, the reason the last attempt failed, and what an operator can do next.</span>
+<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// Why: the status in words, the reason the last attempt failed, and what an operator can do next.</span>
 app.MapGet(<span class="s">&quot;/jobs/{jobRef}/explain&quot;</span>, <span class="k">async</span> (JobRef jobRef, IJobs jobs) =&gt;
     <span class="k">await</span> jobs.ExplainAsync(jobRef) <span class="k">is</span> { } why ? Results.Ok(why) : Results.NotFound()
 );
@@ -199,193 +194,20 @@ app.MapGet(<span class="s">&quot;/jobs/{jobRef}/explain&quot;</span>, <span clas
 <span class="hl">    <span class="k">var</span> cancelled = <span class="k">await</span> jobs.CancelAsync(jobRef, reasonMessage: <span class="s">&quot;cancelled from the orders API&quot;</span>);</span>
 <span class="hl">    <span class="k">return</span> Results.Ok(<span class="k">new</span> { cancelled.Action, cancelled.Status });</span>
 <span class="hl">});</span></code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">7</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-7"><h2><span class="step-n">7</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/000-fundamentals/026-first-job</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>Acta worker started in namespace (shipping)
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/000-fundamentals/026-first-job</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">Acta worker started in namespace (shipping)
 Now listening on: http://127.0.0.1:</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>The names in <code>[Job(&quot;ship-order&quot;)]</code> and <code>[Job(&quot;print-label&quot;)]</code>, and the namespace in <code>Run&lt;ShippingJobs&gt;(&quot;shipping&quot;)</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ShipOrder</code> is stored with each job as its input, and <code>ShipmentLabel</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>ship-order-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/000-fundamentals/026-first-job"><code>learn/000-fundamentals/026-first-job</code></a>, as it is compiled.</p>
-<details class="source-file"><summary><span class="file-name">Program.cs</span><span class="file-size">109 lines</span></summary><figure class="listing"><figcaption><span class="file">Program.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// File: Program.cs</span>
-<span class="c">// How to build the first-job guide's app</span>
-<span class="c">// The first-job guide's app verbatim: typed result, a failure that is final and one that retries, explanation, cancel,</span>
-<span class="c">// and a wait that times out without stopping the job.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Dashboard;
-<span class="k">using</span> Acta.Sqlite;
-<span class="k">using</span> Shipping; <span class="c">// the generated manifest lands in your project's root namespace</span>
-
-<span class="k">var</span> builder = WebApplication.CreateBuilder(args);
-
-<span class="c">// learn: 2. Register the services, Acta and the dashboard</span>
-<span class="c">// The handlers take `Carrier` and `LabelPrinter` in their constructor, so both are registered: a service DI cannot</span>
-<span class="c">// build fails the job on its first attempt. `Run&lt;ShippingJobs&gt;(&quot;shipping&quot;)` runs every job of the project under the</span>
-<span class="c">// namespace `shipping`, and `MapActa` serves the dashboard at /acta.</span>
-<span class="hl">builder.Services.AddSingleton&lt;Carrier&gt;();</span>
-<span class="hl">builder.Services.AddSingleton&lt;LabelPrinter&gt;();</span>
-<span class="hl"> </span>
-<span class="hl">builder.Services.UseActa(j =&gt;</span>
-<span class="hl">{</span>
-<span class="hl">    j.UseSqlite(sqlite =&gt;</span>
-<span class="hl">    {</span>
-<span class="hl">        sqlite.ConnectionString = <span class="s">&quot;Data Source=acta-local.db&quot;</span>;</span>
-<span class="hl">        sqlite.MigrateOnStartup = <span class="k">true</span>; <span class="c">// local development only; in production a deploy step runs &quot;jobs migrate&quot;</span></span>
-<span class="hl">    });</span>
-<span class="hl">    j.Run&lt;ShippingJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;shipping&quot;</span>);</span>
-<span class="hl">});</span>
-<span class="hl"> </span>
-<span class="hl"><span class="k">var</span> app = builder.Build();</span>
-<span class="hl">app.MapActa(<span class="s">&quot;/acta&quot;</span>); <span class="c">// dashboard + JSON API; local-only by default, controls disabled</span></span>
-
-<span class="c">// learn: end</span>
-
-<span class="c">// learn: 3. Enqueue from an endpoint and answer with the job's ref</span>
-<span class="c">// Enqueue by the input's type: nothing here reads the result, so the input is all the enqueue needs. The ref in the</span>
-<span class="c">// response is the job's public identity: logs, support, and the URLs below all carry it, never the numeric id.</span>
-<span class="hl">app.MapPost(<span class="s">&quot;/orders/{orderId:int}&quot;</span>, <span class="k">async</span> (<span class="k">int</span> orderId, IJobs jobs) =&gt;</span>
-<span class="hl">{</span>
-<span class="hl">    <span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> ShipOrder(orderId));</span>
-<span class="hl">    <span class="k">return</span> Results.Accepted(<span class="s">$&quot;/jobs/{job.JobRef}&quot;</span>, <span class="k">new</span> { job.JobRef });</span>
-<span class="hl">});</span>
-
-<span class="c">// learn: end</span>
-
-<span class="c">// learn: 4. Enqueue and wait for the typed result</span>
-<span class="c">// Enqueue through the generated call and follow: it names the job and carries the result type, so the handle is a</span>
-<span class="c">// JobHandle&lt;ShipmentLabel&gt; and the label reads typed. The wait ends at the outcome or at the timeout, and a timeout</span>
-<span class="c">// stops only the wait.</span>
-<span class="hl">app.MapPost(<span class="s">&quot;/orders/{orderId:int}/ship-now&quot;</span>, <span class="k">async</span> (<span class="k">int</span> orderId, IJobs jobs) =&gt;</span>
-<span class="hl">{</span>
-<span class="hl">    <span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(ShippingJobs.ShipOrder(<span class="k">new</span> ShipOrder(orderId)));</span>
-<span class="hl">    <span class="k">var</span> outcome = <span class="k">await</span> job.WaitAsync(TimeSpan.FromSeconds(5));</span>
-<span class="hl">    <span class="k">if</span> (outcome.TimedOut)</span>
-<span class="hl">        <span class="k">return</span> Results.Accepted(<span class="s">$&quot;/jobs/{job.JobRef}&quot;</span>, <span class="k">new</span> { job.JobRef });</span>
-<span class="hl">    <span class="k">return</span> outcome.TryGetValue(<span class="k">out</span> <span class="k">var</span> label) ? Results.Ok(label) : Results.Problem(<span class="s">$&quot;Shipping failed; see /jobs/{job.JobRef}/explain&quot;</span>);</span>
-<span class="hl">});</span>
-
-<span class="c">// learn: end</span>
-
-app.MapPost(<span class="s">&quot;/labels/{trackingNumber}&quot;</span>, <span class="k">async</span> (<span class="k">string</span> trackingNumber, IJobs jobs) =&gt;
-{
-    <span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> PrintLabel(trackingNumber));
-    <span class="k">return</span> Results.Accepted(<span class="s">$&quot;/jobs/{job.JobRef}&quot;</span>, <span class="k">new</span> { job.JobRef });
-});
-
-<span class="c">// learn: 5. Read the status, the result, and the reason</span>
-<span class="c">// Status by ref. A JobRef binds straight from the route, so a malformed ref answers 400 before the handler runs. A job</span>
-<span class="c">// keeps its row after it finishes, so this answers for the retention period.</span>
-<span class="hl">app.MapGet(<span class="s">&quot;/jobs/{jobRef}&quot;</span>, <span class="k">async</span> (JobRef jobRef, IJobs jobs) =&gt; <span class="k">await</span> jobs.GetAsync(jobRef) <span class="k">is</span> { } job</span>
-<span class="hl">        ? Results.Ok(</span>
-<span class="hl">            <span class="k">new</span></span>
-<span class="hl">            {</span>
-<span class="hl">                job.JobRef,</span>
-<span class="hl">                job.Status,</span>
-<span class="hl">                job.FailureCount,</span>
-<span class="hl">                job.NextRunAtUtc,</span>
-<span class="hl">            }</span>
-<span class="hl">        )</span>
-<span class="hl">        : Results.NotFound());</span>
-<span class="hl"> </span>
-<span class="hl"><span class="c">// The typed result: found once a successful completion stored one.</span></span>
-<span class="hl">app.MapGet(<span class="s">&quot;/jobs/{jobRef}/label&quot;</span>, <span class="k">async</span> (JobRef jobRef, IJobs jobs) =&gt;</span>
-<span class="hl">    <span class="k">await</span> jobs.TryGetResultAsync&lt;ShipmentLabel&gt;(jobRef) <span class="k">is</span> (<span class="k">true</span>, <span class="k">var</span> label) ? Results.Ok(label) : Results.NoContent()</span>
-<span class="hl">);</span>
-<span class="hl"> </span>
-<span class="hl"><span class="c">// Why: the status in words, the reason the last attempt failed, and what an operator can do next.</span></span>
-<span class="hl">app.MapGet(<span class="s">&quot;/jobs/{jobRef}/explain&quot;</span>, <span class="k">async</span> (JobRef jobRef, IJobs jobs) =&gt;</span>
-<span class="hl">    <span class="k">await</span> jobs.ExplainAsync(jobRef) <span class="k">is</span> { } why ? Results.Ok(why) : Results.NotFound()</span>
-<span class="hl">);</span>
-
-<span class="c">// learn: end</span>
-
-<span class="c">// learn: 6. Cancel a job by its ref</span>
-<span class="c">// Cancel: applied while the job has not finished; a cancelled job answers already-in-state, and any other finished one</span>
-<span class="c">// answers rejected and keeps its outcome.</span>
-<span class="hl">app.MapPost(<span class="s">&quot;/jobs/{jobRef}/cancel&quot;</span>, <span class="k">async</span> (JobRef jobRef, IJobs jobs) =&gt;</span>
-<span class="hl">{</span>
-<span class="hl">    <span class="k">var</span> cancelled = <span class="k">await</span> jobs.CancelAsync(jobRef, reasonMessage: <span class="s">&quot;cancelled from the orders API&quot;</span>);</span>
-<span class="hl">    <span class="k">return</span> Results.Ok(<span class="k">new</span> { cancelled.Action, cancelled.Status });</span>
-<span class="hl">});</span>
-
-<span class="c">// learn: end</span>
-
-<span class="c">// Switches that provoke the two failures: an offline printer fails print-label for good, and a flaky carrier times</span>
-<span class="c">// out the next booking once, which ship-order retries about a minute later.</span>
-app.MapPost(<span class="s">&quot;/printer/offline&quot;</span>, (LabelPrinter printer) =&gt; printer.Online = <span class="k">false</span>);
-app.MapPost(<span class="s">&quot;/printer/online&quot;</span>, (LabelPrinter printer) =&gt; printer.Online = <span class="k">true</span>);
-app.MapPost(<span class="s">&quot;/carrier/flaky&quot;</span>, (Carrier carrier) =&gt; carrier.TimeoutsLeft = 1);
-app.Run();</code></pre></figure>
-</details>
-<details class="source-file"><summary><span class="file-name">Carrier.cs</span><span class="file-size">19 lines</span></summary><figure class="listing"><figcaption><span class="file">Carrier.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// File: Carrier.cs</span>
-<span class="k">namespace</span> Shipping;
-
-<span class="k">public</span> <span class="k">class</span> Carrier
-{
-    <span class="c">// How many bookings in a row time out before the carrier answers again.</span>
-    <span class="k">public</span> <span class="k">int</span> TimeoutsLeft { <span class="k">get</span>; <span class="k">set</span>; }
-
-    <span class="c">// Virtual so a test can stand in for it; the real carrier client goes here.</span>
-    <span class="k">public</span> <span class="k">virtual</span> Task&lt;<span class="k">string</span>&gt; BookAsync(<span class="k">int</span> orderId, CancellationToken ct)
-    {
-        <span class="k">if</span> (TimeoutsLeft &gt; 0)
-        {
-            TimeoutsLeft--;
-            <span class="k">throw</span> <span class="k">new</span> TimeoutException(<span class="s">$&quot;Carrier did not answer; order {orderId} not booked.&quot;</span>);
-        }
-        <span class="k">return</span> Task.FromResult(<span class="s">$&quot;AP{orderId:D8}&quot;</span>);
-    }
-}</code></pre></figure>
-</details>
-<details class="source-file"><summary><span class="file-name">Jobs.cs</span><span class="file-size">26 lines</span></summary><figure class="listing"><figcaption><span class="file">Jobs.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// File: Jobs.cs</span>
-<span class="k">using</span> Acta;
-
-<span class="k">namespace</span> Shipping;
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> ShipOrder(<span class="k">int</span> OrderId);
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> ShipmentLabel(<span class="k">int</span> OrderId, <span class="k">string</span> Carrier, <span class="k">string</span> TrackingNumber);
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> PrintLabel(<span class="k">string</span> TrackingNumber);
-
-<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> OrderHandlers(Carrier carrier, LabelPrinter printer)
-{
-    <span class="c">// learn: 1. Write the jobs: one that retries and returns a result, one that fails for good</span>
-    <span class="c">// A result-bearing job: its handler books the shipment and returns the label. The default policy, 15 attempts</span>
-    <span class="c">// with backoff from one minute, suits a flaky carrier: a timeout costs an attempt, not the order.</span>
-<span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;ship-order&quot;</span>)]</span></span>
-<span class="hl">    <span class="k">public</span> <span class="k">async</span> Task&lt;ShipmentLabel&gt; Ship(ShipOrder input, CancellationToken ct) =&gt;</span>
-<span class="hl">        <span class="k">new</span>(input.OrderId, <span class="s">&quot;acme-post&quot;</span>, <span class="k">await</span> carrier.BookAsync(input.OrderId, ct));</span>
-<span class="hl"> </span>
-<span class="hl">    <span class="c">// One attempt: a printer that is off is not retried for a day; the job fails for good and the</span></span>
-<span class="hl">    <span class="c">// explanation says why.</span></span>
-<span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;print-label&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 1</span>)]</span></span>
-<span class="hl">    <span class="k">public</span> Task Print(PrintLabel input, CancellationToken ct) =&gt; printer.PrintAsync(input.TrackingNumber, ct);</span>
-    <span class="c">// learn: end</span>
-}</code></pre></figure>
-</details>
-<details class="source-file"><summary><span class="file-name">LabelPrinter.cs</span><span class="file-size">11 lines</span></summary><figure class="listing"><figcaption><span class="file">LabelPrinter.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// File: LabelPrinter.cs</span>
-<span class="k">namespace</span> Shipping;
-
-<span class="k">public</span> <span class="k">class</span> LabelPrinter
-{
-    <span class="k">public</span> <span class="k">bool</span> Online { <span class="k">get</span>; <span class="k">set</span>; } = <span class="k">true</span>;
-
-    <span class="c">// Virtual so a test can stand in for it; the real printer client goes here.</span>
-    <span class="k">public</span> <span class="k">virtual</span> Task PrintAsync(<span class="k">string</span> trackingNumber, CancellationToken ct) =&gt;
-        Online ? Task.CompletedTask : <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">$&quot;Printer offline; label {trackingNumber} not printed.&quot;</span>);
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/009-typed-enqueue">How to enqueue by the input's type</a><span>Start jobs</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The names in <code>[Job(&quot;ship-order&quot;)]</code> and <code>[Job(&quot;print-label&quot;)]</code>, and the namespace in <code>Run&lt;ShippingJobs&gt;(&quot;shipping&quot;)</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ShipOrder</code> is stored with each job as its input, and <code>ShipmentLabel</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>ship-order-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/tree/main/learn/000-fundamentals/026-first-job">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/009-typed-enqueue">How to enqueue by the input's type</a><span>Start jobs</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/026-first-job.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/026-first-job.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-first-steps">Take the first steps</a></p>
         <ol>
             <li><a href="/learn/001-hello-acta" data-id="001"><span class="rail-n">1</span>Run your first job</a></li>
@@ -398,8 +220,8 @@ app.Run();</code></pre></figure>
             <li aria-current="page"><a href="/learn/026-first-job" data-id="026"><span class="rail-n">8</span>Build the first-job guide's app</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="026" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/024-aspnet-enqueue-api" rel="prev">Previous</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/024-aspnet-enqueue-api" rel="prev" aria-label="Previous: Start a job from an HTTP endpoint and poll it">Previous</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

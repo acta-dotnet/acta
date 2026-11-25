@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Watch and control running work","item":"https://useacta.net/learn#s-operate"},{"@type":"ListItem","position":3,"name":"How to wrap every handler in your own middleware","item":"https://useacta.net/learn/401-pipeline-behavior"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/401-pipeline-behavior.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/401-pipeline-behavior.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/400-observability-and-alerts/401-pipeline-behavior"><code>learn/400-observability-and-alerts/401-pipeline-behavior</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/401-pipeline-behavior.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Write the behavior around the call to the handler</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Write the behavior around the call to the handler</h2>
 <p>What stands before <code>next()</code> runs before the handler, and what stands after it runs after.</p>
-<figure class="listing"><figcaption><span class="file">pipeline-behavior.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// Wraps every handler invocation; first registered is outermost. Resolved per attempt, so it can</span>
+<figure class="listing"><figcaption><span class="file">pipeline-behavior.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy pipeline-behavior.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// Wraps every handler invocation; first registered is outermost. Resolved per attempt, so it can</span>
 <span class="c">// take constructor dependencies (including the scoped JobContext).</span>
 <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> TimingBehavior : IJobPipelineBehavior
 {
@@ -97,10 +92,10 @@
 <span class="hl">        <span class="k">return</span> result;</span>
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Register the behavior</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Register the behavior</h2>
 <p>The first one registered is the outermost.</p>
-<figure class="listing"><figcaption><span class="file">pipeline-behavior.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
+<figure class="listing"><figcaption><span class="file">pipeline-behavior.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy pipeline-behavior.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =&gt;
 {
@@ -119,94 +114,22 @@ Console.WriteLine(<span class="s">&quot;Enqueued. Worker is running - press Ctrl
 
 <span class="k">await</span> host.WaitForShutdownAsync();
 <span class="k">await</span> host.StopAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/400-observability-and-alerts/401-pipeline-behavior</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>-&gt; greet-user #
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/400-observability-and-alerts/401-pipeline-behavior</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">-&gt; greet-user #
   Hi, Sam!
 &lt;- greet-user #</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;greet-user&quot;)]</code> and the namespace in <code>Run&lt;PipelineBehaviorJobs&gt;(&quot;pipeline-behavior&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>GreetUser</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>greet-user-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/400-observability-and-alerts/401-pipeline-behavior"><code>learn/400-observability-and-alerts/401-pipeline-behavior</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">pipeline-behavior.cs</span><span class="file-size">67 lines</span></summary><figure class="listing"><figcaption><span class="file">pipeline-behavior.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to wrap every handler in your own middleware</span>
-<span class="c">// An `IJobPipelineBehavior` wraps every handler call, the way middleware wraps a request.</span>
-<span class="k">using</span> System.Diagnostics;
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.PipelineBehavior;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    <span class="c">// learn: 2. Register the behavior</span>
-    <span class="c">// The first one registered is the outermost.</span>
-<span class="hl">    j.AddPipelineBehavior&lt;TimingBehavior&gt;();</span>
-    <span class="c">// learn: end</span>
-    j.Run&lt;PipelineBehaviorJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;pipeline-behavior&quot;</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-
-<span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> GreetUser(<span class="s">&quot;Sam&quot;</span>));
-Console.WriteLine(<span class="s">&quot;Enqueued. Worker is running - press Ctrl+C to stop.&quot;</span>);
-
-<span class="k">await</span> host.WaitForShutdownAsync();
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.PipelineBehavior
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> GreetUser(<span class="k">string</span> Name);
-
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> GreetUserJob
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;greet-user&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task Handle(GreetUser input, CancellationToken ct)
-        {
-            <span class="k">await</span> Task.Delay(100, ct);
-            Console.WriteLine(<span class="s">$&quot;  Hi, {input.Name}!&quot;</span>);
-        }
-    }
-
-    <span class="c">// Wraps every handler invocation; first registered is outermost. Resolved per attempt, so it can</span>
-    <span class="c">// take constructor dependencies (including the scoped JobContext).</span>
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> TimingBehavior : IJobPipelineBehavior
-    {
-        <span class="k">public</span> <span class="k">async</span> ValueTask&lt;JobHandlerOutput&gt; InvokeAsync(
-            <span class="k">object</span> request,
-            JobContext context,
-            JobBehaviorDelegate next,
-            CancellationToken ct
-        )
-        {
-            <span class="c">// learn: 1. Write the behavior around the call to the handler</span>
-            <span class="c">// What stands before `next()` runs before the handler, and what stands after it runs after.</span>
-<span class="hl">            <span class="k">var</span> sw = Stopwatch.StartNew();</span>
-<span class="hl">            Console.WriteLine(<span class="s">$&quot;-&gt; {context.JobName} #{context.JobId} starting&quot;</span>);</span>
-<span class="hl">            <span class="k">var</span> result = <span class="k">await</span> next();</span>
-<span class="hl">            Console.WriteLine(<span class="s">$&quot;&lt;- {context.JobName} #{context.JobId} done in {sw.ElapsedMilliseconds} ms&quot;</span>);</span>
-<span class="hl">            <span class="k">return</span> result;</span>
-            <span class="c">// learn: end</span>
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/407-event-recording">How to choose how many events a job records</a><span>Watch and control running work</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;greet-user&quot;)]</code> and the namespace in <code>Run&lt;PipelineBehaviorJobs&gt;(&quot;pipeline-behavior&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>GreetUser</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>greet-user-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/400-observability-and-alerts/401-pipeline-behavior/pipeline-behavior.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/407-event-recording">How to choose how many events a job records</a><span>Watch and control running work</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/401-pipeline-behavior.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/401-pipeline-behavior.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-operate">Watch and control running work</a></p>
         <ol>
             <li><a href="/learn/021-jobs-cli" data-id="021"><span class="rail-n">1</span>Inspect a job from the command line</a></li>
@@ -226,8 +149,8 @@ Console.WriteLine(<span class="s">&quot;Enqueued. Worker is running - press Ctrl
             <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">15</span>Choose how many events a job records</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="401" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/408-correlation-id" rel="prev">Previous</a><a href="/learn/407-event-recording" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/408-correlation-id" rel="prev" aria-label="Previous: Carry a correlation key from parent to child">Previous</a><a href="/learn/407-event-recording" rel="next" aria-label="Next: Choose how many events a job records">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

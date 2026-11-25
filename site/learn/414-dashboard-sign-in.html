@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Watch and control running work","item":"https://useacta.net/learn#s-operate"},{"@type":"ListItem","position":3,"name":"How to put the dashboard behind your sign-in","item":"https://useacta.net/learn/414-dashboard-sign-in"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/414-dashboard-sign-in.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/414-dashboard-sign-in.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/400-observability-and-alerts/414-dashboard-sign-in"><code>learn/400-observability-and-alerts/414-dashboard-sign-in</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/414-dashboard-sign-in.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Map your roles to the four permissions</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Map your roles to the four permissions</h2>
 <p>The roles are the host's own. Acta asks for one policy per permission, and mapping throws when one of the four is missing.</p>
-<figure class="listing"><figcaption><span class="file">dashboard-sign-in.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="hl">builder.Services.AddAuthorization(options =&gt;</span>
+<figure class="listing"><figcaption><span class="file">dashboard-sign-in.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy dashboard-sign-in.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl">builder.Services.AddAuthorization(options =&gt;</span>
 <span class="hl">{</span>
 <span class="hl">    options.AddPolicy(ActaPermissions.Read, policy =&gt; policy.RequireRole(<span class="s">&quot;Reader&quot;</span>, <span class="s">&quot;Operator&quot;</span>, <span class="s">&quot;Admin&quot;</span>));</span>
 <span class="hl">    options.AddPolicy(ActaPermissions.Enqueue, policy =&gt; policy.RequireRole(<span class="s">&quot;Operator&quot;</span>, <span class="s">&quot;Admin&quot;</span>));</span>
@@ -92,28 +87,28 @@ builder.Services.AddAntiforgery();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Require the permissions on the dashboard</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Require the permissions on the dashboard</h2>
 <p>RequirePermissions has Acta check every route, the dashboard's pages included, against the policy named for its permission. With no session a page is sent to the host's own sign-in, and an API call answers 401 with no redirect, which the dashboard shows as an ended session. LocalOnly and the control confirmation stay on.</p>
-<figure class="listing"><figcaption><span class="file">dashboard-sign-in.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="hl">app.MapActa(<span class="s">&quot;/acta&quot;</span>, options =&gt;</span>
+<figure class="listing"><figcaption><span class="file">dashboard-sign-in.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy dashboard-sign-in.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl">app.MapActa(<span class="s">&quot;/acta&quot;</span>, options =&gt;</span>
 <span class="hl">{</span>
 <span class="hl">    options.EnableControls = <span class="k">true</span>;</span>
 <span class="hl">    options.RequirePermissions = <span class="k">true</span>;</span>
 });
 
 <span class="k">await</span> app.StartAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>The job it acts on</h2>
-<figure class="listing"><figcaption><span class="file">dashboard-sign-in.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> SampleTaskJob
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>The job it acts on</h2>
+<figure class="listing"><figcaption><span class="file">dashboard-sign-in.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy dashboard-sign-in.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> SampleTaskJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sample-task&quot;</span>)]</span>
     <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(SampleTask input) { }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">4</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/400-observability-and-alerts/414-dashboard-sign-in</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>GET /acta/ -&gt; 302 http://
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/400-observability-and-alerts/414-dashboard-sign-in</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">GET /acta/ -&gt; 302 http://
 /sign-in?ReturnUrl=%2Facta%2F
 GET /acta/api/v1/jobs -&gt; 401
 POST /sign-in -&gt; 400
@@ -131,9 +126,9 @@ the namespace is Active
 POST /sign-out -&gt; 302 /sign-in
 GET /acta/api/v1/capabilities -&gt; 401</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;sample-task&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SampleTask</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>sample-task-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<details class="step lab-notes"><summary>Notes on the program</summary>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;sample-task&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SampleTask</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>sample-task-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<details class="step lab-notes" id="notes"><summary>Notes on the program</summary>
 <p>The dashboard and the API behind the host's own sign-in. Acta ships no authentication: the host signs people in its own way and tells Acta what each may do through four policies, <code>acta.read</code>, <code>acta.enqueue</code>, <code>acta.control</code> and <code>acta.admin</code>, the constants of <code>ActaPermissions</code>. Here the host uses ASP.NET Core's cookie handler with no Identity behind it and three development-only users, and its roles sit behind the policies:</p>
 <div class="table-scroll"><table class="data-table compare"><thead><tr><th>Role</th><th><code>acta.read</code></th><th><code>acta.enqueue</code></th><th><code>acta.control</code></th><th><code>acta.admin</code></th></tr></thead><tbody><tr><th>Reader</th><td>yes</td><td></td><td></td><td></td></tr><tr><th>Operator</th><td>yes</td><td>yes</td><td>yes</td><td></td></tr><tr><th>Admin</th><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr></tbody></table></div>
 <p>The roles are the host's. Acta reads the policies and has no users or roles of its own.</p>
@@ -142,7 +137,7 @@ GET /acta/api/v1/capabilities -&gt; 401</code></pre></figure>
 <ul class="plain"><li>Nobody signed in: the dashboard redirects to <code>/sign-in</code>, the API answers 401, and a sign-in post without its antiforgery token answers 400.</li><li>Reader reads the jobs list (200), holds <code>acta.read</code> alone, and is refused a pause sent by hand (403, naming <code>acta.control</code>); the job stays as it was.</li><li>Operator pauses the job (200 <code>applied</code>, and the job reads back Paused) and is refused suspending the namespace (403, naming <code>acta.admin</code>).</li><li>Admin suspends and resumes the namespace (200 <code>applied</code> each, read back).</li><li>After sign-out the API answers 401 again.</li></ul>
 <p>A 200 alone would not show a change, since a control that finds nothing to do also answers 200, with <code>already-in-state</code>: the run prints each answer's action and reads the state back.</p>
 <h3>Run the experiment</h3>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/400-observability-and-alerts/414-dashboard-sign-in</code></pre></figure>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/400-observability-and-alerts/414-dashboard-sign-in</code></pre></figure>
 <p>Then open the address it prints and sign in as <code>reader</code>, <code>operator</code> or <code>admin</code>; each one's password is its name.</p>
 <ul class="plain"><li>As reader the dashboard is marked read-only and shows no controls. As operator the paused job can be resumed.</li><li>A session lasts two minutes and is never renewed. Leave the dashboard open: it says the session has ended, and a reload goes through the sign-in page and comes back.</li><li>Sign out, or change user, at <code>/sign-in</code>.</li></ul>
 <h3>What a real host changes</h3>
@@ -152,260 +147,12 @@ GET /acta/api/v1/capabilities -&gt; 401</code></pre></figure>
 <h3>Source trail</h3>
 <ul class="plain"><li><a href="https://github.com/acta-dotnet/acta/blob/main/learn/400-observability-and-alerts/414-dashboard-sign-in/dashboard-sign-in.cs"><code>dashboard-sign-in.cs</code></a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/docs/operator-guide.md#permissions">Permissions in the operator guide</a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/src/Acta.AspNetCore/Http/PermissionFilter.cs"><code>PermissionFilter.cs</code></a></li><li><a href="https://github.com/acta-dotnet/acta/blob/main/tests/Acta.Tests/AspNetCore/PermissionTests.cs"><code>PermissionTests.cs</code></a></li></ul>
 </details>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/400-observability-and-alerts/414-dashboard-sign-in"><code>learn/400-observability-and-alerts/414-dashboard-sign-in</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">dashboard-sign-in.cs</span><span class="file-size">243 lines</span></summary><figure class="listing"><figcaption><span class="file">dashboard-sign-in.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to put the dashboard behind your sign-in</span>
-<span class="c">// The dashboard and its API sit behind the host's own sign-in. The host maps its roles to Acta's four permissions;</span>
-<span class="c">// with no session a page goes to the sign-in, and an API call answers 401.</span>
-<span class="k">using</span> System.Net;
-<span class="k">using</span> System.Security.Claims;
-<span class="k">using</span> System.Text.Json.Nodes;
-<span class="k">using</span> System.Text.RegularExpressions;
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.AspNetCore;
-<span class="k">using</span> Acta.Dashboard;
-<span class="k">using</span> Acta.Learn.DashboardSignIn;
-<span class="k">using</span> Microsoft.AspNetCore.Antiforgery;
-<span class="k">using</span> Microsoft.AspNetCore.Authentication;
-<span class="k">using</span> Microsoft.AspNetCore.Authentication.Cookies;
-<span class="k">using</span> Microsoft.AspNetCore.Mvc;
-
-<span class="k">const</span> <span class="k">string</span> jobNamespace = <span class="s">&quot;dashboard-sign-in&quot;</span>;
-<span class="k">const</span> <span class="k">string</span> tokenField = <span class="s">&quot;__RequestVerificationToken&quot;</span>;
-
-<span class="k">var</span> builder = WebApplication.CreateBuilder(args);
-
-<span class="c">// The post with no token below is refused on purpose: keep the developer exception page's trace out of the output.</span>
-builder.Logging.AddFilter(<span class="s">&quot;Microsoft.AspNetCore.Diagnostics&quot;</span>, LogLevel.None);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;DashboardSignInJobs&gt;(jobNamespace);
-});
-
-<span class="c">// The host owns sign-in: Acta ships none. This is ASP.NET Core's cookie handler with no Identity behind it. The ticket is</span>
-<span class="c">// short and never renewed, so a session ends while the dashboard is open; a real host chooses its own lifetime.</span>
-builder
-    .Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(cookie =&gt;
-    {
-        cookie.LoginPath = <span class="s">&quot;/sign-in&quot;</span>;
-        cookie.ExpireTimeSpan = TimeSpan.FromMinutes(2);
-        cookie.SlidingExpiration = <span class="k">false</span>;
-    });
-
-<span class="c">// learn: 1. Map your roles to the four permissions</span>
-<span class="c">// The roles are the host's own. Acta asks for one policy per permission, and mapping throws when one of the four is missing.</span>
-<span class="hl">builder.Services.AddAuthorization(options =&gt;</span>
-<span class="hl">{</span>
-<span class="hl">    options.AddPolicy(ActaPermissions.Read, policy =&gt; policy.RequireRole(<span class="s">&quot;Reader&quot;</span>, <span class="s">&quot;Operator&quot;</span>, <span class="s">&quot;Admin&quot;</span>));</span>
-<span class="hl">    options.AddPolicy(ActaPermissions.Enqueue, policy =&gt; policy.RequireRole(<span class="s">&quot;Operator&quot;</span>, <span class="s">&quot;Admin&quot;</span>));</span>
-<span class="hl">    options.AddPolicy(ActaPermissions.Control, policy =&gt; policy.RequireRole(<span class="s">&quot;Operator&quot;</span>, <span class="s">&quot;Admin&quot;</span>));</span>
-<span class="hl">    options.AddPolicy(ActaPermissions.Admin, policy =&gt; policy.RequireRole(<span class="s">&quot;Admin&quot;</span>));</span>
-<span class="hl">});</span>
-
-<span class="c">// learn: end</span>
-builder.Services.AddAntiforgery();
-
-<span class="k">var</span> app = builder.Build();
-app.UseAuthentication();
-app.UseAuthorization();
-app.UseAntiforgery();
-
-<span class="c">// Three development-only users, each one's password its name. A real host checks its own store. The role comes from</span>
-<span class="c">// here, never from anything the caller sends.</span>
-<span class="k">var</span> roles = <span class="k">new</span> Dictionary&lt;<span class="k">string</span>, <span class="k">string</span>&gt;
-{
-    [<span class="s">&quot;reader&quot;</span>] = <span class="s">&quot;Reader&quot;</span>,
-    [<span class="s">&quot;operator&quot;</span>] = <span class="s">&quot;Operator&quot;</span>,
-    [<span class="s">&quot;admin&quot;</span>] = <span class="s">&quot;Admin&quot;</span>,
-};
-
-<span class="c">// One page signs in and out. Both forms carry an antiforgery token: a cookie alone does not show the person meant the post.</span>
-app.MapGet(<span class="s">&quot;/sign-in&quot;</span>, (HttpContext http, IAntiforgery antiforgery, <span class="k">string</span>? returnUrl) =&gt;
-{
-    <span class="k">var</span> token = antiforgery.GetAndStoreTokens(http).RequestToken;
-    <span class="k">var</span> who = http.User.Identity?.Name <span class="k">is</span> { } name ? <span class="s">$&quot;Signed in as {name}.&quot;</span> : <span class="s">&quot;Nobody is signed in.&quot;</span>;
-    <span class="k">return</span> Results.Content(
-        <span class="s">$&quot;&quot;&quot;</span>
-<span class="s">        &lt;!doctype html&gt;&lt;title&gt;Sign in&lt;/title&gt;</span>
-<span class="s">        &lt;p&gt;{who} Sign in as reader, operator or admin; the password is the name. &lt;a href=&quot;/acta/&quot;&gt;Dashboard&lt;/a&gt;&lt;/p&gt;</span>
-<span class="s">        &lt;form method=&quot;post&quot; action=&quot;/sign-in&quot;&gt;</span>
-<span class="s">          &lt;input type=&quot;hidden&quot; name=&quot;{tokenField}&quot; value=&quot;{token}&quot;&gt;</span>
-<span class="s">          &lt;input type=&quot;hidden&quot; name=&quot;returnUrl&quot; value=&quot;{WebUtility.HtmlEncode(returnUrl)}&quot;&gt;</span>
-<span class="s">          &lt;input name=&quot;name&quot; placeholder=&quot;name&quot; autofocus&gt; &lt;input name=&quot;password&quot; type=&quot;password&quot; placeholder=&quot;password&quot;&gt;</span>
-<span class="s">          &lt;button&gt;Sign in&lt;/button&gt;</span>
-<span class="s">        &lt;/form&gt;</span>
-<span class="s">        &lt;form method=&quot;post&quot; action=&quot;/sign-out&quot;&gt;</span>
-<span class="s">          &lt;input type=&quot;hidden&quot; name=&quot;{tokenField}&quot; value=&quot;{token}&quot;&gt;&lt;button&gt;Sign out&lt;/button&gt;</span>
-<span class="s">        &lt;/form&gt;</span>
-<span class="s">        &quot;&quot;&quot;</span>,
-        <span class="s">&quot;text/html&quot;</span>
-    );
-});
-
-<span class="c">// A route that binds a form is refused with 400 before it runs when the token is missing or wrong.</span>
-app.MapPost(<span class="s">&quot;/sign-in&quot;</span>, <span class="k">async</span> (HttpContext http, [FromForm] <span class="k">string</span> name, [FromForm] <span class="k">string</span> password, [FromForm] <span class="k">string</span>? returnUrl) =&gt;
-{
-    <span class="k">if</span> (!roles.TryGetValue(name, <span class="k">out</span> <span class="k">var</span> role) || password != name)
-    {
-        <span class="k">return</span> Results.Redirect(<span class="s">&quot;/sign-in&quot;</span>);
-    }
-
-    <span class="k">var</span> identity = <span class="k">new</span> ClaimsIdentity(
-        [<span class="k">new</span> Claim(ClaimTypes.Name, name), <span class="k">new</span> Claim(ClaimTypes.Role, role)],
-        CookieAuthenticationDefaults.AuthenticationScheme
-    );
-    <span class="k">await</span> http.SignInAsync(<span class="k">new</span> ClaimsPrincipal(identity));
-
-    <span class="c">// Back to where the browser was headed, when that is a path on this site: a link must not send a signed-in</span>
-    <span class="c">// browser away. LocalRedirect refuses whatever else is not local.</span>
-    <span class="k">return</span> Results.LocalRedirect(returnUrl <span class="k">is</span> [<span class="s">'/'</span>, <span class="k">not</span> (<span class="s">'/'</span> or <span class="s">'\\'</span>), ..] ? returnUrl : <span class="s">&quot;/acta/&quot;</span>);
-});
-
-<span class="c">// Signing out clears this browser's cookie. A copy of the cookie still answers until its ticket ends, which is why</span>
-<span class="c">// the ticket is short.</span>
-app.MapPost(<span class="s">&quot;/sign-out&quot;</span>, <span class="k">async</span> (HttpContext http, IAntiforgery antiforgery) =&gt;
-{
-    <span class="k">if</span> (!<span class="k">await</span> antiforgery.IsRequestValidAsync(http))
-    {
-        <span class="k">return</span> Results.BadRequest();
-    }
-
-    <span class="k">await</span> http.SignOutAsync();
-    <span class="k">return</span> Results.Redirect(<span class="s">&quot;/sign-in&quot;</span>);
-});
-
-<span class="c">// learn: 2. Require the permissions on the dashboard</span>
-<span class="c">// RequirePermissions has Acta check every route, the dashboard's pages included, against the policy named for its</span>
-<span class="c">// permission. With no session a page is sent to the host's own sign-in, and an API call answers 401 with no redirect,</span>
-<span class="c">// which the dashboard shows as an ended session. LocalOnly and the control confirmation stay on.</span>
-<span class="hl">app.MapActa(<span class="s">&quot;/acta&quot;</span>, options =&gt;</span>
-<span class="hl">{</span>
-<span class="hl">    options.EnableControls = <span class="k">true</span>;</span>
-<span class="hl">    options.RequirePermissions = <span class="k">true</span>;</span>
-    <span class="c">// learn: end</span>
-});
-
-<span class="k">await</span> app.StartAsync();
-
-<span class="k">var</span> jobs = app.Services.GetRequiredService&lt;IJobs&gt;();
-<span class="k">var</span> namespaces = app.Services.GetRequiredService&lt;INamespaces&gt;();
-<span class="k">var</span> site = <span class="k">new</span> Uri(app.Urls.First(url =&gt; url.StartsWith(<span class="s">&quot;http://&quot;</span>, StringComparison.Ordinal)));
-
-<span class="c">// An earlier run may have left the namespace suspended, from the dashboard or by stopping midway; it would refuse the job.</span>
-<span class="k">await</span> namespaces.ResumeAsync(jobNamespace);
-
-<span class="c">// A job delayed five minutes, so the worker leaves it alone while the calls below pause it.</span>
-<span class="k">var</span> job = <span class="k">await</span> jobs.ScheduleAsync(<span class="k">new</span> SampleTask(<span class="s">&quot;seeded&quot;</span>), TimeSpan.FromMinutes(5));
-<span class="k">var</span> pause = <span class="s">$&quot;/acta/api/v1/jobs/{job.JobRef}/pause&quot;</span>;
-<span class="k">var</span> suspend = <span class="s">$&quot;/acta/api/v1/namespaces/{jobNamespace}/suspend&quot;</span>;
-
-Console.WriteLine(<span class="s">&quot;Nobody signed in:&quot;</span>);
-<span class="k">using</span> <span class="k">var</span> nobody = Browser();
-<span class="k">await</span> CallAsync(nobody, HttpMethod.Get, <span class="s">&quot;/acta/&quot;</span>);
-<span class="k">await</span> CallAsync(nobody, HttpMethod.Get, <span class="s">&quot;/acta/api/v1/jobs&quot;</span>);
-<span class="k">await</span> CallAsync(nobody, HttpMethod.Post, <span class="s">&quot;/sign-in&quot;</span>, <span class="k">new</span>() { [<span class="s">&quot;name&quot;</span>] = <span class="s">&quot;admin&quot;</span>, [<span class="s">&quot;password&quot;</span>] = <span class="s">&quot;admin&quot;</span> });
-
-Console.WriteLine(<span class="s">&quot;Reader:&quot;</span>);
-<span class="k">using</span> <span class="k">var</span> reader = <span class="k">await</span> SignedInAsync(<span class="s">&quot;reader&quot;</span>);
-<span class="k">await</span> CallAsync(reader, HttpMethod.Get, <span class="s">&quot;/acta/api/v1/jobs&quot;</span>);
-<span class="k">var</span> held = <span class="k">await</span> CallAsync(reader, HttpMethod.Get, <span class="s">&quot;/acta/api/v1/capabilities&quot;</span>);
-Console.WriteLine(<span class="s">$&quot;  holds {string.Join(&quot;, &quot;, held![&quot;permissions&quot;]!.AsArray().Select(p =&gt; p!.GetValue&lt;string&gt;()))}&quot;</span>);
-<span class="k">await</span> CallAsync(reader, HttpMethod.Post, pause);
-Console.WriteLine(<span class="s">$&quot;  the job is {(await jobs.GetAsync(job))!.Status}&quot;</span>);
-
-Console.WriteLine(<span class="s">&quot;Operator:&quot;</span>);
-<span class="k">using</span> <span class="k">var</span> @operator = <span class="k">await</span> SignedInAsync(<span class="s">&quot;operator&quot;</span>);
-<span class="k">await</span> CallAsync(@operator, HttpMethod.Post, pause);
-Console.WriteLine(<span class="s">$&quot;  the job is {(await jobs.GetAsync(job))!.Status}&quot;</span>);
-<span class="k">await</span> CallAsync(@operator, HttpMethod.Post, suspend);
-
-Console.WriteLine(<span class="s">&quot;Admin:&quot;</span>);
-<span class="k">using</span> <span class="k">var</span> admin = <span class="k">await</span> SignedInAsync(<span class="s">&quot;admin&quot;</span>);
-<span class="k">await</span> CallAsync(admin, HttpMethod.Post, suspend);
-Console.WriteLine(<span class="s">$&quot;  the namespace is {(await namespaces.GetAsync(jobNamespace))!.Status}&quot;</span>);
-<span class="k">await</span> CallAsync(admin, HttpMethod.Post, <span class="s">$&quot;/acta/api/v1/namespaces/{jobNamespace}/resume&quot;</span>);
-Console.WriteLine(<span class="s">$&quot;  the namespace is {(await namespaces.GetAsync(jobNamespace))!.Status}&quot;</span>);
-<span class="k">await</span> CallAsync(admin, HttpMethod.Post, <span class="s">&quot;/sign-out&quot;</span>, <span class="k">new</span>() { [tokenField] = <span class="k">await</span> TokenAsync(admin) });
-<span class="k">await</span> CallAsync(admin, HttpMethod.Get, <span class="s">&quot;/acta/api/v1/capabilities&quot;</span>);
-
-Console.WriteLine();
-Console.WriteLine(<span class="s">$&quot;Open {app.Urls.First()}/acta/ and sign in as reader, operator or admin; the password is the name.&quot;</span>);
-Console.WriteLine(<span class="s">&quot;A session lasts two minutes: leave the dashboard open and it says the session has ended.&quot;</span>);
-Console.WriteLine(<span class="s">&quot;Sign out, or change user, at /sign-in. Press Ctrl+C to stop.&quot;</span>);
-
-<span class="k">await</span> app.WaitForShutdownAsync();
-
-<span class="c">// A browser of its own: its cookies, and no redirect followed, so each answer prints as the server gave it.</span>
-HttpClient Browser() =&gt; <span class="k">new</span>(<span class="k">new</span> HttpClientHandler { AllowAutoRedirect = <span class="k">false</span> }) { BaseAddress = site };
-
-<span class="c">// The token the sign-in page hands this browser, with the cookie that pairs with it.</span>
-<span class="k">async</span> Task&lt;<span class="k">string</span>&gt; TokenAsync(HttpClient browser) =&gt;
-    Regex.Match(<span class="k">await</span> browser.GetStringAsync(<span class="s">&quot;/sign-in&quot;</span>), <span class="s">$&quot;name=\&quot;{tokenField}\&quot; value=\&quot;([^\&quot;]+)\&quot;&quot;</span>).Groups[1].Value;
-
-<span class="c">// Signs a new browser in through the form, as a person would.</span>
-<span class="k">async</span> Task&lt;HttpClient&gt; SignedInAsync(<span class="k">string</span> name)
-{
-    <span class="k">var</span> browser = Browser();
-    <span class="k">await</span> CallAsync(
-        browser,
-        HttpMethod.Post,
-        <span class="s">&quot;/sign-in&quot;</span>,
-        <span class="k">new</span>()
-        {
-            [tokenField] = <span class="k">await</span> TokenAsync(browser),
-            [<span class="s">&quot;name&quot;</span>] = name,
-            [<span class="s">&quot;password&quot;</span>] = name,
-        }
-    );
-    <span class="k">return</span> browser;
-}
-
-<span class="c">// One call. It prints the status and what the answer carried: where a redirect leads, the permission a 403 names,</span>
-<span class="c">// the action a control answered.</span>
-<span class="k">async</span> Task&lt;JsonNode?&gt; CallAsync(HttpClient browser, HttpMethod method, <span class="k">string</span> path, Dictionary&lt;<span class="k">string</span>, <span class="k">string</span>&gt;? form = <span class="k">null</span>)
-{
-    <span class="k">using</span> <span class="k">var</span> request = <span class="k">new</span> HttpRequestMessage(method, path);
-    <span class="k">if</span> (form <span class="k">is</span> <span class="k">not</span> <span class="k">null</span>)
-    {
-        request.Content = <span class="k">new</span> FormUrlEncodedContent(form);
-    }
-    <span class="k">else</span> <span class="k">if</span> (method == HttpMethod.Post)
-    {
-        <span class="c">// A control is confirmed by this header or by a JSON body.</span>
-        request.Headers.Add(<span class="s">&quot;X-Acta-Control&quot;</span>, <span class="s">&quot;true&quot;</span>);
-    }
-
-    <span class="k">using</span> <span class="k">var</span> response = <span class="k">await</span> browser.SendAsync(request);
-    <span class="k">var</span> text = <span class="k">await</span> response.Content.ReadAsStringAsync();
-    <span class="k">var</span> json =
-        response.Content.Headers.ContentType?.MediaType?.EndsWith(<span class="s">&quot;json&quot;</span>, StringComparison.Ordinal) == <span class="k">true</span> ? JsonNode.Parse(text) : <span class="k">null</span>;
-    <span class="k">var</span> carried = response.Headers.Location?.OriginalString ?? (json?[<span class="s">&quot;detail&quot;</span>] ?? json?[<span class="s">&quot;action&quot;</span>])?.GetValue&lt;<span class="k">string</span>&gt;();
-    Console.WriteLine(<span class="s">$&quot;  {method} {path} -&gt; {(int)response.StatusCode} {carried}&quot;</span>.TrimEnd());
-    <span class="k">return</span> json;
-}
-
-<span class="k">namespace</span> Acta.Learn.DashboardSignIn
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> SampleTask(<span class="k">string</span> Id);
-
-    <span class="k">public</span> <span class="k">static</span> <span class="k">class</span> SampleTaskJob
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sample-task&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(SampleTask input) { }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/412-tenant-scope">How to record which tenant a job is for</a><span>Watch and control running work</span></li></ul></div>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/400-observability-and-alerts/414-dashboard-sign-in/dashboard-sign-in.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/412-tenant-scope">How to record which tenant a job is for</a><span>Watch and control running work</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/414-dashboard-sign-in.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/414-dashboard-sign-in.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-operate">Watch and control running work</a></p>
         <ol>
             <li><a href="/learn/021-jobs-cli" data-id="021"><span class="rail-n">1</span>Inspect a job from the command line</a></li>
@@ -425,8 +172,8 @@ HttpClient Browser() =&gt; <span class="k">new</span>(<span class="k">new</span>
             <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">15</span>Choose how many events a job records</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="414" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/413-http-api-authorization" rel="prev">Previous</a><a href="/learn/412-tenant-scope" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/413-http-api-authorization" rel="prev" aria-label="Previous: Require permissions on the HTTP API">Previous</a><a href="/learn/412-tenant-scope" rel="next" aria-label="Next: Record which tenant a job is for">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

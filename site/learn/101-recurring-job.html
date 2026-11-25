@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Run work on a schedule","item":"https://useacta.net/learn#s-schedule"},{"@type":"ListItem","position":3,"name":"How to run a job on a repeating schedule","item":"https://useacta.net/learn/101-recurring-job"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/101-recurring-job.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/101-recurring-job.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/100-scheduling/101-recurring-job"><code>learn/100-scheduling/101-recurring-job</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/101-recurring-job.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Put a schedule on the job</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Put a schedule on the job</h2>
 <p><code>[Schedule]</code> takes a name and a cron, here one of the <code>Cron</code> constants, read in UTC unless <code>TimeZoneId</code> says otherwise. One permanent job fires on the cadence, and the count each firing returns replaces the result the last one stored. <code>EventRecording = Failures</code> keeps a frequent schedule from writing an event for every firing that succeeds, and the build warns when a schedule faster than once a minute leaves it out. Nothing enqueues a scheduled job, so its input is an empty record.</p>
-<figure class="listing"><figcaption><span class="file">recurring-job.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> PurgeStaleSessionsJob
+<figure class="listing"><figcaption><span class="file">recurring-job.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy recurring-job.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> PurgeStaleSessionsJob
 {
 <span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;purge-stale-sessions&quot;</span>, <span class="st" data-st="event-recording" tabindex="0">EventRecording = EventRecordingCode.Failures</span>)]</span></span>
 <span class="hl">    <span class="a">[Schedule(<span class="s">&quot;every-15-seconds&quot;</span>, <span class="st" data-st="expression" tabindex="0">Cron.Every15Seconds</span>)]</span></span>
@@ -93,68 +88,20 @@
         <span class="k">return</span> purged;
     }
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/100-scheduling/101-recurring-job</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>[every-15-seconds] purged</code></pre></figure>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/100-scheduling/101-recurring-job</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">[every-15-seconds] purged</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>A schedule is written by a deploy: <code>jobs migrate</code> or <code>jobs deploy</code> in production, the development start on your own machine.</li><li>A permanent job keeps its step results from one firing to the next, so a step that succeeded answers the next firing from its record. End the handler with <code>await ctx.ResetStateAsync(ct)</code>, as its last action, and each firing starts clean. A step named per firing, <code>$&quot;send.f{ctx.FiringId:N}&quot;</code>, also runs every time, but each firing then leaves a step row that is kept as long as the job, and a permanent job lives as long as its schedule.</li><li>The handler does its bounded work and returns. Never loop inside it: the schedule brings the next firing.</li><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;purge-stale-sessions&quot;)]</code> and the namespace in <code>Run&lt;RecurringJobs&gt;(&quot;recurring-job&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/100-scheduling/101-recurring-job"><code>learn/100-scheduling/101-recurring-job</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">recurring-job.cs</span><span class="file-size">43 lines</span></summary><figure class="listing"><figcaption><span class="file">recurring-job.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to run a job on a repeating schedule</span>
-<span class="c">// `[Schedule]` with a cron makes one permanent job that fires on that cadence, with nothing to enqueue.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.Recurring;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;RecurringJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;recurring-job&quot;</span>);
-});
-
-<span class="c">// No enqueue: the deploy creates one permanent job for the [Schedule] below, and it fires on its cron cadence.</span>
-<span class="k">await</span> builder.Build().RunAsync();
-
-<span class="k">namespace</span> Acta.Learn.Recurring
-{
-    <span class="k">public</span> <span class="k">readonly</span> <span class="k">record</span> <span class="k">struct</span> PurgeStaleSessions;
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> PurgeStaleSessionsJob
-    {
-        <span class="c">// learn: Put a schedule on the job</span>
-        <span class="c">// `[Schedule]` takes a name and a cron, here one of the `Cron` constants, read in UTC unless `TimeZoneId`</span>
-        <span class="c">// says otherwise. One permanent job fires on the cadence, and the count each firing returns replaces the</span>
-        <span class="c">// result the last one stored. `EventRecording = Failures` keeps a frequent schedule from writing an event</span>
-        <span class="c">// for every firing that succeeds, and the build warns when a schedule faster than once a minute leaves it out. Nothing enqueues a scheduled job, so its input is an</span>
-        <span class="c">// empty record.</span>
-<span class="hl">        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;purge-stale-sessions&quot;</span>, <span class="st" data-st="event-recording" tabindex="0">EventRecording = EventRecordingCode.Failures</span>)]</span></span>
-<span class="hl">        <span class="a">[Schedule(<span class="s">&quot;every-15-seconds&quot;</span>, <span class="st" data-st="expression" tabindex="0">Cron.Every15Seconds</span>)]</span></span>
-        <span class="c">// learn: end</span>
-        <span class="k">public</span> <span class="k">async</span> Task&lt;<span class="k">int</span>&gt; Handle(PurgeStaleSessions input, JobContext context, CancellationToken ct)
-        {
-            <span class="k">await</span> Task.Delay(100, ct);
-            <span class="k">var</span> purged = Random.Shared.Next(0, 25);
-            Console.WriteLine(
-                <span class="s">$&quot;{DateTime.UtcNow:HH:mm:ss} UTC [{string.Join(&quot;, &quot;, context.TriggeringSchedules.Select(s =&gt; s.ScheduleName))}] purged {purged} stale sessions&quot;</span>
-            );
-            <span class="k">return</span> purged;
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/104-timezone-schedule">How to run a job every day at a set hour in your time zone</a><span>Run work on a schedule</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A schedule is written by a deploy: <code>jobs migrate</code> or <code>jobs deploy</code> in production, the development start on your own machine.</li><li>A permanent job keeps its step results from one firing to the next, so a step that succeeded answers the next firing from its record. End the handler with <code>await ctx.ResetStateAsync(ct)</code>, as its last action, and each firing starts clean. A step named per firing, <code>$&quot;send.f{ctx.FiringId:N}&quot;</code>, also runs every time, but each firing then leaves a step row that is kept as long as the job, and a permanent job lives as long as its schedule.</li><li>The handler does its bounded work and returns. Never loop inside it: the schedule brings the next firing.</li><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;purge-stale-sessions&quot;)]</code> and the namespace in <code>Run&lt;RecurringJobs&gt;(&quot;recurring-job&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/101-recurring-job/recurring-job.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/104-timezone-schedule">How to run a job every day at a set hour in your time zone</a><span>Run work on a schedule</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/101-recurring-job.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/101-recurring-job.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-schedule">Run work on a schedule</a></p>
         <ol>
             <li aria-current="page"><a href="/learn/101-recurring-job" data-id="101"><span class="rail-n">1</span>Run a job on a repeating schedule</a></li>
@@ -172,8 +119,8 @@ builder.Services.UseActa(j =&gt;
             <li><a href="/learn/214-reset-state" data-id="214"><span class="rail-n">13</span>Start each firing of a recurring job clean</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="101" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><span></span><a href="/learn/104-timezone-schedule" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><span></span><a href="/learn/104-timezone-schedule" rel="next" aria-label="Next: Run a job every day at a set hour in your time zone">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>

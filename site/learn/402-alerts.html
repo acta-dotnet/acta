@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Get told when something breaks","item":"https://useacta.net/learn#s-alerts"},{"@type":"ListItem","position":3,"name":"How to raise an alert from a handler","item":"https://useacta.net/learn/402-alerts"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
-  <link rel="alternate" type="text/markdown" href="/learn/402-alerts.md" title="This page as Markdown, for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/402-alerts.md" title="This page as Markdown" />
   <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -67,19 +67,14 @@
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/400-observability-and-alerts/402-alerts"><code>learn/400-observability-and-alerts/402-alerts</code></a>
-        <div class="reader" role="group" aria-label="Read this page as">
-        <span class="reader-label">Read as</span>
-        <button type="button" data-reader="person" aria-pressed="true">a person</button>
-        <button type="button" data-reader="agent" aria-pressed="false" data-md="/learn/402-alerts.md">an agent</button>
-      </div>
       </div>
     </header>
     <div class="wrap howto-body">
-      <article class="howto person-face">
+      <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<div class="step"><h2><span class="step-n">1</span>Raise the alert from the handler</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Raise the alert from the handler</h2>
 <p>No channel name routes to the implicit &quot;default&quot; channel (log transport). The database stores only the channel name; delivery configuration comes from worker startup.</p>
-<figure class="listing"><figcaption><span class="file">alerts.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;verify-backup&quot;</span>)]</span>
+<figure class="listing"><figcaption><span class="file">alerts.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy alerts.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;verify-backup&quot;</span>)]</span>
 <span class="k">public</span> <span class="k">async</span> Task Handle(VerifyBackup input, JobContext context, CancellationToken ct)
 {
     <span class="k">await</span> Task.Delay(50, ct);
@@ -99,10 +94,10 @@
 
     Console.WriteLine(<span class="s">$&quot;[{input.FolderName}] backup verified OK&quot;</span>);
 }</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">2</span>Read the alerts back</h2>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Read the alerts back</h2>
 <p>An alert is a row: the list answers its severity, its channel, and whether it was delivered.</p>
-<figure class="listing"><figcaption><span class="file">alerts.cs</span><span class="note">excerpt</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// Handler raises an operator alert; read it back through the read-only operator query surface.</span>
+<figure class="listing"><figcaption><span class="file">alerts.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy alerts.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// Handler raises an operator alert; read it back through the read-only operator query surface.</span>
 <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> VerifyBackup(<span class="s">&quot;photos&quot;</span>, Healthy: <span class="k">false</span>));
 <span class="k">await</span> Task.Delay(800);
 
@@ -115,97 +110,21 @@
 }
 
 <span class="k">await</span> host.StopAsync();</code></pre></figure>
-</div>
-<div class="step"><h2><span class="step-n">3</span>Run it and check the output</h2>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button">Copy</button></figcaption><pre><code>dotnet run --project learn/400-observability-and-alerts/402-alerts</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button">Copy</button></figcaption><pre><code>[photos] backup is bad - alert raised
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/400-observability-and-alerts/402-alerts</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">[photos] backup is bad - alert raised
 alert [Error] Backup verification failed: photos -&gt; channel 'default'</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
-</div>
-<div class="step plain-step"><h2>Remember</h2><ul class="rules"><li>The <code>AlertAsync</code> call is a bare line, so it runs again on every re-entry of the handler: without a <code>deduplicationKey</code> each run inserts another alert. Raise it in a step, or give it a key.</li><li><code>AlertAsync</code> answers its <code>AlertRef</code>, and <code>acta.Alerts.ResolveAsync(alertRef)</code> resolves it. An alert raised with a key resolves with <code>ctx.ResolveAlertAsync(key, ct)</code>.</li><li>The row is written at once; delivery to the channel runs on the <code>sys.alerts</code> pass, within about a minute.</li><li>The name in <code>[Job(&quot;verify-backup&quot;)]</code> and the namespace in <code>Run&lt;AlertsJobs&gt;(&quot;alerts&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>VerifyBackup</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>verify-backup-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></div>
-<div class="step plain-step"><h2>The whole program</h2>
-<p>Every file of <a href="https://github.com/acta-dotnet/acta/tree/main/learn/400-observability-and-alerts/402-alerts"><code>learn/400-observability-and-alerts/402-alerts</code></a>, as it is compiled.</p>
-<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages. In your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>, as in <a href="/learn/001-hello-acta">how to run your first job</a>.</p>
-<details class="source-file"><summary><span class="file-name">alerts.cs</span><span class="file-size">71 lines</span></summary><figure class="listing"><figcaption><span class="file">alerts.cs</span><button class="copy" type="button">Copy</button></figcaption><pre><code><span class="c">// How to raise an alert from a handler</span>
-<span class="c">// `AlertAsync` in a handler raises an alert for the people who operate the system, and `operations.Alerts` reads it</span>
-<span class="c">// back.</span>
-<span class="k">using</span> Acta;
-<span class="k">using</span> Acta.Learn.Alerts;
-<span class="k">using</span> Microsoft.Extensions.DependencyInjection;
-<span class="k">using</span> Microsoft.Extensions.Hosting;
-
-<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;AlertsJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;alerts&quot;</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-
-<span class="c">// Handler raises an operator alert; read it back through the read-only operator query surface.</span>
-<span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> VerifyBackup(<span class="s">&quot;photos&quot;</span>, Healthy: <span class="k">false</span>));
-<span class="k">await</span> Task.Delay(800);
-
-<span class="k">var</span> queries = host.Services.GetRequiredService&lt;IActaOperations&gt;();
-
-<span class="c">// learn: 2. Read the alerts back</span>
-<span class="c">// An alert is a row: the list answers its severity, its channel, and whether it was delivered.</span>
-<span class="hl"><span class="k">var</span> alerts = <span class="k">await</span> queries.Alerts.ListAsync(<span class="k">new</span> ListAlertsQuery(JobNamespace: <span class="s">&quot;alerts&quot;</span>));</span>
-
-<span class="c">// learn: end</span>
-<span class="k">foreach</span> (<span class="k">var</span> alert <span class="k">in</span> alerts.Items)
-{
-    Console.WriteLine(<span class="s">$&quot;alert [{alert.Severity}] {alert.Title} -&gt; channel '{alert.ChannelName}', delivery {alert.DeliveryStatus}&quot;</span>);
-}
-
-<span class="k">await</span> host.StopAsync();
-
-<span class="k">namespace</span> Acta.Learn.Alerts
-{
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">record</span> VerifyBackup(<span class="k">string</span> FolderName, <span class="k">bool</span> Healthy);
-
-    <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> VerifyBackupJob
-    {
-        <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;verify-backup&quot;</span>)]</span>
-        <span class="k">public</span> <span class="k">async</span> Task Handle(VerifyBackup input, JobContext context, CancellationToken ct)
-        {
-            <span class="k">await</span> Task.Delay(50, ct);
-
-            <span class="k">if</span> (!input.Healthy)
-            {
-                <span class="c">// learn: 1. Raise the alert from the handler</span>
-                <span class="c">// No channel name routes to the implicit &quot;default&quot; channel (log transport). The</span>
-                <span class="c">// database stores only the channel name; delivery configuration comes from worker startup.</span>
-<span class="hl">                <span class="k">await</span> context.AlertAsync(</span>
-<span class="hl">                    title: <span class="s">$&quot;Backup verification failed: {input.FolderName}&quot;</span>,</span>
-<span class="hl">                    message: <span class="s">$&quot;The nightly backup of '{input.FolderName}' is missing or corrupt.&quot;</span>,</span>
-<span class="hl">                    severityCode: AlertSeverityCode.Error,</span>
-<span class="hl">                    deduplicationKey: <span class="s">$&quot;backup-failed:{input.FolderName}&quot;</span>,</span>
-<span class="hl">                    ct: ct</span>
-<span class="hl">                );</span>
-                <span class="c">// learn: end</span>
-                Console.WriteLine(<span class="s">$&quot;[{input.FolderName}] backup is bad - alert raised&quot;</span>);
-                <span class="k">return</span>;
-            }
-
-            Console.WriteLine(<span class="s">$&quot;[{input.FolderName}] backup verified OK&quot;</span>);
-        }
-    }
-}</code></pre></figure>
-</details></div>
-<div class="step plain-step"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/403-alert-channel">How to send alerts to your own channel</a><span>Get told when something breaks</span></li></ul></div>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The <code>AlertAsync</code> call is a bare line, so it runs again on every re-entry of the handler: without a <code>deduplicationKey</code> each run inserts another alert. Raise it in a step, or give it a key.</li><li><code>AlertAsync</code> answers its <code>AlertRef</code>, and <code>acta.Alerts.ResolveAsync(alertRef)</code> resolves it. An alert raised with a key resolves with <code>ctx.ResolveAlertAsync(key, ct)</code>.</li><li>The row is written at once; delivery to the channel runs on the <code>sys.alerts</code> pass, within about a minute.</li><li>The name in <code>[Job(&quot;verify-backup&quot;)]</code> and the namespace in <code>Run&lt;AlertsJobs&gt;(&quot;alerts&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>VerifyBackup</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>verify-backup-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/400-observability-and-alerts/402-alerts/alerts.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/403-alert-channel">How to send alerts to your own channel</a><span>Get told when something breaks</span></li></ul></section>
       </article>
-      <article class="agent-face" hidden>
-        <figure class="listing agent"><figcaption><span class="file">/learn/402-alerts.md</span><span class="note" data-md-size></span><a class="copy" href="/learn/402-alerts.md">Open</a><button class="copy" type="button">Copy</button></figcaption><pre><code id="md-body">Loading the Markdown.</code></pre></figure>
-        <p class="hint">This is the page an agent receives: the same how-to as plain Markdown, at this page's address with <code>.md</code> added.</p>
-      </article>
-      <aside class="howto-rail" aria-label="This section">
+      <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-alerts">Get told when something breaks</a></p>
         <ol>
             <li><a href="/learn/406-automatic-failure-alerts" data-id="406"><span class="rail-n">1</span>Get an alert when a job fails</a></li>
@@ -215,8 +134,8 @@ builder.Services.UseActa(j =&gt;
             <li><a href="/learn/411-alert-escalation" data-id="411"><span class="rail-n">5</span>Escalate an alert as failures add up</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="402" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/406-automatic-failure-alerts" rel="prev">Previous</a><a href="/learn/403-alert-channel" rel="next">Next</a></p>
-      </aside>
+        <p class="rail-turn"><a href="/learn/406-automatic-failure-alerts" rel="prev" aria-label="Previous: Get an alert when a job fails">Previous</a><a href="/learn/403-alert-channel" rel="next" aria-label="Next: Send alerts to your own channel">Next</a></p>
+      </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">
       <h2 id="newcomer-title">New to Acta?</h2>
