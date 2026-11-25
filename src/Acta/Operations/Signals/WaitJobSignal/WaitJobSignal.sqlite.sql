@@ -91,7 +91,7 @@ SELECT
     'The wait for '
     || CASE
         WHEN @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-            THEN 'child ' || COALESCE('''' || ch.idempotency_key || '''', 'job ' || substr(@p_checkpoint_name, 11))
+            THEN 'child ' || COALESCE('''' || ch.idempotency_key || '''', 'job_' || substr(@p_checkpoint_name, 11))
         ELSE 'signal ''' || @p_checkpoint_name || ''''
     END || ' expired.',
     1 /* JobPayloadFormat.Json */,
@@ -113,8 +113,9 @@ LEFT JOIN {{schema}}.jobs ch
     ON
         @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
         AND ch.parent_job_id = j.job_id
-        -- A seek on the child's id, the latch name's tail, so no sibling row is read.
-        AND ch.job_id = CAST(substr(@p_checkpoint_name, 11) AS INTEGER)
+        -- A seek on the child's ref, the latch name's tail in the dashed form job_ref stores, so no sibling row is read.
+        AND ch.job_ref = substr(@p_checkpoint_name, 11, 8) || '-' || substr(@p_checkpoint_name, 19, 4) || '-'
+        || substr(@p_checkpoint_name, 23, 4) || '-' || substr(@p_checkpoint_name, 27, 4) || '-' || substr(@p_checkpoint_name, 31)
 WHERE
     c.job_id = @p_job_id AND c.checkpoint_kind_code = @p_checkpoint_kind_code AND c.checkpoint_name = @p_checkpoint_name
     AND c.checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */

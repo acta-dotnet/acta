@@ -12,6 +12,7 @@ CREATE TEMP TABLE _cancel_job (
     from_version BIGINT NOT NULL,
     lane_id BIGINT,
     parent_job_id BIGINT,
+    job_ref UUID NOT NULL,
     namespace_id INT NOT NULL,
     lineage_root_job_id BIGINT,
     definition_id INT NOT NULL,
@@ -32,10 +33,10 @@ WHERE l.lane_id = (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id 
 FOR UPDATE;
 
 INSERT INTO _cancel_job (
-    from_status, from_version, lane_id, parent_job_id, namespace_id, lineage_root_job_id, definition_id, tenant_id,
+    from_status, from_version, lane_id, parent_job_id, job_ref, namespace_id, lineage_root_job_id, definition_id, tenant_id,
     execution_number, worker_id, event_recording_code, applied)
 SELECT
-    r.job_status_code, r.version, r.lane_id, j.parent_job_id, j.namespace_id, j.lineage_root_job_id, j.definition_id, j.tenant_id,
+    r.job_status_code, r.version, r.lane_id, j.parent_job_id, j.job_ref, j.namespace_id, j.lineage_root_job_id, j.definition_id, j.tenant_id,
     r.execution_number, r.leased_by_worker_id, j.event_recording_code,
     (@p_expected_version IS NULL OR r.version = @p_expected_version)
     AND r.job_status_code IN (
@@ -235,6 +236,7 @@ SELECT
     END::SMALLINT AS action,
     CASE WHEN s.applied THEN 220 /* JobStatusCode.Cancelled */ ELSE s.from_status END::SMALLINT AS status,
     s.parent_job_id,
+    s.job_ref,
     CASE WHEN s.applied THEN s.from_version + 1 ELSE s.from_version END AS version,
     CASE WHEN EXISTS (SELECT 1 FROM _cancel_job_promoted) THEN 1 ELSE 0 END::SMALLINT AS lane_promoted
 FROM (SELECT 1) one

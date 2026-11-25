@@ -19,6 +19,9 @@ BEGIN
             execution_number BIGINT NOT NULL,
             lane_id BIGINT NULL,
             parent_job_id BIGINT NULL,
+            job_ref UNIQUEIDENTIFIER NULL,
+            -- The parent's latch on a child, lowercase as every writer of it builds it: the lock below compares names byte for byte.
+            latch_name AS ('sys.child.' + LOWER(REPLACE(CONVERT(CHAR(36), job_ref), '-', ''))),
             schedule_id INT NULL,
             sig_state TINYINT NULL,
             sig_due DATETIME2(3) NULL,
@@ -44,8 +47,8 @@ BEGIN
             SELECT c.job_id, c.execution_number
             FROM @p_batch c;
         ELSE
-            INSERT INTO @rows (job_id, execution_number, lane_id, parent_job_id, schedule_id)
-            SELECT c.job_id, c.execution_number, r.lane_id, j.parent_job_id, j.schedule_id
+            INSERT INTO @rows (job_id, execution_number, lane_id, parent_job_id, job_ref, schedule_id)
+            SELECT c.job_id, c.execution_number, r.lane_id, j.parent_job_id, j.job_ref, j.schedule_id
             FROM @p_batch c
             INNER JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = c.job_id
             INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = c.job_id;
@@ -122,7 +125,7 @@ BEGIN
                     CROSS JOIN (VALUES (20 /* CheckpointKindCode.Signal */), (50 /* CheckpointKindCode.Child */)) k (kind_code)
                     WHERE c.wait_signal_name IS NOT NULL
                     UNION
-                    SELECT CONCAT(N'{{schema}}.checkpoint:', x.parent_job_id, N':50:sys.child.', x.job_id)
+                    SELECT CONCAT(N'{{schema}}.checkpoint:', x.parent_job_id, N':50:', x.latch_name)
                     FROM @rows x
                     WHERE x.parent_job_id IS NOT NULL;
                     DECLARE @checkpoint_lock NVARCHAR(255) = (SELECT MIN(name) FROM @checkpoint_locks), @checkpoint_lock_result INT;
@@ -492,7 +495,7 @@ BEGIN
                         latch_state TINYINT NULL,
                         parent_status TINYINT NULL,
                         parent_execution BIGINT NULL,
-                        -- The latches' own key order: the name sorts as text, so child 10 comes before child 9.
+                        -- The latches' own key order.
                         PRIMARY KEY (parent_job_id, latch_name)
                     );
 
@@ -500,15 +503,14 @@ BEGIN
                     SELECT
                         d.parent_job_id,
                         d.job_id,
-                        j.job_ref,
+                        x.job_ref,
                         d.job_status_code,
-                        'sys.child.' + CAST(d.job_id AS VARCHAR(20)),
+                        x.latch_name,
                         -- The collation goes on the text before the cast, so a failure message reaches the bytes as UTF-8.
                         CAST(
                             CAST(
                                 (
-                                    N'{"childJobId":' + CAST(d.job_id AS NVARCHAR(20))
-                                    + N',"status":' + CAST(d.job_status_code AS NVARCHAR(3))
+                                    N'{"status":' + CAST(d.job_status_code AS NVARCHAR(3))
                                     + N',"executionNumber":' + CAST(d.execution_number AS NVARCHAR(20))
                                     -- A failed landing carries its message, so the parent's outcome can say why.
                                     + CASE
@@ -525,7 +527,12 @@ BEGIN
                         -- The landing names the child as its parent named it, how it ended, and the child's own message; the cast
                         -- caps it in UTF-16 units, which LEFT does not count under a supplementary-character collation.
                         CAST(LEFT(
-                            N'Child ' + COALESCE(N'''' + j.idempotency_key COLLATE DATABASE_DEFAULT + N'''', N'job ' + CAST(d.job_id AS NVARCHAR(20))) + N' '
+                            N'Child '
+                            + COALESCE(
+                                N'''' + j.idempotency_key COLLATE DATABASE_DEFAULT + N'''',
+                                N'job_' + LOWER(REPLACE(CONVERT(CHAR(36), x.job_ref), '-', ''))
+                            )
+                            + N' '
                             + CASE d.job_status_code
                                 WHEN 100 /* JobStatusCode.Succeeded */ THEN N'succeeded'
                                 WHEN 200 /* JobStatusCode.Failed */ THEN N'failed'
@@ -535,6 +542,7 @@ BEGIN
                         ) AS NVARCHAR(512))
                     FROM @done d
                     INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
+                    INNER JOIN @rows x ON x.job_id = d.job_id AND x.execution_number = d.execution_number
                     INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
                     WHERE
                         d.parent_job_id IS NOT NULL

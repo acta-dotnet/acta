@@ -1394,7 +1394,7 @@ BEGIN
     IF v_children IS NOT NULL THEN
         PERFORM 1
         FROM {{schema}}.checkpoints s
-        INNER JOIN {{schema}}.jobs j ON s.job_id = j.parent_job_id AND s.checkpoint_name = 'sys.child.' || j.job_id::text
+        INNER JOIN {{schema}}.jobs j ON s.job_id = j.parent_job_id AND s.checkpoint_name = 'sys.child.' || replace(j.job_ref::text, '-', '')
         WHERE j.job_id = ANY (v_children) AND s.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
         ORDER BY s.job_id, s.checkpoint_name
         FOR UPDATE OF s;
@@ -1419,7 +1419,7 @@ BEGIN
                 c.event_message,
                 -- The landing names the child as its parent named it, how it ended, and the child's own message.
                 LEFT(
-                    'Child ' || COALESCE('''' || j.idempotency_key || '''', 'job ' || r.job_id) || ' '
+                    'Child ' || COALESCE('''' || j.idempotency_key || '''', 'job_' || replace(j.job_ref::text, '-', '')) || ' '
                     || CASE r.job_status_code
                         WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
                         WHEN 200 /* JobStatusCode.Failed */ THEN 'failed'
@@ -1446,7 +1446,7 @@ BEGIN
                 ON
                     l.job_id = j.parent_job_id
                     AND l.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-                    AND l.checkpoint_name = 'sys.child.' || r.job_id::text
+                    AND l.checkpoint_name = 'sys.child.' || replace(j.job_ref::text, '-', '')
             WHERE
                 c.job_id = ANY (v_children)
                 AND r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
@@ -1459,7 +1459,7 @@ BEGIN
             SELECT
                 s.parent_job_id,
                 50 /* CheckpointKindCode.Child */,
-                'sys.child.' || s.child_job_id::text,
+                'sys.child.' || replace(s.child_ref::text, '-', ''),
                 110 /* CheckpointStatusCode.Set */,
                 1 /* JobPayloadFormat.Json */,
                 -- A failed landing carries its message, so the parent's outcome can say why without reading the child's timeline.
@@ -1467,10 +1467,9 @@ BEGIN
                     CASE
                         WHEN s.child_status = 200 /* JobStatusCode.Failed */ AND s.event_message IS NOT NULL
                             THEN json_build_object(
-                                'childJobId', s.child_job_id, 'status', s.child_status, 'executionNumber', s.child_execution,
-                                'failureMessage', s.event_message
+                                'status', s.child_status, 'executionNumber', s.child_execution, 'failureMessage', s.event_message
                             )
-                        ELSE json_build_object('childJobId', s.child_job_id, 'status', s.child_status, 'executionNumber', s.child_execution)
+                        ELSE json_build_object('status', s.child_status, 'executionNumber', s.child_execution)
                     END::text,
                     'UTF8'
                 ),
@@ -2769,7 +2768,7 @@ CREATE OR REPLACE FUNCTION {{schema}}.raise_job_signal(
     p_actor VARCHAR,
     p_details_format_id SMALLINT,
     p_details BYTEA,
-    p_child_job_id BIGINT,
+    p_child_job_ref UUID,
     p_child_status SMALLINT
 )
 RETURNS TABLE (action SMALLINT, status SMALLINT)
@@ -2783,6 +2782,7 @@ DECLARE
     v_expired BOOLEAN := FALSE;
     v_message VARCHAR;
     v_landing VARCHAR;
+    v_child_ref VARCHAR;
     v_from_status SMALLINT;
     v_namespace_id INT;
     v_lineage_root_job_id BIGINT;
@@ -2857,8 +2857,11 @@ BEGIN
 
     -- A child latch for an outcome the child no longer holds writes nothing: the child was restarted since, and its
     -- next landing raises the latch itself. A purged child has no row, and its latch is raised.
-    IF p_child_job_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM {{schema}}.jobs_state c WHERE c.job_id = p_child_job_id AND c.job_status_code <> p_child_status) THEN
+    IF p_child_job_ref IS NOT NULL AND EXISTS (
+        SELECT 1
+        FROM {{schema}}.jobs cj
+        INNER JOIN {{schema}}.jobs_state c ON c.job_id = cj.job_id
+        WHERE cj.job_ref = p_child_job_ref AND c.job_status_code <> p_child_status) THEN
         RETURN QUERY SELECT 3 /* ControlAction.Rejected */::SMALLINT, v_from_status;
         RETURN;
     END IF;
@@ -2886,11 +2889,12 @@ BEGIN
     -- COALESCE, not a bare comparison: a first raise has no checkpoint at all, and NULL = 30 is unknown, which
     -- would skip the upsert below rather than take it.
     v_expired := COALESCE(v_existing = 150 /* CheckpointStatusCode.Expired */, FALSE);
-    -- A child's landing names the child as its parent named it, and how it ended; a purged child keeps its id.
+    -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by its ref.
+    v_child_ref := 'job_' || replace(p_child_job_ref::text, '-', '');
     v_landing := COALESCE(
         p_event_message,
         'Child '
-        || COALESCE((SELECT '''' || c.idempotency_key || '''' FROM {{schema}}.jobs c WHERE c.job_id = p_child_job_id), 'job ' || p_child_job_id)
+        || COALESCE((SELECT '''' || c.idempotency_key || '''' FROM {{schema}}.jobs c WHERE c.job_ref = p_child_job_ref), v_child_ref)
         || ' '
         || CASE p_child_status
             WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
@@ -2939,10 +2943,10 @@ BEGIN
         -- The raise names what was raised: a signal by its name, a child's latch by the child's ref and how it ended.
         -- That it released the job is the reason of the job.resumed beside it. A signal's name is dotted kebab ASCII.
         v_details := CASE
-            WHEN p_child_job_id IS NULL THEN convert_to('{"signal":"' || p_checkpoint_name || '"}', 'UTF8')
+            WHEN p_child_job_ref IS NULL THEN convert_to('{"signal":"' || p_checkpoint_name || '"}', 'UTF8')
             ELSE convert_to(
                 json_strip_nulls(json_build_object(
-                    'child', (SELECT 'job_' || replace(c.job_ref::text, '-', '') FROM {{schema}}.jobs c WHERE c.job_id = p_child_job_id),
+                    'child', v_child_ref,
                     'status', CASE p_child_status
                         WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
                         WHEN 200 /* JobStatusCode.Failed */ THEN 'failed'
@@ -3034,7 +3038,7 @@ $$;
 CREATE OR REPLACE FUNCTION {{schema}}.reclaim_stuck_jobs(
     p_namespace_id INT
 )
-RETURNS TABLE (job_id BIGINT, to_status SMALLINT, parent_job_id BIGINT, lane_repaired SMALLINT)
+RETURNS TABLE (job_id BIGINT, to_status SMALLINT, parent_job_id BIGINT, job_ref UUID, lane_repaired SMALLINT)
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -3303,7 +3307,7 @@ BEGIN
         RETURNING
             r.job_id, j.namespace_id, r.execution_number, j.lineage_root_job_id,
             j.definition_id, j.tenant_id, s.worker_id, r.job_status_code AS new_status, s.event_recording_code,
-            j.parent_job_id, j.schedule_id
+            j.parent_job_id, j.job_ref, j.schedule_id
     ),
     /* An orphaned attempt that spent the budget is the job failing for good; any other lands Ready or back on its
        wait. Every recording level records it in this transaction, so the projector meets every lease-loss transition
@@ -3445,7 +3449,7 @@ BEGIN
             1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}', 'UTF8')
         FROM policy_paused p
     )
-    SELECT r.job_id, r.new_status, r.parent_job_id, 0::SMALLINT
+    SELECT r.job_id, r.new_status, r.parent_job_id, r.job_ref, 0::SMALLINT
     FROM reclaimed r;
 
     -- A head reclaimed to Failed hands its lane on; a head re-armed Ready keeps it. Promotion runs under
@@ -3496,7 +3500,7 @@ BEGIN
     END LOOP;
 
     RETURN QUERY
-    SELECT x.job_id, 10 /* JobStatusCode.Ready */::SMALLINT, NULL::BIGINT, 1::SMALLINT
+    SELECT x.job_id, 10 /* JobStatusCode.Ready */::SMALLINT, NULL::BIGINT, NULL::UUID, 1::SMALLINT
     FROM unnest(v_repaired) AS x (job_id);
 END;
 $$;
@@ -3925,7 +3929,7 @@ BEGIN
             'The wait for '
             || CASE
                 WHEN p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-                    THEN 'child ' || COALESCE('''' || ch.idempotency_key || '''', 'job ' || substr(p_checkpoint_name, 11))
+                    THEN 'child ' || COALESCE('''' || ch.idempotency_key || '''', 'job_' || substr(p_checkpoint_name, 11))
                 ELSE 'signal ''' || p_checkpoint_name || ''''
             END || ' expired.',
             1 /* JobPayloadFormat.Json */,
@@ -3940,11 +3944,11 @@ BEGIN
                 'UTF8'
             )
         FROM {{schema}}.jobs j
-        -- A seek on the child's id, the latch name's tail, so no sibling row is read.
+        -- A seek on the child's ref, the latch name's tail, so no sibling row is read.
         LEFT JOIN {{schema}}.jobs ch
             ON
                 p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-                AND ch.job_id = substring(p_checkpoint_name FROM '^sys\.child\.([0-9]{1,18})$')::BIGINT
+                AND ch.job_ref = substring(p_checkpoint_name FROM '^sys\.child\.([0-9a-f]{32})$')::uuid
                 AND ch.parent_job_id = j.job_id
         WHERE j.job_id = p_job_id AND j.event_recording_code = 20 /* EventRecordingCode.Audit */;
     END IF;
@@ -4306,5 +4310,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name)
-VALUES ('M20261126082014_init')
+VALUES ('M20261126094631_init')
 ON CONFLICT (name) DO NOTHING;

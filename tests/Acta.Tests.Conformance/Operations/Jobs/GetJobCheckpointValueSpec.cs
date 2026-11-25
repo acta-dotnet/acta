@@ -67,8 +67,8 @@ public sealed class GetJobCheckpointValueSpec : ActaRuntimeTestBase<ConformanceF
     {
         var ct = TestContext.Current.CancellationToken;
         var fence = await ExecutingJobAsync(ct);
-        var name = "sys.child." + fence.JobId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var outcome = System.Text.Encoding.UTF8.GetBytes("{\"childJobId\":1,\"status\":100,\"executionNumber\":1}");
+        var name = RaiseChildLatch.Name(Guid.CreateVersion7());
+        var outcome = ChildOutcomeEnvelope.Write(JobStatusCode.Succeeded, executionNumber: 1);
         await Db.ExecuteRawAsync(
             "INSERT INTO {schema}.checkpoints (job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value)"
                 + " VALUES (@p_job_id, @p_kind, @p_name, @p_status, 1, @p_value)",

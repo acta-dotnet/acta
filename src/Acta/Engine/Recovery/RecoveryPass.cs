@@ -75,9 +75,9 @@ internal sealed class RecoveryPass(
 
         // A budget-exhausted child landed Failed with no worker completion to raise its latch.
         var released = 0;
-        foreach (var (childId, parentId) in result.FailedChildren)
+        foreach (var (childRef, parentId) in result.FailedChildren)
         {
-            if (await RaiseChildLatch.Run(signals, childId, parentId, JobStatusCode.Failed, ct))
+            if (await RaiseChildLatch.Run(signals, childRef, parentId, JobStatusCode.Failed, ct))
             {
                 released++;
             }
@@ -89,7 +89,7 @@ internal sealed class RecoveryPass(
         {
             var raised = await RaiseChildLatch.Run(
                 signals,
-                latch.ChildJobId,
+                latch.ChildJobRef,
                 latch.ParentJobId,
                 latch.ChildStatus ?? JobStatusCode.Failed,
                 ct

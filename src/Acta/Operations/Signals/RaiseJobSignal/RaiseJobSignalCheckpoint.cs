@@ -12,6 +12,6 @@ internal sealed record RaiseJobSignalCheckpoint(
     byte ValueFormatId,
     byte[]? Value,
     JobControlInput Input,
-    long? ChildJobId = null,
+    Guid? ChildJobRef = null,
     JobStatusCode? ChildStatus = null
 );

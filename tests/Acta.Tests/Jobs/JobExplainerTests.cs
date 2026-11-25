@@ -7,6 +7,10 @@ public class JobExplainerTests
     private static readonly DateTime Now = new(2026, 7, 4, 12, 0, 0, DateTimeKind.Utc);
     private static readonly WorkerRef LeaseWorkerRef = new(new Guid("019826f0-0000-7000-8000-000000000011"));
 
+    // A child the parent gave no name, or one since purged: the latch's own name is all the explainer has.
+    private const string UnnamedRef = "job_019826f0000070008000000000004242";
+    private const string UnnamedLatch = "sys.child.019826f0000070008000000000004242";
+
     private static ExplainJobHeaderRow Header(
         JobStatusCode status,
         JobKindCode kind = JobKindCode.Ordinary,
@@ -131,7 +135,7 @@ public class JobExplainerTests
     {
         var named = new ExplainJobCheckpointRow(
             CheckpointKindCode.Child,
-            "sys.child.4242",
+            UnnamedLatch,
             CheckpointStatusCode.Pending,
             null,
             ChildName: "refund"
@@ -148,23 +152,25 @@ public class JobExplainerTests
     {
         var data = Data(
             Header(JobStatusCode.Suspended),
-            checkpoints: [Checkpoint(CheckpointKindCode.Child, "sys.child.4242", CheckpointStatusCode.Pending)]
+            checkpoints: [Checkpoint(CheckpointKindCode.Child, UnnamedLatch, CheckpointStatusCode.Pending)]
         );
 
         var x = ExplainJobHandler.Explain(data, Now);
 
         Assert.Equal(CheckpointKindCode.Child, x.ActiveWait!.Kind);
-        Assert.Equal("sys.child.4242", x.ActiveWait.Name);
-        // The id is what an operator can look up; the slot's spelling is framework bookkeeping.
-        Assert.Contains("waiting for child job 4242", x.Headline, StringComparison.Ordinal);
+        Assert.Equal(UnnamedLatch, x.ActiveWait.Name);
+        // The ref is what an operator can look up; the slot's spelling is framework bookkeeping.
+        Assert.Contains($"waiting for child {UnnamedRef}", x.Headline, StringComparison.Ordinal);
         Assert.Contains("waits until the child completes", x.Headline, StringComparison.Ordinal);
         Assert.DoesNotContain("times out", x.Headline, StringComparison.Ordinal);
         // The sys.child latch is framework-owned and RaiseSignalAsync rejects the name, so proposing a
         // raise would send an operator at a verb that cannot work.
         Assert.DoesNotContain(x.NextActions, a => a.Kind == "raise-signal");
-        // The CLI reads a bare number as an idempotency key, so the advice names the id form it runs.
+        // A purged child's latch still names it, so the advice looks it up by the ref the CLI takes.
         Assert.Contains(x.NextActions, a =>
-            a.Kind == "inspect-timeline" && a.Description.Contains("child job 4242") && a.Description.Contains("'jobs explain id:4242'")
+            a.Kind == "inspect-timeline"
+            && a.Description.Contains($"child {UnnamedRef}")
+            && a.Description.Contains($"'jobs explain {UnnamedRef}'")
         );
         Assert.Contains(x.NextActions, a => a.Kind == "cancel");
     }
@@ -174,13 +180,13 @@ public class JobExplainerTests
     {
         var data = Data(
             Header(JobStatusCode.Suspended),
-            checkpoints: [Checkpoint(CheckpointKindCode.Child, "sys.child.7", CheckpointStatusCode.Pending, Now.AddMinutes(30))]
+            checkpoints: [Checkpoint(CheckpointKindCode.Child, UnnamedLatch, CheckpointStatusCode.Pending, Now.AddMinutes(30))]
         );
 
         var x = ExplainJobHandler.Explain(data, Now);
 
         Assert.Equal(Now.AddMinutes(30), x.ActiveWait!.DueAtUtc);
-        Assert.Contains("waiting for child job 7", x.Headline, StringComparison.Ordinal);
+        Assert.Contains($"waiting for child {UnnamedRef}", x.Headline, StringComparison.Ordinal);
         // Same absolute-instant shape the bounded signal wait prints, for the same reason.
         Assert.Contains($"times out at {Now.AddMinutes(30):yyyy-MM-dd HH:mm:ss.fff}Z", x.Headline, StringComparison.Ordinal);
         Assert.DoesNotContain("until the child completes", x.Headline, StringComparison.Ordinal);

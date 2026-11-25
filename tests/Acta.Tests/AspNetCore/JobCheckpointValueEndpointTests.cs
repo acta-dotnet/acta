@@ -23,7 +23,11 @@ public sealed class JobCheckpointValueEndpointTests
             JobPayloadFormat.Json,
             Encoding.UTF8.GetBytes("{\"count\":9007199254740993}")
         );
-        fakes.Jobs.StoredCheckpointValues[(CheckpointKindCode.Child, "sys.child.7")] = JobPayload.Bytes([1, 2, 3]);
+        fakes.Jobs.StoredCheckpointValues[(CheckpointKindCode.Child, "sys.child.019826f0000070008000000000000007")] = JobPayload.Bytes([
+            1,
+            2,
+            3,
+        ]);
         // A pending signal the list shows, which holds no value yet.
         fakes.Jobs.StoredCheckpoints =
         [
@@ -106,7 +110,10 @@ public sealed class JobCheckpointValueEndpointTests
         await using var host = app;
         var ct = TestContext.Current.CancellationToken;
 
-        var response = await client.GetAsync($"/acta/api/v1/jobs/{Found}/checkpoints/child/sys.child.7/value", ct);
+        var response = await client.GetAsync(
+            $"/acta/api/v1/jobs/{Found}/checkpoints/child/sys.child.019826f0000070008000000000000007/value",
+            ct
+        );
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/octet-stream", response.Content.Headers.ContentType?.MediaType);

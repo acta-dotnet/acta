@@ -9,6 +9,7 @@ SELECT
     r.execution_number,
     r.lane_id,
     j.parent_job_id,
+    'sys.child.' || replace(j.job_ref, '-', '') AS latch_name,
     j.namespace_id,
     j.lineage_root_job_id,
     j.definition_id,
@@ -372,7 +373,7 @@ SET
         WHERE
             l.job_id = temp._ces_done.parent_job_id
             AND l.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-            AND l.checkpoint_name = 'sys.child.' || temp._ces_done.job_id
+            AND l.checkpoint_name = temp._ces_done.latch_name
     )
 WHERE
     parent_job_id IS NOT NULL
@@ -385,18 +386,15 @@ INSERT INTO {{schema}}.checkpoints (
 SELECT
     d.parent_job_id,
     50 /* CheckpointKindCode.Child */,
-    'sys.child.' || d.job_id,
+    d.latch_name,
     110 /* CheckpointStatusCode.Set */,
     1 /* JobPayloadFormat.Json */,
     -- A failed landing carries its message, so the parent's outcome can say why without reading the child's timeline.
     CAST(
         CASE
             WHEN d.to_status = 200 /* JobStatusCode.Failed */ AND d.event_message IS NOT NULL
-                THEN json_object(
-                    'childJobId', d.job_id, 'status', d.to_status, 'executionNumber', d.execution_number,
-                    'failureMessage', d.event_message
-                )
-            ELSE json_object('childJobId', d.job_id, 'status', d.to_status, 'executionNumber', d.execution_number)
+                THEN json_object('status', d.to_status, 'executionNumber', d.execution_number, 'failureMessage', d.event_message)
+            ELSE json_object('status', d.to_status, 'executionNumber', d.execution_number)
         END AS BLOB
     ),
     NULL,
@@ -425,7 +423,7 @@ SELECT
     pj.definition_id, pj.tenant_id, COALESCE(pj.lineage_root_job_id, d.parent_job_id), pr.execution_number,
     -- The landing names the child as its parent named it, how it ended, and the child's own message.
     substr(
-        'Child ' || COALESCE('''' || ch.idempotency_key || '''', 'job ' || d.job_id) || ' '
+        'Child ' || COALESCE('''' || ch.idempotency_key || '''', 'job_' || replace(ch.job_ref, '-', '')) || ' '
         || CASE d.to_status
             WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
             WHEN 200 /* JobStatusCode.Failed */ THEN 'failed'

@@ -235,9 +235,10 @@ SET
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
-    job_id = (SELECT j.parent_job_id FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id)
+    (job_id, checkpoint_name) = (
+        SELECT j.parent_job_id, 'sys.child.' || replace(j.job_ref, '-', '') FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id
+    )
     AND checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-    AND checkpoint_name = 'sys.child.' || @p_job_id
     AND checkpoint_status_code = 110 /* CheckpointStatusCode.Set */
     AND EXISTS (
         SELECT 1

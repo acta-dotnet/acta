@@ -266,7 +266,7 @@ public abstract partial class JobContext
                 throw new ArgumentException($"Map group '{groupName}' has a duplicate item key '{key}'.", nameof(itemKey));
             }
 
-            var childName = KeySyntax.Canonicalize(ChildGroupName(groupName, key), nameof(groupName));
+            var childName = ChildGroupName(groupName, key);
             if (!seenNames.Add(childName))
             {
                 throw new ArgumentException(
@@ -310,14 +310,22 @@ public abstract partial class JobContext
         CancellationToken ct
     ) => Task.FromResult<IReadOnlyDictionary<string, EnqueueJobResponse>?>(null);
 
+    /// <summary>The longest group name a hashed child name fits beside: the group, a slash and 32 hex digits make one key.</summary>
+    private const int MaxHashedGroupNameLength = NameSyntax.ExtendedMaxLength - 33;
+
     private static string ChildGroupName<TKey>(string groupName, TKey key)
         where TKey : notnull
     {
         // Invariant, so a replay on a host with another culture derives the same name.
         var canonical = (key is IFormattable f ? f.ToString(null, CultureInfo.InvariantCulture) : key.ToString()) ?? string.Empty;
         return IsNameSafeTail(canonical) && groupName.Length + 1 + canonical.Length <= NameSyntax.ExtendedMaxLength
-            ? $"{groupName}/{canonical}"
-            : $"{groupName}/{ShortHash(canonical)}";
+                ? $"{groupName}/{canonical}"
+            : groupName.Length <= MaxHashedGroupNameLength ? $"{groupName}/{ShortHash(canonical)}"
+            : throw new ArgumentException(
+                $"Map group '{groupName}' is {groupName.Length} characters long, past the {MaxHashedGroupNameLength} that a hashed key "
+                    + $"such as '{key}' leaves it in a {NameSyntax.ExtendedMaxLength}-character child name.",
+                nameof(groupName)
+            );
     }
 
     private static bool IsNameSafeTail(string value)
@@ -345,6 +353,6 @@ public abstract partial class JobContext
     private static string ShortHash(string canonical)
     {
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
-        return Convert.ToHexStringLower(hash.AsSpan(0, 8));
+        return Convert.ToHexStringLower(hash.AsSpan(0, 16));
     }
 }

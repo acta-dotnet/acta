@@ -4,8 +4,6 @@ namespace Acta;
 
 public abstract partial class JobContext
 {
-    private const string ChildSignalPrefix = "sys.child.";
-
     /// <summary>
     /// Enqueues a child job from a typed input, replay-safe: <paramref name="name"/> is the child's idempotency key,
     /// so a replay returns the existing child (<see cref="EnqueueJobAction.Deduplicated"/>); wait for it with <c>WaitChildAsync</c>.

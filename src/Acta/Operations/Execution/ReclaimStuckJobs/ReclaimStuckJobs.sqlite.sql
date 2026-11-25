@@ -112,6 +112,7 @@ CREATE TEMP TABLE _reclaim_jobs AS
 SELECT
     s.job_id,
     s.parent_job_id,
+    s.job_ref,
     s.worker_id,
     s.released,
     s.wait_resolved,
@@ -127,6 +128,7 @@ FROM (
     SELECT
         r.job_id,
         j.parent_job_id,
+        j.job_ref,
         r.leased_by_worker_id AS worker_id,
         -- A worker the starting host released because its process had ended; a pass of the heartbeat names none.
         CASE WHEN r.leased_by_worker_id IN (SELECT g.value FROM json_each(@p_worker_ids) g) THEN 1 ELSE 0 END AS released,
@@ -392,8 +394,8 @@ WHERE
             AND f.job_status_code = 200 /* JobStatusCode.Failed */
     );
 
-SELECT rj.job_id, rj.to_status, rj.parent_job_id, 0 AS lane_repaired
+SELECT rj.job_id, rj.to_status, rj.parent_job_id, rj.job_ref, 0 AS lane_repaired
 FROM temp._reclaim_jobs rj
 UNION ALL
-SELECT rl.job_id, 10 /* JobStatusCode.Ready */ AS to_status, NULL AS parent_job_id, 1 AS lane_repaired
+SELECT rl.job_id, 10 /* JobStatusCode.Ready */ AS to_status, NULL AS parent_job_id, NULL AS job_ref, 1 AS lane_repaired
 FROM temp._repair_lanes rl;

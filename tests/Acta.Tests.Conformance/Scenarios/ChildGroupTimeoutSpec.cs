@@ -274,9 +274,9 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         // Let the first group land, member by member, so the second group's deadline is derived only
         // once the first has resolved and both checkpoints are on the job at the same time.
         var members = await ChildIdsAsync(parent.JobId, ct);
-        await CompleteHeldChildAsync($"sys.child.{members["a0"]}", ct);
+        await CompleteHeldChildAsync(await ChildTimeoutSpec.ChildLatchNameAsync(Db, members["a0"], ct), ct);
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
-        await CompleteHeldChildAsync($"sys.child.{members["a1"]}", ct);
+        await CompleteHeldChildAsync(await ChildTimeoutSpec.ChildLatchNameAsync(Db, members["a1"], ct), ct);
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
 
         var checkpoints = await ReadDeadlineCheckpointsAsync(parent.JobId, ct);
@@ -369,7 +369,7 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
         // One child needs no group deadline checkpoint: the latch's own expiration already is the one instant.
         Assert.Empty(await ReadDeadlineCheckpointsAsync(parent.JobId, ct));
 
-        await RewindLatchAsync(parent.JobId, $"sys.child.{child}", ct);
+        await RewindLatchAsync(parent.JobId, await ChildTimeoutSpec.ChildLatchNameAsync(Db, child, ct), ct);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
 
         var report = await Jobs.GetResultAsync<ChildOutcomeEntry>(parent, ct);
@@ -565,11 +565,11 @@ public sealed class ChildGroupTimeoutSpec : ActaRuntimeTestBase<ConformanceFixtu
             ("@p_id", jobId)
         );
 
-    // Releases the member behind a `sys.child.{id}` latch by raising the signal its handler parks on.
+    // Releases the member behind a `sys.child.{ref}` latch by raising the signal its handler parks on.
     private async Task CompleteHeldChildAsync(string latchName, CancellationToken ct)
     {
-        var childId = long.Parse(latchName["sys.child.".Length..], CultureInfo.InvariantCulture);
-        Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(JobLookup.ById(childId), "go", JobPayload.None, ct: ct)).Action);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(childId, ct));
+        var child = JobLookup.ByRef(new JobRef(Guid.ParseExact(latchName[RaiseChildLatch.NamePrefix.Length..], "N")));
+        Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(child, "go", JobPayload.None, ct: ct)).Action);
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync((await Jobs.GetIdAsync(child, ct))!.JobId, ct));
     }
 }

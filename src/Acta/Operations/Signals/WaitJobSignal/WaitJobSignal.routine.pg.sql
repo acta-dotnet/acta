@@ -168,7 +168,7 @@ BEGIN
             'The wait for '
             || CASE
                 WHEN p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-                    THEN 'child ' || COALESCE('''' || ch.idempotency_key || '''', 'job ' || substr(p_checkpoint_name, 11))
+                    THEN 'child ' || COALESCE('''' || ch.idempotency_key || '''', 'job_' || substr(p_checkpoint_name, 11))
                 ELSE 'signal ''' || p_checkpoint_name || ''''
             END || ' expired.',
             1 /* JobPayloadFormat.Json */,
@@ -183,11 +183,11 @@ BEGIN
                 'UTF8'
             )
         FROM {{schema}}.jobs j
-        -- A seek on the child's id, the latch name's tail, so no sibling row is read.
+        -- A seek on the child's ref, the latch name's tail, so no sibling row is read.
         LEFT JOIN {{schema}}.jobs ch
             ON
                 p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-                AND ch.job_id = substring(p_checkpoint_name FROM '^sys\.child\.([0-9]{1,18})$')::BIGINT
+                AND ch.job_ref = substring(p_checkpoint_name FROM '^sys\.child\.([0-9a-f]{32})$')::uuid
                 AND ch.parent_job_id = j.job_id
         WHERE j.job_id = p_job_id AND j.event_recording_code = 20 /* EventRecordingCode.Audit */;
     END IF;

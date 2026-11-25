@@ -8,7 +8,7 @@ namespace Acta.Tests.Conformance.Operations.Execution;
 
 /// <summary>
 /// Conformance for <c>ListStaleJobChildLatches</c>, the maintenance backstop's feed. A waiting parent holds a
-/// Pending <c>sys.child.{id}</c> latch that its child sets on landing terminal; a crash between the two
+/// Pending <c>sys.child.{ref}</c> latch that its child sets on landing terminal; a crash between the two
 /// leaves the latch Pending forever, and this read is how the sweep finds it. A terminal parent waits on nothing, and a
 /// job that is not the parent's child never sets the latch, so neither is the backstop's to raise.
 /// </summary>
@@ -31,14 +31,14 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
     public async Task Latch_is_reported_once_its_child_is_terminal()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (parent, child) = await ParentWaitingOnChildAsync(ct);
+        var (parent, child, childRef) = await ParentWaitingOnChildAsync(ct);
 
         Assert.DoesNotContain((await StaleAsync(ct)).Latches, l => l.ParentJobId == parent);
 
         await LandUnraisedAsync(child, ct);
 
         var stale = Assert.Single((await StaleAsync(ct)).Latches, l => l.ParentJobId == parent);
-        Assert.Equal(new ListStaleJobChildLatchesItem(parent, child, JobStatusCode.Failed), stale);
+        Assert.Equal(new ListStaleJobChildLatchesItem(parent, childRef, JobStatusCode.Failed), stale);
         Assert.DoesNotContain((await Execution.ListStaleJobChildLatchesAsync(int.MaxValue, ct)).Latches, l => l.ParentJobId == parent);
     }
 
@@ -46,7 +46,7 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
     public async Task Latch_of_a_cancelled_parent_is_not_reported()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (parent, child) = await ParentWaitingOnChildAsync(ct);
+        var (parent, child, _) = await ParentWaitingOnChildAsync(ct);
         await LandUnraisedAsync(child, ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(JobLookup.ById(parent), ct: ct)).Action);
         var cancelled = Assert.Single(await ReadSignalsAsync(parent, ct));
@@ -65,20 +65,20 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
     public async Task Latch_on_a_job_that_is_not_the_parents_child_is_not_reported()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (parent, _) = await ParentWaitingOnChildAsync(ct);
+        var (parent, _, _) = await ParentWaitingOnChildAsync(ct);
         var stranger = await Jobs.EnqueueAsync(
             new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2))),
             ct
         );
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(stranger, ct));
 
-        // The parent's latch now names a finished job it never started, as a wait on a stale or foreign id would.
+        // The parent's latch now names a finished job it never started, as a wait on a stale or foreign handle would.
         Assert.Equal(
             1,
             await Db.ExecuteRawAsync(
                 "UPDATE {schema}.checkpoints SET checkpoint_name = @p_name WHERE job_id = @p_job AND checkpoint_kind_code = 50 /* CheckpointKindCode.Child */",
                 ct,
-                ("@p_name", $"sys.child.{stranger.JobId}"),
+                ("@p_name", RaiseChildLatch.Name(stranger.JobRef)),
                 ("@p_job", parent)
             )
         );
@@ -94,19 +94,19 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
     public async Task Latch_whose_child_is_gone_is_reported()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (parent, child) = await ParentWaitingOnChildAsync(ct);
+        var (parent, child, childRef) = await ParentWaitingOnChildAsync(ct);
 
         Assert.Equal(1, await Db.ExecuteRawAsync("DELETE FROM {schema}.jobs WHERE job_id = @p_id", ct, ("@p_id", child)));
 
         var stale = Assert.Single((await StaleAsync(ct)).Latches, l => l.ParentJobId == parent);
-        Assert.Equal(new ListStaleJobChildLatchesItem(parent, child, null), stale);
+        Assert.Equal(new ListStaleJobChildLatchesItem(parent, childRef, null), stale);
     }
 
     [Fact(DisplayName = "A latch the child set when it landed is not reported")]
     public async Task Set_latch_is_not_reported()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (parent, child) = await ParentWaitingOnChildAsync(ct);
+        var (parent, child, _) = await ParentWaitingOnChildAsync(ct);
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child, ct));
 
@@ -127,14 +127,14 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
         );
 
     /// <summary>Runs a parent once so it starts its child and suspends on that child's Pending latch.</summary>
-    private async Task<(long Parent, long Child)> ParentWaitingOnChildAsync(CancellationToken ct)
+    private async Task<(long Parent, long Child, Guid ChildRef)> ParentWaitingOnChildAsync(CancellationToken ct)
     {
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
         var latch = Assert.Single(await ReadSignalsAsync(parent.JobId, ct));
-        Assert.Equal($"sys.child.{child.Id}", latch.CheckpointName);
+        Assert.Equal(RaiseChildLatch.Name(child.JobRef), latch.CheckpointName);
         Assert.Equal(CheckpointStatusCode.Pending, latch.Status);
-        return (parent.JobId, child.Id);
+        return (parent.JobId, child.Id, child.JobRef);
     }
 }

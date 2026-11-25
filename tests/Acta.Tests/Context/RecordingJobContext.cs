@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text;
-
 namespace Acta.Tests.Context;
 
 /// <summary>
@@ -12,7 +9,7 @@ namespace Acta.Tests.Context;
 /// </summary>
 internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? seeded = null) : JobContext
 {
-    private readonly Dictionary<long, string> _idToName = [];
+    private readonly Dictionary<string, string> _latchToName = new(StringComparer.Ordinal);
     private readonly Dictionary<string, object> _variables = new(StringComparer.Ordinal);
     private long _nextId;
 
@@ -62,12 +59,18 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
     )
     {
         var name = options.IdempotencyKey ?? throw new InvalidOperationException("child options carried no idempotency key.");
-        var id = ++_nextId;
-        _idToName[id] = name;
         Started.Add((name, input));
         StartOptions.Add(options);
+        return Task.FromResult(Start(name));
+    }
+
+    /// <summary>A fresh child under <paramref name="name"/>, whose latch a wait finds it by.</summary>
+    private EnqueueJobResponse Start(string name)
+    {
+        var child = new EnqueueJobResponse(++_nextId, JobRef.New(), EnqueueJobAction.Inserted);
+        _latchToName[RaiseChildLatch.Name(child.JobRef)] = name;
         Events.Add($"start:{name}");
-        return Task.FromResult(new EnqueueJobResponse(id, JobRef.New(), EnqueueJobAction.Inserted));
+        return child;
     }
 
     private protected override Task<EnqueueJobResponse> EnqueueChildCallCoreAsync<TInput>(
@@ -85,7 +88,7 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
 
     private protected override Task<SignalCheckpointState> WaitSignalCoreAsync(string name, CancellationToken ct)
     {
-        if (!name.StartsWith("sys.child.", StringComparison.Ordinal))
+        if (!name.StartsWith(RaiseChildLatch.NamePrefix, StringComparison.Ordinal))
         {
             // A plain user signal: resolve it as immediately Set with no payload. Only the child-latch
             // shape carries an outcome envelope, and only that shape is seeded.
@@ -93,22 +96,11 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
             return Task.FromResult(new SignalCheckpointState(0, null));
         }
 
-        var id = long.Parse(name["sys.child.".Length..], CultureInfo.InvariantCulture);
-        var childName = _idToName[id];
+        var childName = _latchToName[name];
         Events.Add($"wait:{childName}");
 
         var status = seeded is not null && seeded.TryGetValue(childName, out var s) ? s : JobStatusCode.Succeeded;
-        return Task.FromResult(new SignalCheckpointState(0, EnvelopeBytes(id, status)));
-    }
-
-    private static byte[] EnvelopeBytes(long childJobId, JobStatusCode status)
-    {
-        var sb = new StringBuilder();
-        sb.Append('{');
-        sb.Append(CultureInfo.InvariantCulture, $"\"childJobId\":{childJobId},");
-        sb.Append(CultureInfo.InvariantCulture, $"\"status\":{(short)status}");
-        sb.Append('}');
-        return Encoding.UTF8.GetBytes(sb.ToString());
+        return Task.FromResult(new SignalCheckpointState(0, ChildOutcomeEnvelope.Write(status, executionNumber: null)));
     }
 
     private static T Unsupported<T>() =>
@@ -159,11 +151,8 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
     private protected override Task<EnqueueJobResponse> EnqueueChildCoreAsync(EnqueueJobRequest request, CancellationToken ct)
     {
         var name = request.IdempotencyKey ?? throw new InvalidOperationException("child request carried no idempotency key.");
-        var id = ++_nextId;
-        _idToName[id] = name;
         RawStarted.Add(request);
-        Events.Add($"start:{name}");
-        return Task.FromResult(new EnqueueJobResponse(id, JobRef.New(), EnqueueJobAction.Inserted));
+        return Task.FromResult(Start(name));
     }
 
     private protected override Task<(bool Stored, TResult? Value)> ReadChildResultCoreAsync<TResult>(

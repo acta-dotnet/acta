@@ -2,7 +2,7 @@
 -- writes temp tables, so each later statement reads what the earlier ones did under the locks.
 CREATE TEMP TABLE IF NOT EXISTS _retire_lanes (lane_id BIGINT PRIMARY KEY) ON COMMIT DROP;
 CREATE TEMP TABLE IF NOT EXISTS _retire_action (action SMALLINT NOT NULL, version BIGINT) ON COMMIT DROP;
-CREATE TEMP TABLE IF NOT EXISTS _retire_cancelled (job_id BIGINT NOT NULL, parent_job_id BIGINT) ON COMMIT DROP;
+CREATE TEMP TABLE IF NOT EXISTS _retire_cancelled (job_id BIGINT NOT NULL, parent_job_id BIGINT, job_ref UUID NOT NULL) ON COMMIT DROP;
 CREATE TEMP TABLE IF NOT EXISTS _retire_promoted (promoted INT NOT NULL) ON COMMIT DROP;
 CREATE TEMP TABLE IF NOT EXISTS _retire_lock (granted INT NOT NULL) ON COMMIT DROP;
 
@@ -60,6 +60,7 @@ parked AS (
     SELECT
         j.job_id,
         j.parent_job_id,
+        j.job_ref,
         j.namespace_id,
         j.tenant_id,
         j.definition_id,
@@ -247,8 +248,8 @@ action_row AS (
     LEFT JOIN target t ON TRUE
     LEFT JOIN retired d ON TRUE
 )
-INSERT INTO _retire_cancelled (job_id, parent_job_id)
-SELECT p.job_id, p.parent_job_id
+INSERT INTO _retire_cancelled (job_id, parent_job_id, job_ref)
+SELECT p.job_id, p.parent_job_id, p.job_ref
 FROM parked p
 INNER JOIN swept s ON s.job_id = p.job_id;
 
@@ -300,6 +301,7 @@ SELECT
     a.version,
     c.job_id,
     c.parent_job_id,
+    c.job_ref,
     (SELECT p.promoted > 0 FROM _retire_promoted p) AS lane_promoted
 FROM _retire_action a
 LEFT JOIN _retire_cancelled c ON TRUE;

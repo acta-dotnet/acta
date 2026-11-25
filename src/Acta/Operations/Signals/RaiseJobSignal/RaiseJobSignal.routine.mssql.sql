@@ -8,7 +8,7 @@ CREATE OR ALTER PROCEDURE {{schema}}.raise_job_signal
     @p_actor NVARCHAR(128),
     @p_details_format_id TINYINT,
     @p_details VARBINARY(MAX),
-    @p_child_job_id BIGINT,
+    @p_child_job_ref UNIQUEIDENTIFIER,
     @p_child_status TINYINT
 AS
 BEGIN
@@ -91,8 +91,11 @@ BEGIN
 
         -- A child latch for an outcome the child no longer holds writes nothing: the child was restarted since, and its
         -- next landing raises the latch itself. A purged child has no row, and its latch is raised.
-        IF @p_child_job_id IS NOT NULL AND EXISTS (
-            SELECT 1 FROM {{schema}}.jobs_state c WHERE c.job_id = @p_child_job_id AND c.job_status_code <> @p_child_status)
+        IF @p_child_job_ref IS NOT NULL AND EXISTS (
+            SELECT 1
+            FROM {{schema}}.jobs cj
+            INNER JOIN {{schema}}.jobs_state c ON c.job_id = cj.job_id
+            WHERE cj.job_ref = @p_child_job_ref AND c.job_status_code <> @p_child_status)
             BEGIN
                 SELECT
                     CAST(3 /* ControlAction.Rejected */ AS TINYINT) AS action,
@@ -129,13 +132,14 @@ BEGIN
            value and releases no job. The landing still happened, so it is still recorded: the event below
            carries a message saying why it changed nothing, and the verb reports the unchanged status. */
         SET @expired = CASE WHEN @existing = 150 /* CheckpointStatusCode.Expired */ THEN 1 ELSE 0 END;
-        -- A child's landing names the child as its parent named it, and how it ended; a purged child keeps its id.
+        -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by its ref.
+        DECLARE @child_ref VARCHAR(36) = 'job_' + LOWER(REPLACE(CONVERT(CHAR(36), @p_child_job_ref), '-', ''));
         SET @landing = COALESCE(
             @p_event_message,
             N'Child '
             + COALESCE(
-                (SELECT N'''' + c.idempotency_key COLLATE DATABASE_DEFAULT + N'''' FROM {{schema}}.jobs c WHERE c.job_id = @p_child_job_id),
-                N'job ' + CONVERT(NVARCHAR(20), @p_child_job_id)
+                (SELECT N'''' + c.idempotency_key COLLATE DATABASE_DEFAULT + N'''' FROM {{schema}}.jobs c WHERE c.job_ref = @p_child_job_ref),
+                @child_ref
             )
             + N' '
             + CASE @p_child_status
@@ -177,16 +181,9 @@ BEGIN
         -- The raise names what was raised: a signal by its name, a child's latch by the child's ref and how it ended.
         -- That it released the job is the reason of the job.resumed beside it. A signal's name is dotted kebab ASCII.
         DECLARE @details VARBINARY(MAX) = CAST('{"signal":"' + @p_checkpoint_name + '"}' AS VARBINARY(MAX));
-        IF @p_child_job_id IS NOT NULL
+        IF @p_child_job_ref IS NOT NULL
             SET @details = CAST(
-                '{'
-                + COALESCE(
-                    '"child":"job_'
-                    + LOWER(REPLACE(CONVERT(CHAR(36), (SELECT c.job_ref FROM {{schema}}.jobs c WHERE c.job_id = @p_child_job_id)), '-', ''))
-                    + '",',
-                    ''
-                )
-                + '"status":"'
+                '{"child":"' + @child_ref + '","status":"'
                 + CASE @p_child_status
                     WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
                     WHEN 200 /* JobStatusCode.Failed */ THEN 'failed'

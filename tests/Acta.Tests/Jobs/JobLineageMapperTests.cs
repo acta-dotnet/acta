@@ -37,11 +37,11 @@ public class JobLineageMapperTests
     [Fact]
     public void A_bounded_child_wait_is_the_active_wait_and_carries_its_deadline()
     {
-        var map = Map(Checkpoint(CheckpointKindCode.Child, "sys.child.42", Now.AddMinutes(30)));
+        var map = Map(Checkpoint(CheckpointKindCode.Child, "sys.child.019826f0000070008000000000000042", Now.AddMinutes(30)));
 
         Assert.NotNull(map.ActiveWait);
         Assert.Equal(CheckpointKindCode.Child, map.ActiveWait!.Kind);
-        Assert.Equal("sys.child.42", map.ActiveWait.Name);
+        Assert.Equal("sys.child.019826f0000070008000000000000042", map.ActiveWait.Name);
         Assert.Equal(Now.AddMinutes(30), map.ActiveWait.DueAtUtc);
     }
 
@@ -50,7 +50,7 @@ public class JobLineageMapperTests
     {
         var named = new GetJobLineageMapCheckpointRow(
             CheckpointKindCode.Child,
-            "sys.child.42",
+            "sys.child.019826f0000070008000000000000042",
             CheckpointStatusCode.Pending,
             null,
             ChildName: "refund"
@@ -62,7 +62,7 @@ public class JobLineageMapperTests
     [Fact]
     public void An_unbounded_child_wait_is_the_active_wait_with_no_deadline()
     {
-        var map = Map(Checkpoint(CheckpointKindCode.Child, "sys.child.42", due: null));
+        var map = Map(Checkpoint(CheckpointKindCode.Child, "sys.child.019826f0000070008000000000000042", due: null));
 
         Assert.NotNull(map.ActiveWait);
         Assert.Equal(CheckpointKindCode.Child, map.ActiveWait!.Kind);
@@ -73,7 +73,7 @@ public class JobLineageMapperTests
     public void A_bounded_signal_wait_carries_its_deadline_and_still_outranks_a_child_latch()
     {
         var map = Map(
-            Checkpoint(CheckpointKindCode.Child, "sys.child.42", Now.AddMinutes(5)),
+            Checkpoint(CheckpointKindCode.Child, "sys.child.019826f0000070008000000000000042", Now.AddMinutes(5)),
             Checkpoint(CheckpointKindCode.Signal, "approval", Now.AddMinutes(30))
         );
 
@@ -84,7 +84,14 @@ public class JobLineageMapperTests
     [Fact]
     public void A_set_child_latch_is_not_an_active_wait()
     {
-        var map = Map(new GetJobLineageMapCheckpointRow(CheckpointKindCode.Child, "sys.child.42", CheckpointStatusCode.Set, null));
+        var map = Map(
+            new GetJobLineageMapCheckpointRow(
+                CheckpointKindCode.Child,
+                "sys.child.019826f0000070008000000000000042",
+                CheckpointStatusCode.Set,
+                null
+            )
+        );
 
         Assert.Null(map.ActiveWait);
     }

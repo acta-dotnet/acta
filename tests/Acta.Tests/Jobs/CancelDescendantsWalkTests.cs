@@ -30,6 +30,7 @@ public sealed class CancelDescendantsWalkTests
                             ControlAction.Applied,
                             JobStatusCode.Cancelled,
                             call.Get(ActaSchema.Job.JobId) == 1 ? 9 : null,
+                            Guid.CreateVersion7(),
                             1,
                             false
                         );

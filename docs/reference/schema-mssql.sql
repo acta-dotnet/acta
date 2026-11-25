@@ -14,7 +14,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261126082014_init has no upgrade path: provision a new one.
+-- init migration other than M20261126094631_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -58,7 +58,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261126082014_init')
+    WHERE name NOT IN ('M20261126094631_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -66,7 +66,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261126082014_init =====
+-- ===== BEGIN M20261126094631_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -1291,6 +1291,9 @@ BEGIN
             execution_number BIGINT NOT NULL,
             lane_id BIGINT NULL,
             parent_job_id BIGINT NULL,
+            job_ref UNIQUEIDENTIFIER NULL,
+            -- The parent's latch on a child, lowercase as every writer of it builds it: the lock below compares names byte for byte.
+            latch_name AS ('sys.child.' + LOWER(REPLACE(CONVERT(CHAR(36), job_ref), '-', ''))),
             schedule_id INT NULL,
             sig_state TINYINT NULL,
             sig_due DATETIME2(3) NULL,
@@ -1316,8 +1319,8 @@ BEGIN
             SELECT c.job_id, c.execution_number
             FROM @p_batch c;
         ELSE
-            INSERT INTO @rows (job_id, execution_number, lane_id, parent_job_id, schedule_id)
-            SELECT c.job_id, c.execution_number, r.lane_id, j.parent_job_id, j.schedule_id
+            INSERT INTO @rows (job_id, execution_number, lane_id, parent_job_id, job_ref, schedule_id)
+            SELECT c.job_id, c.execution_number, r.lane_id, j.parent_job_id, j.job_ref, j.schedule_id
             FROM @p_batch c
             INNER JOIN acta.jobs_state r WITH (FORCESEEK) ON r.job_id = c.job_id
             INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = c.job_id;
@@ -1394,7 +1397,7 @@ BEGIN
                     CROSS JOIN (VALUES (20 /* CheckpointKindCode.Signal */), (50 /* CheckpointKindCode.Child */)) k (kind_code)
                     WHERE c.wait_signal_name IS NOT NULL
                     UNION
-                    SELECT CONCAT(N'acta.checkpoint:', x.parent_job_id, N':50:sys.child.', x.job_id)
+                    SELECT CONCAT(N'acta.checkpoint:', x.parent_job_id, N':50:', x.latch_name)
                     FROM @rows x
                     WHERE x.parent_job_id IS NOT NULL;
                     DECLARE @checkpoint_lock NVARCHAR(255) = (SELECT MIN(name) FROM @checkpoint_locks), @checkpoint_lock_result INT;
@@ -1764,7 +1767,7 @@ BEGIN
                         latch_state TINYINT NULL,
                         parent_status TINYINT NULL,
                         parent_execution BIGINT NULL,
-                        -- The latches' own key order: the name sorts as text, so child 10 comes before child 9.
+                        -- The latches' own key order.
                         PRIMARY KEY (parent_job_id, latch_name)
                     );
 
@@ -1772,15 +1775,14 @@ BEGIN
                     SELECT
                         d.parent_job_id,
                         d.job_id,
-                        j.job_ref,
+                        x.job_ref,
                         d.job_status_code,
-                        'sys.child.' + CAST(d.job_id AS VARCHAR(20)),
+                        x.latch_name,
                         -- The collation goes on the text before the cast, so a failure message reaches the bytes as UTF-8.
                         CAST(
                             CAST(
                                 (
-                                    N'{"childJobId":' + CAST(d.job_id AS NVARCHAR(20))
-                                    + N',"status":' + CAST(d.job_status_code AS NVARCHAR(3))
+                                    N'{"status":' + CAST(d.job_status_code AS NVARCHAR(3))
                                     + N',"executionNumber":' + CAST(d.execution_number AS NVARCHAR(20))
                                     -- A failed landing carries its message, so the parent's outcome can say why.
                                     + CASE
@@ -1797,7 +1799,12 @@ BEGIN
                         -- The landing names the child as its parent named it, how it ended, and the child's own message; the cast
                         -- caps it in UTF-16 units, which LEFT does not count under a supplementary-character collation.
                         CAST(LEFT(
-                            N'Child ' + COALESCE(N'''' + j.idempotency_key COLLATE DATABASE_DEFAULT + N'''', N'job ' + CAST(d.job_id AS NVARCHAR(20))) + N' '
+                            N'Child '
+                            + COALESCE(
+                                N'''' + j.idempotency_key COLLATE DATABASE_DEFAULT + N'''',
+                                N'job_' + LOWER(REPLACE(CONVERT(CHAR(36), x.job_ref), '-', ''))
+                            )
+                            + N' '
                             + CASE d.job_status_code
                                 WHEN 100 /* JobStatusCode.Succeeded */ THEN N'succeeded'
                                 WHEN 200 /* JobStatusCode.Failed */ THEN N'failed'
@@ -1807,6 +1814,7 @@ BEGIN
                         ) AS NVARCHAR(512))
                     FROM @done d
                     INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
+                    INNER JOIN @rows x ON x.job_id = d.job_id AND x.execution_number = d.execution_number
                     INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
                     WHERE
                         d.parent_job_id IS NOT NULL
@@ -3256,7 +3264,7 @@ CREATE OR ALTER PROCEDURE acta.raise_job_signal
     @p_actor NVARCHAR(128),
     @p_details_format_id TINYINT,
     @p_details VARBINARY(MAX),
-    @p_child_job_id BIGINT,
+    @p_child_job_ref UNIQUEIDENTIFIER,
     @p_child_status TINYINT
 AS
 BEGIN
@@ -3339,8 +3347,11 @@ BEGIN
 
         -- A child latch for an outcome the child no longer holds writes nothing: the child was restarted since, and its
         -- next landing raises the latch itself. A purged child has no row, and its latch is raised.
-        IF @p_child_job_id IS NOT NULL AND EXISTS (
-            SELECT 1 FROM acta.jobs_state c WHERE c.job_id = @p_child_job_id AND c.job_status_code <> @p_child_status)
+        IF @p_child_job_ref IS NOT NULL AND EXISTS (
+            SELECT 1
+            FROM acta.jobs cj
+            INNER JOIN acta.jobs_state c ON c.job_id = cj.job_id
+            WHERE cj.job_ref = @p_child_job_ref AND c.job_status_code <> @p_child_status)
             BEGIN
                 SELECT
                     CAST(3 /* ControlAction.Rejected */ AS TINYINT) AS action,
@@ -3377,13 +3388,14 @@ BEGIN
            value and releases no job. The landing still happened, so it is still recorded: the event below
            carries a message saying why it changed nothing, and the verb reports the unchanged status. */
         SET @expired = CASE WHEN @existing = 150 /* CheckpointStatusCode.Expired */ THEN 1 ELSE 0 END;
-        -- A child's landing names the child as its parent named it, and how it ended; a purged child keeps its id.
+        -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by its ref.
+        DECLARE @child_ref VARCHAR(36) = 'job_' + LOWER(REPLACE(CONVERT(CHAR(36), @p_child_job_ref), '-', ''));
         SET @landing = COALESCE(
             @p_event_message,
             N'Child '
             + COALESCE(
-                (SELECT N'''' + c.idempotency_key COLLATE DATABASE_DEFAULT + N'''' FROM acta.jobs c WHERE c.job_id = @p_child_job_id),
-                N'job ' + CONVERT(NVARCHAR(20), @p_child_job_id)
+                (SELECT N'''' + c.idempotency_key COLLATE DATABASE_DEFAULT + N'''' FROM acta.jobs c WHERE c.job_ref = @p_child_job_ref),
+                @child_ref
             )
             + N' '
             + CASE @p_child_status
@@ -3425,16 +3437,9 @@ BEGIN
         -- The raise names what was raised: a signal by its name, a child's latch by the child's ref and how it ended.
         -- That it released the job is the reason of the job.resumed beside it. A signal's name is dotted kebab ASCII.
         DECLARE @details VARBINARY(MAX) = CAST('{"signal":"' + @p_checkpoint_name + '"}' AS VARBINARY(MAX));
-        IF @p_child_job_id IS NOT NULL
+        IF @p_child_job_ref IS NOT NULL
             SET @details = CAST(
-                '{'
-                + COALESCE(
-                    '"child":"job_'
-                    + LOWER(REPLACE(CONVERT(CHAR(36), (SELECT c.job_ref FROM acta.jobs c WHERE c.job_id = @p_child_job_id)), '-', ''))
-                    + '",',
-                    ''
-                )
-                + '"status":"'
+                '{"child":"' + @child_ref + '","status":"'
                 + CASE @p_child_status
                     WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
                     WHEN 200 /* JobStatusCode.Failed */ THEN 'failed'
@@ -3539,6 +3544,7 @@ BEGIN
                 to_status_code TINYINT NOT NULL,
                 event_recording_code TINYINT NOT NULL,
                 parent_job_id BIGINT NULL,
+                job_ref UNIQUEIDENTIFIER NOT NULL,
                 schedule_id INT NULL
             );
 
@@ -3801,12 +3807,12 @@ BEGIN
             INSERTED.job_id, j.namespace_id, INSERTED.execution_number,
             j.lineage_root_job_id, j.definition_id, j.tenant_id, DELETED.leased_by_worker_id,
             INSERTED.job_status_code, j.event_recording_code,
-            j.parent_job_id, j.schedule_id
+            j.parent_job_id, j.job_ref, j.schedule_id
         INTO
             @reclaimed (
                 job_id, namespace_id, execution_number, lineage_root_job_id,
                 definition_id, tenant_id, worker_id, to_status_code, event_recording_code, parent_job_id,
-                schedule_id
+                job_ref, schedule_id
             )
         -- FORCESEEK keeps this update on a key seek instead of a lock-escalating scan of jobs_state;
         -- see docs/sql-internals.md.
@@ -3994,6 +4000,7 @@ BEGIN
             job_id,
             to_status_code AS to_status,
             parent_job_id,
+            job_ref,
             CAST(0 AS TINYINT) AS lane_repaired
         FROM @reclaimed
         UNION ALL
@@ -4001,6 +4008,7 @@ BEGIN
             job_id,
             CAST(10 /* JobStatusCode.Ready */ AS TINYINT) AS to_status,
             NULL AS parent_job_id,
+            NULL AS job_ref,
             CAST(1 AS TINYINT) AS lane_repaired
         FROM @repaired;
 
@@ -4456,7 +4464,7 @@ BEGIN
                     WHEN @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
                         THEN N'child ' + COALESCE(
                             N'''' + ch.idempotency_key COLLATE DATABASE_DEFAULT + N'''',
-                            N'job ' + SUBSTRING(@p_checkpoint_name, 11, 128)
+                            N'job_' + SUBSTRING(@p_checkpoint_name, 11, 32)
                         )
                     ELSE N'signal ''' + @p_checkpoint_name + N''''
                 END + N' expired.',
@@ -4484,8 +4492,12 @@ BEGIN
                 ON
                     @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
                     AND ch.parent_job_id = j.job_id
-                    -- A seek on the child's id, the latch name's tail, so no sibling row is read or waited on.
-                    AND ch.job_id = TRY_CAST(SUBSTRING(@p_checkpoint_name, 11, 20) AS BIGINT)
+                    -- A seek on the child's ref, the latch name's tail, so no sibling row is read or waited on.
+                    AND ch.job_ref = TRY_CAST(
+                        SUBSTRING(@p_checkpoint_name, 11, 8) + '-' + SUBSTRING(@p_checkpoint_name, 19, 4) + '-'
+                        + SUBSTRING(@p_checkpoint_name, 23, 4) + '-' + SUBSTRING(@p_checkpoint_name, 27, 4) + '-'
+                        + SUBSTRING(@p_checkpoint_name, 31, 12) AS UNIQUEIDENTIFIER
+                    )
             WHERE j.job_id = @p_job_id AND j.event_recording_code = 20 /* EventRecordingCode.Audit */;
 
         SELECT
@@ -4884,11 +4896,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261126082014_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261126094631_init')
 INSERT INTO acta.migrations (name)
-VALUES ('M20261126082014_init');
+VALUES ('M20261126094631_init');
 GO
--- ===== END M20261126082014_init =====
+-- ===== END M20261126094631_init =====
 GO
 COMMIT TRANSACTION;
 GO

@@ -312,7 +312,7 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
 
     /// <summary>
     /// The child by the name its parent gave it and its ref. Once the child is purged only the latch name is left: its
-    /// sys.child.{id} key gives the id, and a name that does not parse is shown verbatim rather than guessed at.
+    /// sys.child.{ref} key gives the ref, and a name that does not carry the prefix is shown verbatim rather than guessed at.
     /// </summary>
     private static string ChildLabel(ExplainJobWait wait) =>
         wait.ChildJobRef is { } childRef
@@ -320,14 +320,14 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
                 ? $"child '{childName}' ({childRef})"
                 : $"child {childRef}"
             : wait.Name.StartsWith(RaiseChildLatch.NamePrefix, StringComparison.Ordinal)
-                ? $"child job {wait.Name[RaiseChildLatch.NamePrefix.Length..]}"
+                ? $"child {JobRef.Prefix}{wait.Name[RaiseChildLatch.NamePrefix.Length..]}"
                 : $"child \"{wait.Name}\"";
 
-    /// <summary>The CLI's lookup for the child: its ref, or " id:{id}" by the latch name, since a bare number reads as an idempotency key.</summary>
+    /// <summary>The CLI's lookup for the child: its ref, from the row or from the latch name.</summary>
     private static string ChildLookup(ExplainJobWait wait) =>
         wait.ChildJobRef is { } childRef ? $" {childRef}"
         : wait.Name.StartsWith(RaiseChildLatch.NamePrefix, StringComparison.Ordinal)
-            ? $" id:{wait.Name[RaiseChildLatch.NamePrefix.Length..]}"
+            ? $" {JobRef.Prefix}{wait.Name[RaiseChildLatch.NamePrefix.Length..]}"
         : "";
 
     private static ExplainJobLease? BuildLease(ExplainJobHeaderRow h, DateTime nowUtc, bool sqlite)

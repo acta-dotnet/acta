@@ -79,14 +79,14 @@ export function childRollup(children: readonly JobLineageNode[]): [string, numbe
   return [...counts.entries()].sort(([aStatus, aCount], [bStatus, bCount]) => bCount - aCount || aStatus.localeCompare(bStatus));
 }
 
-/** The child checkpoint's name the framework writes on the parent: `sys.child.{childJobId}`. */
+/** The child checkpoint's name the framework writes on the parent: `sys.child.` and the child's ref as 32 hex digits. */
 const childLatchPrefix = 'sys.child.';
 
 /**
  * How an active durable wait reads on a job panel: the word for its kind, plus the part worth setting
  * in monospace. Mirrors the server explainer's phrasing so `jobs explain` and the dashboard describe
  * the same wait the same way. A child the parent gave no name arrives under the framework's key,
- * so `sys.child.42` reads as `child job 42`.
+ * so `sys.child.0193...` reads as `child job_0193...`, the child's ref.
  */
 export function activeWaitLabel(kind: string, name: string): { kind: string; name: string } {
   switch (kind.toLowerCase()) {
@@ -95,7 +95,7 @@ export function activeWaitLabel(kind: string, name: string): { kind: string; nam
     case 'timer':
       return { kind: 'timer', name };
     case 'child':
-      return name.startsWith(childLatchPrefix) ? { kind: 'child job', name: name.slice(childLatchPrefix.length) } : { kind: 'child', name };
+      return { kind: 'child', name: name.startsWith(childLatchPrefix) ? `job_${name.slice(childLatchPrefix.length)}` : name };
     default:
       // An unrecognized kind says its own name rather than borrowing another's. The panels previously
       // asked only "is it a signal?" and called everything else a timer, which is how a parent parked

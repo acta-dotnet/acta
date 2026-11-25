@@ -147,8 +147,9 @@ FROM (
         ON
             c.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
             AND ch.parent_job_id = c.job_id
-            -- A seek on the child's id, the latch name's tail, so no sibling row is read.
-            AND ch.job_id = CAST(substr(c.checkpoint_name, 11) AS INTEGER)
+            -- A seek on the child's ref, the latch name's tail in the dashed form job_ref stores, so no sibling row is read.
+            AND ch.job_ref = substr(c.checkpoint_name, 11, 8) || '-' || substr(c.checkpoint_name, 19, 4) || '-'
+            || substr(c.checkpoint_name, 23, 4) || '-' || substr(c.checkpoint_name, 27, 4) || '-' || substr(c.checkpoint_name, 31)
     WHERE c.job_id = @p_job_id
 ) x
 ORDER BY x.row_kind, x.sort_at, x.sort_kind, x.sort_name;

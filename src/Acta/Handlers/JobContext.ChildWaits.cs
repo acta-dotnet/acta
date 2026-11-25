@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text;
-
 namespace Acta;
 
 public abstract partial class JobContext
@@ -48,8 +45,8 @@ public abstract partial class JobContext
         int? seconds = timeout is { } bound ? ToWaitTimeoutSeconds(bound) : null;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
         var latch = seconds is null
-            ? await WaitSignalCoreAsync(ChildLatchName(child.JobId), linked.Token)
-            : await WaitSignalCoreAsync(ChildLatchName(child.JobId), seconds, linked.Token);
+            ? await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef), linked.Token)
+            : await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef), seconds, linked.Token);
         return await ResolveChildWaitAsync(child, latch, linked.Token);
     }
 
@@ -69,7 +66,7 @@ public abstract partial class JobContext
         if (!latch.TimedOut)
         {
             var (status, executionNumber, failureMessage) = ChildOutcomeEnvelope.Parse(
-                latch.Value ?? throw new InvalidOperationException($"Child latch for job {child.JobId} carries no envelope.")
+                latch.Value ?? throw new InvalidOperationException($"Child latch for job {child.JobRef} carries no envelope.")
             );
             return (JobOutcome.Landed(child.JobId, child.JobRef, status, failureMessage), executionNumber);
         }
@@ -78,18 +75,14 @@ public abstract partial class JobContext
         return (JobOutcome.Expired(child.JobId, child.JobRef, JobStatusCode.Cancelled), null);
     }
 
-    /// <summary>
-    /// Read side of the child-latch checkpoint key. The name is persisted in the ledger and matched
-    /// as text against the one RaiseChildLatch writes, in another process and possibly another
-    /// culture, so the two renderings must agree byte for byte; the invariant culture is stated on
-    /// both sides rather than inherited from whatever the ambient one happens to be.
-    /// </summary>
-    private static string ChildLatchName(long childJobId) => ChildSignalPrefix + childJobId.ToString(CultureInfo.InvariantCulture);
-
     private static void ValidateChild(EnqueueJobResponse child, string paramName)
     {
         ArgumentNullException.ThrowIfNull(child, paramName);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(child.JobId, paramName);
+        if (child.JobRef.Value == Guid.Empty)
+        {
+            throw new ArgumentException("A child's handle must carry its JobRef: the wait is named by it.", paramName);
+        }
     }
 
     /// <summary>
@@ -122,7 +115,7 @@ public abstract partial class JobContext
             // Whole seconds, rounded up, as a single child's bound is: a fraction of a second would be spent by the round
             // trip that stores it.
             deadlineAtUtc = await GetOrSetWaitDeadlineCoreAsync(
-                GroupDeadlineName([.. children.Select(child => child.JobId)]),
+                GroupDeadlineName([.. children.Select(child => child.JobRef.Value)]),
                 TimeSpan.FromSeconds(ToWaitTimeoutSeconds(bound)),
                 linked.Token
             );
@@ -132,42 +125,25 @@ public abstract partial class JobContext
         for (var i = 0; i < children.Count; i++)
         {
             var latch = deadlineAtUtc is { } due
-                ? await WaitSignalUntilCoreAsync(ChildLatchName(children[i].JobId), due, linked.Token)
-                : await WaitSignalCoreAsync(ChildLatchName(children[i].JobId), linked.Token);
+                ? await WaitSignalUntilCoreAsync(RaiseChildLatch.Name(children[i].JobRef), due, linked.Token)
+                : await WaitSignalCoreAsync(RaiseChildLatch.Name(children[i].JobRef), linked.Token);
             outcomes[i] = await ResolveChildWaitAsync(children[i], latch, linked.Token);
         }
         return outcomes;
     }
 
     /// <summary>
-    /// Reserved deadline checkpoint name: the child ids hashed to a stable tail, under the <c>sys.</c> prefix user variables cannot take.
-    /// Every replay gets the same ids back, from a child start that dedupes onto the same row or from a map's read of the children it
-    /// started, so the name is stable, and two waits on the same children in one Job share the deadline on purpose. The ids are sorted
-    /// and de-duplicated first, so the name is a property of the set: reordering them, or listing one twice on one replay, would otherwise
-    /// mint a second deadline and a fresh budget, making never-restart a matter of caller discipline. Caller order survives in the outcome
-    /// array.
+    /// Reserved deadline checkpoint name: the children's refs hashed to a stable tail, under the <c>sys.</c> prefix user variables
+    /// cannot take. Every replay gets the same refs back, from a child start that dedupes onto the same row or from a map's read of the
+    /// children it started, so the name is stable, and two waits on the same children in one Job share the deadline on purpose. Each ref
+    /// is its 32 hex digits and a dot, de-duplicated and in ordinal order, so the name is a property of the set: reordering them, or listing
+    /// one twice on one replay, would otherwise mint a second deadline and a fresh budget. Caller order survives in the outcome array.
     /// </summary>
-    internal static string GroupDeadlineName(IReadOnlyList<long> childJobIds)
-    {
-        var ordered = new long[childJobIds.Count];
-        for (var i = 0; i < childJobIds.Count; i++)
-        {
-            ordered[i] = childJobIds[i];
-        }
-        Array.Sort(ordered);
-
-        var canonical = new StringBuilder();
-        long? previous = null;
-        foreach (var id in ordered)
-        {
-            if (id != previous)
-            {
-                canonical.Append(id.ToString(CultureInfo.InvariantCulture)).Append('.');
-            }
-            previous = id;
-        }
-        return GroupDeadlinePrefix + ShortHash(canonical.ToString());
-    }
+    internal static string GroupDeadlineName(IReadOnlyList<Guid> childJobRefs) =>
+        GroupDeadlinePrefix
+        + ShortHash(
+            string.Concat(childJobRefs.Select(childJobRef => childJobRef.ToString("N") + ".").Distinct().Order(StringComparer.Ordinal))
+        );
 
     /// <summary>
     /// Internal rather than private so the test host can find the checkpoint it has to rewind to stage a

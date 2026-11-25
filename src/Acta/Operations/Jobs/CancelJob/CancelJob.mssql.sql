@@ -10,7 +10,7 @@ BEGIN TRY
     DECLARE
         @from_status TINYINT, @namespace_id INT,
         @lineage_root_job_id BIGINT, @definition_id INT, @tenant_id INT, @execution_number BIGINT, @worker_id INT, @event_recording TINYINT,
-        @parent_job_id BIGINT, @retention_seconds INT, @version BIGINT, @lane_id BIGINT, @settled INT;
+        @parent_job_id BIGINT, @job_ref UNIQUEIDENTIFIER, @retention_seconds INT, @version BIGINT, @lane_id BIGINT, @settled INT;
 
     /* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock
        order"). lane_id never changes, so the unlocked read is safe. */
@@ -32,6 +32,7 @@ BEGIN TRY
         @execution_number = r.execution_number,
         @event_recording = j.event_recording_code,
         @parent_job_id = j.parent_job_id,
+        @job_ref = j.job_ref,
         @worker_id = r.leased_by_worker_id,
         @version = r.version
     FROM {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK)
@@ -74,6 +75,7 @@ BEGIN TRY
                 CAST(2 /* ControlAction.NotFound */ AS TINYINT) AS action,
                 CAST(NULL AS TINYINT) AS status,
                 CAST(NULL AS BIGINT) AS parent_job_id,
+                CAST(NULL AS UNIQUEIDENTIFIER) AS job_ref,
                 CAST(NULL AS BIGINT) AS version,
                 CAST(0 AS TINYINT) AS lane_promoted;
             GOTO Finish;
@@ -86,6 +88,7 @@ BEGIN TRY
                 CAST(5 /* ControlAction.VersionConflict */ AS TINYINT) AS action,
                 @from_status AS status,
                 @parent_job_id AS parent_job_id,
+                @job_ref AS job_ref,
                 @version AS version,
                 CAST(0 AS TINYINT) AS lane_promoted;
             GOTO Finish;
@@ -99,6 +102,7 @@ BEGIN TRY
                 CAST(6 /* ControlAction.AlreadyInState */ AS TINYINT) AS action,
                 @from_status AS status,
                 @parent_job_id AS parent_job_id,
+                @job_ref AS job_ref,
                 @version AS version,
                 CAST(0 AS TINYINT) AS lane_promoted;
             GOTO Finish;
@@ -119,6 +123,7 @@ BEGIN TRY
                 CAST(3 /* ControlAction.Rejected */ AS TINYINT) AS action,
                 @from_status AS status,
                 @parent_job_id AS parent_job_id,
+                @job_ref AS job_ref,
                 @version AS version,
                 CAST(0 AS TINYINT) AS lane_promoted;
             GOTO Finish;
@@ -282,6 +287,7 @@ BEGIN TRY
         CAST(1 /* ControlAction.Applied */ AS TINYINT) AS action,
         CAST(220 /* JobStatusCode.Cancelled */ AS TINYINT) AS status,
         @parent_job_id AS parent_job_id,
+        @job_ref AS job_ref,
         @version AS version,
         CAST(CASE WHEN @promoted > 0 THEN 1 ELSE 0 END AS TINYINT) AS lane_promoted;
 

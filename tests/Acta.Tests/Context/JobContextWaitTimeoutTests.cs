@@ -65,11 +65,17 @@ public sealed class JobContextWaitTimeoutTests
 
         var badTimeout = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ctx.WaitChildAsync(child, TimeSpan.MaxValue, ct));
         var badId = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ctx.WaitChildAsync(Child(0), TimeSpan.FromMinutes(5), ct));
+        // A handle without a ref would wait on a latch no child raises, since the latch is named by the ref.
+        var noRef = new EnqueueJobResponse(child.JobId, default, EnqueueJobAction.Inserted);
+        var badRef = await Assert.ThrowsAsync<ArgumentException>(() => ctx.WaitChildAsync(noRef, TimeSpan.FromMinutes(5), ct));
+        var badMember = await Assert.ThrowsAsync<ArgumentException>(() => ctx.WaitChildrenAsync([child, noRef], ct));
         await Assert.ThrowsAsync<ArgumentNullException>(() => ctx.WaitChildAsync(null!, TimeSpan.FromMinutes(5), ct));
 
         // Each throw names the argument the caller actually got wrong, not whichever guard ran first.
         Assert.Equal("timeout", badTimeout.ParamName);
         Assert.Equal("child", badId.ParamName);
+        Assert.Equal("child", badRef.ParamName);
+        Assert.Equal("children", badMember.ParamName);
         Assert.Equal(["start:only"], ctx.Events);
     }
 
@@ -101,7 +107,7 @@ public sealed class JobContextWaitTimeoutTests
         Assert.True(result.TimedOut);
         Assert.False(result.Succeeded);
         Assert.Equal((7L, JobStatusCode.Cancelled), (result.JobId, result.Status));
-        Assert.Equal(["wait:sys.child.7", "cancel:7"], ctx.Events);
+        Assert.Equal([$"wait:{Latch(7)}", "cancel:7"], ctx.Events);
     }
 
     [Fact]
@@ -149,7 +155,7 @@ public sealed class JobContextWaitTimeoutTests
         // Each member is cancelled through the same single-child path, in group order, and the group
         // deadline is read once for the whole call rather than once per member.
         Assert.Equal(
-            ["deadline:sys.wait-group.09f9b3b89bd0ea13", "wait:sys.child.7", "cancel:7", "wait:sys.child.9", "cancel:9"],
+            [$"deadline:{JobContext.GroupDeadlineName([Ref(7), Ref(9)])}", $"wait:{Latch(7)}", "cancel:7", $"wait:{Latch(9)}", "cancel:9"],
             ctx.Events
         );
 
@@ -168,7 +174,7 @@ public sealed class JobContextWaitTimeoutTests
         // Each member is bounded by the one stored instant rather than by a length measured when the walk
         // reaches it, so however long the walk takes, no member's expiry lands past the group's deadline.
         var due = FixedDeadlineContext.GroupDeadlineUtc.ToString("O", CultureInfo.InvariantCulture);
-        Assert.Equal([$"until:sys.child.7@{due}", $"until:sys.child.9@{due}", $"until:sys.child.11@{due}"], ctx.Events);
+        Assert.Equal([$"until:{Latch(7)}@{due}", $"until:{Latch(9)}@{due}", $"until:{Latch(11)}@{due}"], ctx.Events);
     }
 
     [Theory]
@@ -192,13 +198,13 @@ public sealed class JobContextWaitTimeoutTests
     [Fact]
     public void The_group_deadline_name_is_a_property_of_the_child_set()
     {
-        var canonical = JobContext.GroupDeadlineName([7, 9]);
+        var canonical = JobContext.GroupDeadlineName([Ref(7), Ref(9)]);
 
         // Reordering and duplicate listings are the same group and must share one budget checkpoint; a
         // genuinely different set is a different group.
-        Assert.Equal(canonical, JobContext.GroupDeadlineName([9, 7]));
-        Assert.Equal(canonical, JobContext.GroupDeadlineName([7, 7, 9]));
-        Assert.NotEqual(canonical, JobContext.GroupDeadlineName([7, 9, 11]));
+        Assert.Equal(canonical, JobContext.GroupDeadlineName([Ref(9), Ref(7)]));
+        Assert.Equal(canonical, JobContext.GroupDeadlineName([Ref(7), Ref(7), Ref(9)]));
+        Assert.NotEqual(canonical, JobContext.GroupDeadlineName([Ref(7), Ref(9), Ref(11)]));
     }
 
     [Fact]
@@ -213,15 +219,20 @@ public sealed class JobContextWaitTimeoutTests
 
         // The checkpoint names the SET of children, so a handler that lists the same ids in a different order
         // between replays cannot mint a second deadline and restart the group's budget.
-        Assert.Equal("deadline:sys.wait-group.09f9b3b89bd0ea13", ascending.Events[0]);
+        Assert.Equal($"deadline:{JobContext.GroupDeadlineName([Ref(7), Ref(9)])}", ascending.Events[0]);
         Assert.Equal(ascending.Events[0], descending.Events[0]);
 
         // Caller order still decides the outcome order; only the checkpoint name is canonical.
         Assert.Equal([9, 7], result.Children.Select(c => c.JobId));
     }
 
-    /// <summary>What a start answers for <paramref name="jobId"/>; the scripted contexts answer a wait on any id.</summary>
-    private static EnqueueJobResponse Child(long jobId) => new(jobId, JobRef.New(), EnqueueJobAction.Inserted);
+    /// <summary>What a start answers for <paramref name="jobId"/>; the scripted contexts answer a wait on any child.</summary>
+    private static EnqueueJobResponse Child(long jobId) => new(jobId, new JobRef(Ref(jobId)), EnqueueJobAction.Inserted);
+
+    /// <summary>A fixed ref for the child <paramref name="jobId"/>, so the names its waits take are known.</summary>
+    private static Guid Ref(long jobId) => new(0x0193a4f2, 0xc7e8, 0x7b10, 0xa2, 0xb4, 0, 0, 0, 0, 0, (byte)jobId);
+
+    private static string Latch(long jobId) => RaiseChildLatch.Name(Ref(jobId));
 
     /// <summary>
     /// A context whose bounded wait always expires, so the resolution order the runtime relies on can

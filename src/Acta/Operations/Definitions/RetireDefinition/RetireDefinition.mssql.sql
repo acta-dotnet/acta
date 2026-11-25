@@ -7,6 +7,7 @@ DECLARE @ns INT, @version BIGINT, @existing_status TINYINT, @retention_seconds I
 DECLARE @parked TABLE (
     job_id BIGINT NOT NULL PRIMARY KEY,
     parent_job_id BIGINT NULL,
+    job_ref UNIQUEIDENTIFIER NOT NULL,
     namespace_id INT NOT NULL,
     tenant_id INT NULL,
     definition_id INT NOT NULL,
@@ -109,6 +110,7 @@ BEGIN TRY
         INSERT INTO @parked (
             job_id,
             parent_job_id,
+            job_ref,
             namespace_id,
             tenant_id,
             definition_id,
@@ -117,6 +119,7 @@ BEGIN TRY
         SELECT
             j.job_id,
             j.parent_job_id,
+            j.job_ref,
             j.namespace_id,
             j.tenant_id,
             j.definition_id,
@@ -334,6 +337,7 @@ BEGIN TRY
         @version AS version,
         c.job_id,
         p.parent_job_id,
+        p.job_ref,
         CAST(CASE WHEN @promoted > 0 THEN 1 ELSE 0 END AS BIT) AS lane_promoted
     FROM @cancelled c
     INNER JOIN @parked p ON p.job_id = c.job_id
@@ -343,6 +347,7 @@ BEGIN TRY
         @version AS version,
         CAST(NULL AS BIGINT) AS job_id,
         CAST(NULL AS BIGINT) AS parent_job_id,
+        CAST(NULL AS UNIQUEIDENTIFIER) AS job_ref,
         CAST(CASE WHEN @promoted > 0 THEN 1 ELSE 0 END AS BIT) AS lane_promoted
     WHERE NOT EXISTS (SELECT 1 FROM @cancelled);
 

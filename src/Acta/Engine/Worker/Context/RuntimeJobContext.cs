@@ -385,16 +385,17 @@ internal sealed partial class RuntimeJobContext(
             options.IdempotencyKey
         );
 
-    // The name each child this attempt enqueued or found was given, by its id, so a wait on it names it. A replay enqueues
-    // or finds its children again before it waits; a child carried over in a variable has no entry and is named by its id.
-    private readonly ConcurrentDictionary<long, string> _childNames = new();
+    // The name each child this attempt enqueued or found was given, by its latch's name, so a wait on it names it. A replay
+    // enqueues or finds its children again before it waits; a child carried over in a variable has no entry and is named by
+    // its ref.
+    private readonly ConcurrentDictionary<string, string> _childNames = new(StringComparer.Ordinal);
 
     private async Task<EnqueueJobResponse> RememberChildAsync(Task<EnqueueJobResponse> enqueue, string? name)
     {
         var child = await enqueue;
         if (name is not null)
         {
-            _childNames[child.JobId] = name;
+            _childNames[RaiseChildLatch.Name(child.JobRef)] = name;
         }
         return child;
     }
@@ -408,20 +409,15 @@ internal sealed partial class RuntimeJobContext(
         foreach (var child in (await _executionStore.ListChildJobsByNameAsync(JobId, names, ct)).Children)
         {
             children[child.IdempotencyKey] = new EnqueueJobResponse(child.JobId, new JobRef(child.JobRef), EnqueueJobAction.Deduplicated);
-            _childNames[child.JobId] = child.IdempotencyKey;
+            _childNames[RaiseChildLatch.Name(child.JobRef)] = child.IdempotencyKey;
         }
         return children;
     }
 
-    private SignalSuspendSignal ChildPending(string latchName)
-    {
-        var id = latchName[RaiseChildLatch.NamePrefix.Length..];
-        return
-            long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var childId)
-            && _childNames.TryGetValue(childId, out var name)
+    private SignalSuspendSignal ChildPending(string latchName) =>
+        _childNames.TryGetValue(latchName, out var name)
             ? new SignalSuspendSignal(latchName, $"Child '{name}' pending.", name)
-            : new SignalSuspendSignal(latchName, $"Child job {id} pending.");
-    }
+            : new SignalSuspendSignal(latchName, $"Child {JobRef.Prefix}{latchName[RaiseChildLatch.NamePrefix.Length..]} pending.");
 
     private protected override Task<(bool Stored, TResult? Value)> ReadChildResultCoreAsync<TResult>(
         long childJobId,

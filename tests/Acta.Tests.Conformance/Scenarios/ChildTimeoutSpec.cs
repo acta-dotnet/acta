@@ -141,9 +141,10 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         // The cascade walks the awaited child's subtree, never the parent's other branches.
         Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(sibling, ct)).Status);
         Assert.Equal(0, await CountEventsAsync(sibling, EventCode.JobCancelled, ct));
+        var slowLatch = await ChildLatchNameAsync(Db, slow, ct);
         Assert.Equal(
             CheckpointStatusCode.Expired,
-            (await ReadSignalsAsync(parent.JobId, ct)).Single(s => s.CheckpointName == $"sys.child.{slow}").Status
+            (await ReadSignalsAsync(parent.JobId, ct)).Single(s => s.CheckpointName == slowLatch).Status
         );
     }
 
@@ -280,9 +281,10 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(JobStatusCode.Succeeded, job.Status);
         Assert.Equal(0, job.FailureCount);
         Assert.Equal(1, await CountEventsAsync(parent.JobId, EventCode.JobNoteRecorded, ct));
+        var childLatch = await ChildLatchNameAsync(Db, child, ct);
         Assert.Equal(
             CheckpointStatusCode.Expired,
-            (await ReadSignalsAsync(parent.JobId, ct)).Single(s => s.CheckpointName == $"sys.child.{child}").Status
+            (await ReadSignalsAsync(parent.JobId, ct)).Single(s => s.CheckpointName == childLatch).Status
         );
         Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(child, ct)).Status);
         Assert.Equal(1, await CountEventsAsync(child, EventCode.JobCancelled, ct));
@@ -315,6 +317,15 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.True(report.TimedOut);
         Assert.Equal(foreign.JobId, report.ChildJobId);
         Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
+        // A job the parent did not start has no name the parent gave it, so the timeline names it by its ref.
+        Assert.Equal(
+            $"Child {foreign.JobRef} pending.",
+            (await ReadLatestEventAsync(parent.JobId, EventCode.JobSuspended, ct)).EventMessage
+        );
+        Assert.Equal(
+            $"The wait for child {foreign.JobRef} expired.",
+            (await ReadSingleEventAsync(parent.JobId, EventCode.JobWaitExpired, ct)).EventMessage
+        );
 
         var untouched = await ReadJobAsync(foreign.JobId, ct);
         Assert.Equal(JobStatusCode.Suspended, untouched.Status);
@@ -387,7 +398,7 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
             ct,
             ("@p_due", past),
             ("@p_id", parentId),
-            ("@p_name", $"sys.child.{childId}")
+            ("@p_name", await ChildLatchNameAsync(db, childId, ct))
         );
         await db.ExecuteRawAsync(
             "UPDATE {schema}.jobs_state SET next_run_at_utc = @p_next WHERE job_id = @p_id",
@@ -396,6 +407,10 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
             ("@p_id", parentId)
         );
     }
+
+    /// <summary>The name of the latch a parent holds on the child <paramref name="childId"/>, by the child's ref.</summary>
+    internal static async Task<string> ChildLatchNameAsync(IDbSession db, long childId, CancellationToken ct) =>
+        RaiseChildLatch.Name((await db.From<JobEntity>().Where(j => j.Id == childId).SingleOrDefaultAsync(ct))!.JobRef);
 
     // Puts the latch straight into the state a resolved timeout leaves behind, without running the
     // parent: the only way to let a child complete strictly after the flip and strictly before the
@@ -410,7 +425,7 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
             ("@p_status", (byte)CheckpointStatusCode.Expired),
             ("@p_due", past),
             ("@p_id", parentId),
-            ("@p_name", $"sys.child.{childId}")
+            ("@p_name", await ChildLatchNameAsync(db, childId, ct))
         );
         await db.ExecuteRawAsync(
             "UPDATE {schema}.jobs_state SET next_run_at_utc = @p_next WHERE job_id = @p_id",

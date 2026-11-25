@@ -8,7 +8,7 @@ CREATE OR REPLACE FUNCTION {{schema}}.raise_job_signal(
     p_actor VARCHAR,
     p_details_format_id SMALLINT,
     p_details BYTEA,
-    p_child_job_id BIGINT,
+    p_child_job_ref UUID,
     p_child_status SMALLINT
 )
 RETURNS TABLE (action SMALLINT, status SMALLINT)
@@ -22,6 +22,7 @@ DECLARE
     v_expired BOOLEAN := FALSE;
     v_message VARCHAR;
     v_landing VARCHAR;
+    v_child_ref VARCHAR;
     v_from_status SMALLINT;
     v_namespace_id INT;
     v_lineage_root_job_id BIGINT;
@@ -96,8 +97,11 @@ BEGIN
 
     -- A child latch for an outcome the child no longer holds writes nothing: the child was restarted since, and its
     -- next landing raises the latch itself. A purged child has no row, and its latch is raised.
-    IF p_child_job_id IS NOT NULL AND EXISTS (
-        SELECT 1 FROM {{schema}}.jobs_state c WHERE c.job_id = p_child_job_id AND c.job_status_code <> p_child_status) THEN
+    IF p_child_job_ref IS NOT NULL AND EXISTS (
+        SELECT 1
+        FROM {{schema}}.jobs cj
+        INNER JOIN {{schema}}.jobs_state c ON c.job_id = cj.job_id
+        WHERE cj.job_ref = p_child_job_ref AND c.job_status_code <> p_child_status) THEN
         RETURN QUERY SELECT 3 /* ControlAction.Rejected */::SMALLINT, v_from_status;
         RETURN;
     END IF;
@@ -125,11 +129,12 @@ BEGIN
     -- COALESCE, not a bare comparison: a first raise has no checkpoint at all, and NULL = 30 is unknown, which
     -- would skip the upsert below rather than take it.
     v_expired := COALESCE(v_existing = 150 /* CheckpointStatusCode.Expired */, FALSE);
-    -- A child's landing names the child as its parent named it, and how it ended; a purged child keeps its id.
+    -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by its ref.
+    v_child_ref := 'job_' || replace(p_child_job_ref::text, '-', '');
     v_landing := COALESCE(
         p_event_message,
         'Child '
-        || COALESCE((SELECT '''' || c.idempotency_key || '''' FROM {{schema}}.jobs c WHERE c.job_id = p_child_job_id), 'job ' || p_child_job_id)
+        || COALESCE((SELECT '''' || c.idempotency_key || '''' FROM {{schema}}.jobs c WHERE c.job_ref = p_child_job_ref), v_child_ref)
         || ' '
         || CASE p_child_status
             WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
@@ -178,10 +183,10 @@ BEGIN
         -- The raise names what was raised: a signal by its name, a child's latch by the child's ref and how it ended.
         -- That it released the job is the reason of the job.resumed beside it. A signal's name is dotted kebab ASCII.
         v_details := CASE
-            WHEN p_child_job_id IS NULL THEN convert_to('{"signal":"' || p_checkpoint_name || '"}', 'UTF8')
+            WHEN p_child_job_ref IS NULL THEN convert_to('{"signal":"' || p_checkpoint_name || '"}', 'UTF8')
             ELSE convert_to(
                 json_strip_nulls(json_build_object(
-                    'child', (SELECT 'job_' || replace(c.job_ref::text, '-', '') FROM {{schema}}.jobs c WHERE c.job_id = p_child_job_id),
+                    'child', v_child_ref,
                     'status', CASE p_child_status
                         WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
                         WHEN 200 /* JobStatusCode.Failed */ THEN 'failed'

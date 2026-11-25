@@ -1,7 +1,7 @@
 CREATE OR REPLACE FUNCTION {{schema}}.reclaim_stuck_jobs(
     p_namespace_id INT
 )
-RETURNS TABLE (job_id BIGINT, to_status SMALLINT, parent_job_id BIGINT, lane_repaired SMALLINT)
+RETURNS TABLE (job_id BIGINT, to_status SMALLINT, parent_job_id BIGINT, job_ref UUID, lane_repaired SMALLINT)
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -270,7 +270,7 @@ BEGIN
         RETURNING
             r.job_id, j.namespace_id, r.execution_number, j.lineage_root_job_id,
             j.definition_id, j.tenant_id, s.worker_id, r.job_status_code AS new_status, s.event_recording_code,
-            j.parent_job_id, j.schedule_id
+            j.parent_job_id, j.job_ref, j.schedule_id
     ),
     /* An orphaned attempt that spent the budget is the job failing for good; any other lands Ready or back on its
        wait. Every recording level records it in this transaction, so the projector meets every lease-loss transition
@@ -412,7 +412,7 @@ BEGIN
             1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}', 'UTF8')
         FROM policy_paused p
     )
-    SELECT r.job_id, r.new_status, r.parent_job_id, 0::SMALLINT
+    SELECT r.job_id, r.new_status, r.parent_job_id, r.job_ref, 0::SMALLINT
     FROM reclaimed r;
 
     -- A head reclaimed to Failed hands its lane on; a head re-armed Ready keeps it. Promotion runs under
@@ -463,7 +463,7 @@ BEGIN
     END LOOP;
 
     RETURN QUERY
-    SELECT x.job_id, 10 /* JobStatusCode.Ready */::SMALLINT, NULL::BIGINT, 1::SMALLINT
+    SELECT x.job_id, 10 /* JobStatusCode.Ready */::SMALLINT, NULL::BIGINT, NULL::UUID, 1::SMALLINT
     FROM unnest(v_repaired) AS x (job_id);
 END;
 $$;

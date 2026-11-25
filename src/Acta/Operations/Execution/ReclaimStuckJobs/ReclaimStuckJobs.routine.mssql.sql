@@ -25,6 +25,7 @@ BEGIN
                 to_status_code TINYINT NOT NULL,
                 event_recording_code TINYINT NOT NULL,
                 parent_job_id BIGINT NULL,
+                job_ref UNIQUEIDENTIFIER NOT NULL,
                 schedule_id INT NULL
             );
 
@@ -287,12 +288,12 @@ BEGIN
             INSERTED.job_id, j.namespace_id, INSERTED.execution_number,
             j.lineage_root_job_id, j.definition_id, j.tenant_id, DELETED.leased_by_worker_id,
             INSERTED.job_status_code, j.event_recording_code,
-            j.parent_job_id, j.schedule_id
+            j.parent_job_id, j.job_ref, j.schedule_id
         INTO
             @reclaimed (
                 job_id, namespace_id, execution_number, lineage_root_job_id,
                 definition_id, tenant_id, worker_id, to_status_code, event_recording_code, parent_job_id,
-                schedule_id
+                job_ref, schedule_id
             )
         -- FORCESEEK keeps this update on a key seek instead of a lock-escalating scan of jobs_state;
         -- see docs/sql-internals.md.
@@ -480,6 +481,7 @@ BEGIN
             job_id,
             to_status_code AS to_status,
             parent_job_id,
+            job_ref,
             CAST(0 AS TINYINT) AS lane_repaired
         FROM @reclaimed
         UNION ALL
@@ -487,6 +489,7 @@ BEGIN
             job_id,
             CAST(10 /* JobStatusCode.Ready */ AS TINYINT) AS to_status,
             NULL AS parent_job_id,
+            NULL AS job_ref,
             CAST(1 AS TINYINT) AS lane_repaired
         FROM @repaired;
 

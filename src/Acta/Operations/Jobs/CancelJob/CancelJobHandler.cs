@@ -47,8 +47,8 @@ internal sealed class CancelJobHandler(
         if (row.Action == ControlAction.Applied)
         {
             var released =
-                row.ParentJobId is { } parentId
-                && await RaiseChildLatch.Run(signals, jobId, parentId, JobStatusCode.Cancelled, CancellationToken.None);
+                row is { ParentJobId: { } parentId, JobRef: { } jobRef }
+                && await RaiseChildLatch.Run(signals, jobRef, parentId, JobStatusCode.Cancelled, CancellationToken.None);
             await JobControl.WakeWorkersIfAsync(wakeup, released || row.LanePromoted, CancellationToken.None);
         }
 
@@ -147,10 +147,10 @@ internal sealed class CancelJobHandler(
                 return (promoted, true);
             }
 
-            if (row.Action == ControlAction.Applied)
+            if (row is { Action: ControlAction.Applied, JobRef: { } childRef })
             {
                 // A parent the raise released needs a worker as a promoted lane member does.
-                var released = await RaiseChildLatch.Run(signals, childId, parentJobId, JobStatusCode.Cancelled, ct);
+                var released = await RaiseChildLatch.Run(signals, childRef, parentJobId, JobStatusCode.Cancelled, ct);
                 promoted |= released || row.LanePromoted;
             }
 

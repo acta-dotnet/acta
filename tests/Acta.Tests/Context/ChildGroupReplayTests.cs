@@ -1,4 +1,3 @@
-using System.Globalization;
 using Xunit;
 
 namespace Acta.Tests.Context;
@@ -54,14 +53,13 @@ public sealed class ChildGroupReplayTests
 
         private protected override Task<SignalCheckpointState> WaitSignalCoreAsync(string name, CancellationToken ct)
         {
-            var id = long.Parse(name["sys.child.".Length..], CultureInfo.InvariantCulture);
-            if (!Existing.Values.Any(child => child.JobId == id))
+            if (Existing.Values.FirstOrDefault(child => RaiseChildLatch.Name(child.JobRef) == name) is not { } existing)
             {
                 return base.WaitSignalCoreAsync(name, ct);
             }
 
-            Events.Add($"wait:{id}");
-            return Task.FromResult(new SignalCheckpointState(0, ChildOutcomeEnvelope.Write(id, JobStatusCode.Succeeded, 1)));
+            Events.Add($"wait:{existing.JobId}");
+            return Task.FromResult(new SignalCheckpointState(0, ChildOutcomeEnvelope.Write(JobStatusCode.Succeeded, 1)));
         }
     }
 }

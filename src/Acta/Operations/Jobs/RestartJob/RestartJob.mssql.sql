@@ -26,14 +26,16 @@ BEGIN TRY
 
     /* The parent's latch on this job takes its checkpoint lock before the job's row, the order a raise of the latch takes
        (docs/sql-internals.md, "Step, checkpoint and rate locks"); a raise reads this job's row while it holds the latch.
-       parent_job_id never changes, so the unlocked read is safe. */
-    SELECT @parent_job_id = j.parent_job_id
+       parent_job_id and job_ref never change, so the unlocked read is safe. */
+    -- One name keys the lock and the row, lowercase as every writer builds it: the lock compares names byte for byte.
+    DECLARE @latch_name VARCHAR(42);
+    SELECT @parent_job_id = j.parent_job_id, @latch_name = 'sys.child.' + LOWER(REPLACE(CONVERT(CHAR(36), j.job_ref), '-', ''))
     FROM {{schema}}.jobs j
     WHERE j.job_id = @p_job_id;
 
     IF @parent_job_id IS NOT NULL
         BEGIN
-            DECLARE @checkpoint_lock NVARCHAR(255) = CONCAT(N'{{schema}}.checkpoint:', @parent_job_id, N':50:sys.child.', @p_job_id);
+            DECLARE @checkpoint_lock NVARCHAR(255) = CONCAT(N'{{schema}}.checkpoint:', @parent_job_id, N':50:', @latch_name);
             DECLARE @checkpoint_lock_result INT;
             -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
             EXEC @checkpoint_lock_result = sp_getapplock @checkpoint_lock, 'Exclusive', 'Transaction', -1;
@@ -338,7 +340,7 @@ BEGIN TRY
         WHERE
             c.job_id = @parent_job_id
             AND c.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-            AND c.checkpoint_name = 'sys.child.' + CAST(@p_job_id AS VARCHAR(20))
+            AND c.checkpoint_name = @latch_name
             AND c.checkpoint_status_code = 110 /* CheckpointStatusCode.Set */;
 
     -- The members parked on the slot evaluate again now that it is Idle.

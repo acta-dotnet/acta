@@ -14,6 +14,7 @@ CREATE TEMP TABLE _retire_parked_jobs AS
 SELECT
     j.job_id,
     j.parent_job_id,
+    j.job_ref,
     j.namespace_id,
     j.tenant_id,
     j.definition_id,
@@ -264,6 +265,7 @@ SELECT
     END AS version,
     p.job_id,
     p.parent_job_id,
+    p.job_ref,
     CASE WHEN changes() > 0 THEN 1 ELSE 0 END AS lane_promoted
 FROM (SELECT @p_definition_id AS qid) q
 LEFT JOIN temp._retire_definition s ON s.definition_id = q.qid

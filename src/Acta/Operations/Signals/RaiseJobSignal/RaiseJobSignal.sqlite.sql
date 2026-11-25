@@ -29,8 +29,9 @@ WHERE
 DROP TABLE IF EXISTS temp._raise_stale;
 CREATE TEMP TABLE _raise_stale AS
 SELECT 1 AS stale
-FROM {{schema}}.jobs_state c
-WHERE @p_child_job_id IS NOT NULL AND c.job_id = @p_child_job_id AND c.job_status_code <> @p_child_status;
+FROM {{schema}}.jobs cj
+JOIN {{schema}}.jobs_state c ON c.job_id = cj.job_id
+WHERE @p_child_job_ref IS NOT NULL AND cj.job_ref = @p_child_job_ref AND c.job_status_code <> @p_child_status;
 
 -- First raise wins: a signal never changes once raised, so a repeat writes nothing. The same value again is already
 -- in state, and another value, or any raise at a wait that expired, is rejected. A child's latch keeps rewriting,
@@ -54,13 +55,16 @@ WHERE
     AND @p_checkpoint_kind_code <> 50 /* CheckpointKindCode.Child */
     AND c.checkpoint_status_code IN (110 /* CheckpointStatusCode.Set */, 150 /* CheckpointStatusCode.Expired */);
 
--- A child's landing names the child as its parent named it, and how it ended; a purged child keeps its id.
+-- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by its ref.
 DROP TABLE IF EXISTS temp._raise_landing;
 CREATE TEMP TABLE _raise_landing AS
 SELECT COALESCE(
     @p_event_message,
     'Child '
-    || COALESCE((SELECT '''' || c.idempotency_key || '''' FROM {{schema}}.jobs c WHERE c.job_id = @p_child_job_id), 'job ' || @p_child_job_id)
+    || COALESCE(
+        (SELECT '''' || c.idempotency_key || '''' FROM {{schema}}.jobs c WHERE c.job_ref = @p_child_job_ref),
+        'job_' || replace(@p_child_job_ref, '-', '')
+    )
     || ' '
     || CASE @p_child_status
         WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
@@ -142,12 +146,12 @@ SELECT
     -- That it released the job is the reason of the job.resumed beside it. A signal's name is dotted kebab ASCII.
     1 /* JobPayloadFormat.Json */,
     CASE
-        WHEN @p_child_job_id IS NULL THEN CAST('{"signal":"' || @p_checkpoint_name || '"}' AS BLOB)
+        WHEN @p_child_job_ref IS NULL THEN CAST('{"signal":"' || @p_checkpoint_name || '"}' AS BLOB)
         ELSE CAST(
             json_patch(
                 '{}',
                 json_object(
-                    'child', (SELECT 'job_' || replace(c.job_ref, '-', '') FROM {{schema}}.jobs c WHERE c.job_id = @p_child_job_id),
+                    'child', 'job_' || replace(@p_child_job_ref, '-', ''),
                     'status', CASE @p_child_status
                         WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
                         WHEN 200 /* JobStatusCode.Failed */ THEN 'failed'

@@ -139,4 +139,18 @@ public static class ChildJobProbes
         await ctx.EnqueueChildAsync("held", ctx.JobNamespace, "job-wait-signal", JobPayload.None, ct: ct);
         await ctx.CancelAsync("superseded", ct);
     }
+
+    /// <summary>
+    /// A tree that stores every name the engine gives a child: a called child, a map with a deadline whose second key is
+    /// hashed, and a waited group with a deadline whose first member fails. The job then fails once, with the group's outcome.
+    /// </summary>
+    [Job("job-parent-of-tree", MaxAttempts = 1)]
+    public static async Task ParentOfTree(JobContext ctx, CancellationToken ct)
+    {
+        (await ctx.CallChildAsync("echo", TestJobsManifest.JobChildEcho(new ChildEcho(21)), ct)).ThrowIfFailed();
+        await ctx.MapAsync("items", (string[])["alpha", "Beta Gamma"], k => k, k => new ChildEcho(k.Length), TimeSpan.FromMinutes(5), ct);
+        var doomed = await ctx.EnqueueChildAsync("doomed", ctx.JobNamespace, "job-child-fail", JobPayload.None, ct: ct);
+        var quick = await ctx.EnqueueChildAsync("quick", new ChildEcho(1), ct: ct);
+        (await ctx.WaitChildrenAsync([doomed, quick], TimeSpan.FromMinutes(5), ct)).ThrowIfAnyFailed();
+    }
 }

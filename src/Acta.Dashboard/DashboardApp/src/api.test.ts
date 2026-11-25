@@ -262,7 +262,11 @@ test('getJobPayload reads a payload route: json as its exact text, bytes as base
     kind: 'json',
     text: '{"count": 9007199254740993}'
   });
-  assert.deepEqual(await read(payloadRoutes.checkpointValue('job_1', 'child', 'sys.child.7')), { kind: 'bytes', formatId: 2, base64: 'QWNp' });
+  assert.deepEqual(await read(payloadRoutes.checkpointValue('job_1', 'child', 'sys.child.0193a4f2c7e87b10a2b4c6d8e0f13579')), {
+    kind: 'bytes',
+    formatId: 2,
+    base64: 'QWNp'
+  });
   assert.deepEqual(await read(payloadRoutes.input('job_1')), { kind: 'bytes', formatId: 1, base64: 'QWNp' });
   assert.deepEqual(await read(payloadRoutes.result('job_1')), { kind: 'bytes', formatId: 200, base64: 'QWNp' });
   assert.deepEqual(await read(payloadRoutes.result('job_1')), { kind: 'none' });
@@ -280,7 +284,7 @@ test('getJobPayload reads a payload route: json as its exact text, bytes as base
   assert.deepEqual(await getJobPayload(payloadRoutes.result('job_1'), { limit }), { kind: 'over', byteLength: 18 });
   assert.deepEqual(requested.slice(0, 4), [
     '/acta/api/v1/jobs/job_1/checkpoints/variable/counter/value',
-    '/acta/api/v1/jobs/job_1/checkpoints/child/sys.child.7/value',
+    '/acta/api/v1/jobs/job_1/checkpoints/child/sys.child.0193a4f2c7e87b10a2b4c6d8e0f13579/value',
     '/acta/api/v1/jobs/job_1/input',
     '/acta/api/v1/jobs/job_1/result'
   ]);

@@ -45,7 +45,7 @@ internal sealed class CheckpointEntity : IEntity
 
     /// <summary>
     /// Checkpoint name. Dotted-kebab ASCII for user variables and signals; <c>sys.progress</c> for the
-    /// progress checkpoint; <c>sys.child.{childId}</c> for child latches; <c>sys.wait-group.{hash}</c>
+    /// progress checkpoint; <c>sys.child.{childRef}</c> for child latches; <c>sys.wait-group.{hash}</c>
     /// for a bounded group wait's shared deadline; <c>sys.firing</c> for the scheduler's envelope. The <c>sys.</c>
     /// prefix stays system-reserved for user-writable kinds. Part of the composite PK.
     /// </summary>

@@ -153,7 +153,7 @@ BEGIN
                     WHEN @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
                         THEN N'child ' + COALESCE(
                             N'''' + ch.idempotency_key COLLATE DATABASE_DEFAULT + N'''',
-                            N'job ' + SUBSTRING(@p_checkpoint_name, 11, 128)
+                            N'job_' + SUBSTRING(@p_checkpoint_name, 11, 32)
                         )
                     ELSE N'signal ''' + @p_checkpoint_name + N''''
                 END + N' expired.',
@@ -181,8 +181,12 @@ BEGIN
                 ON
                     @p_checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
                     AND ch.parent_job_id = j.job_id
-                    -- A seek on the child's id, the latch name's tail, so no sibling row is read or waited on.
-                    AND ch.job_id = TRY_CAST(SUBSTRING(@p_checkpoint_name, 11, 20) AS BIGINT)
+                    -- A seek on the child's ref, the latch name's tail, so no sibling row is read or waited on.
+                    AND ch.job_ref = TRY_CAST(
+                        SUBSTRING(@p_checkpoint_name, 11, 8) + '-' + SUBSTRING(@p_checkpoint_name, 19, 4) + '-'
+                        + SUBSTRING(@p_checkpoint_name, 23, 4) + '-' + SUBSTRING(@p_checkpoint_name, 27, 4) + '-'
+                        + SUBSTRING(@p_checkpoint_name, 31, 12) AS UNIQUEIDENTIFIER
+                    )
             WHERE j.job_id = @p_job_id AND j.event_recording_code = 20 /* EventRecordingCode.Audit */;
 
         SELECT

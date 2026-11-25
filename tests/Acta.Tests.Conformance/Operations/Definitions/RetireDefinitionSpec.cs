@@ -246,7 +246,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(parent.JobId, ct)).Status);
 
         var latch = Assert.Single(await ReadSignalsAsync(parent.JobId, ct));
-        Assert.Equal($"sys.child.{child.Id}", latch.CheckpointName);
+        Assert.Equal(RaiseChildLatch.Name(child.JobRef), latch.CheckpointName);
         Assert.Equal(CheckpointStatusCode.Set, latch.Status);
     }
 

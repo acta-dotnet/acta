@@ -223,8 +223,8 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(new JobRef(rerunChild.JobRef), ct: ct)).Action);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(rerunChild.Id, ct));
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(emptyChild.Id, ct));
-        await StageLatchNamingNoExecutionAsync(rerun.JobId, rerunChild.Id, ct);
-        await StageLatchNamingNoExecutionAsync(empty.JobId, emptyChild.Id, ct);
+        await StageLatchNamingNoExecutionAsync(rerun.JobId, rerunChild.JobRef, ct);
+        await StageLatchNamingNoExecutionAsync(empty.JobId, emptyChild.JobRef, ct);
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(rerun, ct));
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(empty, ct));
@@ -363,13 +363,13 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     private static object? Value(JobOutcome outcome) => outcome.GetType().GetProperty("Value")!.GetValue(outcome);
 
     /// <summary>Rewrites the parent's latch on the child as the backstop writes it: the outcome without an execution number.</summary>
-    private Task StageLatchNamingNoExecutionAsync(long parentId, long childId, CancellationToken ct) =>
+    private Task StageLatchNamingNoExecutionAsync(long parentId, Guid childRef, CancellationToken ct) =>
         Db.ExecuteRawAsync(
             "UPDATE {schema}.checkpoints SET value = @p_value WHERE job_id = @p_parent AND checkpoint_name = @p_name",
             ct,
-            ("@p_value", ChildOutcomeEnvelope.Write(childId, JobStatusCode.Succeeded, executionNumber: null)),
+            ("@p_value", ChildOutcomeEnvelope.Write(JobStatusCode.Succeeded, executionNumber: null)),
             ("@p_parent", parentId),
-            ("@p_name", $"sys.child.{childId}")
+            ("@p_name", RaiseChildLatch.Name(childRef))
         );
 
     private async Task<IReadOnlyList<TestJobRow>> ReadChildrenAsync(long parentId, CancellationToken ct)

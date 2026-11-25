@@ -91,33 +91,34 @@ public sealed class RaiseJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(0, await CountEventsAsync(enqueued.JobId, EventCode.JobSignalRaised, ct));
     }
 
-    [Fact(DisplayName = "A latch raised for a child with no row names it by its id on the parent's timeline")]
-    public async Task A_latch_for_a_missing_child_names_it_by_id()
+    [Fact(DisplayName = "A latch raised for a child with no row names it by its ref on the parent's timeline")]
+    public async Task A_latch_for_a_missing_child_names_it_by_ref()
     {
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
         var input = new JobControlInput(null, EventReason.SignalReleased, null);
 
-        // long.MaxValue is no job's id, as a purged child's is no longer one.
+        // A fresh ref is no job's, as a purged child's is no longer one.
+        var missing = JobRef.New();
         await Services
             .GetRequiredService<SignalsOperations>()
             .RaiseJobSignalAsync(
                 new RaiseJobSignalCheckpoint(
                     parent.JobId,
                     CheckpointKindCode.Child,
-                    $"sys.child.{long.MaxValue}",
+                    RaiseChildLatch.Name(missing),
                     0,
                     null,
                     input,
-                    long.MaxValue,
+                    missing,
                     JobStatusCode.Failed
                 ),
                 ct
             );
 
         var raised = await ReadSingleEventAsync(parent.JobId, EventCode.JobSignalRaised, ct);
-        Assert.Equal($"Child job {long.MaxValue} failed.", raised.EventMessage);
-        Assert.Equal(((string?)null, "failed"), (EventDetail(raised, "child"), EventDetail(raised, "status")));
+        Assert.Equal($"Child {missing} failed.", raised.EventMessage);
+        Assert.Equal((missing.ToString(), "failed"), (EventDetail(raised, "child"), EventDetail(raised, "status")));
     }
 
     [Fact(DisplayName = "A cancelled child's latch names the child by its ref and how it ended in the parent's event details")]

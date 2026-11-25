@@ -72,8 +72,8 @@ LEFT JOIN {{schema}}.jobs ch
     ON
         c.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
         AND ch.parent_job_id = c.job_id
-        -- A seek on the child's id, the latch name's tail, so no sibling row is read.
-        AND ch.job_id = substring(c.checkpoint_name FROM '^sys\.child\.([0-9]{1,18})$')::BIGINT
+        -- A seek on the child's ref, the latch name's tail, so no sibling row is read.
+        AND ch.job_ref = substring(c.checkpoint_name FROM '^sys\.child\.([0-9a-f]{32})$')::uuid
 WHERE c.job_id = @p_job_id
 ORDER BY c.checkpoint_kind_code, c.checkpoint_name;
 

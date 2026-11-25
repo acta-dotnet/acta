@@ -27,7 +27,7 @@ internal sealed class ReclaimStuckJobsHandler(IDbSession session, ISqlDialect di
     /// <summary>Folds the reclaim rows into counts plus the Failed children.</summary>
     private static ReclaimStuckJobsResponse Map(IReadOnlyList<ReclaimStuckJobsRow> rows)
     {
-        List<(long, long)>? failed = null;
+        List<(Guid, long)>? failed = null;
         var repaired = 0;
         foreach (var row in rows)
         {
@@ -35,12 +35,12 @@ internal sealed class ReclaimStuckJobsHandler(IDbSession session, ISqlDialect di
             {
                 repaired++;
             }
-            else if (row.ToStatus == JobStatusCode.Failed && row.ParentJobId is { } parentId)
+            else if (row is { ToStatus: JobStatusCode.Failed, ParentJobId: { } parentId, JobRef: { } jobRef })
             {
-                (failed ??= []).Add((row.JobId, parentId));
+                (failed ??= []).Add((jobRef, parentId));
             }
         }
 
-        return new ReclaimStuckJobsResponse(rows.Count - repaired, failed ?? (IReadOnlyList<(long, long)>)[], repaired);
+        return new ReclaimStuckJobsResponse(rows.Count - repaired, failed ?? (IReadOnlyList<(Guid, long)>)[], repaired);
     }
 }

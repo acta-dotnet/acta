@@ -26,7 +26,7 @@ WHERE
 DROP TABLE IF EXISTS temp._cancel_job;
 
 CREATE TEMP TABLE _cancel_job AS
-SELECT j.job_id, r.job_status_code AS from_status, j.parent_job_id, r.version AS from_version
+SELECT j.job_id, r.job_status_code AS from_status, j.parent_job_id, j.job_ref, r.version AS from_version
 FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE j.job_id = @p_job_id;
@@ -224,6 +224,7 @@ SELECT
         ELSE s.from_status
     END AS status,
     s.parent_job_id,
+    s.job_ref,
     CASE
         WHEN s.job_id IS NULL THEN NULL
         WHEN @p_expected_version IS NOT NULL AND s.from_version <> @p_expected_version THEN s.from_version

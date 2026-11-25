@@ -89,7 +89,7 @@ public sealed partial class OpenApiContractTests
                 ActaOpenApiDocument.PathPattern("checkpointName", false),
                 null,
                 value => Takes(() => RouteKeys.CheckpointName(value)),
-                ["approval", "sys.child.7", "-a.", new string('a', 127), new string('a', 128)]
+                ["approval", "sys.child.019826f0000070008000000000000007", "-a.", new string('a', 127), new string('a', 128)]
             ),
             .. QueryCases(),
             .. ActaOpenApiDocument.RequestMemberRules.Where(rule => rule.Pattern is not null).Select(rule => MemberCase(rule, astral)),

@@ -51,10 +51,19 @@ public sealed class RecoveryPassTests
         var execution = ExecutionStore(
             reclaimed:
             [
-                new ReclaimStuckJobsRow(JobId: 7, JobStatusCode.Failed, ParentJobId: 8, LaneRepaired: false),
-                new ReclaimStuckJobsRow(JobId: 11, JobStatusCode.Ready, ParentJobId: null, LaneRepaired: false),
+                new ReclaimStuckJobsRow(JobId: 7, JobStatusCode.Failed, ParentJobId: 8, JobRef: Guid.CreateVersion7(), LaneRepaired: false),
+                new ReclaimStuckJobsRow(
+                    JobId: 11,
+                    JobStatusCode.Ready,
+                    ParentJobId: null,
+                    JobRef: Guid.CreateVersion7(),
+                    LaneRepaired: false
+                ),
             ],
-            staleLatches: [new ListStaleJobChildLatchesItem(ParentJobId: 9, ChildJobId: 10, ChildStatus: JobStatusCode.Cancelled)]
+            staleLatches:
+            [
+                new ListStaleJobChildLatchesItem(ParentJobId: 9, ChildJobRef: Guid.CreateVersion7(), ChildStatus: JobStatusCode.Cancelled),
+            ]
         );
         var log = new RecordingLog();
         var pass = Pass(WorkerSweep(marked: 3), execution, SignalStore(releases: true), wakeup: wakeups, log: log);
@@ -87,7 +96,7 @@ public sealed class RecoveryPassTests
     {
         var wakeups = new RecordingWakeup();
         var execution = ExecutionStore(
-            reclaimed: [new ReclaimStuckJobsRow(JobId: 12, JobStatusCode.Ready, ParentJobId: null, LaneRepaired: true)]
+            reclaimed: [new ReclaimStuckJobsRow(JobId: 12, JobStatusCode.Ready, ParentJobId: null, JobRef: null, LaneRepaired: true)]
         );
         var pass = Pass(WorkerSweep(), execution, SignalStore(releases: false), wakeup: wakeups);
 

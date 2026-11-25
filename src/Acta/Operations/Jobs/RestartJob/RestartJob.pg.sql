@@ -11,6 +11,7 @@ CREATE TEMP TABLE _restart_job (
     from_version BIGINT NOT NULL,
     lane_id BIGINT,
     parent_job_id BIGINT,
+    latch_name VARCHAR(128) NOT NULL,
     namespace_id INT NOT NULL,
     lineage_root_job_id BIGINT,
     definition_id INT NOT NULL,
@@ -30,9 +31,10 @@ FOR UPDATE;
 
 INSERT INTO _restart_job (
     from_status, from_version, lane_id, parent_job_id, namespace_id, lineage_root_job_id, definition_id, tenant_id,
-    execution_number, schedule_id, recharge, action, to_status)
+    latch_name, execution_number, schedule_id, recharge, action, to_status)
 SELECT
     r.job_status_code, r.version, r.lane_id, j.parent_job_id, j.namespace_id, j.lineage_root_job_id, j.definition_id, j.tenant_id,
+    'sys.child.' || replace(j.job_ref::text, '-', ''),
     r.execution_number,
     j.schedule_id,
     -- A finished charged root runs again as a new firing of its schedule, charged to it again.
@@ -237,7 +239,7 @@ INNER JOIN _restart_job s ON c.job_id = s.parent_job_id
 WHERE
     s.action = 1 /* ControlAction.Applied */
     AND c.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-    AND c.checkpoint_name = 'sys.child.' || @p_job_id::text
+    AND c.checkpoint_name = s.latch_name
 FOR UPDATE OF c;
 
 -- The restart takes back the outcome the parent's latch on this job holds, so the latch goes back to pending: the
@@ -255,7 +257,7 @@ WHERE
     s.action = 1 /* ControlAction.Applied */
     AND c.job_id = s.parent_job_id
     AND c.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-    AND c.checkpoint_name = 'sys.child.' || @p_job_id::text
+    AND c.checkpoint_name = s.latch_name
     AND c.checkpoint_status_code = 110 /* CheckpointStatusCode.Set */;
 
 -- The members parked on the slot evaluate again now that it is Idle.

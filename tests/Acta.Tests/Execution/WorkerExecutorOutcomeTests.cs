@@ -55,11 +55,13 @@ public sealed class WorkerExecutorOutcomeTests
 
     [Theory]
     [InlineData("echo", "the wait for child 'echo'")]
-    [InlineData(null, "the wait for child job 5")]
+    [InlineData(null, "the wait for child job_019826f0000070008000000000000005")]
     public void A_swallowed_child_wait_names_the_child_as_its_parent_named_it(string? childName, string described)
     {
-        // A child the attempt did not enqueue has no name here, so it keeps its id.
-        var swallowed = new SwallowedControlException(new SignalSuspendSignal($"{RaiseChildLatch.NamePrefix}5", childName: childName));
+        // A child the attempt did not enqueue has no name here, so it is named by its ref.
+        var swallowed = new SwallowedControlException(
+            new SignalSuspendSignal(RaiseChildLatch.Name(new Guid("019826f0-0000-7000-8000-000000000005")), childName: childName)
+        );
 
         Assert.Contains($"went on after {described} ended the attempt", swallowed.Message, StringComparison.Ordinal);
     }

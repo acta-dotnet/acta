@@ -351,6 +351,7 @@ public sealed class ChildRestartSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         // The child ended without its latch set, and a raise of that outcome is under way: it holds the latch it has set.
         await JobStateStaging.SetStatusAsync(Db, child, JobStatusCode.Cancelled, ct);
+        var latchName = await ChildTimeoutSpec.ChildLatchNameAsync(Db, child, ct);
         await using var connection = await Db.OpenConnectionAsync(ct);
         await using var raise = await connection.BeginTransactionAsync(ct);
         await using (var cmd = connection.CreateCommand())
@@ -360,9 +361,9 @@ public sealed class ChildRestartSpec : ActaRuntimeTestBase<ConformanceFixture, J
                 $"UPDATE {Db.Qualify("checkpoints")} SET checkpoint_status_code = 110 /* CheckpointStatusCode.Set */, "
                 + "value_format_id = 1 /* JobPayloadFormat.Json */, value = @p_value "
                 + "WHERE job_id = @p_parent AND checkpoint_kind_code = 50 /* CheckpointKindCode.Child */ AND checkpoint_name = @p_name";
-            AddParameter(cmd, "@p_value", ChildOutcomeEnvelope.Write(child, JobStatusCode.Cancelled, executionNumber: null));
+            AddParameter(cmd, "@p_value", ChildOutcomeEnvelope.Write(JobStatusCode.Cancelled, executionNumber: null));
             AddParameter(cmd, "@p_parent", parent.JobId);
-            AddParameter(cmd, "@p_name", $"sys.child.{child}");
+            AddParameter(cmd, "@p_name", latchName);
             Assert.Equal(1, await cmd.ExecuteNonQueryAsync(ct));
         }
 
@@ -398,13 +399,19 @@ public sealed class ChildRestartSpec : ActaRuntimeTestBase<ConformanceFixture, J
             StringComparer.Ordinal
         );
 
-    private async Task<CheckpointEntity> LatchRowAsync(long parentId, long childId, CancellationToken ct) =>
-        Assert.Single(await ReadSignalsAsync(parentId, ct), s => s.CheckpointName == $"sys.child.{childId}");
+    private async Task<CheckpointEntity> LatchRowAsync(long parentId, long childId, CancellationToken ct)
+    {
+        var name = await ChildTimeoutSpec.ChildLatchNameAsync(Db, childId, ct);
+        return Assert.Single(await ReadSignalsAsync(parentId, ct), s => s.CheckpointName == name);
+    }
 
-    private async Task<ListJobCheckpointsItem> LatchItemAsync(EnqueueJobResponse parent, long childId, CancellationToken ct) =>
-        Assert.Single((await Jobs.ListCheckpointsAsync(new ListJobCheckpointsQuery(parent), ct)).Items, c =>
-            c.Kind == CheckpointKindCode.Child && c.Name == $"sys.child.{childId}"
+    private async Task<ListJobCheckpointsItem> LatchItemAsync(EnqueueJobResponse parent, long childId, CancellationToken ct)
+    {
+        var name = await ChildTimeoutSpec.ChildLatchNameAsync(Db, childId, ct);
+        return Assert.Single((await Jobs.ListCheckpointsAsync(new ListJobCheckpointsQuery(parent), ct)).Items, c =>
+            c.Kind == CheckpointKindCode.Child && c.Name == name
         );
+    }
 
     private static void AddParameter(System.Data.Common.DbCommand cmd, string name, object value)
     {

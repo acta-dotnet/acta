@@ -524,7 +524,7 @@ BEGIN
     IF v_children IS NOT NULL THEN
         PERFORM 1
         FROM {{schema}}.checkpoints s
-        INNER JOIN {{schema}}.jobs j ON s.job_id = j.parent_job_id AND s.checkpoint_name = 'sys.child.' || j.job_id::text
+        INNER JOIN {{schema}}.jobs j ON s.job_id = j.parent_job_id AND s.checkpoint_name = 'sys.child.' || replace(j.job_ref::text, '-', '')
         WHERE j.job_id = ANY (v_children) AND s.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
         ORDER BY s.job_id, s.checkpoint_name
         FOR UPDATE OF s;
@@ -549,7 +549,7 @@ BEGIN
                 c.event_message,
                 -- The landing names the child as its parent named it, how it ended, and the child's own message.
                 LEFT(
-                    'Child ' || COALESCE('''' || j.idempotency_key || '''', 'job ' || r.job_id) || ' '
+                    'Child ' || COALESCE('''' || j.idempotency_key || '''', 'job_' || replace(j.job_ref::text, '-', '')) || ' '
                     || CASE r.job_status_code
                         WHEN 100 /* JobStatusCode.Succeeded */ THEN 'succeeded'
                         WHEN 200 /* JobStatusCode.Failed */ THEN 'failed'
@@ -576,7 +576,7 @@ BEGIN
                 ON
                     l.job_id = j.parent_job_id
                     AND l.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-                    AND l.checkpoint_name = 'sys.child.' || r.job_id::text
+                    AND l.checkpoint_name = 'sys.child.' || replace(j.job_ref::text, '-', '')
             WHERE
                 c.job_id = ANY (v_children)
                 AND r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
@@ -589,7 +589,7 @@ BEGIN
             SELECT
                 s.parent_job_id,
                 50 /* CheckpointKindCode.Child */,
-                'sys.child.' || s.child_job_id::text,
+                'sys.child.' || replace(s.child_ref::text, '-', ''),
                 110 /* CheckpointStatusCode.Set */,
                 1 /* JobPayloadFormat.Json */,
                 -- A failed landing carries its message, so the parent's outcome can say why without reading the child's timeline.
@@ -597,10 +597,9 @@ BEGIN
                     CASE
                         WHEN s.child_status = 200 /* JobStatusCode.Failed */ AND s.event_message IS NOT NULL
                             THEN json_build_object(
-                                'childJobId', s.child_job_id, 'status', s.child_status, 'executionNumber', s.child_execution,
-                                'failureMessage', s.event_message
+                                'status', s.child_status, 'executionNumber', s.child_execution, 'failureMessage', s.event_message
                             )
-                        ELSE json_build_object('childJobId', s.child_job_id, 'status', s.child_status, 'executionNumber', s.child_execution)
+                        ELSE json_build_object('status', s.child_status, 'executionNumber', s.child_execution)
                     END::text,
                     'UTF8'
                 ),

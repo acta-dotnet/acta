@@ -17,7 +17,7 @@ internal sealed class SwallowedControlException(JobControlException control)
         {
             SignalSuspendSignal { ChildName: { } child } => $"the wait for child '{child}'",
             SignalSuspendSignal { SignalName: var name } when name.StartsWith(RaiseChildLatch.NamePrefix, StringComparison.Ordinal) =>
-                $"the wait for child job {name[RaiseChildLatch.NamePrefix.Length..]}",
+                $"the wait for child {JobRef.Prefix}{name[RaiseChildLatch.NamePrefix.Length..]}",
             SignalSuspendSignal { SignalName: var name } => $"the wait for signal '{name}'",
             SuspendSignal => "a sleep",
             RescheduleJobException => "RescheduleAsync",

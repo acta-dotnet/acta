@@ -533,6 +533,12 @@
   - A bounded Map reports the timeout while keeping its item keying
   - A lineage map shows the child wait a parent is parked on, with its deadline when bounded
 
+### A tree's stored names carry refs, never job ids
+- **Contract:** No checkpoint name or value, key, or event text a parent and its children store holds the numeric id of a job in the tree.
+- **Guarantees:**
+  - A tree of called, mapped, grouped, failed and unnamed children stores no job id in any name, key, value or event text
+  - On SQL Server a child's landing and its restart lock the latch under the name its parent's wait gives it, and the row keeps that name
+
 ### A finished parent still records what its child did afterwards
 - **Contract:** A child that lands again or is cancelled after its parent finished records its newer outcome on the parent, which a restart of the parent reads.
 - **Guarantees:**
@@ -2773,7 +2779,7 @@
   - A raise stores the payload on a Set checkpoint and records the operator and the signal on the event
   - A repeat raise writes nothing: the same value is AlreadyInState and another value Rejected
   - An unknown job is NotFound and a finished job is Rejected, and neither gains a checkpoint or an event
-  - A latch raised for a child with no row names it by its id on the parent's timeline
+  - A latch raised for a child with no row names it by its ref on the parent's timeline
   - A cancelled child's latch names the child by its ref and how it ended in the parent's event details
   - A malformed or reserved signal name throws before the job is looked up
 
