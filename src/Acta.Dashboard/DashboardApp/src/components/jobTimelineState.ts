@@ -130,13 +130,15 @@ export function failedTimelineAttempts(events: TimelineEvent[]): number[] {
 }
 
 /**
- * A step on its execution's steps line: succeeded where its success was recorded, started where it began and did not
- * finish. A step that has not succeeded is never drawn as failed: the execution's error may have come from code between
- * steps.
+ * A step on the steps line of the execution that began it: succeeded, or started when it has no success. A step that
+ * has not succeeded is never drawn as failed: the execution's error may have come from code between steps.
  */
 export interface ExecutionStep {
   name: string;
   state: 'succeeded' | 'started';
+  /** The later execution that recorded the step's outcome; null when the one that began it did, or none has yet. */
+  recordedIn: number | null;
+  idempotencyKey: string;
 }
 
 /** The newest steps a line shows after its "+N earlier": two rows at desktop width. */

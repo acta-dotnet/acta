@@ -13,7 +13,8 @@ const counter: JobCheckpoint = {
   valueFormatId: 1,
   valueByteLength: 11,
   createdAtUtc: '2026-07-14T07:56:00Z',
-  modifiedAtUtc: '2026-07-14T07:57:00Z'
+  modifiedAtUtc: '2026-07-14T07:57:00Z',
+  executionNumber: 1
 };
 
 const pending: JobCheckpoint = {
@@ -24,7 +25,8 @@ const pending: JobCheckpoint = {
   valueFormatId: 0,
   valueByteLength: null,
   createdAtUtc: '2026-07-14T07:56:00Z',
-  modifiedAtUtc: '2026-07-14T07:56:00Z'
+  modifiedAtUtc: '2026-07-14T07:56:00Z',
+  executionNumber: 1
 };
 
 // Answers each value read with the next response, and records the path it asked for.

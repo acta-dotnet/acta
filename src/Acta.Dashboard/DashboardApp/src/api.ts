@@ -718,7 +718,8 @@ export interface JobDetailView {
 
 // One checkpoint row (variable/signal/timer/progress/child); kind and state are kebab code
 // strings. A value is stated by its format id and size, format 0 and no size when there is none, and is read
-// from payloadRoutes.checkpointValue.
+// from payloadRoutes.checkpointValue. executionNumber is the execution that last wrote the row, null for a write from
+// outside one, such as a raised signal.
 export interface JobCheckpoint {
   kind: string;
   name: string;
@@ -728,17 +729,23 @@ export interface JobCheckpoint {
   valueByteLength: number | null;
   createdAtUtc: string;
   modifiedAtUtc: string;
+  executionNumber: number | null;
 }
 
 // One row of GET /jobs/{jobRef}/steps, which pages a job's steps newest first; status is the kebab StepStatusCode. A step
 // was created when it first started, in whichever execution got there first, and modified when it was last written,
-// possibly in a later execution.
+// possibly in a later execution. startedExecutionNumber is the execution that began the row and never changes;
+// recordedExecutionNumber the one that recorded its outcome, null while it is pending. idempotencyKey is the dashed
+// UUID the step's body is handed for its outside effect.
 export interface JobStepItem {
   name: string;
   status: string;
   failureMessage: string | null;
   createdAtUtc: string;
   modifiedAtUtc: string;
+  startedExecutionNumber: number;
+  recordedExecutionNumber: number | null;
+  idempotencyKey: string;
 }
 
 // GET /definitions/{ns}/{name}/input-template: the compile-time shape of a job's input. `templateJson`

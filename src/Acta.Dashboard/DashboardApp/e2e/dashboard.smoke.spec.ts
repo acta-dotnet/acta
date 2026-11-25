@@ -608,7 +608,7 @@ test('executions disclosure summarizes the attempt and deep-links expanded', asy
 });
 
 // A job whose first execution failed in its last step after nine that succeeded, more than a line shows, and whose second
-// execution ran that step alone. The steps read answers newest first.
+// execution ran that step alone and recorded it. The steps read answers newest first.
 const retriedJob = { ...job, status: 'succeeded', executionNumber: 2, failureCount: 0, modifiedAtUtc: '2026-07-14T08:05:00Z' };
 const retriedEvents = [
   { ...event, eventId: 92, eventCode: 'job.execution-succeeded', createdAtUtc: '2026-07-14T08:05:00Z', executionNumber: 2, durationMs: 120, message: null, detailsText: null },
@@ -616,10 +616,21 @@ const retriedEvents = [
 ];
 // The first name has no hyphen, so only the line's own wrapping breaks it on a phone.
 const firstSteps = ['billing.provider.settlement.batch.export.reconcile.nightly.retry', 'book-shipment', 'charge-card', 'issue-invoice', 'reserve-stock', 'print-label', 'schedule-pickup', 'update-ledger', 'notify-warehouse'];
+const stepKey = (n: number) => '0197a3c2-5b10-8e4f-9d21-' + String(n).padStart(12, '0');
+const sendReceiptKey = stepKey(99);
 const retriedSteps = [
-  { name: 'send-receipt', status: 'succeeded', failureMessage: null, createdAtUtc: '2026-07-14T07:59:59.900Z', modifiedAtUtc: '2026-07-14T08:04:59.990Z' },
+  { name: 'send-receipt', status: 'succeeded', failureMessage: null, createdAtUtc: '2026-07-14T07:59:59.900Z', modifiedAtUtc: '2026-07-14T08:04:59.990Z', startedExecutionNumber: 1, recordedExecutionNumber: 2, idempotencyKey: sendReceiptKey },
   ...firstSteps
-    .map((name, i) => ({ name, status: 'succeeded', failureMessage: null, createdAtUtc: `2026-07-14T07:59:59.${200 + i * 50}Z`, modifiedAtUtc: `2026-07-14T07:59:59.${210 + i * 50}Z` }))
+    .map((name, i) => ({
+      name,
+      status: 'succeeded',
+      failureMessage: null,
+      createdAtUtc: `2026-07-14T07:59:59.${200 + i * 50}Z`,
+      modifiedAtUtc: `2026-07-14T07:59:59.${210 + i * 50}Z`,
+      startedExecutionNumber: 1,
+      recordedExecutionNumber: 1,
+      idempotencyKey: stepKey(i + 1)
+    }))
     .reverse()
 ];
 const retried = { jobRow: retriedJob, jobEvents: retriedEvents, steps: retriedSteps };
@@ -636,18 +647,21 @@ test("the timeline lists each execution's steps under its name, from one read, a
 
   const first = page.locator('#attempt-1 .timeline-steps');
   const items = first.getByRole('listitem');
+  // A closed key card is not drawn, so what an item reads is its drawn text.
+  const drawn = { useInnerText: true };
   await expect(first.getByRole('button', { name: '+2 earlier steps' })).toHaveAttribute('aria-expanded', 'false');
   await expect(items).toHaveCount(9);
-  // The newest steps stay in view, the one the execution failed in last, beside its error.
-  await expect(items.nth(1)).toHaveText('charge-card succeeded');
-  await expect(items.last()).toHaveText('send-receipt started');
-  await expect(page.locator('#attempt-2 .timeline-steps').getByRole('listitem')).toHaveText(['send-receipt succeeded']);
+  // The newest steps stay in view, the one the execution failed in last, beside its error, and it names the execution
+  // that recorded it; that execution lists no step of its own.
+  await expect(items.nth(1)).toHaveText('charge-card succeeded', drawn);
+  await expect(items.last()).toHaveText('send-receipt succeeded · recorded in execution 2', drawn);
+  await expect(page.locator('#attempt-2 .timeline-steps')).toHaveCount(0);
 
   await first.getByRole('button', { name: '+2 earlier steps' }).click();
   await expect(first.getByRole('button', { name: 'show fewer steps' })).toHaveAttribute('aria-expanded', 'true');
   await expect(items).toHaveCount(11);
-  await expect(items.nth(1)).toHaveText(`${firstSteps[0]} succeeded`);
-  await expect(items.last()).toHaveText('send-receipt started');
+  await expect(items.nth(1)).toHaveText(`${firstSteps[0]} succeeded`, drawn);
+  await expect(items.last()).toHaveText('send-receipt succeeded · recorded in execution 2', drawn);
   await first.getByRole('button', { name: 'show fewer steps' }).click();
   await expect(items).toHaveCount(9);
 
@@ -666,8 +680,9 @@ test("the steps are read again when the job's read says they may have changed, a
   await mockDashboard(page, { controls: false, ...retried, jobRow: row, steps });
   await page.goto(`/#/jobs/${jobRef}?ns=billing`);
   await page.locator('#job-activity > summary').click();
+  await expect(page.locator('#attempt-1 .timeline-steps').getByRole('listitem')).toHaveCount(9);
   const second = page.locator('#attempt-2 .timeline-steps').getByRole('listitem');
-  await expect(second).toHaveText(['send-receipt succeeded']);
+  await expect(second).toHaveCount(0);
   const refreshed = async () => {
     const read = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(`/api/v1/jobs/${jobRef}/detail`));
     await page.getByRole('button', { name: 'Refresh now' }).first().click();
@@ -676,11 +691,46 @@ test("the steps are read again when the job's read says they may have changed, a
 
   // The same job read starts no steps read; a moved one does, and its answer replaces the line.
   await refreshed();
-  steps.unshift({ ...steps[0], name: 'archive-order', createdAtUtc: '2026-07-14T08:04:59.995Z', modifiedAtUtc: '2026-07-14T08:04:59.999Z' });
+  steps.unshift({
+    ...steps[0],
+    name: 'archive-order',
+    createdAtUtc: '2026-07-14T08:04:59.995Z',
+    modifiedAtUtc: '2026-07-14T08:04:59.999Z',
+    startedExecutionNumber: 2,
+    recordedExecutionNumber: 2,
+    idempotencyKey: stepKey(100)
+  });
   row.modifiedAtUtc = '2026-07-14T08:06:00Z';
   await refreshed();
-  await expect(second).toHaveText(['send-receipt succeeded', 'archive-order succeeded']);
+  await expect(second).toHaveText(['archive-order succeeded'], { useInnerText: true });
   expect(stepReads).toBe(2);
+});
+
+test("a step's name opens its idempotency key in a card below it, by keyboard and by hover, with its copy control", async ({ page }) => {
+  await mockDashboard(page, { controls: false, ...retried });
+  await page.goto(`/#/jobs/${jobRef}?ns=billing`);
+  await page.locator('#job-activity > summary').click();
+  const name = page.locator('#attempt-1 .timeline-steps').getByRole('button', { name: 'send-receipt. Show idempotency key.' });
+  const card = page.locator('.technical-popover:popover-open');
+
+  await name.focus();
+  await page.keyboard.press('Enter');
+  await expect(card).toContainText('Idempotency key');
+  await expect(card.locator('.mono')).toHaveText(sendReceiptKey);
+  await expect(card.getByRole('button', { name: 'Copy idempotency key' })).toBeVisible();
+  // The name's target reaches the 24px floor, and the card opens just below it.
+  const nameBox = (await name.boundingBox())!;
+  const cardBox = (await card.boundingBox())!;
+  expect(nameBox.height).toBeGreaterThanOrEqual(24);
+  expect(cardBox.y - (nameBox.y + nameBox.height)).toBeGreaterThanOrEqual(0);
+  expect(cardBox.y - (nameBox.y + nameBox.height)).toBeLessThan(12);
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+
+  await name.hover();
+  await expect(card.locator('.mono')).toHaveText(sendReceiptKey);
+  await page.mouse.move(0, 0);
+  await expect(card).toHaveCount(0);
 });
 
 test('a steps line wraps at phone width, with no sideways scroll', async ({ page }) => {
@@ -2068,6 +2118,12 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>]> = [
     await openJob(page, { controls: true, ...retried });
     await page.locator('#job-activity > summary').click();
     await expect(page.locator('#attempt-1 .timeline-steps').getByRole('button', { name: '+2 earlier steps' })).toBeVisible();
+  }],
+  ['job-detail', "a step's idempotency key card", async (page) => {
+    await openJob(page, { controls: true, ...retried });
+    await page.locator('#job-activity > summary').click();
+    await page.getByRole('button', { name: 'send-receipt. Show idempotency key.' }).click();
+    await expect(page.locator('.technical-popover:popover-open').getByRole('button', { name: 'Copy idempotency key' })).toBeVisible();
   }],
   ['job-detail', 'a job\'s Actions menu', async (page) => {
     await openJob(page);

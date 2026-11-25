@@ -73,10 +73,8 @@ test('an action the job took on itself reads as the job, and any other actor by 
 
 test('a steps line keeps its newest steps up to the cap, counts the earlier ones, and shows every step while expanded', () => {
   // The tenth step began and did not finish: it stays in view, at the end of the line.
-  const line = [
-    ...Array.from({ length: STEPS_LINE_CAP + 1 }, (_, i) => ({ name: 'step-' + i, state: 'succeeded' as const })),
-    { name: 'send-receipt', state: 'started' as const }
-  ];
+  const step = (name: string, state: 'succeeded' | 'started') => ({ name, state, recordedIn: null, idempotencyKey: name });
+  const line = [...Array.from({ length: STEPS_LINE_CAP + 1 }, (_, i) => step('step-' + i, 'succeeded')), step('send-receipt', 'started')];
   assert.equal(STEPS_LINE_CAP, 8);
   assert.deepEqual(stepsLineView(line, false), { shown: line.slice(2), earlier: 2 });
   assert.equal(stepsLineView(line, false).shown.at(-1)?.name, 'send-receipt');

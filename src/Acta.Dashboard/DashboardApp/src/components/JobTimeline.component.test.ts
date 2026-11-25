@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import JobTimeline from './JobTimeline.svelte';
 import type { ExecutionStep } from './jobTimelineState.ts';
@@ -46,20 +47,31 @@ describe('JobTimeline', () => {
   });
 
   // Execution 21 failed in its last step; execution 22 ran that step alone.
-  const succeeded = (name: string): ExecutionStep => ({ name, state: 'succeeded' });
-  const started = (name: string): ExecutionStep => ({ name, state: 'started' });
+  let keySeq = 0;
+  const keyed = (name: string, state: ExecutionStep['state'], recordedIn: number | null = null): ExecutionStep => {
+    keySeq += 1;
+    return { name, state, recordedIn, idempotencyKey: '0197a3c2-5b10-8e4f-9d21-' + String(keySeq).padStart(12, '0') };
+  };
+  const succeeded = (name: string, recordedIn: number | null = null) => keyed(name, 'succeeded', recordedIn);
+  const started = (name: string, recordedIn: number | null = null) => keyed(name, 'started', recordedIn);
   const stepsOf = (container: HTMLElement, execution: number) => container.querySelector(`#attempt-${execution} .timeline-steps`) as HTMLElement | null;
+  // What an element reads with its closed cards left out, as a closed popover is not drawn.
+  const shown = (element: Element) => {
+    const copy = element.cloneNode(true) as Element;
+    copy.querySelectorAll('[popover]').forEach((card) => card.remove());
+    return copy.textContent?.replace(/\s+/g, ' ').trim();
+  };
 
   it("lists each execution's steps under its name, a success with a check and an unfinished step as started", () => {
     const stepLines = new Map([
       [21, [succeeded('book-shipment'), succeeded('charge-card'), succeeded('issue-invoice'), started('send-receipt')]],
-      [22, [succeeded('send-receipt')]]
+      [22, [succeeded('archive-order')]]
     ]);
     const { container } = render(JobTimeline, { props: { events, stepLines } });
 
     const first = stepsOf(container, 21)!;
     const list = within(first).getByRole('list', { name: 'steps' });
-    expect(within(list).getAllByRole('listitem').map((item) => item.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+    expect(within(list).getAllByRole('listitem').map(shown)).toEqual([
       'book-shipment succeeded',
       'charge-card succeeded',
       'issue-invoice succeeded',
@@ -69,12 +81,48 @@ describe('JobTimeline', () => {
     expect(first.querySelectorAll('.timeline-step-check svg')).toHaveLength(3);
     expect(first.querySelectorAll('.timeline-step-check .sr-only')).toHaveLength(3);
     expect(first.textContent).not.toMatch(/fail/i);
-    expect(stepsOf(container, 22)!.textContent?.replace(/\s+/g, ' ').trim()).toBe('steps send-receipt succeeded');
+    expect(shown(stepsOf(container, 22)!)).toBe('steps archive-order succeeded');
     // The line sits with the execution's name, ahead of its events.
     expect(first.previousElementSibling?.classList.contains('timeline-eyebrow')).toBe(true);
   });
 
-  it('draws no line for an execution that recorded no step', () => {
+  it('marks a step a later execution recorded, under the execution that began it, and leaves the later one without it', () => {
+    const stepLines = new Map([[21, [succeeded('charge-card'), succeeded('send-receipt', 22), started('notify-carrier', 22)]]]);
+    const { container } = render(JobTimeline, { props: { events, stepLines } });
+
+    expect(Array.from(stepsOf(container, 21)!.querySelectorAll('li')).map(shown)).toEqual([
+      'charge-card succeeded',
+      'send-receipt succeeded · recorded in execution 22',
+      'notify-carrier started · recorded in execution 22'
+    ]);
+    expect(stepsOf(container, 22)).toBeNull();
+  });
+
+  it("opens a step's idempotency key in a card, in monospace, with a copy control that copies it", async () => {
+    const step = succeeded('charge-card');
+    // The user-event session stands in a clipboard the copy writes to.
+    const user = userEvent.setup();
+    const { container } = render(JobTimeline, { props: { events, stepLines: new Map([[21, [step]]]) } });
+
+    // The name is a real button named by the words on it, so the keyboard reaches it and the line reads as before.
+    const name = within(stepsOf(container, 21)!).getByRole('button', { name: 'charge-card. Show idempotency key.' });
+    expect(name.textContent).toBe('charge-card');
+    name.focus();
+    expect(document.activeElement).toBe(name);
+    const card = container.querySelector(`[id="${name.getAttribute('popovertarget')}"]`) as HTMLElement;
+    expect(card.getAttribute('popover')).toBe('auto');
+    expect(card.classList.contains('technical-popover')).toBe(true);
+    expect(card.querySelector('strong')?.textContent).toBe('Idempotency key');
+    expect(card.querySelector('.mono')?.textContent).toBe(step.idempotencyKey);
+
+    // jsdom opens no popover, so the closed card's control is found among hidden ones; the smoke suite opens it.
+    const copy = within(card).getByRole('button', { name: 'Copy idempotency key', hidden: true });
+    expect(copy.getAttribute('type')).toBe('button');
+    await user.click(copy);
+    expect(await navigator.clipboard.readText()).toBe(step.idempotencyKey);
+  });
+
+  it('draws no line for an execution that began no step', () => {
     const { container } = render(JobTimeline, { props: { events, stepLines: new Map([[22, [succeeded('send-receipt')]]]) } });
     expect(stepsOf(container, 21)).toBeNull();
     expect(container.querySelectorAll('.timeline-steps')).toHaveLength(1);
@@ -84,7 +132,7 @@ describe('JobTimeline', () => {
     const line = [...Array.from({ length: 10 }, (_, i) => succeeded('step-' + String(i + 1).padStart(2, '0'))), started('send-receipt')];
     const { container } = render(JobTimeline, { props: { events, stepLines: new Map([[21, line]]) } });
     const steps = stepsOf(container, 21)!;
-    const items = () => Array.from(steps.querySelectorAll('li')).map((item) => item.textContent?.replace(/\s+/g, ' ').trim());
+    const items = () => Array.from(steps.querySelectorAll('li')).map(shown);
 
     const earlier = within(steps).getByRole('button', { name: '+3 earlier steps' });
     expect(earlier.getAttribute('aria-expanded')).toBe('false');

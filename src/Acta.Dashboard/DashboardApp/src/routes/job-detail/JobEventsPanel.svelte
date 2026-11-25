@@ -8,7 +8,7 @@
   import JobTimeline from '../../components/JobTimeline.svelte';
   import StateView from '../../components/StateView.svelte';
   import TimeCell from '../../components/TimeCell.svelte';
-  import { deriveExecutions, placeSteps, withRunningExecution } from './executionsState.ts';
+  import { placeSteps } from './executionsState.ts';
   import { mergeJobEvents } from './jobDetailState.ts';
   import type { JobDetail } from './types.ts';
   import { livePaused, listRefetchInterval } from '../../polling.ts';
@@ -23,7 +23,7 @@
     onEventsChange = () => {}
   }: {
     jobRef: string;
-    job: Pick<JobDetail, 'status' | 'executionNumber' | 'leasedByWorkerRef' | 'modifiedAtUtc'>;
+    job: Pick<JobDetail, 'modifiedAtUtc'>;
     polling?: boolean;
     nextRunAtUtc?: string | null;
     nextRunLabel?: string;
@@ -72,7 +72,7 @@
     placeholderData: keepPreviousData,
     staleTime: Infinity
   }));
-  let stepLines = $derived(placeSteps(withRunningExecution(deriveExecutions(events), job), steps.data?.items ?? []));
+  let stepLines = $derived(placeSteps(steps.data?.items ?? []));
 
   export function refresh(): void {
     void head.refetch();

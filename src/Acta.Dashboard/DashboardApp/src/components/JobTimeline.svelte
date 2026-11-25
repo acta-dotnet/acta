@@ -12,10 +12,11 @@
   import { routes } from '../routes.ts';
   import Icon from './Icon.svelte';
   import RelativeTime from './RelativeTime.svelte';
+  import StepName from './StepName.svelte';
 
   let {
     events = [],
-    // Each execution's steps, by execution number, for the line under its name.
+    // The steps each execution began, by execution number, for the line under its name.
     stepLines = new Map(),
     nextRunAtUtc = null,
     nextRunLabel = 'Next run',
@@ -132,8 +133,9 @@
               {/if}
               {#each view.shown as step (step.name)}
                 <li>
-                  <span class="mono">{step.name}</span>
+                  <StepName name={step.name} idempotencyKey={step.idempotencyKey} />
                   {#if step.state === 'succeeded'}<span class="t-ok timeline-step-check"><Icon name="check" /><span class="sr-only">succeeded</span></span>{:else}<span>started</span>{/if}
+                  {#if step.recordedIn != null}<span>· recorded in execution {displayFormatter.number(step.recordedIn)}</span>{/if}
                 </li>
               {/each}
             </ul>
