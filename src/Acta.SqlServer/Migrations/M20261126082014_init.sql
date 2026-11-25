@@ -55,6 +55,7 @@ CREATE TABLE {{schema}}.checkpoints (
     due_at_utc datetime2(3) NULL,
     value_format_id tinyint DEFAULT 0 NOT NULL,
     value varbinary(max) NULL,
+    execution_number bigint NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
@@ -424,12 +425,15 @@ CREATE TABLE {{schema}}.steps (
     failure_message nvarchar(512) NULL,
     result_format_id tinyint NOT NULL,
     result varbinary(max) NULL,
+    started_execution_number bigint NOT NULL,
+    recorded_execution_number bigint NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_steps PRIMARY KEY (job_id, step_name)
     , CONSTRAINT ck_steps_result_pair CHECK ((result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL))
     , CONSTRAINT ck_steps_result_succeeded CHECK (result_format_id = 0 OR step_status_code = 100)
+    , CONSTRAINT ck_steps_recorded_execution CHECK (step_status_code <> 10 OR recorded_execution_number IS NULL)
 );
 END
 GO
@@ -706,6 +710,7 @@ BEGIN
                 SET
                     value_format_id = @p_value_format_id,
                     value = @p_value,
+                    execution_number = @p_execution_number,
                     modified_at_utc = @now,
                     version = version + 1
                 FROM {{schema}}.checkpoints AS jv WITH (UPDLOCK)
@@ -718,12 +723,12 @@ BEGIN
                     BEGIN
                         INSERT INTO {{schema}}.checkpoints (
                             job_id, checkpoint_kind_code, checkpoint_name,
-                            value_format_id, value,
+                            value_format_id, value, execution_number,
                             created_at_utc, modified_at_utc, version
                         )
                         VALUES (
                             @p_job_id, @p_checkpoint_kind_code, @p_checkpoint_name,
-                            @p_value_format_id, @p_value,
+                            @p_value_format_id, @p_value, @p_execution_number,
                             @now, @now, 0
                         );
                     END
@@ -768,12 +773,12 @@ BEGIN
                     BEGIN
                         INSERT INTO {{schema}}.checkpoints (
                             job_id, checkpoint_kind_code, checkpoint_name,
-                            value_format_id, value,
+                            value_format_id, value, execution_number,
                             created_at_utc, modified_at_utc, version
                         )
                         VALUES (
                             @p_job_id, @p_checkpoint_kind_code, @p_checkpoint_name,
-                            @p_value_format_id, @p_value,
+                            @p_value_format_id, @p_value, @p_execution_number,
                             @now, @now, 0
                         );
 
@@ -891,6 +896,7 @@ BEGIN
                 UPDATE {{schema}}.checkpoints
                 SET
                     checkpoint_status_code = 120 /* CheckpointStatusCode.Consumed */,
+                    execution_number = @p_execution_number,
                     modified_at_utc = @now,
                     version = version + 1
                 WHERE job_id = @p_job_id AND checkpoint_kind_code = 30 /* CheckpointKindCode.Timer */ AND checkpoint_name = @p_checkpoint_name;
@@ -929,12 +935,12 @@ BEGIN
         ELSE
             BEGIN
                 INSERT INTO {{schema}}.checkpoints (
-                    job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, due_at_utc,
+                    job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, due_at_utc, execution_number,
                     created_at_utc, modified_at_utc, version
                 )
                 VALUES (
                     @p_job_id, 30 /* CheckpointKindCode.Timer */, @p_checkpoint_name, 10 /* CheckpointStatusCode.Pending */, @due,
-                    @now, @now, 0
+                    @p_execution_number, @now, @now, 0
                 );
 
                 SET @outcome = 1 /* ArmOrConsumeJobSleepTimerOutcomeCode.Suspend */;
@@ -1469,6 +1475,7 @@ BEGIN
                             WHEN d.job_status_code = 200 /* JobStatusCode.Failed */ OR c.succeeded = 0 THEN 200 /* CheckpointStatusCode.Failed */
                             ELSE 100 /* CheckpointStatusCode.Succeeded */
                         END,
+                        execution_number = c.execution_number,
                         modified_at_utc = @now,
                         version = cp.version + 1
                     OUTPUT INSERTED.job_id, j.schedule_id INTO @settled (job_id, schedule_id)
@@ -1757,6 +1764,7 @@ BEGIN
                         checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
                         value_format_id = 1 /* JobPayloadFormat.Json */,
                         value = p.envelope,
+                        execution_number = NULL,
                         modified_at_utc = @now,
                         version = s.version + 1
                     FROM #parents p
@@ -1766,12 +1774,12 @@ BEGIN
 
                     INSERT INTO {{schema}}.checkpoints (
                         job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value,
-                        created_at_utc, modified_at_utc, version
+                        execution_number, created_at_utc, modified_at_utc, version
                     )
                     SELECT
                         p.parent_job_id, 50 /* CheckpointKindCode.Child */, p.latch_name,
                         110 /* CheckpointStatusCode.Set */, 1 /* JobPayloadFormat.Json */, p.envelope,
-                        @now, @now, 0
+                        NULL, @now, @now, 0
                     FROM #parents p
                     WHERE p.latch_state IS NULL AND p.parent_status IS NOT NULL
                     OPTION (LOOP JOIN);
@@ -1988,6 +1996,7 @@ BEGIN
             result_format_id = @p_result_format_id,
             result = @p_result,
             failure_message = @p_failure_message,
+            recorded_execution_number = @p_execution_number,
             modified_at_utc = @now,
             version = version + 1
         WHERE job_id = @p_job_id AND step_name = @p_step_name AND version = @p_version;
@@ -3325,11 +3334,11 @@ BEGIN
                 IF @existing IS NULL
                     INSERT INTO {{schema}}.checkpoints (
                         job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value,
-                        created_at_utc, modified_at_utc, version
+                        execution_number, created_at_utc, modified_at_utc, version
                     )
                     VALUES (
                         @p_job_id, @p_checkpoint_kind_code, @p_checkpoint_name, 110 /* CheckpointStatusCode.Set */,
-                        @p_value_format_id, @p_value, @now, @now, 0
+                        @p_value_format_id, @p_value, NULL, @now, @now, 0
                     );
                 ELSE
                     UPDATE {{schema}}.checkpoints
@@ -3337,6 +3346,7 @@ BEGIN
                         checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
                         value_format_id = @p_value_format_id,
                         value = @p_value,
+                        execution_number = NULL,
                         modified_at_utc = @now,
                         version = version + 1
                     WHERE
@@ -3788,6 +3798,7 @@ BEGIN
         UPDATE cp
         SET
             checkpoint_status_code = 200 /* CheckpointStatusCode.Failed */,
+            execution_number = NULL,
             modified_at_utc = @now,
             version = cp.version + 1
         OUTPUT INSERTED.job_id, r.schedule_id INTO @settled (job_id, schedule_id)
@@ -4099,6 +4110,7 @@ BEGIN
         DECLARE @result VARBINARY(MAX) = NULL;
         DECLARE @rmsg NVARCHAR(512) = NULL;
         DECLARE @state TINYINT;
+        DECLARE @started BIGINT;
 
         -- The step's own lock serializes starts of one step to commit (docs/sql-internals.md,
         -- "Step, checkpoint and rate locks"); a range lock on a step not yet stored would hold the gap every running job's next step
@@ -4128,7 +4140,8 @@ BEGIN
             @version = version,
             @rfid = result_format_id,
             @result = result,
-            @rmsg = failure_message
+            @rmsg = failure_message,
+            @started = started_execution_number
         FROM {{schema}}.steps WITH (UPDLOCK)
         WHERE job_id = @p_job_id AND step_name = @p_step_name;
 
@@ -4136,15 +4149,18 @@ BEGIN
             BEGIN
                 INSERT INTO {{schema}}.steps (
                     job_id, step_name, step_status_code,
-                    result_format_id, created_at_utc, modified_at_utc, version
+                    result_format_id, started_execution_number, recorded_execution_number,
+                    created_at_utc, modified_at_utc, version
                 )
                 VALUES (
                     @p_job_id, @p_step_name, 10 /* StepStatusCode.Pending */,
-                    0 /* JobPayloadFormat.None */, @now, @now, 0
+                    0 /* JobPayloadFormat.None */, @p_execution_number, NULL,
+                    @now, @now, 0
                 );
 
                 SET @outcome = 1 /* StartJobStepOutcomeCode.Invoke */;
                 SET @version = 0;
+                SET @started = @p_execution_number;
                 SET @rfid = 0 /* JobPayloadFormat.None */;
                 SET @result = NULL;
                 SET @rmsg = NULL;
@@ -4177,6 +4193,7 @@ BEGIN
                 SET
                     step_status_code = 230 /* StepStatusCode.Interrupted */,
                     failure_message = N'At-most-once step re-entered before completion; outcome unknown.',
+                    recorded_execution_number = @p_execution_number,
                     modified_at_utc = @now,
                     version = version + 1
                 WHERE job_id = @p_job_id AND step_name = @p_step_name;
@@ -4201,7 +4218,8 @@ BEGIN
             @version AS version,
             @rfid AS result_format_id,
             @result AS result,
-            @rmsg AS failure_message;
+            @rmsg AS failure_message,
+            @started AS started_execution_number;
 
         IF @entry_trancount = 0
             COMMIT TRANSACTION;
@@ -4298,6 +4316,7 @@ BEGIN
                 UPDATE {{schema}}.checkpoints
                 SET
                     checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */,
+                    execution_number = @p_execution_number,
                     modified_at_utc = @now,
                     version = version + 1
                 WHERE job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_name = @p_checkpoint_name;
@@ -4314,11 +4333,11 @@ BEGIN
                     BEGIN
                         INSERT INTO {{schema}}.checkpoints (
                             job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, due_at_utc, value_format_id, value,
-                            created_at_utc, modified_at_utc, version
+                            execution_number, created_at_utc, modified_at_utc, version
                         )
                         VALUES (
                             @p_job_id, @p_checkpoint_kind_code, @p_checkpoint_name, @arm_state, @arm_due,
-                            0 /* JobPayloadFormat.None */, NULL, @now, @now, 0
+                            0 /* JobPayloadFormat.None */, NULL, @p_execution_number, @now, @now, 0
                         );
                         IF @arm_state = 150 /* CheckpointStatusCode.Expired */
                             BEGIN
@@ -4332,6 +4351,7 @@ BEGIN
                         SET
                             checkpoint_status_code = @arm_state,
                             due_at_utc = @arm_due,
+                            execution_number = @p_execution_number,
                             modified_at_utc = @now,
                             version = version + 1
                         WHERE
@@ -4489,6 +4509,7 @@ SELECT
             c.value_format_id = 1 /* JobPayloadFormat.Json */
             THEN CAST(c.value AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
     END AS value_text,
+    c.execution_number,
     c.created_at_utc,
     c.modified_at_utc,
     c.version
@@ -4750,6 +4771,8 @@ SELECT
             s.result_format_id = 1 /* JobPayloadFormat.Json */
             THEN CAST(s.result AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
     END AS result_text,
+    s.started_execution_number,
+    s.recorded_execution_number,
     s.created_at_utc,
     s.modified_at_utc,
     s.version
@@ -4792,7 +4815,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261126072106_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261126082014_init')
 INSERT INTO {{schema}}.migrations (name)
-VALUES ('M20261126072106_init');
+VALUES ('M20261126082014_init');
 GO

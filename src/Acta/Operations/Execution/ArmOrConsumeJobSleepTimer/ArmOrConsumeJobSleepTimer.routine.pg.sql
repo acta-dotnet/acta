@@ -49,6 +49,7 @@ BEGIN
         UPDATE {{schema}}.checkpoints jt
         SET
             checkpoint_status_code = 120 /* CheckpointStatusCode.Consumed */,
+            execution_number = p_execution_number,
             modified_at_utc = now(),
             version = jt.version + 1
         WHERE
@@ -81,6 +82,7 @@ BEGIN
             checkpoint_name,
             checkpoint_status_code,
             due_at_utc,
+            execution_number,
             created_at_utc,
             modified_at_utc,
             version)
@@ -90,6 +92,7 @@ BEGIN
             p_checkpoint_name,
             10 /* CheckpointStatusCode.Pending */,
             v_due,
+            p_execution_number,
             now(),
             now(),
             0);

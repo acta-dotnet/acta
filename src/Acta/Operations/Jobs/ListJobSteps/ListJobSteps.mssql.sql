@@ -4,7 +4,9 @@ SELECT TOP (@p_take)
     s.step_status_code AS status,
     s.failure_message,
     s.created_at_utc,
-    s.modified_at_utc
+    s.modified_at_utc,
+    s.started_execution_number,
+    s.recorded_execution_number
 FROM {{schema}}.steps s
 WHERE
     s.job_id = @p_job_id

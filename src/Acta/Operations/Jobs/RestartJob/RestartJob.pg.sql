@@ -190,6 +190,7 @@ WITH recharged AS (
     UPDATE {{schema}}.checkpoints cp
     SET
         checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */,
+        execution_number = NULL,
         modified_at_utc = now(),
         version = cp.version + 1
     FROM _restart_job s
@@ -246,6 +247,7 @@ SET
     checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */,
     value_format_id = 0 /* JobPayloadFormat.None */,
     value = NULL,
+    execution_number = NULL,
     modified_at_utc = now(),
     version = c.version + 1
 FROM _restart_job s

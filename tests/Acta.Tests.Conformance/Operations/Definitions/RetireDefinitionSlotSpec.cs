@@ -103,9 +103,15 @@ public sealed class RetireDefinitionSlotSpec : ActaRuntimeTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
         var slotId = await AlertTestOps.RecurringSlotIdAsync(Services, TestNamespace, "recurring-ping", ct);
 
-        // A firing admitted and not yet claimed settles Cancelled, and the slot goes back to Idle.
+        // A firing admitted and not yet claimed settles Cancelled, and the slot goes back to Idle. Neither the admission
+        // nor the retire is an execution of the slot, so the settled envelope names none, though one was credited.
         await MakeDueAsync(slotId, ct);
         Assert.Equal(1, (await Runtime.AdmitOnceAsync(TestNamespace, ct)).Admitted);
+        var admitted = await Db.From<CheckpointEntity>()
+            .Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing)
+            .SingleOrDefaultAsync(ct);
+        Assert.Null(admitted!.ExecutionNumber);
+        await CheckpointExecutionStaging.CreditAsync(Db, slotId, CheckpointKindCode.Firing, ct);
         Assert.Equal(ControlAction.Applied, (await RetireAsync("recurring-ping", ct)).Action);
         var slot = await ReadJobAsync(slotId, ct);
         Assert.Equal(JobStatusCode.Idle, slot.Status);
@@ -114,6 +120,7 @@ public sealed class RetireDefinitionSlotSpec : ActaRuntimeTestBase<ConformanceFi
             .Where(c => c.JobId == slotId && c.Kind == CheckpointKindCode.Firing)
             .SingleOrDefaultAsync(ct);
         Assert.Equal(CheckpointStatusCode.Cancelled, envelope!.Status);
+        Assert.Null(envelope.ExecutionNumber);
 
         // An operator's pause holds across a retire and a comeback, and so does a cancel.
         await StartBuildAsync("comeback", ct);

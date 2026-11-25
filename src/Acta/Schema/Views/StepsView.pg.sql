@@ -14,6 +14,8 @@ SELECT
         ELSE 'custom-' || s.result_format_id::TEXT
     END AS result_format,
     CASE WHEN s.result_format_id = 1 /* JobPayloadFormat.Json */ THEN CONVERT_FROM(s.result, 'UTF8') END AS result_text,
+    s.started_execution_number,
+    s.recorded_execution_number,
     s.created_at_utc,
     s.modified_at_utc,
     s.version

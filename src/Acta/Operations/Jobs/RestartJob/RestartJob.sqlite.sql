@@ -231,6 +231,7 @@ SET
     checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */,
     value_format_id = 0 /* JobPayloadFormat.None */,
     value = NULL,
+    execution_number = NULL,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
@@ -249,6 +250,7 @@ WHERE
 UPDATE {{schema}}.checkpoints
 SET
     checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */,
+    execution_number = NULL,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE

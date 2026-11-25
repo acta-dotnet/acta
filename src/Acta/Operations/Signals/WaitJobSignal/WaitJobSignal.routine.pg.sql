@@ -71,6 +71,7 @@ BEGIN
             due_at_utc,
             value_format_id,
             value,
+            execution_number,
             created_at_utc,
             modified_at_utc,
             version)
@@ -82,6 +83,7 @@ BEGIN
             v_arm_due,
             0 /* JobPayloadFormat.None */,
             NULL,
+            p_execution_number,
             v_now,
             v_now,
             0)
@@ -120,6 +122,7 @@ BEGIN
         UPDATE {{schema}}.checkpoints js
         SET
             checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */,
+            execution_number = p_execution_number,
             modified_at_utc = v_now,
             version = js.version + 1
         WHERE js.job_id = p_job_id AND js.checkpoint_kind_code = p_checkpoint_kind_code AND js.checkpoint_name = p_checkpoint_name;
@@ -132,6 +135,7 @@ BEGIN
         SET
             checkpoint_status_code = v_arm_state,
             due_at_utc = v_arm_due,
+            execution_number = p_execution_number,
             modified_at_utc = v_now,
             version = js.version + 1
         WHERE

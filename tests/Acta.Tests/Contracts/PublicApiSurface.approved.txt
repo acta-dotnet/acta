@@ -1913,13 +1913,14 @@ sealed record Acta.ListEventsResponse : Acta.IPagedResponse<Acta.ListEventsItem>
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
 sealed record Acta.ListJobCheckpointsItem
-    .ctor(Acta.CheckpointKindCode Kind, System.String Name, System.Nullable<Acta.CheckpointStatusCode> Status, System.Nullable<System.DateTime> DueAtUtc, System.Byte ValueFormatId, System.Nullable<System.Int64> ValueByteLength, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc)
+    .ctor(Acta.CheckpointKindCode Kind, System.String Name, System.Nullable<Acta.CheckpointStatusCode> Status, System.Nullable<System.DateTime> DueAtUtc, System.Byte ValueFormatId, System.Nullable<System.Int64> ValueByteLength, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Nullable<System.Int64> ExecutionNumber)
     Acta.CheckpointKindCode Kind { get;init; }
     System.Byte ValueFormatId { get;init; }
     System.DateTime CreatedAtUtc { get;init; }
     System.DateTime ModifiedAtUtc { get;init; }
     System.Nullable<Acta.CheckpointStatusCode> Status { get;init; }
     System.Nullable<System.DateTime> DueAtUtc { get;init; }
+    System.Nullable<System.Int64> ExecutionNumber { get;init; }
     System.Nullable<System.Int64> ValueByteLength { get;init; }
     System.String Name { get;init; }
 sealed record Acta.ListJobCheckpointsQuery
@@ -1936,10 +1937,12 @@ sealed record Acta.ListJobCheckpointsResponse : Acta.IPagedResponse<Acta.ListJob
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }
 sealed record Acta.ListJobStepsItem
-    .ctor(System.String Name, Acta.StepStatusCode Status, System.String? FailureMessage, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc)
+    .ctor(System.String Name, Acta.StepStatusCode Status, System.String? FailureMessage, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Int64 StartedExecutionNumber, System.Nullable<System.Int64> RecordedExecutionNumber)
     Acta.StepStatusCode Status { get;init; }
     System.DateTime CreatedAtUtc { get;init; }
     System.DateTime ModifiedAtUtc { get;init; }
+    System.Int64 StartedExecutionNumber { get;init; }
+    System.Nullable<System.Int64> RecordedExecutionNumber { get;init; }
     System.String Name { get;init; }
     System.String? FailureMessage { get;init; }
 sealed record Acta.ListJobStepsQuery

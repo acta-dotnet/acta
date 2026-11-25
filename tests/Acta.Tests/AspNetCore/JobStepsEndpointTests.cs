@@ -20,10 +20,12 @@ public sealed class JobStepsEndpointTests
         StepStatusCode.Failed,
         "Carrier timed out.",
         StartedAtUtc.AddMinutes(1),
-        StartedAtUtc.AddMinutes(2)
+        StartedAtUtc.AddMinutes(2),
+        1,
+        1
     );
 
-    private static readonly ListJobStepsItem Charge = new("charge", StepStatusCode.Succeeded, null, StartedAtUtc, StartedAtUtc);
+    private static readonly ListJobStepsItem Charge = new("charge", StepStatusCode.Succeeded, null, StartedAtUtc, StartedAtUtc, 1, 1);
 
     private static (FakeOperations Fakes, List<ListJobStepsQuery> Queries) Recording()
     {

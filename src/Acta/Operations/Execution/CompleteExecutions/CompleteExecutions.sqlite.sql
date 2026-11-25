@@ -155,6 +155,7 @@ DROP TABLE IF EXISTS temp._ces_settled;
 CREATE TEMP TABLE _ces_settled AS
 SELECT
     d.job_id,
+    d.execution_number,
     j.schedule_id,
     CASE
         WHEN d.to_status = 220 /* JobStatusCode.Cancelled */ THEN 220 /* CheckpointStatusCode.Cancelled */
@@ -175,6 +176,7 @@ WHERE
 UPDATE {{schema}}.checkpoints AS cp
 SET
     checkpoint_status_code = s.checkpoint_status_code,
+    execution_number = s.execution_number,
     modified_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
     version = cp.version + 1
 FROM temp._ces_settled s
@@ -377,7 +379,8 @@ WHERE
     AND to_status IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
 
 INSERT INTO {{schema}}.checkpoints (
-    job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value, modified_at_utc, version
+    job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value, execution_number, modified_at_utc,
+    version
 )
 SELECT
     d.parent_job_id,
@@ -396,6 +399,7 @@ SELECT
             ELSE json_object('childJobId', d.job_id, 'status', d.to_status, 'executionNumber', d.execution_number)
         END AS BLOB
     ),
+    NULL,
     (SELECT now_utc FROM temp._ces_done LIMIT 1),
     0
 FROM temp._ces_done d
@@ -406,6 +410,7 @@ ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
     checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
     value_format_id = excluded.value_format_id,
     value = excluded.value,
+    execution_number = NULL,
     modified_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
     version = {{schema}}.checkpoints.version + 1;
 

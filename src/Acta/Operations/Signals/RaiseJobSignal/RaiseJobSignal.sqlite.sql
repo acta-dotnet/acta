@@ -70,7 +70,8 @@ SELECT COALESCE(
 ) AS message;
 
 INSERT INTO {{schema}}.checkpoints (
-    job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value, modified_at_utc, version
+    job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value, execution_number, modified_at_utc,
+    version
 )
 SELECT
     @p_job_id,
@@ -79,6 +80,7 @@ SELECT
     110 /* CheckpointStatusCode.Set */,
     @p_value_format_id,
     @p_value,
+    NULL,
     {{now}},
     0
 WHERE
@@ -101,6 +103,7 @@ SET
     checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
     value_format_id = @p_value_format_id,
     value = @p_value,
+    execution_number = NULL,
     modified_at_utc = {{now}},
     version = {{schema}}.checkpoints.version + 1;
 

@@ -126,16 +126,17 @@ WHERE
 -- The manual envelope replaces the settled one of the slot's previous firing.
 INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code,
-    value_format_id, value, created_at_utc, modified_at_utc, version)
+    value_format_id, value, execution_number, created_at_utc, modified_at_utc, version)
 SELECT
     @p_job_id, 60 /* CheckpointKindCode.Firing */, 'sys.firing', 10 /* CheckpointStatusCode.Pending */,
-    1 /* JobPayloadFormat.Json */, convert_to(@p_envelope, 'UTF8'), now(), now(), 0
+    1 /* JobPayloadFormat.Json */, convert_to(@p_envelope, 'UTF8'), NULL, now(), now(), 0
 FROM _reschedule_job s
 WHERE s.fires AND s.applies AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
 ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
     checkpoint_status_code = EXCLUDED.checkpoint_status_code,
     value_format_id = EXCLUDED.value_format_id,
     value = EXCLUDED.value,
+    execution_number = NULL,
     modified_at_utc = now(),
     version = {{schema}}.checkpoints.version + 1;
 

@@ -30,7 +30,7 @@ public sealed class OperatorViewSpec : ActaRuntimeTestBase<ConformanceFixture, J
             + "content_hash created_at_utc published_at_utc modified_at_utc",
         ["checkpoints_view"] =
             "job_id job_ref namespace_name definition_name checkpoint_name checkpoint_kind checkpoint_kind_code checkpoint_status "
-            + "checkpoint_status_code due_at_utc value_format value_text created_at_utc modified_at_utc version",
+            + "checkpoint_status_code due_at_utc value_format value_text execution_number created_at_utc modified_at_utc version",
         ["definitions_view"] =
             "definition_id namespace_name definition_name definition_status definition_status_code definition_hash "
             + "created_deployment_version input_type_name input_format_name result_type_name result_format_name job_priority_effective "
@@ -65,7 +65,7 @@ public sealed class OperatorViewSpec : ActaRuntimeTestBase<ConformanceFixture, J
             + "pause_message created_at_utc modified_at_utc version",
         ["steps_view"] =
             "job_id job_ref namespace_name definition_name step_name step_status step_status_code failure_message result_format "
-            + "result_text created_at_utc modified_at_utc version",
+            + "result_text started_execution_number recorded_execution_number created_at_utc modified_at_utc version",
         ["tags_view"] = "entity entity_code entity_id tag_name tag_value tag_value_search",
         ["workers_view"] =
             "worker_id worker_ref namespace_name worker_status worker_status_code deployment_version host_name engine_version "

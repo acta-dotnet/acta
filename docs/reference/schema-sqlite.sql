@@ -18,7 +18,7 @@
 -- before changing anything, in a client that halts on an error (sqlite3 -bail). A later 1.x
 -- release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261126072106_init has no upgrade path: provision a new one.
+-- init migration other than M20261126082014_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlite3 -bail. A client that runs on past a failed statement would reach the history
@@ -71,11 +71,11 @@ CREATE TEMP TABLE release_guard (
 INSERT INTO release_guard
 SELECT EXISTS (
     SELECT 1 FROM main.acta_migrations
-    WHERE name NOT IN ('M20261126072106_init')
+    WHERE name NOT IN ('M20261126082014_init')
 );
 DROP TABLE release_guard;
 
--- ===== BEGIN M20261126072106_init =====
+-- ===== BEGIN M20261126082014_init =====
 CREATE TABLE IF NOT EXISTS main.acta_alerts (
     alert_id integer PRIMARY KEY AUTOINCREMENT,
     alert_ref text NOT NULL,
@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS main.acta_checkpoints (
     due_at_utc integer NULL,
     value_format_id integer DEFAULT 0 NOT NULL,
     value blob NULL,
+    execution_number integer NULL,
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     version integer DEFAULT 0 NOT NULL
@@ -433,12 +434,15 @@ CREATE TABLE IF NOT EXISTS main.acta_steps (
     failure_message text NULL,
     result_format_id integer NOT NULL,
     result blob NULL,
+    started_execution_number integer NOT NULL,
+    recorded_execution_number integer NULL,
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     version integer DEFAULT 0 NOT NULL
     , CONSTRAINT pk_steps PRIMARY KEY (job_id, step_name)
     , CONSTRAINT ck_steps_result_pair CHECK ((result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL))
     , CONSTRAINT ck_steps_result_succeeded CHECK (result_format_id = 0 OR step_status_code = 100)
+    , CONSTRAINT ck_steps_recorded_execution CHECK (step_status_code <> 10 OR recorded_execution_number IS NULL)
     , CONSTRAINT ck_steps_result_format_id_byte CHECK (result_format_id BETWEEN 0 AND 255)
 ) STRICT;
 
@@ -562,6 +566,7 @@ SELECT
         ELSE 'custom-' || CAST(c.value_format_id AS TEXT)
     END AS value_format,
     CASE WHEN c.value_format_id = 1 /* JobPayloadFormat.Json */ THEN CAST(c.value AS TEXT) END AS value_text,
+    c.execution_number,
     strftime('%Y-%m-%dT%H:%M:%fZ', c.created_at_utc / 1000.0, 'unixepoch') AS created_at_utc,
     strftime('%Y-%m-%dT%H:%M:%fZ', c.modified_at_utc / 1000.0, 'unixepoch') AS modified_at_utc,
     c.version
@@ -807,6 +812,8 @@ SELECT
         ELSE 'custom-' || CAST(s.result_format_id AS TEXT)
     END AS result_format,
     CASE WHEN s.result_format_id = 1 /* JobPayloadFormat.Json */ THEN CAST(s.result AS TEXT) END AS result_text,
+    s.started_execution_number,
+    s.recorded_execution_number,
     strftime('%Y-%m-%dT%H:%M:%fZ', s.created_at_utc / 1000.0, 'unixepoch') AS created_at_utc,
     strftime('%Y-%m-%dT%H:%M:%fZ', s.modified_at_utc / 1000.0, 'unixepoch') AS modified_at_utc,
     s.version
@@ -849,10 +856,10 @@ JOIN main.acta_namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO main.acta_migrations (name)
-VALUES ('M20261126072106_init')
+VALUES ('M20261126082014_init')
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261126072106_init =====
+-- ===== END M20261126082014_init =====
 
 COMMIT;
 

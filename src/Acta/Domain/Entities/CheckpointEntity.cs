@@ -82,6 +82,13 @@ internal sealed class CheckpointEntity : IEntity
     [DbColumn("value", DbKind.BinaryPayload)]
     public byte[]? Value { get; set; }
 
+    /// <summary>
+    /// The execution of this job that wrote the row's current state. NULL when the last writer was not one of the job's
+    /// executions: a raise, a child's landing, an operator verb, the scheduler, or the outbox. Every write names it.
+    /// </summary>
+    [DbColumn("execution_number", DbKind.Int64)]
+    public long? ExecutionNumber { get; set; }
+
     /// <summary>First-write instant. Rendered server-side via <see cref="DbDefault.UtcNow"/> on INSERT.</summary>
     [DbColumn("created_at_utc", DbKind.UtcInstant, Default = DbDefault.UtcNow)]
     public DateTime CreatedAtUtc { get; init; }

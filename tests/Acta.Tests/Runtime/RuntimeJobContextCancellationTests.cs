@@ -107,7 +107,8 @@ public sealed class RuntimeJobContextCancellationTests
                     Version: 1,
                     ResultFormatId: 0,
                     Result: null,
-                    FailureMessage: null
+                    FailureMessage: null,
+                    StartedExecutionNumber: 1
                 ),
                 "CompleteJobStep" => throw new InvalidOperationException("CompleteJobStep must not run for caller cancellation."),
                 _ => throw new NotSupportedException(call.Stem),

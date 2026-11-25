@@ -26,11 +26,11 @@ BEGIN TRY
     IF @modified IS NULL
         INSERT INTO {{schema}}.checkpoints (
             job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value,
-            created_at_utc, modified_at_utc, version
+            execution_number, created_at_utc, modified_at_utc, version
         )
         VALUES (
             @p_job_id, 20 /* CheckpointKindCode.Signal */, @p_checkpoint_name, 110 /* CheckpointStatusCode.Set */,
-            @p_value_format_id, @p_value, @now, @now, 0
+            @p_value_format_id, @p_value, NULL, @now, @now, 0
         );
     ELSE IF @modified <= @p_stale_before_utc AND @replaceable = 1
         UPDATE {{schema}}.checkpoints
@@ -38,6 +38,7 @@ BEGIN TRY
             checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
             value_format_id = @p_value_format_id,
             value = @p_value,
+            execution_number = NULL,
             modified_at_utc = @now,
             version = version + 1
         WHERE job_id = @p_job_id AND checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */ AND checkpoint_name = @p_checkpoint_name;

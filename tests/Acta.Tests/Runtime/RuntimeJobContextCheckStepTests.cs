@@ -21,7 +21,8 @@ public sealed class RuntimeJobContextCheckStepTests
                     Version: 1,
                     ResultFormatId: 0,
                     Result: null,
-                    FailureMessage: null
+                    FailureMessage: null,
+                    StartedExecutionNumber: 1
                 ),
                 _ => throw new NotSupportedException(call.Stem),
             }

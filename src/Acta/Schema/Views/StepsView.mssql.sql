@@ -18,6 +18,8 @@ SELECT
             s.result_format_id = 1 /* JobPayloadFormat.Json */
             THEN CAST(s.result AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
     END AS result_text,
+    s.started_execution_number,
+    s.recorded_execution_number,
     s.created_at_utc,
     s.modified_at_utc,
     s.version

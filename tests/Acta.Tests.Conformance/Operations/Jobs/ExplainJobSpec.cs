@@ -57,9 +57,11 @@ public sealed class ExplainJobSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var ct = TestContext.Current.CancellationToken;
         var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2))), ct);
         // One statement stamps every row with the same created_at_utc, so the name orders them, the highest the newest.
-        var rows = Enumerable.Range(0, ExplainJobHandler.StepLimit + 2).Select(i => $"({job.JobId}, 's{i:D3}', 10, 0)");
+        var rows = Enumerable.Range(0, ExplainJobHandler.StepLimit + 2).Select(i => $"({job.JobId}, 's{i:D3}', 10, 0, 1)");
         await WriteAsync(
-            [$"INSERT INTO {Db.Qualify("steps")} (job_id, step_name, step_status_code, result_format_id) VALUES {string.Join(", ", rows)}"],
+            [
+                $"INSERT INTO {Db.Qualify("steps")} (job_id, step_name, step_status_code, result_format_id, started_execution_number) VALUES {string.Join(", ", rows)}",
+            ],
             ct
         );
 
@@ -85,7 +87,7 @@ public sealed class ExplainJobSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2))), ct);
         await WriteAsync(
             [
-                $"INSERT INTO {Db.Qualify("steps")} (job_id, step_name, step_status_code, result_format_id) VALUES ({job.JobId}, 'charge', 10, 0)",
+                $"INSERT INTO {Db.Qualify("steps")} (job_id, step_name, step_status_code, result_format_id, started_execution_number) VALUES ({job.JobId}, 'charge', 10, 0, 1)",
                 $"INSERT INTO {Db.Qualify("checkpoints")} (job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code) VALUES ({job.JobId}, 20, 'approval', 10)",
             ],
             ct

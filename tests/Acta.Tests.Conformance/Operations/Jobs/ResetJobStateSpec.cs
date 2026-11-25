@@ -195,8 +195,8 @@ public sealed class ResetJobStateSpec : ActaRuntimeTestBase<ConformanceFixture, 
             );
 
         await db.ExecuteRawAsync(
-            "INSERT INTO {schema}.steps (job_id, step_name, step_status_code, result_format_id)"
-                + " VALUES (@p_job_id, @p_name, @p_state, 0)",
+            "INSERT INTO {schema}.steps (job_id, step_name, step_status_code, result_format_id, started_execution_number)"
+                + " VALUES (@p_job_id, @p_name, @p_state, 0, 1)",
             ct,
             ("@p_job_id", job.JobId),
             ("@p_name", "a.test"),

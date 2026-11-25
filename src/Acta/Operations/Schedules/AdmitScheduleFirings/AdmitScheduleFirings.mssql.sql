@@ -200,6 +200,7 @@ BEGIN TRY
         checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */,
         value_format_id = 1 /* JobPayloadFormat.Json */,
         value = CAST(CAST(g.envelope AS VARCHAR(MAX)) AS VARBINARY(MAX)),
+        execution_number = NULL,
         modified_at_utc = @now,
         version = cp.version + 1
     FROM {{schema}}.checkpoints cp WITH (FORCESEEK)
@@ -212,10 +213,10 @@ BEGIN TRY
 
     INSERT INTO {{schema}}.checkpoints (
         job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code,
-        value_format_id, value, created_at_utc, modified_at_utc, version)
+        value_format_id, value, execution_number, created_at_utc, modified_at_utc, version)
     SELECT
         COALESCE(g.job_id, root.job_id), 60 /* CheckpointKindCode.Firing */, 'sys.firing', 10 /* CheckpointStatusCode.Pending */,
-        1 /* JobPayloadFormat.Json */, CAST(CAST(g.envelope AS VARCHAR(MAX)) AS VARBINARY(MAX)), @now, @now, 0
+        1 /* JobPayloadFormat.Json */, CAST(CAST(g.envelope AS VARCHAR(MAX)) AS VARBINARY(MAX)), NULL, @now, @now, 0
     FROM @groups g
     INNER JOIN @valid v ON v.ordinal = g.ordinal
     LEFT JOIN {{schema}}.jobs root WITH (FORCESEEK) ON root.job_ref = g.job_ref

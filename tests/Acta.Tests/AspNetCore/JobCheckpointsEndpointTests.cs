@@ -23,7 +23,8 @@ public sealed class JobCheckpointsEndpointTests
         JobPayloadFormat.Json.Id,
         11,
         WrittenAtUtc,
-        WrittenAtUtc
+        WrittenAtUtc,
+        1
     );
 
     private static readonly ListJobCheckpointsItem Approval = new(
@@ -34,7 +35,8 @@ public sealed class JobCheckpointsEndpointTests
         0,
         null,
         WrittenAtUtc,
-        WrittenAtUtc
+        WrittenAtUtc,
+        1
     );
 
     private static (FakeOperations Fakes, List<ListJobCheckpointsQuery> Queries) Recording()

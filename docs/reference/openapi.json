@@ -9794,7 +9794,8 @@
                             "valueFormatId": 1,
                             "valueByteLength": 17,
                             "createdAtUtc": "2026-06-12T05:30:00Z",
-                            "modifiedAtUtc": "2026-06-12T05:40:00Z"
+                            "modifiedAtUtc": "2026-06-12T05:40:00Z",
+                            "executionNumber": null
                           }
                         ],
                         "nextCursor": null,
@@ -10103,7 +10104,8 @@
                           "valueFormatId": 1,
                           "valueByteLength": 17,
                           "createdAtUtc": "2026-06-12T05:30:00Z",
-                          "modifiedAtUtc": "2026-06-12T05:40:00Z"
+                          "modifiedAtUtc": "2026-06-12T05:40:00Z",
+                          "executionNumber": null
                         }
                       ],
                       "nextCursor": null,
@@ -10466,7 +10468,9 @@
                           "status": "pending",
                           "failureMessage": null,
                           "createdAtUtc": "2026-06-12T06:00:00Z",
-                          "modifiedAtUtc": "2026-06-12T06:00:00Z"
+                          "modifiedAtUtc": "2026-06-12T06:00:00Z",
+                          "startedExecutionNumber": 2,
+                          "recordedExecutionNumber": null
                         }
                       ],
                       "nextCursor": null,
@@ -20131,7 +20135,8 @@
           "valueFormatId",
           "valueByteLength",
           "createdAtUtc",
-          "modifiedAtUtc"
+          "modifiedAtUtc",
+          "executionNumber"
         ],
         "type": "object",
         "properties": {
@@ -20184,6 +20189,14 @@
             "type": "string",
             "description": "When the row last changed, in UTC; any write moves it.",
             "format": "date-time"
+          },
+          "executionNumber": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The number of the job's execution that wrote the checkpoint as it stands; null when its last write came from outside the job's executions, such as a raised signal, a child's outcome, or an operator's restart.",
+            "format": "int64"
           }
         },
         "description": "One durable checkpoint of a job: a user variable, signal, sleep timer, progress, or child's outcome, told apart by its kind. Its value is stated by format and size and read by get checkpoint value. User checkpoints are named in dotted kebab, system ones sys.*."
@@ -20404,7 +20417,9 @@
           "status",
           "failureMessage",
           "createdAtUtc",
-          "modifiedAtUtc"
+          "modifiedAtUtc",
+          "startedExecutionNumber",
+          "recordedExecutionNumber"
         ],
         "type": "object",
         "properties": {
@@ -20432,9 +20447,22 @@
             "type": "string",
             "description": "When the row last changed, in UTC, possibly in a later execution.",
             "format": "date-time"
+          },
+          "startedExecutionNumber": {
+            "type": "integer",
+            "description": "The number of the job's execution that first started the step. A later execution that runs the step again keeps it.",
+            "format": "int64"
+          },
+          "recordedExecutionNumber": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The number of the job's execution that recorded the step's outcome: its success, its failure, or its interruption; null while the step is pending.",
+            "format": "int64"
           }
         },
-        "description": "One step of a job: its name, its status, the failure that ended an at-most-once step, and when the step was first started and last written. The step's memoized result stays the engine's."
+        "description": "One step of a job: its name, its status, the failure that ended an at-most-once step, when the step was first started and last written, and which executions of the job started it and recorded its outcome. The step's memoized result stays the engine's."
       },
       "ListJobStepsResponse": {
         "required": [

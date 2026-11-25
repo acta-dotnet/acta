@@ -31,6 +31,7 @@ WHERE c.job_id = @p_job_id AND c.checkpoint_kind_code = @p_checkpoint_kind_code 
 UPDATE {{schema}}.checkpoints
 SET
     checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */,
+    execution_number = @p_execution_number,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
@@ -41,7 +42,7 @@ WHERE
 
 INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, due_at_utc,
-    value_format_id, value, modified_at_utc, version
+    value_format_id, value, execution_number, modified_at_utc, version
 )
 VALUES (
     @p_job_id, @p_checkpoint_kind_code, @p_checkpoint_name,
@@ -51,7 +52,7 @@ VALUES (
     END,
     COALESCE(@p_due_at_utc, {{now}} + (@p_timeout_seconds) * 1000),
     0 /* JobPayloadFormat.None */,
-    NULL, {{now}}, 0
+    NULL, @p_execution_number, {{now}}, 0
 )
 ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO NOTHING;
 
@@ -62,6 +63,7 @@ SET
         ELSE 10 /* CheckpointStatusCode.Pending */
     END,
     due_at_utc = COALESCE(@p_due_at_utc, {{now}} + (@p_timeout_seconds) * 1000),
+    execution_number = @p_execution_number,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE

@@ -16,6 +16,9 @@ namespace Acta;
 /// /jobs/{jobRef}/checkpoints/{checkpointKind}/{checkpointName}/value.</param>
 /// <param name="CreatedAtUtc">When the row was created, in UTC.</param>
 /// <param name="ModifiedAtUtc">When the row last changed, in UTC; any write moves it.</param>
+/// <param name="ExecutionNumber">The number of the job's execution that wrote the checkpoint as it stands; null when its last
+/// write came from outside the job's executions, such as a raised signal, a child's outcome, or an operator's
+/// restart.</param>
 public sealed record ListJobCheckpointsItem(
     CheckpointKindCode Kind,
     string Name,
@@ -24,5 +27,6 @@ public sealed record ListJobCheckpointsItem(
     byte ValueFormatId,
     long? ValueByteLength,
     DateTime CreatedAtUtc,
-    DateTime ModifiedAtUtc
+    DateTime ModifiedAtUtc,
+    long? ExecutionNumber
 );

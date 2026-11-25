@@ -353,6 +353,7 @@ BEGIN
         UPDATE cp
         SET
             checkpoint_status_code = 200 /* CheckpointStatusCode.Failed */,
+            execution_number = NULL,
             modified_at_utc = @now,
             version = cp.version + 1
         OUTPUT INSERTED.job_id, r.schedule_id INTO @settled (job_id, schedule_id)

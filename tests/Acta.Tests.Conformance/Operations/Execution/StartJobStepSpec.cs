@@ -101,6 +101,7 @@ public sealed class StartJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, J
             var refused = await Execution.StartJobStepAsync(job, StepName, atMostOnce: true, ct);
             Assert.Equal(StartJobStepOutcomeCode.Failed, refused.Outcome);
             Assert.Equal("card declined", refused.FailureMessage);
+            Assert.Equal(job.ExecutionNumber, refused.StartedExecutionNumber);
         }
         Assert.Equal(StepStatusCode.Failed, (await ReadStepAsync(job, ct)).Status);
     }

@@ -272,6 +272,7 @@ BEGIN
                             WHEN d.job_status_code = 200 /* JobStatusCode.Failed */ OR c.succeeded = 0 THEN 200 /* CheckpointStatusCode.Failed */
                             ELSE 100 /* CheckpointStatusCode.Succeeded */
                         END,
+                        execution_number = c.execution_number,
                         modified_at_utc = @now,
                         version = cp.version + 1
                     OUTPUT INSERTED.job_id, j.schedule_id INTO @settled (job_id, schedule_id)
@@ -560,6 +561,7 @@ BEGIN
                         checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
                         value_format_id = 1 /* JobPayloadFormat.Json */,
                         value = p.envelope,
+                        execution_number = NULL,
                         modified_at_utc = @now,
                         version = s.version + 1
                     FROM #parents p
@@ -569,12 +571,12 @@ BEGIN
 
                     INSERT INTO {{schema}}.checkpoints (
                         job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value,
-                        created_at_utc, modified_at_utc, version
+                        execution_number, created_at_utc, modified_at_utc, version
                     )
                     SELECT
                         p.parent_job_id, 50 /* CheckpointKindCode.Child */, p.latch_name,
                         110 /* CheckpointStatusCode.Set */, 1 /* JobPayloadFormat.Json */, p.envelope,
-                        @now, @now, 0
+                        NULL, @now, @now, 0
                     FROM #parents p
                     WHERE p.latch_state IS NULL AND p.parent_status IS NOT NULL
                     OPTION (LOOP JOIN);

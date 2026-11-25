@@ -2,7 +2,9 @@
 -- targets. Only a pass whose read still matches the stored value plans it; any other pass stops before it
 -- touches the source.
 UPDATE {{schema}}.checkpoints
-SET value = @p_planned_value
+SET
+    value = @p_planned_value,
+    execution_number = NULL
 WHERE
     job_id = @p_job_id
     AND checkpoint_kind_code = 20 /* CheckpointKindCode.Signal */

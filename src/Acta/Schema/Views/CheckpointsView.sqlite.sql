@@ -16,6 +16,7 @@ SELECT
         ELSE 'custom-' || CAST(c.value_format_id AS TEXT)
     END AS value_format,
     CASE WHEN c.value_format_id = 1 /* JobPayloadFormat.Json */ THEN CAST(c.value AS TEXT) END AS value_text,
+    c.execution_number,
     strftime('%Y-%m-%dT%H:%M:%fZ', c.created_at_utc / 1000.0, 'unixepoch') AS created_at_utc,
     strftime('%Y-%m-%dT%H:%M:%fZ', c.modified_at_utc / 1000.0, 'unixepoch') AS modified_at_utc,
     c.version

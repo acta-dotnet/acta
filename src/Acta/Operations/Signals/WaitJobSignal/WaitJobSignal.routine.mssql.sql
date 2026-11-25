@@ -82,6 +82,7 @@ BEGIN
                 UPDATE {{schema}}.checkpoints
                 SET
                     checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */,
+                    execution_number = @p_execution_number,
                     modified_at_utc = @now,
                     version = version + 1
                 WHERE job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_name = @p_checkpoint_name;
@@ -98,11 +99,11 @@ BEGIN
                     BEGIN
                         INSERT INTO {{schema}}.checkpoints (
                             job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, due_at_utc, value_format_id, value,
-                            created_at_utc, modified_at_utc, version
+                            execution_number, created_at_utc, modified_at_utc, version
                         )
                         VALUES (
                             @p_job_id, @p_checkpoint_kind_code, @p_checkpoint_name, @arm_state, @arm_due,
-                            0 /* JobPayloadFormat.None */, NULL, @now, @now, 0
+                            0 /* JobPayloadFormat.None */, NULL, @p_execution_number, @now, @now, 0
                         );
                         IF @arm_state = 150 /* CheckpointStatusCode.Expired */
                             BEGIN
@@ -116,6 +117,7 @@ BEGIN
                         SET
                             checkpoint_status_code = @arm_state,
                             due_at_utc = @arm_due,
+                            execution_number = @p_execution_number,
                             modified_at_utc = @now,
                             version = version + 1
                         WHERE

@@ -150,6 +150,7 @@ BEGIN
             checkpoint_status_code,
             value_format_id,
             value,
+            execution_number,
             created_at_utc,
             modified_at_utc,
             version)
@@ -160,6 +161,7 @@ BEGIN
             110 /* CheckpointStatusCode.Set */,
             p_value_format_id,
             p_value,
+            NULL,
             v_now,
             v_now,
             0)
@@ -167,6 +169,7 @@ BEGIN
             checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
             value_format_id = EXCLUDED.value_format_id,
             value = EXCLUDED.value,
+            execution_number = NULL,
             modified_at_utc = v_now,
             version = {{schema}}.checkpoints.version + 1;
     END IF;

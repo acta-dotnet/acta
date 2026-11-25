@@ -35,6 +35,7 @@ WHERE
 UPDATE {{schema}}.checkpoints
 SET
     checkpoint_status_code = 120 /* CheckpointStatusCode.Consumed */,
+    execution_number = @p_execution_number,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
@@ -43,7 +44,8 @@ WHERE
     AND EXISTS (SELECT 1 FROM temp._due_timer);
 
 INSERT INTO {{schema}}.checkpoints (
-    job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, due_at_utc, created_at_utc, modified_at_utc, version
+    job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, due_at_utc, execution_number, created_at_utc, modified_at_utc,
+    version
 )
 SELECT
     @p_job_id,
@@ -51,6 +53,7 @@ SELECT
     @p_checkpoint_name,
     10 /* CheckpointStatusCode.Pending */,
     COALESCE(@p_resume_at_utc, {{now}} + (@p_delay_seconds) * 1000),
+    @p_execution_number,
     {{now}},
     {{now}},
     0

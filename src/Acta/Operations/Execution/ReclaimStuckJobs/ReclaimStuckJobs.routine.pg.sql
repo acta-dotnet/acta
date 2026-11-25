@@ -324,6 +324,7 @@ BEGIN
         UPDATE {{schema}}.checkpoints cp
         SET
             checkpoint_status_code = 200 /* CheckpointStatusCode.Failed */,
+            execution_number = NULL,
             modified_at_utc = now(),
             version = cp.version + 1
         FROM reclaimed r

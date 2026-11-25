@@ -35,7 +35,8 @@ public sealed class JobCheckpointValueEndpointTests
                 0,
                 null,
                 new DateTime(2026, 6, 12, 6, 0, 0, DateTimeKind.Utc),
-                new DateTime(2026, 6, 12, 6, 0, 0, DateTimeKind.Utc)
+                new DateTime(2026, 6, 12, 6, 0, 0, DateTimeKind.Utc),
+                1
             ),
         ];
         return fakes;

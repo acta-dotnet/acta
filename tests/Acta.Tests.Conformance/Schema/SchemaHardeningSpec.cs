@@ -445,19 +445,55 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
         await Assert.ThrowsAnyAsync<DbException>(() => SetStepStatusAsync(enq.JobId, "result-succeeded", StepStatusCode.Failed, ct));
     }
 
+    [Fact(
+        DisplayName = "ck_steps_recorded_execution refuses a recorded execution on a Pending row and admits it on a failed or interrupted one"
+    )]
+    public async Task Steps_recorded_execution_is_null_while_pending()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var enq = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1))), ct);
+
+        Assert.Equal(1, await InsertStepAsync(enq.JobId, "pending", StepStatusCode.Pending, ct));
+        await Assert.ThrowsAnyAsync<DbException>(() =>
+            InsertStepAsync(enq.JobId, "pending-recorded", StepStatusCode.Pending, ct, recordedExecutionNumber: 2)
+        );
+        foreach (var status in new[] { StepStatusCode.Failed, StepStatusCode.Interrupted })
+        {
+            Assert.Equal(1, await InsertStepAsync(enq.JobId, $"recorded-{(byte)status}", status, ct, recordedExecutionNumber: 2));
+        }
+
+        // A row recorded terminal cannot be moved back to Pending while its recorded execution stays.
+        await Assert.ThrowsAnyAsync<DbException>(() =>
+            SetStepStatusAsync(enq.JobId, $"recorded-{(byte)StepStatusCode.Failed}", StepStatusCode.Pending, ct)
+        );
+    }
+
     // Raw composition: a row with no result omits the result column rather than binding it explicit-NULL,
     // because SQL Server infers no type for a null VARBINARY parameter (the same class of issue
-    // ActaTestSeeder.SeedJobAsync sidesteps for jobs.input).
-    private Task<int> InsertStepAsync(long jobId, string name, StepStatusCode status, CancellationToken ct, byte resultFormatId = 0)
+    // ActaTestSeeder.SeedJobAsync sidesteps for jobs.input). Every row is started by execution 1.
+    private Task<int> InsertStepAsync(
+        long jobId,
+        string name,
+        StepStatusCode status,
+        CancellationToken ct,
+        byte resultFormatId = 0,
+        long? recordedExecutionNumber = null
+    )
     {
-        List<string> columns = ["job_id", "step_name", "step_status_code", "result_format_id"];
+        List<string> columns = ["job_id", "step_name", "step_status_code", "result_format_id", "started_execution_number"];
         List<string> values =
         [
             "@p_job_id",
             "@p_name",
             ((byte)status).ToString(CultureInfo.InvariantCulture),
             resultFormatId.ToString(CultureInfo.InvariantCulture),
+            "1",
         ];
+        if (recordedExecutionNumber is { } recorded)
+        {
+            columns.Add("recorded_execution_number");
+            values.Add(recorded.ToString(CultureInfo.InvariantCulture));
+        }
         List<(string Name, object? Value)> parameters = [("@p_job_id", jobId), ("@p_name", name)];
 
         if (resultFormatId != 0)

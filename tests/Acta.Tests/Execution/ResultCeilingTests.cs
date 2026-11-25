@@ -81,7 +81,8 @@ public sealed class ResultCeilingTests
                     Version: 1,
                     ResultFormatId: 0,
                     Result: null,
-                    FailureMessage: null
+                    FailureMessage: null,
+                    StartedExecutionNumber: 1
                 ),
                 "CompleteJobStep" => new CompleteJobStepResponse(CompleteJobStepOutcomeCode.Succeeded),
                 _ => throw new NotSupportedException(call.Stem),
@@ -122,7 +123,8 @@ public sealed class ResultCeilingTests
                     Version: 1,
                     ResultFormatId: 0,
                     Result: null,
-                    FailureMessage: null
+                    FailureMessage: null,
+                    StartedExecutionNumber: 1
                 ),
                 "CompleteJobStep" => new CompleteJobStepResponse(CompleteJobStepOutcomeCode.Succeeded),
                 _ => throw new NotSupportedException(call.Stem),

@@ -127,10 +127,10 @@ WHERE g.admit = 1 AND g.job_id IS NULL;
 -- Idle slot; on a root it is the first.
 INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code,
-    value_format_id, value, created_at_utc, modified_at_utc, version)
+    value_format_id, value, execution_number, created_at_utc, modified_at_utc, version)
 SELECT
     COALESCE(g.job_id, root.job_id), 60 /* CheckpointKindCode.Firing */, 'sys.firing', 10 /* CheckpointStatusCode.Pending */,
-    1 /* JobPayloadFormat.Json */, CAST(g.envelope AS BLOB), {{now}}, {{now}}, 0
+    1 /* JobPayloadFormat.Json */, CAST(g.envelope AS BLOB), NULL, {{now}}, {{now}}, 0
 FROM temp._adm_groups g
 JOIN temp._adm_valid v ON v.ordinal = g.ordinal
 LEFT JOIN {{schema}}.jobs root ON root.job_ref = g.job_ref
@@ -139,6 +139,7 @@ ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
     checkpoint_status_code = excluded.checkpoint_status_code,
     value_format_id = excluded.value_format_id,
     value = excluded.value,
+    execution_number = NULL,
     modified_at_utc = {{now}},
     version = version + 1;
 

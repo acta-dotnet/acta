@@ -14,7 +14,8 @@ internal sealed record ListJobCheckpointsRow(
     byte ValueFormatId,
     long? ValueByteLength,
     DateTime CreatedAtUtc,
-    DateTime ModifiedAtUtc
+    DateTime ModifiedAtUtc,
+    long? ExecutionNumber
 )
 {
     public ListJobCheckpointsItem ToItem() =>
@@ -26,6 +27,7 @@ internal sealed record ListJobCheckpointsRow(
             ValueFormatId,
             ValueByteLength,
             CreatedAtUtc,
-            ModifiedAtUtc
+            ModifiedAtUtc,
+            ExecutionNumber
         );
 }

@@ -104,6 +104,7 @@ WITH settled AS (
     UPDATE {{schema}}.checkpoints cp
     SET
         checkpoint_status_code = 220 /* CheckpointStatusCode.Cancelled */,
+        execution_number = NULL,
         modified_at_utc = now(),
         version = cp.version + 1
     FROM _cancel_job s

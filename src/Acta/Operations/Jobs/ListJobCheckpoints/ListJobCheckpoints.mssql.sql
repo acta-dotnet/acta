@@ -8,7 +8,8 @@ SELECT TOP (@p_take)
     c.value_format_id,
     DATALENGTH(c.value) AS value_byte_length,
     c.created_at_utc,
-    c.modified_at_utc
+    c.modified_at_utc,
+    c.execution_number
 FROM {{schema}}.checkpoints c
 WHERE
     c.job_id = @p_job_id

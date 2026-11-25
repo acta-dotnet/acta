@@ -307,6 +307,7 @@ BEGIN
                     WHEN COALESCE(c.final_job_status_code, r.job_status_code) = 200 /* JobStatusCode.Failed */ OR NOT c.succeeded THEN 200 /* CheckpointStatusCode.Failed */
                     ELSE 100 /* CheckpointStatusCode.Succeeded */
                 END,
+                execution_number = c.execution_number,
                 modified_at_utc = now(),
                 version = cp.version + 1
             FROM unnest(p_job_ids, p_execution_numbers, p_succeeded, p_final_job_status_codes)
@@ -583,7 +584,7 @@ BEGIN
         latched AS (
             INSERT INTO {{schema}}.checkpoints (
                 job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value,
-                created_at_utc, modified_at_utc, version
+                execution_number, created_at_utc, modified_at_utc, version
             )
             SELECT
                 s.parent_job_id,
@@ -603,6 +604,7 @@ BEGIN
                     END::text,
                     'UTF8'
                 ),
+                NULL,
                 now(),
                 now(),
                 0
@@ -612,6 +614,7 @@ BEGIN
                 checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
                 value_format_id = EXCLUDED.value_format_id,
                 value = EXCLUDED.value,
+                execution_number = NULL,
                 modified_at_utc = now(),
                 version = {{schema}}.checkpoints.version + 1
         ),

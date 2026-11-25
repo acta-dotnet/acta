@@ -142,10 +142,19 @@ public sealed class PerOccurrenceChargeSpec : ActaRuntimeTestBase<ConformanceFix
         var (schedule, root, occurrence) = await ParkAtCapacityAsync(PerOccurrenceChargeManifest.OneAttemptJobName, ct);
 
         await ChaosSpecHelpers.StrandExecutingAsync(Services, ns, workerId, root.Id, ct);
+        await CheckpointExecutionStaging.CreditAsync(Db, root.Id, CheckpointKindCode.Firing, ct);
         Assert.Equal(1, (await RecoverySweep.ReclaimAtLeastOneAsync(Services, ns, ct)).Reclaimed);
 
         Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(root.Id, ct)).Status);
         Assert.Equal(CheckpointStatusCode.Failed, await EnvelopeStatusAsync(root.Id, ct));
+        // The reclaim is not an execution of the root, so its settle clears the execution it found.
+        Assert.Null(
+            (
+                await Db.From<CheckpointEntity>()
+                    .Where(c => c.JobId == root.Id && c.Kind == CheckpointKindCode.Firing)
+                    .SingleOrDefaultAsync(ct)
+            )!.ExecutionNumber
+        );
         await AssertWokenAsync(schedule.Id, occurrence, ct);
     }
 

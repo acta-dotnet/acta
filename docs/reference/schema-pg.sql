@@ -12,7 +12,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261126072106_init has no upgrade path: provision a new one.
+-- init migration other than M20261126082014_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: psql -v ON_ERROR_STOP=1. A client that runs on past a failed statement would reach the
@@ -42,14 +42,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261126072106_init')
+        WHERE name NOT IN ('M20261126082014_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261126072106_init =====
+-- ===== BEGIN M20261126082014_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS acta.checkpoints (
     due_at_utc timestamptz NULL,
     value_format_id smallint DEFAULT 0 NOT NULL,
     value bytea NULL,
+    execution_number bigint NULL,
     created_at_utc timestamptz DEFAULT now() NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
@@ -420,12 +421,15 @@ CREATE TABLE IF NOT EXISTS acta.steps (
     failure_message varchar(512) NULL,
     result_format_id smallint NOT NULL,
     result bytea NULL,
+    started_execution_number bigint NOT NULL,
+    recorded_execution_number bigint NULL,
     created_at_utc timestamptz DEFAULT now() NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_steps PRIMARY KEY (job_id, step_name)
     , CONSTRAINT ck_steps_result_pair CHECK ((result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL))
     , CONSTRAINT ck_steps_result_succeeded CHECK (result_format_id = 0 OR step_status_code = 100)
+    , CONSTRAINT ck_steps_recorded_execution CHECK (step_status_code <> 10 OR recorded_execution_number IS NULL)
     , CONSTRAINT ck_steps_result_format_id_byte CHECK (result_format_id BETWEEN 0 AND 255)
 );
 
@@ -526,6 +530,7 @@ BEGIN
             checkpoint_name,
             value_format_id,
             value,
+            execution_number,
             created_at_utc,
             modified_at_utc,
             version)
@@ -535,12 +540,14 @@ BEGIN
             p_checkpoint_name,
             p_value_format_id,
             p_value,
+            p_execution_number,
             now(),
             now(),
             0)
         ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
             value_format_id = EXCLUDED.value_format_id,
             value = EXCLUDED.value,
+            execution_number = EXCLUDED.execution_number,
             modified_at_utc = now(),
             version = acta.checkpoints.version + 1;
 
@@ -578,6 +585,7 @@ BEGIN
                 checkpoint_name,
                 value_format_id,
                 value,
+                execution_number,
                 created_at_utc,
                 modified_at_utc,
                 version)
@@ -587,6 +595,7 @@ BEGIN
                 p_checkpoint_name,
                 p_value_format_id,
                 p_value,
+                p_execution_number,
                 now(),
                 now(),
                 0)
@@ -673,6 +682,7 @@ BEGIN
         UPDATE acta.checkpoints jt
         SET
             checkpoint_status_code = 120 /* CheckpointStatusCode.Consumed */,
+            execution_number = p_execution_number,
             modified_at_utc = now(),
             version = jt.version + 1
         WHERE
@@ -705,6 +715,7 @@ BEGIN
             checkpoint_name,
             checkpoint_status_code,
             due_at_utc,
+            execution_number,
             created_at_utc,
             modified_at_utc,
             version)
@@ -714,6 +725,7 @@ BEGIN
             p_checkpoint_name,
             10 /* CheckpointStatusCode.Pending */,
             v_due,
+            p_execution_number,
             now(),
             now(),
             0);
@@ -1217,6 +1229,7 @@ BEGIN
                     WHEN COALESCE(c.final_job_status_code, r.job_status_code) = 200 /* JobStatusCode.Failed */ OR NOT c.succeeded THEN 200 /* CheckpointStatusCode.Failed */
                     ELSE 100 /* CheckpointStatusCode.Succeeded */
                 END,
+                execution_number = c.execution_number,
                 modified_at_utc = now(),
                 version = cp.version + 1
             FROM unnest(p_job_ids, p_execution_numbers, p_succeeded, p_final_job_status_codes)
@@ -1493,7 +1506,7 @@ BEGIN
         latched AS (
             INSERT INTO acta.checkpoints (
                 job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value,
-                created_at_utc, modified_at_utc, version
+                execution_number, created_at_utc, modified_at_utc, version
             )
             SELECT
                 s.parent_job_id,
@@ -1513,6 +1526,7 @@ BEGIN
                     END::text,
                     'UTF8'
                 ),
+                NULL,
                 now(),
                 now(),
                 0
@@ -1522,6 +1536,7 @@ BEGIN
                 checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
                 value_format_id = EXCLUDED.value_format_id,
                 value = EXCLUDED.value,
+                execution_number = NULL,
                 modified_at_utc = now(),
                 version = acta.checkpoints.version + 1
         ),
@@ -1707,6 +1722,7 @@ BEGIN
         result_format_id = p_result_format_id,
         result = p_result,
         failure_message = p_failure_message,
+        recorded_execution_number = p_execution_number,
         modified_at_utc = v_now,
         version = a.version + 1
     WHERE a.job_id = p_job_id AND a.step_name = p_step_name AND a.version = p_version;
@@ -2947,6 +2963,7 @@ BEGIN
             checkpoint_status_code,
             value_format_id,
             value,
+            execution_number,
             created_at_utc,
             modified_at_utc,
             version)
@@ -2957,6 +2974,7 @@ BEGIN
             110 /* CheckpointStatusCode.Set */,
             p_value_format_id,
             p_value,
+            NULL,
             v_now,
             v_now,
             0)
@@ -2964,6 +2982,7 @@ BEGIN
             checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
             value_format_id = EXCLUDED.value_format_id,
             value = EXCLUDED.value,
+            execution_number = NULL,
             modified_at_utc = v_now,
             version = acta.checkpoints.version + 1;
     END IF;
@@ -3390,6 +3409,7 @@ BEGIN
         UPDATE acta.checkpoints cp
         SET
             checkpoint_status_code = 200 /* CheckpointStatusCode.Failed */,
+            execution_number = NULL,
             modified_at_utc = now(),
             version = cp.version + 1
         FROM reclaimed r
@@ -3657,7 +3677,8 @@ RETURNS TABLE (
     version BIGINT,
     result_format_id SMALLINT,
     result BYTEA,
-    failure_message VARCHAR
+    failure_message VARCHAR,
+    started_execution_number BIGINT
 )
 LANGUAGE plpgsql
 AS $$
@@ -3668,6 +3689,7 @@ DECLARE
     v_rfid SMALLINT;
     v_result BYTEA;
     v_rmsg VARCHAR;
+    v_started BIGINT;
 BEGIN
     -- The step changes only while this attempt holds the job's row, share-locked to commit before the step row
     -- (docs/sql-internals.md, "Execution fence").
@@ -3690,8 +3712,9 @@ BEGIN
         a.version,
         a.result_format_id,
         a.result,
-        a.failure_message
-    INTO v_state, v_version, v_rfid, v_result, v_rmsg
+        a.failure_message,
+        a.started_execution_number
+    INTO v_state, v_version, v_rfid, v_result, v_rmsg, v_started
     FROM acta.steps a
     WHERE
         a.job_id = p_job_id
@@ -3704,6 +3727,8 @@ BEGIN
             step_name,
             step_status_code,
             result_format_id,
+            started_execution_number,
+            recorded_execution_number,
             created_at_utc,
             modified_at_utc,
             version)
@@ -3712,6 +3737,8 @@ BEGIN
             p_step_name,
             10 /* StepStatusCode.Pending */,
             0 /* JobPayloadFormat.None */,
+            p_execution_number,
+            NULL,
             v_now,
             v_now,
             0)
@@ -3721,7 +3748,7 @@ BEGIN
 
         IF FOUND THEN
             RETURN QUERY SELECT 1 /* StartJobStepOutcomeCode.Invoke */::SMALLINT, v_version,
-                0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR;
+                0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, p_execution_number;
             RETURN;
         END IF;
 
@@ -3732,8 +3759,9 @@ BEGIN
             a.version,
             a.result_format_id,
             a.result,
-            a.failure_message
-        INTO v_state, v_version, v_rfid, v_result, v_rmsg
+            a.failure_message,
+            a.started_execution_number
+        INTO v_state, v_version, v_rfid, v_result, v_rmsg, v_started
         FROM acta.steps a
         WHERE
             a.job_id = p_job_id
@@ -3744,15 +3772,15 @@ BEGIN
     IF v_state = 100 /* StepStatusCode.Succeeded */ THEN
 
         RETURN QUERY SELECT 3 /* StartJobStepOutcomeCode.ReplaySuccess */::SMALLINT, v_version,
-            v_rfid, v_result, NULL::VARCHAR;
+            v_rfid, v_result, NULL::VARCHAR, v_started;
     ELSIF v_state = 200 /* StepStatusCode.Failed */ THEN
 
         RETURN QUERY SELECT 4 /* StartJobStepOutcomeCode.Failed */::SMALLINT, v_version,
-            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, v_rmsg;
+            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, v_rmsg, v_started;
     ELSIF v_state = 230 /* StepStatusCode.Interrupted */ THEN
         -- Terminal at-most-once ambiguity from an earlier replay; re-throw consistently, no mutation.
         RETURN QUERY SELECT 5 /* StartJobStepOutcomeCode.Interrupted */::SMALLINT, v_version,
-            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR;
+            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, v_started;
     ELSIF p_at_most_once THEN
         -- Pending step re-entered on replay under AtMostOnce: the worker died after start_job_step recorded
         -- the pending row but before complete_job_step. Do not re-invoke; terminalize the row Interrupted
@@ -3761,6 +3789,7 @@ BEGIN
         SET
             step_status_code = 230 /* StepStatusCode.Interrupted */,
             failure_message = 'At-most-once step re-entered before completion; outcome unknown.',
+            recorded_execution_number = p_execution_number,
             modified_at_utc = v_now,
             version = a.version + 1
         WHERE
@@ -3769,11 +3798,11 @@ BEGIN
         RETURNING a.version INTO v_version;
 
         RETURN QUERY SELECT 5 /* StartJobStepOutcomeCode.Interrupted */::SMALLINT, v_version,
-            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR;
+            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, v_started;
     ELSE
         -- An ordinary step with no success recorded runs again, its row unchanged.
         RETURN QUERY SELECT 2 /* StartJobStepOutcomeCode.InvokeAgain */::SMALLINT, v_version,
-            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR;
+            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, v_started;
     END IF;
 END;
 $$;
@@ -3851,6 +3880,7 @@ BEGIN
             due_at_utc,
             value_format_id,
             value,
+            execution_number,
             created_at_utc,
             modified_at_utc,
             version)
@@ -3862,6 +3892,7 @@ BEGIN
             v_arm_due,
             0 /* JobPayloadFormat.None */,
             NULL,
+            p_execution_number,
             v_now,
             v_now,
             0)
@@ -3900,6 +3931,7 @@ BEGIN
         UPDATE acta.checkpoints js
         SET
             checkpoint_status_code = 150 /* CheckpointStatusCode.Expired */,
+            execution_number = p_execution_number,
             modified_at_utc = v_now,
             version = js.version + 1
         WHERE js.job_id = p_job_id AND js.checkpoint_kind_code = p_checkpoint_kind_code AND js.checkpoint_name = p_checkpoint_name;
@@ -3912,6 +3944,7 @@ BEGIN
         SET
             checkpoint_status_code = v_arm_state,
             due_at_utc = v_arm_due,
+            execution_number = p_execution_number,
             modified_at_utc = v_now,
             version = js.version + 1
         WHERE
@@ -4043,6 +4076,7 @@ SELECT
         ELSE 'custom-' || c.value_format_id::TEXT
     END AS value_format,
     CASE WHEN c.value_format_id = 1 /* JobPayloadFormat.Json */ THEN CONVERT_FROM(c.value, 'UTF8') END AS value_text,
+    c.execution_number,
     c.created_at_utc,
     c.modified_at_utc,
     c.version
@@ -4282,6 +4316,8 @@ SELECT
         ELSE 'custom-' || s.result_format_id::TEXT
     END AS result_format,
     CASE WHEN s.result_format_id = 1 /* JobPayloadFormat.Json */ THEN CONVERT_FROM(s.result, 'UTF8') END AS result_text,
+    s.started_execution_number,
+    s.recorded_execution_number,
     s.created_at_utc,
     s.modified_at_utc,
     s.version
@@ -4322,10 +4358,10 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO acta.migrations (name)
-VALUES ('M20261126072106_init')
+VALUES ('M20261126082014_init')
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261126072106_init =====
+-- ===== END M20261126082014_init =====
 
 COMMIT;
 

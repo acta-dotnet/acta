@@ -387,14 +387,16 @@ internal sealed class WorkerExecutorHarness(
                     Version: 1,
                     ResultFormatId: 0,
                     Result: null,
-                    FailureMessage: null
+                    FailureMessage: null,
+                    StartedExecutionNumber: 1
                 )
                 : new StartJobStepResponse(
                     StartJobStepOutcomeCode.ReplaySuccess,
                     Version: 1,
                     JobPayloadFormat.Json.Id,
                     replayedStepResult,
-                    FailureMessage: null
+                    FailureMessage: null,
+                    StartedExecutionNumber: 1
                 );
         }
 

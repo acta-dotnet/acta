@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **17 entities**, **248 columns**, **41 indexes**, **35 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **17 entities**, **251 columns**, **41 indexes**, **36 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -142,6 +142,7 @@ One durable row per `(JobId, Kind, CheckpointName)`: variables, signals, sleep t
 | `due_at_utc`<a id="column-acta-checkpoints--due-at-utc"></a> | `UtcInstant` | · | yes | · | · | The named wait's absolute expiration: a timer's due instant, or a bounded signal / child wait's deadline (NULL on an unbounded wait and on every stateless kind). Written once when the checkpoint is armed and never extended, so a replay reuses it. Distinct from the Job's `next_run_at_utc`, which is the job-level claimability cache derived from it on suspend. |
 | `value_format_id`<a id="column-acta-checkpoints--value-format-id"></a> | `Byte` | · | no | `0` | [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) | Format-id selector for `Value`. `0` means no payload (pending signal, timer, presence-only raise), and is the server default so payload-free kinds omit the pair; `ck_checkpoints_value_pair` enforces `(value_format_id = 0) = (value IS NULL)`. |
 | `value`<a id="column-acta-checkpoints--value"></a> | `BinaryPayload` | max | yes | · | · | Encoded payload; opaque bytes governed by `ValueFormatId`. |
+| `execution_number`<a id="column-acta-checkpoints--execution-number"></a> | `Int64` | · | yes | · | · | The execution of this job that wrote the row's current state. NULL when the last writer was not one of the job's executions: a raise, a child's landing, an operator verb, the scheduler, or the outbox. Every write names it. |
 | `created_at_utc`<a id="column-acta-checkpoints--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | First-write instant. Rendered server-side via `UtcNow` on INSERT. |
 | `modified_at_utc`<a id="column-acta-checkpoints--modified-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | Last write of any kind (state transition, value overwrite); operations bump on every UPDATE. |
 | `version`<a id="column-acta-checkpoints--version"></a> | `Int64` | · | no | `0` | concurrency token | Optimistic-concurrency token; operations manually increment via `SET version = version + 1` on every UPDATE. |
@@ -614,6 +615,8 @@ The durable outcome of one step, one row per `(JobId, StepName)`, written by `st
 | `failure_message`<a id="column-acta-steps--failure-message"></a> | `UnicodeString` | 512 | yes | · | · | Operator-readable failure of an at-most-once step, set on its terminal `Failed` or `Interrupted` row and NULL on every other row; truncated by `MessageTruncator`. |
 | `result_format_id`<a id="column-acta-steps--result-format-id"></a> | `Byte` | · | no | · | [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) | Format-id selector for `Result`; `0` means no result (void step or in-flight or failed). `ck_steps_result_pair` enforces `(result_format_id = 0) = (result IS NULL)`, and `ck_steps_result_succeeded` admits a non-zero id only on a `Succeeded` row. |
 | `result`<a id="column-acta-steps--result"></a> | `BinaryPayload` | max | yes | · | · | Encoded step result; opaque bytes. NULL when `ResultFormatId` is 0. |
+| `started_execution_number`<a id="column-acta-steps--started-execution-number"></a> | `Int64` | · | no | · | · | The execution whose `start_job_step` inserted the row. Never rewritten, whatever a later execution does to the step. |
+| `recorded_execution_number`<a id="column-acta-steps--recorded-execution-number"></a> | `Int64` | · | yes | · | · | The execution whose statement moved the row out of `Pending`: its success, its failure, or its interruption. NULL while the row is `Pending`, which `ck_steps_recorded_execution` holds. |
 | `created_at_utc`<a id="column-acta-steps--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | First-invocation instant. Rendered server-side via `UtcNow` on the initial INSERT and never updated thereafter. |
 | `modified_at_utc`<a id="column-acta-steps--modified-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | Last-write instant. Advances on every `Status` transition. |
 | `version`<a id="column-acta-steps--version"></a> | `Int64` | · | no | `0` | concurrency token | Optimistic-concurrency token; operations manually increment on UPDATE. |
@@ -624,6 +627,7 @@ The durable outcome of one step, one row per `(JobId, StepName)`, written by `st
 |---|---|
 | `ck_steps_result_pair` | `(result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL)` |
 | `ck_steps_result_succeeded` | `result_format_id = 0 OR step_status_code = 100` |
+| `ck_steps_recorded_execution` | `step_status_code <> 10 OR recorded_execution_number IS NULL` |
 
 ---
 

@@ -44,6 +44,7 @@ BEGIN
             checkpoint_name,
             value_format_id,
             value,
+            execution_number,
             created_at_utc,
             modified_at_utc,
             version)
@@ -53,12 +54,14 @@ BEGIN
             p_checkpoint_name,
             p_value_format_id,
             p_value,
+            p_execution_number,
             now(),
             now(),
             0)
         ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
             value_format_id = EXCLUDED.value_format_id,
             value = EXCLUDED.value,
+            execution_number = EXCLUDED.execution_number,
             modified_at_utc = now(),
             version = {{schema}}.checkpoints.version + 1;
 
@@ -96,6 +99,7 @@ BEGIN
                 checkpoint_name,
                 value_format_id,
                 value,
+                execution_number,
                 created_at_utc,
                 modified_at_utc,
                 version)
@@ -105,6 +109,7 @@ BEGIN
                 p_checkpoint_name,
                 p_value_format_id,
                 p_value,
+                p_execution_number,
                 now(),
                 now(),
                 0)

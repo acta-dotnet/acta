@@ -81,6 +81,8 @@ public sealed partial class OpenApiContractTests
         // Ledger positions, counters, and the concurrency token.
         "eventId",
         "executionNumber",
+        "startedExecutionNumber",
+        "recordedExecutionNumber",
         // An event's subject id beside its entity: the subject outlives its row (a purged job's tombstone still
         // names it), so no ref can stand in for it.
         "entityId",

@@ -87,6 +87,7 @@ BEGIN TRY
                 checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */,
                 value_format_id = 1 /* JobPayloadFormat.Json */,
                 value = CAST(CAST(@p_envelope AS VARCHAR(MAX)) AS VARBINARY(MAX)),
+                execution_number = NULL,
                 modified_at_utc = @now,
                 version = version + 1
             WHERE
@@ -97,10 +98,10 @@ BEGIN TRY
             IF @@ROWCOUNT = 0
                 INSERT INTO {{schema}}.checkpoints (
                     job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code,
-                    value_format_id, value, created_at_utc, modified_at_utc, version)
+                    value_format_id, value, execution_number, created_at_utc, modified_at_utc, version)
                 VALUES (
                     @p_job_id, 60 /* CheckpointKindCode.Firing */, 'sys.firing', 10 /* CheckpointStatusCode.Pending */,
-                    1 /* JobPayloadFormat.Json */, CAST(CAST(@p_envelope AS VARCHAR(MAX)) AS VARBINARY(MAX)), @now, @now, 0);
+                    1 /* JobPayloadFormat.Json */, CAST(CAST(@p_envelope AS VARCHAR(MAX)) AS VARBINARY(MAX)), NULL, @now, @now, 0);
 
             INSERT INTO {{schema}}.events (
                 event_code, created_at_utc, namespace_id,

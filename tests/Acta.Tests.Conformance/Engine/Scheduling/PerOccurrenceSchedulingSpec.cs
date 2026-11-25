@@ -288,11 +288,28 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         Assert.Equal(CheckpointStatusCode.Cancelled, (await EnvelopeAsync(first.Id, ct)).Status);
         Assert.Equal(0, (await ScheduleAsync(PerOccurrenceManifest.ControlledJobName, ct)).State.OutstandingCount);
 
+        // The restart is not an execution of the root, so the envelope it charges again names none.
+        await CheckpointExecutionStaging.CreditAsync(Db, first.Id, CheckpointKindCode.Firing, ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(JobLookup.ById(first.Id), ct: ct)).Action);
         Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(first.Id, ct)).Status);
         Assert.Equal(CheckpointStatusCode.Pending, (await EnvelopeAsync(first.Id, ct)).Status);
+        Assert.Null(
+            (
+                await Db.From<CheckpointEntity>()
+                    .Where(c => c.JobId == first.Id && c.Kind == CheckpointKindCode.Firing)
+                    .SingleOrDefaultAsync(ct)
+            )!.ExecutionNumber
+        );
         Assert.Equal(1, (await ScheduleAsync(PerOccurrenceManifest.ControlledJobName, ct)).State.OutstandingCount);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(first.Id, ct));
+        Assert.Equal(
+            (await ReadJobAsync(first.Id, ct)).ExecutionNumber,
+            (
+                await Db.From<CheckpointEntity>()
+                    .Where(c => c.JobId == first.Id && c.Kind == CheckpointKindCode.Firing)
+                    .SingleOrDefaultAsync(ct)
+            )!.ExecutionNumber
+        );
         Assert.Equal(0, (await ScheduleAsync(PerOccurrenceManifest.ControlledJobName, ct)).State.OutstandingCount);
 
         // The next occurrence fills the schedule, so the finished first root cannot take the capacity again.

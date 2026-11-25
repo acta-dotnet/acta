@@ -41,6 +41,7 @@ BEGIN
             result_format_id = @p_result_format_id,
             result = @p_result,
             failure_message = @p_failure_message,
+            recorded_execution_number = @p_execution_number,
             modified_at_utc = @now,
             version = version + 1
         WHERE job_id = @p_job_id AND step_name = @p_step_name AND version = @p_version;

@@ -21,6 +21,7 @@ BEGIN
         DECLARE @result VARBINARY(MAX) = NULL;
         DECLARE @rmsg NVARCHAR(512) = NULL;
         DECLARE @state TINYINT;
+        DECLARE @started BIGINT;
 
         -- The step's own lock serializes starts of one step to commit (docs/sql-internals.md,
         -- "Step, checkpoint and rate locks"); a range lock on a step not yet stored would hold the gap every running job's next step
@@ -50,7 +51,8 @@ BEGIN
             @version = version,
             @rfid = result_format_id,
             @result = result,
-            @rmsg = failure_message
+            @rmsg = failure_message,
+            @started = started_execution_number
         FROM {{schema}}.steps WITH (UPDLOCK)
         WHERE job_id = @p_job_id AND step_name = @p_step_name;
 
@@ -58,15 +60,18 @@ BEGIN
             BEGIN
                 INSERT INTO {{schema}}.steps (
                     job_id, step_name, step_status_code,
-                    result_format_id, created_at_utc, modified_at_utc, version
+                    result_format_id, started_execution_number, recorded_execution_number,
+                    created_at_utc, modified_at_utc, version
                 )
                 VALUES (
                     @p_job_id, @p_step_name, 10 /* StepStatusCode.Pending */,
-                    0 /* JobPayloadFormat.None */, @now, @now, 0
+                    0 /* JobPayloadFormat.None */, @p_execution_number, NULL,
+                    @now, @now, 0
                 );
 
                 SET @outcome = 1 /* StartJobStepOutcomeCode.Invoke */;
                 SET @version = 0;
+                SET @started = @p_execution_number;
                 SET @rfid = 0 /* JobPayloadFormat.None */;
                 SET @result = NULL;
                 SET @rmsg = NULL;
@@ -99,6 +104,7 @@ BEGIN
                 SET
                     step_status_code = 230 /* StepStatusCode.Interrupted */,
                     failure_message = N'At-most-once step re-entered before completion; outcome unknown.',
+                    recorded_execution_number = @p_execution_number,
                     modified_at_utc = @now,
                     version = version + 1
                 WHERE job_id = @p_job_id AND step_name = @p_step_name;
@@ -123,7 +129,8 @@ BEGIN
             @version AS version,
             @rfid AS result_format_id,
             @result AS result,
-            @rmsg AS failure_message;
+            @rmsg AS failure_message,
+            @started AS started_execution_number;
 
         IF @entry_trancount = 0
             COMMIT TRANSACTION;

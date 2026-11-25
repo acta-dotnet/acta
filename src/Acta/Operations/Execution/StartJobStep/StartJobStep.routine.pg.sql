@@ -10,7 +10,8 @@ RETURNS TABLE (
     version BIGINT,
     result_format_id SMALLINT,
     result BYTEA,
-    failure_message VARCHAR
+    failure_message VARCHAR,
+    started_execution_number BIGINT
 )
 LANGUAGE plpgsql
 AS $$
@@ -21,6 +22,7 @@ DECLARE
     v_rfid SMALLINT;
     v_result BYTEA;
     v_rmsg VARCHAR;
+    v_started BIGINT;
 BEGIN
     -- The step changes only while this attempt holds the job's row, share-locked to commit before the step row
     -- (docs/sql-internals.md, "Execution fence").
@@ -43,8 +45,9 @@ BEGIN
         a.version,
         a.result_format_id,
         a.result,
-        a.failure_message
-    INTO v_state, v_version, v_rfid, v_result, v_rmsg
+        a.failure_message,
+        a.started_execution_number
+    INTO v_state, v_version, v_rfid, v_result, v_rmsg, v_started
     FROM {{schema}}.steps a
     WHERE
         a.job_id = p_job_id
@@ -57,6 +60,8 @@ BEGIN
             step_name,
             step_status_code,
             result_format_id,
+            started_execution_number,
+            recorded_execution_number,
             created_at_utc,
             modified_at_utc,
             version)
@@ -65,6 +70,8 @@ BEGIN
             p_step_name,
             10 /* StepStatusCode.Pending */,
             0 /* JobPayloadFormat.None */,
+            p_execution_number,
+            NULL,
             v_now,
             v_now,
             0)
@@ -74,7 +81,7 @@ BEGIN
 
         IF FOUND THEN
             RETURN QUERY SELECT 1 /* StartJobStepOutcomeCode.Invoke */::SMALLINT, v_version,
-                0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR;
+                0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, p_execution_number;
             RETURN;
         END IF;
 
@@ -85,8 +92,9 @@ BEGIN
             a.version,
             a.result_format_id,
             a.result,
-            a.failure_message
-        INTO v_state, v_version, v_rfid, v_result, v_rmsg
+            a.failure_message,
+            a.started_execution_number
+        INTO v_state, v_version, v_rfid, v_result, v_rmsg, v_started
         FROM {{schema}}.steps a
         WHERE
             a.job_id = p_job_id
@@ -97,15 +105,15 @@ BEGIN
     IF v_state = 100 /* StepStatusCode.Succeeded */ THEN
 
         RETURN QUERY SELECT 3 /* StartJobStepOutcomeCode.ReplaySuccess */::SMALLINT, v_version,
-            v_rfid, v_result, NULL::VARCHAR;
+            v_rfid, v_result, NULL::VARCHAR, v_started;
     ELSIF v_state = 200 /* StepStatusCode.Failed */ THEN
 
         RETURN QUERY SELECT 4 /* StartJobStepOutcomeCode.Failed */::SMALLINT, v_version,
-            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, v_rmsg;
+            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, v_rmsg, v_started;
     ELSIF v_state = 230 /* StepStatusCode.Interrupted */ THEN
         -- Terminal at-most-once ambiguity from an earlier replay; re-throw consistently, no mutation.
         RETURN QUERY SELECT 5 /* StartJobStepOutcomeCode.Interrupted */::SMALLINT, v_version,
-            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR;
+            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, v_started;
     ELSIF p_at_most_once THEN
         -- Pending step re-entered on replay under AtMostOnce: the worker died after start_job_step recorded
         -- the pending row but before complete_job_step. Do not re-invoke; terminalize the row Interrupted
@@ -114,6 +122,7 @@ BEGIN
         SET
             step_status_code = 230 /* StepStatusCode.Interrupted */,
             failure_message = 'At-most-once step re-entered before completion; outcome unknown.',
+            recorded_execution_number = p_execution_number,
             modified_at_utc = v_now,
             version = a.version + 1
         WHERE
@@ -122,11 +131,11 @@ BEGIN
         RETURNING a.version INTO v_version;
 
         RETURN QUERY SELECT 5 /* StartJobStepOutcomeCode.Interrupted */::SMALLINT, v_version,
-            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR;
+            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, v_started;
     ELSE
         -- An ordinary step with no success recorded runs again, its row unchanged.
         RETURN QUERY SELECT 2 /* StartJobStepOutcomeCode.InvokeAgain */::SMALLINT, v_version,
-            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR;
+            0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, v_started;
     END IF;
 END;
 $$;

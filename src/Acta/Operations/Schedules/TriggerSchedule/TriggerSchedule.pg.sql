@@ -76,15 +76,16 @@ WHERE
 
 INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code,
-    value_format_id, value, created_at_utc, modified_at_utc, version)
+    value_format_id, value, execution_number, created_at_utc, modified_at_utc, version)
 SELECT
     @p_job_id, 60 /* CheckpointKindCode.Firing */, 'sys.firing', 10 /* CheckpointStatusCode.Pending */,
-    1 /* JobPayloadFormat.Json */, convert_to(@p_envelope, 'UTF8'), now(), now(), 0
+    1 /* JobPayloadFormat.Json */, convert_to(@p_envelope, 'UTF8'), NULL, now(), now(), 0
 WHERE EXISTS (SELECT 1 FROM _trigger_schedule_action a WHERE a.action = 1 /* ControlAction.Applied */)
 ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
     checkpoint_status_code = EXCLUDED.checkpoint_status_code,
     value_format_id = EXCLUDED.value_format_id,
     value = EXCLUDED.value,
+    execution_number = NULL,
     modified_at_utc = now(),
     version = {{schema}}.checkpoints.version + 1;
 

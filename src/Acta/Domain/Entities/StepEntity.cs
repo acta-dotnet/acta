@@ -14,6 +14,7 @@ namespace Acta;
     Sql = "(result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL)"
 )]
 [DbCheck(Name = "ck_steps_result_succeeded", Sql = "result_format_id = 0 OR step_status_code = 100")]
+[DbCheck(Name = "ck_steps_recorded_execution", Sql = "step_status_code <> 10 OR recorded_execution_number IS NULL")]
 internal sealed class StepEntity : IEntity
 {
     /// <summary>
@@ -55,6 +56,19 @@ internal sealed class StepEntity : IEntity
     /// </summary>
     [DbColumn("result", DbKind.BinaryPayload)]
     public byte[]? Result { get; set; }
+
+    /// <summary>
+    /// The execution whose <c>start_job_step</c> inserted the row. Never rewritten, whatever a later execution does to the step.
+    /// </summary>
+    [DbColumn("started_execution_number", DbKind.Int64)]
+    public long StartedExecutionNumber { get; init; }
+
+    /// <summary>
+    /// The execution whose statement moved the row out of <c>Pending</c>: its success, its failure, or its interruption. NULL
+    /// while the row is <c>Pending</c>, which <c>ck_steps_recorded_execution</c> holds.
+    /// </summary>
+    [DbColumn("recorded_execution_number", DbKind.Int64)]
+    public long? RecordedExecutionNumber { get; set; }
 
     /// <summary>
     /// First-invocation instant. Rendered server-side via <see cref="DbDefault.UtcNow"/> on the initial INSERT and

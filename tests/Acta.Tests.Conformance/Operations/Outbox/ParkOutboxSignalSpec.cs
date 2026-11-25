@@ -143,6 +143,27 @@ public sealed class ParkOutboxSignalSpec : ActaStorageTestBase<ConformanceFixtur
         Assert.Equal(otherRequeue, (await RowAsync(otherJobId, OutboxSignalNames.Requeue, ct)).Value);
     }
 
+    [Fact(DisplayName = "A park and a plan write the command row with no execution, also over one credited to an execution")]
+    public async Task Park_and_plan_write_no_execution()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var jobId = await SeedSlotJobAsync(ct);
+        byte[] read = [1];
+        byte[] planned = [1, 9];
+        await ParkAsync(jobId, OutboxSignalNames.Requeue, read, NothingIsStale, ct);
+        Assert.Null((await RowAsync(jobId, OutboxSignalNames.Requeue, ct)).ExecutionNumber);
+
+        await CheckpointExecutionStaging.CreditAsync(Db, jobId, CheckpointKindCode.Signal, ct);
+        var outbox = Services.GetRequiredService<OutboxOperations>();
+        Assert.True((await outbox.PlanOutboxSignalAsync(jobId, OutboxSignalNames.Requeue, read, planned, ct)).Planned);
+        Assert.Null((await RowAsync(jobId, OutboxSignalNames.Requeue, ct)).ExecutionNumber);
+
+        await CheckpointExecutionStaging.CreditAsync(Db, jobId, CheckpointKindCode.Signal, ct);
+        var superseded = await ParkAsync(jobId, OutboxSignalNames.Requeue, [2], EverythingIsStale, ct, replacing: planned);
+        Assert.Equal((byte)ControlAction.Applied, superseded.Action);
+        Assert.Null((await RowAsync(jobId, OutboxSignalNames.Requeue, ct)).ExecutionNumber);
+    }
+
     private Task<ParkOutboxSignalResponse> ParkAsync(
         long jobId,
         string name,

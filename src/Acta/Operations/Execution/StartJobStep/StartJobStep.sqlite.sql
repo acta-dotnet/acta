@@ -16,6 +16,7 @@ UPDATE {{schema}}.steps
 SET
     step_status_code = 230 /* StepStatusCode.Interrupted */,
     failure_message = 'At-most-once step re-entered before completion; outcome unknown.',
+    recorded_execution_number = @p_execution_number,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE
@@ -25,13 +26,16 @@ WHERE
 
 INSERT INTO {{schema}}.steps (
     job_id, step_name, step_status_code,
-    result_format_id, created_at_utc, modified_at_utc, version
+    result_format_id, started_execution_number, recorded_execution_number,
+    created_at_utc, modified_at_utc, version
 )
 SELECT
     @p_job_id,
     @p_step_name,
     10 /* StepStatusCode.Pending */,
     0 /* JobPayloadFormat.None */,
+    @p_execution_number,
+    NULL,
     {{now}},
     {{now}},
     0
@@ -55,6 +59,7 @@ SELECT
         ELSE 0 /* JobPayloadFormat.None */
     END AS result_format_id,
     CASE WHEN a.step_status_code = 100 /* StepStatusCode.Succeeded */ THEN a.result ELSE NULL END AS result,
-    CASE WHEN a.step_status_code = 200 /* StepStatusCode.Failed */ THEN a.failure_message ELSE NULL END AS failure_message
+    CASE WHEN a.step_status_code = 200 /* StepStatusCode.Failed */ THEN a.failure_message ELSE NULL END AS failure_message,
+    a.started_execution_number
 FROM {{schema}}.steps a
 WHERE a.job_id = @p_job_id AND a.step_name = @p_step_name;

@@ -262,6 +262,7 @@ WHERE
 UPDATE {{schema}}.checkpoints
 SET
     checkpoint_status_code = 200 /* CheckpointStatusCode.Failed */,
+    execution_number = NULL,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE

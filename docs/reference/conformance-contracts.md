@@ -1066,6 +1066,14 @@
   - A zero-length sleep or one whose resume instant has passed continues at once and arms nothing
   - A second sleep under another name while one is pending is rejected and arms nothing
 
+### A checkpoint names the execution of its job that wrote it, or none
+- **Contract:** A variable, timer or wait write records its execution, and a raise, a child's landing or a restart writes none, also over a row an execution wrote.
+- **Guarantees:**
+  - A variable records the execution that last set it, and a get-or-set that finds it writes nothing
+  - A timer records the execution that armed it, then the one that consumed it
+  - A wait records the execution that armed or expired it, and a raise over it records none
+  - A child's landing writes no execution over the latch its parent's execution armed, nor does a restart of it
+
 ### Completing a step stores a success or fails an at-most-once step
 - **Contract:** A step completion stores a success, fails the step on an at-most-once body's failure, and writes nothing on a stale version.
 - **Guarantees:**
@@ -1727,6 +1735,7 @@
   - A stale command is replaced only while it holds the value the park read, so a plan landing in between wins
   - A retried park of the same command reads as landed and writes nothing again
   - Each command name on each job is its own slot
+  - A park and a plan write the command row with no execution, also over one credited to an execution
 
 ### Plan replaces only the command the tick read with its plan
 - **Contract:** PlanOutboxSignal replaces a signal row with the planned value only while it holds the value the tick read, so a pass that read an older value stores nothing.
@@ -2455,6 +2464,11 @@
   - A firing that spends its budget returns the slot to Idle, never Failed, and the next firing starts a fresh budget
   - Handler cancel terminates the whole slot to Cancelled and settles the firing
 
+### A firing envelope names the execution that settled it, or none
+- **Contract:** A slot's completion settles its firing under the completing execution, and a reschedule, a trigger or a cancel writes the envelope with no execution.
+- **Guarantees:**
+  - A slot's firing is settled under the execution that completed it, and written with none by a reschedule, a trigger and a cancel
+
 ### A firing that fails for good pauses the schedules under Pause, or not
 - **Contract:** A spent firing budget pauses a Pause definition's active schedules with the reason, on completion or reclaim, and leaves a Continue one scheduled.
 - **Guarantees:**
@@ -2715,6 +2729,7 @@
   - Consumer payload format 255 remains storable
   - ck_checkpoints_kind_shape rejects every mismatched kind/status/due shape on INSERT and on UPDATE
   - ck_steps_result_succeeded admits a stored result only on a Succeeded row
+  - ck_steps_recorded_execution refuses a recorded execution on a Pending row and admits it on a failed or interrupted one
   - ck_workers_max_concurrent_executors rejects an INSERT with max_concurrent_executors zero
   - jobs_state agrees with jobs on namespace_id after EnqueueJob, EnqueueJobs, a child enqueue, and Restart
   - A recurring slot's schedule and cursor rows agree with its job on namespace_id and definition_id
@@ -2878,6 +2893,19 @@
 - **Guarantees:**
   - Restarting a job whose step failed runs the step body again
   - Re-entering a failed step throws StepFailedException without invoking the body
+
+### A step row names the execution that started it and the one that recorded it
+- **Contract:** A step keeps the execution that inserted it and names the one that ended it, none while Pending, and a removed row starts again under the new execution.
+- **Guarantees:**
+  - An ordinary step run again after a crash keeps the execution that started it, and the later one records it
+  - A step that succeeds in one execution is started and recorded by it, and the step list reads both
+  - A check that finds a started step's effect records it under the execution that asked
+  - An at-most-once step whose body fails is recorded Failed by the execution that started it
+  - An at-most-once step re-entered is interrupted by the later execution, which reads the started one back
+  - A step whose result cannot be recorded stays started by its execution and recorded by none
+  - A restart removes a failed at-most-once step, and the next execution starts a new row under its own number
+  - A restart keeps a started step, and the execution after it records the step under the started number
+  - A step run again after a reset in a later execution is a new row started by that execution
 
 ### A step that returns null is done with no result and replays as null
 - **Contract:** A step whose body returns null records no result and replays as null without its body, which a non-nullable value type refuses.

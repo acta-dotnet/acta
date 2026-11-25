@@ -1,6 +1,9 @@
 -- Park admission for the sys.outbox operator inbox: insert when the slot is free, supersede when the
 -- pending command has outlived the worker-dead window and is still the unplanned one the park read, reject otherwise.
-INSERT INTO {{schema}}.checkpoints (job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value, modified_at_utc, version)
+INSERT INTO {{schema}}.checkpoints (
+    job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value, execution_number, modified_at_utc,
+    version
+)
 VALUES (
     @p_job_id,
     20 /* CheckpointKindCode.Signal */,
@@ -8,6 +11,7 @@ VALUES (
     110 /* CheckpointStatusCode.Set */,
     @p_value_format_id,
     @p_value,
+    NULL,
     {{now}},
     0
 )
@@ -15,6 +19,7 @@ ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
     value_format_id = excluded.value_format_id,
     value = excluded.value,
     checkpoint_status_code = 110 /* CheckpointStatusCode.Set */,
+    execution_number = NULL,
     modified_at_utc = {{now}},
     version = {{schema}}_checkpoints.version + 1
 WHERE {{schema}}_checkpoints.modified_at_utc <= @p_stale_before_utc AND {{schema}}_checkpoints.value = @p_replaceable_value;
