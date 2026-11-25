@@ -574,7 +574,7 @@
   - A finished child past its retention is kept while its finished parent has no retention date
   - A job with no parent goes on its own retention date
   - A three-level tree drains leaves first, one level a sweep call
-  - In a three-level tree whose root is not yet due, the sweep takes the due leaf and keeps the due middle job and the root
+  - In a three-level tree whose root is not yet due, the sweep keeps the due leaf, the due middle job and the root
 
 ### Child jobs start deduped, join on completion latches, and cancel cascades
 - **Contract:** EnqueueChildAsync dedupes by name per parent and a terminal child's durable latch releases a waiting parent while cancel cascades to the live subtree.
@@ -2163,6 +2163,17 @@
 - **Contract:** Deleting expired jobs while other jobs land past their retention and finished jobs restart never deadlocks, and the delete deletes as it goes.
 - **Guarantees:**
   - The job delete racing landings past retention and restarts of finished jobs never deadlocks
+
+### Purge keeps a tree until its root has finished and is due
+- **Contract:** A job in a tree is purged only once its parent and its tree's root have finished and are due, and under a permanent root its parent alone decides.
+- **Guarantees:**
+  - A root that has not finished, or is not yet due, keeps its finished and due descendants
+  - A finished, due root lets its tree drain, and an unfinished middle job still keeps its own child
+  - A finished child whose parent row is gone goes on its own retention, as it always did
+  - Under a permanent root the direct parent alone decides
+  - A per-occurrence root keeps its tree until it has finished and is due, like any root
+  - A root in another namespace keeps its descendants until it has finished and is due
+  - A root restarted while its tree drains keeps every descendant the sweep has not reached
 
 ### Purge deletes expired jobs with what they own, within batches
 - **Contract:** Purge deletes terminal jobs past their retention with what they own, keeps the jobs its guards hold, and stays within its batch bounds.

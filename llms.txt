@@ -532,7 +532,8 @@ must be refused, and give an enum a first value that grants nothing (`Unset`).
   passed: `JobsOptions.Retention`, a year by default, which a deploy writes to every definition that states
   none, or the job's own (`[Job("send-digest", JobRetention = "7d")]`; `"never"` keeps it 2,147,483,647
   seconds, about 68 years). A job that waits is never deleted,
-  however long it waits, and a finished child stays until its parent has finished and the parent's own retention is due. Events go by age,
+  however long it waits, and a finished child stays until its parent and its tree's root have finished and are
+  due themselves (under a permanent job, its parent alone decides). Events go by age,
   kept for `JobsOptions.Retention` too: a job still waiting after that keeps
   everything it needs to resume and loses the oldest lines of its timeline. Jobs and events both wait
   for the namespace's alert projector (`sys.alerts`) to read past them, so a stuck projector delays

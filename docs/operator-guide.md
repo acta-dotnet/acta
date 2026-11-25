@@ -451,6 +451,8 @@ Acta keeps finished work and its history for a year; change it in one place, and
 
 A permanent job is purged only by deliberate decommission: `Idle`, `Failed`, or `Cancelled`, no firing outstanding, and no live schedule pinning it (every schedule orphaned, or the definition retired); the retention sweep never deletes a permanent job whose definition is live. Like every job it holds at most one result: its latest successful firing's, cleared when the next firing is claimed.
 
+A job in a tree is kept until its parent and the tree's root have both finished and are due themselves, so a tree goes from the leaves up once its root is due, and a job restarted before then finds its children in place. A root in another namespace counts the same way. Under a permanent root, which never finishes, the direct parent alone decides: the children a permanent job starts stay as long as it does, and their own children go once their parent is due.
+
 A job is kept past its retention while one of its alerts is undelivered, since the failure it reports has reached nobody yet; its settled alerts are deleted with it, an open incident included, so no alert outlives its job and its reminders end there.
 
 Jobs and events also wait for the alert projector. Retention judges a namespace's finished jobs and its events at the earlier of their cutoff and the instant its `sys.alerts` has read to, one instant for the whole namespace: a job goes once the projector has read past its `retention_until_utc`, and an event once the projector has read past it. A paused or cancelled `sys.alerts`, or one held at an event it skipped as poison, therefore holds back every job and event of its namespace from that instant on, by design, while alerts, workers, locks, and lanes are swept as usual. Resume it, or fix the definition whose event it skipped or turn that definition's alerts off, rather than work around it; the next passes catch up ([known limitations](./known-limitations.md#execution-model)).
@@ -461,7 +463,7 @@ Jobs and events also wait for the alert projector. Retention judges a namespace'
 | --- | --- | --- |
 | Trigger | `sys.retention` finds terminal jobs past `retention_until_utc` | `IJobs.PurgeAsync`, `POST /jobs/{jobRef}/purge`, or the dashboard |
 | Eligible job | Terminal and past its deadline, unless it is a stopped permanent job whose definition is live | Terminal now; a permanent job only when nothing pins it |
-| Child jobs | Keeps a finished child until its parent has finished and the parent's own retention is due; a tree drains leaves first | Refuses a parent with children and a child whose parent is live |
+| Child jobs | Keeps a finished child until its parent and the tree's root have finished and are due, the parent alone under a permanent root; a tree drains leaves first | Refuses a parent with children and a child whose parent is live |
 | Job event | None | `job.purged`, carrying the job's ref and name |
 | The job's events and alerts | Events age out on their own window; alerts go with the job, which waits for an undelivered one | Deleted at once |
 
@@ -1588,9 +1590,9 @@ SELECT namespace_name, job_status, COUNT(*) AS jobs_to_purge, MIN(retention_unti
 
 `sys.retention` deletes expired terminal jobs and cascading substrate rows. Three kinds stay and still
 count here: a stopped permanent job whose definition is live (until the definition is retired), a job
-that still has children (the tree drains from the leaves), and a finished child whose parent is unfinished or not
-yet due itself. The sweep reads the direct parent only, so in a deeper tree a leaf can go while its parent is still held by a grandparent that is not yet due. Event and alert
-retention have their own windows in `JobsOptions`.
+that still has children (the tree drains from the leaves), and a finished child whose parent or tree root is
+unfinished or not yet due itself (under a permanent root, the parent alone). Event and alert retention have their own
+windows in `JobsOptions`.
 
 ### Tags
 

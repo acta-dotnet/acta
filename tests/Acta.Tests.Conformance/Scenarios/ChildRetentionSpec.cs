@@ -11,9 +11,8 @@ namespace Acta.Tests.Conformance.Scenarios;
 /// its result. A child that finished long before its parent, under a parent that waits, sleeps, or is
 /// paused past the child's retention deadline, or under a finished parent that a restart replays, would
 /// otherwise be purged, and the replay would run the child a second time. The sweep therefore keeps a
-/// finished child until its parent has finished and the parent's own retention is due, and trees still
-/// drain from the leaves up. It reads the direct parent alone, so a leaf goes once its parent is due even
-/// while a grandparent that is not due keeps that parent. The manual purge keeps a completed child while
+/// finished child until its parent has finished and the parent's own retention is due, and until the tree's
+/// root has too, and trees still drain from the leaves up. The manual purge keeps a completed child while
 /// its parent is live.
 /// </summary>
 [ConformanceSpec(
@@ -163,10 +162,8 @@ public sealed class ChildRetentionSpec : ActaRuntimeTestBase<ConformanceFixture,
         );
     }
 
-    [Fact(
-        DisplayName = "In a three-level tree whose root is not yet due, the sweep takes the due leaf and keeps the due middle job and the root"
-    )]
-    public async Task A_due_leaf_goes_while_a_root_that_is_not_due_keeps_its_middle_job()
+    [Fact(DisplayName = "In a three-level tree whose root is not yet due, the sweep keeps the due leaf, the due middle job and the root")]
+    public async Task A_root_that_is_not_due_keeps_its_due_middle_job_and_leaf()
     {
         var ct = TestContext.Current.CancellationToken;
         var (root, middle, leaf) = await FinishedThreeLevelTreeAsync(ct);
@@ -174,10 +171,9 @@ public sealed class ChildRetentionSpec : ActaRuntimeTestBase<ConformanceFixture,
             .Where(r => r.Id == root.JobId)
             .UpdateOnlyAsync(() => new JobStateEntity { RetentionUntilUtc = DateTime.UtcNow.AddDays(1) }, ct);
 
-        // The sweep reads a child's direct parent alone: the middle job is due, so its leaf goes, and the root keeps the middle job.
-        await RetentionTestOps.PurgeUntilAsync(Services, NamespaceId, 365, 100, 5, async () => await Jobs.GetAsync(leaf, ct) is null, ct);
-        Assert.Null(await Jobs.GetAsync(leaf, ct));
+        // The middle job is due, and the root that is not keeps the whole tree, so a restart of the middle job reads its leaf.
         await SweepPastAJobWithNoParentAsync(ct);
+        Assert.NotNull(await Jobs.GetAsync(leaf, ct));
         Assert.NotNull(await Jobs.GetAsync(middle, ct));
         Assert.NotNull(await Jobs.GetAsync(root, ct));
     }

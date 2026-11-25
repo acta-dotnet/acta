@@ -65,6 +65,22 @@ BEGIN TRY
                     OR p.retention_until_utc > @p_cutoff_utc
                 )
         )
+        -- A job in a tree is also kept until the tree's root has finished and the root's own retention is due, so a middle
+        -- job the root still keeps never loses a child that restarting it would run again. Under a permanent root, which
+        -- never finishes, the direct parent alone decides. The state row first (docs/sql-internals.md, "Job lock order").
+        AND NOT EXISTS (
+            SELECT 1
+            FROM {{schema}}.jobs_state rs WITH (FORCESEEK)
+            INNER JOIN {{schema}}.jobs rj WITH (FORCESEEK) ON rj.job_id = rs.job_id
+            WHERE
+                rs.job_id = j.lineage_root_job_id
+                AND rj.job_kind_code <> 20 /* JobKindCode.Permanent */
+                AND (
+                    rs.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+                    OR rs.retention_until_utc IS NULL
+                    OR rs.retention_until_utc > @p_cutoff_utc
+                )
+        )
         -- A stopped recurring job stays while its definition is live: the next deploy would register
         -- its declaration as a new job and undo the cancel or failure. Retiring the definition lets
         -- it drain.
