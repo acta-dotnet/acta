@@ -34,7 +34,7 @@ public class BaselineCodeChecksTests
     [Fact]
     public void SqlServerBaseline_RendersZeroDefaultForConcurrencyToken()
     {
-        Assert.Contains("version int DEFAULT 0 NOT NULL", SqlServerBaseline);
+        Assert.Contains("version bigint DEFAULT 0 NOT NULL", SqlServerBaseline);
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class BaselineCodeChecksTests
     [Fact]
     public void PgBaseline_RendersZeroDefaultForConcurrencyToken()
     {
-        Assert.Contains("version integer DEFAULT 0 NOT NULL", PgBaseline);
+        Assert.Contains("version bigint DEFAULT 0 NOT NULL", PgBaseline);
     }
 
     [Fact]

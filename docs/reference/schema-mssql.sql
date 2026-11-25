@@ -14,7 +14,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261121141306_init has no upgrade path: provision a new one.
+-- init migration other than M20261126072106_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -58,7 +58,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261121141306_init')
+    WHERE name NOT IN ('M20261126072106_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -66,7 +66,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261121141306_init =====
+-- ===== BEGIN M20261126072106_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -98,7 +98,7 @@ CREATE TABLE acta.alerts (
     retry_after_utc datetime2(3) NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version int DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_alerts PRIMARY KEY (alert_id)
     , CONSTRAINT ck_alerts_job_ref_pair CHECK ((job_id IS NULL AND job_ref IS NULL) OR (job_id IS NOT NULL AND job_ref IS NOT NULL))
     , CONSTRAINT ck_alerts_occurrence_count CHECK (occurrence_count >= 1)
@@ -126,7 +126,7 @@ CREATE TABLE acta.checkpoints (
     value varbinary(max) NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version int DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_checkpoints PRIMARY KEY (job_id, checkpoint_kind_code, checkpoint_name)
     , CONSTRAINT ck_checkpoints_value_pair CHECK ((value_format_id = 0 AND value IS NULL) OR (value_format_id <> 0 AND value IS NOT NULL))
     , CONSTRAINT ck_checkpoints_kind_shape CHECK ((checkpoint_kind_code NOT IN (10, 40) OR (checkpoint_status_code IS NULL AND due_at_utc IS NULL)) AND (checkpoint_kind_code NOT IN (20, 30, 50, 60) OR checkpoint_status_code IS NOT NULL) AND (checkpoint_kind_code <> 30 OR due_at_utc IS NOT NULL))
@@ -205,7 +205,7 @@ CREATE TABLE acta.definitions (
     description_effective AS (COALESCE(description_override, description)) PERSISTED,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version int DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_definitions PRIMARY KEY (definition_id)
     , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts >= 1)
     , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override >= 1)
@@ -378,7 +378,7 @@ CREATE TABLE acta.namespaces (
     deployment_version varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version int DEFAULT 0 NOT NULL,
+    version bigint DEFAULT 0 NOT NULL,
     recovery_due_at_utc datetime2(3) NULL
     , CONSTRAINT pk_namespaces PRIMARY KEY (namespace_id)
 );
@@ -449,7 +449,7 @@ CREATE TABLE acta.schedules (
     pause_message nvarchar(512) NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version int DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_schedules PRIMARY KEY (schedule_id)
     , CONSTRAINT ck_schedules_paused_pair CHECK (schedule_status_code = 30 OR paused_until_utc IS NULL)
     , CONSTRAINT ck_schedules_max_outstanding CHECK (max_outstanding >= 1)
@@ -473,7 +473,7 @@ CREATE TABLE acta.schedules_state (
     next_evaluation_at_utc datetime2(3) NULL,
     evaluation_status_code tinyint NOT NULL,
     outstanding_count int DEFAULT 0 NOT NULL,
-    version int DEFAULT 0 NOT NULL,
+    version bigint DEFAULT 0 NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
     , CONSTRAINT pk_schedules_state PRIMARY KEY (schedule_id)
     , CONSTRAINT ck_schedules_state_outstanding_count CHECK (outstanding_count >= 0)
@@ -495,7 +495,7 @@ CREATE TABLE acta.steps (
     result varbinary(max) NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version int DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_steps PRIMARY KEY (job_id, step_name)
     , CONSTRAINT ck_steps_result_pair CHECK ((result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL))
     , CONSTRAINT ck_steps_result_succeeded CHECK (result_format_id = 0 OR step_status_code = 100)
@@ -530,7 +530,7 @@ CREATE TABLE acta.tenants (
     description nvarchar(512) NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version int DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_tenants PRIMARY KEY (tenant_id)
 );
 CREATE UNIQUE INDEX ux_tenants_name ON acta.tenants (tenant_name);
@@ -554,7 +554,7 @@ CREATE TABLE acta.workers (
     last_seen_at_utc datetime2(3) NOT NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version int DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_workers PRIMARY KEY (worker_id)
     , CONSTRAINT ck_workers_max_concurrent_executors CHECK (max_concurrent_executors > 0)
     , CONSTRAINT fk_workers_namespaces FOREIGN KEY (namespace_id) REFERENCES acta.namespaces (namespace_id)
@@ -765,7 +765,7 @@ BEGIN
             found INT NOT NULL,
             value_format_id TINYINT NULL,
             value VARBINARY(MAX) NULL,
-            version INT NULL
+            version BIGINT NULL
         );
 
         IF @p_action = 10 /* AccessJobCheckpointAction.Set */
@@ -2023,7 +2023,7 @@ CREATE OR ALTER PROCEDURE acta.complete_job_step
     @p_result_format_id TINYINT,
     @p_result VARBINARY(MAX),
     @p_failure_message NVARCHAR(512),
-    @p_version INT
+    @p_version BIGINT
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -4163,7 +4163,7 @@ BEGIN
 
         DECLARE @now DATETIME2(3) = SYSUTCDATETIME();
         DECLARE @outcome SMALLINT;
-        DECLARE @version INT;
+        DECLARE @version BIGINT;
         DECLARE @rfid TINYINT = 0;
         DECLARE @result VARBINARY(MAX) = NULL;
         DECLARE @rmsg NVARCHAR(512) = NULL;
@@ -4861,11 +4861,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261121141306_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261126072106_init')
 INSERT INTO acta.migrations (name)
-VALUES ('M20261121141306_init');
+VALUES ('M20261126072106_init');
 GO
--- ===== END M20261121141306_init =====
+-- ===== END M20261126072106_init =====
 GO
 COMMIT TRANSACTION;
 GO

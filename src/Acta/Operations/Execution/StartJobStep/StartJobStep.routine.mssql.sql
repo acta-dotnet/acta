@@ -16,7 +16,7 @@ BEGIN
 
         DECLARE @now DATETIME2(3) = SYSUTCDATETIME();
         DECLARE @outcome SMALLINT;
-        DECLARE @version INT;
+        DECLARE @version BIGINT;
         DECLARE @rfid TINYINT = 0;
         DECLARE @result VARBINARY(MAX) = NULL;
         DECLARE @rmsg NVARCHAR(512) = NULL;

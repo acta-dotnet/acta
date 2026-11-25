@@ -88,13 +88,13 @@ public sealed class CompleteJobStepSpec : ActaRuntimeTestBase<ConformanceFixture
             ct
         );
 
-    private Task<CompleteJobStepResponse> SucceedAsync(ExecutionFence job, int version, CancellationToken ct) =>
+    private Task<CompleteJobStepResponse> SucceedAsync(ExecutionFence job, long version, CancellationToken ct) =>
         Execution.CompleteJobStepAsync(
             new CompleteJobStepCommand(job, StepName, true, JobPayloadFormat.Json.Id, Result, null, version),
             ct
         );
 
-    private Task<CompleteJobStepResponse> FailAsync(ExecutionFence job, int version, CancellationToken ct) =>
+    private Task<CompleteJobStepResponse> FailAsync(ExecutionFence job, long version, CancellationToken ct) =>
         Execution.CompleteJobStepAsync(
             new CompleteJobStepCommand(job, StepName, Succeeded: false, ResultFormatId: 0, Result: null, Reason, version),
             ct

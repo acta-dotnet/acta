@@ -7,7 +7,7 @@ BEGIN TRY
         BEGIN TRANSACTION;
 
     DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
-    DECLARE @found BIT = 0, @unchanged BIT = 0, @status TINYINT, @paused DATETIME2(7), @next DATETIME2(7), @version INT;
+    DECLARE @found BIT = 0, @unchanged BIT = 0, @status TINYINT, @paused DATETIME2(7), @next DATETIME2(7), @version BIGINT;
     DECLARE @ns INT, @def INT, @slot BIGINT, @lineage BIGINT, @en BIGINT;
     DECLARE @lock_result INT, @lock_resource NVARCHAR(255);
 
@@ -50,7 +50,7 @@ BEGIN TRY
                 CAST(NULL AS TINYINT) AS status,
                 CAST(NULL AS DATETIME2(7)) AS paused_until_utc,
                 CAST(NULL AS DATETIME2(7)) AS next_occurrence_at_utc,
-                CAST(NULL AS INT) AS version;
+                CAST(NULL AS BIGINT) AS version;
             GOTO Finish;
         END;
 

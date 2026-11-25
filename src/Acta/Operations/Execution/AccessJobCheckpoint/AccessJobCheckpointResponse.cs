@@ -5,4 +5,4 @@ namespace Acta;
 /// the write/exists/delete shapes and for a missing checkpoint).
 /// </summary>
 [DbProjection]
-internal sealed record AccessJobCheckpointResponse(int Found, byte? ValueFormatId, byte[]? Value, int? Version);
+internal sealed record AccessJobCheckpointResponse(int Found, byte? ValueFormatId, byte[]? Value, long? Version);

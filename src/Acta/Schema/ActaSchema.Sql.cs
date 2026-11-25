@@ -361,7 +361,7 @@ internal static partial class ActaSchema
         /// <summary>
         /// Admin metadata CAS guard: the caller's expected row version; a mismatch rejects with the row's current version.
         /// </summary>
-        public static readonly DbValueSpec<int> ExpectedRowVersion = new("p_expected_version", DbKind.Int32);
+        public static readonly DbValueSpec<long> ExpectedRowVersion = new("p_expected_version", DbKind.Int64);
 
         /// <summary>SaveCalendarDraft's guard: the family's latest version the caller saw, 0 for a family with none yet.</summary>
         public static readonly DbValueSpec<int> ExpectedLatestVersion = new("p_expected_latest_version", DbKind.Int32);

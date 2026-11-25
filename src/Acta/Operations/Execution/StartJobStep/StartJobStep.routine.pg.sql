@@ -7,7 +7,7 @@ CREATE OR REPLACE FUNCTION {{schema}}.start_job_step(
 )
 RETURNS TABLE (
     outcome_code SMALLINT,
-    version INT,
+    version BIGINT,
     result_format_id SMALLINT,
     result BYTEA,
     failure_message VARCHAR
@@ -17,7 +17,7 @@ AS $$
 DECLARE
     v_now TIMESTAMPTZ := now();
     v_state SMALLINT;
-    v_version INT;
+    v_version BIGINT;
     v_rfid SMALLINT;
     v_result BYTEA;
     v_rmsg VARCHAR;

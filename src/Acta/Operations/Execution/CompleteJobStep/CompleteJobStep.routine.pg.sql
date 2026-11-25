@@ -7,7 +7,7 @@ CREATE OR REPLACE FUNCTION {{schema}}.complete_job_step(
     p_result_format_id SMALLINT,
     p_result BYTEA,
     p_failure_message VARCHAR,
-    p_version INT
+    p_version BIGINT
 )
 RETURNS TABLE (
     outcome_code SMALLINT

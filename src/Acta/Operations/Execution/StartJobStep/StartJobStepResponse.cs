@@ -7,7 +7,7 @@ namespace Acta;
 [DbProjection]
 internal sealed record StartJobStepResponse(
     StartJobStepOutcomeCode Outcome,
-    int Version,
+    long Version,
     byte ResultFormatId,
     byte[]? Result,
     string? FailureMessage

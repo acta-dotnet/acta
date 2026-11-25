@@ -66,5 +66,5 @@ internal sealed record GetDefinitionRow(
     string? DescriptionEffective,
     DateTime CreatedAtUtc,
     DateTime ModifiedAtUtc,
-    int Version
+    long Version
 );

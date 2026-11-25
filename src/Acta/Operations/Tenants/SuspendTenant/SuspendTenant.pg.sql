@@ -32,5 +32,5 @@ SELECT 6 /* ControlAction.AlreadyInState */::SMALLINT AS action, x.version AS ve
 FROM target x
 WHERE x.tenant_status_code = 20 /* TenantStatusCode.Suspended */
 UNION ALL
-SELECT 2 /* ControlAction.NotFound */::SMALLINT AS action, NULL::INT AS version
+SELECT 2 /* ControlAction.NotFound */::SMALLINT AS action, NULL::BIGINT AS version
 WHERE NOT EXISTS (SELECT 1 FROM target);

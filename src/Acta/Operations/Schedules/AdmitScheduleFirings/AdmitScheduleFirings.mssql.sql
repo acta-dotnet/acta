@@ -15,7 +15,7 @@ BEGIN TRY
         job_id BIGINT NULL,
         expected_job_version BIGINT NULL,
         schedule_id INT NULL,
-        expected_state_version INT NULL,
+        expected_state_version BIGINT NULL,
         admit BIT NOT NULL,
         envelope NVARCHAR(MAX) NULL,
         job_ref UNIQUEIDENTIFIER NULL,
@@ -27,8 +27,8 @@ BEGIN TRY
         schedule_id INT NOT NULL PRIMARY KEY,
         group_ordinal INT NOT NULL,
         schedule_name VARCHAR(128) NOT NULL,
-        expected_version INT NOT NULL,
-        expected_schedule_version INT NOT NULL,
+        expected_version BIGINT NOT NULL,
+        expected_schedule_version BIGINT NOT NULL,
         next_occurrence_at_utc DATETIME2(3) NULL,
         next_evaluation_at_utc DATETIME2(3) NULL,
         evaluation_status_code TINYINT NOT NULL,
@@ -40,7 +40,7 @@ BEGIN TRY
         expire_paused BIT NOT NULL,
         check_only BIT NOT NULL);
     DECLARE @slots TABLE (job_id BIGINT NOT NULL PRIMARY KEY, valid BIT NOT NULL);
-    DECLARE @states TABLE (schedule_id INT NOT NULL PRIMARY KEY, version INT NOT NULL, schedule_version INT NOT NULL);
+    DECLARE @states TABLE (schedule_id INT NOT NULL PRIMARY KEY, version BIGINT NOT NULL, schedule_version BIGINT NOT NULL);
     DECLARE @valid TABLE (ordinal INT NOT NULL PRIMARY KEY);
 
     INSERT INTO @groups (
@@ -51,7 +51,7 @@ BEGIN TRY
         job_ref, idempotency_key, trigger_message, trigger_actor, trigger_details
     FROM OPENJSON(@p_groups) WITH (
         ordinal INT '$.ordinal', job_id BIGINT '$.job_id', expected_job_version BIGINT '$.expected_job_version',
-        schedule_id INT '$.schedule_id', expected_state_version INT '$.expected_state_version', admit BIT '$.admit',
+        schedule_id INT '$.schedule_id', expected_state_version BIGINT '$.expected_state_version', admit BIT '$.admit',
         envelope NVARCHAR(MAX) '$.envelope', job_ref UNIQUEIDENTIFIER '$.job_ref', idempotency_key VARCHAR(128) '$.idempotency_key',
         trigger_message NVARCHAR(512) '$.trigger_message', trigger_actor NVARCHAR(128) '$.trigger_actor',
         trigger_details NVARCHAR(MAX) '$.trigger_details');
@@ -66,7 +66,7 @@ BEGIN TRY
         pause_ended, admitted_details, skipped_details, expired_details, evaluation_error, expire_paused, check_only
     FROM OPENJSON(@p_rows) WITH (
         schedule_id INT '$.schedule_id', group_ordinal INT '$.group_ordinal', schedule_name VARCHAR(128) '$.schedule_name',
-        expected_version INT '$.expected_version', expected_schedule_version INT '$.expected_schedule_version',
+        expected_version BIGINT '$.expected_version', expected_schedule_version BIGINT '$.expected_schedule_version',
         next_occurrence_at_utc DATETIME2(3) '$.next_occurrence_at_utc',
         next_evaluation_at_utc DATETIME2(3) '$.next_evaluation_at_utc', evaluation_status_code TINYINT '$.evaluation_status_code',
         pause_ended BIT '$.pause_ended', admitted_details NVARCHAR(MAX) '$.admitted_details', skipped_details NVARCHAR(MAX) '$.skipped_details',

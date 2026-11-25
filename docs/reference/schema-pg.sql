@@ -12,7 +12,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261121141306_init has no upgrade path: provision a new one.
+-- init migration other than M20261126072106_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: psql -v ON_ERROR_STOP=1. A client that runs on past a failed statement would reach the
@@ -42,14 +42,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261121141306_init')
+        WHERE name NOT IN ('M20261126072106_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261121141306_init =====
+-- ===== BEGIN M20261126072106_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS acta.alerts (
     retry_after_utc timestamptz NULL,
     created_at_utc timestamptz DEFAULT now() NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL,
-    version integer DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_alerts PRIMARY KEY (alert_id)
     , CONSTRAINT ck_alerts_job_ref_pair CHECK ((job_id IS NULL AND job_ref IS NULL) OR (job_id IS NOT NULL AND job_ref IS NOT NULL))
     , CONSTRAINT ck_alerts_occurrence_count CHECK (occurrence_count >= 1)
@@ -98,7 +98,7 @@ CREATE TABLE IF NOT EXISTS acta.checkpoints (
     value bytea NULL,
     created_at_utc timestamptz DEFAULT now() NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL,
-    version integer DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_checkpoints PRIMARY KEY (job_id, checkpoint_kind_code, checkpoint_name)
     , CONSTRAINT ck_checkpoints_value_pair CHECK ((value_format_id = 0 AND value IS NULL) OR (value_format_id <> 0 AND value IS NOT NULL))
     , CONSTRAINT ck_checkpoints_kind_shape CHECK ((checkpoint_kind_code NOT IN (10, 40) OR (checkpoint_status_code IS NULL AND due_at_utc IS NULL)) AND (checkpoint_kind_code NOT IN (20, 30, 50, 60) OR checkpoint_status_code IS NOT NULL) AND (checkpoint_kind_code <> 30 OR due_at_utc IS NOT NULL))
@@ -174,7 +174,7 @@ CREATE TABLE IF NOT EXISTS acta.definitions (
     description_effective varchar(512) GENERATED ALWAYS AS (COALESCE(description_override, description)) STORED,
     created_at_utc timestamptz DEFAULT now() NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL,
-    version integer DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_definitions PRIMARY KEY (definition_id)
     , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts >= 1)
     , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override >= 1)
@@ -324,7 +324,7 @@ CREATE TABLE IF NOT EXISTS acta.namespaces (
     deployment_version varchar(128) NULL,
     created_at_utc timestamptz DEFAULT now() NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL,
-    version integer DEFAULT 0 NOT NULL,
+    version bigint DEFAULT 0 NOT NULL,
     recovery_due_at_utc timestamptz NULL
     , CONSTRAINT pk_namespaces PRIMARY KEY (namespace_id)
 );
@@ -384,7 +384,7 @@ CREATE TABLE IF NOT EXISTS acta.schedules (
     pause_message varchar(512) NULL,
     created_at_utc timestamptz DEFAULT now() NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL,
-    version integer DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_schedules PRIMARY KEY (schedule_id)
     , CONSTRAINT ck_schedules_paused_pair CHECK (schedule_status_code = 30 OR paused_until_utc IS NULL)
     , CONSTRAINT ck_schedules_max_outstanding CHECK (max_outstanding >= 1)
@@ -404,7 +404,7 @@ CREATE TABLE IF NOT EXISTS acta.schedules_state (
     next_evaluation_at_utc timestamptz NULL,
     evaluation_status_code smallint NOT NULL,
     outstanding_count integer DEFAULT 0 NOT NULL,
-    version integer DEFAULT 0 NOT NULL,
+    version bigint DEFAULT 0 NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL
     , CONSTRAINT pk_schedules_state PRIMARY KEY (schedule_id)
     , CONSTRAINT ck_schedules_state_outstanding_count CHECK (outstanding_count >= 0)
@@ -422,7 +422,7 @@ CREATE TABLE IF NOT EXISTS acta.steps (
     result bytea NULL,
     created_at_utc timestamptz DEFAULT now() NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL,
-    version integer DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_steps PRIMARY KEY (job_id, step_name)
     , CONSTRAINT ck_steps_result_pair CHECK ((result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL))
     , CONSTRAINT ck_steps_result_succeeded CHECK (result_format_id = 0 OR step_status_code = 100)
@@ -450,7 +450,7 @@ CREATE TABLE IF NOT EXISTS acta.tenants (
     description varchar(512) NULL,
     created_at_utc timestamptz DEFAULT now() NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL,
-    version integer DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_tenants PRIMARY KEY (tenant_id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tenants_name ON acta.tenants (tenant_name);
@@ -470,7 +470,7 @@ CREATE TABLE IF NOT EXISTS acta.workers (
     last_seen_at_utc timestamptz NOT NULL,
     created_at_utc timestamptz DEFAULT now() NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL,
-    version integer DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_workers PRIMARY KEY (worker_id)
     , CONSTRAINT ck_workers_max_concurrent_executors CHECK (max_concurrent_executors > 0)
     , CONSTRAINT fk_workers_namespaces FOREIGN KEY (namespace_id) REFERENCES acta.namespaces (namespace_id)
@@ -490,7 +490,7 @@ CREATE OR REPLACE FUNCTION acta.access_job_checkpoint(
     p_value_format_id SMALLINT,
     p_value BYTEA
 )
-RETURNS TABLE (found INT, value_format_id SMALLINT, value BYTEA, version INTEGER)
+RETURNS TABLE (found INT, value_format_id SMALLINT, value BYTEA, version BIGINT)
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -544,7 +544,7 @@ BEGIN
             modified_at_utc = now(),
             version = acta.checkpoints.version + 1;
 
-        RETURN QUERY SELECT 1, NULL::SMALLINT, NULL::BYTEA, NULL::INTEGER;
+        RETURN QUERY SELECT 1, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
     ELSIF p_action = 20 /* AccessJobCheckpointAction.Get */ THEN
         RETURN QUERY
         SELECT 1, jv.value_format_id, jv.value, jv.version
@@ -555,7 +555,7 @@ BEGIN
             AND jv.checkpoint_name = p_checkpoint_name;
 
         IF NOT FOUND THEN
-            RETURN QUERY SELECT 0, NULL::SMALLINT, NULL::BYTEA, NULL::INTEGER;
+            RETURN QUERY SELECT 0, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
         END IF;
     ELSIF p_action = 30 /* AccessJobCheckpointAction.GetOrSet */ THEN
         LOOP
@@ -606,7 +606,7 @@ BEGIN
                 jv.job_id = p_job_id
                 AND jv.checkpoint_kind_code = p_checkpoint_kind_code
                 AND jv.checkpoint_name = p_checkpoint_name
-        ) THEN 1 ELSE 0 END, NULL::SMALLINT, NULL::BYTEA, NULL::INTEGER;
+        ) THEN 1 ELSE 0 END, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
     ELSIF p_action = 50 /* AccessJobCheckpointAction.Delete */ THEN
         DELETE FROM acta.checkpoints AS jv
         WHERE
@@ -615,7 +615,7 @@ BEGIN
             AND jv.checkpoint_name = p_checkpoint_name;
 
         GET DIAGNOSTICS v_deleted = ROW_COUNT;
-        RETURN QUERY SELECT CASE WHEN v_deleted > 0 THEN 1 ELSE 0 END, NULL::SMALLINT, NULL::BYTEA, NULL::INTEGER;
+        RETURN QUERY SELECT CASE WHEN v_deleted > 0 THEN 1 ELSE 0 END, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
     ELSE
         RAISE EXCEPTION 'access_job_checkpoint received an unknown action.';
     END IF;
@@ -1673,7 +1673,7 @@ CREATE OR REPLACE FUNCTION acta.complete_job_step(
     p_result_format_id SMALLINT,
     p_result BYTEA,
     p_failure_message VARCHAR,
-    p_version INT
+    p_version BIGINT
 )
 RETURNS TABLE (
     outcome_code SMALLINT
@@ -3654,7 +3654,7 @@ CREATE OR REPLACE FUNCTION acta.start_job_step(
 )
 RETURNS TABLE (
     outcome_code SMALLINT,
-    version INT,
+    version BIGINT,
     result_format_id SMALLINT,
     result BYTEA,
     failure_message VARCHAR
@@ -3664,7 +3664,7 @@ AS $$
 DECLARE
     v_now TIMESTAMPTZ := now();
     v_state SMALLINT;
-    v_version INT;
+    v_version BIGINT;
     v_rfid SMALLINT;
     v_result BYTEA;
     v_rmsg VARCHAR;
@@ -4322,10 +4322,10 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO acta.migrations (name)
-VALUES ('M20261121141306_init')
+VALUES ('M20261126072106_init')
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261121141306_init =====
+-- ===== END M20261126072106_init =====
 
 COMMIT;
 

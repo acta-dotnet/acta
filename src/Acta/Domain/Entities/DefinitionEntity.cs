@@ -420,7 +420,7 @@ internal sealed class DefinitionEntity : IEntity<int>
     /// Optimistic-concurrency token; SPs manually increment via <c>SET version = version + 1</c>
     /// on every UPDATE.
     /// </summary>
-    [DbColumn("version", DbKind.Int32, Default = DbDefault.Zero)]
+    [DbColumn("version", DbKind.Int64, Default = DbDefault.Zero)]
     [DbConcurrencyToken]
-    public int Version { get; set; }
+    public long Version { get; set; }
 }

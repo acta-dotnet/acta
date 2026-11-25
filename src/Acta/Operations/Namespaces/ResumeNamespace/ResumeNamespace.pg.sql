@@ -31,5 +31,5 @@ SELECT 6 /* ControlAction.AlreadyInState */::SMALLINT AS action, t.version AS ve
 FROM target t
 WHERE t.namespace_status_code = 10 /* NamespaceStatusCode.Active */
 UNION ALL
-SELECT 2 /* ControlAction.NotFound */::SMALLINT AS action, NULL::INT AS version
+SELECT 2 /* ControlAction.NotFound */::SMALLINT AS action, NULL::BIGINT AS version
 WHERE NOT EXISTS (SELECT 1 FROM target);

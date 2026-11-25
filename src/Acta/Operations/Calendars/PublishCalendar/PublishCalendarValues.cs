@@ -7,8 +7,8 @@ namespace Acta;
 /// </summary>
 internal sealed record PublishCalendarValues(
     int ScheduleId,
-    int ExpectedVersion,
-    int ExpectedStateVersion,
+    long ExpectedVersion,
+    long ExpectedStateVersion,
     DateTime? NextOccurrenceAtUtc,
     string? RetimedDetails,
     string? SkippedDetails

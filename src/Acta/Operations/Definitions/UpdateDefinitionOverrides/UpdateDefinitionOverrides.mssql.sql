@@ -7,7 +7,7 @@ BEGIN TRY
         BEGIN TRANSACTION;
 
     DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
-    DECLARE @ns INT, @existing_version INT, @rate_name VARCHAR(128), @name VARCHAR(128), @meter VARCHAR(128);
+    DECLARE @ns INT, @existing_version BIGINT, @rate_name VARCHAR(128), @name VARCHAR(128), @meter VARCHAR(128);
     DECLARE @lock_result INT, @lock_resource NVARCHAR(255);
     DECLARE @stamp DATETIME2(3);
 
@@ -34,7 +34,7 @@ BEGIN TRY
 
     IF @ns IS NULL
         BEGIN
-            SELECT CAST(2 /* DefinitionOverrideAction.NotFound */ AS TINYINT) AS action, CAST(NULL AS INT) AS version;
+            SELECT CAST(2 /* DefinitionOverrideAction.NotFound */ AS TINYINT) AS action, CAST(NULL AS BIGINT) AS version;
             GOTO Finish;
         END;
 

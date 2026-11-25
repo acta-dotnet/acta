@@ -82,7 +82,7 @@ public sealed class UpdateAlertDeliverySpec : ActaStorageTestBase<ConformanceFix
 
     private async Task<bool> SettleAsync(
         long alertId,
-        int expectedVersion,
+        long expectedVersion,
         AlertDeliveryStatusCode status,
         int retryCount,
         DateTime? retryAfterUtc,

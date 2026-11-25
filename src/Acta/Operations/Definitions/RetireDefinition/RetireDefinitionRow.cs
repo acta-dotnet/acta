@@ -8,7 +8,7 @@ namespace Acta;
 [DbProjection(ByName = true)]
 internal readonly record struct RetireDefinitionRow(
     DefinitionOverrideAction Action,
-    int? Version,
+    long? Version,
     long? JobId,
     long? ParentJobId,
     bool LanePromoted

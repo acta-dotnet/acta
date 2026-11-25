@@ -86,7 +86,7 @@
         },
         {
           "Name": "version",
-          "Signature": "Int32|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
         }
       ],
       "Indexes": [
@@ -249,7 +249,7 @@
         },
         {
           "Name": "version",
-          "Signature": "Int32|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
         }
       ],
       "Indexes": [
@@ -540,7 +540,7 @@
         },
         {
           "Name": "version",
-          "Signature": "Int32|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
         }
       ],
       "Indexes": [
@@ -1052,7 +1052,7 @@
         },
         {
           "Name": "version",
-          "Signature": "Int32|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
         },
         {
           "Name": "recovery_due_at_utc",
@@ -1170,7 +1170,7 @@
         },
         {
           "Name": "version",
-          "Signature": "Int32|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
         }
       ],
       "Indexes": [
@@ -1242,7 +1242,7 @@
         },
         {
           "Name": "version",
-          "Signature": "Int32|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
         },
         {
           "Name": "modified_at_utc",
@@ -1305,7 +1305,7 @@
         },
         {
           "Name": "version",
-          "Signature": "Int32|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
         }
       ],
       "Indexes": [],
@@ -1393,7 +1393,7 @@
         },
         {
           "Name": "version",
-          "Signature": "Int32|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
         }
       ],
       "Indexes": [
@@ -1463,7 +1463,7 @@
         },
         {
           "Name": "version",
-          "Signature": "Int32|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
         }
       ],
       "Indexes": [
@@ -1500,14 +1500,14 @@
   ],
   "Objects": {
     "mssql": {
-      "access_job_checkpoint": "7447e07b01fb754fe915e0aa6ae45d7049a202938a0690147dde285fef01b5cd",
+      "access_job_checkpoint": "cb178177588b1df62f2b4cde49f5ed077438e7e838d45c27dbdb3c9540a9edb8",
       "alerts_view": "0bf4ea4d70f953f3a204bea266931facf366031134c884b0d2befd1cff45e2e5",
       "arm_or_consume_job_sleep_timer": "910b72851bc13ce3d3f0bde939de0d3c7f5bc372ed89b3b590b3104a9983ea23",
       "calendars_view": "a1f62b56585559bf5582ff1f1770ecad2b7187d652c72d7aa43e1139502ed662",
       "checkpoints_view": "2a979ab2c20ab412f1f1a24c701316153558156781f046bd91317b70bbb0c707",
       "claim_jobs": "45f1239e9479d340270e3f6e568298e32f86697e9b03eccea4a1ad35ed4028c2",
       "complete_executions": "22f235f8ff1ac1159d87a2a90f696a5d2f0127513c76fe5b876fd275dcb42ecd",
-      "complete_job_step": "f905ea17b0050a7eff2ffe5781fb19e2cf11752a15ee86035b053028a4a691ce",
+      "complete_job_step": "c75e09916c0a83f3592eb4d068c6f762ca858f05c9bfd84be0da35b57c6af333",
       "definitions_view": "37ce034c0038104a58ab838ee49d6371b3e9c87f275d7eed8973533a71ed1a50",
       "deployments_view": "96fc0284fb1f47ce344419e633b8f89ade24ded7c4a118d0a514015548affa63",
       "enqueue_job": "479777aadba1341089b8cf21d9a61eee08b6c4d15863958ee8d9eb14c0fe89a8",
@@ -1519,21 +1519,21 @@
       "reclaim_stuck_jobs": "ee5979dea38a3f2c01e9df0431d0d45206b0371079957abc62af787d0c4502bd",
       "reserve_rate": "6c670647c61105bf54f710e21222010bc21c5fb74db62825cce3495dd902fa22",
       "schedules_view": "a32ed7adc8365e3d6395495235485328ed6cf6467b970fa61c4d68081b40c052",
-      "start_job_step": "5f949dac3491e37cb2d0a105c3aa791385a1ec0d883023265fe2d5e4b831a5bc",
+      "start_job_step": "e1372d682b29f656b240bccb8d16c949d6f3c5ab88e8e0d62d446a7bd8af0f42",
       "steps_view": "08ca955c91698a21e3fbdac79d9927a53ac4f5d73ba2d75d7c29477308fd0b9f",
       "tags_view": "f0b84be965cdcb4121e2b40fef361c5c65239024215c1d524cab515723e95417",
       "wait_job_signal": "5f09ac5c5284ce2c15ff02dc0a65f54f9275b93da2f3461798981c2483be9ca4",
       "workers_view": "479bc6e7fdd8a3e6948fd652689e36e7942bcfc90cb8c1cce6ef63e442ce9f08"
     },
     "pg": {
-      "access_job_checkpoint": "a43167c7b687701d69e02d4a06f98931c5a826ee278a5c25c3446705277449af",
+      "access_job_checkpoint": "50e911f9e921dfbbeeb581f5254607861fb64a733e2df806bc6356820514c86c",
       "alerts_view": "83a73e178685c91272b2ba8d5784a9af9419b403dd7eafea51ec691660e6ac08",
       "arm_or_consume_job_sleep_timer": "b64c441b925b8d06f268d8a954b5d09b1b418e9ab14cc036996b13813f51b00d",
       "calendars_view": "eae2e12ba7e89f4c7ba5a09bf557615df477081f93a215a53860fb0fb1428073",
       "checkpoints_view": "9cf7f2f4dfc8201e48ec9d32c07e4e393e56d7f320b403b7086adc5d003d1019",
       "claim_jobs": "f613a8ae30c20f05ebd5e7d68bda9ca001285a4da58ab7fee24c6d71f45454ac",
       "complete_executions": "60a79ed1c8bc35373e3d295a037df5450dd321286e8d2ce726d1e337dddeffa7",
-      "complete_job_step": "716b781b8e21cd35945f3e83c19314d805a400afd22551936ef05120c25ced92",
+      "complete_job_step": "76048ba7db6644da723aa4e96f124bd53febbda0aa279cdc91d94afb17569179",
       "definitions_view": "73079312449e4115ccd6444faacc19310477e981bc9788927c3022b841142803",
       "deployments_view": "6c8ab23e15969f1ec2d9116019d27f88d713c0b218d13ddd68390e04d74c513a",
       "enqueue_job": "4a5c8e07191fd9a9063c38fb43e7fd513feef3d6834e73c5a7a02ceb397a238b",
@@ -1545,7 +1545,7 @@
       "reclaim_stuck_jobs": "946d41434376bfed37c15ca5436355188ddb1b57a41e8bdb0f0d31211c8ab06f",
       "reserve_rate": "147eb58a9780d3a3a0f0660d4d0301c93a2a310dfbff598c2996b88d71eb6543",
       "schedules_view": "579688689cbaaf2d410ba8db12a0bdcfb1c36e8cf1468a53e54a081da4928386",
-      "start_job_step": "844efdf87da6c79393f62b6de22d6ab100a1281be297e48187a1b08f0f65d7db",
+      "start_job_step": "0439a7348ec0d3d4ab2e4b83eabd58ed4f760c67fec4b5e8ef2abb5a866d2291",
       "steps_view": "d54994208bd643e15fe3b95994df31fd8f03f99273ea4d1ef5e69e6f53515727",
       "tags_view": "4a5c6dab37f89d4d83abc49cae6efa071eb38406d5085e06bc65e44515bc2675",
       "wait_job_signal": "402b28483bd2e52ea3c6653be18c9991068503d4256356a78a4529571ac49216",

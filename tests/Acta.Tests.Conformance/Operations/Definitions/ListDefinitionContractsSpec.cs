@@ -24,7 +24,7 @@ public sealed class ListDefinitionContractsSpec : ActaStorageTestBase<Conformanc
     private async Task<int> RegisterAsync(int namespaceId, string name, int maxAttempts, CancellationToken ct) =>
         (await DefinitionTestOps.RegisterAsync(Services, namespaceId, [Def(name, maxAttempts)], ct))[name];
 
-    private async Task<int> VersionAsync(int definitionId, CancellationToken ct) =>
+    private async Task<long> VersionAsync(int definitionId, CancellationToken ct) =>
         (await Db.From<DefinitionEntity>().Where(d => d.Id == definitionId).SingleOrDefaultAsync(ct))!.Version;
 
     [Fact(DisplayName = "A namespace without definitions reads an empty catalog")]

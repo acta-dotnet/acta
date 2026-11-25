@@ -54,7 +54,7 @@ internal sealed class TenantEntity : IEntity<int>
     /// <summary>
     /// Optimistic-concurrency token; SPs manually increment on UPDATE.
     /// </summary>
-    [DbColumn("version", DbKind.Int32, Default = DbDefault.Zero)]
+    [DbColumn("version", DbKind.Int64, Default = DbDefault.Zero)]
     [DbConcurrencyToken]
-    public int Version { get; set; }
+    public long Version { get; set; }
 }

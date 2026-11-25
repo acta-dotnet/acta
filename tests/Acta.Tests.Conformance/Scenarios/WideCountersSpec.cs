@@ -365,68 +365,10 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(PlantedExecution, (await ReadSingleEventAsync(job.JobId, EventCode.JobCancelled, ct)).ExecutionNumber);
     }
 
-    [Theory(DisplayName = "A verb on a 32-bit version answers an expected version past 32 bits as a conflict and changes nothing")]
-    [InlineData("definition")]
-    [InlineData("overrides")]
-    [InlineData("namespace")]
-    [InlineData("tenant")]
-    [InlineData("calendar")]
-    public async Task Narrow_version_conflict(string entity)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        switch (entity)
-        {
-            case "definition":
-                var definition = await Operations.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
-                var retired = await Operations.Definitions.RetireAsync(TestNamespace, "add-numbers", PlantedVersion, ct: ct);
-                Assert.Equal((ControlAction.VersionConflict, definition!.Version), (retired.Action, retired.Version));
-                Assert.Equal(
-                    DefinitionStatusCode.Active,
-                    (await Operations.Definitions.GetAsync(TestNamespace, "add-numbers", ct))!.Status
-                );
-                break;
-            case "overrides":
-                var current = await Operations.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
-                var overridden = await Operations.Definitions.UpdateOverridesAsync(
-                    TestNamespace,
-                    "add-numbers",
-                    PlantedVersion,
-                    new DefinitionPolicyOverrides(MaxAttempts: 7),
-                    ct: ct
-                );
-                Assert.Equal((ControlAction.VersionConflict, current!.Version), (overridden.Action, overridden.Version));
-                break;
-            case "tenant":
-                var tenantName = Unique("wide-tenant");
-                await Operations.Tenants.RegisterAsync(tenantName, ct: ct);
-                var renamed = await Operations.Tenants.UpdateAsync(tenantName, PlantedVersion, "Other Name", null, ct: ct);
-                Assert.Equal(ControlAction.VersionConflict, renamed.Action);
-                break;
-            case "namespace":
-                var before = await Operations.Namespaces.GetAsync(TestNamespace, ct);
-                var updated = await Operations.Namespaces.UpdateAsync(TestNamespace, PlantedVersion, "other-team", null, ct: ct);
-                Assert.Equal((ControlAction.VersionConflict, before!.Version), (updated.Action, updated.Version));
-                Assert.Equal(before.OwnerTeam, (await Operations.Namespaces.GetAsync(TestNamespace, ct))!.OwnerTeam);
-                break;
-            default:
-                var calendar = new CalendarLookup(TestNamespace, Unique("wide-counters"));
-                var saved = await Operations.Calendars.SaveDraftAsync(
-                    calendar,
-                    CalendarRoleCode.Availability,
-                    CalendarTestOps.AvailabilityDefinition,
-                    PlantedVersion,
-                    ct: ct
-                );
-                Assert.Equal(ControlAction.VersionConflict, saved.Action);
-                Assert.Contains($"not {PlantedVersion}", Assert.Single(saved.Problems), StringComparison.Ordinal);
-                Assert.Null(await Operations.Calendars.GetAsync(calendar, ct: ct));
-                break;
-        }
-    }
-
     [Theory(DisplayName = "A calendar version past 32 bits is no version of the family, and nothing is changed for it")]
     [InlineData("read")]
     [InlineData("preview")]
+    [InlineData("draft")]
     [InlineData("publish")]
     [InlineData("publish-expected")]
     [InlineData("archive")]
@@ -454,6 +396,14 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
                 break;
             case "preview":
                 Assert.Null(await calendars.PreviewAsync(calendar, wide, ct: ct));
+                break;
+            case "draft":
+                // A new version saved against a latest version nobody saw.
+                var revision = CalendarTestOps.Revised(CalendarTestOps.AvailabilityDefinition, 2);
+                var draft = await calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, revision, wide, ct: ct);
+                Assert.Equal(ControlAction.VersionConflict, draft.Action);
+                Assert.Contains($"not {wide}", Assert.Single(draft.Problems), StringComparison.Ordinal);
+                Assert.Equal(first.Version, (await calendars.GetAsync(calendar, ct: ct))!.LatestVersion);
                 break;
             case "publish":
                 Assert.Equal(ControlAction.NotFound, (await calendars.PublishAsync(calendar, wide, ct: ct)).Action);

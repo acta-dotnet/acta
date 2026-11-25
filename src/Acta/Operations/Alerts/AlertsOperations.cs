@@ -107,7 +107,7 @@ internal sealed class AlertsOperations(
     /// </summary>
     internal Task<UpdateAlertDeliveryResponse> UpdateAlertDeliveryAsync(
         long alertId,
-        int expectedVersion,
+        long expectedVersion,
         AlertDeliveryStatusCode status,
         int retryCount,
         DateTime? retryAfterUtc,

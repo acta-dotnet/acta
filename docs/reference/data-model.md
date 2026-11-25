@@ -58,7 +58,7 @@ One materialized alert. A non-null `DeduplicationKey` makes it an incident: the 
 | `retry_after_utc`<a id="column-acta-alerts--retry-after-utc"></a> | `UtcInstant` | · | yes | · | · | Earliest instant this row may be sent again: the next retry's backoff while delivery is unsettled, and one `AlertReminderInterval` out once a send settles an unresolved row, which is how an open incident keeps reminding. Not derived from `ModifiedAtUtc`, which every absorbed repeat re-stamps. Null means nothing is scheduled: a delivered manual alert, a suppressed row, or any resolved row. |
 | `created_at_utc`<a id="column-acta-alerts--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the alert row was first created (also serves as the first-seen instant). |
 | `modified_at_utc`<a id="column-acta-alerts--modified-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the alert row was last updated. Set server-side on every mutation. |
-| `version`<a id="column-acta-alerts--version"></a> | `Int32` | · | no | `0` | concurrency token | Optimistic-concurrency token; SPs manually increment via `SET version = version + 1` on every UPDATE. |
+| `version`<a id="column-acta-alerts--version"></a> | `Int64` | · | no | `0` | concurrency token | Optimistic-concurrency token; SPs manually increment via `SET version = version + 1` on every UPDATE. |
 
 **Indexes**
 
@@ -144,7 +144,7 @@ One durable row per `(JobId, Kind, CheckpointName)`: variables, signals, sleep t
 | `value`<a id="column-acta-checkpoints--value"></a> | `BinaryPayload` | max | yes | · | · | Encoded payload; opaque bytes governed by `ValueFormatId`. |
 | `created_at_utc`<a id="column-acta-checkpoints--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | First-write instant. Rendered server-side via `UtcNow` on INSERT. |
 | `modified_at_utc`<a id="column-acta-checkpoints--modified-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | Last write of any kind (state transition, value overwrite); operations bump on every UPDATE. |
-| `version`<a id="column-acta-checkpoints--version"></a> | `Int32` | · | no | `0` | concurrency token | Optimistic-concurrency token; operations manually increment via `SET version = version + 1` on every UPDATE. Int32 on purpose: a variable, signal or progress row written past it fails only its own job's write, and a permanent job's firing record, which batch statements write twice a firing, is decades from it. |
+| `version`<a id="column-acta-checkpoints--version"></a> | `Int64` | · | no | `0` | concurrency token | Optimistic-concurrency token; operations manually increment via `SET version = version + 1` on every UPDATE. |
 
 **Indexes**
 
@@ -237,7 +237,7 @@ The live job policy: one row per definition, the single source of truth for ever
 | `description_effective`<a id="column-acta-definitions--description-effective"></a> | `UnicodeString` | 512 | yes | · | · | Effective description (DB-computed); read-only. Nullable when neither is set. |
 | `created_at_utc`<a id="column-acta-definitions--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the definition row was first registered. Set server-side. |
 | `modified_at_utc`<a id="column-acta-definitions--modified-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the definition row was last updated (registration or operator override edit). Set server-side on every mutation; keys the per-namespace definition reload tick. |
-| `version`<a id="column-acta-definitions--version"></a> | `Int32` | · | no | `0` | concurrency token | Optimistic-concurrency token; SPs manually increment via `SET version = version + 1` on every UPDATE. |
+| `version`<a id="column-acta-definitions--version"></a> | `Int64` | · | no | `0` | concurrency token | Optimistic-concurrency token; SPs manually increment via `SET version = version + 1` on every UPDATE. |
 
 **Indexes**
 
@@ -492,7 +492,7 @@ Service-owned execution boundary. One deployable service owns one `NamespaceEnti
 | `deployment_version`<a id="column-acta-namespaces--deployment-version"></a> | `AsciiString` | 128 | yes | · | case-exact | The version of the app whose deploy last landed in the namespace, a row of `deployments`. NULL while no deploy has, which leaves a namespace that only a worker start has written. |
 | `created_at_utc`<a id="column-acta-namespaces--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the namespace row was first created. Set server-side. |
 | `modified_at_utc`<a id="column-acta-namespaces--modified-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the namespace row was last updated. Set server-side on every mutation. |
-| `version`<a id="column-acta-namespaces--version"></a> | `Int32` | · | no | `0` | concurrency token | Optimistic-concurrency token; SPs manually increment on UPDATE. |
+| `version`<a id="column-acta-namespaces--version"></a> | `Int64` | · | no | `0` | concurrency token | Optimistic-concurrency token; SPs manually increment on UPDATE. |
 | `recovery_due_at_utc`<a id="column-acta-namespaces--recovery-due-at-utc"></a> | `UtcInstant` | · | yes | · | · | When the namespace's next recovery pass is due; NULL means due now. A worker runs the pass only when its update moves this one interval on, so one pass runs per namespace per interval, and a worker that dies mid-pass holds nothing. Not an operator setting, so it moves neither `Version` nor `ModifiedAtUtc`. |
 
 **Indexes**
@@ -537,7 +537,7 @@ One named recurring schedule of a definition, with its own identity: its declara
 | `pause_message`<a id="column-acta-schedules--pause-message"></a> | `UnicodeString` | 512 | yes | · | · | The operator's reason for the current pause, the same reasonMessage text the audit event records, kept on the row so a paused schedule explains itself. NULL whenever the row is not Paused: resume, an elapsed timed pause, and orphaning clear it; events keep the history. |
 | `created_at_utc`<a id="column-acta-schedules--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the schedule row was created. Set server-side. |
 | `modified_at_utc`<a id="column-acta-schedules--modified-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When this row was last written; a plain advance writes only the cursor row. |
-| `version`<a id="column-acta-schedules--version"></a> | `Int32` | · | no | `0` | concurrency token | Optimistic-concurrency token, bumped by every write to this row: a pause or resume, a registration that changes the declaration, and the admission pass that ends an elapsed timed pause. A plain admission writes only the cursor row, at the version its own plan read, so an operator verb that lands mid-pass makes it replan. |
+| `version`<a id="column-acta-schedules--version"></a> | `Int64` | · | no | `0` | concurrency token | Optimistic-concurrency token, bumped by every write to this row: a pause or resume, a registration that changes the declaration, and the admission pass that ends an elapsed timed pause. A plain admission writes only the cursor row, at the version its own plan read, so an operator verb that lands mid-pass makes it replan. |
 
 **Indexes**
 
@@ -580,7 +580,7 @@ The decision and wake state of one schedule, split from `ScheduleEntity` so an a
 | `next_evaluation_at_utc`<a id="column-acta-schedules-state--next-evaluation-at-utc"></a> | `UtcInstant` | · | yes | · | · | When the engine next looks at this schedule: the next occurrence, the instant of the pass that left it when it was already due, a timed pause's end, or an evaluation retry. NULL while nothing timed ends the wait, which keeps the row out of `ix_schedules_state_due`; settlement, a resume, or a restart writes it back. |
 | `evaluation_status_code`<a id="column-acta-schedules-state--evaluation-status-code"></a> | `Byte` | · | no | · | [`ScheduleEvaluationStatusCode`](./code-families.md#code-family-scheduleevaluationstatuscode) (`schedule-evaluation-status`) | Why the next evaluation is when it is; the engine's state, apart from the operator lifecycle. |
 | `outstanding_count`<a id="column-acta-schedules-state--outstanding-count"></a> | `Int32` | · | no | `0` | · | Unsettled roots charged to a PerOccurrence schedule; a permanent job's capacity is the job itself, so its schedules keep 0. |
-| `version`<a id="column-acta-schedules-state--version"></a> | `Int32` | · | no | `0` | concurrency token | Optimistic-concurrency token, bumped by every write to this row. An admission plan carries the version it read and applies only while the row still holds it, so a plan made before a settlement, a resume, or another host's admission replans instead of overwriting them. |
+| `version`<a id="column-acta-schedules-state--version"></a> | `Int64` | · | no | `0` | concurrency token | Optimistic-concurrency token, bumped by every write to this row. An admission plan carries the version it read and applies only while the row still holds it, so a plan made before a settlement, a resume, or another host's admission replans instead of overwriting them. |
 | `modified_at_utc`<a id="column-acta-schedules-state--modified-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the row last moved. Set server-side. |
 
 **Indexes**
@@ -616,7 +616,7 @@ The durable outcome of one step, one row per `(JobId, StepName)`, written by `st
 | `result`<a id="column-acta-steps--result"></a> | `BinaryPayload` | max | yes | · | · | Encoded step result; opaque bytes. NULL when `ResultFormatId` is 0. |
 | `created_at_utc`<a id="column-acta-steps--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | First-invocation instant. Rendered server-side via `UtcNow` on the initial INSERT and never updated thereafter. |
 | `modified_at_utc`<a id="column-acta-steps--modified-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | Last-write instant. Advances on every `Status` transition. |
-| `version`<a id="column-acta-steps--version"></a> | `Int32` | · | no | `0` | concurrency token | Optimistic-concurrency token; operations manually increment on UPDATE. |
+| `version`<a id="column-acta-steps--version"></a> | `Int64` | · | no | `0` | concurrency token | Optimistic-concurrency token; operations manually increment on UPDATE. |
 
 **Check constraints**
 
@@ -669,7 +669,7 @@ The tenants a job can be about: an optional, validated scope on individual jobs,
 | `description`<a id="column-acta-tenants--description"></a> | `UnicodeString` | 512 | yes | · | · | Longer operator-readable notes about the tenant. Unicode-capable. |
 | `created_at_utc`<a id="column-acta-tenants--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the tenant row was first created. Set server-side. |
 | `modified_at_utc`<a id="column-acta-tenants--modified-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the tenant row was last updated. Set server-side on every mutation. |
-| `version`<a id="column-acta-tenants--version"></a> | `Int32` | · | no | `0` | concurrency token | Optimistic-concurrency token; SPs manually increment on UPDATE. |
+| `version`<a id="column-acta-tenants--version"></a> | `Int64` | · | no | `0` | concurrency token | Optimistic-concurrency token; SPs manually increment on UPDATE. |
 
 **Indexes**
 
@@ -702,7 +702,7 @@ Worker registration and liveness row. One row per worker process; every `WorkerR
 | `last_seen_at_utc`<a id="column-acta-workers--last-seen-at-utc"></a> | `UtcInstant` | · | no | · | · | Liveness heartbeat. Written on startup by `StartWorker` and refreshed every `JobsOptions.HeartbeatInterval` by `WorkerHeartbeat` while the worker runs. |
 | `created_at_utc`<a id="column-acta-workers--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | Process start time. |
 | `modified_at_utc`<a id="column-acta-workers--modified-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the worker row was last updated. Set server-side on every mutation. |
-| `version`<a id="column-acta-workers--version"></a> | `Int32` | · | no | `0` | concurrency token | Optimistic-concurrency token; SPs manually increment on UPDATE. |
+| `version`<a id="column-acta-workers--version"></a> | `Int64` | · | no | `0` | concurrency token | Optimistic-concurrency token; SPs manually increment on UPDATE. |
 
 **Indexes**
 

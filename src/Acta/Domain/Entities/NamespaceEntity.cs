@@ -62,9 +62,9 @@ internal sealed class NamespaceEntity : IEntity<int>
     /// <summary>
     /// Optimistic-concurrency token; SPs manually increment on UPDATE.
     /// </summary>
-    [DbColumn("version", DbKind.Int32, Default = DbDefault.Zero)]
+    [DbColumn("version", DbKind.Int64, Default = DbDefault.Zero)]
     [DbConcurrencyToken]
-    public int Version { get; set; }
+    public long Version { get; set; }
 
     /// <summary>
     /// When the namespace's next recovery pass is due; NULL means due now. A worker runs the pass only when its update

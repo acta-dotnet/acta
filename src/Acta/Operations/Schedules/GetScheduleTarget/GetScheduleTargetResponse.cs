@@ -15,9 +15,9 @@ internal sealed record GetScheduleTargetResponse(
     ScheduleStatusCode Status,
     DateTime? PausedUntilUtc,
     DateTime? NextOccurrenceAtUtc,
-    int Version,
+    long Version,
     int MaxOutstanding,
     int OutstandingCount,
-    int StateVersion,
+    long StateVersion,
     ScheduleTiming Timing
 );

@@ -114,6 +114,35 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
         Assert.Null(second.JobRef);
     }
 
+    [Fact(DisplayName = "Triggering a per-occurrence schedule whose versions are past 32 bits admits a root at those versions")]
+    public async Task Triggering_a_per_occurrence_schedule_past_32_bit_versions_admits_a_root()
+    {
+        const long planted = 5_000_000_000;
+        var ct = TestContext.Current.CancellationToken;
+        var (db, dialect) = Store();
+        var now = FloorSeconds(await NowAsync(ct));
+        var jobName = Unique("wide-roots");
+        var defId = await CreateDefinitionAsync(db, dialect, jobName, ct, ScheduledDeliveryCode.PerOccurrence);
+        await RegisterAsync(db, dialect, defId, jobName, [Slot("only", now.AddHours(6))], ct, ScheduledDeliveryCode.PerOccurrence);
+        var schedule = await Db.From<ScheduleEntity>()
+            .Where(s => s.DefinitionId == defId && s.ScheduleName == "only")
+            .SingleOrDefaultAsync(ct);
+        Assert.NotNull(schedule);
+        foreach (var table in new[] { "schedules", "schedules_state" })
+        {
+            var planting = $"UPDATE {{schema}}.{table} SET version = @p_version WHERE schedule_id = @p_id";
+            Assert.Equal(1, await Db.ExecuteRawAsync(planting, ct, ("@p_version", planted), ("@p_id", schedule.Id)));
+        }
+
+        var result = await Schedules.TriggerAsync(Lookup(jobName, "only"), ct: ct);
+
+        // The admission compares the state's version and the declaration's as the trigger read them, and moves the state's.
+        Assert.Equal((ControlAction.Applied, planted), (result.Action, result.Version));
+        Assert.Single(await Db.From<JobEntity>().Where(j => j.ScheduleId == schedule.Id).ToListAsync(ct));
+        var state = await Db.From<ScheduleStateEntity>().Where(s => s.Id == schedule.Id).SingleOrDefaultAsync(ct);
+        Assert.Equal(planted + 1, state!.Version);
+    }
+
     [Fact(DisplayName = "A manual firing of a slot recorded below Audit still writes schedule.triggered")]
     public async Task A_trigger_is_recorded_below_audit()
     {

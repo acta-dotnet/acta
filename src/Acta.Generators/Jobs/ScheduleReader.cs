@@ -370,9 +370,9 @@ internal static class ScheduleReader
 
     /// <summary>
     /// Mirrors NextOccurrenceCalculator.ParseInterval: an interval is the human form (number + ms/s/m/h/d)
-    /// or an ISO 8601 duration of days and smaller via XmlConvert, of at least one second, as often as cron can fire, which keeps a slot's
-    /// 32-bit counters inside their range for decades, and of whole milliseconds, the precision an occurrence is
-    /// stored at; cron uses the conservative Cronos-dialect validator.
+    /// or an ISO 8601 duration of days and smaller via XmlConvert, of at least one second, as often as cron can fire,
+    /// and of whole milliseconds, the precision an occurrence is stored at; cron uses the conservative Cronos-dialect
+    /// validator.
     /// </summary>
     internal static bool IsValidScheduleExpression(string expression, string kindName)
     {

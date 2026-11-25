@@ -16,7 +16,7 @@ public sealed class AtomicCommandTransactionSpec : ActaStorageTestBase<Conforman
 {
     private static readonly StoreCommand Command = new("UpdateNamespace");
 
-    private Action<DbCommand> Bind(int version, bool validDetails = true) =>
+    private Action<DbCommand> Bind(long version, bool validDetails = true) =>
         cmd =>
         {
             var dialect = Services.GetRequiredService<ISqlDialect>();

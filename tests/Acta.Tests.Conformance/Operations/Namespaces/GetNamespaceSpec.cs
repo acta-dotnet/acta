@@ -22,7 +22,7 @@ public sealed class GetNamespaceSpec : ActaStorageTestBase<ConformanceFixture>
 
     private GetNamespaceHandler GetNamespace() => Services.GetRequiredService<GetNamespaceHandler>();
 
-    private async Task<int> VersionAsync(CancellationToken ct) =>
+    private async Task<long> VersionAsync(CancellationToken ct) =>
         (await Db.From<NamespaceEntity>().Where(n => n.NamespaceName == TestNamespace).SingleOrDefaultAsync(ct))!.Version;
 
     [Fact(DisplayName = "A known name returns the populated row, field for field the list row")]

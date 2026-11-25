@@ -119,7 +119,7 @@ internal sealed record ScheduleRow(ScheduleEntity Config, ScheduleStateEntity Cu
     public string TimeZoneId => Config.TimeZoneId;
     public string? Description => Config.Description;
     public string? PauseMessage => Config.PauseMessage;
-    public int Version => Config.Version;
+    public long Version => Config.Version;
     public DateTime? NextOccurrenceAtUtc => Cursor.NextOccurrenceAtUtc;
     public DateTime? NextEvaluationAtUtc => Cursor.NextEvaluationAtUtc;
     public ScheduleEvaluationStatusCode EvaluationStatus => Cursor.EvaluationStatus;

@@ -226,7 +226,7 @@ public sealed class StepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<St
         Assert.Empty(await ReadStepsAsync(enqueued.JobId, ct));
     }
 
-    private static CompleteJobStepCommand Success(ExecutionFence job, int expectedVersion) =>
+    private static CompleteJobStepCommand Success(ExecutionFence job, long expectedVersion) =>
         new(job, "compute", Succeeded: true, ResultFormatId: 0, Result: null, FailureMessage: null, ExpectedVersion: expectedVersion);
 
     private async Task<IReadOnlyList<StepEntity>> ReadStepsAsync(long jobId, CancellationToken ct)

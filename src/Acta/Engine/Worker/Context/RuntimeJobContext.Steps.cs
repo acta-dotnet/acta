@@ -195,7 +195,7 @@ internal sealed partial class RuntimeJobContext
         FencedAsync(() => _executionStore.CompleteJobStepAsync(command, ct));
 
     /// <summary>Records an at-most-once body's failure terminal and answers the exception its call throws.</summary>
-    private async Task<StepFailedException> RecordFailureAsync(string name, int version, Exception cause, CancellationToken ct)
+    private async Task<StepFailedException> RecordFailureAsync(string name, long version, Exception cause, CancellationToken ct)
     {
         var message = cause.FailureText().Truncate(ActaTextLimits.StepFailureMessage);
         var failure = await CompleteJobStepAsync(

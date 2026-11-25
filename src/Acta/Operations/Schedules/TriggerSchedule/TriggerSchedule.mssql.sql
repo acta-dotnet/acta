@@ -7,7 +7,7 @@ BEGIN TRY
         BEGIN TRANSACTION;
 
     DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
-    DECLARE @found BIT = 0, @status TINYINT, @paused DATETIME2(7), @next DATETIME2(7), @version INT;
+    DECLARE @found BIT = 0, @status TINYINT, @paused DATETIME2(7), @next DATETIME2(7), @version BIGINT;
     DECLARE @slot_status TINYINT, @firing_status TINYINT, @action TINYINT;
     DECLARE @ns INT, @def INT, @lineage BIGINT, @en BIGINT, @job_ref UNIQUEIDENTIFIER;
     DECLARE @lock_result INT, @lock_resource NVARCHAR(255);

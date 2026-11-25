@@ -92,10 +92,9 @@ internal sealed class CheckpointEntity : IEntity
 
     /// <summary>
     /// Optimistic-concurrency token; operations manually increment via <c>SET version = version + 1</c>
-    /// on every UPDATE. Int32 on purpose: a variable, signal or progress row written past it fails only its own job's
-    /// write, and a permanent job's firing record, which batch statements write twice a firing, is decades from it.
+    /// on every UPDATE.
     /// </summary>
-    [DbColumn("version", DbKind.Int32, Default = DbDefault.Zero)]
+    [DbColumn("version", DbKind.Int64, Default = DbDefault.Zero)]
     [DbConcurrencyToken]
-    public int Version { get; set; }
+    public long Version { get; set; }
 }

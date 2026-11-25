@@ -115,7 +115,7 @@ public sealed class StartJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, J
             ct
         );
 
-    private Task<CompleteJobStepResponse> CompleteAsync(ExecutionFence job, bool succeeded, int version, CancellationToken ct) =>
+    private Task<CompleteJobStepResponse> CompleteAsync(ExecutionFence job, bool succeeded, long version, CancellationToken ct) =>
         Execution.CompleteJobStepAsync(
             succeeded
                 ? new CompleteJobStepCommand(job, StepName, true, JobPayloadFormat.Json.Id, Result, null, version)

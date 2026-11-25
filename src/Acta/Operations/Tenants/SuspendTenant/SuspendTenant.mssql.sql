@@ -3,7 +3,7 @@ SET XACT_ABORT ON;
 
 DECLARE @entry_trancount INT = @@TRANCOUNT;
 DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
-DECLARE @tenant_id INT, @status TINYINT, @version INT;
+DECLARE @tenant_id INT, @status TINYINT, @version BIGINT;
 
 BEGIN TRY
     IF @entry_trancount = 0

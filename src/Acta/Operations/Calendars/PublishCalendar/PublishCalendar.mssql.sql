@@ -12,8 +12,8 @@ BEGIN TRY
 
     DECLARE @rows TABLE (
         schedule_id INT NOT NULL PRIMARY KEY,
-        expected_version INT NOT NULL,
-        expected_state_version INT NOT NULL,
+        expected_version BIGINT NOT NULL,
+        expected_state_version BIGINT NOT NULL,
         next_occurrence_at_utc DATETIME2(7) NULL,
         retimed_details NVARCHAR(MAX) NULL,
         skipped_details NVARCHAR(MAX) NULL
@@ -23,8 +23,8 @@ BEGIN TRY
         r.schedule_id, r.expected_version, r.expected_state_version, r.next_occurrence_at_utc, r.retimed_details, r.skipped_details
     FROM OPENJSON (@p_rows)
     WITH (
-        schedule_id INT '$.schedule_id', expected_version INT '$.expected_version',
-        expected_state_version INT '$.expected_state_version', next_occurrence_at_utc DATETIME2(7) '$.next_occurrence_at_utc',
+        schedule_id INT '$.schedule_id', expected_version BIGINT '$.expected_version',
+        expected_state_version BIGINT '$.expected_state_version', next_occurrence_at_utc DATETIME2(7) '$.next_occurrence_at_utc',
         retimed_details NVARCHAR(MAX) '$.retimed_details', skipped_details NVARCHAR(MAX) '$.skipped_details') r;
 
     /* The schedule lock of every namespace the plan touches, exclusive, in namespace id order, before any row lock, as

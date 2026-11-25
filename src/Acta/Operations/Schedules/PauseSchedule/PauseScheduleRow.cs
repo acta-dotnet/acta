@@ -10,5 +10,5 @@ internal sealed record PauseScheduleRow(
     ScheduleStatusCode? Status,
     DateTime? PausedUntilUtc,
     DateTime? NextOccurrenceAtUtc,
-    int? Version
+    long? Version
 );

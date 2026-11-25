@@ -3,7 +3,7 @@ SET XACT_ABORT ON;
 
 DECLARE @entry_trancount INT = @@TRANCOUNT;
 DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
-DECLARE @ns INT, @version INT, @existing_status TINYINT, @retention_seconds INT, @action TINYINT;
+DECLARE @ns INT, @version BIGINT, @existing_status TINYINT, @retention_seconds INT, @action TINYINT;
 DECLARE @parked TABLE (
     job_id BIGINT NOT NULL PRIMARY KEY,
     parent_job_id BIGINT NULL,

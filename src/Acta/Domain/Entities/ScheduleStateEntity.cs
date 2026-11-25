@@ -72,9 +72,9 @@ internal sealed class ScheduleStateEntity : IEntity<int>
     /// and applies only while the row still holds it, so a plan made before a settlement, a resume, or another host's
     /// admission replans instead of overwriting them.
     /// </summary>
-    [DbColumn("version", DbKind.Int32, Default = DbDefault.Zero)]
+    [DbColumn("version", DbKind.Int64, Default = DbDefault.Zero)]
     [DbConcurrencyToken]
-    public int Version { get; set; }
+    public long Version { get; set; }
 
     /// <summary>When the row last moved. Set server-side.</summary>
     [DbColumn("modified_at_utc", DbKind.UtcInstant, Default = DbDefault.UtcNow)]

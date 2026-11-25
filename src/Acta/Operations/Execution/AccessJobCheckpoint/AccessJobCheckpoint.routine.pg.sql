@@ -8,7 +8,7 @@ CREATE OR REPLACE FUNCTION {{schema}}.access_job_checkpoint(
     p_value_format_id SMALLINT,
     p_value BYTEA
 )
-RETURNS TABLE (found INT, value_format_id SMALLINT, value BYTEA, version INTEGER)
+RETURNS TABLE (found INT, value_format_id SMALLINT, value BYTEA, version BIGINT)
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -62,7 +62,7 @@ BEGIN
             modified_at_utc = now(),
             version = {{schema}}.checkpoints.version + 1;
 
-        RETURN QUERY SELECT 1, NULL::SMALLINT, NULL::BYTEA, NULL::INTEGER;
+        RETURN QUERY SELECT 1, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
     ELSIF p_action = 20 /* AccessJobCheckpointAction.Get */ THEN
         RETURN QUERY
         SELECT 1, jv.value_format_id, jv.value, jv.version
@@ -73,7 +73,7 @@ BEGIN
             AND jv.checkpoint_name = p_checkpoint_name;
 
         IF NOT FOUND THEN
-            RETURN QUERY SELECT 0, NULL::SMALLINT, NULL::BYTEA, NULL::INTEGER;
+            RETURN QUERY SELECT 0, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
         END IF;
     ELSIF p_action = 30 /* AccessJobCheckpointAction.GetOrSet */ THEN
         LOOP
@@ -124,7 +124,7 @@ BEGIN
                 jv.job_id = p_job_id
                 AND jv.checkpoint_kind_code = p_checkpoint_kind_code
                 AND jv.checkpoint_name = p_checkpoint_name
-        ) THEN 1 ELSE 0 END, NULL::SMALLINT, NULL::BYTEA, NULL::INTEGER;
+        ) THEN 1 ELSE 0 END, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
     ELSIF p_action = 50 /* AccessJobCheckpointAction.Delete */ THEN
         DELETE FROM {{schema}}.checkpoints AS jv
         WHERE
@@ -133,7 +133,7 @@ BEGIN
             AND jv.checkpoint_name = p_checkpoint_name;
 
         GET DIAGNOSTICS v_deleted = ROW_COUNT;
-        RETURN QUERY SELECT CASE WHEN v_deleted > 0 THEN 1 ELSE 0 END, NULL::SMALLINT, NULL::BYTEA, NULL::INTEGER;
+        RETURN QUERY SELECT CASE WHEN v_deleted > 0 THEN 1 ELSE 0 END, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
     ELSE
         RAISE EXCEPTION 'access_job_checkpoint received an unknown action.';
     END IF;

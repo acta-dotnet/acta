@@ -11,5 +11,5 @@ internal sealed record CompleteJobStepCommand(
     byte ResultFormatId,
     byte[]? Result,
     string? FailureMessage,
-    int ExpectedVersion
+    long ExpectedVersion
 );

@@ -22,7 +22,7 @@ internal sealed record AdmitScheduleFiringsGroup(
     long? JobId,
     long? ExpectedJobVersion,
     int? ScheduleId,
-    int? ExpectedStateVersion,
+    long? ExpectedStateVersion,
     bool Admit,
     string? Envelope,
     Guid? JobRef = null,
@@ -42,8 +42,8 @@ internal sealed record AdmitScheduleFiringsValues(
     int GroupOrdinal,
     int ScheduleId,
     string ScheduleName,
-    int ExpectedVersion,
-    int ExpectedScheduleVersion,
+    long ExpectedVersion,
+    long ExpectedScheduleVersion,
     DateTime? NextOccurrenceAtUtc,
     DateTime? NextEvaluationAtUtc,
     ScheduleEvaluationStatusCode EvaluationStatus,
@@ -61,8 +61,8 @@ internal sealed record AdmitScheduleFiringsValues(
         int groupOrdinal,
         int scheduleId,
         string scheduleName,
-        int stateVersion,
-        int scheduleVersion
+        long stateVersion,
+        long scheduleVersion
     ) =>
         new(
             groupOrdinal,

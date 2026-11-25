@@ -1,7 +1,7 @@
 -- One batch, one implicit transaction. Only the final SELECT returns rows; every earlier statement
 -- writes temp tables, so each later statement reads what the earlier ones did under the locks.
 CREATE TEMP TABLE IF NOT EXISTS _retire_lanes (lane_id BIGINT PRIMARY KEY) ON COMMIT DROP;
-CREATE TEMP TABLE IF NOT EXISTS _retire_action (action SMALLINT NOT NULL, version INT) ON COMMIT DROP;
+CREATE TEMP TABLE IF NOT EXISTS _retire_action (action SMALLINT NOT NULL, version BIGINT) ON COMMIT DROP;
 CREATE TEMP TABLE IF NOT EXISTS _retire_cancelled (job_id BIGINT NOT NULL, parent_job_id BIGINT) ON COMMIT DROP;
 CREATE TEMP TABLE IF NOT EXISTS _retire_promoted (promoted INT NOT NULL) ON COMMIT DROP;
 CREATE TEMP TABLE IF NOT EXISTS _retire_lock (granted INT NOT NULL) ON COMMIT DROP;

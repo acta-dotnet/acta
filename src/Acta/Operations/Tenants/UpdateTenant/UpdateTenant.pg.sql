@@ -32,5 +32,5 @@ SELECT 5 /* ControlAction.VersionConflict */::SMALLINT AS action, x.version AS v
 FROM target x
 WHERE x.version <> @p_expected_version
 UNION ALL
-SELECT 2 /* ControlAction.NotFound */::SMALLINT AS action, NULL::INT AS version
+SELECT 2 /* ControlAction.NotFound */::SMALLINT AS action, NULL::BIGINT AS version
 WHERE NOT EXISTS (SELECT 1 FROM target);

@@ -7,7 +7,7 @@ CREATE OR ALTER PROCEDURE {{schema}}.complete_job_step
     @p_result_format_id TINYINT,
     @p_result VARBINARY(MAX),
     @p_failure_message NVARCHAR(512),
-    @p_version INT
+    @p_version BIGINT
 AS
 BEGIN
     SET NOCOUNT ON;

@@ -168,6 +168,31 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.Equal([CalendarStatusCode.Published, CalendarStatusCode.Superseded], versions.Select(v => v.Status));
     }
 
+    [Fact(DisplayName = "A publication retimes a bound schedule whose versions are past 32 bits, fenced at those versions")]
+    public async Task A_publication_retimes_a_schedule_past_32_bit_versions()
+    {
+        const long planted = 5_000_000_000;
+        var ct = TestContext.Current.CancellationToken;
+        var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, PublishCalendarManifest.DaysJobName, ct);
+        var scheduleId = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).Config.Id;
+        foreach (var table in new[] { "schedules", "schedules_state" })
+        {
+            var planting = $"UPDATE {{schema}}.{table} SET version = @p_version WHERE schedule_id = @p_id";
+            Assert.Equal(1, await Db.ExecuteRawAsync(planting, ct, ("@p_version", planted), ("@p_id", scheduleId)));
+        }
+        Clock.AdvanceTo(Start.AddSeconds(30));
+
+        var published = await PublishAsync(Days, CalendarRoleCode.Occurrence, Instants(10, 11), ct);
+
+        Assert.Contains(
+            $"{TestNamespace}/{PublishCalendarManifest.DaysJobName}/{PublishCalendarManifest.ScheduleName}",
+            published.RetimedSchedules
+        );
+        var after = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct));
+        Assert.Equal(Start.AddMinutes(10), after.NextOccurrenceAtUtc);
+        Assert.Equal((planted + 1, planted + 1), (after.Config.Version, after.Cursor.Version));
+    }
+
     // A newer build can store a code this one cannot read while both serve the namespace.
     [Theory(DisplayName = "A publication leaves a bound schedule this build cannot read as it is")]
     [InlineData("schedule_status_code = 250")]
@@ -465,7 +490,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.Equal(orphanedState, await OrphanStateAsync(orphaned.Id, ct));
     }
 
-    private async Task<(DateTime? Next, DateTime? Evaluation, ScheduleEvaluationStatusCode Status, int Version)> OrphanStateAsync(
+    private async Task<(DateTime? Next, DateTime? Evaluation, ScheduleEvaluationStatusCode Status, long Version)> OrphanStateAsync(
         int scheduleId,
         CancellationToken ct
     )

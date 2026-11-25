@@ -22,5 +22,5 @@ internal sealed record DeliverableAlert(
     string ChannelName,
     Guid AlertRef,
     Guid? JobRef,
-    int Version
+    long Version
 );

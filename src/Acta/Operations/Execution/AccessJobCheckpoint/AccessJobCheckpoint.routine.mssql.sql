@@ -55,7 +55,7 @@ BEGIN
             found INT NOT NULL,
             value_format_id TINYINT NULL,
             value VARBINARY(MAX) NULL,
-            version INT NULL
+            version BIGINT NULL
         );
 
         IF @p_action = 10 /* AccessJobCheckpointAction.Set */

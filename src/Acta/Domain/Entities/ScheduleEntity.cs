@@ -203,7 +203,7 @@ internal sealed class ScheduleEntity : IEntity<int>
     /// the declaration, and the admission pass that ends an elapsed timed pause. A plain admission writes only the
     /// cursor row, at the version its own plan read, so an operator verb that lands mid-pass makes it replan.
     /// </summary>
-    [DbColumn("version", DbKind.Int32, Default = DbDefault.Zero)]
+    [DbColumn("version", DbKind.Int64, Default = DbDefault.Zero)]
     [DbConcurrencyToken]
-    public int Version { get; set; }
+    public long Version { get; set; }
 }

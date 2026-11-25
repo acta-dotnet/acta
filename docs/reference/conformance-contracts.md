@@ -1236,7 +1236,6 @@
   - A permanent slot past 32-bit counters is admitted at its version, fires, and returns to Idle
   - A schedule verb applies to a schedule whose permanent job is past 32-bit counters
   - Retiring a definition cancels its job past 32-bit counters and records the wide execution number
-  - A verb on a 32-bit version answers an expected version past 32 bits as a conflict and changes nothing
   - A calendar version past 32 bits is no version of the family, and nothing is changed for it
   - The job read, the job list, explain, and the event list answer a job past 32-bit counters
 
@@ -2285,6 +2284,7 @@
 - **Guarantees:**
   - A schedule resolves the catalog's current version by name and fires its instants
   - A publication with no expected version retimes every bound schedule from the new version and audits the retime
+  - A publication retimes a bound schedule whose versions are past 32 bits, fenced at those versions
   - A publication leaves a bound schedule this build cannot read as it is
   - An overdue occurrence refuses a publication until the caller skips it as an audited range
   - An admission planned before a publication skipped its overdue occurrence applies nothing, and the cursor is the publication's
@@ -2647,6 +2647,7 @@
 - **Guarantees:**
   - Triggering an Idle slot's schedule admits a manual firing now, leaves the schedule's own cursor untouched, audits it, and rejects a second one behind it
   - Triggering a per-occurrence schedule admits a new root ready at once, answers its ref, and rejects a second one at capacity
+  - Triggering a per-occurrence schedule whose versions are past 32 bits admits a root at those versions
   - A manual firing of a slot recorded below Audit still writes schedule.triggered
   - Triggering a paused schedule is rejected and leaves the slot and schedule untouched
   - Triggering a schedule whose slot is mid-execution is rejected because a fire is already in flight
@@ -2726,6 +2727,20 @@
   - An unprovisioned schema is refused as unprovisioned, naming the provisioning script
   - A migration this build ships that the database never applied is refused by name
   - A history carrying migrations this build has never heard of still passes
+
+### A row past a 32-bit version is read, compared and moved like any other
+- **Contract:** A row past a 32-bit version is read, compared and moved like any other, and no verb on it cuts, wraps or refuses the value.
+- **Guarantees:**
+  - A step past a 32-bit version starts, replays and completes at its version
+  - A checkpoint past a 32-bit version is read, kept and moved at its version
+  - A raise sets a signal past a 32-bit version, and the waiting job reads it on its next run
+  - A child's landing raises its parent's latch past a 32-bit version, and the parent reads the outcome
+  - An alert past a 32-bit version is delivered, raised again, acknowledged and resolved at its version
+  - A definition past a 32-bit version is read, retired, overridden and redeployed at its version
+  - A namespace past a 32-bit version is read, updated, suspended and resumed at its version
+  - A tenant past a 32-bit version is read, updated, suspended and resumed at its version
+  - A schedule and its state past 32-bit versions are read, paused, resumed, triggered, admitted and settled
+  - A worker past a 32-bit version heartbeats, stops, dies, is released and is stamped by a reclaim
 
 ## Signals
 

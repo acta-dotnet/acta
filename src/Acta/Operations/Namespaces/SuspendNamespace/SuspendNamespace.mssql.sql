@@ -3,7 +3,7 @@ SET XACT_ABORT ON;
 
 DECLARE @entry_trancount INT = @@TRANCOUNT;
 DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
-DECLARE @namespace_id INT, @status TINYINT, @version INT;
+DECLARE @namespace_id INT, @status TINYINT, @version BIGINT;
 DECLARE @lock_result INT, @lock_resource NVARCHAR(255);
 
 BEGIN TRY
