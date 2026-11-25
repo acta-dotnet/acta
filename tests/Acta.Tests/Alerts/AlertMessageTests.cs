@@ -25,7 +25,7 @@ public sealed class AlertMessageTests
             EventId: 1,
             CreatedAtUtc: DateTime.UnixEpoch,
             JobId: 7,
-            DefinitionId: 3,
+            JobRef: null,
             JobName: "print-label",
             AlertProfile: AlertProfileCode.OnFailure,
             AlertChannelName: null,

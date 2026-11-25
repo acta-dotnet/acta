@@ -428,11 +428,10 @@ internal sealed class AlertsJob(
         CancellationToken ct
     )
     {
-        // Job-instance-scoped incident identity: includes the job id so a fan-out of sibling jobs of the same
-        // definition each get their own row (and a success resolves only that job's failures), while
-        // repeated failures of the SAME job still collapse onto its one open row.
-        var jobReason = e.Reason();
-        var deduplicationKey = $"auto:{e.DefinitionId}:{e.JobId}:{reason.Code}:{jobReason ?? "none"}";
+        // Retention removed the job and kept its event: there is no ref to key the incident on, and no job to raise it on.
+        var jobRef = e.JobRef
+            ?? throw new AlertProjectionDataException(AlertProjectionDataException.UnknownJob, "The event's job is gone.", null);
+        var deduplicationKey = AutomaticKey(jobRef, reason, e.Reason());
 
         var (title, message) = Render(e, reason);
 
@@ -482,6 +481,13 @@ internal sealed class AlertsJob(
     /// </summary>
     internal static string RenderRef(Guid alertRef) => new AlertRef(alertRef).ToString();
 
+    /// <summary>
+    /// An automatic incident's identity: the job's ref, so each job of a definition opens its own row and a success
+    /// resolves only its own, then the kind and the event's reason, so repeated failures of one job collapse onto one row.
+    /// </summary>
+    internal static string AutomaticKey(Guid jobRef, AlertKindCode kind, string? reason) =>
+        $"auto:{new JobRef(jobRef)}:{kind.Code}:{reason ?? "none"}";
+
     internal static (string Title, string Message) Render(AlertableEvent e, AlertKindCode reason)
     {
         var reasonText = (e.EventMessage ?? e.Reason() ?? "no reason recorded").TrimEnd();
@@ -517,7 +523,7 @@ internal sealed record AlertDeliveryBudget(TimeSpan Send, TimeSpan Pass);
 /// skip and replayed. Any other exception fails the <c>sys.alerts</c> pass, so the shared event cursor never advances
 /// over an event that hit an unexpected error.
 /// </summary>
-internal sealed class AlertProjectionDataException(string reason, string message, Exception inner) : ActaException(message, inner)
+internal sealed class AlertProjectionDataException(string reason, string message, Exception? inner) : ActaException(message, inner)
 {
     internal const string UnknownJob = "unknown-job";
     internal const string InvalidEvent = "invalid-event";

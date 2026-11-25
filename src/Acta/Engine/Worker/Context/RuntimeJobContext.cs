@@ -278,7 +278,7 @@ internal sealed partial class RuntimeJobContext(
                 throw Thrown(new SuspendSignal(name, decision.DueAtUtc!.Value, reason));
             default:
                 throw new InvalidOperationException(
-                    $"Job {JobId} already has a pending sleep; only one concurrent sleep is allowed per job."
+                    $"Job {JobRef} already has a pending sleep; only one concurrent sleep is allowed per job."
                 );
         }
     }
@@ -315,7 +315,7 @@ internal sealed partial class RuntimeJobContext(
                 kind == CheckpointKindCode.Child ? ChildPending(name) : new SignalSuspendSignal(name)
             ),
             WaitJobSignalOutcomeCode.TimedOut => new SignalCheckpointState(0, null, TimedOut: true),
-            _ => throw new InvalidOperationException($"wait_job_signal returned an unknown outcome for job {JobId}, signal '{name}'."),
+            _ => throw new InvalidOperationException($"wait_job_signal returned an unknown outcome for job {JobRef}, signal '{name}'."),
         };
     }
 

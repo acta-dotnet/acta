@@ -18,6 +18,7 @@ public sealed class ListPoisonAlertEventsSpec : ActaStorageTestBase<ConformanceF
 
     private int DefId;
     private long JobIdValue;
+    private Guid JobRefValue;
     private long OtherJobId;
 
     protected override async ValueTask AfterInitializeAsync()
@@ -25,7 +26,7 @@ public sealed class ListPoisonAlertEventsSpec : ActaStorageTestBase<ConformanceF
         await base.AfterInitializeAsync();
         var ct = TestContext.Current.CancellationToken;
         DefId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "poison-def", AlertProfileCode.OnFailure, ct);
-        (JobIdValue, _) = await Seeder.SeedJobAsync(TestNamespaceId, DefId, ct: ct);
+        (JobIdValue, JobRefValue) = await Seeder.SeedJobAsync(TestNamespaceId, DefId, ct: ct);
         (OtherJobId, _) = await Seeder.SeedJobAsync(TestNamespaceId, DefId, ct: ct);
     }
 
@@ -38,7 +39,7 @@ public sealed class ListPoisonAlertEventsSpec : ActaStorageTestBase<ConformanceF
         // Another job's success says nothing about this job's incident.
         await StageAsync(OtherJobId, EventCode.JobExecutionSucceeded, T0.AddSeconds(1), ct);
         var row = Assert.Single(await ReadAsync(TestNamespaceId, (failure, JobIdValue), ct));
-        Assert.Equal((failure, JobIdValue, DefId), (row.EventId, row.JobId, row.DefinitionId));
+        Assert.Equal((failure, JobIdValue, (Guid?)JobRefValue), (row.EventId, row.JobId, row.JobRef));
         Assert.Equal("poison-def", row.JobName);
         Assert.Equal(AlertProfileCode.OnFailure, row.AlertProfile);
         Assert.Equal(EventReason.UnhandledException, row.Reason());

@@ -37,10 +37,12 @@ public sealed class WorkerExecutorUnsupportedClaimTests
         Assert.Null(released.RescheduleResumeAtUtc);
 
         // No catalog reason describes a worker declining a claim; Unclassified says the story is in the
-        // message, and the message names the definition so an operator can see which handler is missing.
+        // message. The message holds no id: the event row's definition names the definition whose handler is missing.
         Assert.Null(released.Reason);
-        Assert.NotNull(released.EventMessage);
-        Assert.Contains("definition_id=1", released.EventMessage!, StringComparison.Ordinal);
+        Assert.Equal(
+            "No handler for the job's definition in this deployment; returned to Ready for a worker that has one.",
+            released.EventMessage
+        );
 
         // One warning per bounce, so an incapable worker cycling a job is visible in a log an operator
         // already reads rather than only in the event ledger.

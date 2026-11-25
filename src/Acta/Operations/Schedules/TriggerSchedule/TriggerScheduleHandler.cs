@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Acta;
 
 /// <summary>
@@ -77,7 +75,7 @@ internal sealed class TriggerScheduleHandler(
             Admit: true,
             Envelope: new FiringEnvelope(firingId, FiringEnvelope.ManualKind, target.NowUtc, []).ToJson(),
             JobRef: root.Value,
-            IdempotencyKey: string.Create(CultureInfo.InvariantCulture, $"sys.manual.{target.ScheduleId}.{firingId:N}"),
+            IdempotencyKey: ManualKey(firingId),
             TriggerMessage: command.ReasonMessage.Truncate(ActaTextLimits.EventMessage),
             TriggerActor: JobControlActor.Operator(command.Actor),
             TriggerDetails: ScheduleControl.DetailsText(target.ScheduleName)
@@ -86,6 +84,9 @@ internal sealed class TriggerScheduleHandler(
         var outcome = await admitScheduleFirings.HandleAsync(new AdmitScheduleFiringsCommand(target.NamespaceId, [group], [read]), ct);
         return outcome.Groups[0].Applied ? root : null;
     }
+
+    /// <summary>The key a manual root is inserted under: its firing's id as 32 lowercase hex, so no two firings share one.</summary>
+    internal static string ManualKey(Guid firingId) => "sys.manual." + firingId.ToString("N");
 
     private async Task<TriggerScheduleResponse> FireSlotAsync(
         TriggerScheduleCommand command,

@@ -350,7 +350,8 @@ public abstract partial class JobContext
         return true;
     }
 
-    private static string ShortHash(string canonical)
+    /// <summary>The hash every stored name that carries one uses: the first 16 bytes of SHA-256 over UTF-8, as 32 lowercase hex.</summary>
+    internal static string ShortHash(string canonical)
     {
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
         return Convert.ToHexStringLower(hash.AsSpan(0, 16));

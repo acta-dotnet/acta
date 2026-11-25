@@ -113,7 +113,7 @@ internal sealed class JobEntity : IEntity<long>
     /// cannot start with <c>"sys."</c> in any case. Root jobs are unique per namespace (<c>ux_jobs_idempotency_key_root</c>) and children per direct
     /// parent (<c>ux_jobs_idempotency_key_child</c>). A permanent job carries no key, so an
     /// ordinary job keyed by the job's name is unrelated to it; a per-occurrence root carries
-    /// <c>sys.occurrence.{schedule_id}.{ticks}</c>.
+    /// <c>sys.occurrence.{hash}.{ticks}</c>, and a manually triggered one <c>sys.manual.{firing}</c>.
     /// </summary>
     [DbColumn("idempotency_key", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string? IdempotencyKey { get; init; }

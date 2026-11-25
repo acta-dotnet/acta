@@ -56,6 +56,24 @@ public sealed class AlertsJobPoisonEventTests
     }
 
     [Fact]
+    public async Task An_event_read_without_its_jobs_ref_is_passed_with_no_raise_and_no_skip_record()
+    {
+        var store = new PoisonAlertStore(deterministicFailure: false, refGone: true);
+        var logger = new RecordingLogger();
+        var job = CreateJob(store, logger);
+        var ctx = new RecordingJobContext();
+        var ct = TestContext.Current.CancellationToken;
+
+        await job.Handle(ctx, ct);
+
+        // Retention removed the job and kept its event: no ref keys an incident, and no job takes one.
+        Assert.Equal([12L], store.RaiseAttempts);
+        Assert.Equal(12L, (await ctx.GetVariableAsync<AlertsCursor>(AlertsJob.CursorVariableName, ct)).EventId);
+        Assert.False(await ctx.ExistsVariableAsync("alerts-skip-11", ct));
+        Assert.DoesNotContain(LogLevel.Warning, logger.Levels);
+    }
+
+    [Fact]
     public async Task Transient_projection_failure_does_not_advance_cursor_or_create_skip()
     {
         var store = new PoisonAlertStore(deterministicFailure: false);
@@ -95,12 +113,19 @@ public sealed class AlertsJobPoisonEventTests
         return new(alerts, clock, channels: null!, transports: null!, Options.Create(new JobsOptions()), logger);
     }
 
-    private sealed class PoisonAlertStore(bool deterministicFailure, Exception? failure = null, bool malformedFirstEvent = false)
+    private sealed class PoisonAlertStore(
+        bool deterministicFailure,
+        Exception? failure = null,
+        bool malformedFirstEvent = false,
+        bool refGone = false
+    )
     {
         // A channel name no canonicalization accepts makes the stored event itself malformed.
         private readonly AlertableEvent[] Events =
         [
-            malformedFirstEvent ? Event(11, 101) with { AlertChannelName = "Not A Channel" } : Event(11, 101),
+            malformedFirstEvent ? Event(11, 101) with { AlertChannelName = "Not A Channel" }
+            : refGone ? Event(11, 101) with { JobRef = null }
+            : Event(11, 101),
             Event(12, 102),
         ];
 
@@ -138,7 +163,7 @@ public sealed class AlertsJobPoisonEventTests
                 eventId,
                 DateTime.UnixEpoch,
                 jobId,
-                DefinitionId: 7,
+                JobRef: Guid.CreateVersion7(),
                 JobName: "probe",
                 AlertProfile: AlertProfileCode.OnFinalFailure,
                 AlertChannelName: null,

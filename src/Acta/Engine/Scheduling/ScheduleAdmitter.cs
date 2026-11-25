@@ -299,7 +299,7 @@ internal sealed class ScheduleAdmitter(
                     Admit = true,
                     Envelope = new FiringEnvelope(firingId, FiringEnvelope.ScheduledKind, nowUtc, [Contributor(s, admit)]).ToJson(),
                     JobRef = Guid.CreateVersion7(),
-                    IdempotencyKey = OccurrenceKey(s.ScheduleId, admit.OccurrenceAtUtc),
+                    IdempotencyKey = OccurrenceKey(s.DefinitionName, s.ScheduleName, admit.OccurrenceAtUtc),
                 };
             }
         }
@@ -363,9 +363,15 @@ internal sealed class ScheduleAdmitter(
             _ => AdmissionCapacity.Unavailable,
         };
 
-    /// <summary>The key an automatic occurrence's root is inserted under: one root per schedule and nominal instant.</summary>
-    internal static string OccurrenceKey(int scheduleId, DateTime occurrenceUtc) =>
-        string.Create(CultureInfo.InvariantCulture, $"sys.occurrence.{scheduleId}.{DbParams.ToUtc(occurrenceUtc).Ticks}");
+    /// <summary>
+    /// The key an automatic occurrence's root is inserted under, one root per schedule and nominal instant: the hash of
+    /// <c>{job name}/{schedule name}</c>, both canonical and neither holding a slash, and the instant's UTC ticks.
+    /// </summary>
+    internal static string OccurrenceKey(string jobName, string scheduleName, DateTime occurrenceUtc) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"sys.occurrence.{JobContext.ShortHash($"{jobName}/{scheduleName}")}.{DbParams.ToUtc(occurrenceUtc).Ticks}"
+        );
 
     private static ScheduleCursor Cursor(DueSchedule s) => new(s.NextOccurrenceAtUtc, s.Status, s.PausedUntilUtc, s.EvaluationStatus);
 

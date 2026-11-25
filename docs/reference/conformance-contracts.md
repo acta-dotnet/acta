@@ -256,6 +256,7 @@
   - The cursor is the (stamp, id) pair: a same-stamp higher id is read, while the cursor's own row and earlier stamps are not
   - Rows come back ordered by stamp then id, and the batch size caps one read
   - Each row carries its definition's name, effective alert profile and channel, and the event's outcome and stamp
+  - An event whose job was removed still reads back, with no ref
 
 ### The delivery read takes one namespace's due alerts in id order without a lease
 - **Contract:** ListDeliverableAlerts reads one namespace's due alerts in id order up to the batch size, with each job's runbook and refs, and writes nothing.
@@ -1174,7 +1175,7 @@
 - **Guarantees:**
   - A claimed job with no handler in this deployment returns to Ready with the lease cleared, failure_count untouched, and next_run_at_utc pushed by the re-arm delay
   - The worker heartbeat renews no lease for a job it handed back
-  - Under Audit the bounce writes one yielded attempt naming the definition; under Failures it writes none
+  - Under Audit the bounce writes one yielded attempt on the definition; under Failures it writes none
   - A handed-back job runs to completion on the next tick once a descriptor for it is back
   - After one bounce the worker's namespace claims skip that definition and still take the rest of the namespace's work
   - Every unsupported definition in a namespace is bounced once and then excluded, whatever order the claims arrive in
@@ -2522,6 +2523,11 @@
   - After registration each schedule holds its own first occurrence and the Idle slot carries none
   - A firing of the earlier schedule names only it and advances only its cursor
   - When both schedules are due, one firing carries both and advances both cursors
+
+### A schedule's roots and their alerts store refs, never job or schedule ids
+- **Contract:** No key, checkpoint, event or alert text that a schedule's admitted and manual roots or their automatic alerts store holds a job's or a schedule's numeric id.
+- **Guarantees:**
+  - An admitted root, a manual root, and the alerts their failures raise store no job or schedule id in any key, checkpoint, event text or alert text
 
 ### Catalog sync stores the description and keeps an operator note
 - **Contract:** Registering scheduled jobs stores the attribute description with the note left NULL, and a later re-sync never overwrites an operator note.

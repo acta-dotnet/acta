@@ -2,7 +2,7 @@ SELECT
     e.event_id,
     e.created_at_utc,
     e.entity_id AS job_id,
-    e.definition_id,
+    j.job_ref,
     jd.definition_name AS job_name,
     jd.alert_profile_code_effective AS alert_profile,
     jd.alert_channel_name_effective AS alert_channel_name,
@@ -13,6 +13,7 @@ SELECT
     0 AS superseded
 FROM {{schema}}.events e
 INNER JOIN {{schema}}.definitions jd ON jd.definition_id = e.definition_id
+LEFT JOIN {{schema}}.jobs j ON j.job_id = e.entity_id
 WHERE
     e.namespace_id = @p_namespace_id
     /* Cursored by (created_at_utc, event_id), never by id alone: one writer at a time makes SQLite immune to the

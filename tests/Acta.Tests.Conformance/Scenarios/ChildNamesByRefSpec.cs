@@ -35,7 +35,7 @@ public sealed partial class ChildNamesByRefSpec : ActaRuntimeTestBase<Conformanc
     public async Task A_tree_stores_no_job_id_in_any_text()
     {
         var ct = TestContext.Current.CancellationToken;
-        await PlantJobIdsAsync(ct);
+        await PlantedIds.PlantAsync(Db, "jobs", "job_id", PlantedJobId, ct);
         var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-of-tree", JobPayload.None), ct);
         var unnamed = await Jobs.EnqueueAsync(
             new EnqueueJobRequest(TestNamespace, "job-child-echo", JobPayload.Json(new ChildEcho(3)), ParentJobId: parent.JobId),
@@ -165,25 +165,6 @@ public sealed partial class ChildNamesByRefSpec : ActaRuntimeTestBase<Conformanc
         using var document = JsonDocument.Parse(json);
         return [.. document.RootElement.EnumerateObject().Select(p => p.Name)];
     }
-
-    // Moves the jobs identity past the planted id once. On SQLite the class shares the run's file, so the run's later jobs
-    // start past it too, which every spec reads from the database anyway.
-    private Task PlantJobIdsAsync(CancellationToken ct) =>
-        TestDdl.RunAsync(() =>
-            Db.ExecuteRawAsync(
-                Db.Provider switch
-                {
-                    DbProvider.Postgres => "SELECT setval(pg_get_serial_sequence('{schema}.jobs', 'job_id'), "
-                        + $"GREATEST({PlantedJobId}, (SELECT COALESCE(MAX(job_id), 0) FROM {{schema}}.jobs)))",
-                    DbProvider.SqlServer =>
-                        $"IF IDENT_CURRENT('{{schema}}.jobs') < {PlantedJobId} DBCC CHECKIDENT ('{{schema}}.jobs', RESEED, {PlantedJobId})",
-                    _ => "INSERT INTO sqlite_sequence (name, seq) SELECT '{schema}_jobs', 0 "
-                        + "WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = '{schema}_jobs'); "
-                        + $"UPDATE sqlite_sequence SET seq = MAX(seq, {PlantedJobId}) WHERE name = '{{schema}}_jobs'",
-                },
-                ct
-            )
-        );
 
     [GeneratedRegex("^sys\\.wait-group\\.[0-9a-f]{32}$")]
     private static partial Regex WaitGroupName();

@@ -85,7 +85,7 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
         Assert.Null(job.LeaseExpiresAtUtc);
     }
 
-    [Fact(DisplayName = "Under Audit the bounce writes one yielded attempt naming the definition; under Failures it writes none")]
+    [Fact(DisplayName = "Under Audit the bounce writes one yielded attempt on the definition; under Failures it writes none")]
     public async Task The_bounce_is_recorded_under_audit_and_silent_under_failures()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -98,15 +98,14 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
         var yielded = await ReadSingleEventAsync(audited.JobId, EventCode.JobExecutionYielded, ct);
         Assert.Equal("rescheduled", EventDetail(yielded, "outcome"));
 
-        // No reason describes a worker declining a claim, so none is written; the message is where the
-        // operator-readable story lives: it names the definition whose handler is missing.
+        // No reason describes a worker declining a claim, so none is written; the message tells the operator-readable
+        // story with no id in it, and the event row names the definition whose handler is missing.
         Assert.Null(EventDetail(yielded, "reason"));
-        Assert.NotNull(yielded.EventMessage);
-        Assert.Contains(
-            $"definition_id={(await ReadJobAsync(audited.JobId, ct)).DefinitionId}",
-            yielded.EventMessage!,
-            StringComparison.Ordinal
+        Assert.Equal(
+            "No handler for the job's definition in this deployment; returned to Ready for a worker that has one.",
+            yielded.EventMessage
         );
+        Assert.Equal((await ReadJobAsync(audited.JobId, ct)).DefinitionId, yielded.DefinitionId);
 
         // Failures records every failed attempt, and a bounce is not one.
         Assert.Empty(await GetEventsByJobId.Run(Services, quiet.JobId, ct));

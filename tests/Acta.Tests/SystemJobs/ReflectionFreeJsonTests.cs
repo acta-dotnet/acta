@@ -110,7 +110,7 @@ public sealed class ReflectionFreeJsonTests
             eventId,
             DateTime.UnixEpoch,
             jobId,
-            DefinitionId: 7,
+            JobRef: Guid.CreateVersion7(),
             JobName: "probe",
             AlertProfile: AlertProfileCode.OnFinalFailure,
             AlertChannelName: null,

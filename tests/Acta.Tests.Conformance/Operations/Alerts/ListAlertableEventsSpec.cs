@@ -21,13 +21,14 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
 
     private int DefId;
     private long JobIdValue;
+    private Guid JobRefValue;
 
     protected override async ValueTask AfterInitializeAsync()
     {
         await base.AfterInitializeAsync();
         var ct = TestContext.Current.CancellationToken;
         DefId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "alertable-def", AlertProfileCode.OnFailure, ct);
-        (JobIdValue, _) = await Seeder.SeedJobAsync(TestNamespaceId, DefId, ct: ct);
+        (JobIdValue, JobRefValue) = await Seeder.SeedJobAsync(TestNamespaceId, DefId, ct: ct);
     }
 
     [Fact(
@@ -134,7 +135,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         Assert.Equal(eventId, row.EventId);
         Assert.Equal(T0, row.CreatedAtUtc);
         Assert.Equal(JobIdValue, row.JobId);
-        Assert.Equal(DefId, row.DefinitionId);
+        Assert.Equal(JobRefValue, row.JobRef);
         Assert.Equal("alertable-def", row.JobName);
         Assert.Equal(AlertProfileCode.OnFinalFailure, row.AlertProfile);
         Assert.Equal("pager", row.AlertChannelName);
@@ -142,6 +143,21 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         Assert.Equal(EventReason.NonRetryableException, row.Reason());
         Assert.Equal("staged", row.EventMessage);
         Assert.False(row.Superseded);
+    }
+
+    [Fact(DisplayName = "An event whose job was removed still reads back, with no ref")]
+    public async Task An_event_whose_job_was_removed_reads_back_with_no_ref()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (removedId, _) = await Seeder.SeedJobAsync(TestNamespaceId, DefId, ct: ct);
+        var eventId = await StageAsync(EventCode.JobFailed, EventReason.UnhandledException, T0, ct, jobId: removedId);
+        await Db.From<JobStateEntity>().Where(r => r.Id == removedId).DeleteAsync(ct);
+        await Db.From<JobEntity>().Where(j => j.Id == removedId).DeleteAsync(ct);
+
+        var row = Assert.Single(await ReadAsync(Start, 0, Horizon, ct));
+
+        Assert.Equal((eventId, removedId), (row.EventId, row.JobId));
+        Assert.Null(row.JobRef);
     }
 
     private static DateTime Ms(int milliseconds) => T0.AddMilliseconds(milliseconds);
@@ -170,7 +186,8 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         CancellationToken ct,
         EntityCode entity = EntityCode.Job,
         int? namespaceId = null,
-        int executionNumber = 1
+        int executionNumber = 1,
+        long? jobId = null
     ) =>
         StagedEvents.InsertAsync(
             Db,
@@ -179,7 +196,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
                 EventCode = code,
                 NamespaceId = namespaceId ?? TestNamespaceId,
                 EntityCode = entity,
-                EntityId = entity == EntityCode.Job ? JobIdValue : DefId,
+                EntityId = entity == EntityCode.Job ? jobId ?? JobIdValue : DefId,
                 DefinitionId = DefId,
                 ExecutionNumber = executionNumber,
                 EventMessage = "staged",

@@ -164,7 +164,7 @@ internal sealed class WorkerExecutor(
             // lands that re-arm Cancelled. Checked first, so a retired definition no worker carries stops bouncing.
             if (context.RetentionSecondsByRetiredDefinitionId.ContainsKey(job.DefinitionId))
             {
-                return Finalizing(entry, HandBack($"Definition_id={job.DefinitionId} is retired; the handler did not run."));
+                return Finalizing(entry, HandBack("The job's definition is retired; the handler did not run."));
             }
 
             if (!context.DescriptorByDefinitionId.TryGetValue(job.DefinitionId, out var descriptor))
@@ -185,9 +185,7 @@ internal sealed class WorkerExecutor(
                 }
                 return Finalizing(
                     entry,
-                    HandBack(
-                        $"No handler for definition_id={job.DefinitionId} in this deployment; returned to Ready for a worker that has one."
-                    )
+                    HandBack("No handler for the job's definition in this deployment; returned to Ready for a worker that has one.")
                 );
             }
 

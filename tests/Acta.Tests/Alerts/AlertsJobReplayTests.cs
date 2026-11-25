@@ -110,7 +110,7 @@ public sealed class AlertsJobReplayTests
             id,
             DateTime.UnixEpoch,
             id + 100,
-            7,
+            Guid.CreateVersion7(),
             "probe",
             profile,
             null,
