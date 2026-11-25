@@ -2982,6 +2982,12 @@
   - A mapper failure cannot replay a server commit; SQLite rolls back its owned transaction
   - A mutation joins the caller's transaction without finalizing it
 
+### Job ids follow a lane's commits and event ids a job's writes
+- **Contract:** A lane's job ids rise in the order its enqueues commit, and a job's event ids in the order its events were written.
+- **Guarantees:**
+  - Of two sessions enqueueing into one lane, the one that commits later takes the higher id and runs second
+  - A job's events take ids in the order they were written, so a success after a failure closes its alert
+
 ## Tags
 
 ### GetTagTarget finds the row a tag target names, null for a missing entity
