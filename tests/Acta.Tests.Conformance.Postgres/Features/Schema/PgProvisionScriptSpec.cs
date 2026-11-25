@@ -48,7 +48,8 @@ public sealed partial class PgProvisionScriptSpec
             }
 
             // One history row per migration section in the file, no more (the double run must not
-            // stamp anything twice), counted from the script's own BEGIN banners.
+            // stamp anything twice), counted from the script's own BEGIN banners. Applied by hand, none
+            // carries a content hash.
             var migrations = ProvisionScriptBanners.MigrationCount(published);
             Assert.True(migrations > 0, "the published script contains no migration banners");
 
@@ -56,12 +57,14 @@ public sealed partial class PgProvisionScriptSpec
             probe.CommandText =
                 $"SELECT (SELECT COUNT(*) FROM {schema}.migrations), "
                 + $"(SELECT COUNT(*) FROM {schema}.jobs), "
-                + $"(SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema = '{schema}')";
+                + $"(SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema = '{schema}'), "
+                + $"(SELECT COUNT(*) FROM {schema}.migrations WHERE content_hash IS NULL)";
             await using var reader = await probe.ExecuteReaderAsync(ct);
             Assert.True(await reader.ReadAsync(ct));
             Assert.Equal(migrations, reader.GetInt64(0));
             Assert.Equal(0, reader.GetInt64(1));
             Assert.Equal(13, reader.GetInt64(2));
+            Assert.Equal(migrations, reader.GetInt64(3));
         }
         finally
         {

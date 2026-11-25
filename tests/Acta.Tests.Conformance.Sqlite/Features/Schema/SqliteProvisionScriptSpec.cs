@@ -31,16 +31,20 @@ public sealed class SqliteProvisionScriptSpec
         }
 
         // One history row per migration section in the file, no more (the double run must not stamp
-        // anything twice), counted from the script's own BEGIN banners.
+        // anything twice), counted from the script's own BEGIN banners. Applied by hand, none carries a
+        // content hash.
         var migrations = ProvisionScriptBanners.MigrationCount(script);
         Assert.True(migrations > 0, "the published script contains no migration banners");
 
         await using var probe = conn.CreateCommand();
-        probe.CommandText = "SELECT (SELECT COUNT(*) FROM main.acta_migrations), (SELECT COUNT(*) FROM main.acta_jobs)";
+        probe.CommandText =
+            "SELECT (SELECT COUNT(*) FROM main.acta_migrations), (SELECT COUNT(*) FROM main.acta_jobs), "
+            + "(SELECT COUNT(*) FROM main.acta_migrations WHERE content_hash IS NULL)";
         await using var reader = await probe.ExecuteReaderAsync(ct);
         Assert.True(await reader.ReadAsync(ct));
         Assert.Equal(migrations, reader.GetInt64(0));
         Assert.Equal(0, reader.GetInt64(1));
+        Assert.Equal(migrations, reader.GetInt64(2));
     }
 
     [Fact(DisplayName = "A sqlite database provisioned by the script runs with migrations disabled and keeps its data across a re-run")]

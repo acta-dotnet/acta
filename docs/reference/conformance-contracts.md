@@ -2757,6 +2757,11 @@
   - jobs_state agrees with jobs on namespace_id after EnqueueJob, EnqueueJobs, a child enqueue, and Restart
   - A recurring slot's schedule and cursor rows agree with its job on namespace_id and definition_id
 
+### The runner records the hash of each migration file it applies
+- **Contract:** Each history row the migration runner writes holds the lowercase hex SHA-256 of the migration file as shipped, its line endings made LF.
+- **Guarantees:**
+  - Each migration the runner applied holds the SHA-256 of its file in the repository, line endings made LF
+
 ### Bootstrap verifies migration history even when it applies nothing
 - **Contract:** Provider bootstrap requires every migration this build ships and tolerates newer ones, and jobs migrate applies exactly what a schema lacks.
 - **Guarantees:**

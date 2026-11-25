@@ -239,8 +239,10 @@ sources beside their operations and under `src/Acta/Schema/Views/` are the autho
   `ProviderMigrationOwnershipTests` holds the rule.
 - A migration carries its tables, then its changed routines, then its changed views, then its own
   history row. Editing a routine or view is a migration like any other change.
-- The history table `migrations` holds `name` and `applied_at_utc` and no hash, so a DBA may adapt the
-  applied script and the history still names what ran.
+- The history table `migrations` holds `name`, `applied_at_utc` and `content_hash`. A migration's own
+  history row writes `{{content_hash}}`, which the runner fills with the lowercase hex SHA-256 of the file
+  as shipped (UTF-8, LF line endings, tokens unfilled) and the published script with NULL. Nothing
+  compares the hash, so a DBA may adapt the applied script and the history still names what ran.
 - Every start checks the history, whether or not the host applies migrations: no readable history
   means not provisioned, a shipped migration with no row means run the script, and rows this build
   does not ship are tolerated, so an older worker starts against a newer database. It reads names,

@@ -1,12 +1,15 @@
 using System.Data.Common;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Acta;
 
 /// <summary>
 /// Applies and verifies a provider assembly's <c>M{yyyyMMddHHmmss}_{name}.sql</c> migrations. Each file records its own
-/// history row, so the runner only decides which files run; the dialect token selects the bootstrap operations.
+/// history row, so the runner only decides which files run and fills in each file's content hash; the dialect token
+/// selects the bootstrap operations.
 /// </summary>
 internal static partial class SchemaMigrations
 {
@@ -41,7 +44,10 @@ internal static partial class SchemaMigrations
         var pending = migrations.Where(m => !applied.Contains(m.Name)).ToList();
         foreach (var migration in pending)
         {
-            foreach (var batch in SplitOnGo(SchemaQualifier.Render(migration.Template, dialectToken, schemaName)))
+            var script = SchemaQualifier
+                .Render(migration.Template, dialectToken, schemaName)
+                .Replace(SchemaMigration.ContentHashToken, $"'{migration.ContentHash}'", StringComparison.Ordinal);
+            foreach (var batch in SplitOnGo(script))
             {
                 await using var cmd = conn.CreateCommand();
                 cmd.Transaction = tx;
@@ -271,4 +277,18 @@ internal static partial class SchemaMigrations
 /// <summary>
 /// One discovered migration: its file stem, which its history row records, and its <c>{{schema}}</c>-templated body.
 /// </summary>
-internal sealed record SchemaMigration(string Name, string Template);
+internal sealed record SchemaMigration(string Name, string Template)
+{
+    /// <summary>
+    /// What a migration's history row writes for <c>content_hash</c>: the runner fills in <see cref="ContentHash"/>, and
+    /// the published script, which is applied by hand, NULL.
+    /// </summary>
+    public const string ContentHashToken = "{{content_hash}}";
+
+    /// <summary>
+    /// Lowercase hex SHA-256 of the file as shipped: its UTF-8 bytes with every CRLF made LF, before any token is filled
+    /// in, so a checkout with CRLF endings hashes as one with LF.
+    /// </summary>
+    public string ContentHash =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Template.Replace("\r\n", "\n", StringComparison.Ordinal))));
+}

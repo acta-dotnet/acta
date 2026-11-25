@@ -78,8 +78,9 @@ public sealed class CommandTextCompositionTests
             "embedded SQL with catch-alls folded to 1 or their own filter"
         ),
         // Migration apply. The text is an embedded DDL resource (a provider's migration script), split
-        // into GO batches on SQL Server; the only substitution is {{schema}}.
-        ["Acta/Schema/SchemaMigrations.cs::ApplyAsync"] = (1, "embedded migration DDL, {{schema}} only"),
+        // into GO batches on SQL Server; the substitutions are {{schema}} and {{content_hash}}, which
+        // takes the file's own SHA-256 in hex digits.
+        ["Acta/Schema/SchemaMigrations.cs::ApplyAsync"] = (1, "embedded migration DDL, {{schema}} and its own hex hash"),
         // The earlier-candidate probe. The text is a constant whose only substitution is {{schema}}, a bare identifier the
         // migrator validates before anything opens.
         ["Acta.Sqlite/Services/SqliteSchemaMigrator.cs::RefuseEarlierCandidateAsync"] = (1, "constant probe, {{schema}} only"),

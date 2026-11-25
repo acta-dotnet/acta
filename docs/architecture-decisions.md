@@ -225,7 +225,7 @@ The terms for internal structure; where each piece lives is [source layout](../C
 
 - **The runtime requires no reflection** for discovery, invocation, entity metadata, or parameter metadata; emit tooling and tests may reflect. *Reason:* AOT/trim-clean by construction.
 - **Parameters bind with explicit generated metadata** (`DbParameterSpec` from `ActaSchema` specs); `AddWithValue` and value-only parameter constructors are banned. *Reason:* driver type inference bloats the plan cache and breaks max-type round-trips.
-- **SQL files carry command text only**; `{{schema}}` is the sole template substitution. *Reason:* parameter metadata belongs next to the value that supplies it.
+- **SQL files carry command text only**; `{{schema}}` is the sole template substitution, except a migration's history row, whose `{{content_hash}}` takes the file's own hash. *Reason:* parameter metadata belongs next to the value that supplies it.
 
 ### Behavior conventions
 

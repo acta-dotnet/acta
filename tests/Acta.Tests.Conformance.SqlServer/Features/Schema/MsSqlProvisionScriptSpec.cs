@@ -34,7 +34,8 @@ public sealed partial class MsSqlProvisionScriptSpec
         await RunScriptAsync(database.ConnectionString, script, ct);
 
         // One history row per migration section in the file, no more (the double run must not
-        // stamp anything twice), counted from the script's own BEGIN banners.
+        // stamp anything twice), counted from the script's own BEGIN banners. Applied by hand, none
+        // carries a content hash.
         var migrations = ProvisionScriptBanners.MigrationCount(published);
         Assert.True(migrations > 0, "the published script contains no migration banners");
 
@@ -44,12 +45,14 @@ public sealed partial class MsSqlProvisionScriptSpec
         probe.CommandText =
             $"SELECT (SELECT COUNT(*) FROM {schema}.migrations), "
             + $"(SELECT COUNT(*) FROM {schema}.jobs), "
-            + $"(SELECT COUNT(*) FROM sys.procedures WHERE schema_id = SCHEMA_ID('{schema}'))";
+            + $"(SELECT COUNT(*) FROM sys.procedures WHERE schema_id = SCHEMA_ID('{schema}')), "
+            + $"(SELECT COUNT(*) FROM {schema}.migrations WHERE content_hash IS NULL)";
         await using var reader = await probe.ExecuteReaderAsync(ct);
         Assert.True(await reader.ReadAsync(ct));
         Assert.Equal(migrations, reader.GetInt32(0));
         Assert.Equal(0, reader.GetInt32(1));
         Assert.Equal(13, reader.GetInt32(2));
+        Assert.Equal(migrations, reader.GetInt32(3));
     }
 
     [Fact(DisplayName = "A mssql schema provisioned by the script runs with migrations disabled and keeps its data across a re-run")]

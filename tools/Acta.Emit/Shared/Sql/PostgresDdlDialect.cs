@@ -80,7 +80,8 @@ internal sealed class PostgresDdlDialect : SqlDdlDialect
     }
 
     public override string MigrationStamp(string stem) =>
-        $"INSERT INTO {SchemaPlaceholder}.migrations (name)\nVALUES ('{stem}')\nON CONFLICT (name) DO NOTHING;";
+        $"INSERT INTO {SchemaPlaceholder}.migrations (name, content_hash)\nVALUES ('{stem}', {SchemaMigration.ContentHashToken})\n"
+        + "ON CONFLICT (name) DO NOTHING;";
 
     public override string WrapView(string qualifiedName, string select) => $"CREATE OR REPLACE VIEW {qualifiedName} AS\n{select};";
 }

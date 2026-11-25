@@ -128,7 +128,7 @@ internal abstract class SqlDdlDialect
     /// <summary>
     /// Idempotent INSERT recording this migration in <c>migrations</c> under its file stem (the table
     /// itself is created by the runner's EnsureMigrations step); <c>applied_at_utc</c> fills from the
-    /// table's DB-clock default.
+    /// table's DB-clock default, and <c>content_hash</c> from the token the runner or the published script fills in.
     /// </summary>
     public abstract string MigrationStamp(string stem);
 

@@ -39,7 +39,8 @@ internal static partial class ProvisionScriptEmitter
         script.AppendLine(CultureInfo.InvariantCulture, $"-- schema name '{schema}' throughout.");
         script.AppendLine("--");
         script.AppendLine("-- The same SQL the bootstrap migration runner applies: the migration history table, then every");
-        script.AppendLine("-- migration in order (each records its own history row).");
+        script.AppendLine("-- migration in order (each records its own history row). A history row this script records leaves");
+        script.AppendLine("-- content_hash null, where the runner writes the SHA-256 of the migration file it applied.");
         script.AppendLine("-- It takes the per-schema lock the runtime bootstrap takes before either reads the history, so");
         script.AppendLine("-- two installers, script or bootstrap, never interleave.");
         if (mssql)
@@ -177,7 +178,10 @@ internal static partial class ProvisionScriptEmitter
             var body = Read(stems[index])
                 .Split('\n')
                 .SkipWhile(line => line.StartsWith("--", StringComparison.Ordinal) || line.Length == 0);
-            Append($"-- ===== BEGIN {stems[index]} =====\n" + Render(GuardEarlierViews(body, index, lastDefinition)));
+            // A migration applied by hand records no content hash: that null is how the history tells it from the runner's.
+            var rendered = Render(GuardEarlierViews(body, index, lastDefinition))
+                .Replace(SchemaMigration.ContentHashToken, "NULL", StringComparison.Ordinal);
+            Append($"-- ===== BEGIN {stems[index]} =====\n" + rendered);
             Append($"-- ===== END {stems[index]} =====");
         }
 

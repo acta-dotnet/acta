@@ -3,7 +3,8 @@
 -- schema name 'acta' throughout.
 --
 -- The same SQL the bootstrap migration runner applies: the migration history table, then every
--- migration in order (each records its own history row).
+-- migration in order (each records its own history row). A history row this script records leaves
+-- content_hash null, where the runner writes the SHA-256 of the migration file it applied.
 -- It takes the per-schema lock the runtime bootstrap takes before either reads the history, so
 -- two installers, script or bootstrap, never interleave.
 -- Its first batch, outside the transaction, refuses a system database, as every runtime install
@@ -14,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261126094631_init has no upgrade path: provision a new one.
+-- init migration other than M20261126131237_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -52,13 +53,14 @@ IF OBJECT_ID(N'acta.migrations', N'U') IS NULL
     CREATE TABLE acta.migrations (
         name VARCHAR(256) NOT NULL,
         applied_at_utc DATETIME2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
+        content_hash CHAR(64) NULL,
         CONSTRAINT pk_migrations PRIMARY KEY (name)
     );
 GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261126094631_init')
+    WHERE name NOT IN ('M20261126131237_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -66,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261126094631_init =====
+-- ===== BEGIN M20261126131237_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -4896,11 +4898,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261126094631_init')
-INSERT INTO acta.migrations (name)
-VALUES ('M20261126094631_init');
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261126131237_init')
+INSERT INTO acta.migrations (name, content_hash)
+VALUES ('M20261126131237_init', NULL);
 GO
--- ===== END M20261126094631_init =====
+-- ===== END M20261126131237_init =====
 GO
 COMMIT TRANSACTION;
 GO

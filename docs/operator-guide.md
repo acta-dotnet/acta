@@ -542,7 +542,7 @@ In production a deploy step applies Acta's migrations, never application startup
 
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
-applied M20261126094631_init to schema acta
+applied M20261126131237_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -560,6 +560,7 @@ namespace billing: 1.6.1+b81d04e (Production)
 - On SQL Server, every install, the script included, refuses a system database and never changes the settings of a database that already exists. Only `MigrateOnStartup`, when it creates the database, turns `READ_COMMITTED_SNAPSHOT` on in it, as EF Core does. Acta runs with it on or off; turning it on yourself waits for every other session to leave the database, so do it in a maintenance window.
 - A migration runs in one transaction under an exclusive schema lock: on a live system it briefly blocks the statements it collides with, and jobs wait rather than fail.
 - Every start checks that the database has a history row for each migration the build ships, and fails naming the three ways above if not. Rows the build does not know are fine, so an older worker runs against a newer database. A hand-edited object is not detected.
+- A history row in `migrations` holds the migration's name, when it was applied, and `content_hash`. `jobs migrate`, `ApplyAsync` and `MigrateOnStartup` write there the lowercase hex SHA-256 of the migration file as shipped: its UTF-8 bytes with LF line endings, before the schema name is filled in. A null `content_hash` means the migration was applied by hand, by the schema script or a DBA's own run. Acta only records the hash: nothing compares it, and a null or a value that differs is never refused.
 
 Two logins keep DDL out of the runtime: a deploy login that runs `jobs migrate`, and the workers' login with no DDL right. On PostgreSQL, set default privileges once, before the first `jobs migrate`, so every table a migration adds is granted as it is created:
 

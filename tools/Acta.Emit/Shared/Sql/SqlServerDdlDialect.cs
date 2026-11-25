@@ -105,7 +105,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
 
     public override string MigrationStamp(string stem) =>
         $"IF NOT EXISTS (SELECT 1 FROM {SchemaPlaceholder}.migrations WHERE name = '{stem}')\n"
-        + $"INSERT INTO {SchemaPlaceholder}.migrations (name)\nVALUES ('{stem}');";
+        + $"INSERT INTO {SchemaPlaceholder}.migrations (name, content_hash)\nVALUES ('{stem}', {SchemaMigration.ContentHashToken});";
 
     public override string WrapView(string qualifiedName, string select) => $"CREATE OR ALTER VIEW {qualifiedName} AS\n{select}";
 

@@ -191,7 +191,7 @@ public sealed class SchemaCommandsTests : IDisposable
         var pg = File.ReadAllText(MigrationFiles.PathFor(_root, "pg", "M20260102000000_edit_start_step"));
         Assert.Contains("CREATE OR REPLACE FUNCTION {{schema}}.start_job_step(", pg, StringComparison.Ordinal);
         Assert.Contains("-- edited", pg, StringComparison.Ordinal);
-        Assert.Contains("VALUES ('M20260102000000_edit_start_step')", pg, StringComparison.Ordinal);
+        Assert.Contains("VALUES ('M20260102000000_edit_start_step', {{content_hash}})", pg, StringComparison.Ordinal);
         Assert.DoesNotContain("claim_jobs", pg, StringComparison.Ordinal);
         Assert.DoesNotContain(
             "PROCEDURE",

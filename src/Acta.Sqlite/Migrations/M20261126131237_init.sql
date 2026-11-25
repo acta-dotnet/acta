@@ -780,6 +780,6 @@ FROM {{schema}}.workers AS w
 JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
-INSERT INTO {{schema}}.migrations (name)
-VALUES ('M20261126094631_init')
+INSERT INTO {{schema}}.migrations (name, content_hash)
+VALUES ('M20261126131237_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

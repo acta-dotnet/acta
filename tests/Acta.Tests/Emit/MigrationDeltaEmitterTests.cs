@@ -100,7 +100,7 @@ public sealed class MigrationDeltaEmitterTests
 
         Assert.DoesNotContain("DRAFT", sql);
         Assert.Contains("INSERT INTO {{schema}}.migrations", sql);
-        Assert.Contains("VALUES ('M20260102000000_add_priority')", sql);
+        Assert.Contains("VALUES ('M20260102000000_add_priority', {{content_hash}})", sql);
     }
 
     private static DialectObjects Objects(SqlDdlDialect dialect) =>
