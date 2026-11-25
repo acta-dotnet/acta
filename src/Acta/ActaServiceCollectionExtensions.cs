@@ -116,6 +116,7 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<IAlerts>(sp => sp.GetRequiredService<AlertsOperations>());
 
         services.TryAddSingleton<ListDefinitionContractsHandler>();
+        services.TryAddSingleton<ListDefinitionManifestsHandler>();
         services.TryAddSingleton<GetDefinitionHandler>();
         services.TryAddSingleton<GetDefinitionInputTemplateHandler>();
         services.TryAddSingleton<GetDefinitionPerformanceHandler>();

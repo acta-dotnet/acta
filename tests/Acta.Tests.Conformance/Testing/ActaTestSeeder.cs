@@ -70,6 +70,7 @@ internal sealed class ActaTestSeeder(IDbSession db)
                     TenantRequirement = TenantRequirementCode.Optional,
                     CreatedAtUtc = now,
                     ModifiedAtUtc = now,
+                    Manifest = DurableNameManifest.AllUnknown,
                 },
                 ct
             );

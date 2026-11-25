@@ -32,7 +32,8 @@ INSERT INTO {{schema}}.definitions (
     description,
     definition_hash,
     created_deployment_version,
-    modified_at_utc)
+    modified_at_utc,
+    manifest)
 SELECT
     @p_namespace_id,
     json_extract(d.value, '$.definition_name'),
@@ -70,7 +71,8 @@ SELECT
     json_extract(d.value, '$.description'),
     json_extract(d.value, '$.definition_hash'),
     @p_created_deployment_version,
-    MAX({{now}}, COALESCE((SELECT MAX(x.modified_at_utc) FROM {{schema}}.definitions x WHERE x.namespace_id = @p_namespace_id), 0) + 1)
+    MAX({{now}}, COALESCE((SELECT MAX(x.modified_at_utc) FROM {{schema}}.definitions x WHERE x.namespace_id = @p_namespace_id), 0) + 1),
+    json_extract(d.value, '$.manifest')
 FROM json_each(@p_definitions) d
 WHERE true
 ON CONFLICT (namespace_id, definition_name) DO UPDATE SET
@@ -104,6 +106,7 @@ ON CONFLICT (namespace_id, definition_name) DO UPDATE SET
     display_name = excluded.display_name,
     description = excluded.description,
     definition_hash = excluded.definition_hash,
+    manifest = excluded.manifest,
     -- Past the namespace's newest stamp (docs/sql-internals.md, "Schedule lock").
     modified_at_utc = MAX({{now}}, COALESCE((SELECT MAX(d.modified_at_utc) FROM {{schema}}.definitions d WHERE d.namespace_id = @p_namespace_id), 0) + 1),
     version = {{schema}}.definitions.version + 1

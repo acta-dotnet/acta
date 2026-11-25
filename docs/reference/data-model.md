@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **17 entities**, **251 columns**, **41 indexes**, **36 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **17 entities**, **252 columns**, **41 indexes**, **36 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -239,6 +239,7 @@ The live job policy: one row per definition, the single source of truth for ever
 | `created_at_utc`<a id="column-acta-definitions--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the definition row was first registered. Set server-side. |
 | `modified_at_utc`<a id="column-acta-definitions--modified-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the definition row was last updated (registration or operator override edit). Set server-side on every mutation; keys the per-namespace definition reload tick. |
 | `version`<a id="column-acta-definitions--version"></a> | `Int64` | · | no | `0` | concurrency token | Optimistic-concurrency token; SPs manually increment via `SET version = version + 1` on every UPDATE. |
+| `manifest`<a id="column-acta-definitions--manifest"></a> | `AsciiString` | max | no | · | · | The durable names the job's handler records, as the deploying build read them: the descriptor's `DurableNames` text as given, or every kind unknown when no generator read the handler. Code-owned and part of `DefinitionHash`, so a build whose names changed rewrites the definition. |
 
 **Indexes**
 

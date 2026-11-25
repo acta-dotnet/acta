@@ -194,6 +194,7 @@ internal static class SqlServerTableParameters
         new("lane_name", SqlDbType.VarChar, 128),
         new("default_input_format_id", SqlDbType.TinyInt),
         new("default_input", SqlDbType.VarBinary, -1),
+        new("manifest", SqlDbType.VarChar, -1),
     ];
 
     internal static IEnumerable<SqlDataRecord>? BuildDefinitionRecords(IReadOnlyList<DefinitionValues> rows)
@@ -235,6 +236,7 @@ internal static class SqlServerTableParameters
                 SetNullableString(record, 27, row.LaneName);
                 record.SetByte(28, row.DefaultInputFormatId);
                 SetBytesOrNull(record, 29, row.DefaultInput, row.DefaultInputFormatId != 0);
+                record.SetString(30, row.Manifest);
                 yield return record;
             }
         }

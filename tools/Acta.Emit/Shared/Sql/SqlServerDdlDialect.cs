@@ -216,6 +216,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
                 lane_name                            VARCHAR(128)  NULL,
                 default_input_format_id              TINYINT       NOT NULL,
                 default_input                        VARBINARY(MAX) NULL,
+                manifest                             VARCHAR(MAX)  NOT NULL,
                 PRIMARY KEY (definition_name)
             );');
             GO

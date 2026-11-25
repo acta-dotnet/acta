@@ -423,4 +423,12 @@ internal sealed class DefinitionEntity : IEntity<int>
     [DbColumn("version", DbKind.Int64, Default = DbDefault.Zero)]
     [DbConcurrencyToken]
     public long Version { get; set; }
+
+    /// <summary>
+    /// The durable names the job's handler records, as the deploying build read them: the descriptor's
+    /// <c>DurableNames</c> text as given, or every kind unknown when no generator read the handler. Code-owned and part of
+    /// <see cref="DefinitionHash"/>, so a build whose names changed rewrites the definition.
+    /// </summary>
+    [DbColumn("manifest", DbKind.AsciiString, Size = -1)]
+    public string Manifest { get; internal set; } = default!;
 }

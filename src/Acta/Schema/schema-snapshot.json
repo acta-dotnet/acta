@@ -545,6 +545,10 @@
         {
           "Name": "version",
           "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
+        },
+        {
+          "Name": "manifest",
+          "Signature": "AsciiString|-1|0|0|False|None||coded=False|codeKind=|caseExact=False"
         }
       ],
       "Indexes": [
@@ -1524,7 +1528,7 @@
       "claim_jobs": "45f1239e9479d340270e3f6e568298e32f86697e9b03eccea4a1ad35ed4028c2",
       "complete_executions": "a60b9dbb13b778481a4144178d848f64b2a16f20af48f67f0591cc7fafe67f8d",
       "complete_job_step": "de1e660180326bbcdeeaede49ee830b32e6176dd88771569b19769ae98b6c6ac",
-      "definitions_view": "37ce034c0038104a58ab838ee49d6371b3e9c87f275d7eed8973533a71ed1a50",
+      "definitions_view": "8a12c6bc7f04f3cd2cf9f3491c5a213f291af908306c111ac749c28040838962",
       "deployments_view": "96fc0284fb1f47ce344419e633b8f89ade24ded7c4a118d0a514015548affa63",
       "enqueue_job": "479777aadba1341089b8cf21d9a61eee08b6c4d15863958ee8d9eb14c0fe89a8",
       "enqueue_jobs": "9908c782b301d0281c5274f1eb5c7be8ac816ce441eefce60a6a86b9054d4b3e",
@@ -1550,7 +1554,7 @@
       "claim_jobs": "f613a8ae30c20f05ebd5e7d68bda9ca001285a4da58ab7fee24c6d71f45454ac",
       "complete_executions": "b158ae0284e06a5a815488f89e9974f28b7dd74df76ba6fb38ba06ba295776cc",
       "complete_job_step": "1a5f04ae5589a9dc44a1f14d45242b20e9929dc9bafc58ec734f85b499e94614",
-      "definitions_view": "73079312449e4115ccd6444faacc19310477e981bc9788927c3022b841142803",
+      "definitions_view": "2afc369093cc7c7a09144b9173cb91fc9640fd4556e596c479ee4e90e0e48afe",
       "deployments_view": "6c8ab23e15969f1ec2d9116019d27f88d713c0b218d13ddd68390e04d74c513a",
       "enqueue_job": "4a5c8e07191fd9a9063c38fb43e7fd513feef3d6834e73c5a7a02ceb397a238b",
       "enqueue_jobs": "faae237f7faed1a15397a21617bc0845a1b8118b4d30933b54196610db0fca00",
@@ -1571,7 +1575,7 @@
       "alerts_view": "cef158903005e54de1b00fb7e98c4d277e5aba26871dcd56a5bc8e34a4563164",
       "calendars_view": "a7f297cd7b1aac0c26d4fdeed14f3b66ba4ec4fe911fadc8a89a9ad3fcc575b2",
       "checkpoints_view": "1d6809d4774b8f359786555484862f48e07d6a7d839cd8f11a86da31ade63144",
-      "definitions_view": "ca33d43f378a97d00a672b5c8a6d2450bf99df510e008d3801c423ae4ec5c0b0",
+      "definitions_view": "35b3bb4f1e67bbc0efbfa1ab27b261e516ef2e2c74f91ad6c8cafa3a44fde559",
       "deployments_view": "0dedc9b2b0447dacab93f35b0cd4ab2341d51288d237257af8ba54b03b682ec1",
       "events_view": "b16b66e05a6a4f3a201841afd1c8042cdd8d671e9a9f0a0058f6558140d7faa6",
       "jobs_view": "3afcbc0e0614a51fcedfd0522f31a72361d2cdd08b6dc89061d671c8c2d4b5bd",

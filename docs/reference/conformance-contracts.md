@@ -395,6 +395,19 @@
   - A retired definition stays in the catalog with its Retired status
   - The catalog holds only the asked namespace's definitions
 
+### The manifest read answers the named definitions of one namespace
+- **Contract:** ListDefinitionManifests answers the stored manifest of each named definition in one namespace, and nothing for a name with no definition there.
+- **Guarantees:**
+  - The read answers each named definition's manifest and nothing for a name with no definition
+
+### A definition stores the durable names its build read
+- **Contract:** Stores the descriptor's durable-name manifest as given, or every kind unknown, and hashes it, so changed names change the definition.
+- **Guarantees:**
+  - A definition stores its descriptor's manifest as the descriptor carries it
+  - A descriptor without a manifest stores every kind unknown
+  - The same names registered again write no definition
+  - A renamed step changes the definition, its version, and its stored manifest
+
 ### Registration writes what changed and leaves what the manifest omits
 - **Contract:** Writes a definition only when it is new, not Active, or changed, and never touches a definition the manifest omits.
 - **Guarantees:**
@@ -3270,6 +3283,7 @@
 | `ListChildJobsByName` | yes | yes | yes |
 | `ListCurrentCalendars` | yes | yes | yes |
 | `ListDefinitionContracts` | yes | yes | yes |
+| `ListDefinitionManifests` | yes | yes | yes |
 | `ListDefinitions` | yes | yes | yes |
 | `ListDeliverableAlerts` | yes | yes | yes |
 | `ListDueSchedules` | yes | yes | yes |

@@ -53,6 +53,7 @@ BEGIN TRY
         display_name = src.display_name,
         description = src.description,
         definition_hash = src.definition_hash,
+        manifest = src.manifest,
         modified_at_utc = @stamp,
         version = jd.version + 1
     -- Every read of definitions seeks the namespace's names (docs/sql-internals.md, "Locking reads seek").
@@ -83,7 +84,8 @@ BEGIN TRY
         alert_channel_name, runbook_url,
         display_name, description,
         definition_hash, created_deployment_version,
-        created_at_utc, modified_at_utc, version
+        created_at_utc, modified_at_utc, version,
+        manifest
     )
     SELECT
         @p_namespace_id,
@@ -121,7 +123,8 @@ BEGIN TRY
         @p_created_deployment_version,
         @now,
         @stamp,
-        0
+        0,
+        src.manifest
     FROM @p_definitions src
     WHERE NOT EXISTS (
         SELECT 1 FROM {{schema}}.definitions jd WITH (FORCESEEK (ux_definitions_namespace_name (namespace_id, definition_name)))

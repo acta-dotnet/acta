@@ -197,6 +197,7 @@ internal sealed class RegisterDefinitionsHandler(IDbSession session, ISqlDialect
         var displayName = descriptor.DisplayName;
         var description = descriptor.Description;
         var contract = JobDefinitionRegistration.ContractOf(descriptor);
+        var manifest = DurableNameManifest.Of(descriptor);
 
         JobDefinitionRegistration.ValidateDescriptorShape(descriptor, namespaceId.ToString(CultureInfo.InvariantCulture));
 
@@ -235,6 +236,7 @@ internal sealed class RegisterDefinitionsHandler(IDbSession session, ISqlDialect
             contract.ResultFormatId.ToString(c),
             contract.ResultFormatName,
             lane,
+            manifest,
         ];
 
         // The schedules as the descriptor carries them, in name order, so reordering the attributes changes nothing. A
@@ -292,7 +294,8 @@ internal sealed class RegisterDefinitionsHandler(IDbSession session, ISqlDialect
             RunbookUrl: runbookUrl,
             DisplayName: displayName,
             Description: description,
-            DefinitionHash: definitionHash
+            DefinitionHash: definitionHash,
+            Manifest: manifest
         );
     }
 }

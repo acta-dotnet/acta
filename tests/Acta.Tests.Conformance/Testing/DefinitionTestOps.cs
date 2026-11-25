@@ -22,12 +22,20 @@ internal static class DefinitionTestOps
     )
         where TManifest : IJobManifest => RegisterAsync(services, namespaceId, TManifest.Descriptors.Descriptors, ct);
 
+    /// <summary>Registers <paramref name="descriptors"/> as <see cref="RegisterDefinitionsAsync"/> does, and answers each definition's id.</summary>
+    public static async Task<IReadOnlyDictionary<string, int>> RegisterAsync(
+        IServiceProvider services,
+        int namespaceId,
+        ImmutableArray<JobDescriptor> descriptors,
+        CancellationToken ct
+    ) => (await RegisterDefinitionsAsync(services, namespaceId, descriptors, ct)).DefinitionIds;
+
     /// <summary>
     /// Registers <paramref name="descriptors"/> through the handler a deploy runs, in passes: a registration that waited
     /// out its command timeout behind the other specs' registrations, or lost a race for the same new rows, runs again,
     /// and registering the same descriptors again changes nothing.
     /// </summary>
-    public static async Task<IReadOnlyDictionary<string, int>> RegisterAsync(
+    public static async Task<RegisterDefinitionsResponse> RegisterDefinitionsAsync(
         IServiceProvider services,
         int namespaceId,
         ImmutableArray<JobDescriptor> descriptors,
@@ -43,20 +51,18 @@ internal static class DefinitionTestOps
                         .GetRequiredService<ListDefinitionContractsHandler>()
                         .HandleAsync(new ListDefinitionContractsQuery(namespaceId), ct)
                 ).Contracts;
-                return (
-                    await services
-                        .GetRequiredService<RegisterDefinitionsHandler>()
-                        .HandleAsync(
-                            new RegisterDefinitionsCommand(
-                                namespaceId,
-                                descriptors,
-                                stored,
-                                "test",
-                                services.GetRequiredService<IOptions<JobsOptions>>().Value.Retention
-                            ),
-                            ct
-                        )
-                ).DefinitionIds;
+                return await services
+                    .GetRequiredService<RegisterDefinitionsHandler>()
+                    .HandleAsync(
+                        new RegisterDefinitionsCommand(
+                            namespaceId,
+                            descriptors,
+                            stored,
+                            "test",
+                            services.GetRequiredService<IOptions<JobsOptions>>().Value.Retention
+                        ),
+                        ct
+                    );
             }
             catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException && attempt < RegistrationPasses)
             {

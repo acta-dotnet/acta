@@ -123,7 +123,8 @@ CREATE TABLE IF NOT EXISTS {{schema}}.definitions (
     description_effective varchar(512) GENERATED ALWAYS AS (COALESCE(description_override, description)) STORED,
     created_at_utc timestamptz DEFAULT now() NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL,
+    manifest text NOT NULL
     , CONSTRAINT pk_definitions PRIMARY KEY (definition_id)
     , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts >= 1)
     , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override >= 1)
@@ -4100,7 +4101,8 @@ SELECT
     d.runbook_url_effective,
     d.created_at_utc,
     d.modified_at_utc,
-    d.version
+    d.version,
+    d.manifest
 FROM {{schema}}.definitions AS d
 JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = d.namespace_id;
 
@@ -4310,5 +4312,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261126131237_init', {{content_hash}})
+VALUES ('M20261126140248_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

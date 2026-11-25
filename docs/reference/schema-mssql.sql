@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261126131237_init has no upgrade path: provision a new one.
+-- init migration other than M20261126140248_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261126131237_init')
+    WHERE name NOT IN ('M20261126140248_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261126131237_init =====
+-- ===== BEGIN M20261126140248_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -208,7 +208,8 @@ CREATE TABLE acta.definitions (
     description_effective AS (COALESCE(description_override, description)) PERSISTED,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL,
+    manifest varchar(max) NOT NULL
     , CONSTRAINT pk_definitions PRIMARY KEY (definition_id)
     , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts >= 1)
     , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override >= 1)
@@ -672,6 +673,7 @@ EXEC(N'CREATE TYPE acta.register_definitions AS TABLE (
     lane_name                            VARCHAR(128)  NULL,
     default_input_format_id              TINYINT       NOT NULL,
     default_input                        VARBINARY(MAX) NULL,
+    manifest                             VARCHAR(MAX)  NOT NULL,
     PRIMARY KEY (definition_name)
 );');
 GO
@@ -4665,7 +4667,8 @@ SELECT
     d.runbook_url_effective,
     d.created_at_utc,
     d.modified_at_utc,
-    d.version
+    d.version,
+    d.manifest
 FROM acta.definitions AS d
 JOIN acta.namespaces AS ns ON ns.namespace_id = d.namespace_id
 GO
@@ -4898,11 +4901,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261126131237_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261126140248_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261126131237_init', NULL);
+VALUES ('M20261126140248_init', NULL);
 GO
--- ===== END M20261126131237_init =====
+-- ===== END M20261126140248_init =====
 GO
 COMMIT TRANSACTION;
 GO

@@ -35,5 +35,6 @@ internal sealed record DefinitionValues(
     string? RunbookUrl,
     string? DisplayName,
     string? Description,
-    string DefinitionHash
+    string DefinitionHash,
+    string Manifest
 );

@@ -13,7 +13,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261126131237_init has no upgrade path: provision a new one.
+-- init migration other than M20261126140248_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: psql -v ON_ERROR_STOP=1. A client that runs on past a failed statement would reach the
@@ -44,14 +44,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261126131237_init')
+        WHERE name NOT IN ('M20261126140248_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261126131237_init =====
+-- ===== BEGIN M20261126140248_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -177,7 +177,8 @@ CREATE TABLE IF NOT EXISTS acta.definitions (
     description_effective varchar(512) GENERATED ALWAYS AS (COALESCE(description_override, description)) STORED,
     created_at_utc timestamptz DEFAULT now() NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
+    version bigint DEFAULT 0 NOT NULL,
+    manifest text NOT NULL
     , CONSTRAINT pk_definitions PRIMARY KEY (definition_id)
     , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts >= 1)
     , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override >= 1)
@@ -4154,7 +4155,8 @@ SELECT
     d.runbook_url_effective,
     d.created_at_utc,
     d.modified_at_utc,
-    d.version
+    d.version,
+    d.manifest
 FROM acta.definitions AS d
 JOIN acta.namespaces AS ns ON ns.namespace_id = d.namespace_id;
 
@@ -4364,10 +4366,10 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261126131237_init', NULL)
+VALUES ('M20261126140248_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261126131237_init =====
+-- ===== END M20261126140248_init =====
 
 COMMIT;
 

@@ -10,7 +10,7 @@ WITH batch AS (
         @p_d_default_input_format_id, @p_d_default_input,
         @p_d_tenant_requirement,
         @p_d_alert_channel_name, @p_d_runbook_url, @p_d_display_name, @p_d_description, @p_d_definition_hash,
-        @p_d_lane_name
+        @p_d_lane_name, @p_d_manifest
     ) AS b(definition_name, job_priority_code, max_attempts, concurrency_limit,
         rate_limit, rate_name,
         backoff,
@@ -21,7 +21,7 @@ WITH batch AS (
         event_recording_code, alert_profile_code, firing_failure_policy_code, scheduled_delivery_code,
         default_input_format_id, default_input,
         tenant_requirement_code,
-        alert_channel_name, runbook_url, display_name, description, definition_hash, lane_name)
+        alert_channel_name, runbook_url, display_name, description, definition_hash, lane_name, manifest)
 ),
 upserted AS (
     INSERT INTO {{schema}}.definitions (
@@ -60,7 +60,8 @@ upserted AS (
         created_deployment_version,
         created_at_utc,
         modified_at_utc,
-        version)
+        version,
+        manifest)
     SELECT
         @p_namespace_id,
         b.definition_name,
@@ -97,7 +98,8 @@ upserted AS (
         @p_created_deployment_version,
         statement_timestamp(),
         GREATEST(statement_timestamp(), (SELECT MAX(d.modified_at_utc) FROM {{schema}}.definitions d WHERE d.namespace_id = @p_namespace_id) + interval '1 microsecond'),
-        0
+        0,
+        b.manifest
     FROM batch b
     ON CONFLICT (namespace_id, definition_name) DO UPDATE SET
         definition_status_code = 10 /* DefinitionStatusCode.Active */,
@@ -130,6 +132,7 @@ upserted AS (
         display_name = EXCLUDED.display_name,
         description = EXCLUDED.description,
         definition_hash = EXCLUDED.definition_hash,
+        manifest = EXCLUDED.manifest,
         -- Taken after the deploy's lock (docs/sql-internals.md, "Schedule lock").
         modified_at_utc = GREATEST(statement_timestamp(), (SELECT MAX(d.modified_at_utc) FROM {{schema}}.definitions d WHERE d.namespace_id = @p_namespace_id) + interval '1 microsecond'),
         version = {{schema}}.definitions.version + 1

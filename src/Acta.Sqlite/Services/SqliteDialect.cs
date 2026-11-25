@@ -442,6 +442,7 @@ internal sealed partial class SqliteDialect : ISqlDialect
             WriteStringOrNull(writer, "display_name", row.DisplayName);
             WriteStringOrNull(writer, "description", row.Description);
             writer.WriteString("definition_hash", row.DefinitionHash);
+            writer.WriteString("manifest", row.Manifest);
         });
 
         AddText(command, "@p_definitions", definitions);

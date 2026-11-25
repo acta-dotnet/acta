@@ -122,7 +122,8 @@ CREATE TABLE IF NOT EXISTS {{schema}}.definitions (
     description_effective text AS (COALESCE(description_override, description)) STORED,
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
-    version integer DEFAULT 0 NOT NULL
+    version integer DEFAULT 0 NOT NULL,
+    manifest text NOT NULL
     , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts >= 1)
     , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override >= 1)
     , CONSTRAINT ck_definitions_execution_timeout CHECK (execution_timeout_seconds > 0)
@@ -564,7 +565,8 @@ SELECT
     d.runbook_url_effective,
     strftime('%Y-%m-%dT%H:%M:%fZ', d.created_at_utc / 1000.0, 'unixepoch') AS created_at_utc,
     strftime('%Y-%m-%dT%H:%M:%fZ', d.modified_at_utc / 1000.0, 'unixepoch') AS modified_at_utc,
-    d.version
+    d.version,
+    d.manifest
 FROM {{schema}}.definitions AS d
 JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = d.namespace_id;
 
@@ -781,5 +783,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261126131237_init', {{content_hash}})
+VALUES ('M20261126140248_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;
