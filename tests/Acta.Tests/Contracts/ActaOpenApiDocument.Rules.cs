@@ -28,6 +28,9 @@ internal static partial class ActaOpenApiDocument
     /// <summary>A worker ref: wrk_, then 32 hex digits in either case, then an address or nothing.</summary>
     public const string WorkerRefPattern = "^wrk_[0-9A-Fa-f]{32}" + AddressPattern;
 
+    /// <summary>A ledger ref: ldg_, then 32 hex digits in either case, and no address.</summary>
+    public const string LedgerRefPattern = "^ldg_[0-9A-Fa-f]{32}$";
+
     // A ref's optional address: @ and a ledger name as written, a lowercase letter and at most seven lowercase letters or digits.
     private const string AddressPattern = "(?:@[a-z][a-z0-9]{0,7})?$";
 

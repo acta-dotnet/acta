@@ -408,7 +408,7 @@ app.MapActa("/acta", options =>
 - **A query parameter a route does not declare is refused.** It answers 400 naming the parameter, so a mistyped filter never answers an unfiltered list; the OpenAPI document lists each route's parameters.
 - **Lists page by cursor.** Pass a page's `nextCursor` back as `cursor` until `hasMore` is false; a cursor is tied to its query, and a stale one is rejected. Pages default to 50 and cap at 100, and `includeTotal=true` adds `totalCount`; on `GET /events` it needs `jobRef`, or `entity` with `entityId`, and a definition's events and the outbox sources take none.
 - **A definition's performance is read from its events.** The definition page's Performance panel, and `GET /definitions/{jobNamespace}/{jobName}/performance?fromUtc=&toUtc=&intervalSeconds=` behind it, count the executions in the range that ended in success or in failure and give the p50, p95 and p99 of their durations, for each outcome, over the range and in each interval. The route also answers the same percentiles and histograms of how long those executions waited to be claimed (`waitP50Ms`, `waitP95Ms`, `waitP99Ms`, `succeededWaitBins`, `failedWaitBins`), counted over the executions that recorded a wait. A duration is one handler invocation as its worker timed it, so a job that waited and resumed counts only the execution that finished it, and a yielded or orphaned execution is not counted. The numbers are computed from retained events on each read, so event retention bounds how far back a window reads. A read takes the newest executions of its range up to a limit and says when it stopped there (`executionsHasMore`, `oldestAtUtc`). A definition that records failures only records a success when it follows a failure or closes an alert, so its succeeded durations are a partial set and the panel gives no failure rate. A window that spans a change of the definition's recording level mixes two recordings, which the panel cannot tell: its failure rate is comparable again once the window has passed the change. The trend marks each change of the namespace's deployment version in the window.
-- `GET /capabilities` reports whether controls are enabled, so a client can hide edit UI.
+- `GET /capabilities` reports whether controls are enabled, so a client can hide edit UI, and the ledger this host holds as `ledger` ([Ledger identity](#ledger-identity)).
 
 The [OpenAPI document](./reference/openapi.json) is a file in the repository, not a route the app serves: a client is generated from it with standard OpenAPI tools and pointed at your mount's API root. It lists every route below its server, `/acta/api`, the default mount's API root (`/v1/jobs/{jobRef}`), each with its operation's name in camelCase as its id (`getJob`, `pauseJob`, `listJobTags`); its introduction states the confirmation rule with the mount's header name. Every code is an open string whose `x-acta-known-values` names the values this version writes, so a client keeps a value it does not know. The `kind` of a move a job explanation suggests is a plain string whose description lists its values, and a client keeps an unknown one the same way. Under `/v1` the contract changes by addition: a later 1.x adds routes, optional request members, response members, and code values, and never removes or renames one or adds a required member to a request, so the definition overrides update keeps requiring exactly the members it requires at 1.0.
 
@@ -630,7 +630,7 @@ Running `jobs deploy`, or `jobs migrate` under the deploy login, as a step befor
 
 #### Ledger identity
 
-A ledger is one Acta database. Its identity is the newest row of the database's `ledgers` table, the one with the highest `ledger_id`: a ref, `ldg_` and 32 hex digits, which Acta only prints; a name; and the aliases, display name and description an operator sets by hand ([Rename Or Describe The Ledger](#rename-or-describe-the-ledger)). `operations.Ledger.GetAsync()` reads it.
+A ledger is one Acta database. Its identity is the newest row of the database's `ledgers` table, the one with the highest `ledger_id`: a ref, `ldg_` and 32 hex digits, which Acta only prints; a name; and the aliases, display name and description an operator sets by hand ([Rename Or Describe The Ledger](#rename-or-describe-the-ledger)). `operations.Ledger.GetAsync()` reads it. A host holds the copy it loaded or its own deploy committed, which `operations.Ledger.Current` and the `ledger` of `GET /capabilities` answer without a read, null while it holds none.
 
 - The database's first committed deploy from a host that runs a worker adds the row and mints its ref: `jobs deploy`, `jobs migrate`, or a start under `MigrateOnStartup`. A dry run and a refused deploy add none, and the schema script and `{Provider}Migrations.ApplyAsync`, which deploy nothing, leave the table empty, so two databases provisioned from one migrated copy get two refs.
 - A name is optional: a lowercase letter, then at most seven lowercase letters or digits, such as `eu`. There is no default name and no reserved one, and a ledger with no name prints every ref bare.
@@ -1786,8 +1786,8 @@ UPDATE acta_ledgers
 ```
 
 `display_name` and `description` are display text, set the same way (on SQL Server, write `N'...'` for text
-beyond ASCII). Acta reads them, in `operations.Ledger.GetAsync()` and the `ledger` object `jobs deploy --json`
-prints, and compares neither:
+beyond ASCII). Acta answers them, in `operations.Ledger.GetAsync()`, the `ledger` object `jobs deploy --json`
+prints and the `ledger` of `GET /capabilities`, and compares neither:
 
 ```sql
 UPDATE acta.ledgers

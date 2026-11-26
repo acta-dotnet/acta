@@ -6,7 +6,8 @@ internal sealed class LedgerOperations(
     ListEventsHandler listEvents,
     GetOverviewHandler getOverview,
     GetLedgerHandler getLedger,
-    RegisterLedgerHandler registerLedger
+    RegisterLedgerHandler registerLedger,
+    LedgerRegistry registry
 ) : ILedger
 {
     public Task<ListJobsResponse> ListJobsAsync(ListJobsQuery query, CancellationToken ct = default) => listJobs.HandleAsync(query, ct);
@@ -18,6 +19,8 @@ internal sealed class LedgerOperations(
         getOverview.HandleAsync(query, ct);
 
     public Task<GetLedgerResponse?> GetAsync(CancellationToken ct = default) => getLedger.HandleAsync(new GetLedgerQuery(null), ct);
+
+    public GetLedgerResponse? Current => registry.Current?.Ledger;
 
     /// <summary>
     /// Inside a deploy's transaction: adds the ledger row a database without one gets, or names an unnamed ledger, and

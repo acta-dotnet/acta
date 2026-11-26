@@ -15985,7 +15985,15 @@
                         "acta.enqueue",
                         "acta.control",
                         "acta.admin"
-                      ]
+                      ],
+                      "ledger": {
+                        "ledgerRef": "ldg_019826f00000700080000000000002a2",
+                        "ledgerName": null,
+                        "ledgerAliases": [ ],
+                        "displayName": "EMEA production",
+                        "description": "Billing for the EMEA entities.",
+                        "createdAtUtc": "2026-05-13T06:00:00Z"
+                      }
                     }
                   }
                 }
@@ -17700,7 +17708,8 @@
           "provider",
           "schema",
           "confirmationHeader",
-          "permissions"
+          "permissions",
+          "ledger"
         ],
         "type": "object",
         "properties": {
@@ -17730,9 +17739,20 @@
               "type": "string"
             },
             "description": "The permissions this caller holds, of acta.read, acta.enqueue, acta.control, and acta.admin: under RequirePermissions the ones whose policy the caller satisfies, otherwise all four. A control also needs controlsEnabled."
+          },
+          "ledger": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GetLedgerResponse"
+              }
+            ],
+            "description": "The ledger this host holds, the one it loaded or its own deploy committed, read from no database; null while it holds none."
           }
         },
-        "description": "What this host's API offers: whether the controls are enabled, the Acta version, the provider and schema behind it, and the name of the header that confirms a control request. An enabled control still needs its permission."
+        "description": "What this host's API offers: whether the controls are enabled, the Acta version, the provider, schema and ledger behind it, and the name of the header that confirms a control request. An enabled control still needs its permission."
       },
       "GetDefinitionInputTemplateResponse": {
         "required": [
@@ -18814,6 +18834,57 @@
         },
         "description": "One job: its identity, its place in its lineage, its status, when it runs next, who holds it, and when retention may delete it. The input and the result are stated by format and size, not included; read each from its own route."
       },
+      "GetLedgerResponse": {
+        "required": [
+          "ledgerRef",
+          "ledgerName",
+          "ledgerAliases",
+          "displayName",
+          "description",
+          "createdAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "ledgerRef": {
+            "description": "The ledger's ref, given by the database's first deploy.",
+            "$ref": "#/components/schemas/LedgerRef"
+          },
+          "ledgerName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The ledger's name; null until a deploy with ledger name names it."
+          },
+          "ledgerAliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The other names the ledger answers to, which an operator sets by hand."
+          },
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Display text for the ledger, which an operator sets by hand."
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Notes about the ledger, which an operator sets by hand."
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "description": "When the ledger's row was added.",
+            "format": "date-time"
+          }
+        },
+        "description": "Which ledger this database is: the newest row of its ledgers table."
+      },
       "GetNamespaceResponse": {
         "required": [
           "jobNamespace",
@@ -19332,6 +19403,11 @@
           "failed",
           "cancelled"
         ]
+      },
+      "LedgerRef": {
+        "pattern": "^ldg_[0-9A-Fa-f]{32}$",
+        "type": "string",
+        "description": "A ledger's public reference: ldg_ followed by the 32 lowercase hex digits of a UUID, such as ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01. A database's first deploy gives it one, and it keeps it."
       },
       "ListAlertsItem": {
         "required": [

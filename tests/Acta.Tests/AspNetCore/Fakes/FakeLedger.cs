@@ -1,8 +1,9 @@
 namespace Acta.Tests.AspNetCore.Fakes;
 
 /// <summary>
-/// <see cref="ILedger"/> over the found job: the job list is <see cref="Job"/> alone, the event list is empty, and the
-/// overview is a fixed set of counters. The two list reads record the query they were bound to.
+/// <see cref="ILedger"/> over the found job: the job list is <see cref="Job"/> alone, the event list is empty, the
+/// overview is a fixed set of counters, and no ledger is held until a test sets <see cref="Current"/>. The two list reads
+/// record the query they were bound to.
 /// </summary>
 internal sealed class FakeLedger : ILedger
 {
@@ -55,6 +56,8 @@ internal sealed class FakeLedger : ILedger
     public Func<ListEventsQuery, CancellationToken, Task<ListEventsResponse>> ListEvents { get; set; }
 
     public Func<GetOverviewQuery, CancellationToken, Task<GetOverviewResponse>> GetOverview { get; set; }
+
+    public GetLedgerResponse? Current { get; set; }
 
     Task<ListJobsResponse> ILedger.ListJobsAsync(ListJobsQuery query, CancellationToken ct) => ListJobs(query, ct);
 

@@ -1,6 +1,8 @@
 using Acta.Tests.Conformance.Contracts;
+using Acta.Tests.Conformance.Engine.Catalog;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace Acta.Tests.Conformance.Operations.Ledger;
@@ -122,6 +124,42 @@ public sealed class GetLedgerSpec : LedgerSpecBase
 
         Assert.Contains("'Old-1'", thrown.Message, StringComparison.Ordinal);
         Assert.Contains("ledger_aliases", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact(
+        DisplayName = "ILedger.Current is null until the process reads the ledger, then the copy it read, then the one its own deploy committed"
+    )]
+    public async Task Current_is_the_copy_the_process_holds()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await InsertAsync(new LedgerEntity { LedgerRef = Guid.CreateVersion7() }, ct);
+        await using var provider = Build(
+            j =>
+            {
+                j.Run<DurableNamesFirstManifest>(Unique("current"));
+                j.Services.Configure<SqlProviderOptions>(o => o.LedgerName = "eu");
+            },
+            First,
+            ContractDriftMode.Fail,
+            "deploy"
+        );
+        var ledger = provider.GetRequiredService<ILedger>();
+
+        Assert.Null(ledger.Current);
+        var read = Assert.IsType<GetLedgerResponse>(await ledger.GetAsync(ct));
+        Assert.Null(read.LedgerName);
+        Assert.Same(read, ledger.Current);
+
+        var error = new StringWriter();
+        var exitCode = await provider.GetServices<IHostedService>().OfType<CliCommandHost>().Single().RunAsync(TextWriter.Null, error, ct);
+
+        // The process's own deploy named the ledger, and the process holds the row as that deploy committed it.
+        Assert.True(exitCode == 0, error.ToString());
+        var row = Assert.Single(await ReadLedgersAsync(ct));
+        Assert.Equal("eu", row.LedgerName);
+        var current = Assert.IsType<GetLedgerResponse>(ledger.Current);
+        Assert.Equal((new LedgerRef(row.LedgerRef), row.LedgerName), (current.LedgerRef, current.LedgerName));
+        Assert.Equal(read.LedgerRef, current.LedgerRef);
     }
 
     private Task<int> InsertAsync(LedgerEntity row, CancellationToken ct) => Db.From<LedgerEntity>().InsertAsync<int>(row, ct);

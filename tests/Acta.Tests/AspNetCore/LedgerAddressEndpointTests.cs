@@ -346,9 +346,33 @@ public sealed class LedgerAddressEndpointTests
         return (response.StatusCode, text.Length == 0 ? null : JsonNode.Parse(text));
     }
 
-    private static async Task WithSqliteHostAsync(string? ledgerName, Func<HttpClient, string, Task> act)
+    private static Task WithSqliteHostAsync(string? ledgerName, Func<HttpClient, string, Task> act) =>
+        WithSqliteFileAsync(path => WithSqliteHostAsync(path, ledgerName, worker: true, client => act(client, path)));
+
+    /// <summary>Runs <paramref name="act"/> on the path of a throwaway SQLite file, deleted after it.</summary>
+    internal static async Task WithSqliteFileAsync(Func<string, Task> act)
     {
         var path = Path.Combine(Path.GetTempPath(), $"acta-ledger-address-{Guid.NewGuid():N}.db");
+        try
+        {
+            await act(path);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            foreach (var file in new[] { path, path + "-wal", path + "-shm" })
+            {
+                File.Delete(file);
+            }
+        }
+    }
+
+    /// <summary>
+    /// One lifetime of a host over the SQLite file at <paramref name="path"/>: its start migrates the file and, with a
+    /// <paramref name="worker"/>, deploys the test jobs, which gives the database its ledger.
+    /// </summary>
+    internal static async Task WithSqliteHostAsync(string path, string? ledgerName, bool worker, Func<HttpClient, Task> act)
+    {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
@@ -360,7 +384,10 @@ public sealed class LedgerAddressEndpointTests
                 o.MigrateOnStartup = true;
                 o.LedgerName = ledgerName;
             });
-            j.Run<TestJobs.TestJobsManifest>(Namespace, ownerTeam: "test");
+            if (worker)
+            {
+                j.Run<TestJobs.TestJobsManifest>(Namespace, ownerTeam: "test");
+            }
         });
         builder.Services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
         var app = builder.Build();
@@ -368,17 +395,12 @@ public sealed class LedgerAddressEndpointTests
         try
         {
             await app.StartAsync(TestContext.Current.CancellationToken);
-            await act(app.GetTestClient(), path);
+            await act(app.GetTestClient());
         }
         finally
         {
             await app.StopAsync(CancellationToken.None);
             await app.DisposeAsync();
-            SqliteConnection.ClearAllPools();
-            foreach (var file in new[] { path, path + "-wal", path + "-shm" })
-            {
-                File.Delete(file);
-            }
         }
     }
 }

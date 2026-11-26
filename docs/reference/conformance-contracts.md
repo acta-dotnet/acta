@@ -1939,6 +1939,7 @@
   - A display name and a description set by hand come back as written
   - A stored name that is not a ledger name fails the read and names the value
   - A stored alias that is not a ledger name fails the read and names the value
+  - ILedger.Current is null until the process reads the ledger, then the copy it read, then the one its own deploy committed
 
 ### GetOverview returns accurate health counters scoped to a namespace and globally
 - **Contract:** GetOverview returns non-negative health counters for the requested namespace and a globally-scoped result that is a superset of any namespace-scoped result.

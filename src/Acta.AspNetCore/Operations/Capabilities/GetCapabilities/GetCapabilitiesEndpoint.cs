@@ -7,8 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Acta.AspNetCore;
 
 /// <summary>
-/// GET /capabilities: answers <see cref="GetCapabilitiesResponse"/> from this host's options and provider. It takes no
-/// input and reads no database, so it answers no 400 and no 503.
+/// GET /capabilities: answers <see cref="GetCapabilitiesResponse"/> from this host's options, its provider and the ledger
+/// it holds. It reads no database, so it answers no 503.
 /// </summary>
 internal static class GetCapabilitiesEndpoint
 {
@@ -30,7 +30,8 @@ internal static class GetCapabilitiesEndpoint
                     Schema: schema,
                     ConfirmationHeader: options.ControlConfirmationHeaderName,
                     // Without RequirePermissions no policy exists to ask, and every route serves whoever reaches it.
-                    Permissions: options.RequirePermissions ? await PermissionFilter.HeldAsync(http) : PermissionFilter.Permissions
+                    Permissions: options.RequirePermissions ? await PermissionFilter.HeldAsync(http) : PermissionFilter.Permissions,
+                    Ledger: operations.Ledger.Current
                 );
                 return Results.Json(body, ActaApiJsonContext.Relaxed.GetCapabilitiesResponse);
             })

@@ -1211,6 +1211,7 @@ interface Acta.IJobs
     System.Threading.Tasks.Task<TResult> GetResultAsync<TResult>(Acta.JobLookup job, System.Threading.CancellationToken ct = default) where TResult : notnull
     System.Threading.Tasks.Task<TResult?> GetStepResultOrDefaultAsync<TResult>(Acta.JobLookup job, System.String name, System.Threading.CancellationToken ct = default)
 interface Acta.ILedger
+    Acta.GetLedgerResponse? Current { get; }
     System.Threading.Tasks.Task<Acta.GetLedgerResponse?> GetAsync(System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.GetOverviewResponse> GetOverviewAsync(Acta.GetOverviewQuery query, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ListEventsResponse> ListEventsAsync(Acta.ListEventsQuery query, System.Threading.CancellationToken ct = default)

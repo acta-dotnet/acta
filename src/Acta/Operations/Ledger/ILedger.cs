@@ -22,4 +22,10 @@ public interface ILedger
     /// addressed to a name its copy does not answer to makes it read the row again.
     /// </summary>
     Task<GetLedgerResponse?> GetAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// The ledger this process holds, with no read: what <see cref="GetAsync"/> answers once the process has loaded the
+    /// ledger or committed a deploy, and null before that. A started host has loaded it.
+    /// </summary>
+    GetLedgerResponse? Current { get; }
 }

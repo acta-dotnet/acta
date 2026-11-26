@@ -66,6 +66,7 @@ internal static class StagedFakes
         jobs.Explain = (job, _) => Task.FromResult<ExplainJobResponse?>(IsFound(job) ? Explanation : null);
         jobs.GetLineageMap = (job, _, _) => Task.FromResult<GetJobLineageMapResponse?>(IsFound(job) ? Lineage : null);
 
+        fakes.Ledger.Current = Ledger;
         fakes.Ledger.ListEvents = (query, _) =>
             Task.FromResult(new ListEventsResponse([Event], null, false, 50, query.IncludeTotal ? 1L : null));
         fakes.Alerts.List = (query, _) => Task.FromResult(new ListAlertsResponse([Alert], null, false, 50, query.IncludeTotal ? 1L : null));
@@ -165,6 +166,16 @@ internal static class StagedFakes
 
     /// <summary>The job the rejected ref names: a job with no input, so an input update has nothing to replace.</summary>
     private const long RejectedJobId = 43;
+
+    /// <summary>The ledger the host holds: unnamed, since every ref the fakes answer is bare, with an operator's display text.</summary>
+    private static readonly GetLedgerResponse Ledger = new(
+        new LedgerRef(new Guid("019826f0-0000-7000-8000-0000000002a2")),
+        LedgerName: null,
+        LedgerAliases: [],
+        DisplayName: "EMEA production",
+        Description: "Billing for the EMEA entities.",
+        CreatedAtUtc: At.AddDays(-30)
+    );
 
     // What a preview throws for a source the evaluator cannot read, with the calendar's own message.
     private static ScheduleEvaluationException Unevaluable() =>

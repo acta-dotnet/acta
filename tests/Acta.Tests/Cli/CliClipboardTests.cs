@@ -631,6 +631,8 @@ public class CliRunnerClipboardTests
 
         Task<GetLedgerResponse?> ILedger.GetAsync(CancellationToken ct) => Task.FromResult<GetLedgerResponse?>(null);
 
+        GetLedgerResponse? ILedger.Current => null;
+
         public Task<JobHandle> EnqueueAsync<TInput>(
             TInput input,
             Action<JobEnqueueOptionsBuilder>? configure = null,
