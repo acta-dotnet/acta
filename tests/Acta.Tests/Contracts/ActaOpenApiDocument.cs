@@ -437,10 +437,10 @@ internal static partial class ActaOpenApiDocument
         );
     }
 
-    // An enum is an open string whose known values the serializer writes; a ref is its string. An object leaves markers
-    // for the members its serializer omits when null, the ones it refuses when absent, and the get-only ones whose getter
-    // never returns null: the generator types a member nullable when its setter may take null, and with no setter at all
-    // it always does.
+    // An enum is an open string whose known values the serializer writes; a ref is its string, and so is a number the
+    // serializer writes as a string, an id's digits. An object leaves markers for the members its serializer omits when
+    // null, the ones it refuses when absent, and the get-only ones whose getter never returns null: the generator types a
+    // member nullable when its setter may take null, and with no setter at all it always does.
     private static Task ShapeSchema(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken _)
     {
         var type = Nullable.GetUnderlyingType(context.JsonTypeInfo.Type) ?? context.JsonTypeInfo.Type;
@@ -455,6 +455,12 @@ internal static partial class ActaOpenApiDocument
         else if (type == typeof(JobRef) || type == typeof(AlertRef) || type == typeof(WorkerRef))
         {
             schema.Type = context.JsonTypeInfo.Type == type ? JsonSchemaType.String : JsonSchemaType.String | JsonSchemaType.Null;
+        }
+        else if (context.JsonPropertyInfo?.NumberHandling is { } handling && handling.HasFlag(JsonNumberHandling.WriteAsString))
+        {
+            schema.Type = JsonSchemaType.String;
+            schema.Format = null;
+            schema.Pattern = DigitsPattern;
         }
         else if (type == typeof(JsonElement))
         {

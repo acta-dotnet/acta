@@ -313,6 +313,7 @@ internal static class StagedFakes
         JobNamespace: "billing",
         Entity: EntityCode.Job,
         EntityId: 42,
+        Subject: FakeJobs.FoundJobRef.ToString(),
         JobName: "send-invoice",
         JobRef: FakeJobs.FoundJobRef,
         LineageRootJobId: 40,

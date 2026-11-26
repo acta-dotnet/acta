@@ -5,6 +5,7 @@ import {
   api,
   apiHref,
   ApiError,
+  compareEventIds,
   controlRequest,
   getJobInputJson,
   getJobPayload,
@@ -324,4 +325,19 @@ test('a 401 ends the session: later calls fail without a request until the page 
   } finally {
     resetSessionForTests();
   }
+});
+
+test('compareEventIds orders ids as the numbers they spell, past 2^53 and across a change of length', () => {
+  // As numbers the two ids past 2^53 are one value.
+  assert.ok(compareEventIds('9007199254740992', '9007199254740993') < 0);
+  assert.ok(compareEventIds('9007199254740993', '9007199254740992') > 0);
+  assert.ok(compareEventIds('99', '100') < 0);
+  assert.ok(compareEventIds('100', '99') > 0);
+  assert.equal(compareEventIds('42', '42'), 0);
+  assert.deepEqual(['100', '9007199254740993', '9', '9007199254740992'].sort(compareEventIds), [
+    '9',
+    '100',
+    '9007199254740992',
+    '9007199254740993'
+  ]);
 });

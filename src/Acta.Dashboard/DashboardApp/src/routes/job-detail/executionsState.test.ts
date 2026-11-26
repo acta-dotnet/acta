@@ -13,12 +13,13 @@ let seq = 0;
 function event(overrides: Partial<EventItem>): EventItem {
   seq += 1;
   return {
-    eventId: seq,
+    eventId: String(seq),
     eventCode: 'job.execution-succeeded',
     createdAtUtc: '2026-08-09T10:00:0' + (seq % 10) + 'Z',
     jobNamespace: 'billing',
     entity: 'job',
-    entityId: 7,
+    entityId: '7',
+    subject: 'job_x',
     jobName: 'send-invoice',
     jobRef: 'job_x',
     lineageRootJobRef: null,
@@ -115,10 +116,13 @@ test('only closing events make rows: lifecycle events and an in-flight execution
 
 test('the latest closing event of an execution wins by event id', () => {
   const runs = deriveExecutions([
-    event({ eventId: 20, eventCode: 'job.execution-succeeded', executionNumber: 4 }),
-    event({ eventId: 10, eventCode: 'job.execution-orphaned', executionNumber: 4 }),
+    event({ eventId: '20', eventCode: 'job.execution-succeeded', executionNumber: 4 }),
+    event({ eventId: '9', eventCode: 'job.execution-orphaned', executionNumber: 4 }),
+    // As numbers the two ids past 2^53 are one value.
+    event({ eventId: '9007199254740992', eventCode: 'job.execution-succeeded', executionNumber: 5 }),
+    event({ eventId: '9007199254740993', eventCode: 'job.execution-failed', executionNumber: 5 }),
   ]);
-  assert.deepEqual(runs.map((run) => run.outcome), ['succeeded']);
+  assert.deepEqual(runs.map((run) => [run.executionNumber, run.outcome]), [[5, 'failed'], [4, 'succeeded']]);
 });
 
 test('executions sort newest-first', () => {

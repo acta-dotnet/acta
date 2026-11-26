@@ -6,8 +6,8 @@ import type { ExecutionStep } from './jobTimelineState.ts';
 
 // Execution 21 failed and execution 22 succeeded: the number counts claims, so a resume or a bounce adds one too.
 const events = [
-  { eventId: 2, eventCode: 'job.execution-succeeded', createdAtUtc: '2026-07-14T09:00:00Z', executionNumber: 22, durationMs: 40, message: null, detailsText: null },
-  { eventId: 1, eventCode: 'job.execution-failed', createdAtUtc: '2026-07-14T08:00:00Z', executionNumber: 21, durationMs: 40, message: 'Carrier refused the label.', detailsText: null }
+  { eventId: '2', eventCode: 'job.execution-succeeded', createdAtUtc: '2026-07-14T09:00:00Z', executionNumber: 22, durationMs: 40, message: null, detailsText: null },
+  { eventId: '1', eventCode: 'job.execution-failed', createdAtUtc: '2026-07-14T08:00:00Z', executionNumber: 21, durationMs: 40, message: 'Carrier refused the label.', detailsText: null }
 ];
 
 describe('JobTimeline', () => {
@@ -22,7 +22,7 @@ describe('JobTimeline', () => {
   it('links a child landing to the child its details name', () => {
     const child = 'job_0123456789abcdef0123456789abcdef';
     const landing = {
-      eventId: 3,
+      eventId: '3',
       eventCode: 'job.signal-raised',
       createdAtUtc: '2026-07-14T10:00:00Z',
       executionNumber: 2,

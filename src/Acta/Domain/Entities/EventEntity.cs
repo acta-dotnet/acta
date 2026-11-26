@@ -49,15 +49,15 @@ internal sealed class EventEntity : IEntity<long>
     public long Id { get; init; }
 
     /// <summary>
-    /// Namespace this event belongs to; per-namespace timeline queries seek without joining. Tenant events
-    /// belong to the sys namespace.
+    /// Namespace this event belongs to, and the subject itself on namespace events; per-namespace timeline queries seek
+    /// without joining. Tenant events belong to the sys namespace.
     /// </summary>
     [DbColumn("namespace_id", DbKind.Int32)]
     public int NamespaceId { get; init; }
 
     /// <summary>
-    /// Worker that wrote the event: an attempt's completion, a note, a worker lifecycle event, or the stale holder
-    /// of a reclaimed lease. No FK. 0 when no worker acted: worker ids start at 1, and the default lets those writes
+    /// Worker the event names: the one that wrote an attempt's completion or a note, the stale holder of a reclaimed
+    /// lease, and the subject itself on worker events, also when another worker's sweep wrote them. No FK. 0 when no worker acted: worker ids start at 1, and the default lets those writes
     /// leave the column out.
     /// </summary>
     [DbColumn("worker_id", DbKind.Int32, Default = DbDefault.Zero)]

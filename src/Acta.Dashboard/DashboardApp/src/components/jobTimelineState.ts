@@ -7,7 +7,7 @@ interface TimelineEvent {
   executionNumber?: number | null;
   detailsText?: string | null;
   entity?: string | null;
-  entityId?: number | null;
+  entityId?: string | null;
   jobRef?: string | null;
   actor?: string | null;
 }

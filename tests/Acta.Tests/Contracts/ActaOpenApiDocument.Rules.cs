@@ -28,6 +28,9 @@ internal static partial class ActaOpenApiDocument
     /// <summary>A worker ref: wrk_, then 32 hex digits in either case.</summary>
     public const string WorkerRefPattern = "^wrk_[0-9A-Fa-f]{32}$";
 
+    /// <summary>A 64-bit id the serializer writes as a string, as an event's ids are: decimal digits with no leading zero.</summary>
+    private const string DigitsPattern = "^[1-9][0-9]*$";
+
     /// <summary>Display text Acta keeps as given, such as a tag value: no control character.</summary>
     public const string DisplayValuePattern = "^[^\\u0000-\\u001F\\u007F-\\u009F]*$";
 
@@ -153,6 +156,7 @@ internal static partial class ActaOpenApiDocument
             "jobNamespace" => empty + NamePattern(NameSyntax.DefaultMaxLength),
             "jobName" => empty + NamePattern(NameSyntax.ExtendedMaxLength),
             "tenantName" or "lane" => "^" + TrimmedSpace + "*$|" + NamePattern(NameSyntax.ExtendedMaxLength),
+            "entityId" => empty + DigitsPattern,
             "nameContains" => route?.TrimEnd('/').Split('/')[^1] switch
             {
                 "namespaces" => FragmentPattern(NameSyntax.DefaultMaxLength),

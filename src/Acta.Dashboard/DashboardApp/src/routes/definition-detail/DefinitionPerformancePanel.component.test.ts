@@ -66,12 +66,13 @@ const page = (items: EventItem[], hasMore = false) =>
 
 // A namespace.deployed event, the given time after the start of the range the deployments read asked for.
 const deployed = (url: URL, afterMs: number, deploymentVersion: string, previousDeploymentVersion: string): EventItem => ({
-  eventId: afterMs,
+  eventId: String(afterMs),
   eventCode: 'namespace.deployed',
   createdAtUtc: new Date(Date.parse(url.searchParams.get('createdFromUtc')!) + afterMs).toISOString(),
   jobNamespace: 'billing',
   entity: 'namespace',
-  entityId: 1,
+  entityId: '1',
+  subject: 'billing',
   jobName: null,
   jobRef: null,
   lineageRootJobRef: null,

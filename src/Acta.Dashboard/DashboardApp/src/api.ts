@@ -163,17 +163,20 @@ export interface Paged<T> {
 }
 
 // One ledger event, as every events read returns it (the /events feed, a job's timeline, a definition's
-// trail). The subject is the kebab `entity` plus its numeric `entityId`, the one id the wire carries;
-// `jobRef` is set while a job subject's row exists. `message` is human text only, `actor` is who performed an
-// operator action (null for what the engine or a worker did), and `detailsText` is the details payload decoded
-// to text, usually a small JSON object of machine-readable text facts: read it with eventFacts.
+// trail). The subject is the kebab `entity` plus its internal `entityId`, and
+// `subject`, its public identity (a ref, a name, or a namespace/name path), null once the subject's row is gone.
+// Both ids are decimal strings, since a 64-bit id passes what a number holds exactly: order them with
+// compareEventIds. `message` is human text only, `actor` is who performed an operator action (null for what the
+// engine or a worker did), and `detailsText` is the details payload decoded to text, usually a small JSON object
+// of machine-readable text facts: read it with eventFacts.
 export interface EventItem {
-  eventId: number;
+  eventId: string;
   eventCode: string;
   createdAtUtc: string;
   jobNamespace: string;
   entity: string;
-  entityId: number;
+  entityId: string;
+  subject: string | null;
   jobName: string | null;
   jobRef: string | null;
   lineageRootJobRef: string | null;
@@ -184,6 +187,11 @@ export interface EventItem {
   message: string | null;
   actor: string | null;
   detailsText: string | null;
+}
+
+// Orders two event ids as the numbers they spell: a shorter id is the smaller, since an id has no leading zero.
+export function compareEventIds(a: string, b: string): number {
+  return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
 }
 
 export async function api<T>(

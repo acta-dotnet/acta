@@ -389,17 +389,14 @@ public sealed partial class OpenApiContractTests
         });
     }
 
+    /// <summary>The event list's id filter takes the id as an event writes it, a string, and refuses 0, which no row holds.</summary>
     [Fact]
-    public async Task A_numeric_id_filter_declares_its_minimum_of_1()
+    public async Task The_entity_id_filter_is_a_string_and_refuses_0()
     {
-        var ids = Operations(await ActaOpenApiDocument.GenerateAsync())
-            .SelectMany(operation => Elements(operation.Value["parameters"]).Select(parameter => (operation.Key, Parameter: parameter!)))
-            .Where(entry =>
-                entry.Parameter["in"]?.GetValue<string>() == "query"
-                && IsInteger(entry.Parameter["schema"])
-                && entry.Parameter["name"]!.GetValue<string>().EndsWith("Id", StringComparison.Ordinal)
-            )
-            .ToList();
+        var entityId = Assert.Single(
+            Elements(Operations(await ActaOpenApiDocument.GenerateAsync())["GET /v1/events"]["parameters"]),
+            parameter => parameter!["name"]!.GetValue<string>() == "entityId"
+        );
         var answered = HttpStatusCode.OK;
         await WithSqliteHostAsync(async client =>
         {
@@ -407,8 +404,8 @@ public sealed partial class OpenApiContractTests
             answered = response.StatusCode;
         });
 
-        Assert.Equal(["GET /v1/events entityId"], ids.Select(id => $"{id.Key} {id.Parameter["name"]}"));
-        Assert.All(ids, id => Assert.Equal(1, id.Parameter["schema"]!["minimum"]!.GetValue<int>()));
+        Assert.Equal("string", entityId!["schema"]!["type"]!.GetValue<string>());
+        Assert.Equal("^$|^[1-9][0-9]*$", entityId["schema"]!["pattern"]!.GetValue<string>());
         Assert.Equal(HttpStatusCode.BadRequest, answered);
     }
 

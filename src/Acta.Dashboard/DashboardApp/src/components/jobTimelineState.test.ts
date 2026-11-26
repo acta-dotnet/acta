@@ -62,13 +62,13 @@ test('a yielded attempt is presented by the outcome in its details, and an unrea
 
 test('an action the job took on itself reads as the job, and any other actor by name', () => {
   const resetBy = (actor: string | null) =>
-    timelineActor({ eventCode: 'job.state-reset', entity: 'job', entityId: 3, jobRef: 'job_aa', actor });
+    timelineActor({ eventCode: 'job.state-reset', entity: 'job', entityId: '3', jobRef: 'job_aa', actor });
   assert.equal(resetBy('job_aa'), 'the job');
   assert.equal(resetBy('job_bb'), 'job_bb');
   assert.equal(resetBy('marko'), 'marko');
   assert.equal(resetBy(null), null);
   // Only an event about the job reads so: an alert a job resolved names the job by its ref.
-  assert.equal(timelineActor({ eventCode: 'alert.resolved', entity: 'alert', entityId: 3, jobRef: null, actor: 'job_aa' }), 'job_aa');
+  assert.equal(timelineActor({ eventCode: 'alert.resolved', entity: 'alert', entityId: '3', jobRef: null, actor: 'job_aa' }), 'job_aa');
 });
 
 test('a steps line keeps its newest steps up to the cap, counts the earlier ones, and shows every step while expanded', () => {

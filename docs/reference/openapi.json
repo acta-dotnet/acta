@@ -15191,11 +15191,10 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "Only events about this subject id; requires entity.",
+            "description": "Only events about this subject id, the digits an event's entityId carries; requires entity.",
             "schema": {
-              "minimum": 1,
-              "type": "integer",
-              "format": "int64"
+              "pattern": "^$|^[1-9][0-9]*$",
+              "type": "string"
             }
           },
           {
@@ -15274,12 +15273,13 @@
                     "value": {
                       "items": [
                         {
-                          "eventId": 9001,
+                          "eventId": "9001",
                           "eventCode": "job.execution-failed",
                           "createdAtUtc": "2026-06-12T06:00:00Z",
                           "jobNamespace": "billing",
                           "entity": "job",
-                          "entityId": 42,
+                          "entityId": "42",
+                          "subject": "job_00000000000000000000000000000042",
                           "jobName": "send-invoice",
                           "jobRef": "job_00000000000000000000000000000042",
                           "lineageRootJobRef": "job_00000000000000000000000000000040",
@@ -15478,12 +15478,13 @@
                     "value": {
                       "items": [
                         {
-                          "eventId": 9001,
+                          "eventId": "9001",
                           "eventCode": "job.execution-failed",
                           "createdAtUtc": "2026-06-12T06:00:00Z",
                           "jobNamespace": "billing",
                           "entity": "job",
-                          "entityId": 42,
+                          "entityId": "42",
+                          "subject": "job_00000000000000000000000000000042",
                           "jobName": "send-invoice",
                           "jobRef": "job_00000000000000000000000000000042",
                           "lineageRootJobRef": "job_00000000000000000000000000000040",
@@ -15685,12 +15686,13 @@
                     "value": {
                       "items": [
                         {
-                          "eventId": 9001,
+                          "eventId": "9001",
                           "eventCode": "job.execution-failed",
                           "createdAtUtc": "2026-06-12T06:00:00Z",
                           "jobNamespace": "billing",
                           "entity": "job",
-                          "entityId": 42,
+                          "entityId": "42",
+                          "subject": "job_00000000000000000000000000000042",
                           "jobName": "send-invoice",
                           "jobRef": "job_00000000000000000000000000000042",
                           "lineageRootJobRef": "job_00000000000000000000000000000040",
@@ -19947,6 +19949,7 @@
           "jobNamespace",
           "entity",
           "entityId",
+          "subject",
           "jobName",
           "jobRef",
           "lineageRootJobRef",
@@ -19962,9 +19965,9 @@
         "type": "object",
         "properties": {
           "eventId": {
-            "type": "integer",
-            "description": "The event's id, which grows in the order events were written.",
-            "format": "int64"
+            "pattern": "^[1-9][0-9]*$",
+            "type": "string",
+            "description": "The event's id, which grows in the order events were written."
           },
           "eventCode": {
             "description": "What happened, as a dotted code such as job.purged.",
@@ -19984,16 +19987,23 @@
             "$ref": "#/components/schemas/EntityCode"
           },
           "entityId": {
-            "type": "integer",
-            "description": "The internal numeric id of the thing the event is about; it is the one internal id the API carries, because a purged job's events still name it.",
-            "format": "int64"
+            "pattern": "^[1-9][0-9]*$",
+            "type": "string",
+            "description": "The internal id of the thing the event is about; beside the event's own id it is the one internal id the API carries, because a purged job's events still name it."
+          },
+          "subject": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The public identity of the thing the event is about: the ref of a job, a worker or an alert, the name of a namespace or a tenant, a definition's jobNamespace/jobName, or a calendar's jobNamespace/calendarName, which names the family and not the version."
           },
           "jobName": {
             "type": [
               "null",
               "string"
             ],
-            "description": "The name of the definition of the job the event is about, when it is about a job."
+            "description": "The name of the definition the event is about, or of the definition of the job it is about."
           },
           "jobRef": {
             "oneOf": [
@@ -20081,7 +20091,7 @@
             "description": "The event's details as text, when it has any."
           }
         },
-        "description": "One event in a page. It names what it is about by entity and entityId; the refs and names beside them are null when absent, or once their row is gone."
+        "description": "One event in a page. It names what it is about by entity, entityId and subject; the subject and the refs and names beside them are null when absent, or once their row is gone."
       },
       "ListEventsResponse": {
         "required": [

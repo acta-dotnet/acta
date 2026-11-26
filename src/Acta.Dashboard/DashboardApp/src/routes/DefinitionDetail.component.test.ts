@@ -92,12 +92,13 @@ function pagedResponse(items: unknown[]) {
 
 function definitionEvent(overrides: Record<string, unknown>) {
   return {
-    eventId: 0,
+    eventId: '0',
     eventCode: 'definition.overrides-updated',
     createdAtUtc: '2026-07-14T08:00:00Z',
     jobNamespace,
     entity: 'definition',
-    entityId: 12,
+    entityId: '12',
+    subject: `${jobNamespace}/${jobName}`,
     jobName,
     jobRef: null,
     lineageRootJobRef: null,
@@ -112,21 +113,22 @@ function definitionEvent(overrides: Record<string, unknown>) {
   };
 }
 
-const overrideEvent = definitionEvent({ eventId: 1, message: 'Raised max attempts for the holiday backlog' });
+const overrideEvent = definitionEvent({ eventId: '1', message: 'Raised max attempts for the holiday backlog' });
 
 const retiredEvent = definitionEvent({
-  eventId: 3,
+  eventId: '3',
   eventCode: 'definition.retired',
   createdAtUtc: '2026-07-15T08:00:00Z',
   message: 'Handler left the build'
 });
 
 const executionEvent = definitionEvent({
-  eventId: 2,
+  eventId: '2',
   eventCode: 'job.execution-succeeded',
   createdAtUtc: '2026-07-14T09:00:00Z',
   entity: 'job',
-  entityId: 77,
+  entityId: '77',
+  subject: 'job_019f9b3509487d1b911f2020158384a3',
   jobRef: 'job_019f9b3509487d1b911f2020158384a3',
   executionNumber: 1,
   durationMs: 40,

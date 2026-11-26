@@ -3,21 +3,24 @@ using System.Text.Json.Serialization;
 namespace Acta;
 
 /// <summary>
-/// One event in a page. It names what it is about by entity and entityId; the refs and names beside them are null when absent, or
-/// once their row is gone.
+/// One event in a page. It names what it is about by entity, entityId and subject; the subject and the refs and names beside them are
+/// null when absent, or once their row is gone.
 /// </summary>
 /// <param name="LineageRootJobId">The lineage root job's internal id; the JSON omits it and carries lineageRootJobRef.</param>
 /// <param name="DefinitionId">The internal id of the definition the event concerns; the JSON omits it.</param>
 /// <param name="TenantId">The internal id of the tenant the event concerns; the JSON omits it and carries tenantName.</param>
-/// <param name="WorkerId">The internal id of the worker that recorded the event; the JSON omits it and carries workerRef.</param>
+/// <param name="WorkerId">The internal id of the worker the event names; the JSON omits it and carries workerRef.</param>
 /// <param name="EventId">The event's id, which grows in the order events were written.</param>
 /// <param name="EventCode">What happened, as a dotted code such as job.purged.</param>
 /// <param name="CreatedAtUtc">When the row was created, in UTC.</param>
 /// <param name="JobNamespace">The namespace the event was recorded in.</param>
 /// <param name="Entity">The kind of thing the event is about.</param>
-/// <param name="EntityId">The internal numeric id of the thing the event is about; it is the one internal id the API carries, because a
-/// purged job's events still name it.</param>
-/// <param name="JobName">The name of the definition of the job the event is about, when it is about a job.</param>
+/// <param name="EntityId">The internal id of the thing the event is about; beside the event's own id it is the one internal id the API
+/// carries, because a purged job's events still name it.</param>
+/// <param name="Subject">The public identity of the thing the event is about: the ref of a job, a worker or an alert, the name of a
+/// namespace or a tenant, a definition's jobNamespace/jobName, or a calendar's jobNamespace/calendarName, which names the
+/// family and not the version.</param>
+/// <param name="JobName">The name of the definition the event is about, or of the definition of the job it is about.</param>
 /// <param name="JobRef">The ref of the job the event is about, when it is about a job.</param>
 /// <param name="LineageRootJobRef">The ref of the job at the root of the event's job's lineage, the job itself for a root job, when the
 /// event is about a job.</param>
@@ -31,12 +34,13 @@ namespace Acta;
 /// handler asked for; null on an event the engine or a worker wrote, and when the operator was unknown.</param>
 /// <param name="DetailsText">The event's details as text, when it has any.</param>
 public sealed record ListEventsItem(
-    long EventId,
+    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)] long EventId,
     EventCode EventCode,
     DateTime CreatedAtUtc,
     string JobNamespace,
     EntityCode Entity,
-    long EntityId,
+    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)] long EntityId,
+    string? Subject,
     string? JobName,
     JobRef? JobRef,
     [property: JsonIgnore] long? LineageRootJobId,

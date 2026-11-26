@@ -1,4 +1,4 @@
-import type { EventItem, JobScheduleView } from '../../api.ts';
+import { compareEventIds, type EventItem, type JobScheduleView } from '../../api.ts';
 import { displayFormatter } from '../../format.ts';
 import { eventFacts } from '../../lib/eventFacts.ts';
 import type { JobExplanation, JobLineageNode, JobDetail } from './types.ts';
@@ -52,7 +52,7 @@ export function nextFiring(
 
 function newestFirst(events: readonly EventItem[]): EventItem[] {
   return [...events].sort(
-    (a, b) => new Date(b.createdAtUtc).getTime() - new Date(a.createdAtUtc).getTime() || b.eventId - a.eventId
+    (a, b) => new Date(b.createdAtUtc).getTime() - new Date(a.createdAtUtc).getTime() || compareEventIds(b.eventId, a.eventId)
   );
 }
 
@@ -63,7 +63,7 @@ function eventReasonText(event: EventItem): string | null {
 
 /** Merge the independently polled newest page with immutable pages accumulated by the history feed. */
 export function mergeJobEvents(head: readonly EventItem[], historyPages: readonly (readonly EventItem[])[]): EventItem[] {
-  const seen = new Set<number>();
+  const seen = new Set<string>();
   const merged: EventItem[] = [];
   for (const event of [...head, ...historyPages.flat()]) {
     if (seen.has(event.eventId)) continue;

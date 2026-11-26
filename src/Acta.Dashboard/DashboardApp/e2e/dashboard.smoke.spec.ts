@@ -60,12 +60,13 @@ const job = {
 
 // The failed attempt's one event: the job's final failure, which closes attempt 1.
 const event = {
-  eventId: 90,
+  eventId: '90',
   eventCode: 'job.failed',
   createdAtUtc: timestamp,
   jobNamespace: 'billing',
   entity: 'job',
-  entityId: 4242,
+  entityId: '4242',
+  subject: jobRef,
   jobName: 'send-invoice',
   jobRef,
   lineageRootJobRef: null,
@@ -291,6 +292,8 @@ async function mockDashboard(
     jobRow?: Record<string, unknown>;
     // The events the job's timeline reads; the one failure unless a test names them.
     jobEvents?: unknown[];
+    // The events the events feed reads; the one failure unless a test names them.
+    feedEvents?: unknown[];
     // The rows the job's steps read answers, newest first; none unless a test names them, and 'fault' answers a 503.
     steps?: unknown[] | 'fault';
     // Called for each read of the job's result, which answers {"sent":true}.
@@ -450,11 +453,12 @@ async function mockDashboard(
       const spanMs = Date.parse(url.searchParams.get('createdToUtc')!) - fromMs;
       const deployed = (share: number, deploymentVersion: string, previousDeploymentVersion: string) => ({
         ...event,
-        eventId: 100 + share * 100,
+        eventId: String(100 + share * 100),
         eventCode: 'namespace.deployed',
         createdAtUtc: new Date(fromMs + share * spanMs).toISOString(),
         entity: 'namespace',
-        entityId: 1,
+        entityId: '1',
+        subject: 'billing',
         jobName: null,
         jobRef: null,
         workerRef: null,
@@ -466,7 +470,7 @@ async function mockDashboard(
       return json(paged([deployed(0.8, '1.6.2+5c0ffee', '1.6.2+5c0ffee'), deployed(0.55, '1.6.2+5c0ffee', '1.6.1+b81d04e')]));
     }
     if (path === `jobs/${jobRef}/events`) return json(paged(options.jobEvents ?? [event]));
-    if (path === 'events') return json(paged([event]));
+    if (path === 'events') return json(paged(options.feedEvents ?? [event]));
     if (path === `jobs/${jobRef}/steps`) {
       if (options.steps === 'fault') return json({ title: 'Service unavailable.', status: 503 }, 503);
       return json(paged(options.steps ?? []));
@@ -610,8 +614,8 @@ test('executions disclosure summarizes the attempt and deep-links expanded', asy
 // execution ran that step alone and recorded it. The steps read answers newest first.
 const retriedJob = { ...job, status: 'succeeded', executionNumber: 2, failureCount: 0, modifiedAtUtc: '2026-07-14T08:05:00Z' };
 const retriedEvents = [
-  { ...event, eventId: 92, eventCode: 'job.execution-succeeded', createdAtUtc: '2026-07-14T08:05:00Z', executionNumber: 2, durationMs: 120, message: null, detailsText: null },
-  { ...event, eventId: 91, eventCode: 'job.execution-failed', createdAtUtc: '2026-07-14T08:00:00Z', executionNumber: 1, durationMs: 850, message: 'The mail server timed out.', detailsText: '{"reason":"unhandled-exception","to":"ready"}' }
+  { ...event, eventId: '92', eventCode: 'job.execution-succeeded', createdAtUtc: '2026-07-14T08:05:00Z', executionNumber: 2, durationMs: 120, message: null, detailsText: null },
+  { ...event, eventId: '91', eventCode: 'job.execution-failed', createdAtUtc: '2026-07-14T08:00:00Z', executionNumber: 1, durationMs: 850, message: 'The mail server timed out.', detailsText: '{"reason":"unhandled-exception","to":"ready"}' }
 ];
 // The first name has no hyphen, so only the line's own wrapping breaks it on a phone.
 const firstSteps = ['billing.provider.settlement.batch.export.reconcile.nightly.retry', 'book-shipment', 'charge-card', 'issue-invoice', 'reserve-stock', 'print-label', 'schedule-pickup', 'update-ledger', 'notify-warehouse'];
@@ -856,6 +860,26 @@ test('events feed reads a linked job\'s events and shows their subject, message,
   await details.click();
   await expect(page.locator('.technical-popover:popover-open').getByRole('button', { name: 'Copy details' })).toBeVisible();
   await expect(page.getByRole('link', { name: jobRef })).toBeVisible();
+});
+
+test('events feed links an alert by its ref, names a definition by its path, and a purged job by its kind and id', async ({ page }) => {
+  const alertRef = 'alr_019f9b3508007e4dbfd13d9d20bc81f4';
+  const quiet = { jobRef: null, workerRef: null, executionNumber: null, durationMs: null, message: null, detailsText: null };
+  await mockDashboard(page, {
+    controls: false,
+    feedEvents: [
+      { ...event, ...quiet, eventId: '9007199254740994', eventCode: 'alert.acknowledged', entity: 'alert', entityId: '9007199254740993', subject: alertRef },
+      { ...event, ...quiet, eventId: '9007199254740993', eventCode: 'definition.overrides-updated', entity: 'definition', entityId: '12', subject: 'billing/send-invoice' },
+      { ...event, ...quiet, eventId: '9007199254740992', eventCode: 'job.purged', entityId: '9007199254740993', subject: null }
+    ]
+  });
+  await page.goto('/#/events?ns=billing');
+
+  const subjects = page.locator('table.data td[data-label="Subject"]');
+  await expect(subjects).toHaveCount(3);
+  await expect(subjects.nth(0).getByRole('link', { name: alertRef })).toHaveAttribute('href', new RegExp(`alerts/${alertRef}`));
+  await expect(subjects.nth(1)).toHaveText('billing/send-invoice');
+  await expect(subjects.nth(2)).toHaveText('job #9007199254740993');
 });
 
 test('the Permanent jobs view lists jobs by the permanent kind code', async ({ page }) => {

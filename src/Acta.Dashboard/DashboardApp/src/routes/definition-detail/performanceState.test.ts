@@ -219,12 +219,13 @@ test('a small sample says which percentiles are the slowest execution', () => {
 
 // A namespace.deployed event with the details a deploy writes; null is one that set no version.
 const deployed = (createdAtUtc: string, details: Record<string, string> | null): EventItem => ({
-  eventId: Date.parse(createdAtUtc),
+  eventId: String(Date.parse(createdAtUtc)),
   eventCode: 'namespace.deployed',
   createdAtUtc,
   jobNamespace: 'billing',
   entity: 'namespace',
-  entityId: 1,
+  entityId: '1',
+  subject: 'billing',
   jobName: null,
   jobRef: null,
   lineageRootJobRef: null,
@@ -251,22 +252,30 @@ test('a deployment that changed the version is marked at its instant, oldest fir
   );
 
   assert.deepEqual(markers, [
-    { eventId: Date.parse(older), atUtc: older, at: 10, interval: 4, version: '2.4.0', previous: '2.3.7', edge: 'start', room: 65 },
-    { eventId: Date.parse(newer), atUtc: newer, at: 75, interval: 36, version: '2.4.1', previous: '2.4.0', edge: 'start', room: 25 }
+    { eventId: String(Date.parse(older)), atUtc: older, at: 10, interval: 4, version: '2.4.0', previous: '2.3.7', edge: 'start', room: 65 },
+    { eventId: String(Date.parse(newer)), atUtc: newer, at: 75, interval: 36, version: '2.4.1', previous: '2.4.0', edge: 'start', room: 25 }
   ]);
 });
 
-test('deployments at one instant are marked in the order of their ids', () => {
+test('deployments at one instant are marked in the order of their ids, past 2^53 and across a change of length', () => {
   const at = '2026-11-12T16:30:00Z';
   const markers = deploymentMarkers(
     [
-      { ...deployed(at, { deploymentVersion: '2.4.1', previousDeploymentVersion: '2.4.0' }), eventId: 8 },
-      { ...deployed(at, { deploymentVersion: '2.4.0', previousDeploymentVersion: '2.3.7' }), eventId: 7 }
+      { ...deployed(at, { deploymentVersion: '2.4.3', previousDeploymentVersion: '2.4.2' }), eventId: '9007199254740993' },
+      { ...deployed(at, { deploymentVersion: '2.4.1', previousDeploymentVersion: '2.4.0' }), eventId: '10' },
+      { ...deployed(at, { deploymentVersion: '2.4.2', previousDeploymentVersion: '2.4.1' }), eventId: '9007199254740992' },
+      { ...deployed(at, { deploymentVersion: '2.4.0', previousDeploymentVersion: '2.3.7' }), eventId: '9' }
     ],
     day
   );
 
-  assert.deepEqual(markers.map(({ eventId, version }) => [eventId, version]), [[7, '2.4.0'], [8, '2.4.1']]);
+  // As numbers the two ids past 2^53 are one value.
+  assert.deepEqual(markers.map(({ eventId, version }) => [eventId, version]), [
+    ['9', '2.4.0'],
+    ['10', '2.4.1'],
+    ['9007199254740992', '2.4.2'],
+    ['9007199254740993', '2.4.3']
+  ]);
 });
 
 test('a first deployment is marked, and the same version deployed again or a deploy with no version is not', () => {

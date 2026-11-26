@@ -15,6 +15,8 @@ SELECT TOP (@p_take)
     t.tenant_name,
     e.worker_id,
     wkr.worker_ref,
+    al.alert_ref,
+    cal.calendar_name,
     e.execution_number,
     e.duration_ms,
     e.wait_ms,
@@ -30,6 +32,8 @@ LEFT JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = e.def
 LEFT JOIN {{schema}}.tenants t
     ON t.tenant_id = COALESCE(e.tenant_id, CASE WHEN e.entity_code = 6 /* EntityCode.Tenant */ THEN e.entity_id END)
 LEFT JOIN {{schema}}.workers wkr WITH (FORCESEEK) ON wkr.worker_id = e.worker_id
+LEFT JOIN {{schema}}.alerts al WITH (FORCESEEK) ON e.entity_code = 1 /* EntityCode.Alert */ AND al.alert_id = e.entity_id
+LEFT JOIN {{schema}}.calendars cal WITH (FORCESEEK) ON e.entity_code = 2 /* EntityCode.Calendar */ AND cal.calendar_id = e.entity_id
 WHERE
     (@p_job_id IS NULL OR (e.entity_code = 4 /* EntityCode.Job */ AND e.entity_id = @p_job_id))
     AND (@p_lineage_root_job_id IS NULL OR e.lineage_root_job_id = @p_lineage_root_job_id)

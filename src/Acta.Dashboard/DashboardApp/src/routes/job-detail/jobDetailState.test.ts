@@ -12,7 +12,7 @@ import {
 import type { EventItem } from '../../api.ts';
 import type { JobDetail } from './types.ts';
 
-const event = (eventId: number, createdAtUtc: string, message: string | null = null, detailsText: string | null = null): EventItem => ({
+const event = (eventId: string, createdAtUtc: string, message: string | null = null, detailsText: string | null = null): EventItem => ({
   eventId,
   createdAtUtc,
   message,
@@ -21,7 +21,8 @@ const event = (eventId: number, createdAtUtc: string, message: string | null = n
   eventCode: `event-${eventId}`,
   jobNamespace: 'billing',
   entity: 'job',
-  entityId: 1,
+  entityId: '1',
+  subject: 'job_1',
   jobName: 'invoice',
   jobRef: 'job_1',
   lineageRootJobRef: null,
@@ -33,14 +34,14 @@ const event = (eventId: number, createdAtUtc: string, message: string | null = n
 
 test('event head replaces overlapping history without duplicating immutable pages', () => {
   const merged = mergeJobEvents(
-    [event(4, '2026-01-04T00:00:00Z'), event(3, '2026-01-03T00:00:00Z')],
+    [event('4', '2026-01-04T00:00:00Z'), event('3', '2026-01-03T00:00:00Z')],
     [
-      [event(3, '2026-01-03T00:00:00Z'), event(2, '2026-01-02T00:00:00Z')],
-      [event(1, '2026-01-01T00:00:00Z')]
+      [event('3', '2026-01-03T00:00:00Z'), event('2', '2026-01-02T00:00:00Z')],
+      [event('1', '2026-01-01T00:00:00Z')]
     ]
   );
 
-  assert.deepEqual(merged.map((item) => item.eventId), [4, 3, 2, 1]);
+  assert.deepEqual(merged.map((item) => item.eventId), ['4', '3', '2', '1']);
 });
 
 test('child rollup is deterministic by count then status', () => {
@@ -101,7 +102,7 @@ test('incident summary includes current evidence in newest-first order', () => {
   const summary = buildIncidentSummary(
     snapshot,
     null,
-    [event(1, '2026-01-01T00:00:00Z', null, '{"reason":"wait-timed-out"}'), event(2, '2026-01-02T00:00:00Z', 'timeout')],
+    [event('1', '2026-01-01T00:00:00Z', null, '{"reason":"wait-timed-out"}'), event('2', '2026-01-02T00:00:00Z', 'timeout')],
     'http://localhost/#/jobs/job_1'
   );
 

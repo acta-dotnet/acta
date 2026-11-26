@@ -136,7 +136,7 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | Operation | Facade | HTTP | CLI | SQL | Writes | Specs |
 | --- | --- | --- | --- | --- | --- | --- |
 | `GetOverview` | `ILedger.GetOverviewAsync` | `GET /overview` (`getOverview`, `acta.read`) | · | inline | · | `GetOverviewSpec` |
-| `ListEvents` | `ILedger.ListEventsAsync` | `GET /events` (`listEvents`, `acta.read`)<br>`GET /jobs/{jobRef}/events` (`listJobEvents`, `acta.read`)<br>`GET /definitions/{jobNamespace}/{jobName}/events` (`listDefinitionEvents`, `acta.read`) | `events` | inline | · | `ListEventsFilterMatrixSpec`, `ListEventsSpec`, `ListEventsWorkerSpec` |
+| `ListEvents` | `ILedger.ListEventsAsync` | `GET /events` (`listEvents`, `acta.read`)<br>`GET /jobs/{jobRef}/events` (`listJobEvents`, `acta.read`)<br>`GET /definitions/{jobNamespace}/{jobName}/events` (`listDefinitionEvents`, `acta.read`) | `events` | inline | · | `ListEventsFilterMatrixSpec`, `ListEventsSpec`, `ListEventsSubjectSpec`, `ListEventsWorkerSpec` |
 | `ListJobs` | `ILedger.ListJobsAsync` | `GET /jobs` (`listJobs`, `acta.read`) | · | inline | · | `ListJobsFilterMatrixSpec`, `ListJobsSpec` |
 
 ## Locks

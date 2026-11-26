@@ -55,7 +55,7 @@ permanent job through a real worker crash.
 
 ### Three identities
 
-- `JobId`: the internal numeric id, for joins, logs, and SQL debugging. A job's own JSON never carries it; an event names its subject by it (`entityId`).
+- `JobId`: the internal numeric id, for joins, logs, and SQL debugging. A job's own JSON never carries it; an event names its subject by it (`entityId`, a string of digits in JSON, as the event's own `eventId` is) and by its ref (`Subject`, null once the job's row is gone).
 - `JobRef`: the public handle, `job_` plus the 32 hex digits of a UUID, such as `job_01a14f4e954e7bf68ac609f3fcad8e3d`, so a ref copies and searches as one word. A ref Acta creates is a UUIDv7, so those sort by creation time; a job enqueued from SQL with no ref gets a random one. Parsing takes exactly that form, with the hex in any casing; a dashed or bare Guid does not parse. Once retention removes a job's row, a lookup by its ref finds nothing: its alerts go with it, and its events carry the numeric `JobId` until their own retention runs out. An explicit purge removes the job's events and alerts with it and leaves one `job.purged` event whose details carry the ref.
 - `IdempotencyKey`: the caller's key for a root job, unique within the namespace while the job holding it exists; retention frees it.
 

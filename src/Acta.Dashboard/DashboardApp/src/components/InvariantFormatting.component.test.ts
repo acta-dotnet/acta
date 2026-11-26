@@ -60,7 +60,7 @@ describe('invariant dashboard formatting', () => {
       props: {
         events: [
           {
-            eventId: 1,
+            eventId: '1',
             executionNumber: 12345,
             eventCode: 'job.execution-succeeded',
             durationMs: 1234567,

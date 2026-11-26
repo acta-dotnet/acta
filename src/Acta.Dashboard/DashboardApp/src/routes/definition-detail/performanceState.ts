@@ -1,4 +1,10 @@
-import type { DefinitionPerformance, DefinitionPerformanceBin, DefinitionPerformanceExecutions, EventItem } from '../../api.ts';
+import {
+  compareEventIds,
+  type DefinitionPerformance,
+  type DefinitionPerformanceBin,
+  type DefinitionPerformanceExecutions,
+  type EventItem
+} from '../../api.ts';
 import { displayFormatter } from '../../format.ts';
 import { eventFacts } from '../../lib/eventFacts.ts';
 
@@ -104,7 +110,7 @@ const NAME_END_ROOM = 16;
 const NAME_LEAST_ROOM = 8;
 
 export interface DeploymentMarker {
-  eventId: number;
+  eventId: string;
   atUtc: string;
   // Its place in percent of the range, and the interval it fell in.
   at: number;
@@ -123,7 +129,8 @@ export function deploymentMarkers(events: EventItem[], read: DefinitionPerforman
   const fromMs = Date.parse(read.fromUtc);
   const spanMs = Date.parse(read.toUtc) - fromMs;
   const markers: DeploymentMarker[] = [];
-  const oldestFirst = (a: EventItem, b: EventItem) => Date.parse(a.createdAtUtc) - Date.parse(b.createdAtUtc) || a.eventId - b.eventId;
+  const oldestFirst = (a: EventItem, b: EventItem) =>
+    Date.parse(a.createdAtUtc) - Date.parse(b.createdAtUtc) || compareEventIds(a.eventId, b.eventId);
   for (const event of [...events].sort(oldestFirst)) {
     const { deploymentVersion: version, previousDeploymentVersion: previous } = eventFacts(event.detailsText);
     const sinceMs = Date.parse(event.createdAtUtc) - fromMs;

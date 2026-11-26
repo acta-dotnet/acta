@@ -72,20 +72,16 @@ public sealed partial class OpenApiContractTests
     }
 
     /// <summary>
-    /// Integer-typed names the wire may carry. Every one is a value - a ledger position, a counter, a duration, a byte
-    /// size, a policy number, a page size, an HTTP status - never an entity identity. The set is a literal, so putting a
-    /// new integer on the wire is a deliberate edit here that a reviewer sees.
+    /// Integer-typed names the wire may carry. Every one is a value - a counter, a duration, a byte size, a policy number,
+    /// a page size, an HTTP status - never an entity identity or a row's id. The set is a literal, so putting a new integer
+    /// on the wire is a deliberate edit here that a reviewer sees.
     /// </summary>
     private static readonly HashSet<string> AllowedWireIntegers = new(StringComparer.Ordinal)
     {
-        // Ledger positions, counters, and the concurrency token.
-        "eventId",
+        // Counters and the concurrency token.
         "executionNumber",
         "startedExecutionNumber",
         "recordedExecutionNumber",
-        // An event's subject id beside its entity: the subject outlives its row (a purged job's tombstone still
-        // names it), so no ref can stand in for it.
-        "entityId",
         "occurrenceCount",
         "executionCount",
         "failureCount",

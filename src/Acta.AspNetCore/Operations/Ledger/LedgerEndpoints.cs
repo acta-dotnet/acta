@@ -123,9 +123,8 @@ internal static class LedgerEndpoints
                     ),
                     new QueryParameterDoc(
                         "entityId",
-                        QueryParameterKind.Long,
-                        "Only events about this subject id; requires entity.",
-                        Minimum: 1
+                        QueryParameterKind.String,
+                        "Only events about this subject id, the digits an event's entityId carries; requires entity."
                     ),
                     new QueryParameterDoc("tenantName", QueryParameterKind.String, "Only events stamped with this tenant name."),
                     new QueryParameterDoc("workerRef", QueryParameterKind.String, "Only events recorded by this worker ref."),

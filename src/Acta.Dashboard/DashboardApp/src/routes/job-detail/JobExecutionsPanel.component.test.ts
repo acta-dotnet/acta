@@ -40,12 +40,13 @@ function executingJob(executionNumber: number): JobDetail {
 
 function failed(executionNumber: number): EventItem {
   return {
-    eventId: executionNumber,
+    eventId: String(executionNumber),
     eventCode: 'job.execution-failed',
     createdAtUtc: '2026-07-14T07:58:00Z',
     jobNamespace: 'billing',
     entity: 'job',
-    entityId: 42,
+    entityId: '42',
+    subject: 'job_019f9b3509487d1b911f2020158384a3',
     jobName: 'send-invoice',
     jobRef: 'job_019f9b3509487d1b911f2020158384a3',
     lineageRootJobRef: null,

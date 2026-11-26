@@ -155,14 +155,18 @@
     {#snippet timeCell(evt)}
       <TimeCell value={evt.createdAtUtc} />
     {/snippet}
-    <!-- The subject links where the row carries its ref; otherwise its kind and numeric id name it. -->
+    <!-- A job, worker, or alert subject links by its ref, a named one shows its name or path, and one whose row is gone its kind and id. -->
     {#snippet subjectCell(evt)}
-      {#if evt.entity === 'job' && evt.jobRef}
-        <JobRef value={evt.jobRef} href={routes.job(evt.jobRef, { namespace: evt.jobNamespace })} copy />
-      {:else if evt.entity === 'worker' && evt.workerRef}
-        <JobRef value={evt.workerRef} href={routes.worker(evt.workerRef, { namespace: evt.jobNamespace })} />
+      {#if evt.entity === 'job' && evt.subject}
+        <JobRef value={evt.subject} href={routes.job(evt.subject, { namespace: evt.jobNamespace })} copy />
+      {:else if evt.entity === 'worker' && evt.subject}
+        <JobRef value={evt.subject} href={routes.worker(evt.subject, { namespace: evt.jobNamespace })} />
+      {:else if evt.entity === 'alert' && evt.subject}
+        <JobRef value={evt.subject} href={routes.alert(evt.subject, { namespace: evt.jobNamespace })} />
+      {:else if evt.subject}
+        {evt.subject}
       {:else}
-        <span class="dim">{evt.entity} #{displayFormatter.number(evt.entityId)}</span>
+        <span class="dim">{evt.entity} #{evt.entityId}</span>
       {/if}
     {/snippet}
     {#snippet nameCell(evt)}

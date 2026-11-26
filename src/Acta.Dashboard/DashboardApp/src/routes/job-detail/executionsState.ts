@@ -1,4 +1,4 @@
-import type { EventItem, JobStepItem } from '../../api.ts';
+import { compareEventIds, type EventItem, type JobStepItem } from '../../api.ts';
 import { eventFacts } from '../../lib/eventFacts.ts';
 import type { JobDetail } from './types.ts';
 import type { ExecutionStep, TimelineTone } from '../../components/jobTimelineState.ts';
@@ -63,7 +63,7 @@ export function deriveExecutions(events: EventItem[]): ExecutionSummary[] {
   for (const event of events) {
     if (!CLOSING_CODES.has(event.eventCode) || event.executionNumber == null) continue;
     const seen = closing.get(event.executionNumber);
-    if (!seen || event.eventId > seen.eventId) closing.set(event.executionNumber, event);
+    if (!seen || compareEventIds(event.eventId, seen.eventId) > 0) closing.set(event.executionNumber, event);
   }
 
   const summaries = [...closing].map(([executionNumber, end]): ExecutionSummary => {

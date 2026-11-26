@@ -2008,6 +2008,18 @@
   - A job timeline pages newest first with only that job's events and a job-scoped TotalCount matching the walk
   - ListJobEvents returns the keyset page and the job-scoped total from one command
 
+### An event names its subject by the subject's public identity
+- **Contract:** An event lists its subject by its public identity: a job's, worker's or alert's ref, another subject's name or namespace path, and null once its row is gone.
+- **Guarantees:**
+  - A job event's subject is the job's ref
+  - A worker event's subject is the worker's ref
+  - An alert event's subject is the alert's ref
+  - A calendar event's subject is the calendar's path under its namespace
+  - A definition event's subject is the definition's path under its namespace
+  - A namespace event's subject is the namespace's name
+  - A tenant event's subject is the tenant's name
+  - A purged job's tombstone lists with no subject
+
 ### An event stores its worker's id, or 0 when no worker owned it
 - **Contract:** An event a worker wrote stores that worker's id and lists with its ref, and a worker-less event stores worker_id 0 and lists with no worker.
 - **Guarantees:**
