@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **17 entities**, **252 columns**, **41 indexes**, **36 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **18 entities**, **259 columns**, **42 indexes**, **36 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -17,6 +17,7 @@ Structural reference for the Acta persistence model: **17 entities**, **252 colu
 | [`acta.jobs`](#entity-acta-jobs) | One row in `acta.jobs`, Acta's only work unit: the append-mostly identity/input record. | [`JobKindCode`](./code-families.md#code-family-jobkindcode), [`EventRecordingCode`](./code-families.md#code-family-eventrecordingcode), [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) |
 | [`acta.jobs_state`](#entity-acta-jobs-state) | The hot, mutable state of one job, one row per `jobs` row, split out so claim and complete churn never rewrites the identity and input row. | [`JobStatusCode`](./code-families.md#code-family-jobstatuscode), [`JobPriorityCode`](./code-families.md#code-family-jobprioritycode), [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) |
 | [`acta.lanes`](#entity-acta-lanes) | One lane in one namespace: the Jobs that reference it run one at a time, in job-id order. | · |
+| [`acta.ledgers`](#entity-acta-ledgers) | Which ledger this database is: the row with the highest `Id`. | · |
 | [`acta.locks`](#entity-acta-locks) | One named lock: the handler's `RunWithLockAsync` rows, the runner's concurrency slots (`{key}.0` to `{key}.{N-1}`), and the rate meter's bucket and reservation rows, which are never held. | · |
 | [`acta.namespaces`](#entity-acta-namespaces) | Service-owned execution boundary. | [`NamespaceStatusCode`](./code-families.md#code-family-namespacestatuscode) |
 | [`acta.schedules`](#entity-acta-schedules) | One named recurring schedule of a definition, with its own identity: its declaration and operator lifecycle. | [`ScheduleExpressionKindCode`](./code-families.md#code-family-scheduleexpressionkindcode), [`MisfireStrategyCode`](./code-families.md#code-family-misfirestrategycode), [`ScheduleFullBehaviorCode`](./code-families.md#code-family-schedulefullbehaviorcode), [`ScheduleExpireActionCode`](./code-families.md#code-family-scheduleexpireactioncode), [`ScheduleStatusCode`](./code-families.md#code-family-schedulestatuscode) |
@@ -450,6 +451,32 @@ One lane in one namespace: the Jobs that reference it run one at a time, in job-
 |---|---|---|---|---|
 | `ix_lanes_namespace` | `namespace_id`, `lane_id` | not unique | none | `maintenance` |
 | `ux_lanes_namespace_name` | `namespace_id`, `lane_name` | unique | none | `uniqueness` |
+
+---
+
+### `acta.ledgers` <a id="entity-acta-ledgers"></a>
+
+Which ledger this database is: the row with the highest `Id`. A first deploy inserts one; an operator may insert a newer one by hand, or set the aliases and the display text, which Acta never writes.
+
+**CLR type** `Acta.LedgerEntity` · **Primary key** `pk_ledgers` (`ledger_id`)
+
+**Columns**
+
+| Column | Kind | Size | Nullable | Default | Codes | Description |
+|---|---|---|---|---|---|---|
+| `ledger_id`<a id="column-acta-ledgers--ledger-id"></a> | `Int32` | · | no | `Identity` | PK |  |
+| `ledger_ref`<a id="column-acta-ledgers--ledger-ref"></a> | `Guid` | · | no | · | · | The ledger's public reference, rendered "ldg_" plus 32 hex digits; minted in C# by the first deploy. |
+| `ledger_name`<a id="column-acta-ledgers--ledger-name"></a> | `AsciiString` | 16 | yes | · | · | The ledger's name, written once from null by a deploy that configures `SqlProviderOptions.LedgerName`. |
+| `ledger_aliases`<a id="column-acta-ledgers--ledger-aliases"></a> | `AsciiString` | 256 | yes | · | · | The other names the ledger answers to, comma-delimited; written only by hand. |
+| `display_name`<a id="column-acta-ledgers--display-name"></a> | `UnicodeString` | 128 | yes | · | · | Display text for the ledger; written only by hand. |
+| `description`<a id="column-acta-ledgers--description"></a> | `UnicodeString` | 512 | yes | · | · | Operator notes about the ledger; written only by hand. |
+| `created_at_utc`<a id="column-acta-ledgers--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · |  |
+
+**Indexes**
+
+| Name | Columns | Uniqueness | Filter | Usage |
+|---|---|---|---|---|
+| `ux_ledgers_ref` | `ledger_ref` | unique | none | `uniqueness` |
 
 ---
 

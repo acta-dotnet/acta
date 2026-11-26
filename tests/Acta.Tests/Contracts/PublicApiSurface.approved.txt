@@ -995,6 +995,14 @@ sealed record Acta.GetJobResultResponse
 sealed record Acta.GetJobStatusResponse
     .ctor(Acta.JobStatusCode Status)
     Acta.JobStatusCode Status { get;init; }
+sealed record Acta.GetLedgerResponse
+    .ctor(Acta.LedgerRef LedgerRef, System.String? LedgerName, System.Collections.Generic.IReadOnlyList<System.String> LedgerAliases, System.String? DisplayName, System.String? Description, System.DateTime CreatedAtUtc)
+    Acta.LedgerRef LedgerRef { get;init; }
+    System.Collections.Generic.IReadOnlyList<System.String> LedgerAliases { get;init; }
+    System.DateTime CreatedAtUtc { get;init; }
+    System.String? Description { get;init; }
+    System.String? DisplayName { get;init; }
+    System.String? LedgerName { get;init; }
 sealed record Acta.GetNamespaceResponse
     .ctor(System.Int32 NamespaceId, System.String JobNamespace, Acta.NamespaceStatusCode Status, System.String? OwnerTeam, System.String? Description, System.String? DeploymentVersion, System.Int64 Version)
     Acta.NamespaceStatusCode Status { get;init; }
@@ -1201,6 +1209,7 @@ interface Acta.IJobs
     System.Threading.Tasks.Task<TResult> GetResultAsync<TResult>(Acta.JobLookup job, System.Threading.CancellationToken ct = default) where TResult : notnull
     System.Threading.Tasks.Task<TResult?> GetStepResultOrDefaultAsync<TResult>(Acta.JobLookup job, System.String name, System.Threading.CancellationToken ct = default)
 interface Acta.ILedger
+    System.Threading.Tasks.Task<Acta.GetLedgerResponse?> GetAsync(System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.GetOverviewResponse> GetOverviewAsync(Acta.GetOverviewQuery query, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ListEventsResponse> ListEventsAsync(Acta.ListEventsQuery query, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ListJobsResponse> ListJobsAsync(Acta.ListJobsQuery query, System.Threading.CancellationToken ct = default)
@@ -1732,6 +1741,18 @@ sealed class Acta.JsonJobPayloadSerializer : Acta.IJobPayloadSerializer
     static System.Text.Json.JsonSerializerOptions DefaultJsonOptions { get; }
 static class Acta.KeySyntax
     static System.String Canonicalize(System.String value, System.String paramName, System.Int32 maxLength = 128)
+record struct Acta.LedgerRef
+    .ctor(System.Guid Value)
+    System.Guid Value { get;init; }
+    System.String ToString()
+    const System.String Prefix = "ldg_"
+    static Acta.LedgerRef New()
+    static Acta.LedgerRef Parse(System.String value)
+    static System.Boolean TryParse(System.String? value, out Acta.LedgerRef ledgerRef)
+sealed class Acta.LedgerRefJsonConverter : System.Text.Json.Serialization.JsonConverter<Acta.LedgerRef>
+    .ctor()
+    Acta.LedgerRef Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
+    System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.LedgerRef value, System.Text.Json.JsonSerializerOptions options)
 sealed record Acta.ListAlertsItem
     .ctor(Acta.AlertRef AlertRef, System.Int64 AlertId, System.String JobNamespace, System.Nullable<System.Int64> JobId, System.Nullable<Acta.JobRef> JobRef, Acta.AlertSeverityCode Severity, Acta.AlertKindCode Kind, System.String Title, System.String Message, System.String ChannelName, System.Int32 OccurrenceCount, System.Nullable<System.DateTime> ResolvedAtUtc, Acta.AlertDeliveryStatusCode DeliveryStatus, System.Int32 RetryCount, System.Nullable<System.DateTime> RetryAfterUtc, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Nullable<System.DateTime> AcknowledgedAtUtc)
     Acta.AlertDeliveryStatusCode DeliveryStatus { get;init; }
@@ -2624,6 +2645,7 @@ sealed class Acta.SqlProviderOptions
     System.Int32 DeadlockRetryAttempts { get;set; }
     System.String ConnectionString { get;set; }
     System.String Schema { get;set; }
+    System.String? LedgerName { get;set; }
     System.TimeSpan CommandTimeout { get;set; }
     const System.Int32 MaxDeadlockRetryAttempts = 100
 record struct Acta.StepContext

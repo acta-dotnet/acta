@@ -62,6 +62,8 @@ internal sealed class FakeLedger : ILedger
 
     Task<GetOverviewResponse> ILedger.GetOverviewAsync(GetOverviewQuery query, CancellationToken ct) => GetOverview(query, ct);
 
+    Task<GetLedgerResponse?> ILedger.GetAsync(CancellationToken ct) => Task.FromResult<GetLedgerResponse?>(null);
+
     private static GetOverviewResponse Overview(GetOverviewQuery query) =>
         query.JobNamespace is not null && query.JobNamespace.Any(ch => !char.IsAsciiLetterLower(ch) && !char.IsAsciiDigit(ch) && ch != '-')
             ? throw new InvalidQueryException("JobNamespace must be a kebab-case identifier.")

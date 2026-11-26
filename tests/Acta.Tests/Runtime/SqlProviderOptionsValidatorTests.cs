@@ -115,6 +115,57 @@ public sealed class SqlProviderOptionsValidatorTests
         Assert.Contains("CommandTimeout", result.FailureMessage);
     }
 
+    [Theory]
+    [InlineData("p")]
+    [InlineData("prod")]
+    [InlineData("eu1")]
+    [InlineData("a1234567")]
+    public void A_ledger_name_passes(string ledgerName)
+    {
+        var result = Validate(o => o.LedgerName = ledgerName);
+        Assert.True(result.Succeeded, result.FailureMessage);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("1prod")]
+    [InlineData("pro-d")]
+    [InlineData("pro.d")]
+    [InlineData("a12345678")]
+    [InlineData("Prod")]
+    public void A_name_that_is_not_a_ledger_name_fails_stating_the_rule(string ledgerName)
+    {
+        var result = Validate(o => o.LedgerName = ledgerName);
+        Assert.True(result.Failed);
+        Assert.Contains("SqlProviderOptions.LedgerName", result.FailureMessage, StringComparison.Ordinal);
+        Assert.Contains("[a-z][a-z0-9]{0,7}", result.FailureMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void No_ledger_name_passes()
+    {
+        var result = Validate(o => o.LedgerName = null);
+        Assert.True(result.Succeeded, result.FailureMessage);
+    }
+
+    [Fact]
+    public void A_configured_ledger_name_is_trimmed_and_lowercased_before_it_is_checked()
+    {
+        using var provider = SqliteHost(static o => o.LedgerName = "  Prod1 ");
+
+        Assert.Equal("prod1", provider.GetRequiredService<SqlProviderOptions>().LedgerName);
+        Assert.Equal("prod1", provider.GetRequiredService<LedgerRegistry>().ConfiguredName);
+    }
+
+    [Fact]
+    public void A_configured_ledger_name_that_breaks_the_rule_fails_options_validation()
+    {
+        using var provider = SqliteHost(static o => o.LedgerName = " pro-d ");
+
+        var ex = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<SqlProviderOptions>>().Value);
+        Assert.Contains("'pro-d'", ex.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void UseSqlite_rejects_a_schema_that_begins_with_sqlite()
     {

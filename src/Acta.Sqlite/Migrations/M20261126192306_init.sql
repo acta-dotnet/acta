@@ -249,6 +249,18 @@ CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_state_lane ON {{schema}}_jobs_stat
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_state_failed ON {{schema}}_jobs_state (namespace_id, job_id DESC) WHERE job_status_code = 200;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_state_lane_member ON {{schema}}_jobs_state (lane_id) WHERE lane_id IS NOT NULL;
 
+-- ledgers
+CREATE TABLE IF NOT EXISTS {{schema}}.ledgers (
+    ledger_id integer PRIMARY KEY AUTOINCREMENT,
+    ledger_ref text NOT NULL,
+    ledger_name text NULL,
+    ledger_aliases text NULL,
+    display_name text NULL,
+    description text NULL,
+    created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL
+) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_ledgers_ref ON {{schema}}_ledgers (ledger_ref);
+
 -- locks
 CREATE TABLE IF NOT EXISTS {{schema}}.locks (
     lock_key text NOT NULL,
@@ -783,5 +795,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261126162912_init', {{content_hash}})
+VALUES ('M20261126192306_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

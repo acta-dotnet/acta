@@ -1,0 +1,137 @@
+using Acta.Tests.Conformance.Contracts;
+using Acta.Tests.Conformance.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Acta.Tests.Conformance.Operations.Ledger;
+
+/// <summary>The database's ledger is its newest <c>ledgers</c> row, read as a host loads it.</summary>
+[ConformanceSpec(
+    "get-ledger.newest-row",
+    "The database's ledger is its newest ledgers row",
+    Area = "Reads",
+    Contract = "ILedger.GetAsync answers the ledgers row with the highest id or null, its aliases as names, and fails naming a stored value that breaks the name rule."
+)]
+public sealed class GetLedgerSpec : LedgerSpecBase
+{
+    [Fact(DisplayName = "Applying the migrations alone leaves the ledgers table empty")]
+    public async Task The_migrations_add_no_ledger_row()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var probe = await Fixture.CreateHistoryProbeAsync(history: null);
+        await Fixture.ApplyMigrationsAsync(probe.ConnectionString, probe.SchemaName, ct);
+
+        await using var connection = await Fixture.OpenConnectionAsync(probe.ConnectionString, ct);
+        await using var count = connection.CreateCommand();
+        count.CommandText = $"SELECT COUNT(*) FROM {SchemaQualifier.Qualify(Fixture.DialectToken, probe.SchemaName, "ledgers")}";
+
+        Assert.Equal(0L, Convert.ToInt64(await count.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact(DisplayName = "A database with no ledger row answers null")]
+    public async Task No_row_answers_null()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Null(await Services.GetRequiredService<ILedger>().GetAsync(ct));
+    }
+
+    [Fact(DisplayName = "A row added by hand with a new ref is the ledger a fresh host loads")]
+    public async Task A_newer_row_added_by_hand_is_the_ledger()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var deployed = await DeployAsync(Unique("first"), ledgerName: null, ct);
+        Assert.True(deployed.ExitCode == 0, deployed.Error);
+        var added = Guid.CreateVersion7();
+        await InsertAsync(new LedgerEntity { LedgerRef = added }, ct);
+
+        var ledger = await FreshHostLedgerAsync(ct);
+
+        Assert.NotEqual(deployed.Ledger?.LedgerRef, ledger?.LedgerRef);
+        Assert.Equal(new LedgerRef(added), ledger?.LedgerRef);
+    }
+
+    [Fact(DisplayName = "Aliases come back as the names they list, trimmed")]
+    public async Task Aliases_come_back_as_names()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await InsertAsync(
+            new LedgerEntity
+            {
+                LedgerRef = Guid.CreateVersion7(),
+                LedgerName = "prod",
+                Aliases = " old , eu1,,",
+            },
+            ct
+        );
+
+        var ledger = await FreshHostLedgerAsync(ct);
+
+        Assert.Equal("prod", ledger?.LedgerName);
+        Assert.Equal(["old", "eu1"], ledger?.LedgerAliases);
+    }
+
+    [Fact(DisplayName = "A display name and a description set by hand come back as written")]
+    public async Task Display_text_comes_back_as_written()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string displayName = "Zürich Ledger 東京 ✓";
+        const string description = "Settlement ledger for the EU entities.";
+        await InsertAsync(
+            new LedgerEntity
+            {
+                LedgerRef = Guid.CreateVersion7(),
+                DisplayName = displayName,
+                Description = description,
+            },
+            ct
+        );
+
+        var ledger = await FreshHostLedgerAsync(ct);
+
+        Assert.Equal((displayName, description), (ledger?.DisplayName, ledger?.Description));
+    }
+
+    [Fact(DisplayName = "A stored name that is not a ledger name fails the read and names the value")]
+    public async Task A_stored_name_that_breaks_the_rule_fails_the_read()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await InsertAsync(new LedgerEntity { LedgerRef = Guid.CreateVersion7(), LedgerName = "Prod-1" }, ct);
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => FreshHostLedgerAsync(ct));
+
+        Assert.Contains("'Prod-1'", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("ledger_name", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "A stored alias that is not a ledger name fails the read and names the value")]
+    public async Task A_stored_alias_that_breaks_the_rule_fails_the_read()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await InsertAsync(
+            new LedgerEntity
+            {
+                LedgerRef = Guid.CreateVersion7(),
+                LedgerName = "prod",
+                Aliases = "eu1,Old-1",
+            },
+            ct
+        );
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => FreshHostLedgerAsync(ct));
+
+        Assert.Contains("'Old-1'", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("ledger_aliases", thrown.Message, StringComparison.Ordinal);
+    }
+
+    private Task<int> InsertAsync(LedgerEntity row, CancellationToken ct) => Db.From<LedgerEntity>().InsertAsync<int>(row, ct);
+
+    /// <summary>The ledger a host that never loaded one reads.</summary>
+    private async Task<GetLedgerResponse?> FreshHostLedgerAsync(CancellationToken ct)
+    {
+        var services = new ServiceCollection();
+        services.UseActa(j => Fixture.ApplyProvider(j, Schema.SchemaName));
+        await using var provider = services.BuildServiceProvider();
+        return await provider.GetRequiredService<ILedger>().GetAsync(ct);
+    }
+}

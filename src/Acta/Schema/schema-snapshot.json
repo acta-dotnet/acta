@@ -993,6 +993,48 @@
       "ForeignKeys": []
     },
     {
+      "Table": "ledgers",
+      "PrimaryKey": "pk_ledgers(ledger_id)|manual=False|seq=False",
+      "Columns": [
+        {
+          "Name": "ledger_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False"
+        },
+        {
+          "Name": "ledger_ref",
+          "Signature": "Guid|0|0|0|False|None||coded=False|codeKind=|caseExact=False"
+        },
+        {
+          "Name": "ledger_name",
+          "Signature": "AsciiString|16|0|0|True|None||coded=False|codeKind=|caseExact=False"
+        },
+        {
+          "Name": "ledger_aliases",
+          "Signature": "AsciiString|256|0|0|True|None||coded=False|codeKind=|caseExact=False"
+        },
+        {
+          "Name": "display_name",
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=False"
+        },
+        {
+          "Name": "description",
+          "Signature": "UnicodeString|512|0|0|True|None||coded=False|codeKind=|caseExact=False"
+        },
+        {
+          "Name": "created_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False"
+        }
+      ],
+      "Indexes": [
+        {
+          "Name": "ux_ledgers_ref",
+          "Signature": "U|cols=ledger_ref|inc=|desc=|filter=|seq=False"
+        }
+      ],
+      "Checks": [],
+      "ForeignKeys": []
+    },
+    {
       "Table": "locks",
       "PrimaryKey": "pk_locks(lock_key)|manual=False|seq=False",
       "Columns": [

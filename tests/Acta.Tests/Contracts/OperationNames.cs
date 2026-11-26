@@ -20,6 +20,7 @@ internal static class OperationNames
         ["Namespaces"] = "Namespace",
         ["Tags"] = "Tag",
         ["Outbox"] = "Outbox",
+        ["Ledger"] = "Ledger",
     };
 
     // Dropping the noun would give a sibling's name: EnqueueJobs keeps it beside EnqueueJob's EnqueueAsync.

@@ -3,8 +3,9 @@ using System.Data.Common;
 namespace Acta;
 
 /// <summary>
-/// <see cref="SchemaOperations.AcquireSchemaLockAsync"/> and <see cref="SchemaOperations.AcquireOutboxLockAsync"/>. SQLite
-/// names no lock: its immediate install transaction already holds the one write lock.
+/// <see cref="SchemaOperations.AcquireSchemaLockAsync"/>, <see cref="SchemaOperations.AcquireOutboxLockAsync"/>, and the
+/// ledger lock <see cref="RegisterLedgerHandler"/> takes. SQLite names no lock: its immediate install or deploy
+/// transaction already holds the one write lock.
 /// </summary>
 internal sealed class AcquireSchemaLockHandler(DbConnection connection, SqlResourceCatalog sql, int commandTimeoutSeconds)
 {
@@ -20,6 +21,9 @@ internal sealed class AcquireSchemaLockHandler(DbConnection connection, SqlResou
     /// throughout keeps naming the key its bootstrap takes.
     /// </summary>
     public static string LockKey(string schemaName) => $"{schemaName}-migrations";
+
+    /// <summary>The key a deploy locks before it adds a schema's ledger row, so two first deploys add one.</summary>
+    public static string LedgerLockKey(string schemaName) => $"{schemaName}-ledger";
 
     public async Task HandleAsync(AcquireSchemaLockCommand command, CancellationToken ct)
     {

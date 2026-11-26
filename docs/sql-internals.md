@@ -572,6 +572,22 @@ lock, and a server free to read `jobs` first holds it while it waits for the sta
 state row and waiting for `jobs`, that is a deadlock. Each of those reads therefore states its join order,
 `OPTION (FORCE ORDER, LOOP JOIN)`, with `jobs_state` written first. PostgreSQL and SQLite take no lock for the read.
 
+### Ledger lock
+
+A deploy's first statement reads the newest `ledgers` row on its own transaction. A deploy that finds no row takes the
+installer lock on `{schema}-ledger` (`AcquireSchemaLock`: `sp_getapplock`, exclusive and owned by the transaction, on SQL
+Server; `pg_advisory_xact_lock(hashtext(...))` on PostgreSQL) and then inserts only where the table is still empty, so
+two first deploys add one row and the second reads the first one's. A deploy that names an unnamed row updates it only
+while its name is null, so of two deploys naming it at once the second waits on the row and updates nothing. A deploy
+into a ledger that needs neither takes no lock.
+
+- SQL Server's applock waits up to 60 s, past the session's command timeout, so it runs under the installer's own
+  timeout and a refusal fails with the statement's own message. PostgreSQL's advisory wait has no bound of its own.
+- The read is a plain committed read on every provider: no `NOLOCK`, which could answer a ref a rollback removed, and
+  no `READPAST`, which could answer an older row or none. With `READ_COMMITTED_SNAPSHOT` off it waits for a deploy that
+  holds the row, a second first deploy included, and that wait ends at the session's command timeout; the table has no
+  row an application writes.
+
 ### Schedule lock
 
 Each namespace has one schedule lock, held until its transaction ends: `sp_getapplock` on
@@ -593,8 +609,9 @@ Each namespace has one schedule lock, held until its transaction ends: `sp_getap
   none.
 - Admission and a manual firing, from a trigger or a slot's reschedule, read the namespace's status after the grant and admit nothing into a suspended
   namespace, so a plan read before a suspension either lands before it or applies nothing.
-- On SQL Server and PostgreSQL, locks are taken in one order: the namespace name, then the schedule locks, then the
-  calendar name, then rows. A path that holds a later one never waits on an earlier one. SQLite's one writer needs none.
+- On SQL Server and PostgreSQL, locks are taken in one order: the ledger lock and the `ledgers` row ("Ledger lock"), then
+  the namespace name, then the schedule locks, then the calendar name, then rows. A path that holds a later one never
+  waits on an earlier one. SQLite's one writer needs none.
   - The namespace name is held before a namespace with no row yet is inserted, by a deploy and by a calendar draft: on
     SQL Server the application lock `{schema}.namespaces.<name>`, on PostgreSQL the unique index entry the insert
     holds, which a second insert of the name waits on.

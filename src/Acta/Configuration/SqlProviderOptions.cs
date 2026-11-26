@@ -19,6 +19,13 @@ public sealed class SqlProviderOptions
     public string Schema { get; set; } = "acta";
 
     /// <summary>
+    /// The name of the ledger this host's database is, <c>[a-z][a-z0-9]{0,7}</c>, trimmed and lowercased. Left out, nothing
+    /// is named and nothing is checked. Set, a deploy names an unnamed ledger with it, and a deploy or a host start is
+    /// refused when the database is a ledger that answers to other names.
+    /// </summary>
+    public string? LedgerName { get; set; }
+
+    /// <summary>
     /// Maximum execution time for every runtime operation command, applied by the store to all
     /// operations uniformly. Rounded up to whole seconds. Default 30 seconds. Must be positive;
     /// startup validation rejects zero (ADO.NET's infinite-timeout sentinel), which conflicts with

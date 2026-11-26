@@ -65,6 +65,8 @@ public static class ActaTestHost
             await WorkerRuntimeStartup.RunAsync(
                 provider.GetServices<IProviderBootstrap>(),
                 provider.GetRequiredService<CatalogDeployer>(),
+                provider.GetRequiredService<LedgerOperations>(),
+                provider.GetRequiredService<LedgerRegistry>(),
                 runtimes,
                 ct
             );

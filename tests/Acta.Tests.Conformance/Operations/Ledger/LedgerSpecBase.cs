@@ -1,0 +1,178 @@
+using System.Data.Common;
+using Acta.Testing;
+using Acta.Tests.Conformance.Engine.Catalog;
+using Acta.Tests.Conformance.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Xunit;
+
+namespace Acta.Tests.Conformance.Operations.Ledger;
+
+/// <summary>
+/// A ledger spec's schema of its own on every provider, with its <c>ledgers</c> table emptied before each fact, and the
+/// processes that deploy into it or start on it: the CLI host and the test host, each with the ledger name it is given.
+/// </summary>
+public abstract class LedgerSpecBase : DeployDurableNamesBase
+{
+    protected override bool OwnLedger => true;
+
+    protected override async ValueTask AfterInitializeAsync()
+    {
+        await base.AfterInitializeAsync();
+        await Db.From<LedgerEntity>().Where(l => l.Id > 0).DeleteAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Runs <c>jobs deploy</c> with <paramref name="flags"/> as a release's own process deploying one job into
+    /// <paramref name="ns"/>, and answers its exit code, its error, and the ledger the process holds after.
+    /// </summary>
+    private protected Task<(int ExitCode, string Error, GetLedgerResponse? Ledger)> DeployAsync(
+        string ns,
+        string? ledgerName,
+        CancellationToken ct,
+        params string[] flags
+    ) => DeployAsync(ns, ledgerName, wrap: null, ct, flags);
+
+    /// <summary>The same deploy, its session wrapped by <paramref name="wrap"/>.</summary>
+    private protected async Task<(int ExitCode, string Error, GetLedgerResponse? Ledger)> DeployAsync(
+        string ns,
+        string? ledgerName,
+        Func<IDbSession, IDbSession>? wrap,
+        CancellationToken ct,
+        params string[] flags
+    )
+    {
+        await using var provider = Build(
+            j =>
+            {
+                j.Run<DurableNamesFirstManifest>(ns);
+                Name(j.Services, ledgerName);
+                if (wrap is not null)
+                {
+                    j.Services.AddSingleton(sp => wrap(sp.GetRequiredService<DbSession>()));
+                }
+            },
+            First,
+            ContractDriftMode.Fail,
+            ["deploy", .. flags]
+        );
+        var host = provider.GetServices<IHostedService>().OfType<CliCommandHost>().Single();
+        var error = new StringWriter();
+        var exitCode = await host.RunAsync(new StringWriter(), error, ct);
+        return (exitCode, error.ToString(), provider.GetRequiredService<LedgerRegistry>().Current?.Ledger);
+    }
+
+    /// <summary>
+    /// Starts a test host on the spec's schema, with a worker for <paramref name="ns"/> or with none when it is null. It runs
+    /// the start every host runs and deploys as a start under <c>MigrateOnStartup</c> does.
+    /// </summary>
+    private protected Task<IActaTestHost> StartHostAsync(string? ns, string? ledgerName, CancellationToken ct) =>
+        ActaTestHost.StartAsync(
+            (j, schema) =>
+            {
+                Fixture.ApplyProvider(j, schema);
+                Name(j.Services, ledgerName);
+                if (ns is not null)
+                {
+                    j.Run<DurableNamesFirstManifest>(ns);
+                }
+            },
+            new ActaTestHostOptions
+            {
+                Schema = Schema.SchemaName,
+                ConfigureServices = static services => services.Configure<JobsOptions>(o => o.RunSystemJobs = false),
+            },
+            ct
+        );
+
+    /// <summary>Every row of the spec's own <c>ledgers</c> table, oldest first.</summary>
+    private protected async Task<List<LedgerEntity>> ReadLedgersAsync(CancellationToken ct) =>
+        [.. (await Db.From<LedgerEntity>().Where(l => l.Id > 0).ToListAsync(ct)).OrderBy(l => l.Id)];
+
+    /// <summary>The operator's hand edit of a ledger row's name and aliases.</summary>
+    private protected Task RenameAsync(int ledgerId, string? name, string? aliases, CancellationToken ct) =>
+        Db.From<LedgerEntity>()
+            .Where(l => l.Id == ledgerId)
+            .UpdateOnlyAsync(() => new LedgerEntity { LedgerName = name, Aliases = aliases }, ct);
+
+    private static void Name(IServiceCollection services, string? ledgerName)
+    {
+        if (ledgerName is not null)
+        {
+            services.Configure<SqlProviderOptions>(o => o.LedgerName = ledgerName);
+        }
+    }
+
+    /// <summary>
+    /// Passes every call through to the real session, and runs <paramref name="hold"/> once on the deploy's transaction
+    /// when <paramref name="operation"/> reaches it: before its statement runs, or after it answered.
+    /// </summary>
+    private protected sealed class HoldingSession(IDbSession inner, string operation, bool after, Func<DbTransaction, Task> hold)
+        : IDbSession
+    {
+        private Func<DbTransaction, Task>? _hold = hold;
+
+        public DbProvider Provider => inner.Provider;
+
+        public string Schema => inner.Schema;
+
+        public Task<DbConnection> OpenConnectionAsync(CancellationToken ct) => inner.OpenConnectionAsync(ct);
+
+        public Task<T> QueryAsync<T>(
+            string stem,
+            Action<DbCommand> bind,
+            Func<DbDataReader, CancellationToken, Task<T>> read,
+            CancellationToken ct
+        ) => inner.QueryAsync(stem, bind, read, ct);
+
+        public Task<IReadOnlyList<T>> ExecuteAsync<T>(
+            StoreCommand command,
+            Action<DbCommand> bind,
+            Func<DbDataReader, T> mapRow,
+            CancellationToken ct
+        ) => inner.ExecuteAsync(command, bind, mapRow, ct);
+
+        public async Task<IReadOnlyList<T>> ExecuteInTransactionAsync<T>(
+            DbTransaction transaction,
+            StoreCommand command,
+            Action<DbCommand> bind,
+            Func<DbDataReader, T> mapRow,
+            CancellationToken ct
+        )
+        {
+            var hook = command.Operation == operation ? Interlocked.Exchange(ref _hold, null) : null;
+            if (hook is not null && !after)
+            {
+                await hook(transaction);
+            }
+
+            var rows = await inner.ExecuteInTransactionAsync(transaction, command, bind, mapRow, ct);
+            if (hook is not null && after)
+            {
+                await hook(transaction);
+            }
+
+            return rows;
+        }
+
+        public Task<T?> ExecuteSingleAsync<T>(
+            StoreCommand command,
+            Action<DbCommand> bind,
+            Func<DbDataReader, T> mapRow,
+            CancellationToken ct
+        )
+            where T : class => inner.ExecuteSingleAsync(command, bind, mapRow, ct);
+
+        public Task ExecuteAsync(StoreCommand command, Action<DbCommand> bind, CancellationToken ct) =>
+            inner.ExecuteAsync(command, bind, ct);
+
+        public Task<T> RunInTransactionAsync<T>(
+            Func<DbTransaction, CancellationToken, Task<T>> action,
+            Func<T, bool> commit,
+            CancellationToken ct
+        ) => inner.RunInTransactionAsync(action, commit, ct);
+
+        public Task<T> RunWithRetryAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct) =>
+            inner.RunWithRetryAsync(action, ct);
+    }
+}

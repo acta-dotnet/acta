@@ -285,6 +285,23 @@ CREATE INDEX ix_jobs_state_lane_member ON {{schema}}.jobs_state (lane_id) WHERE 
 END
 GO
 
+-- ledgers
+IF OBJECT_ID(N'{{schema}}.ledgers', N'U') IS NULL
+BEGIN
+CREATE TABLE {{schema}}.ledgers (
+    ledger_id int IDENTITY(1,1) NOT NULL,
+    ledger_ref uniqueidentifier NOT NULL,
+    ledger_name varchar(16) NULL,
+    ledger_aliases varchar(256) NULL,
+    display_name nvarchar(128) NULL,
+    description nvarchar(512) NULL,
+    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
+    , CONSTRAINT pk_ledgers PRIMARY KEY (ledger_id)
+);
+CREATE UNIQUE INDEX ux_ledgers_ref ON {{schema}}.ledgers (ledger_ref);
+END
+GO
+
 -- locks
 IF OBJECT_ID(N'{{schema}}.locks', N'U') IS NULL
 BEGIN
@@ -4830,7 +4847,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261126162912_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261126192306_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261126162912_init', {{content_hash}});
+VALUES ('M20261126192306_init', {{content_hash}});
 GO

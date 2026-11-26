@@ -26,17 +26,25 @@ internal sealed class ClassSchema(string schemaName, string connectionString) : 
         SchemaMigrations.Discover(Assembly.Load(ProviderSqlResources.ProviderAssemblyName(dialectToken)))[0].Name[1..15];
 
     /// <summary>
-    /// The schema of <paramref name="spec"/>, beside <paramref name="shared"/>. On SQLite it is the shared schema itself:
-    /// one writer forms no deadlock.
+    /// The schema of <paramref name="spec"/>, beside <paramref name="shared"/>, with its ledger registered. On SQLite it is
+    /// the shared schema itself, since one writer forms no deadlock. A spec that owns its ledger gets a schema of its own on
+    /// SQLite too, a second prefix in the shared file, and no ledger is registered in it: the spec writes its own rows, and
+    /// the row an earlier run left may be one no read accepts.
     /// </summary>
-    public static async ValueTask<IIntegrationSchema> EnsureReadyAsync(IConformanceFixture fixture, IIntegrationSchema shared, Type spec)
+    public static async ValueTask<IIntegrationSchema> EnsureReadyAsync(
+        IConformanceFixture fixture,
+        IIntegrationSchema shared,
+        Type spec,
+        bool ownLedger = false
+    )
     {
-        if (fixture.DialectToken == "sqlite")
+        if (fixture.DialectToken == "sqlite" && !ownLedger)
         {
             return shared;
         }
 
-        var name = $"{IntegrationConfig.TestSchemaName}_{spec.Name.ToLowerInvariant()}_{BaselineStamp(fixture.DialectToken)}";
+        var stem = $"{spec.Name.ToLowerInvariant()}_{BaselineStamp(fixture.DialectToken)}";
+        var name = fixture.DialectToken == "sqlite" ? stem : $"{IntegrationConfig.TestSchemaName}_{stem}";
         // A PostgreSQL handle also names its schema on the search path.
         var builder = new DbConnectionStringBuilder { ConnectionString = shared.ConnectionString };
         if (builder.ContainsKey("Search Path"))
@@ -44,7 +52,7 @@ internal sealed class ClassSchema(string schemaName, string connectionString) : 
             builder["Search Path"] = name;
         }
 
-        var migration = s_migrations.GetOrAdd(name, n => fixture.ApplyMigrationsAsync(builder.ConnectionString, n, CancellationToken.None));
+        var migration = s_migrations.GetOrAdd(name, n => MigrateAsync(fixture, builder.ConnectionString, n, ownLedger));
         try
         {
             await migration;
@@ -57,5 +65,14 @@ internal sealed class ClassSchema(string schemaName, string connectionString) : 
         }
 
         return new ClassSchema(name, builder.ConnectionString);
+    }
+
+    private static async Task MigrateAsync(IConformanceFixture fixture, string connectionString, string schemaName, bool ownLedger)
+    {
+        await fixture.ApplyMigrationsAsync(connectionString, schemaName, CancellationToken.None);
+        if (!ownLedger)
+        {
+            await ActaSharedDatabase.RegisterLedgerAsync(fixture, schemaName);
+        }
     }
 }

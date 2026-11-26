@@ -32,6 +32,8 @@ public sealed class ResponseCollectionTests
         ["GetJobLineageMapResponse.Ancestors"] = nameof(GetJobLineageMapHandler.AncestorLimit),
         ["GetJobLineageMapResponse.Children"] = nameof(GetJobLineageMapHandler.MaxChildLimit),
         ["GetJobLineageMapResponse.Steps"] = nameof(GetJobLineageMapHandler.StepLimit),
+        // The width of ledgers.ledger_aliases bounds the names it holds.
+        ["GetLedgerResponse.LedgerAliases"] = nameof(ActaSchema.Ledger.LedgerAliases),
         ["PreviewCalendarResponse.OccurrencesUtc"] = nameof(NextOccurrenceCalculator.MaxWalk),
         ["PreviewCalendarResponse.CurrentOccurrencesUtc"] = nameof(NextOccurrenceCalculator.MaxWalk),
         ["PreviewCalendarResponse.Windows"] = nameof(NextOccurrenceCalculator.MaxWalk),

@@ -7,7 +7,7 @@ namespace Acta.Tests.Abstractions;
 /// Freezes the properties every minted entity ref shares through the common codec: an exactly three-letter
 /// lowercase prefix plus an underscore, type-checked parsing that rejects a sibling type's value, the documented
 /// Guid.Empty policy, hex parsing in any casing with lowercase emission, and JSON round-tripping. JobRefTests pins
-/// the job_ golden pair; this suite pins the shape that alr_ and wrk_ share with it.
+/// the job_ golden pair; this suite pins the shape that alr_, wrk_, and ldg_ share with it.
 /// </summary>
 public class EntityRefTests
 {
@@ -23,6 +23,7 @@ public class EntityRefTests
     [InlineData(JobRef.Prefix)]
     [InlineData(AlertRef.Prefix)]
     [InlineData(WorkerRef.Prefix)]
+    [InlineData(LedgerRef.Prefix)]
     public void Prefix_is_three_lowercase_letters_and_an_underscore(string prefix)
     {
         Assert.Equal(4, prefix.Length);
@@ -36,11 +37,13 @@ public class EntityRefTests
         Assert.Equal("job_", JobRef.Prefix);
         Assert.Equal("alr_", AlertRef.Prefix);
         Assert.Equal("wrk_", WorkerRef.Prefix);
+        Assert.Equal("ldg_", LedgerRef.Prefix);
     }
 
     [Theory]
     [InlineData(AlertRef.Prefix)]
     [InlineData(WorkerRef.Prefix)]
+    [InlineData(LedgerRef.Prefix)]
     public void Job_ref_rejects_other_prefixes(string foreignPrefix)
     {
         Assert.False(JobRef.TryParse(foreignPrefix + GoldenPayload, out _));
@@ -49,6 +52,7 @@ public class EntityRefTests
     [Theory]
     [InlineData(JobRef.Prefix)]
     [InlineData(WorkerRef.Prefix)]
+    [InlineData(LedgerRef.Prefix)]
     public void Alert_ref_rejects_other_prefixes(string foreignPrefix)
     {
         Assert.False(AlertRef.TryParse(foreignPrefix + GoldenPayload, out _));
@@ -57,9 +61,19 @@ public class EntityRefTests
     [Theory]
     [InlineData(JobRef.Prefix)]
     [InlineData(AlertRef.Prefix)]
+    [InlineData(LedgerRef.Prefix)]
     public void Worker_ref_rejects_other_prefixes(string foreignPrefix)
     {
         Assert.False(WorkerRef.TryParse(foreignPrefix + GoldenPayload, out _));
+    }
+
+    [Theory]
+    [InlineData(JobRef.Prefix)]
+    [InlineData(AlertRef.Prefix)]
+    [InlineData(WorkerRef.Prefix)]
+    public void Ledger_ref_rejects_other_prefixes(string foreignPrefix)
+    {
+        Assert.False(LedgerRef.TryParse(foreignPrefix + GoldenPayload, out _));
     }
 
     /// <summary>
@@ -72,6 +86,7 @@ public class EntityRefTests
         var job = new JobRef(GoldenGuid).ToString();
         var alert = new AlertRef(GoldenGuid).ToString();
         var worker = new WorkerRef(GoldenGuid).ToString();
+        var ledger = new LedgerRef(GoldenGuid).ToString();
 
         Assert.False(AlertRef.TryParse(job, out _));
         Assert.False(WorkerRef.TryParse(job, out _));
@@ -79,6 +94,12 @@ public class EntityRefTests
         Assert.False(WorkerRef.TryParse(alert, out _));
         Assert.False(JobRef.TryParse(worker, out _));
         Assert.False(AlertRef.TryParse(worker, out _));
+        Assert.False(LedgerRef.TryParse(job, out _));
+        Assert.False(LedgerRef.TryParse(alert, out _));
+        Assert.False(LedgerRef.TryParse(worker, out _));
+        Assert.False(JobRef.TryParse(ledger, out _));
+        Assert.False(AlertRef.TryParse(ledger, out _));
+        Assert.False(WorkerRef.TryParse(ledger, out _));
     }
 
     [Fact]
@@ -86,6 +107,8 @@ public class EntityRefTests
     {
         Assert.Throws<FormatException>(() => AlertRef.Parse(new WorkerRef(GoldenGuid).ToString()));
         Assert.Throws<FormatException>(() => WorkerRef.Parse(new AlertRef(GoldenGuid).ToString()));
+        Assert.Throws<FormatException>(() => LedgerRef.Parse(new WorkerRef(GoldenGuid).ToString()));
+        Assert.Throws<FormatException>(() => WorkerRef.Parse(new LedgerRef(GoldenGuid).ToString()));
     }
 
     /// <summary>
@@ -240,11 +263,22 @@ public class EntityRefTests
     }
 
     [Fact]
+    public void Ledger_ref_json_round_trips_as_canonical_string()
+    {
+        var json = JsonSerializer.Serialize(new LedgerRef(GoldenGuid));
+        Assert.Equal($"\"{LedgerRef.Prefix}{GoldenPayload}\"", json);
+        Assert.Equal(new LedgerRef(GoldenGuid), JsonSerializer.Deserialize<LedgerRef>(json));
+    }
+
+    [Fact]
     public void Json_rejects_malformed_and_cross_type_refs()
     {
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<AlertRef>("\"alr_nope\""));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<WorkerRef>("\"wrk_nope\""));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<AlertRef>($"\"{WorkerRef.Prefix}{GoldenPayload}\""));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<WorkerRef>($"\"{AlertRef.Prefix}{GoldenPayload}\""));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<LedgerRef>("\"ldg_nope\""));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<LedgerRef>($"\"{WorkerRef.Prefix}{GoldenPayload}\""));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<WorkerRef>($"\"{LedgerRef.Prefix}{GoldenPayload}\""));
     }
 }

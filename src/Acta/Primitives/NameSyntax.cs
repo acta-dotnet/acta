@@ -57,6 +57,13 @@ public static class NameSyntax
             : canonical;
     }
 
+    /// <summary>
+    /// Whether <paramref name="value"/> is a ledger name, <c>[a-z][a-z0-9]{0,7}</c>: a lowercase letter, then at most seven
+    /// lowercase letters or digits.
+    /// </summary>
+    internal static bool IsLedgerName(string value) =>
+        value.Length is >= 1 and <= 8 && value[0] is >= 'a' and <= 'z' && value.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9'));
+
     private static string? Problem(string value, string canonical, int maxLength, bool reserveSystem) =>
         canonical.Length == 0 ? "Identifier must not be empty."
         : canonical.Length > maxLength ? $"Identifier must not exceed {maxLength} characters (got {canonical.Length})."

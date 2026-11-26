@@ -6,13 +6,15 @@ using Microsoft.Extensions.Options;
 namespace Acta;
 
 /// <summary>
-/// Deploys the host's catalog: every namespace it runs a worker for gets its definitions and schedules written by
-/// <see cref="CatalogRegistrar"/>, all in one transaction, so a failure or a refusal in any namespace leaves every one as
-/// it was. A worker start writes none of it.
+/// Deploys the host's catalog: the database's ledger row first, then every namespace it runs a worker for gets its
+/// definitions and schedules written by <see cref="CatalogRegistrar"/>, all in one transaction, so a failure or a refusal
+/// in any namespace leaves every one as it was. A worker start writes none of it.
 /// </summary>
 internal sealed class CatalogDeployer(
     CatalogRegistrar registrar,
     DeploymentsOperations deployments,
+    LedgerOperations ledger,
+    LedgerRegistry registry,
     IDbSession session,
     IActaClock clock,
     IOptions<JobsOptions> options,
@@ -22,13 +24,17 @@ internal sealed class CatalogDeployer(
 {
     /// <summary>
     /// What <c>jobs deploy</c> and <c>jobs migrate</c> run: deploys each namespace and records the deploying version
-    /// there, and answers what happened in each, in name order. A version that deployed in a namespace before and is
-    /// not its current one is an older build: it writes nothing there unless <paramref name="force"/> is set, which also
-    /// deploys contract drift that <see cref="ContractDriftMode.Fail"/> refuses. A refused deploy, and a
-    /// <paramref name="dryRun"/>, run whole and roll back every namespace together, so their answer is the deploy's own.
+    /// there, and answers the ledger as committed and what happened in each namespace, in name order. A version that
+    /// deployed in a namespace before and is not its current one is an older build: it writes nothing there unless
+    /// <paramref name="force"/> is set, which also deploys contract drift that <see cref="ContractDriftMode.Fail"/>
+    /// refuses. A refused deploy, and a <paramref name="dryRun"/>, run whole and roll back every namespace together, so
+    /// their answer is the deploy's own beside the ledger as it was before. A host with no worker answers no ledger.
     /// </summary>
-    public Task<IReadOnlyList<NamespaceDeployment>> DeployAsync(bool force, bool dryRun, CancellationToken ct) =>
-        DeployAsync(recorded: true, force, dryRun, ct);
+    public Task<(GetLedgerResponse? Ledger, IReadOnlyList<NamespaceDeployment> Namespaces)> DeployAsync(
+        bool force,
+        bool dryRun,
+        CancellationToken ct
+    ) => DeployAsync(recorded: true, force, dryRun, ct);
 
     /// <summary>
     /// What a start under <c>MigrateOnStartup</c> runs, before any worker starts: deploys each namespace no verb has
@@ -37,7 +43,7 @@ internal sealed class CatalogDeployer(
     /// </summary>
     public async Task DeployUnrecordedAsync(CancellationToken ct)
     {
-        var refused = (await DeployAsync(recorded: false, force: false, dryRun: false, ct)).Where(d => d.Refused).ToList();
+        var refused = (await DeployAsync(recorded: false, force: false, dryRun: false, ct)).Namespaces.Where(d => d.Refused).ToList();
         if (refused.Count > 0)
         {
             var jobs = refused.Select(d =>
@@ -54,11 +60,16 @@ internal sealed class CatalogDeployer(
         }
     }
 
-    private async Task<IReadOnlyList<NamespaceDeployment>> DeployAsync(bool recorded, bool force, bool dryRun, CancellationToken ct)
+    private async Task<(GetLedgerResponse? Ledger, IReadOnlyList<NamespaceDeployment> Namespaces)> DeployAsync(
+        bool recorded,
+        bool force,
+        bool dryRun,
+        CancellationToken ct
+    )
     {
         if (registrations.Count == 0)
         {
-            return [];
+            return (null, []);
         }
 
         var version = WorkerRuntimeInitializer.DeploymentVersionOf(options.Value);
@@ -69,32 +80,39 @@ internal sealed class CatalogDeployer(
             .Select(r => (Registration: r, Descriptors: CatalogRegistrar.CollectDescriptors(r, options.Value)))
             .ToList();
 
-        var deployed = await session.RunInTransactionAsync(
-            (transaction, token) => DeployOnceAsync(transaction, planned, version, recorded, force, token),
-            Commits,
+        // Minted once, so a retried attempt offers the same ref.
+        var ledgerRef = LedgerRef.New();
+        var (registered, deployed) = await session.RunInTransactionAsync(
+            (transaction, token) => DeployOnceAsync(transaction, ledgerRef, planned, version, recorded, force, token),
+            attempt => Commits(attempt.Namespaces),
             ct
         );
 
-        // Once, after the commit: a dry run, a refusal, and a retried attempt warn of nothing.
-        if (Commits(deployed))
+        // A dry run and a refusal rolled the ledger row back with the rest, so the ledger stands as the deploy found it.
+        if (!Commits(deployed))
         {
-            foreach (var d in deployed)
-            {
-                ContractDriftPolicy.Warn(log, d.NamespaceName, d.PayloadDrifts, d.NameDrifts);
-            }
+            return (registered.Existing, deployed);
         }
 
-        return deployed;
+        // Once, after the commit, and never for a retried attempt: the host keeps the ledger, and each namespace warns.
+        registry.Store(registered.Ledger);
+        foreach (var d in deployed)
+        {
+            ContractDriftPolicy.Warn(log, d.NamespaceName, d.PayloadDrifts, d.NameDrifts);
+        }
+
+        return (registered.Ledger, deployed);
 
         bool Commits(IReadOnlyList<NamespaceDeployment> results) => !dryRun && !results.Any(d => d.Refused);
     }
 
     /// <summary>
-    /// One attempt. The first statement takes every namespace's schedule lock, so two deploys that share a namespace
-    /// run one after the other.
+    /// One attempt. The ledger comes first and its name is checked before anything else is written; the next statement
+    /// takes every namespace's schedule lock, so two deploys that share a namespace run one after the other.
     /// </summary>
-    private async Task<IReadOnlyList<NamespaceDeployment>> DeployOnceAsync(
+    private async Task<(RegisterLedgerResponse Ledger, IReadOnlyList<NamespaceDeployment> Namespaces)> DeployOnceAsync(
         DbTransaction transaction,
+        LedgerRef ledgerRef,
         List<(WorkerRegistration Registration, ImmutableArray<JobDescriptor> Descriptors)> planned,
         string version,
         bool recorded,
@@ -102,6 +120,9 @@ internal sealed class CatalogDeployer(
         CancellationToken ct
     )
     {
+        var registered = await ledger.RegisterLedgerAsync(new(transaction, ledgerRef, registry.ConfiguredName), ct);
+        registry.Check(registered.Ledger);
+
         var environment = options.Value.EnvironmentName;
         var started = (
             await deployments.StartDeploymentAsync(transaction, [.. planned.Select(p => p.Registration.NamespaceName)], version, ct)
@@ -176,6 +197,6 @@ internal sealed class CatalogDeployer(
             );
         }
 
-        return results;
+        return (registered, results);
     }
 }

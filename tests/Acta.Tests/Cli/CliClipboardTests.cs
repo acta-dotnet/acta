@@ -557,6 +557,8 @@ public class CliRunnerClipboardTests
         public Task<GetOverviewResponse> GetOverviewAsync(GetOverviewQuery query, CancellationToken ct = default) =>
             throw new NotSupportedException();
 
+        Task<GetLedgerResponse?> ILedger.GetAsync(CancellationToken ct) => Task.FromResult<GetLedgerResponse?>(null);
+
         public Task<JobHandle> EnqueueAsync<TInput>(
             TInput input,
             Action<JobEnqueueOptionsBuilder>? configure = null,

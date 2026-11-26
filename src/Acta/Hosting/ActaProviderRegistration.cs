@@ -28,6 +28,8 @@ internal static class ActaProviderRegistration
         var services = builder.Services;
         Add(services, new SelectedProvider(provider));
         services.Configure(configure);
+        // The one place the configured ledger name takes its stored form; the validator checks that form.
+        services.PostConfigure<SqlProviderOptions>(static o => o.LedgerName = o.LedgerName?.Trim().ToLowerInvariant());
         services.AddOptions<SqlProviderOptions>().ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SqlProviderOptions>, SqlProviderOptionsValidator>());
         services.AddSingleton(static sp => sp.GetRequiredService<IOptions<SqlProviderOptions>>().Value);
@@ -103,6 +105,13 @@ internal sealed class SqlProviderOptionsValidator : IValidateOptions<SqlProvider
         {
             failures.Add(
                 $"{prefix}.Schema must be a bare SQL identifier (`[a-z][a-z0-9_]*`) no longer than {SqlIdentifierSyntax.BareIdentifierMaxLength} characters."
+            );
+        }
+
+        if (options.LedgerName is { } ledgerName && !NameSyntax.IsLedgerName(ledgerName))
+        {
+            failures.Add(
+                $"{prefix}.LedgerName '{ledgerName}' is not a ledger name: a letter, then at most seven letters or digits, stored lowercase (`[a-z][a-z0-9]{{0,7}}`)."
             );
         }
 

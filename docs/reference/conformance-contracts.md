@@ -406,6 +406,19 @@
   - A suspended tenant still resolves with status Suspended
   - An unknown name returns null
 
+### A configured name names an unnamed ledger once, and other names are refused
+- **Contract:** A deploy with LedgerName names an unnamed ledger once, and a deploy or start with a name the ledger does not answer to is refused, the deploy writing nothing.
+- **Guarantees:**
+  - A first deploy with a name gives the new ledger that name
+  - A later deploy with a name names an unnamed ledger once, and keeps its row and ref
+  - A deploy with a name names the newest of two unnamed rows and leaves the older one
+  - Two deploys naming an unnamed ledger differently at once end with one name and one refusal
+  - A deploy with a name the ledger does not answer to exits 1, changes no row, and writes no namespace
+  - A deploy with one of the ledger's aliases passes and leaves its name
+  - A host with no worker and a name the ledger does not answer to does not start
+  - After a hand rename that keeps the old name as an alias, a host with the old name starts and deploys
+  - With no name configured nothing is checked: a named ledger takes any host and any deploy
+
 ### The catalog read returns every definition of one namespace
 - **Contract:** ListDefinitionContracts returns every definition of one namespace, retired ones included, with its contract, hash, status, and override-aware effective policy.
 - **Guarantees:**
@@ -436,6 +449,16 @@
   - Unchanged restart writes nothing
   - A definition absent from the manifest stays Active with its jobs
   - A changed input type against the stored definition is contract drift that Fail refuses
+
+### The first deploy gives a database its ledger, and only a commit keeps it
+- **Contract:** A database's first committed deploy adds its one ledgers row, later deploys add none, and a refused deploy or a dry run leaves no row.
+- **Guarantees:**
+  - The first deploy adds one ledger row, a later one adds none, and both know its ref
+  - Two first deploys at once add one ledger row: the second waits on the ledger lock and finds the first one's
+  - A deploy refused for contract drift and a dry run leave no ledger row, and the dry run answers none
+  - A deploy into a ledger that exists does not wait on the ledger lock
+  - A deploy that skips every namespace, as older or as already recorded, still adds the ledger row
+  - A host start under MigrateOnStartup adds the ledger row and loads it
 
 ### Tenant registration inserts a new Active tenant or returns the existing row
 - **Contract:** Registering a new tenant inserts it Active and returns a new id, and re-registering returns the same id without changing status, metadata, or version.
@@ -1904,6 +1927,17 @@
   - A size counts stored bytes: a format with no bytes is 0, and multi-byte UTF-8 counts every byte
   - An executing job past its lease reads LeaseLapsed, and one inside its lease does not
 
+### The database's ledger is its newest ledgers row
+- **Contract:** ILedger.GetAsync answers the ledgers row with the highest id or null, its aliases as names, and fails naming a stored value that breaks the name rule.
+- **Guarantees:**
+  - Applying the migrations alone leaves the ledgers table empty
+  - A database with no ledger row answers null
+  - A row added by hand with a new ref is the ledger a fresh host loads
+  - Aliases come back as the names they list, trimmed
+  - A display name and a description set by hand come back as written
+  - A stored name that is not a ledger name fails the read and names the value
+  - A stored alias that is not a ledger name fails the read and names the value
+
 ### GetOverview returns accurate health counters scoped to a namespace and globally
 - **Contract:** GetOverview returns non-negative health counters for the requested namespace and a globally-scoped result that is a superset of any namespace-scoped result.
 - **Guarantees:**
@@ -3292,6 +3326,7 @@
 | `GetJobStatus` | yes | yes | yes |
 | `GetJobStepResultOrDefault` | yes | yes | yes |
 | `GetJobVariableOrDefault` | yes | yes | yes |
+| `GetLedger` | yes | yes | yes |
 | `GetNamespace` | yes | yes | yes |
 | `GetOutboxSignal` | yes | yes | yes |
 | `GetOutboxTable` | yes | yes | yes |
@@ -3354,6 +3389,7 @@
 | `RecordDeployment` | yes | yes | yes |
 | `RecordJobNote` | yes | yes | yes |
 | `RegisterDefinitions` | yes | yes | yes |
+| `RegisterLedger` | yes | yes | yes |
 | `RegisterSchedules` | yes | yes | yes |
 | `RegisterTenant` | yes | yes | yes |
 | `ReleaseClaimedOutbox` | yes | yes | yes |

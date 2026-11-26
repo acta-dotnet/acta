@@ -21,6 +21,7 @@ DROP TABLE IF EXISTS {{schema}}.events;
 DROP TABLE IF EXISTS {{schema}}.jobs;
 DROP TABLE IF EXISTS {{schema}}.jobs_state;
 DROP TABLE IF EXISTS {{schema}}.lanes;
+DROP TABLE IF EXISTS {{schema}}.ledgers;
 DROP TABLE IF EXISTS {{schema}}.locks;
 DROP TABLE IF EXISTS {{schema}}.migrations;
 DROP TABLE IF EXISTS {{schema}}.namespaces;

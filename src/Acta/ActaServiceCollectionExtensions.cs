@@ -159,9 +159,12 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<JobsOperations>();
         services.TryAddSingleton<IJobs>(sp => sp.GetRequiredService<JobsOperations>());
 
+        services.TryAddSingleton<LedgerRegistry>();
+        services.TryAddSingleton<GetLedgerHandler>();
         services.TryAddSingleton<GetOverviewHandler>();
         services.TryAddSingleton<ListEventsHandler>();
         services.TryAddSingleton<ListJobsHandler>();
+        services.TryAddSingleton<RegisterLedgerHandler>();
         services.TryAddSingleton<LedgerOperations>();
         services.TryAddSingleton<ILedger>(sp => sp.GetRequiredService<LedgerOperations>());
 
@@ -348,6 +351,8 @@ public static class ActaServiceCollectionExtensions
                     log
                 ),
                 sp.GetRequiredService<DeploymentsOperations>(),
+                sp.GetRequiredService<LedgerOperations>(),
+                sp.GetRequiredService<LedgerRegistry>(),
                 sp.GetRequiredService<IDbSession>(),
                 sp.GetRequiredService<IActaClock>(),
                 options,

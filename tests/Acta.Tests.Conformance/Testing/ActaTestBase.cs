@@ -46,12 +46,18 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
     /// </summary>
     protected virtual bool OwnSchema => false;
 
+    /// <summary>
+    /// Whether the spec class runs on a schema of its own on every provider, SQLite included: a spec that names a ledger
+    /// or counts its rows, which every other spec's deploy shares in the shared schema.
+    /// </summary>
+    protected virtual bool OwnLedger => false;
+
     public async ValueTask InitializeAsync()
     {
         Schema = await ActaSharedDatabase.EnsureReadyAsync(Fixture);
-        if (OwnSchema)
+        if (OwnSchema || OwnLedger)
         {
-            Schema = await ClassSchema.EnsureReadyAsync(Fixture, Schema, GetType());
+            Schema = await ClassSchema.EnsureReadyAsync(Fixture, Schema, GetType(), ownLedger: OwnLedger);
         }
 
         TestId = Random.Shared.NextInt64(1L << 48).ToString("x12", CultureInfo.InvariantCulture);
