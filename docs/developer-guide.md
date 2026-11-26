@@ -373,7 +373,7 @@ public sealed class SendReceiptJob
     [Job("send-receipt")]
     public async ValueTask<ReceiptResult> Handle(
         SendReceipt request,
-        JobContext context,
+        JobContext ctx,
         CancellationToken ct)
     {
         await _emailSender.SendAsync(request.Email, ct);
@@ -401,9 +401,9 @@ services.UseActa(jobs =>
 public sealed class LoggingBehavior(ILogger<LoggingBehavior> log) : IJobPipelineBehavior
 {
     public async ValueTask<JobHandlerOutput> InvokeAsync(
-        object request, JobContext context, JobBehaviorDelegate next, CancellationToken ct)
+        object request, JobContext ctx, JobBehaviorDelegate next, CancellationToken ct)
     {
-        using (log.BeginScope("Tenant {TenantName}", context.TenantName))
+        using (log.BeginScope("Tenant {TenantName}", ctx.TenantName))
         {
             return await next();
         }
@@ -433,7 +433,7 @@ public Task<ResizeImageResult> Handle(ResizeImage input, CancellationToken ct);
 [Job("parent-job")]
 public Task<ParentResult> Handle(
     ParentRequest input,
-    JobContext context,
+    JobContext ctx,
     CancellationToken ct);
 ```
 
@@ -462,8 +462,8 @@ Parameter forms:
 The illegal shapes are synchronous handlers with `JobContext`, with or without `CancellationToken`:
 
 ```csharp
-void Handle(TIn input, JobContext context);
-TResult Handle(TIn input, JobContext context, CancellationToken ct);
+void Handle(TIn input, JobContext ctx);
+TResult Handle(TIn input, JobContext ctx, CancellationToken ct);
 ```
 
 `JobContext` implies durable operations (steps, signals, durable timers, variables, child jobs), which are asynchronous, so context-aware handlers must return `Task`, `Task<TResult>`, `ValueTask`, or `ValueTask<TResult>`.
@@ -477,20 +477,20 @@ Only these orderings are valid:
 ```csharp
 Handle(TIn request)
 Handle(TIn request, CancellationToken ct)
-Handle(TIn request, JobContext context)
-Handle(TIn request, JobContext context, CancellationToken ct)
+Handle(TIn request, JobContext ctx)
+Handle(TIn request, JobContext ctx, CancellationToken ct)
 ```
 
 Invalid:
 
 ```csharp
-Handle(JobContext context, TIn request, CancellationToken ct)
-Handle(TIn request, CancellationToken ct, JobContext context)
+Handle(JobContext ctx, TIn request, CancellationToken ct)
+Handle(TIn request, CancellationToken ct, JobContext ctx)
 Handle(TIn request, CancellationToken ct, HttpClient http)
 ```
 
 A handler with no input drops the request parameter and keeps the rest of the order, so
-`Handle(CancellationToken ct)`, `Handle(JobContext context)` and `Handle(JobContext context, CancellationToken ct)` are the
+`Handle(CancellationToken ct)`, `Handle(JobContext ctx)` and `Handle(JobContext ctx, CancellationToken ct)` are the
 payload-less shapes; see [Payload-less jobs](#payload-less-jobs). A handler may instead take several input parameters
 before the rest, `Handle(Guid invoiceId, string recipient, CancellationToken ct)`; see
 [Handlers with several input parameters](#handlers-with-several-input-parameters).

@@ -73,7 +73,7 @@
       <article class="howto">
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Clear the job's durable state as the last act of the firing</h2>
 <p>Clear the firing's durable state as its last line, so the next firing starts blank. Never at the top: a reset there also runs on every retry and replay of the same firing and erases its progress.</p>
-<figure class="listing"><figcaption><span class="file">reset-state.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy reset-state.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> context.ResetStateAsync();</span></code></pre></figure>
+<figure class="listing"><figcaption><span class="file">reset-state.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy reset-state.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> ctx.ResetStateAsync();</span></code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>

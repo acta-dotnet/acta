@@ -83,14 +83,14 @@ namespace Acta.Learn.DurableStep
 
         // MaxAttempts = 2: first attempt fails, second succeeds; retry waits 2s.
         [Job("freeze-box", MaxAttempts = 2, Backoff = "2s")]
-        public async Task Handle(FreezeBox box, JobContext context, CancellationToken ct)
+        public async Task Handle(FreezeBox box, JobContext ctx, CancellationToken ct)
         {
             // learn: 1. Put the work in a named step
             // `RunStepAsync` gives the work a name and records its outcome under that name. On a later run of the
             // handler, a step with a recorded outcome returns it instead of running its body.
             // In this controlled path the later failure happens after step success is durable, so execution two reuses that outcome.
             // A process crash after the external request but before Acta records success could invoke a normal step body again.
-            await context.RunStepAsync("start-freeze-cycle", async step =>
+            await ctx.RunStepAsync("start-freeze-cycle", async step =>
             {
                 await Task.Delay(50, ct);
                 Console.WriteLine($"[{box.BoxId}] requesting START-FREEZE with stable idempotency key freeze:{box.BoxId}");

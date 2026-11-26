@@ -74,13 +74,13 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Mark the step at-most-once</h2>
 <p>The step's start is recorded before its body runs. When the process dies inside the body, the replay does not call it again: the step throws <code>StepInterruptedException</code> instead.</p>
-<figure class="listing"><figcaption><span class="file">at-most-once-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy at-most-once-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> context.RunStepAsync(</span>
+<figure class="listing"><figcaption><span class="file">at-most-once-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy at-most-once-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> ctx.RunStepAsync(</span>
 <span class="hl">    <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,</span>
 <span class="hl">    <span class="k">async</span> step =&gt;</span>
 <span class="hl">    {</span>
 <span class="hl">        <span class="c">// Simulated external system: this write cannot share Acta's SQL transaction.</span></span>
 <span class="hl">        <span class="k">await</span> File.AppendAllTextAsync(</span>
-<span class="hl">            SideEffectFile(context.JobRef),</span>
+<span class="hl">            SideEffectFile(ctx.JobRef),</span>
 <span class="hl">            <span class="s">$&quot;{input.OrderId}:{input.AmountCents}{Environment.NewLine}&quot;</span>,</span>
 <span class="hl">            ct</span>
 <span class="hl">        );</span>
@@ -95,13 +95,13 @@
 <p>The side effect may or may not have happened. Ask the outside system, then decide.</p>
 <figure class="listing"><figcaption><span class="file">at-most-once-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy at-most-once-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">try</span>
 {
-    <span class="k">await</span> context.RunStepAsync(
+    <span class="k">await</span> ctx.RunStepAsync(
         <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,
         <span class="k">async</span> step =&gt;
         {
             <span class="c">// Simulated external system: this write cannot share Acta's SQL transaction.</span>
             <span class="k">await</span> File.AppendAllTextAsync(
-                SideEffectFile(context.JobRef),
+                SideEffectFile(ctx.JobRef),
                 <span class="s">$&quot;{input.OrderId}:{input.AmountCents}{Environment.NewLine}&quot;</span>,
                 ct
             );
@@ -114,7 +114,7 @@
 }
 <span class="hl"><span class="k">catch</span> (StepInterruptedException interrupted)</span>
 <span class="hl">{</span>
-<span class="hl">    <span class="k">var</span> sideEffectFile = SideEffectFile(context.JobRef);</span>
+<span class="hl">    <span class="k">var</span> sideEffectFile = SideEffectFile(ctx.JobRef);</span>
 <span class="hl">    <span class="k">var</span> matchingCharges = File.Exists(sideEffectFile)</span>
 <span class="hl">        ? File.ReadLines(sideEffectFile).Count(line =&gt; line.StartsWith(input.OrderId + <span class="s">&quot;:&quot;</span>, StringComparison.Ordinal))</span>
 <span class="hl">        : 0;</span>

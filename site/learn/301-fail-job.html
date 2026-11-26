@@ -78,11 +78,11 @@
 {
     <span class="c">// FailAsync is terminal even with MaxAttempts = 5: it ends the job, it does not retry.</span>
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;process-upload&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 5</span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(ProcessUpload upload, JobContext context)
+    <span class="k">public</span> <span class="k">async</span> Task Handle(ProcessUpload upload, JobContext ctx)
     {
         <span class="k">if</span> (upload.Corrupt)
         {
-<span class="hl">            <span class="k">await</span> context.FailAsync(<span class="s">&quot;file is corrupt and cannot be processed&quot;</span>);</span>
+<span class="hl">            <span class="k">await</span> ctx.FailAsync(<span class="s">&quot;file is corrupt and cannot be processed&quot;</span>);</span>
         }
 
         Console.WriteLine(<span class="s">$&quot;[{upload.FileName}] file processed&quot;</span>);

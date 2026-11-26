@@ -30,17 +30,17 @@ namespace Acta.Learn.VariableLifecycle
     public sealed class InspectVariablesJob
     {
         [Job("inspect-variables")]
-        public async Task Handle(InspectVariables input, JobContext context)
+        public async Task Handle(InspectVariables input, JobContext ctx)
         {
             var factoryCalls = 0;
             // learn: 1. Compute a value once
             // GetOrSet: factory runs on the first call; the second call returns the stored value without invoking the factory.
-            var v1 = await context.GetOrSetVariableAsync("counter", () =>
+            var v1 = await ctx.GetOrSetVariableAsync("counter", () =>
             {
                 factoryCalls++;
                 return 42;
             });
-            var v2 = await context.GetOrSetVariableAsync("counter", () =>
+            var v2 = await ctx.GetOrSetVariableAsync("counter", () =>
             {
                 factoryCalls++;
                 return 99;
@@ -49,26 +49,26 @@ namespace Acta.Learn.VariableLifecycle
             Console.WriteLine($"get-or-set: v1={v1} v2={v2} factory-calls={factoryCalls}");
 
             // ExistsVariableAsync: the variable is present right after get-or-set.
-            var existsBefore = await context.ExistsVariableAsync("counter");
+            var existsBefore = await ctx.ExistsVariableAsync("counter");
             Console.WriteLine($"exists before delete: {existsBefore}");
 
             // learn: 2. Delete a variable, and check whether one is there
             // DeleteVariableAsync removes the variable; Exists is false immediately after.
-            await context.DeleteVariableAsync("counter");
-            var existsAfter = await context.ExistsVariableAsync("counter");
+            await ctx.DeleteVariableAsync("counter");
+            var existsAfter = await ctx.ExistsVariableAsync("counter");
             // learn: end
             Console.WriteLine($"exists after delete: {existsAfter}");
 
             // learn: 3. Read a variable that may not be there
             // GetVariableOrDefaultAsync with a default value: absent variable returns the supplied default.
-            var fallback = await context.GetVariableOrDefaultAsync("counter", "missing");
+            var fallback = await ctx.GetVariableOrDefaultAsync("counter", "missing");
             // learn: end
             Console.WriteLine($"default fallback: {fallback}");
 
             // Raw JobPayload variable: store a pre-serialized payload; the format travels with the value.
             var raw = JobPayload.Json("raw-value");
-            await context.SetVariableAsync("raw-var", raw);
-            var rawBack = await context.GetVariableOrDefaultAsync<string>("raw-var");
+            await ctx.SetVariableAsync("raw-var", raw);
+            var rawBack = await ctx.GetVariableOrDefaultAsync<string>("raw-var");
             Console.WriteLine($"raw payload round-trip: {rawBack}");
         }
     }

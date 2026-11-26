@@ -75,9 +75,9 @@
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Give the job its retry budget</h2>
 <p>A step retries through its job: a body that throws fails the attempt, MaxAttempts and Backoff retry it, and the retry replays the steps that already succeeded, so the slot is reserved once.</p>
 <figure class="listing"><figcaption><span class="file">step-retry.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy step-retry.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;fetch-forecast&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;1s&quot;</span></span>)]</span></span>
-<span class="k">public</span> <span class="k">async</span> Task Handle(FetchForecast input, JobContext context, CancellationToken ct)
+<span class="k">public</span> <span class="k">async</span> Task Handle(FetchForecast input, JobContext ctx, CancellationToken ct)
 {
-    <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;reserve-slot&quot;</span>, <span class="k">async</span> step =&gt;
+    <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;reserve-slot&quot;</span>, <span class="k">async</span> step =&gt;
     {
         <span class="k">await</span> Task.Delay(50, ct);
         Console.WriteLine(<span class="s">$&quot;[{input.City}] report slot reserved&quot;</span>);
@@ -85,22 +85,22 @@
 
     <span class="k">try</span>
     {
-        <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;call-weather-api&quot;</span>, <span class="k">async</span> step =&gt;
+        <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;call-weather-api&quot;</span>, <span class="k">async</span> step =&gt;
         {
-            Console.WriteLine(<span class="s">$&quot;[{input.City}] calling weather API (attempt {context.ExecutionNumber})&quot;</span>);
+            Console.WriteLine(<span class="s">$&quot;[{input.City}] calling weather API (attempt {ctx.ExecutionNumber})&quot;</span>);
             <span class="k">await</span> Task.Delay(50, ct);
-            <span class="k">if</span> (input.City == <span class="s">&quot;Atlantis&quot;</span> || context.ExecutionNumber &lt; 3)
+            <span class="k">if</span> (input.City == <span class="s">&quot;Atlantis&quot;</span> || ctx.ExecutionNumber &lt; 3)
             {
                 <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">&quot;weather API timeout&quot;</span>);
             }
             Console.WriteLine(<span class="s">$&quot;[{input.City}] forecast: 18C, light rain&quot;</span>);
         });
     }
-    <span class="k">catch</span> (Exception ex) <span class="k">when</span> (context.EndsJob(ex))
+    <span class="k">catch</span> (Exception ex) <span class="k">when</span> (ctx.EndsJob(ex))
     {
         <span class="c">// This failure ends the job, so give the slot back first. Best effort: a crash on the last attempt</span>
         <span class="c">// skips this block, which is why the release is a step of its own and safe to repeat.</span>
-        <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;release-slot&quot;</span>, <span class="k">async</span> step =&gt;
+        <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;release-slot&quot;</span>, <span class="k">async</span> step =&gt;
         {
             <span class="k">await</span> Task.Delay(50, ct);
             Console.WriteLine(<span class="s">$&quot;[{input.City}] report slot released; the job fails for good&quot;</span>);
@@ -115,22 +115,22 @@
 <p>EndsJob is true when this failure ends the job: on the last attempt, or on any attempt for one that is not retried.</p>
 <figure class="listing"><figcaption><span class="file">step-retry.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy step-retry.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">try</span>
 {
-    <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;call-weather-api&quot;</span>, <span class="k">async</span> step =&gt;
+    <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;call-weather-api&quot;</span>, <span class="k">async</span> step =&gt;
     {
-        Console.WriteLine(<span class="s">$&quot;[{input.City}] calling weather API (attempt {context.ExecutionNumber})&quot;</span>);
+        Console.WriteLine(<span class="s">$&quot;[{input.City}] calling weather API (attempt {ctx.ExecutionNumber})&quot;</span>);
         <span class="k">await</span> Task.Delay(50, ct);
-        <span class="k">if</span> (input.City == <span class="s">&quot;Atlantis&quot;</span> || context.ExecutionNumber &lt; 3)
+        <span class="k">if</span> (input.City == <span class="s">&quot;Atlantis&quot;</span> || ctx.ExecutionNumber &lt; 3)
         {
             <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">&quot;weather API timeout&quot;</span>);
         }
         Console.WriteLine(<span class="s">$&quot;[{input.City}] forecast: 18C, light rain&quot;</span>);
     });
 }
-<span class="hl"><span class="k">catch</span> (Exception ex) <span class="k">when</span> (context.EndsJob(ex))</span>
+<span class="hl"><span class="k">catch</span> (Exception ex) <span class="k">when</span> (ctx.EndsJob(ex))</span>
 <span class="hl">{</span>
 <span class="hl">    <span class="c">// This failure ends the job, so give the slot back first. Best effort: a crash on the last attempt</span></span>
 <span class="hl">    <span class="c">// skips this block, which is why the release is a step of its own and safe to repeat.</span></span>
-<span class="hl">    <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;release-slot&quot;</span>, <span class="k">async</span> step =&gt;</span>
+<span class="hl">    <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;release-slot&quot;</span>, <span class="k">async</span> step =&gt;</span>
 <span class="hl">    {</span>
 <span class="hl">        <span class="k">await</span> Task.Delay(50, ct);</span>
 <span class="hl">        Console.WriteLine(<span class="s">$&quot;[{input.City}] report slot released; the job fails for good&quot;</span>);</span>

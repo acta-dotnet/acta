@@ -33,11 +33,11 @@ namespace Acta.Learn.RunWithLock
     public sealed class UpdateInventoryJob
     {
         [Job("update-inventory")]
-        public async Task Handle(UpdateInventory input, JobContext context, CancellationToken ct)
+        public async Task Handle(UpdateInventory input, JobContext ctx, CancellationToken ct)
         {
             // learn: Run the work under a named lock
             // Named lock held for the action; same key serializes both concurrently-running jobs. To exclude the whole job instead, set ConcurrencyKey on enqueue (see 209-concurrency-key).
-            await context.RunWithLockAsync("inventory", async () =>
+            await ctx.RunWithLockAsync("inventory", async () =>
             {
                 Console.WriteLine($"[{input.Sku}] acquired lock, updating inventory...");
                 await Task.Delay(1000, ct);

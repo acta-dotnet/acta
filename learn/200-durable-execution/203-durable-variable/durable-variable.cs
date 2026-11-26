@@ -38,11 +38,11 @@ namespace Acta.Learn.DurableVariable
         private static int _attempts;
 
         [Job("sync-users", MaxAttempts = 2, Backoff = "2s")]
-        public async Task Handle(SyncUsers input, JobContext context)
+        public async Task Handle(SyncUsers input, JobContext ctx)
         {
             // learn: Compute the value once and read it back on every attempt
             // Pin the sync window once: GetOrSet stores it on the first pass and replays it on the retry, so the window can't shift between attempts.
-            var syncedAt = await context.GetOrSetVariableAsync("synced-at-utc", () => DateTime.UtcNow);
+            var syncedAt = await ctx.GetOrSetVariableAsync("synced-at-utc", () => DateTime.UtcNow);
             // learn: end
             Console.WriteLine($"[{input.Source}] syncing changes as of {syncedAt:HH:mm:ss.fff} UTC");
 

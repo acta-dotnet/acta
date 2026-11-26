@@ -4,7 +4,7 @@ Several `[Schedule]` attributes on one job share one permanent job, and schedule
 
 ## 1. Put several schedules on the one job
 
-Several [Schedule]s share one permanent job; schedules due at the same instant coalesce into ONE execution, and context.TriggeringSchedules reports which fired.
+Several [Schedule]s share one permanent job; schedules due at the same instant coalesce into ONE execution, and ctx.TriggeringSchedules reports which fired.
 
 The lines that matter:
 
@@ -21,10 +21,10 @@ public sealed class ReportJob
     [Job("report", EventRecording = EventRecordingCode.Audit)]
     [Schedule("fast", "PT10S")]
     [Schedule("faster", "PT5S")]
-    public Task Handle(Report input, JobContext context)
+    public Task Handle(Report input, JobContext ctx)
     {
         Console.WriteLine(
-            $"{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(", ", context.TriggeringSchedules.Select(s => s.ScheduleName))}]"
+            $"{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(", ", ctx.TriggeringSchedules.Select(s => s.ScheduleName))}]"
         );
         return Task.CompletedTask;
     }
@@ -37,7 +37,7 @@ The lines that matter:
 
 ```csharp
 Console.WriteLine(
-    $"{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(", ", context.TriggeringSchedules.Select(s => s.ScheduleName))}]"
+    $"{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(", ", ctx.TriggeringSchedules.Select(s => s.ScheduleName))}]"
 );
 ```
 
@@ -49,10 +49,10 @@ public sealed class ReportJob
     [Job("report", EventRecording = EventRecordingCode.Audit)]
     [Schedule("fast", "PT10S")]
     [Schedule("faster", "PT5S")]
-    public Task Handle(Report input, JobContext context)
+    public Task Handle(Report input, JobContext ctx)
     {
         Console.WriteLine(
-            $"{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(", ", context.TriggeringSchedules.Select(s => s.ScheduleName))}]"
+            $"{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(", ", ctx.TriggeringSchedules.Select(s => s.ScheduleName))}]"
         );
         return Task.CompletedTask;
     }

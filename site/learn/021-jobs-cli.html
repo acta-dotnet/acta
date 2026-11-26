@@ -89,10 +89,10 @@
 <figure class="listing"><figcaption><span class="file">jobs-cli.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy jobs-cli.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> ReviewDocumentJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;review-document&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task Handle(ReviewDocument input, JobContext context)
+    <span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task Handle(ReviewDocument input, JobContext ctx)
     {
         Console.WriteLine(<span class="s">$&quot;[{input.DocumentId}] indexed; waiting for legal approval&quot;</span>);
-        <span class="k">await</span> context.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;legal-approval&quot;</span>);
+        <span class="k">await</span> ctx.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;legal-approval&quot;</span>);
         Console.WriteLine(<span class="s">$&quot;[{input.DocumentId}] approved&quot;</span>);
     }
 }</code></pre></figure>

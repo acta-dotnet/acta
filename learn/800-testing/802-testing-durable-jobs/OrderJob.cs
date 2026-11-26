@@ -42,19 +42,19 @@ public sealed class Payments
 public sealed class OrderJob(Warehouse warehouse, Payments payments)
 {
     [Job("process-order")]
-    public async Task<OrderResult> Handle(PlaceOrder order, JobContext context, CancellationToken ct)
+    public async Task<OrderResult> Handle(PlaceOrder order, JobContext ctx, CancellationToken ct)
     {
-        await context.RunStepAsync("reserve-stock", step => warehouse.ReserveAsync(order.OrderId, ct));
+        await ctx.RunStepAsync("reserve-stock", step => warehouse.ReserveAsync(order.OrderId, ct));
 
         // Suspend until the signal arrives; on resume the job replays from the top but the recorded
         // reserve step is NOT re-run.
-        var decision = await context.WaitSignalAsync<ApprovalDecision>("approval");
+        var decision = await ctx.WaitSignalAsync<ApprovalDecision>("approval");
         if (!decision!.Approved)
         {
             return new OrderResult(order.OrderId, Charged: false);
         }
 
-        await context.RunStepAsync("charge", step => payments.ChargeAsync(order.OrderId, order.Amount, ct));
+        await ctx.RunStepAsync("charge", step => payments.ChargeAsync(order.OrderId, order.Amount, ct));
         return new OrderResult(order.OrderId, Charged: true);
     }
 }

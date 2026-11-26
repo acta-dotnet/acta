@@ -77,11 +77,11 @@
 <figure class="listing"><figcaption><span class="file">pause-job.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy pause-job.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ApplyMigrationJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;apply-migration&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(ApplyMigration migration, JobContext context)
+    <span class="k">public</span> <span class="k">async</span> Task Handle(ApplyMigration migration, JobContext ctx)
     {
 <span class="hl">        <span class="k">if</span> (migration.NeedsApproval)</span>
 <span class="hl">        {</span>
-<span class="hl">            <span class="k">await</span> context.PauseAsync(<span class="s">&quot;waiting for operator approval&quot;</span>);</span>
+<span class="hl">            <span class="k">await</span> ctx.PauseAsync(<span class="s">&quot;waiting for operator approval&quot;</span>);</span>
 <span class="hl">            <span class="k">return</span>;</span>
 <span class="hl">        }</span>
 

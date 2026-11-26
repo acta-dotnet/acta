@@ -53,14 +53,14 @@ namespace Acta.Learn.MapWaitChildren
     public sealed class PhotoJobs
     {
         [Job("process-photo")]
-        public async Task<PhotoResult> Process(ProcessPhoto photo, JobContext context)
+        public async Task<PhotoResult> Process(ProcessPhoto photo, JobContext ctx)
         {
             // learn: 1. Enqueue a few named children and wait for them together
             // Independent analyzes, none needs another's result: enqueue each, and they run at once.
-            var exif = await context.EnqueueChildAsync("exif", new ExtractExif(photo.AssetId, photo.SourceUrl));
-            var blurhash = await context.EnqueueChildAsync("blurhash", new ComputeBlurhash(photo.AssetId, photo.SourceUrl));
-            var moderation = await context.EnqueueChildAsync("moderation", new ScanModeration(photo.AssetId, photo.SourceUrl));
-            var analyze = await context.WaitChildrenAsync([exif, blurhash, moderation]);
+            var exif = await ctx.EnqueueChildAsync("exif", new ExtractExif(photo.AssetId, photo.SourceUrl));
+            var blurhash = await ctx.EnqueueChildAsync("blurhash", new ComputeBlurhash(photo.AssetId, photo.SourceUrl));
+            var moderation = await ctx.EnqueueChildAsync("moderation", new ScanModeration(photo.AssetId, photo.SourceUrl));
+            var analyze = await ctx.WaitChildrenAsync([exif, blurhash, moderation]);
             // learn: end
 
             analyze.ThrowIfAnyFailed();
@@ -68,7 +68,7 @@ namespace Acta.Learn.MapWaitChildren
             // learn: 2. Map a list onto children, one per item
             // Map: one resize per width, keyed by width so replay dedupes onto the same children.
             int[] widths = [256, 512, 1024, 2048];
-            var resized = await context.MapAsync(
+            var resized = await ctx.MapAsync(
                 "resize",
                 widths,
                 itemKey: width => width,
@@ -82,9 +82,9 @@ namespace Acta.Learn.MapWaitChildren
             // learn: end
 
             // Two independent side effects, enqueued and waited for the same way.
-            var cdn = await context.EnqueueChildAsync("publish-cdn", new PublishCdn(photo.AssetId));
-            var index = await context.EnqueueChildAsync("update-index", new UpdateIndex(photo.AssetId));
-            var published = await context.WaitChildrenAsync([cdn, index]);
+            var cdn = await ctx.EnqueueChildAsync("publish-cdn", new PublishCdn(photo.AssetId));
+            var index = await ctx.EnqueueChildAsync("update-index", new UpdateIndex(photo.AssetId));
+            var published = await ctx.WaitChildrenAsync([cdn, index]);
 
             return new PhotoResult(photo.AssetId, renditionsReady, published.Succeeded);
         }

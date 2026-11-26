@@ -9,7 +9,7 @@ A named sleep stores the due time, frees the worker, and wakes the job when the 
 The lines that matter:
 
 ```csharp
-await context.SleepAsync("cool-down", TimeSpan.FromSeconds(input.CoolDownSeconds));
+await ctx.SleepAsync("cool-down", TimeSpan.FromSeconds(input.CoolDownSeconds));
 ```
 
 In `durable-sleep.cs` (excerpt):
@@ -18,11 +18,11 @@ In `durable-sleep.cs` (excerpt):
 public sealed class FollowUpJob
 {
     [Job("send-follow-up")]
-    public async Task Handle(SendFollowUp input, JobContext context)
+    public async Task Handle(SendFollowUp input, JobContext ctx)
     {
         Console.WriteLine($"[{input.UserEmail}] handler entered; preserving the cool-down in a durable timer");
 
-        await context.SleepAsync("cool-down", TimeSpan.FromSeconds(input.CoolDownSeconds));
+        await ctx.SleepAsync("cool-down", TimeSpan.FromSeconds(input.CoolDownSeconds));
 
         // Durable sleep preserves when work becomes due; it does not make a later external delivery exactly once.
         Console.WriteLine($"[{input.UserEmail}] follow-up is due; delivery still needs its own idempotency policy");

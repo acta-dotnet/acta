@@ -9,7 +9,7 @@ Clear the firing's durable state as its last line, so the next firing starts bla
 `reset-state.cs` (excerpt):
 
 ```csharp
-await context.ResetStateAsync();
+await ctx.ResetStateAsync();
 ```
 
 ## 2. Run it and check the output

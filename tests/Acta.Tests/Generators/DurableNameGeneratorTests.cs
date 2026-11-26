@@ -29,7 +29,7 @@ public sealed class DurableNameGeneratorTests
 
         public static class Recording
         {
-            public static Task Record(this JobContext context) => context.RunStepAsync("hidden", step => Task.CompletedTask);
+            public static Task Record(this JobContext ctx) => ctx.RunStepAsync("hidden", step => Task.CompletedTask);
         }
         """;
 
@@ -120,7 +120,7 @@ public sealed class DurableNameGeneratorTests
             await ctx.RunStepAsync("outer", async step => await ctx.SetVariableAsync("inner", 1));
             await Local(ctx);
 
-            static Task Local(JobContext context) => context.WaitSignalAsync("local");
+            static Task Local(JobContext ctx) => ctx.WaitSignalAsync("local");
             """
         );
 
@@ -141,15 +141,15 @@ public sealed class DurableNameGeneratorTests
         var text = NamesOf(
             "await Charge(ctx, ct); await Loop(ctx, 3); await new Shipping().ShipAsync(ctx);",
             """
-            private static Task Charge(JobContext context, CancellationToken ct) =>
-                context.RunStepAsync("charge", step => Task.CompletedTask);
+            private static Task Charge(JobContext ctx, CancellationToken ct) =>
+                ctx.RunStepAsync("charge", step => Task.CompletedTask);
 
-            private static async Task Loop(JobContext context, int left)
+            private static async Task Loop(JobContext ctx, int left)
             {
-                await context.SetVariableAsync("left", left);
+                await ctx.SetVariableAsync("left", left);
                 if (left > 0)
                 {
-                    await Loop(context, left - 1);
+                    await Loop(ctx, left - 1);
                 }
             }
             """,
@@ -161,7 +161,7 @@ public sealed class DurableNameGeneratorTests
 
             public sealed class Shipping
             {
-                public Task ShipAsync(JobContext context) => context.WaitSignalAsync("shipped");
+                public Task ShipAsync(JobContext ctx) => ctx.WaitSignalAsync("shipped");
             }
             """
         );
@@ -185,15 +185,15 @@ public sealed class DurableNameGeneratorTests
             .Range(1, depth)
             .Select(i =>
                 i < depth
-                    ? $"private static Task Helper{i}(JobContext context) => Helper{i + 1}(context);"
-                    : $"private static Task Helper{i}(JobContext context) => context.WaitSignalAsync(\"deepest\");"
+                    ? $"private static Task Helper{i}(JobContext ctx) => Helper{i + 1}(ctx);"
+                    : $"private static Task Helper{i}(JobContext ctx) => ctx.WaitSignalAsync(\"deepest\");"
             );
 
         Assert.Equal(expected, NamesOf("await Helper1(ctx);", string.Join("\n", helpers)));
     }
 
     [Theory]
-    [InlineData("await ((Func<JobContext, Task>)(context => Task.CompletedTask))(ctx);")]
+    [InlineData("await ((Func<JobContext, Task>)(ctx => Task.CompletedTask))(ctx);")]
     [InlineData("_ = new Holder(ctx);")]
     [InlineData("await step.RunAsync(ctx);")]
     public void A_call_that_cannot_be_followed_makes_every_kind_unknown(string body) => Assert.Equal(AllUnknown, NamesOf(body));
@@ -249,13 +249,13 @@ public sealed class DurableNameGeneratorTests
 
     [Theory]
     [InlineData("", "{\"manifest\":1,\"names\":[{\"kind\":\"step\",\"name\":\"charge\"}],\"unknown\":[]}")]
-    [InlineData("private static Task Charge(JobContext context, string amount) => Task.CompletedTask;", AllUnknown)]
+    [InlineData("private static Task Charge(JobContext ctx, string amount) => Task.CompletedTask;", AllUnknown)]
     public void A_helper_call_that_does_not_bind_is_followed_only_to_its_one_candidate(string overload, string expected) =>
         Assert.Equal(
             expected,
             UnboundNamesOf(
                 "await Charge(ctx, NotGenerated.Amount());",
-                "private static Task Charge(JobContext context, int amount) => context.RunStepAsync(\"charge\", step => Task.CompletedTask);\n"
+                "private static Task Charge(JobContext ctx, int amount) => ctx.RunStepAsync(\"charge\", step => Task.CompletedTask);\n"
                     + overload
             )
         );
@@ -280,9 +280,9 @@ public sealed class DurableNameGeneratorTests
 
                 public static class Recording
                 {
-                    extension(JobContext context)
+                    extension(JobContext ctx)
                     {
-                        public Task Record() => context.RunStepAsync("hidden", step => Task.CompletedTask);
+                        public Task Record() => ctx.RunStepAsync("hidden", step => Task.CompletedTask);
                     }
                 }
                 """
@@ -324,13 +324,13 @@ public sealed class DurableNameGeneratorTests
     // Its receiver is not one of the call's arguments, so the context is not seen handed over and every kind is unknown.
     [Theory]
     [InlineData("")]
-    [InlineData("public static Task Record(this JobContext context, string value) => Task.CompletedTask;")]
+    [InlineData("public static Task Record(this JobContext ctx, string value) => Task.CompletedTask;")]
     public void An_extension_call_that_does_not_bind_makes_every_kind_unknown(string overload) =>
         Assert.Equal(
             AllUnknown,
             UnboundNamesOf(
                 "await ctx.Record(NotGenerated.Value());",
-                "public static Task Record(this JobContext context, int value) => context.RunStepAsync(\"hidden\", step => Task.CompletedTask);\n"
+                "public static Task Record(this JobContext ctx, int value) => ctx.RunStepAsync(\"hidden\", step => Task.CompletedTask);\n"
                     + overload
             )
         );
@@ -356,8 +356,8 @@ public sealed class DurableNameGeneratorTests
     public void The_text_does_not_depend_on_declaration_order()
     {
         const string Helpers = """
-            private static Task Variable(JobContext context) => context.SetVariableAsync("z", 1);
-            private static Task Nothing(JobContext context) => Task.CompletedTask;
+            private static Task Variable(JobContext ctx) => ctx.SetVariableAsync("z", 1);
+            private static Task Nothing(JobContext ctx) => Task.CompletedTask;
             """;
         var forward = NamesOf(
             """
@@ -429,7 +429,7 @@ public sealed class DurableNameGeneratorTests
 
             public static class Waiting
             {
-                public static Task WaitAsync(JobContext context) => context.WaitSignalAsync("before");
+                public static Task WaitAsync(JobContext ctx) => ctx.WaitSignalAsync("before");
             }
             """;
         var helper = CSharpSyntaxTree.ParseText(Helper, cancellationToken: ct);
@@ -494,12 +494,12 @@ public sealed class DurableNameGeneratorTests
 
             public interface IStep
             {
-                Task RunAsync(JobContext context);
+                Task RunAsync(JobContext ctx);
             }
 
             public class Steps
             {
-                public virtual Task RunAsync(JobContext context) => context.WaitSignalAsync("virtual");
+                public virtual Task RunAsync(JobContext ctx) => ctx.WaitSignalAsync("virtual");
             }
 
             public static class Handler
@@ -520,9 +520,9 @@ public sealed class DurableNameGeneratorTests
                     {{body}}
                 }
 
-                private sealed class Holder(JobContext context)
+                private sealed class Holder(JobContext ctx)
                 {
-                    public JobContext Context { get; } = context;
+                    public JobContext Context { get; } = ctx;
                 }
 
                 private sealed class Box
@@ -530,13 +530,13 @@ public sealed class DurableNameGeneratorTests
                     public JobContext Context { get; set; }
                 }
 
-                private static void Keep(ref JobContext context) { }
+                private static void Keep(ref JobContext ctx) { }
 
                 private static void Pass<T>(T value) { }
 
                 private static void Many(params object[] values) { }
 
-                private static JobContext Back(JobContext context) => context;
+                private static JobContext Back(JobContext ctx) => ctx;
 
                 {{members}}
             }

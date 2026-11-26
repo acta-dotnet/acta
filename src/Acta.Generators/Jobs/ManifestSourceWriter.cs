@@ -387,7 +387,7 @@ internal static class ManifestSourceWriter
                 $"    public static async global::System.Threading.Tasks.ValueTask<global::Acta.JobHandlerOutput> Invoke_{suffix}("
             );
             sb.AppendLine(
-                "        global::System.IServiceProvider attemptServices, object request, global::Acta.JobContext context, global::System.Threading.CancellationToken ct)"
+                "        global::System.IServiceProvider attemptServices, object request, global::Acta.JobContext ctx, global::System.Threading.CancellationToken ct)"
             );
             sb.AppendLine("    {");
             EmitInvokerBody(sb, j);
@@ -416,7 +416,7 @@ internal static class ManifestSourceWriter
         }
         if (j.RequiresJobContext)
         {
-            args.Add("context");
+            args.Add("ctx");
         }
         if (j.RequiresCancellationToken)
         {

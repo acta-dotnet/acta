@@ -90,13 +90,13 @@
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Raise the alerts of one incident under one key</h2>
 <p>deduplicationKey ties repeats together onto one open incident row. The program enqueues two checks of the same queue: both raise under one key and fold into one alert that counts two.</p>
 <figure class="listing"><figcaption><span class="file">real-alert-routing.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy real-alert-routing.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;queue-depth-check&quot;</span>)]</span>
-<span class="k">public</span> <span class="k">async</span> Task Handle(QueueDepthCheck input, JobContext context, CancellationToken ct)
+<span class="k">public</span> <span class="k">async</span> Task Handle(QueueDepthCheck input, JobContext ctx, CancellationToken ct)
 {
     <span class="k">await</span> Task.Delay(50, ct);
 
     <span class="k">if</span> (input.Depth &gt; 10_000)
     {
-<span class="hl">        <span class="k">await</span> context.AlertAsync(</span>
+<span class="hl">        <span class="k">await</span> ctx.AlertAsync(</span>
 <span class="hl">            title: <span class="s">$&quot;Queue backlog: {input.Queue}&quot;</span>,</span>
 <span class="hl">            message: <span class="s">$&quot;'{input.Queue}' depth is {input.Depth}, above the 10k threshold.&quot;</span>,</span>
 <span class="hl">            severityCode: AlertSeverityCode.Error,</span>

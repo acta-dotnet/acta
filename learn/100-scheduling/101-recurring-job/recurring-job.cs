@@ -30,12 +30,12 @@ namespace Acta.Learn.Recurring
         [Job("purge-stale-sessions", EventRecording = EventRecordingCode.Failures)]
         [Schedule("every-15-seconds", Cron.Every15Seconds)]
         // learn: end
-        public async Task<int> Handle(PurgeStaleSessions input, JobContext context, CancellationToken ct)
+        public async Task<int> Handle(PurgeStaleSessions input, JobContext ctx, CancellationToken ct)
         {
             await Task.Delay(100, ct);
             var purged = Random.Shared.Next(0, 25);
             Console.WriteLine(
-                $"{DateTime.UtcNow:HH:mm:ss} UTC [{string.Join(", ", context.TriggeringSchedules.Select(s => s.ScheduleName))}] purged {purged} stale sessions"
+                $"{DateTime.UtcNow:HH:mm:ss} UTC [{string.Join(", ", ctx.TriggeringSchedules.Select(s => s.ScheduleName))}] purged {purged} stale sessions"
             );
             return purged;
         }

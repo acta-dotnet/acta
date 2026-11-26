@@ -9,7 +9,7 @@ Typed durable steps: each result is recorded once, so on replay the chain rebuil
 `step-chain.cs` (excerpt):
 
 ```csharp
-var fetched = await context.RunStepAsync("fetch", async step =>
+var fetched = await ctx.RunStepAsync("fetch", async step =>
 {
     await Task.Delay(50, ct);
     Console.WriteLine($"[{doc.DocId}] fetched");
@@ -22,7 +22,7 @@ var fetched = await context.RunStepAsync("fetch", async step =>
 `step-chain.cs` (excerpt):
 
 ```csharp
-var extracted = await context.RunStepAsync("extract-text", async step =>
+var extracted = await ctx.RunStepAsync("extract-text", async step =>
 {
     await Task.Delay(50, ct);
     Console.WriteLine($"[{doc.DocId}] extracted text from {fetched.Bytes} bytes");

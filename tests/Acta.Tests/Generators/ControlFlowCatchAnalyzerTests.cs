@@ -55,7 +55,7 @@ public sealed class ControlFlowCatchAnalyzerTests
         const string behavior = """
             public sealed class Swallowing : IJobPipelineBehavior
             {
-                public async ValueTask<JobHandlerOutput> InvokeAsync(object request, JobContext context, JobBehaviorDelegate next, CancellationToken ct)
+                public async ValueTask<JobHandlerOutput> InvokeAsync(object request, JobContext ctx, JobBehaviorDelegate next, CancellationToken ct)
                 {
                     try { return await next(); } catch (Exception) { return new JobHandlerOutput(false, null); }
                 }

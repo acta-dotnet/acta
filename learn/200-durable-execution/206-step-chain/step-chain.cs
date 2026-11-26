@@ -38,13 +38,13 @@ namespace Acta.Learn.StepChain
     public sealed class IndexDocumentJob
     {
         [Job("index-document")]
-        public async Task Handle(IndexDocument doc, JobContext context, CancellationToken ct)
+        public async Task Handle(IndexDocument doc, JobContext ctx, CancellationToken ct)
         {
             // learn: 1. Return a value from a step
             // Typed durable steps: each result is recorded once, so on replay the chain rebuilds from recorded outputs
             // and no step re-runs. A body that returns null fails the job for good, since a retry would run the
             // finished body again. A result over `MaxInlinePayloadBytes` is stored with a warning, up to 16 MiB.
-            var fetched = await context.RunStepAsync("fetch", async step =>
+            var fetched = await ctx.RunStepAsync("fetch", async step =>
             {
                 await Task.Delay(50, ct);
                 Console.WriteLine($"[{doc.DocId}] fetched");
@@ -53,7 +53,7 @@ namespace Acta.Learn.StepChain
             // learn: end
 
             // learn: 2. Use it in the next step
-            var extracted = await context.RunStepAsync("extract-text", async step =>
+            var extracted = await ctx.RunStepAsync("extract-text", async step =>
             {
                 await Task.Delay(50, ct);
                 Console.WriteLine($"[{doc.DocId}] extracted text from {fetched.Bytes} bytes");
@@ -61,7 +61,7 @@ namespace Acta.Learn.StepChain
             });
             // learn: end
 
-            var summary = await context.RunStepAsync("summarize", async step =>
+            var summary = await ctx.RunStepAsync("summarize", async step =>
             {
                 await Task.Delay(50, ct);
                 Console.WriteLine($"[{doc.DocId}] summarized {extracted.Words} words");

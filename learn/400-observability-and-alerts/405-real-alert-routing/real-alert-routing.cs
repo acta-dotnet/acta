@@ -63,7 +63,7 @@ namespace Acta.Learn.RealAlertRouting
     public sealed class QueueDepthCheckJob
     {
         [Job("queue-depth-check")]
-        public async Task Handle(QueueDepthCheck input, JobContext context, CancellationToken ct)
+        public async Task Handle(QueueDepthCheck input, JobContext ctx, CancellationToken ct)
         {
             await Task.Delay(50, ct);
 
@@ -72,7 +72,7 @@ namespace Acta.Learn.RealAlertRouting
                 // learn: 2. Raise the alerts of one incident under one key
                 // deduplicationKey ties repeats together onto one open incident row. The program enqueues two
                 // checks of the same queue: both raise under one key and fold into one alert that counts two.
-                await context.AlertAsync(
+                await ctx.AlertAsync(
                     title: $"Queue backlog: {input.Queue}",
                     message: $"'{input.Queue}' depth is {input.Depth}, above the 10k threshold.",
                     severityCode: AlertSeverityCode.Error,

@@ -47,19 +47,14 @@ namespace Acta.Learn.PipelineBehavior
     // take constructor dependencies (including the scoped JobContext).
     public sealed class TimingBehavior : IJobPipelineBehavior
     {
-        public async ValueTask<JobHandlerOutput> InvokeAsync(
-            object request,
-            JobContext context,
-            JobBehaviorDelegate next,
-            CancellationToken ct
-        )
+        public async ValueTask<JobHandlerOutput> InvokeAsync(object request, JobContext ctx, JobBehaviorDelegate next, CancellationToken ct)
         {
             // learn: 1. Write the behavior around the call to the handler
             // What stands before `next()` runs before the handler, and what stands after it runs after.
             var sw = Stopwatch.StartNew();
-            Console.WriteLine($"-> {context.JobName} #{context.JobId} starting");
+            Console.WriteLine($"-> {ctx.JobName} #{ctx.JobId} starting");
             var result = await next();
-            Console.WriteLine($"<- {context.JobName} #{context.JobId} done in {sw.ElapsedMilliseconds} ms");
+            Console.WriteLine($"<- {ctx.JobName} #{ctx.JobId} done in {sw.ElapsedMilliseconds} ms");
             return result;
             // learn: end
         }

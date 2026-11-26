@@ -77,17 +77,17 @@
 <figure class="listing"><figcaption><span class="file">check-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy check-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ShipOrderJob(Bank bank, Carrier carrier)
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;ship-order&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;0s&quot;</span></span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task&lt;<span class="k">string</span>&gt; Handle(ShipOrder order, JobContext context, CancellationToken ct)
+    <span class="k">public</span> <span class="k">async</span> Task&lt;<span class="k">string</span>&gt; Handle(ShipOrder order, JobContext ctx, CancellationToken ct)
     {
-<span class="hl">        <span class="k">var</span> chargeId = <span class="k">await</span> context.RunStepWithCheckAsync(</span>
+<span class="hl">        <span class="k">var</span> chargeId = <span class="k">await</span> ctx.RunStepWithCheckAsync(</span>
 <span class="hl">            <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,</span>
 <span class="hl">            step =&gt; bank.ChargeAsync(order.Key, order.Amount, ct),</span>
 <span class="hl">            check: step =&gt; bank.FindChargeAsync(order.Key, ct)</span>
 <span class="hl">        );</span>
 
-        <span class="k">await</span> context.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;packed&quot;</span>);
+        <span class="k">await</span> ctx.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;packed&quot;</span>);
 
-        <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;book-carrier&quot;</span>, step =&gt; carrier.BookAsync(order, ct));
+        <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;book-carrier&quot;</span>, step =&gt; carrier.BookAsync(order, ct));
 
         <span class="k">return</span> chargeId;
     }
@@ -98,17 +98,17 @@
 <figure class="listing"><figcaption><span class="file">check-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy check-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ShipOrderJob(Bank bank, Carrier carrier)
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;ship-order&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;0s&quot;</span></span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task&lt;<span class="k">string</span>&gt; Handle(ShipOrder order, JobContext context, CancellationToken ct)
+    <span class="k">public</span> <span class="k">async</span> Task&lt;<span class="k">string</span>&gt; Handle(ShipOrder order, JobContext ctx, CancellationToken ct)
     {
-        <span class="k">var</span> chargeId = <span class="k">await</span> context.RunStepWithCheckAsync(
+        <span class="k">var</span> chargeId = <span class="k">await</span> ctx.RunStepWithCheckAsync(
             <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,
             step =&gt; bank.ChargeAsync(order.Key, order.Amount, ct),
             check: step =&gt; bank.FindChargeAsync(order.Key, ct)
         );
 
-<span class="hl">        <span class="k">await</span> context.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;packed&quot;</span>);</span>
+<span class="hl">        <span class="k">await</span> ctx.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;packed&quot;</span>);</span>
 
-        <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;book-carrier&quot;</span>, step =&gt; carrier.BookAsync(order, ct));
+        <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;book-carrier&quot;</span>, step =&gt; carrier.BookAsync(order, ct));
 
         <span class="k">return</span> chargeId;
     }
@@ -118,17 +118,17 @@
 <figure class="listing"><figcaption><span class="file">check-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy check-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ShipOrderJob(Bank bank, Carrier carrier)
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;ship-order&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;0s&quot;</span></span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task&lt;<span class="k">string</span>&gt; Handle(ShipOrder order, JobContext context, CancellationToken ct)
+    <span class="k">public</span> <span class="k">async</span> Task&lt;<span class="k">string</span>&gt; Handle(ShipOrder order, JobContext ctx, CancellationToken ct)
     {
-        <span class="k">var</span> chargeId = <span class="k">await</span> context.RunStepWithCheckAsync(
+        <span class="k">var</span> chargeId = <span class="k">await</span> ctx.RunStepWithCheckAsync(
             <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,
             step =&gt; bank.ChargeAsync(order.Key, order.Amount, ct),
             check: step =&gt; bank.FindChargeAsync(order.Key, ct)
         );
 
-        <span class="k">await</span> context.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;packed&quot;</span>);
+        <span class="k">await</span> ctx.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;packed&quot;</span>);
 
-<span class="hl">        <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;book-carrier&quot;</span>, step =&gt; carrier.BookAsync(order, ct));</span>
+<span class="hl">        <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;book-carrier&quot;</span>, step =&gt; carrier.BookAsync(order, ct));</span>
 
         <span class="k">return</span> chargeId;
     }

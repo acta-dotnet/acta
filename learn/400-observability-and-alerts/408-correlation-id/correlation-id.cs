@@ -81,11 +81,11 @@ namespace Acta.Learn.CorrelationKey
         // The framework opens a log scope with the job identity before calling this handler;
         // ActaCorrelationKey is one of the scope properties. Every log line below inherits it automatically.
         [Job("run-pipeline")]
-        public async Task Handle(RunPipeline input, JobContext context)
+        public async Task Handle(RunPipeline input, JobContext ctx)
         {
             _log.LogInformation("parent handler: RunId={RunId}; look for ActaCorrelationKey in Scopes", input.RunId);
 
-            await context.CallChildAsync("step-1", new ProcessStep(input.RunId, 1));
+            await ctx.CallChildAsync("step-1", new ProcessStep(input.RunId, 1));
 
             _log.LogInformation("parent handler complete");
         }

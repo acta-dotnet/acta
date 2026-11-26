@@ -58,7 +58,7 @@ namespace Acta.Learn.AbsoluteTimeControls
     public sealed class ReportJob
     {
         [Job("generate-report")]
-        public async Task Handle(GenerateReport input, JobContext context)
+        public async Task Handle(GenerateReport input, JobContext ctx)
         {
             Console.WriteLine($"[generate-report] claimed at {DateTime.UtcNow:HH:mm:ss.fff} UTC");
 
@@ -66,7 +66,7 @@ namespace Acta.Learn.AbsoluteTimeControls
             // SleepUntilAsync arms a named durable timer at an absolute instant; on replay after the
             // instant passes the named timer is already consumed and the handler continues.
             Console.WriteLine($"[generate-report] sleeping until absolute instant {input.SleepUntil:HH:mm:ss.fff} UTC");
-            await context.SleepUntilAsync("report-delay", input.SleepUntil);
+            await ctx.SleepUntilAsync("report-delay", input.SleepUntil);
             // learn: end
 
             Console.WriteLine($"[generate-report] resumed at {DateTime.UtcNow:HH:mm:ss.fff} UTC; report for {input.Period} sent");
@@ -78,7 +78,7 @@ namespace Acta.Learn.AbsoluteTimeControls
         private static int _runs;
 
         [Job("poll-external")]
-        public async Task Handle(PollExternal input, JobContext context)
+        public async Task Handle(PollExternal input, JobContext ctx)
         {
             var run = Interlocked.Increment(ref _runs);
             Console.WriteLine($"[poll-external] run #{run} at {DateTime.UtcNow:HH:mm:ss.fff} UTC");
@@ -90,7 +90,7 @@ namespace Acta.Learn.AbsoluteTimeControls
                 // retry budget; the handler restarts from the top on the next claim. The call ends this execution
                 // there, so the line after the `if` runs only on the run it schedules.
                 Console.WriteLine($"[poll-external] not ready; rescheduling to absolute instant {input.RescheduleUntil:HH:mm:ss.fff} UTC");
-                await context.RescheduleUntilAsync(input.RescheduleUntil, "external batch not ready");
+                await ctx.RescheduleUntilAsync(input.RescheduleUntil, "external batch not ready");
                 // learn: end
             }
 

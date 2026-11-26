@@ -44,26 +44,24 @@ namespace Acta.Learn.DeadlineAdvisory
     {
         // learn: 1. Make the deadline advisory
         // Advisory makes the deadline informational: unlike Strict (307), the engine never cancels an
-        // overdue job. The handler reads context.IsOverdue (and context.TimeUntilDeadline) and degrades on its
+        // overdue job. The handler reads ctx.IsOverdue (and ctx.TimeUntilDeadline) and degrades on its
         // own; here it emits a quick summary instead of the expensive full report when it is late. To show an
         // overdue job the program holds the first run past the deadline, as 307 does.
         [Job("generate-report", Deadline = "2s", DeadlineBehavior = DeadlineBehaviorCode.Advisory)]
         // learn: end
-        public static async Task Handle(GenerateReport input, JobContext context, CancellationToken ct)
+        public static async Task Handle(GenerateReport input, JobContext ctx, CancellationToken ct)
         {
             // learn: 2. Ask whether the job is overdue, and do less when it is
-            if (context.IsOverdue)
+            if (ctx.IsOverdue)
             {
-                Console.WriteLine(
-                    $"[{context.JobRef}] running late by {context.TimeUntilDeadline}; emitting a quick {input.Quarter} summary."
-                );
+                Console.WriteLine($"[{ctx.JobRef}] running late by {ctx.TimeUntilDeadline}; emitting a quick {input.Quarter} summary.");
                 return;
             }
             // learn: end
 
-            Console.WriteLine($"[{context.JobRef}] on time; building the full {input.Quarter} report...");
+            Console.WriteLine($"[{ctx.JobRef}] on time; building the full {input.Quarter} report...");
             await Task.Delay(TimeSpan.FromSeconds(1), ct);
-            Console.WriteLine($"[{context.JobRef}] {input.Quarter} report done.");
+            Console.WriteLine($"[{ctx.JobRef}] {input.Quarter} report done.");
         }
     }
 }

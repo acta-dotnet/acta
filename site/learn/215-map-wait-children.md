@@ -9,19 +9,19 @@ Independent analyzes, none needs another's result: enqueue each, and they run at
 The lines that matter:
 
 ```csharp
-var exif = await context.EnqueueChildAsync("exif", new ExtractExif(photo.AssetId, photo.SourceUrl));
-var blurhash = await context.EnqueueChildAsync("blurhash", new ComputeBlurhash(photo.AssetId, photo.SourceUrl));
-var moderation = await context.EnqueueChildAsync("moderation", new ScanModeration(photo.AssetId, photo.SourceUrl));
-var analyze = await context.WaitChildrenAsync([exif, blurhash, moderation]);
+var exif = await ctx.EnqueueChildAsync("exif", new ExtractExif(photo.AssetId, photo.SourceUrl));
+var blurhash = await ctx.EnqueueChildAsync("blurhash", new ComputeBlurhash(photo.AssetId, photo.SourceUrl));
+var moderation = await ctx.EnqueueChildAsync("moderation", new ScanModeration(photo.AssetId, photo.SourceUrl));
+var analyze = await ctx.WaitChildrenAsync([exif, blurhash, moderation]);
 ```
 
 In `map-wait-children.cs` (excerpt):
 
 ```csharp
-var exif = await context.EnqueueChildAsync("exif", new ExtractExif(photo.AssetId, photo.SourceUrl));
-var blurhash = await context.EnqueueChildAsync("blurhash", new ComputeBlurhash(photo.AssetId, photo.SourceUrl));
-var moderation = await context.EnqueueChildAsync("moderation", new ScanModeration(photo.AssetId, photo.SourceUrl));
-var analyze = await context.WaitChildrenAsync([exif, blurhash, moderation]);
+var exif = await ctx.EnqueueChildAsync("exif", new ExtractExif(photo.AssetId, photo.SourceUrl));
+var blurhash = await ctx.EnqueueChildAsync("blurhash", new ComputeBlurhash(photo.AssetId, photo.SourceUrl));
+var moderation = await ctx.EnqueueChildAsync("moderation", new ScanModeration(photo.AssetId, photo.SourceUrl));
+var analyze = await ctx.WaitChildrenAsync([exif, blurhash, moderation]);
 
 analyze.ThrowIfAnyFailed();
 ```
@@ -34,7 +34,7 @@ The lines that matter:
 
 ```csharp
 int[] widths = [256, 512, 1024, 2048];
-var resized = await context.MapAsync(
+var resized = await ctx.MapAsync(
     "resize",
     widths,
     itemKey: width => width,
@@ -48,7 +48,7 @@ In `map-wait-children.cs` (excerpt):
 analyze.ThrowIfAnyFailed();
 
 int[] widths = [256, 512, 1024, 2048];
-var resized = await context.MapAsync(
+var resized = await ctx.MapAsync(
     "resize",
     widths,
     itemKey: width => width,
@@ -74,9 +74,9 @@ In `map-wait-children.cs` (excerpt):
 var renditionsReady = resized.Items.Count(i => i.Outcome.Succeeded);
 
 // Two independent side effects, enqueued and waited for the same way.
-var cdn = await context.EnqueueChildAsync("publish-cdn", new PublishCdn(photo.AssetId));
-var index = await context.EnqueueChildAsync("update-index", new UpdateIndex(photo.AssetId));
-var published = await context.WaitChildrenAsync([cdn, index]);
+var cdn = await ctx.EnqueueChildAsync("publish-cdn", new PublishCdn(photo.AssetId));
+var index = await ctx.EnqueueChildAsync("update-index", new UpdateIndex(photo.AssetId));
+var published = await ctx.WaitChildrenAsync([cdn, index]);
 ```
 
 ## 4. Run it and check the output

@@ -85,10 +85,10 @@ Console.WriteLine(
 public static class ExportAccountJob
 {
     [Job("export-account")]
-    public static async Task Handle(ExportAccount input, JobContext context)
+    public static async Task Handle(ExportAccount input, JobContext ctx)
     {
         // No TenantName override: the child inherits the parent's resolved tenant_id.
-        await context.CallChildAsync("write-export", new WriteExport(input.TenantName));
+        await ctx.CallChildAsync("write-export", new WriteExport(input.TenantName));
     }
 
     [Job("write-export")]

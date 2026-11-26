@@ -70,7 +70,7 @@ The variants and their fixes:
 public sealed class InvoiceHandlers(InvoiceService invoices)
 {
     [Job("send-invoice")]
-    public Task Handle(SendInvoice input, JobContext context, CancellationToken ct) => invoices.SendAsync(input, ct);
+    public Task Handle(SendInvoice input, JobContext ctx, CancellationToken ct) => invoices.SendAsync(input, ct);
 }
 ```
 

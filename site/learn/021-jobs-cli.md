@@ -29,10 +29,10 @@ Console.WriteLine($"  {cli} info    (no target: a read takes the copied ref from
 public static class ReviewDocumentJob
 {
     [Job("review-document")]
-    public static async Task Handle(ReviewDocument input, JobContext context)
+    public static async Task Handle(ReviewDocument input, JobContext ctx)
     {
         Console.WriteLine($"[{input.DocumentId}] indexed; waiting for legal approval");
-        await context.WaitSignalAsync("legal-approval");
+        await ctx.WaitSignalAsync("legal-approval");
         Console.WriteLine($"[{input.DocumentId}] approved");
     }
 }

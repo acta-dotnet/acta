@@ -60,7 +60,7 @@ namespace Acta.Learn.AlertChannel
     public sealed class CheckDiskSpaceJob
     {
         [Job("check-disk-space")]
-        public async Task Handle(CheckDiskSpace input, JobContext context, CancellationToken ct)
+        public async Task Handle(CheckDiskSpace input, JobContext ctx, CancellationToken ct)
         {
             await Task.Delay(50, ct);
 
@@ -68,7 +68,7 @@ namespace Acta.Learn.AlertChannel
             {
                 // learn: 2. Name the channel when you raise the alert
                 // Route to the "ops" channel instead of the default.
-                await context.AlertAsync(
+                await ctx.AlertAsync(
                     title: $"Low disk space on {input.Server}",
                     message: $"Only {input.FreePercent}% free on {input.Server}.",
                     severityCode: AlertSeverityCode.Error,

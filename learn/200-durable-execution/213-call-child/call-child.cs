@@ -39,7 +39,7 @@ namespace Acta.Learn.CallChild
         // A child is a real job (own retry policy, queue identity, operator-visible), unlike a private
         // idempotent step (202).
         [Job("publish-episode")]
-        public async Task<EpisodePublished> Handle(PublishEpisode episode, JobContext context)
+        public async Task<EpisodePublished> Handle(PublishEpisode episode, JobContext ctx)
         {
             // learn: Call the other job as a child and take its result
             // CallChildAsync enqueues one child and waits for its result;
@@ -47,7 +47,7 @@ namespace Acta.Learn.CallChild
             // parent at once, with no retry; recovering means restarting the child, then the parent once
             // the child has succeeded.
             var transcode = CallChildJobs.TranscodeVideo(new TranscodeVideo(episode.SourceUrl));
-            var transcoded = await context.CallChildAsync("transcode", transcode);
+            var transcoded = await ctx.CallChildAsync("transcode", transcode);
             return new EpisodePublished(episode.EpisodeId, transcoded.ValueOrThrow().StreamUrl);
             // learn: end
         }

@@ -32,7 +32,7 @@ namespace Acta.Learn.Progress
     public sealed class ImportFileJob
     {
         [Job("import-file")]
-        public async Task Handle(ImportFile input, JobContext context, CancellationToken ct)
+        public async Task Handle(ImportFile input, JobContext ctx, CancellationToken ct)
         {
             for (var row = 1; row <= input.Rows; row++)
             {
@@ -43,7 +43,7 @@ namespace Acta.Learn.Progress
                 // learn: Store the progress as the work advances
                 // Each call replaces the last value. The dashboard shows it with the job's checkpoints; a page of your
                 // own reads a variable instead (415).
-                await context.SetProgressAsync(percent);
+                await ctx.SetProgressAsync(percent);
                 // learn: end
 
                 var filled = percent / 10;

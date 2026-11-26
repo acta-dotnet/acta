@@ -42,7 +42,7 @@ namespace Acta.Learn.ExecutionTimeout
         // spends an attempt, and with MaxAttempts = 1 the job ends `Failed`.
         [Job("slow-report", ExecutionTimeout = "2s", MaxAttempts = 1)]
         // learn: end
-        public async Task Handle(SlowReport input, JobContext context, CancellationToken ct)
+        public async Task Handle(SlowReport input, JobContext ctx, CancellationToken ct)
         {
             Console.WriteLine($"[{input.Name}] generating report (this runs too long)...");
             // learn: 2. Pass the token to the work, so the timeout can stop it

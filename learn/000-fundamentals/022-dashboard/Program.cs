@@ -125,19 +125,19 @@ namespace Acta.Learn.DashboardSample
     public static class AwaitApprovalJob
     {
         [Job("await-approval")]
-        public static async Task Handle(AwaitApproval input, JobContext context)
+        public static async Task Handle(AwaitApproval input, JobContext ctx)
         {
             Console.WriteLine($"[{input.InvoiceId}] waiting for approval");
-            await context.WaitSignalAsync("approval");
+            await ctx.WaitSignalAsync("approval");
         }
     }
 
     public static class PreviewJob
     {
         [Job("build-preview")]
-        public static async Task Handle(BuildPreview input, JobContext context)
+        public static async Task Handle(BuildPreview input, JobContext ctx)
         {
-            await context.CallChildAsync("thumbnail", new RenderThumbnail(input.CatalogId));
+            await ctx.CallChildAsync("thumbnail", new RenderThumbnail(input.CatalogId));
         }
 
         [Job("render-thumbnail")]

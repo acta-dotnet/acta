@@ -56,12 +56,12 @@ namespace Acta.Learn.CrossNamespaceChild
     public sealed class OrderJobs
     {
         [Job("place-order")]
-        public async Task<OrderConfirmation> Handle(PlaceOrder order, JobContext context)
+        public async Task<OrderConfirmation> Handle(PlaceOrder order, JobContext ctx)
         {
             // learn: 2. Name the child's namespace and job
             // The raw EnqueueChildAsync overload names an explicit (namespace, job) route. The first argument is
             // the child's name: on a re-entry the same name finds the child already enqueued, so it is sent once.
-            var charge = await context.EnqueueChildAsync(
+            var charge = await ctx.EnqueueChildAsync(
                 "charge",
                 "billing",
                 "charge-payment",
@@ -70,13 +70,13 @@ namespace Acta.Learn.CrossNamespaceChild
             // learn: end
 
             // learn: 3. Wait for the child and read its result
-            var outcome = await context.WaitChildAsync(charge);
+            var outcome = await ctx.WaitChildAsync(charge);
             if (!outcome.Succeeded)
             {
-                await context.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason");
+                await ctx.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason");
             }
 
-            var receipt = await context.GetChildResultAsync<PaymentReceipt>(charge);
+            var receipt = await ctx.GetChildResultAsync<PaymentReceipt>(charge);
             // learn: end
             return new OrderConfirmation(order.OrderId, receipt.TransactionId);
         }

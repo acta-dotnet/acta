@@ -61,21 +61,13 @@ public sealed class AddPipelineBehaviorRegistrationTests
 
     private sealed class BehaviorA : IJobPipelineBehavior
     {
-        public ValueTask<JobHandlerOutput> InvokeAsync(
-            object request,
-            JobContext context,
-            JobBehaviorDelegate next,
-            CancellationToken ct
-        ) => next();
+        public ValueTask<JobHandlerOutput> InvokeAsync(object request, JobContext ctx, JobBehaviorDelegate next, CancellationToken ct) =>
+            next();
     }
 
     private sealed class BehaviorB : IJobPipelineBehavior
     {
-        public ValueTask<JobHandlerOutput> InvokeAsync(
-            object request,
-            JobContext context,
-            JobBehaviorDelegate next,
-            CancellationToken ct
-        ) => next();
+        public ValueTask<JobHandlerOutput> InvokeAsync(object request, JobContext ctx, JobBehaviorDelegate next, CancellationToken ct) =>
+            next();
     }
 }

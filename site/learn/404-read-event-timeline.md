@@ -37,13 +37,13 @@ foreach (var e in events)
 ```csharp
 // Parent starts a child that gathers data; the child fails deliberately to show a failure reason on the timeline.
 [Job("run-report", MaxAttempts = 1)]
-public static async Task HandleParent(RunReport input, JobContext context)
+public static async Task HandleParent(RunReport input, JobContext ctx)
 {
     Console.WriteLine($"[run-report] starting data collection for {input.Period}");
-    var collected = await context.CallChildAsync("collect", new CollectData(input.Period));
+    var collected = await ctx.CallChildAsync("collect", new CollectData(input.Period));
     if (!collected.Succeeded)
     {
-        await context.FailAsync($"data collection failed for {input.Period}");
+        await ctx.FailAsync($"data collection failed for {input.Period}");
     }
 }
 ```

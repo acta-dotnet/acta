@@ -164,14 +164,14 @@ namespace Acta.Learn.DurableSleep
     public sealed class FollowUpJob
     {
         [Job("send-follow-up")]
-        public async Task Handle(SendFollowUp input, JobContext context)
+        public async Task Handle(SendFollowUp input, JobContext ctx)
         {
             Console.WriteLine($"[{input.UserEmail}] handler entered; preserving the cool-down in a durable timer");
 
             // learn: Sleep by name in the handler
             // `SleepAsync` stores the due time as a row, frees the worker, and ends this execution. When the time comes
             // the handler runs again from its first line, and the sleep, now over, lets it carry on.
-            await context.SleepAsync("cool-down", TimeSpan.FromSeconds(input.CoolDownSeconds));
+            await ctx.SleepAsync("cool-down", TimeSpan.FromSeconds(input.CoolDownSeconds));
             // learn: end
 
             // Durable sleep preserves when work becomes due; it does not make a later external delivery exactly once.

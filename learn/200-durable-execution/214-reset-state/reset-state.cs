@@ -26,10 +26,10 @@ namespace Acta.Learn.ResetState
         // clears its durable state as the final act of the cycle.
         [Job("collect-metrics", EventRecording = EventRecordingCode.Failures)]
         [Schedule("every-5-seconds", "PT5S")]
-        public async Task Handle(CollectMetrics input, JobContext context, CancellationToken ct)
+        public async Task Handle(CollectMetrics input, JobContext ctx, CancellationToken ct)
         {
             // Reads 0 because the previous cycle's reset wiped this variable; without it, reads 3.
-            var carried = await context.GetVariableOrDefaultAsync("reading-count", 0);
+            var carried = await ctx.GetVariableOrDefaultAsync("reading-count", 0);
             Console.WriteLine($"{DateTime.UtcNow:HH:mm:ss} UTC cycle start - {carried} readings carried over (0 means last cycle reset)");
 
             // Write each reading's count to durable state, so the reset below has something to clear.
@@ -38,7 +38,7 @@ namespace Acta.Learn.ResetState
             {
                 var reading = Random.Shared.Next(18, 25);
                 sum += reading;
-                await context.SetVariableAsync("reading-count", i);
+                await ctx.SetVariableAsync("reading-count", i);
                 await Task.Delay(100, ct);
             }
             Console.WriteLine($"{DateTime.UtcNow:HH:mm:ss} UTC cycle done  - 3 readings, avg {sum / 3}C");
@@ -46,7 +46,7 @@ namespace Acta.Learn.ResetState
             // learn: Clear the job's durable state as the last act of the firing
             // Clear the firing's durable state as its last line, so the next firing starts blank. Never at the top: a
             // reset there also runs on every retry and replay of the same firing and erases its progress.
-            await context.ResetStateAsync();
+            await ctx.ResetStateAsync();
             // learn: end
         }
     }

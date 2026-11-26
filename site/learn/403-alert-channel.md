@@ -43,7 +43,7 @@ Route to the "ops" channel instead of the default.
 The lines that matter:
 
 ```csharp
-await context.AlertAsync(
+await ctx.AlertAsync(
     title: $"Low disk space on {input.Server}",
     message: $"Only {input.FreePercent}% free on {input.Server}.",
     severityCode: AlertSeverityCode.Error,
@@ -56,13 +56,13 @@ In `alert-channel.cs` (excerpt):
 
 ```csharp
 [Job("check-disk-space")]
-public async Task Handle(CheckDiskSpace input, JobContext context, CancellationToken ct)
+public async Task Handle(CheckDiskSpace input, JobContext ctx, CancellationToken ct)
 {
     await Task.Delay(50, ct);
 
     if (input.FreePercent < 10)
     {
-        await context.AlertAsync(
+        await ctx.AlertAsync(
             title: $"Low disk space on {input.Server}",
             message: $"Only {input.FreePercent}% free on {input.Server}.",
             severityCode: AlertSeverityCode.Error,

@@ -326,9 +326,9 @@ public class ManifestGeneratorDiagnosticTests
     [Theory]
     [InlineData(
         "public static Task Run(Input input, JobContext ctx) => Task.CompletedTask;",
-        "global::GenTests.Handler.Run(typedRequest, context)"
+        "global::GenTests.Handler.Run(typedRequest, ctx)"
     )]
-    [InlineData("public static Task Run(JobContext ctx) => Task.CompletedTask;", "global::GenTests.Handler.Run(context)")]
+    [InlineData("public static Task Run(JobContext ctx) => Task.CompletedTask;", "global::GenTests.Handler.Run(ctx)")]
     public void JobContext_without_CancellationToken_is_accepted_and_invoked_with_the_context(string handler, string call)
     {
         var result = RunGenerator(

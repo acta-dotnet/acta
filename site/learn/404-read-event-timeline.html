@@ -90,13 +90,13 @@ Console.WriteLine(<span class="s">&quot;event timeline for the lineage:&quot;</s
 <section class="step" id="step-2"><h2><span class="step-n">2</span>The job it acts on</h2>
 <figure class="listing"><figcaption><span class="file">read-event-timeline.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy read-event-timeline.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// Parent starts a child that gathers data; the child fails deliberately to show a failure reason on the timeline.</span>
 <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;run-report&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 1</span>)]</span>
-<span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task HandleParent(RunReport input, JobContext context)
+<span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task HandleParent(RunReport input, JobContext ctx)
 {
     Console.WriteLine(<span class="s">$&quot;[run-report] starting data collection for {input.Period}&quot;</span>);
-    <span class="k">var</span> collected = <span class="k">await</span> context.CallChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;collect&quot;</span>, <span class="k">new</span> CollectData(input.Period));
+    <span class="k">var</span> collected = <span class="k">await</span> ctx.CallChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;collect&quot;</span>, <span class="k">new</span> CollectData(input.Period));
     <span class="k">if</span> (!collected.Succeeded)
     {
-        <span class="k">await</span> context.FailAsync(<span class="s">$&quot;data collection failed for {input.Period}&quot;</span>);
+        <span class="k">await</span> ctx.FailAsync(<span class="s">$&quot;data collection failed for {input.Period}&quot;</span>);
     }
 }</code></pre></figure>
 </section>

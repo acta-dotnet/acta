@@ -11,7 +11,7 @@ The lines that matter:
 ```csharp
 if (migration.NeedsApproval)
 {
-    await context.PauseAsync("waiting for operator approval");
+    await ctx.PauseAsync("waiting for operator approval");
     return;
 }
 ```
@@ -22,11 +22,11 @@ In `pause-job.cs` (excerpt):
 public sealed class ApplyMigrationJob
 {
     [Job("apply-migration")]
-    public async Task Handle(ApplyMigration migration, JobContext context)
+    public async Task Handle(ApplyMigration migration, JobContext ctx)
     {
         if (migration.NeedsApproval)
         {
-            await context.PauseAsync("waiting for operator approval");
+            await ctx.PauseAsync("waiting for operator approval");
             return;
         }
 

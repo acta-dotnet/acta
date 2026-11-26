@@ -33,13 +33,13 @@ namespace Acta.Learn.CancelJob
     public sealed class ImportFeedJob
     {
         [Job("import-feed", MaxAttempts = 5)]
-        public async Task Handle(ImportFeed feed, JobContext context)
+        public async Task Handle(ImportFeed feed, JobContext ctx)
         {
             if (feed.SourceGone)
             {
                 // learn: Cancel the job where the work is no longer wanted
                 // CancelAsync ends the job as Cancelled: terminal, not a failure, so no retry and no alert.
-                await context.CancelAsync("source feed no longer exists");
+                await ctx.CancelAsync("source feed no longer exists");
                 // learn: end
             }
 

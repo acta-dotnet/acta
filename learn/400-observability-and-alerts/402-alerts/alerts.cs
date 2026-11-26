@@ -44,7 +44,7 @@ namespace Acta.Learn.Alerts
     public sealed class VerifyBackupJob
     {
         [Job("verify-backup")]
-        public async Task Handle(VerifyBackup input, JobContext context, CancellationToken ct)
+        public async Task Handle(VerifyBackup input, JobContext ctx, CancellationToken ct)
         {
             await Task.Delay(50, ct);
 
@@ -53,7 +53,7 @@ namespace Acta.Learn.Alerts
                 // learn: 1. Raise the alert from the handler
                 // No channel name routes to the implicit "default" channel (log transport). The
                 // database stores only the channel name; delivery configuration comes from worker startup.
-                await context.AlertAsync(
+                await ctx.AlertAsync(
                     title: $"Backup verification failed: {input.FolderName}",
                     message: $"The nightly backup of '{input.FolderName}' is missing or corrupt.",
                     severityCode: AlertSeverityCode.Error,

@@ -38,6 +38,8 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze, 
 
 **Read a problem's `reasonCode` as `ProblemReasonCode` in a client generated from the OpenAPI document**: the member's schema is `ProblemReasonCode`, where it was `EnqueueRejectionReason`, which the document no longer carries, so regenerate the client. Its known values are the enqueue rejection reasons and `ledger-mismatch`, which a 400 answers for a ref addressed to another ledger. A refused enqueue's 409 writes its reason as before, and in C# `EnqueueRejectedException.Reason` is still an `EnqueueRejectionReason`.
 
+**Name the `JobContext` argument `ctx:`** where a call to `IJobPipelineBehavior.InvokeAsync` or a `JobHandlerInvokeDelegate` named it `context:`.
+
 ### Additions
 
 - PostgreSQL 16 is supported. The conformance suite passes on 16, so the floor moves from 17 to 16, and CI runs it on 16, 17, 18 and 19; the release validation and the benchmark stay on 18. Nothing in Acta's SQL changed for it. Before 17 the claim's index scan applies the priority bands as a filter, so the claim-plan test holds the plan on 16 only to locking no more rows than it claims, and the plan of the schedule states read is asserted from 17.

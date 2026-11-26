@@ -9,7 +9,7 @@ FailAsync ends the job as Failed now (no retry); a thrown exception retries to M
 The lines that matter:
 
 ```csharp
-await context.FailAsync("file is corrupt and cannot be processed");
+await ctx.FailAsync("file is corrupt and cannot be processed");
 ```
 
 In `fail-job.cs` (excerpt):
@@ -19,11 +19,11 @@ public sealed class ProcessUploadJob
 {
     // FailAsync is terminal even with MaxAttempts = 5: it ends the job, it does not retry.
     [Job("process-upload", MaxAttempts = 5)]
-    public async Task Handle(ProcessUpload upload, JobContext context)
+    public async Task Handle(ProcessUpload upload, JobContext ctx)
     {
         if (upload.Corrupt)
         {
-            await context.FailAsync("file is corrupt and cannot be processed");
+            await ctx.FailAsync("file is corrupt and cannot be processed");
         }
 
         Console.WriteLine($"[{upload.FileName}] file processed");

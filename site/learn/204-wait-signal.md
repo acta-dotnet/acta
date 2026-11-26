@@ -9,7 +9,7 @@ A job parks on a named signal, holds no worker, and carries on when the signal i
 The lines that matter:
 
 ```csharp
-var decision = await context.WaitSignalAsync<Decision>("approval");
+var decision = await ctx.WaitSignalAsync<Decision>("approval");
 ```
 
 In `wait-signal.cs` (excerpt):
@@ -18,9 +18,9 @@ In `wait-signal.cs` (excerpt):
 public sealed class ApproveExpenseJob
 {
     [Job("approve-expense")]
-    public async Task Handle(ApproveExpense expense, JobContext context)
+    public async Task Handle(ApproveExpense expense, JobContext ctx)
     {
-        var decision = await context.WaitSignalAsync<Decision>("approval");
+        var decision = await ctx.WaitSignalAsync<Decision>("approval");
         var amount = expense.Amount.ToString("0.00", CultureInfo.InvariantCulture);
         Console.WriteLine($"[{expense.Id}] expense for {amount} EUR {(decision!.Approved ? "APPROVED" : "rejected")} by {decision.By}");
     }

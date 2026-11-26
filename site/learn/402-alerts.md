@@ -9,7 +9,7 @@ No channel name routes to the implicit "default" channel (log transport). The da
 The lines that matter:
 
 ```csharp
-await context.AlertAsync(
+await ctx.AlertAsync(
     title: $"Backup verification failed: {input.FolderName}",
     message: $"The nightly backup of '{input.FolderName}' is missing or corrupt.",
     severityCode: AlertSeverityCode.Error,
@@ -21,13 +21,13 @@ In `alerts.cs` (excerpt):
 
 ```csharp
 [Job("verify-backup")]
-public async Task Handle(VerifyBackup input, JobContext context, CancellationToken ct)
+public async Task Handle(VerifyBackup input, JobContext ctx, CancellationToken ct)
 {
     await Task.Delay(50, ct);
 
     if (!input.Healthy)
     {
-        await context.AlertAsync(
+        await ctx.AlertAsync(
             title: $"Backup verification failed: {input.FolderName}",
             message: $"The nightly backup of '{input.FolderName}' is missing or corrupt.",
             severityCode: AlertSeverityCode.Error,

@@ -37,7 +37,7 @@ The lines that matter:
 
 ```csharp
 Console.WriteLine($"[generate-report] sleeping until absolute instant {input.SleepUntil:HH:mm:ss.fff} UTC");
-await context.SleepUntilAsync("report-delay", input.SleepUntil);
+await ctx.SleepUntilAsync("report-delay", input.SleepUntil);
 ```
 
 In `absolute-time-controls.cs` (excerpt):
@@ -46,12 +46,12 @@ In `absolute-time-controls.cs` (excerpt):
 public sealed class ReportJob
 {
     [Job("generate-report")]
-    public async Task Handle(GenerateReport input, JobContext context)
+    public async Task Handle(GenerateReport input, JobContext ctx)
     {
         Console.WriteLine($"[generate-report] claimed at {DateTime.UtcNow:HH:mm:ss.fff} UTC");
 
         Console.WriteLine($"[generate-report] sleeping until absolute instant {input.SleepUntil:HH:mm:ss.fff} UTC");
-        await context.SleepUntilAsync("report-delay", input.SleepUntil);
+        await ctx.SleepUntilAsync("report-delay", input.SleepUntil);
 
         Console.WriteLine($"[generate-report] resumed at {DateTime.UtcNow:HH:mm:ss.fff} UTC; report for {input.Period} sent");
     }
@@ -66,7 +66,7 @@ The lines that matter:
 
 ```csharp
 Console.WriteLine($"[poll-external] not ready; rescheduling to absolute instant {input.RescheduleUntil:HH:mm:ss.fff} UTC");
-await context.RescheduleUntilAsync(input.RescheduleUntil, "external batch not ready");
+await ctx.RescheduleUntilAsync(input.RescheduleUntil, "external batch not ready");
 ```
 
 In `absolute-time-controls.cs` (excerpt):
@@ -77,7 +77,7 @@ public sealed class PollExternalJob
     private static int _runs;
 
     [Job("poll-external")]
-    public async Task Handle(PollExternal input, JobContext context)
+    public async Task Handle(PollExternal input, JobContext ctx)
     {
         var run = Interlocked.Increment(ref _runs);
         Console.WriteLine($"[poll-external] run #{run} at {DateTime.UtcNow:HH:mm:ss.fff} UTC");
@@ -85,7 +85,7 @@ public sealed class PollExternalJob
         if (run == 1)
         {
             Console.WriteLine($"[poll-external] not ready; rescheduling to absolute instant {input.RescheduleUntil:HH:mm:ss.fff} UTC");
-            await context.RescheduleUntilAsync(input.RescheduleUntil, "external batch not ready");
+            await ctx.RescheduleUntilAsync(input.RescheduleUntil, "external batch not ready");
         }
 
         Console.WriteLine($"[poll-external] batch {input.BatchId} is ready; processing complete");

@@ -9,7 +9,7 @@ MapAsync starts one child per chunk and waits for all of them. Each child is key
 The lines that matter:
 
 ```csharp
-var chunks = await context.MapAsync(
+var chunks = await ctx.MapAsync(
     "chunk",
     request.Chunks,
     itemKey: chunk => $"{chunk.From}-{chunk.To}",
@@ -21,9 +21,9 @@ In `fan-out-join.cs` (excerpt):
 
 ```csharp
 [Job("add-numbers")]
-public async Task<SumResult> Handle(AddNumbers request, JobContext context)
+public async Task<SumResult> Handle(AddNumbers request, JobContext ctx)
 {
-    var chunks = await context.MapAsync(
+    var chunks = await ctx.MapAsync(
         "chunk",
         request.Chunks,
         itemKey: chunk => $"{chunk.From}-{chunk.To}",
@@ -32,7 +32,7 @@ public async Task<SumResult> Handle(AddNumbers request, JobContext context)
 
     if (!chunks.Succeeded)
     {
-        await context.FailAsync("a chunk failed");
+        await ctx.FailAsync("a chunk failed");
     }
 
     return new SumResult(chunks.Items.Sum(item => item.Outcome.ValueOrThrow().Value));
@@ -48,7 +48,7 @@ The lines that matter:
 ```csharp
 if (!chunks.Succeeded)
 {
-    await context.FailAsync("a chunk failed");
+    await ctx.FailAsync("a chunk failed");
 }
 
 return new SumResult(chunks.Items.Sum(item => item.Outcome.ValueOrThrow().Value));
@@ -58,9 +58,9 @@ In `fan-out-join.cs` (excerpt):
 
 ```csharp
 [Job("add-numbers")]
-public async Task<SumResult> Handle(AddNumbers request, JobContext context)
+public async Task<SumResult> Handle(AddNumbers request, JobContext ctx)
 {
-    var chunks = await context.MapAsync(
+    var chunks = await ctx.MapAsync(
         "chunk",
         request.Chunks,
         itemKey: chunk => $"{chunk.From}-{chunk.To}",
@@ -69,7 +69,7 @@ public async Task<SumResult> Handle(AddNumbers request, JobContext context)
 
     if (!chunks.Succeeded)
     {
-        await context.FailAsync("a chunk failed");
+        await ctx.FailAsync("a chunk failed");
     }
 
     return new SumResult(chunks.Items.Sum(item => item.Outcome.ValueOrThrow().Value));

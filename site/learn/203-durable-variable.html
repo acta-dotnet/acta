@@ -79,9 +79,9 @@
     <span class="k">private</span> <span class="k">static</span> <span class="k">int</span> _attempts;
 
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sync-users&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 2</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;2s&quot;</span></span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(SyncUsers input, JobContext context)
+    <span class="k">public</span> <span class="k">async</span> Task Handle(SyncUsers input, JobContext ctx)
     {
-<span class="hl">        <span class="k">var</span> syncedAt = <span class="k">await</span> context.GetOrSetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;synced-at-utc&quot;</span>, () =&gt; DateTime.UtcNow);</span>
+<span class="hl">        <span class="k">var</span> syncedAt = <span class="k">await</span> ctx.GetOrSetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;synced-at-utc&quot;</span>, () =&gt; DateTime.UtcNow);</span>
         Console.WriteLine(<span class="s">$&quot;[{input.Source}] syncing changes as of {syncedAt:HH:mm:ss.fff} UTC&quot;</span>);
 
         <span class="c">// Fail the first attempt; the same timestamp comes back on the retry.</span>

@@ -78,17 +78,12 @@
 <span class="c">// take constructor dependencies (including the scoped JobContext).</span>
 <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> TimingBehavior : IJobPipelineBehavior
 {
-    <span class="k">public</span> <span class="k">async</span> ValueTask&lt;JobHandlerOutput&gt; InvokeAsync(
-        <span class="k">object</span> request,
-        JobContext context,
-        JobBehaviorDelegate next,
-        CancellationToken ct
-    )
+    <span class="k">public</span> <span class="k">async</span> ValueTask&lt;JobHandlerOutput&gt; InvokeAsync(<span class="k">object</span> request, JobContext ctx, JobBehaviorDelegate next, CancellationToken ct)
     {
 <span class="hl">        <span class="k">var</span> sw = Stopwatch.StartNew();</span>
-<span class="hl">        Console.WriteLine(<span class="s">$&quot;-&gt; {context.JobName} #{context.JobId} starting&quot;</span>);</span>
+<span class="hl">        Console.WriteLine(<span class="s">$&quot;-&gt; {ctx.JobName} #{ctx.JobId} starting&quot;</span>);</span>
 <span class="hl">        <span class="k">var</span> result = <span class="k">await</span> next();</span>
-<span class="hl">        Console.WriteLine(<span class="s">$&quot;&lt;- {context.JobName} #{context.JobId} done in {sw.ElapsedMilliseconds} ms&quot;</span>);</span>
+<span class="hl">        Console.WriteLine(<span class="s">$&quot;&lt;- {ctx.JobName} #{ctx.JobId} done in {sw.ElapsedMilliseconds} ms&quot;</span>);</span>
 <span class="hl">        <span class="k">return</span> result;</span>
     }
 }</code></pre></figure>

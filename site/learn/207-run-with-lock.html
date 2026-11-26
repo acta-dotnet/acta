@@ -77,9 +77,9 @@
 <figure class="listing"><figcaption><span class="file">run-with-lock.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy run-with-lock.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> UpdateInventoryJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;update-inventory&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(UpdateInventory input, JobContext context, CancellationToken ct)
+    <span class="k">public</span> <span class="k">async</span> Task Handle(UpdateInventory input, JobContext ctx, CancellationToken ct)
     {
-<span class="hl">        <span class="k">await</span> context.RunWithLockAsync(<span class="s">&quot;inventory&quot;</span>, <span class="k">async</span> () =&gt;</span>
+<span class="hl">        <span class="k">await</span> ctx.RunWithLockAsync(<span class="s">&quot;inventory&quot;</span>, <span class="k">async</span> () =&gt;</span>
 <span class="hl">        {</span>
 <span class="hl">            Console.WriteLine(<span class="s">$&quot;[{input.Sku}] acquired lock, updating inventory...&quot;</span>);</span>
 <span class="hl">            <span class="k">await</span> Task.Delay(1000, ct);</span>

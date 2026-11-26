@@ -120,13 +120,13 @@ builder.Logging.AddFilter(<span class="s">&quot;Orleans&quot;</span>, LogLevel.E
 <figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy orleans-integration.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> TopUpWalletJob(IGrainFactory grains)
 {
 <span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;top-up-wallet&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;1s&quot;</span></span>)]</span></span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(TopUpWallet input, JobContext context)
+    <span class="k">public</span> <span class="k">async</span> Task Handle(TopUpWallet input, JobContext ctx)
     {
-        <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;request-payment&quot;</span>, step =&gt; PaymentProvider.RequestAsync(input.Amount));
-        <span class="k">await</span> context.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;payment-confirmed&quot;</span>);
+        <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;request-payment&quot;</span>, step =&gt; PaymentProvider.RequestAsync(input.Amount));
+        <span class="k">await</span> ctx.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;payment-confirmed&quot;</span>);
         <span class="k">var</span> wallet = grains.GetGrain&lt;IWalletGrain&gt;(input.WalletId);
-        <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;add-to-balance&quot;</span>, step =&gt; wallet.AddToBalanceAsync(input.TopUpId, input.Amount));
-        <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;send-receipt&quot;</span>, step =&gt; Receipts.SendAsync(input.Amount, context.ExecutionNumber));
+        <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;add-to-balance&quot;</span>, step =&gt; wallet.AddToBalanceAsync(input.TopUpId, input.Amount));
+        <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;send-receipt&quot;</span>, step =&gt; Receipts.SendAsync(input.Amount, ctx.ExecutionNumber));
     }
 }</code></pre></figure>
 </section>
@@ -135,13 +135,13 @@ builder.Logging.AddFilter(<span class="s">&quot;Orleans&quot;</span>, LogLevel.E
 <figure class="listing"><figcaption><span class="file">orleans-integration.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy orleans-integration.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> TopUpWalletJob(IGrainFactory grains)
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;top-up-wallet&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;1s&quot;</span></span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(TopUpWallet input, JobContext context)
+    <span class="k">public</span> <span class="k">async</span> Task Handle(TopUpWallet input, JobContext ctx)
     {
-<span class="hl">        <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;request-payment&quot;</span>, step =&gt; PaymentProvider.RequestAsync(input.Amount));</span>
-<span class="hl">        <span class="k">await</span> context.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;payment-confirmed&quot;</span>);</span>
+<span class="hl">        <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;request-payment&quot;</span>, step =&gt; PaymentProvider.RequestAsync(input.Amount));</span>
+<span class="hl">        <span class="k">await</span> ctx.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;payment-confirmed&quot;</span>);</span>
 <span class="hl">        <span class="k">var</span> wallet = grains.GetGrain&lt;IWalletGrain&gt;(input.WalletId);</span>
-<span class="hl">        <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;add-to-balance&quot;</span>, step =&gt; wallet.AddToBalanceAsync(input.TopUpId, input.Amount));</span>
-<span class="hl">        <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;send-receipt&quot;</span>, step =&gt; Receipts.SendAsync(input.Amount, context.ExecutionNumber));</span>
+<span class="hl">        <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;add-to-balance&quot;</span>, step =&gt; wallet.AddToBalanceAsync(input.TopUpId, input.Amount));</span>
+<span class="hl">        <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;send-receipt&quot;</span>, step =&gt; Receipts.SendAsync(input.Amount, ctx.ExecutionNumber));</span>
     }
 }</code></pre></figure>
 </section>

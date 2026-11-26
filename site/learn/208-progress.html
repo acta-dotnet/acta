@@ -75,7 +75,7 @@
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Store the progress as the work advances</h2>
 <p>Each call replaces the last value. The dashboard shows it with the job's checkpoints; a page of your own reads a variable instead (415).</p>
 <figure class="listing"><figcaption><span class="file">progress.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy progress.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;import-file&quot;</span>)]</span>
-<span class="k">public</span> <span class="k">async</span> Task Handle(ImportFile input, JobContext context, CancellationToken ct)
+<span class="k">public</span> <span class="k">async</span> Task Handle(ImportFile input, JobContext ctx, CancellationToken ct)
 {
     <span class="k">for</span> (<span class="k">var</span> row = 1; row &lt;= input.Rows; row++)
     {
@@ -83,7 +83,7 @@
 
         <span class="k">var</span> percent = row * 100 / input.Rows;
 
-<span class="hl">        <span class="k">await</span> context.SetProgressAsync(percent);</span>
+<span class="hl">        <span class="k">await</span> ctx.SetProgressAsync(percent);</span>
 
         <span class="k">var</span> filled = percent / 10;
         Console.Write(<span class="s">$&quot;\r[{input.Name}] [{new string('#', filled)}{new string('-', 10 - filled)}] {percent, 3}%&quot;</span>);

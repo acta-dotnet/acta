@@ -1162,7 +1162,7 @@ interface Acta.IJobPayloadSerializerRegistry
     Acta.IJobPayloadSerializer Resolve(System.Byte formatId)
     System.Boolean IsRegistered(System.Byte formatId)
 interface Acta.IJobPipelineBehavior
-    System.Threading.Tasks.ValueTask<Acta.JobHandlerOutput> InvokeAsync(System.Object request, Acta.JobContext context, Acta.JobBehaviorDelegate next, System.Threading.CancellationToken ct)
+    System.Threading.Tasks.ValueTask<Acta.JobHandlerOutput> InvokeAsync(System.Object request, Acta.JobContext ctx, Acta.JobBehaviorDelegate next, System.Threading.CancellationToken ct)
 interface Acta.IJobs
     System.Threading.Tasks.Task<Acta.CancelJobResponse> CancelAsync(Acta.JobLookup job, System.String? reasonMessage = null, System.String? actor = null, System.Nullable<System.Int64> expectedVersion = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ClearJobSignalResponse> ClearSignalAsync(Acta.JobLookup job, System.String name, System.String? actor = null, System.Threading.CancellationToken ct = default)
@@ -1511,9 +1511,9 @@ record Acta.JobHandle<TResult> : Acta.JobHandle where TResult : notnull
     protected .ctor(Acta.JobHandle<TResult> original)
 delegate Acta.JobHandlerInvokeDelegate
     .ctor(System.Object object, System.IntPtr method)
-    System.IAsyncResult BeginInvoke(System.IServiceProvider attemptServices, System.Object request, Acta.JobContext context, System.Threading.CancellationToken ct, System.AsyncCallback callback, System.Object object)
+    System.IAsyncResult BeginInvoke(System.IServiceProvider attemptServices, System.Object request, Acta.JobContext ctx, System.Threading.CancellationToken ct, System.AsyncCallback callback, System.Object object)
     System.Threading.Tasks.ValueTask<Acta.JobHandlerOutput> EndInvoke(System.IAsyncResult result)
-    System.Threading.Tasks.ValueTask<Acta.JobHandlerOutput> Invoke(System.IServiceProvider attemptServices, System.Object request, Acta.JobContext context, System.Threading.CancellationToken ct)
+    System.Threading.Tasks.ValueTask<Acta.JobHandlerOutput> Invoke(System.IServiceProvider attemptServices, System.Object request, Acta.JobContext ctx, System.Threading.CancellationToken ct)
 record struct Acta.JobHandlerOutput
     .ctor(System.Boolean HasResult, System.Object? Result)
     System.Boolean HasResult { get;init; }

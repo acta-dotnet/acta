@@ -11,7 +11,7 @@ public sealed record CheckoutResult(string OrderId, string ChargeId);
 public sealed class CheckoutJob
 {
     [Job("checkout")]
-    public async Task<CheckoutResult> Handle(Checkout order, JobContext context, CancellationToken ct)
+    public async Task<CheckoutResult> Handle(Checkout order, JobContext ctx, CancellationToken ct)
     {
         // The review comes first, so a rejected order has reserved and charged nothing and needs no refund.
         if (order.Amount >= 500m)
@@ -20,10 +20,10 @@ public sealed class CheckoutJob
             // No thread or executor waits here. Acta stores the signal checkpoint, releases the lease,
             // and re-enters this handler from the top after another actor raises the signal. `CancelAsync`
             // ends the handler there, so the lines after it run only for an approved order.
-            var decision = await context.WaitSignalAsync<FraudDecision>("fraud-review");
+            var decision = await ctx.WaitSignalAsync<FraudDecision>("fraud-review");
             if (decision is not { Approved: true })
             {
-                await context.CancelAsync($"fraud review rejected by {decision?.Reviewer}");
+                await ctx.CancelAsync($"fraud review rejected by {decision?.Reviewer}");
             }
             // learn: end
 
@@ -36,13 +36,13 @@ public sealed class CheckoutJob
         // Normal durable steps replay completed outcomes, but an in-flight body can run again after a
         // crash. These simulated external calls therefore carry stable idempotency keys. A real
         // inventory, payment, or mail service must persist and honor the same contract.
-        await context.RunStepAsync("reserve-inventory", async step =>
+        await ctx.RunStepAsync("reserve-inventory", async step =>
         {
             await Task.Delay(150, ct);
             Console.WriteLine($"[{order.OrderId}] inventory request: idempotency-key=reservation:{order.OrderId}");
         });
 
-        var charge = await context.RunStepAsync("charge-card", async step =>
+        var charge = await ctx.RunStepAsync("charge-card", async step =>
         {
             await Task.Delay(150, ct);
             Console.WriteLine($"[{order.OrderId}] payment request: idempotency-key=payment:{order.OrderId}");
@@ -52,17 +52,17 @@ public sealed class CheckoutJob
 
         // learn: 3. Keep a value in a variable
         // Get-or-set demonstrates that the variable row is read, not rewritten, on handler re-entry.
-        var chargeId = await context.GetOrSetVariableAsync("charge-id", () => charge.ChargeId);
+        var chargeId = await ctx.GetOrSetVariableAsync("charge-id", () => charge.ChargeId);
         // learn: end
 
         // learn: 4. Wait out the settlement window with a named timer
         // The named timer stores an intention in SQL. It does not preserve a process-local continuation.
-        await context.SleepAsync("settlement-delay", TimeSpan.FromSeconds(5), "simulated settlement window");
+        await ctx.SleepAsync("settlement-delay", TimeSpan.FromSeconds(5), "simulated settlement window");
         // learn: end
 
-        await context.RunStepAsync("send-receipt", async step =>
+        await ctx.RunStepAsync("send-receipt", async step =>
         {
-            var storedChargeId = await context.GetVariableAsync<string>("charge-id");
+            var storedChargeId = await ctx.GetVariableAsync<string>("charge-id");
             await Task.Delay(100, ct);
             Console.WriteLine($"[{order.OrderId}] receipt request for {storedChargeId}: idempotency-key=receipt:{order.OrderId}");
         });

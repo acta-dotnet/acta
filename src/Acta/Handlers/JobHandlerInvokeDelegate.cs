@@ -8,6 +8,6 @@ namespace Acta;
 public delegate ValueTask<JobHandlerOutput> JobHandlerInvokeDelegate(
     IServiceProvider attemptServices,
     object request,
-    JobContext context,
+    JobContext ctx,
     CancellationToken ct
 );

@@ -71,15 +71,15 @@ namespace Acta.Learn.MultipleSchedules
         [Job("report", EventRecording = EventRecordingCode.Audit)]
         // learn: 1. Put several schedules on the one job
         // Several [Schedule]s share one permanent job; schedules due at the same instant coalesce
-        // into ONE execution, and context.TriggeringSchedules reports which fired.
+        // into ONE execution, and ctx.TriggeringSchedules reports which fired.
         [Schedule("fast", "PT10S")]
         [Schedule("faster", "PT5S")]
         // learn: end
-        public Task Handle(Report input, JobContext context)
+        public Task Handle(Report input, JobContext ctx)
         {
             // learn: 2. Read which schedules fired this execution
             Console.WriteLine(
-                $"{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(", ", context.TriggeringSchedules.Select(s => s.ScheduleName))}]"
+                $"{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(", ", ctx.TriggeringSchedules.Select(s => s.ScheduleName))}]"
             );
             // learn: end
             return Task.CompletedTask;

@@ -90,12 +90,12 @@ Console.WriteLine(<span class="s">$&quot;  job {report.JobRef} is Ready, due lat
 <figure class="listing"><figcaption><span class="file">absolute-time-controls.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy absolute-time-controls.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ReportJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;generate-report&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(GenerateReport input, JobContext context)
+    <span class="k">public</span> <span class="k">async</span> Task Handle(GenerateReport input, JobContext ctx)
     {
         Console.WriteLine(<span class="s">$&quot;[generate-report] claimed at {DateTime.UtcNow:HH:mm:ss.fff} UTC&quot;</span>);
 
 <span class="hl">        Console.WriteLine(<span class="s">$&quot;[generate-report] sleeping until absolute instant {input.SleepUntil:HH:mm:ss.fff} UTC&quot;</span>);</span>
-<span class="hl">        <span class="k">await</span> context.SleepUntilAsync(<span class="s ct" data-ct="timer" tabindex="0">&quot;report-delay&quot;</span>, input.SleepUntil);</span>
+<span class="hl">        <span class="k">await</span> ctx.SleepUntilAsync(<span class="s ct" data-ct="timer" tabindex="0">&quot;report-delay&quot;</span>, input.SleepUntil);</span>
 
         Console.WriteLine(<span class="s">$&quot;[generate-report] resumed at {DateTime.UtcNow:HH:mm:ss.fff} UTC; report for {input.Period} sent&quot;</span>);
     }
@@ -108,7 +108,7 @@ Console.WriteLine(<span class="s">$&quot;  job {report.JobRef} is Ready, due lat
     <span class="k">private</span> <span class="k">static</span> <span class="k">int</span> _runs;
 
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;poll-external&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(PollExternal input, JobContext context)
+    <span class="k">public</span> <span class="k">async</span> Task Handle(PollExternal input, JobContext ctx)
     {
         <span class="k">var</span> run = Interlocked.Increment(<span class="k">ref</span> _runs);
         Console.WriteLine(<span class="s">$&quot;[poll-external] run #{run} at {DateTime.UtcNow:HH:mm:ss.fff} UTC&quot;</span>);
@@ -116,7 +116,7 @@ Console.WriteLine(<span class="s">$&quot;  job {report.JobRef} is Ready, due lat
         <span class="k">if</span> (run == 1)
         {
 <span class="hl">            Console.WriteLine(<span class="s">$&quot;[poll-external] not ready; rescheduling to absolute instant {input.RescheduleUntil:HH:mm:ss.fff} UTC&quot;</span>);</span>
-<span class="hl">            <span class="k">await</span> context.RescheduleUntilAsync(input.RescheduleUntil, <span class="s">&quot;external batch not ready&quot;</span>);</span>
+<span class="hl">            <span class="k">await</span> ctx.RescheduleUntilAsync(input.RescheduleUntil, <span class="s">&quot;external batch not ready&quot;</span>);</span>
         }
 
         Console.WriteLine(<span class="s">$&quot;[poll-external] batch {input.BatchId} is ready; processing complete&quot;</span>);

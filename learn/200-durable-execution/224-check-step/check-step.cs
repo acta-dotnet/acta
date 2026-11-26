@@ -155,12 +155,12 @@ namespace Acta.Learn.CheckStep
     public sealed class ShipOrderJob(Bank bank, Carrier carrier)
     {
         [Job("ship-order", MaxAttempts = 3, Backoff = "0s")]
-        public async Task<string> Handle(ShipOrder order, JobContext context, CancellationToken ct)
+        public async Task<string> Handle(ShipOrder order, JobContext ctx, CancellationToken ct)
         {
             // learn: 1. Give the step a check
             // After a crash between the charge and its record, the check finds the charge by the order's key and the body does
             // not run.
-            var chargeId = await context.RunStepWithCheckAsync(
+            var chargeId = await ctx.RunStepWithCheckAsync(
                 "charge-card",
                 step => bank.ChargeAsync(order.Key, order.Amount, ct),
                 check: step => bank.FindChargeAsync(order.Key, ct)
@@ -169,11 +169,11 @@ namespace Acta.Learn.CheckStep
 
             // learn: 2. Keep the wait between steps
             // A wait inside a check step's body is refused: after it the check would find the charge and skip the rest of the body.
-            await context.WaitSignalAsync("packed");
+            await ctx.WaitSignalAsync("packed");
             // learn: end
 
             // learn: 3. Give each outside effect a step of its own
-            await context.RunStepAsync("book-carrier", step => carrier.BookAsync(order, ct));
+            await ctx.RunStepAsync("book-carrier", step => carrier.BookAsync(order, ct));
             // learn: end
 
             return chargeId;

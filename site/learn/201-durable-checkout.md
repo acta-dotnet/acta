@@ -9,20 +9,20 @@ No thread or executor waits here. Acta stores the signal checkpoint, releases th
 The lines that matter:
 
 ```csharp
-var decision = await context.WaitSignalAsync<FraudDecision>("fraud-review");
+var decision = await ctx.WaitSignalAsync<FraudDecision>("fraud-review");
 if (decision is not { Approved: true })
 {
-    await context.CancelAsync($"fraud review rejected by {decision?.Reviewer}");
+    await ctx.CancelAsync($"fraud review rejected by {decision?.Reviewer}");
 }
 ```
 
 In `Checkout.cs` (excerpt):
 
 ```csharp
-var decision = await context.WaitSignalAsync<FraudDecision>("fraud-review");
+var decision = await ctx.WaitSignalAsync<FraudDecision>("fraud-review");
 if (decision is not { Approved: true })
 {
-    await context.CancelAsync($"fraud review rejected by {decision?.Reviewer}");
+    await ctx.CancelAsync($"fraud review rejected by {decision?.Reviewer}");
 }
 
 // Deliberately ordinary, repeat-safe diagnostic code: it runs after the signal replay and
@@ -37,13 +37,13 @@ Normal durable steps replay completed outcomes, but an in-flight body can run ag
 The lines that matter:
 
 ```csharp
-await context.RunStepAsync("reserve-inventory", async step =>
+await ctx.RunStepAsync("reserve-inventory", async step =>
 {
     await Task.Delay(150, ct);
     Console.WriteLine($"[{order.OrderId}] inventory request: idempotency-key=reservation:{order.OrderId}");
 });
 
-var charge = await context.RunStepAsync("charge-card", async step =>
+var charge = await ctx.RunStepAsync("charge-card", async step =>
 {
     await Task.Delay(150, ct);
     Console.WriteLine($"[{order.OrderId}] payment request: idempotency-key=payment:{order.OrderId}");
@@ -54,22 +54,22 @@ var charge = await context.RunStepAsync("charge-card", async step =>
 In `Checkout.cs` (excerpt):
 
 ```csharp
-await context.RunStepAsync("reserve-inventory", async step =>
+await ctx.RunStepAsync("reserve-inventory", async step =>
 {
     await Task.Delay(150, ct);
     Console.WriteLine($"[{order.OrderId}] inventory request: idempotency-key=reservation:{order.OrderId}");
 });
 
-var charge = await context.RunStepAsync("charge-card", async step =>
+var charge = await ctx.RunStepAsync("charge-card", async step =>
 {
     await Task.Delay(150, ct);
     Console.WriteLine($"[{order.OrderId}] payment request: idempotency-key=payment:{order.OrderId}");
     return new ChargeResult($"ch_{order.OrderId}");
 });
 
-var chargeId = await context.GetOrSetVariableAsync("charge-id", () => charge.ChargeId);
+var chargeId = await ctx.GetOrSetVariableAsync("charge-id", () => charge.ChargeId);
 
-await context.SleepAsync("settlement-delay", TimeSpan.FromSeconds(5), "simulated settlement window");
+await ctx.SleepAsync("settlement-delay", TimeSpan.FromSeconds(5), "simulated settlement window");
 ```
 
 ## 3. Keep a value in a variable
@@ -79,15 +79,15 @@ Get-or-set demonstrates that the variable row is read, not rewritten, on handler
 The lines that matter:
 
 ```csharp
-var chargeId = await context.GetOrSetVariableAsync("charge-id", () => charge.ChargeId);
+var chargeId = await ctx.GetOrSetVariableAsync("charge-id", () => charge.ChargeId);
 ```
 
 In `Checkout.cs` (excerpt):
 
 ```csharp
-var chargeId = await context.GetOrSetVariableAsync("charge-id", () => charge.ChargeId);
+var chargeId = await ctx.GetOrSetVariableAsync("charge-id", () => charge.ChargeId);
 
-await context.SleepAsync("settlement-delay", TimeSpan.FromSeconds(5), "simulated settlement window");
+await ctx.SleepAsync("settlement-delay", TimeSpan.FromSeconds(5), "simulated settlement window");
 ```
 
 ## 4. Wait out the settlement window with a named timer
@@ -97,15 +97,15 @@ The named timer stores an intention in SQL. It does not preserve a process-local
 The lines that matter:
 
 ```csharp
-await context.SleepAsync("settlement-delay", TimeSpan.FromSeconds(5), "simulated settlement window");
+await ctx.SleepAsync("settlement-delay", TimeSpan.FromSeconds(5), "simulated settlement window");
 ```
 
 In `Checkout.cs` (excerpt):
 
 ```csharp
-var chargeId = await context.GetOrSetVariableAsync("charge-id", () => charge.ChargeId);
+var chargeId = await ctx.GetOrSetVariableAsync("charge-id", () => charge.ChargeId);
 
-await context.SleepAsync("settlement-delay", TimeSpan.FromSeconds(5), "simulated settlement window");
+await ctx.SleepAsync("settlement-delay", TimeSpan.FromSeconds(5), "simulated settlement window");
 ```
 
 ## 5. Run it and check the output

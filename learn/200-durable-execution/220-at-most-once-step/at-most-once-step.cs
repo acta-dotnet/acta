@@ -151,20 +151,20 @@ namespace Acta.Learn.AtMostOnceStep
             Path.Combine(Path.GetTempPath(), $"acta-at-most-once-side-effects-{jobRef.Bare}.log");
 
         [Job("charge-card", MaxAttempts = 3, Backoff = "0s")]
-        public static async Task Handle(ChargeCard input, JobContext context, CancellationToken ct)
+        public static async Task Handle(ChargeCard input, JobContext ctx, CancellationToken ct)
         {
             try
             {
                 // learn: 1. Mark the step at-most-once
                 // The step's start is recorded before its body runs. When the process dies inside the body, the
                 // replay does not call it again: the step throws `StepInterruptedException` instead.
-                await context.RunStepAsync(
+                await ctx.RunStepAsync(
                     "charge-card",
                     async step =>
                     {
                         // Simulated external system: this write cannot share Acta's SQL transaction.
                         await File.AppendAllTextAsync(
-                            SideEffectFile(context.JobRef),
+                            SideEffectFile(ctx.JobRef),
                             $"{input.OrderId}:{input.AmountCents}{Environment.NewLine}",
                             ct
                         );
@@ -180,7 +180,7 @@ namespace Acta.Learn.AtMostOnceStep
             // The side effect may or may not have happened. Ask the outside system, then decide.
             catch (StepInterruptedException interrupted)
             {
-                var sideEffectFile = SideEffectFile(context.JobRef);
+                var sideEffectFile = SideEffectFile(ctx.JobRef);
                 var matchingCharges = File.Exists(sideEffectFile)
                     ? File.ReadLines(sideEffectFile).Count(line => line.StartsWith(input.OrderId + ":", StringComparison.Ordinal))
                     : 0;

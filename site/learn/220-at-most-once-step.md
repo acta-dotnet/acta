@@ -9,13 +9,13 @@ The step's start is recorded before its body runs. When the process dies inside 
 `at-most-once-step.cs` (excerpt):
 
 ```csharp
-await context.RunStepAsync(
+await ctx.RunStepAsync(
     "charge-card",
     async step =>
     {
         // Simulated external system: this write cannot share Acta's SQL transaction.
         await File.AppendAllTextAsync(
-            SideEffectFile(context.JobRef),
+            SideEffectFile(ctx.JobRef),
             $"{input.OrderId}:{input.AmountCents}{Environment.NewLine}",
             ct
         );
@@ -36,7 +36,7 @@ The lines that matter:
 ```csharp
 catch (StepInterruptedException interrupted)
 {
-    var sideEffectFile = SideEffectFile(context.JobRef);
+    var sideEffectFile = SideEffectFile(ctx.JobRef);
     var matchingCharges = File.Exists(sideEffectFile)
         ? File.ReadLines(sideEffectFile).Count(line => line.StartsWith(input.OrderId + ":", StringComparison.Ordinal))
         : 0;
@@ -50,13 +50,13 @@ In `at-most-once-step.cs` (excerpt):
 ```csharp
 try
 {
-    await context.RunStepAsync(
+    await ctx.RunStepAsync(
         "charge-card",
         async step =>
         {
             // Simulated external system: this write cannot share Acta's SQL transaction.
             await File.AppendAllTextAsync(
-                SideEffectFile(context.JobRef),
+                SideEffectFile(ctx.JobRef),
                 $"{input.OrderId}:{input.AmountCents}{Environment.NewLine}",
                 ct
             );
@@ -69,7 +69,7 @@ try
 }
 catch (StepInterruptedException interrupted)
 {
-    var sideEffectFile = SideEffectFile(context.JobRef);
+    var sideEffectFile = SideEffectFile(ctx.JobRef);
     var matchingCharges = File.Exists(sideEffectFile)
         ? File.ReadLines(sideEffectFile).Count(line => line.StartsWith(input.OrderId + ":", StringComparison.Ordinal))
         : 0;

@@ -41,9 +41,9 @@ namespace Acta.Learn.StepRetry
         // and the retry replays the steps that already succeeded, so the slot is reserved once.
         [Job("fetch-forecast", MaxAttempts = 3, Backoff = "1s")]
         // learn: end
-        public async Task Handle(FetchForecast input, JobContext context, CancellationToken ct)
+        public async Task Handle(FetchForecast input, JobContext ctx, CancellationToken ct)
         {
-            await context.RunStepAsync("reserve-slot", async step =>
+            await ctx.RunStepAsync("reserve-slot", async step =>
             {
                 await Task.Delay(50, ct);
                 Console.WriteLine($"[{input.City}] report slot reserved");
@@ -51,11 +51,11 @@ namespace Acta.Learn.StepRetry
 
             try
             {
-                await context.RunStepAsync("call-weather-api", async step =>
+                await ctx.RunStepAsync("call-weather-api", async step =>
                 {
-                    Console.WriteLine($"[{input.City}] calling weather API (attempt {context.ExecutionNumber})");
+                    Console.WriteLine($"[{input.City}] calling weather API (attempt {ctx.ExecutionNumber})");
                     await Task.Delay(50, ct);
-                    if (input.City == "Atlantis" || context.ExecutionNumber < 3)
+                    if (input.City == "Atlantis" || ctx.ExecutionNumber < 3)
                     {
                         throw new InvalidOperationException("weather API timeout");
                     }
@@ -64,11 +64,11 @@ namespace Acta.Learn.StepRetry
             }
             // learn: 2. Compensate in a catch that fires only when the failure ends the job
             // EndsJob is true when this failure ends the job: on the last attempt, or on any attempt for one that is not retried.
-            catch (Exception ex) when (context.EndsJob(ex))
+            catch (Exception ex) when (ctx.EndsJob(ex))
             {
                 // This failure ends the job, so give the slot back first. Best effort: a crash on the last attempt
                 // skips this block, which is why the release is a step of its own and safe to repeat.
-                await context.RunStepAsync("release-slot", async step =>
+                await ctx.RunStepAsync("release-slot", async step =>
                 {
                     await Task.Delay(50, ct);
                     Console.WriteLine($"[{input.City}] report slot released; the job fails for good");

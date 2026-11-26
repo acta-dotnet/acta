@@ -9,12 +9,12 @@ GetOrSet: factory runs on the first call; the second call returns the stored val
 The lines that matter:
 
 ```csharp
-var v1 = await context.GetOrSetVariableAsync("counter", () =>
+var v1 = await ctx.GetOrSetVariableAsync("counter", () =>
 {
     factoryCalls++;
     return 42;
 });
-var v2 = await context.GetOrSetVariableAsync("counter", () =>
+var v2 = await ctx.GetOrSetVariableAsync("counter", () =>
 {
     factoryCalls++;
     return 99;
@@ -25,12 +25,12 @@ In `variable-lifecycle.cs` (excerpt):
 
 ```csharp
 var factoryCalls = 0;
-var v1 = await context.GetOrSetVariableAsync("counter", () =>
+var v1 = await ctx.GetOrSetVariableAsync("counter", () =>
 {
     factoryCalls++;
     return 42;
 });
-var v2 = await context.GetOrSetVariableAsync("counter", () =>
+var v2 = await ctx.GetOrSetVariableAsync("counter", () =>
 {
     factoryCalls++;
     return 99;
@@ -38,7 +38,7 @@ var v2 = await context.GetOrSetVariableAsync("counter", () =>
 Console.WriteLine($"get-or-set: v1={v1} v2={v2} factory-calls={factoryCalls}");
 
 // ExistsVariableAsync: the variable is present right after get-or-set.
-var existsBefore = await context.ExistsVariableAsync("counter");
+var existsBefore = await ctx.ExistsVariableAsync("counter");
 Console.WriteLine($"exists before delete: {existsBefore}");
 ```
 
@@ -49,22 +49,22 @@ DeleteVariableAsync removes the variable; Exists is false immediately after.
 The lines that matter:
 
 ```csharp
-await context.DeleteVariableAsync("counter");
-var existsAfter = await context.ExistsVariableAsync("counter");
+await ctx.DeleteVariableAsync("counter");
+var existsAfter = await ctx.ExistsVariableAsync("counter");
 ```
 
 In `variable-lifecycle.cs` (excerpt):
 
 ```csharp
 // ExistsVariableAsync: the variable is present right after get-or-set.
-var existsBefore = await context.ExistsVariableAsync("counter");
+var existsBefore = await ctx.ExistsVariableAsync("counter");
 Console.WriteLine($"exists before delete: {existsBefore}");
 
-await context.DeleteVariableAsync("counter");
-var existsAfter = await context.ExistsVariableAsync("counter");
+await ctx.DeleteVariableAsync("counter");
+var existsAfter = await ctx.ExistsVariableAsync("counter");
 Console.WriteLine($"exists after delete: {existsAfter}");
 
-var fallback = await context.GetVariableOrDefaultAsync("counter", "missing");
+var fallback = await ctx.GetVariableOrDefaultAsync("counter", "missing");
 Console.WriteLine($"default fallback: {fallback}");
 ```
 
@@ -75,17 +75,17 @@ GetVariableOrDefaultAsync with a default value: absent variable returns the supp
 The lines that matter:
 
 ```csharp
-var fallback = await context.GetVariableOrDefaultAsync("counter", "missing");
+var fallback = await ctx.GetVariableOrDefaultAsync("counter", "missing");
 ```
 
 In `variable-lifecycle.cs` (excerpt):
 
 ```csharp
-await context.DeleteVariableAsync("counter");
-var existsAfter = await context.ExistsVariableAsync("counter");
+await ctx.DeleteVariableAsync("counter");
+var existsAfter = await ctx.ExistsVariableAsync("counter");
 Console.WriteLine($"exists after delete: {existsAfter}");
 
-var fallback = await context.GetVariableOrDefaultAsync("counter", "missing");
+var fallback = await ctx.GetVariableOrDefaultAsync("counter", "missing");
 Console.WriteLine($"default fallback: {fallback}");
 ```
 

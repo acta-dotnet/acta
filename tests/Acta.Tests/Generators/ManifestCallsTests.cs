@@ -26,7 +26,7 @@ public class ManifestCallsTests
         public static class Billing
         {
             [Job("send-invoice")]
-            public static Task<Receipt> Send(Guid invoiceId, string? recipient, JobContext context, CancellationToken ct) =>
+            public static Task<Receipt> Send(Guid invoiceId, string? recipient, JobContext ctx, CancellationToken ct) =>
                 Task.FromResult(new Receipt(recipient ?? invoiceId.ToString()));
 
             [Job("ship-order")]
@@ -53,7 +53,7 @@ public class ManifestCallsTests
         Assert.Contains("public sealed record SendInvoiceArgs(global::System.Guid invoiceId, string? recipient);", manifest);
         Assert.Contains("InputType: typeof(global::GenTests.GenTestsJobs.SendInvoiceArgs),", manifest);
         Assert.Contains("InputPayloadFormat: global::Acta.JobPayloadFormat.Json,", manifest);
-        Assert.Contains("global::GenTests.Billing.Send(typedRequest.invoiceId, typedRequest.recipient, context, ct)", manifest);
+        Assert.Contains("global::GenTests.Billing.Send(typedRequest.invoiceId, typedRequest.recipient, ctx, ct)", manifest);
         Assert.Contains("InputTemplateJson = \"{\\\"invoiceId\\\":null,\\\"recipient\\\":null}\",", manifest);
     }
 

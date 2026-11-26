@@ -555,6 +555,7 @@ Server scopes constraint names and PostgreSQL index names to the schema, not the
 - **Names at typed entry points optimize for brevity; names in inferred positions may carry full
   qualification.** `JobRequestBuilder.Create(...)` is typed at every call site and stays short;
   `JobEnqueueOptionsBuilder` appears only as an inferred lambda parameter and affords its length.
+- **A handler's `JobContext` is named `ctx` and its token `ct`,** in code and in samples.
 - **No `Job` prefix on types that are not jobs.** The prefix marks the job aggregate's own types and
   what describes one job (`JobStatusCode`, `JobContext`, `InFlightJob`); never a type that merely
   belongs to Acta or acts on many jobs, which a worker's agents do.

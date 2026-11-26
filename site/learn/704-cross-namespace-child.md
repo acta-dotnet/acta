@@ -39,7 +39,7 @@ The raw EnqueueChildAsync overload names an explicit (namespace, job) route. The
 The lines that matter:
 
 ```csharp
-var charge = await context.EnqueueChildAsync(
+var charge = await ctx.EnqueueChildAsync(
     "charge",
     "billing",
     "charge-payment",
@@ -51,22 +51,22 @@ In `cross-namespace-child.cs` (excerpt):
 
 ```csharp
 [Job("place-order")]
-public async Task<OrderConfirmation> Handle(PlaceOrder order, JobContext context)
+public async Task<OrderConfirmation> Handle(PlaceOrder order, JobContext ctx)
 {
-    var charge = await context.EnqueueChildAsync(
+    var charge = await ctx.EnqueueChildAsync(
         "charge",
         "billing",
         "charge-payment",
         JobPayload.Json(new ChargePayment(order.OrderId, order.Amount))
     );
 
-    var outcome = await context.WaitChildAsync(charge);
+    var outcome = await ctx.WaitChildAsync(charge);
     if (!outcome.Succeeded)
     {
-        await context.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason");
+        await ctx.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason");
     }
 
-    var receipt = await context.GetChildResultAsync<PaymentReceipt>(charge);
+    var receipt = await ctx.GetChildResultAsync<PaymentReceipt>(charge);
     return new OrderConfirmation(order.OrderId, receipt.TransactionId);
 }
 ```
@@ -76,35 +76,35 @@ public async Task<OrderConfirmation> Handle(PlaceOrder order, JobContext context
 The lines that matter:
 
 ```csharp
-var outcome = await context.WaitChildAsync(charge);
+var outcome = await ctx.WaitChildAsync(charge);
 if (!outcome.Succeeded)
 {
-    await context.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason");
+    await ctx.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason");
 }
 
-var receipt = await context.GetChildResultAsync<PaymentReceipt>(charge);
+var receipt = await ctx.GetChildResultAsync<PaymentReceipt>(charge);
 ```
 
 In `cross-namespace-child.cs` (excerpt):
 
 ```csharp
 [Job("place-order")]
-public async Task<OrderConfirmation> Handle(PlaceOrder order, JobContext context)
+public async Task<OrderConfirmation> Handle(PlaceOrder order, JobContext ctx)
 {
-    var charge = await context.EnqueueChildAsync(
+    var charge = await ctx.EnqueueChildAsync(
         "charge",
         "billing",
         "charge-payment",
         JobPayload.Json(new ChargePayment(order.OrderId, order.Amount))
     );
 
-    var outcome = await context.WaitChildAsync(charge);
+    var outcome = await ctx.WaitChildAsync(charge);
     if (!outcome.Succeeded)
     {
-        await context.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason");
+        await ctx.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason");
     }
 
-    var receipt = await context.GetChildResultAsync<PaymentReceipt>(charge);
+    var receipt = await ctx.GetChildResultAsync<PaymentReceipt>(charge);
     return new OrderConfirmation(order.OrderId, receipt.TransactionId);
 }
 ```

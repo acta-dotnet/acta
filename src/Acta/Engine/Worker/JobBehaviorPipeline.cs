@@ -18,7 +18,7 @@ internal sealed class JobBehaviorPipeline(IReadOnlyList<Func<IServiceProvider, I
     public JobBehaviorDelegate Build(
         IServiceProvider attemptServices,
         object request,
-        JobContext context,
+        JobContext ctx,
         JobBehaviorDelegate innermost,
         CancellationToken ct
     )
@@ -33,7 +33,7 @@ internal sealed class JobBehaviorPipeline(IReadOnlyList<Func<IServiceProvider, I
         {
             var behavior = _resolvers[i](attemptServices);
             var capturedNext = Once(next);
-            next = () => behavior.InvokeAsync(request, context, capturedNext, ct);
+            next = () => behavior.InvokeAsync(request, ctx, capturedNext, ct);
         }
         return next;
     }

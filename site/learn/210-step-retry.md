@@ -16,9 +16,9 @@ In `step-retry.cs` (excerpt):
 
 ```csharp
 [Job("fetch-forecast", MaxAttempts = 3, Backoff = "1s")]
-public async Task Handle(FetchForecast input, JobContext context, CancellationToken ct)
+public async Task Handle(FetchForecast input, JobContext ctx, CancellationToken ct)
 {
-    await context.RunStepAsync("reserve-slot", async step =>
+    await ctx.RunStepAsync("reserve-slot", async step =>
     {
         await Task.Delay(50, ct);
         Console.WriteLine($"[{input.City}] report slot reserved");
@@ -26,22 +26,22 @@ public async Task Handle(FetchForecast input, JobContext context, CancellationTo
 
     try
     {
-        await context.RunStepAsync("call-weather-api", async step =>
+        await ctx.RunStepAsync("call-weather-api", async step =>
         {
-            Console.WriteLine($"[{input.City}] calling weather API (attempt {context.ExecutionNumber})");
+            Console.WriteLine($"[{input.City}] calling weather API (attempt {ctx.ExecutionNumber})");
             await Task.Delay(50, ct);
-            if (input.City == "Atlantis" || context.ExecutionNumber < 3)
+            if (input.City == "Atlantis" || ctx.ExecutionNumber < 3)
             {
                 throw new InvalidOperationException("weather API timeout");
             }
             Console.WriteLine($"[{input.City}] forecast: 18C, light rain");
         });
     }
-    catch (Exception ex) when (context.EndsJob(ex))
+    catch (Exception ex) when (ctx.EndsJob(ex))
     {
         // This failure ends the job, so give the slot back first. Best effort: a crash on the last attempt
         // skips this block, which is why the release is a step of its own and safe to repeat.
-        await context.RunStepAsync("release-slot", async step =>
+        await ctx.RunStepAsync("release-slot", async step =>
         {
             await Task.Delay(50, ct);
             Console.WriteLine($"[{input.City}] report slot released; the job fails for good");
@@ -60,11 +60,11 @@ EndsJob is true when this failure ends the job: on the last attempt, or on any a
 The lines that matter:
 
 ```csharp
-catch (Exception ex) when (context.EndsJob(ex))
+catch (Exception ex) when (ctx.EndsJob(ex))
 {
     // This failure ends the job, so give the slot back first. Best effort: a crash on the last attempt
     // skips this block, which is why the release is a step of its own and safe to repeat.
-    await context.RunStepAsync("release-slot", async step =>
+    await ctx.RunStepAsync("release-slot", async step =>
     {
         await Task.Delay(50, ct);
         Console.WriteLine($"[{input.City}] report slot released; the job fails for good");
@@ -78,22 +78,22 @@ In `step-retry.cs` (excerpt):
 ```csharp
 try
 {
-    await context.RunStepAsync("call-weather-api", async step =>
+    await ctx.RunStepAsync("call-weather-api", async step =>
     {
-        Console.WriteLine($"[{input.City}] calling weather API (attempt {context.ExecutionNumber})");
+        Console.WriteLine($"[{input.City}] calling weather API (attempt {ctx.ExecutionNumber})");
         await Task.Delay(50, ct);
-        if (input.City == "Atlantis" || context.ExecutionNumber < 3)
+        if (input.City == "Atlantis" || ctx.ExecutionNumber < 3)
         {
             throw new InvalidOperationException("weather API timeout");
         }
         Console.WriteLine($"[{input.City}] forecast: 18C, light rain");
     });
 }
-catch (Exception ex) when (context.EndsJob(ex))
+catch (Exception ex) when (ctx.EndsJob(ex))
 {
     // This failure ends the job, so give the slot back first. Best effort: a crash on the last attempt
     // skips this block, which is why the release is a step of its own and safe to repeat.
-    await context.RunStepAsync("release-slot", async step =>
+    await ctx.RunStepAsync("release-slot", async step =>
     {
         await Task.Delay(50, ct);
         Console.WriteLine($"[{input.City}] report slot released; the job fails for good");

@@ -45,7 +45,7 @@ deduplicationKey ties repeats together onto one open incident row. The program e
 The lines that matter:
 
 ```csharp
-await context.AlertAsync(
+await ctx.AlertAsync(
     title: $"Queue backlog: {input.Queue}",
     message: $"'{input.Queue}' depth is {input.Depth}, above the 10k threshold.",
     severityCode: AlertSeverityCode.Error,
@@ -58,13 +58,13 @@ In `real-alert-routing.cs` (excerpt):
 
 ```csharp
 [Job("queue-depth-check")]
-public async Task Handle(QueueDepthCheck input, JobContext context, CancellationToken ct)
+public async Task Handle(QueueDepthCheck input, JobContext ctx, CancellationToken ct)
 {
     await Task.Delay(50, ct);
 
     if (input.Depth > 10_000)
     {
-        await context.AlertAsync(
+        await ctx.AlertAsync(
             title: $"Queue backlog: {input.Queue}",
             message: $"'{input.Queue}' depth is {input.Depth}, above the 10k threshold.",
             severityCode: AlertSeverityCode.Error,

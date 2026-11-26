@@ -15,7 +15,7 @@ public sealed class JobBehaviorPipelineTests
         var pipeline = new JobBehaviorPipeline([]);
         JobBehaviorDelegate innermost = () => new ValueTask<JobHandlerOutput>(new JobHandlerOutput(false, null));
 
-        var built = pipeline.Build(NullServiceProvider.Instance, new object(), context: null!, innermost, CancellationToken.None);
+        var built = pipeline.Build(NullServiceProvider.Instance, new object(), ctx: null!, innermost, CancellationToken.None);
 
         Assert.Same(innermost, built);
     }
@@ -35,7 +35,7 @@ public sealed class JobBehaviorPipelineTests
             return new ValueTask<JobHandlerOutput>(new JobHandlerOutput(false, null));
         }
 
-        var chain = pipeline.Build(NullServiceProvider.Instance, new object(), context: null!, handler, CancellationToken.None);
+        var chain = pipeline.Build(NullServiceProvider.Instance, new object(), ctx: null!, handler, CancellationToken.None);
         await chain();
 
         Assert.Equal(["A-pre", "B-pre", "C-pre", "handler", "C-post", "B-post", "A-post"], log);
@@ -53,7 +53,7 @@ public sealed class JobBehaviorPipelineTests
             return new ValueTask<JobHandlerOutput>(new JobHandlerOutput(false, null));
         }
 
-        var chain = pipeline.Build(NullServiceProvider.Instance, new object(), context: null!, handler, CancellationToken.None);
+        var chain = pipeline.Build(NullServiceProvider.Instance, new object(), ctx: null!, handler, CancellationToken.None);
         var result = await chain();
 
         Assert.False(handlerRan);
@@ -67,7 +67,7 @@ public sealed class JobBehaviorPipelineTests
         var pipeline = new JobBehaviorPipeline([_ => new RecordingBehavior("A", [])]);
         ValueTask<JobHandlerOutput> handler() => throw thrown;
 
-        var chain = pipeline.Build(NullServiceProvider.Instance, new object(), context: null!, handler, CancellationToken.None);
+        var chain = pipeline.Build(NullServiceProvider.Instance, new object(), ctx: null!, handler, CancellationToken.None);
 
         var caught = await Assert.ThrowsAsync<RescheduleJobException>(async () => await chain());
         Assert.Same(thrown, caught);
@@ -84,7 +84,7 @@ public sealed class JobBehaviorPipelineTests
             return new ValueTask<JobHandlerOutput>(new JobHandlerOutput(false, null));
         }
 
-        var chain = pipeline.Build(NullServiceProvider.Instance, new object(), context: null!, handler, CancellationToken.None);
+        var chain = pipeline.Build(NullServiceProvider.Instance, new object(), ctx: null!, handler, CancellationToken.None);
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await chain());
         Assert.Equal(1, handlerRuns);
@@ -92,12 +92,7 @@ public sealed class JobBehaviorPipelineTests
 
     private sealed class RecordingBehavior(string tag, List<string> log) : IJobPipelineBehavior
     {
-        public async ValueTask<JobHandlerOutput> InvokeAsync(
-            object request,
-            JobContext context,
-            JobBehaviorDelegate next,
-            CancellationToken ct
-        )
+        public async ValueTask<JobHandlerOutput> InvokeAsync(object request, JobContext ctx, JobBehaviorDelegate next, CancellationToken ct)
         {
             log.Add($"{tag}-pre");
             var result = await next();
@@ -108,22 +103,13 @@ public sealed class JobBehaviorPipelineTests
 
     private sealed class ShortCircuitBehavior(JobHandlerOutput result) : IJobPipelineBehavior
     {
-        public ValueTask<JobHandlerOutput> InvokeAsync(
-            object request,
-            JobContext context,
-            JobBehaviorDelegate next,
-            CancellationToken ct
-        ) => new(result);
+        public ValueTask<JobHandlerOutput> InvokeAsync(object request, JobContext ctx, JobBehaviorDelegate next, CancellationToken ct) =>
+            new(result);
     }
 
     private sealed class DoubleNextBehavior : IJobPipelineBehavior
     {
-        public async ValueTask<JobHandlerOutput> InvokeAsync(
-            object request,
-            JobContext context,
-            JobBehaviorDelegate next,
-            CancellationToken ct
-        )
+        public async ValueTask<JobHandlerOutput> InvokeAsync(object request, JobContext ctx, JobBehaviorDelegate next, CancellationToken ct)
         {
             await next();
             return await next();

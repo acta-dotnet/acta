@@ -75,9 +75,9 @@
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Map the list onto child jobs</h2>
 <p>MapAsync starts one child per chunk and waits for all of them. Each child is keyed by its range, so a replay finds the same children by name. A child given as its generated call types the map, so each item's outcome carries the child's result and the merge reads no child by id.</p>
 <figure class="listing"><figcaption><span class="file">fan-out-join.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy fan-out-join.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;add-numbers&quot;</span>)]</span>
-<span class="k">public</span> <span class="k">async</span> Task&lt;SumResult&gt; Handle(AddNumbers request, JobContext context)
+<span class="k">public</span> <span class="k">async</span> Task&lt;SumResult&gt; Handle(AddNumbers request, JobContext ctx)
 {
-<span class="hl">    <span class="k">var</span> chunks = <span class="k">await</span> context.MapAsync(</span>
+<span class="hl">    <span class="k">var</span> chunks = <span class="k">await</span> ctx.MapAsync(</span>
 <span class="hl">        <span class="s ct" data-ct="child" tabindex="0">&quot;chunk&quot;</span>,</span>
 <span class="hl">        request.Chunks,</span>
 <span class="hl">        itemKey: chunk =&gt; <span class="s">$&quot;{chunk.From}-{chunk.To}&quot;</span>,</span>
@@ -86,7 +86,7 @@
 
     <span class="k">if</span> (!chunks.Succeeded)
     {
-        <span class="k">await</span> context.FailAsync(<span class="s">&quot;a chunk failed&quot;</span>);
+        <span class="k">await</span> ctx.FailAsync(<span class="s">&quot;a chunk failed&quot;</span>);
     }
 
     <span class="k">return</span> <span class="k">new</span> SumResult(chunks.Items.Sum(item =&gt; item.Outcome.ValueOrThrow().Value));
@@ -95,9 +95,9 @@
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Stop if a child failed, then merge the results</h2>
 <p>The map does not throw for a failed child; the parent asks, and decides. <code>FailAsync</code> ends the handler there, so the merge runs only when every chunk succeeded.</p>
 <figure class="listing"><figcaption><span class="file">fan-out-join.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy fan-out-join.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;add-numbers&quot;</span>)]</span>
-<span class="k">public</span> <span class="k">async</span> Task&lt;SumResult&gt; Handle(AddNumbers request, JobContext context)
+<span class="k">public</span> <span class="k">async</span> Task&lt;SumResult&gt; Handle(AddNumbers request, JobContext ctx)
 {
-    <span class="k">var</span> chunks = <span class="k">await</span> context.MapAsync(
+    <span class="k">var</span> chunks = <span class="k">await</span> ctx.MapAsync(
         <span class="s ct" data-ct="child" tabindex="0">&quot;chunk&quot;</span>,
         request.Chunks,
         itemKey: chunk =&gt; <span class="s">$&quot;{chunk.From}-{chunk.To}&quot;</span>,
@@ -106,7 +106,7 @@
 
 <span class="hl">    <span class="k">if</span> (!chunks.Succeeded)</span>
 <span class="hl">    {</span>
-<span class="hl">        <span class="k">await</span> context.FailAsync(<span class="s">&quot;a chunk failed&quot;</span>);</span>
+<span class="hl">        <span class="k">await</span> ctx.FailAsync(<span class="s">&quot;a chunk failed&quot;</span>);</span>
 <span class="hl">    }</span>
 <span class="hl"> </span>
 <span class="hl">    <span class="k">return</span> <span class="k">new</span> SumResult(chunks.Items.Sum(item =&gt; item.Outcome.ValueOrThrow().Value));</span>

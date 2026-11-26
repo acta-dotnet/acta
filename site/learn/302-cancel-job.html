@@ -77,11 +77,11 @@
 <figure class="listing"><figcaption><span class="file">cancel-job.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy cancel-job.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ImportFeedJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;import-feed&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 5</span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(ImportFeed feed, JobContext context)
+    <span class="k">public</span> <span class="k">async</span> Task Handle(ImportFeed feed, JobContext ctx)
     {
         <span class="k">if</span> (feed.SourceGone)
         {
-<span class="hl">            <span class="k">await</span> context.CancelAsync(<span class="s">&quot;source feed no longer exists&quot;</span>);</span>
+<span class="hl">            <span class="k">await</span> ctx.CancelAsync(<span class="s">&quot;source feed no longer exists&quot;</span>);</span>
         }
 
         Console.WriteLine(<span class="s">$&quot;[{feed.Url}] imported&quot;</span>);

@@ -75,13 +75,13 @@
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Raise the alert from the handler</h2>
 <p>No channel name routes to the implicit &quot;default&quot; channel (log transport). The database stores only the channel name; delivery configuration comes from worker startup.</p>
 <figure class="listing"><figcaption><span class="file">alerts.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy alerts.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;verify-backup&quot;</span>)]</span>
-<span class="k">public</span> <span class="k">async</span> Task Handle(VerifyBackup input, JobContext context, CancellationToken ct)
+<span class="k">public</span> <span class="k">async</span> Task Handle(VerifyBackup input, JobContext ctx, CancellationToken ct)
 {
     <span class="k">await</span> Task.Delay(50, ct);
 
     <span class="k">if</span> (!input.Healthy)
     {
-<span class="hl">        <span class="k">await</span> context.AlertAsync(</span>
+<span class="hl">        <span class="k">await</span> ctx.AlertAsync(</span>
 <span class="hl">            title: <span class="s">$&quot;Backup verification failed: {input.FolderName}&quot;</span>,</span>
 <span class="hl">            message: <span class="s">$&quot;The nightly backup of '{input.FolderName}' is missing or corrupt.&quot;</span>,</span>
 <span class="hl">            severityCode: AlertSeverityCode.Error,</span>

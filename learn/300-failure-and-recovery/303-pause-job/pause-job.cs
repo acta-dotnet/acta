@@ -47,7 +47,7 @@ namespace Acta.Learn.PauseJob
     public sealed class ApplyMigrationJob
     {
         [Job("apply-migration")]
-        public async Task Handle(ApplyMigration migration, JobContext context)
+        public async Task Handle(ApplyMigration migration, JobContext ctx)
         {
             // learn: 1. Pause the job from its handler
             // `PauseAsync` ends the attempt where it stands and parks the job as `Paused` until someone
@@ -55,7 +55,7 @@ namespace Acta.Learn.PauseJob
             // its first line.
             if (migration.NeedsApproval)
             {
-                await context.PauseAsync("waiting for operator approval");
+                await ctx.PauseAsync("waiting for operator approval");
                 return;
             }
             // learn: end

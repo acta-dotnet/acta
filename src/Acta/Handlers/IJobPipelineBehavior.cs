@@ -17,5 +17,5 @@ public interface IJobPipelineBehavior
     /// <c>JobControlException</c> subclasses, must propagate so the runtime classifies them; never swallow one into a
     /// fake success.
     /// </summary>
-    ValueTask<JobHandlerOutput> InvokeAsync(object request, JobContext context, JobBehaviorDelegate next, CancellationToken ct);
+    ValueTask<JobHandlerOutput> InvokeAsync(object request, JobContext ctx, JobBehaviorDelegate next, CancellationToken ct);
 }

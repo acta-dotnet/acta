@@ -155,14 +155,14 @@ namespace Acta.Learn.ChildJobs
         // (holding no executor) until every child is terminal; cancelling the parent cascades to children.
         // MapAsync does the same for a list of children in one call (lab 215).
         [Job("build-snowman")]
-        public async Task<FinishedSnowman> Handle(BuildSnowman input, JobContext context)
+        public async Task<FinishedSnowman> Handle(BuildSnowman input, JobContext ctx)
         {
             // learn: 1. Start each child under a name
             // On a replay of the parent, the same name answers the child that is already there, so no child starts
             // twice.
-            var bottom = await context.EnqueueChildAsync("bottom", new RollSnowball("bottom", input.FailPart == "bottom"));
-            var middle = await context.EnqueueChildAsync("middle", new RollSnowball("middle", input.FailPart == "middle"));
-            var head = await context.EnqueueChildAsync("head", new RollSnowball("head", input.FailPart == "head"));
+            var bottom = await ctx.EnqueueChildAsync("bottom", new RollSnowball("bottom", input.FailPart == "bottom"));
+            var middle = await ctx.EnqueueChildAsync("middle", new RollSnowball("middle", input.FailPart == "middle"));
+            var head = await ctx.EnqueueChildAsync("head", new RollSnowball("head", input.FailPart == "head"));
             // learn: end
 
             // learn: 2. Wait for all of them, and decide what a failed child means
@@ -170,17 +170,17 @@ namespace Acta.Learn.ChildJobs
             // more than once before every child is terminal. A failed child does not throw here: the wait lists it,
             // and the parent decides. `FailAsync` ends the handler there, so the results are read only when all
             // three succeeded.
-            var joined = await context.WaitChildrenAsync([bottom, middle, head]);
+            var joined = await ctx.WaitChildrenAsync([bottom, middle, head]);
             foreach (var outcome in joined.Failed)
             {
-                await context.FailAsync($"child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason");
+                await ctx.FailAsync($"child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason");
             }
             // learn: end
 
             // learn: 3. Read each child's result
-            var b = await context.GetChildResultAsync<Snowball>(bottom);
-            var m = await context.GetChildResultAsync<Snowball>(middle);
-            var h = await context.GetChildResultAsync<Snowball>(head);
+            var b = await ctx.GetChildResultAsync<Snowball>(bottom);
+            var m = await ctx.GetChildResultAsync<Snowball>(middle);
+            var h = await ctx.GetChildResultAsync<Snowball>(head);
             // learn: end
 
             var height = b.Diameter + m.Diameter + h.Diameter;

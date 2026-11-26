@@ -17,8 +17,8 @@ public sealed record ContextProbeResult(
 /// <see cref="JobContext"/> method parameter). Echoes the injected context's identity so a spec can
 /// prove <see cref="JobContext"/> is resolvable from the per-attempt DI scope.
 /// </summary>
-public sealed class ContextProbeHandler(JobContext context)
+public sealed class ContextProbeHandler(JobContext ctx)
 {
     [Job("context-probe")]
-    public ContextProbeResult Run(ContextProbe input) => new(context.JobId, context.JobName, context.TenantId, context.TenantName);
+    public ContextProbeResult Run(ContextProbe input) => new(ctx.JobId, ctx.JobName, ctx.TenantId, ctx.TenantName);
 }

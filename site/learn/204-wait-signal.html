@@ -77,9 +77,9 @@
 <figure class="listing"><figcaption><span class="file">wait-signal.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy wait-signal.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ApproveExpenseJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;approve-expense&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(ApproveExpense expense, JobContext context)
+    <span class="k">public</span> <span class="k">async</span> Task Handle(ApproveExpense expense, JobContext ctx)
     {
-<span class="hl">        <span class="k">var</span> decision = <span class="k">await</span> context.WaitSignalAsync&lt;Decision&gt;(<span class="s ct" data-ct="signal" tabindex="0">&quot;approval&quot;</span>);</span>
+<span class="hl">        <span class="k">var</span> decision = <span class="k">await</span> ctx.WaitSignalAsync&lt;Decision&gt;(<span class="s ct" data-ct="signal" tabindex="0">&quot;approval&quot;</span>);</span>
         <span class="k">var</span> amount = expense.Amount.ToString(<span class="s">&quot;0.00&quot;</span>, CultureInfo.InvariantCulture);
         Console.WriteLine(<span class="s">$&quot;[{expense.Id}] expense for {amount} EUR {(decision!.Approved ? &quot;APPROVED&quot; : &quot;rejected&quot;)} by {decision.By}&quot;</span>);
     }

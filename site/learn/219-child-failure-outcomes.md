@@ -9,7 +9,7 @@ The map does not throw for a failed item. `Failed` lists them, and this parent r
 The lines that matter:
 
 ```csharp
-var result = await context.MapAsync(
+var result = await ctx.MapAsync(
     "process",
     ids,
     itemKey: id => id,
@@ -29,7 +29,7 @@ In `child-failure-outcomes.cs` (excerpt):
 ```csharp
 string[] ids = ["item-a", "item-b", "item-c"];
 
-var result = await context.MapAsync(
+var result = await ctx.MapAsync(
     "process",
     ids,
     itemKey: id => id,
@@ -62,12 +62,12 @@ In `child-failure-outcomes.cs` (excerpt):
 // Scenario 2: two children enqueued and waited for; one child fails. The handler calls
 // ThrowIfAnyFailed on the outcome, and the parent lands Failed at once, with no retry.
 [Job("run-join-escalated")]
-public async Task HandleJoinEscalated(RunJoinEscalated _, JobContext context)
+public async Task HandleJoinEscalated(RunJoinEscalated _, JobContext ctx)
 {
-    var alpha = await context.EnqueueChildAsync("alpha", new RunChild("alpha", ShouldFail: false));
-    var beta = await context.EnqueueChildAsync("beta", new RunChild("beta", ShouldFail: true));
+    var alpha = await ctx.EnqueueChildAsync("alpha", new RunChild("alpha", ShouldFail: false));
+    var beta = await ctx.EnqueueChildAsync("beta", new RunChild("beta", ShouldFail: true));
 
-    var result = await context.WaitChildrenAsync([alpha, beta]);
+    var result = await ctx.WaitChildrenAsync([alpha, beta]);
 
     foreach (var child in result.Failed)
     {

@@ -18,7 +18,7 @@ In `execution-timeout.cs` (excerpt):
 public sealed class SlowReportJob
 {
     [Job("slow-report", ExecutionTimeout = "2s", MaxAttempts = 1)]
-    public async Task Handle(SlowReport input, JobContext context, CancellationToken ct)
+    public async Task Handle(SlowReport input, JobContext ctx, CancellationToken ct)
     {
         Console.WriteLine($"[{input.Name}] generating report (this runs too long)...");
         await Task.Delay(TimeSpan.FromSeconds(10), ct); // exceeds the 2s timeout, so ct trips here
@@ -41,7 +41,7 @@ In `execution-timeout.cs` (excerpt):
 public sealed class SlowReportJob
 {
     [Job("slow-report", ExecutionTimeout = "2s", MaxAttempts = 1)]
-    public async Task Handle(SlowReport input, JobContext context, CancellationToken ct)
+    public async Task Handle(SlowReport input, JobContext ctx, CancellationToken ct)
     {
         Console.WriteLine($"[{input.Name}] generating report (this runs too long)...");
         await Task.Delay(TimeSpan.FromSeconds(10), ct); // exceeds the 2s timeout, so ct trips here
