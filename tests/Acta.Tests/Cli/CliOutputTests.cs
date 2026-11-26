@@ -592,24 +592,25 @@ public class CliOutputTests
     public void Migrate_plain_names_each_applied_migration_or_says_the_schema_is_up_to_date()
     {
         var applied = new StringWriter();
-        CliOutput.WriteMigrate(applied, "acta", ["M20260101000000_init", "M20260102000000_add_flags"], [], json: false);
+        CliOutput.WriteMigrate(applied, "acta", ["M20260101000000_init", "M20260102000000_add_flags"], null, [], json: false);
         Assert.Equal(
             ["applied M20260101000000_init to schema acta", "applied M20260102000000_add_flags to schema acta"],
             applied.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
         );
 
         var current = new StringWriter();
-        CliOutput.WriteMigrate(current, "acta", [], [], json: false);
+        CliOutput.WriteMigrate(current, "acta", [], null, [], json: false);
         Assert.Equal("schema acta is up to date", current.ToString().Trim());
     }
 
     [Fact]
-    public void Migrate_plain_prints_the_deploy_after_the_schema()
+    public void Migrate_plain_prints_the_ledger_then_the_schema_then_the_deploy()
     {
         var w = new StringWriter();
-        CliOutput.WriteMigrate(w, "acta", [], [DeployedNamespace], json: false);
+        CliOutput.WriteMigrate(w, "acta", [], NamedLedger, [DeployedNamespace], json: false);
         Assert.Equal(
             [
+                "ledger eu (ldg_019ac6e00000700080000000000000e1)",
                 "schema acta is up to date",
                 "namespace billing: 1.6.1+b81d04e (Production)",
                 "  added    send-receipt",
@@ -622,12 +623,93 @@ public class CliOutputTests
     }
 
     [Fact]
-    public void Migrate_json_writes_the_schema_the_applied_names_and_the_namespaces()
+    public void Migrate_json_writes_the_ledger_the_schema_the_applied_names_and_the_namespaces()
     {
         var w = new StringWriter();
-        CliOutput.WriteMigrate(w, "acta", ["M20260101000000_init"], [], json: true);
+        CliOutput.WriteMigrate(w, "acta", ["M20260101000000_init"], NamedLedger, [], json: true);
         Assert.Equal(
-            "{\"schema\":\"acta\",\"applied\":[\"M20260101000000_init\"],\"refused\":false,\"namespaces\":[]}",
+            "{" + NamedLedgerJson + ",\"schema\":\"acta\",\"applied\":[\"M20260101000000_init\"],\"refused\":false,\"namespaces\":[]}",
+            w.ToString().Trim()
+        );
+    }
+
+    // A migrate whose deploy threw reports the schema it applied, with no ledger.
+    [Fact]
+    public void Migrate_json_writes_a_null_ledger_when_there_is_none()
+    {
+        var w = new StringWriter();
+        CliOutput.WriteMigrate(w, "acta", ["M20260101000000_init"], null, [], json: true);
+        Assert.Equal(
+            "{\"ledger\":null,\"schema\":\"acta\",\"applied\":[\"M20260101000000_init\"],\"refused\":false,\"namespaces\":[]}",
+            w.ToString().Trim()
+        );
+    }
+
+    // Fixed, as the sentinel refs below are: a ledger a deploy named eu, with the aliases and display text set by hand.
+    private static readonly GetLedgerResponse NamedLedger = new(
+        new LedgerRef(new Guid("019ac6e0-0000-7000-8000-0000000000e1")),
+        "eu",
+        ["eu1", "frankfurt"],
+        "EU ledger",
+        "Settlement for the EU entities.",
+        new DateTime(2026, 11, 26, 19, 23, 6, 164, DateTimeKind.Utc)
+    );
+
+    private static readonly GetLedgerResponse UnnamedLedger = NamedLedger with
+    {
+        LedgerName = null,
+        LedgerAliases = [],
+        DisplayName = null,
+        Description = null,
+    };
+
+    private const string NamedLedgerJson =
+        "\"ledger\":{\"ledgerRef\":\"ldg_019ac6e00000700080000000000000e1\",\"ledgerName\":\"eu\",\"ledgerAliases\":[\"eu1\",\"frankfurt\"],"
+        + "\"displayName\":\"EU ledger\",\"description\":\"Settlement for the EU entities.\",\"createdAtUtc\":\"2026-11-26T19:23:06.164Z\"}";
+
+    [Fact]
+    public void Deploy_plain_names_the_ledger_first_by_its_name_and_ref()
+    {
+        var w = new StringWriter();
+        CliOutput.WriteDeploy(w, NamedLedger, [DeployedNamespace], dryRun: false, json: false);
+        Assert.Equal(
+            ["ledger eu (ldg_019ac6e00000700080000000000000e1)", "namespace billing: 1.6.1+b81d04e (Production)"],
+            w.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[..2]
+        );
+    }
+
+    [Fact]
+    public void Deploy_plain_names_an_unnamed_ledger_by_its_ref()
+    {
+        var w = new StringWriter();
+        CliOutput.WriteDeploy(w, UnnamedLedger, [DeployedNamespace], dryRun: false, json: false);
+        Assert.Equal(
+            "ledger ldg_019ac6e00000700080000000000000e1 (no name)",
+            w.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[0]
+        );
+    }
+
+    // A dry run of a database's first deploy rolls the new ledger row back, so it has no ledger to name.
+    [Fact]
+    public void Deploy_plain_writes_no_ledger_line_when_there_is_no_ledger()
+    {
+        var w = new StringWriter();
+        CliOutput.WriteDeploy(w, null, [DeployedNamespace], dryRun: true, json: false);
+        Assert.Equal(
+            "namespace billing: 1.6.1+b81d04e (Production)",
+            w.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[0]
+        );
+    }
+
+    [Fact]
+    public void Deploy_json_writes_an_unnamed_ledger_with_its_nulls_and_no_aliases()
+    {
+        var w = new StringWriter();
+        CliOutput.WriteDeploy(w, UnnamedLedger, [], dryRun: false, json: true);
+        Assert.Equal(
+            "{\"ledger\":{\"ledgerRef\":\"ldg_019ac6e00000700080000000000000e1\",\"ledgerName\":null,\"ledgerAliases\":[],"
+                + "\"displayName\":null,\"description\":null,\"createdAtUtc\":\"2026-11-26T19:23:06.164Z\"},"
+                + "\"dryRun\":false,\"refused\":false,\"namespaces\":[]}",
             w.ToString().Trim()
         );
     }
@@ -686,7 +768,7 @@ public class CliOutputTests
     public void Deploy_plain_lists_a_changed_jobs_names_under_it_and_the_kinds_it_could_not_check()
     {
         var w = new StringWriter();
-        CliOutput.WriteDeploy(w, [RenamedNamespace], dryRun: false, json: false);
+        CliOutput.WriteDeploy(w, null, [RenamedNamespace], dryRun: false, json: false);
         Assert.Equal(
             [
                 "namespace billing: 1.6.1+b81d04e (Production)",
@@ -712,6 +794,7 @@ public class CliOutputTests
         );
         CliOutput.WriteDeploy(
             w,
+            null,
             [DeployedNamespace with { Added = [], Undeclared = [], PayloadDrifts = [retyped] }],
             dryRun: false,
             json: false
@@ -731,7 +814,7 @@ public class CliOutputTests
             new DefinitionContract("Billing.Invoice", null, 1, "json", 0, "none"),
             new DefinitionContract("Billing.InvoiceV2", null, 1, "json", 0, "none")
         );
-        CliOutput.WriteDeploy(w, [DeployedNamespace with { PayloadDrifts = [retyped], Refused = true }], dryRun: false, json: true);
+        CliOutput.WriteDeploy(w, null, [DeployedNamespace with { PayloadDrifts = [retyped], Refused = true }], dryRun: false, json: true);
         Assert.Contains(
             "\"refused\":true,\"payloadChanges\":[{\"job\":\"send-invoice\",\"change\":\"input type Billing.Invoice -> Billing.InvoiceV2\"}],",
             w.ToString(),
@@ -743,7 +826,7 @@ public class CliOutputTests
     public void Migrate_plain_says_a_refused_deploy_left_the_schema_applied()
     {
         var w = new StringWriter();
-        CliOutput.WriteMigrate(w, "acta", ["M20260101000000_init"], [RenamedNamespace with { Refused = true }], json: false);
+        CliOutput.WriteMigrate(w, "acta", ["M20260101000000_init"], null, [RenamedNamespace with { Refused = true }], json: false);
         Assert.Equal(
             ["the deploy was refused, so no definition was written; the schema stays applied", "use --force to deploy it"],
             w.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[^2..]
@@ -754,7 +837,7 @@ public class CliOutputTests
     public void Deploy_plain_says_a_refused_deploy_wrote_nothing_and_names_the_flag()
     {
         var w = new StringWriter();
-        CliOutput.WriteDeploy(w, [RenamedNamespace with { Refused = true }], dryRun: false, json: false);
+        CliOutput.WriteDeploy(w, null, [RenamedNamespace with { Refused = true }], dryRun: false, json: false);
         Assert.Equal(
             [
                 "  refused: contract drift under ContractDriftMode Fail",
@@ -769,14 +852,14 @@ public class CliOutputTests
     public void Deploy_plain_says_a_dry_run_wrote_nothing_and_whether_the_deploy_would_be_refused()
     {
         var passes = new StringWriter();
-        CliOutput.WriteDeploy(passes, [RenamedNamespace], dryRun: true, json: false);
+        CliOutput.WriteDeploy(passes, null, [RenamedNamespace], dryRun: true, json: false);
         Assert.Equal(
             "dry run: nothing was written",
             passes.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[^1]
         );
 
         var refused = new StringWriter();
-        CliOutput.WriteDeploy(refused, [RenamedNamespace with { Refused = true }], dryRun: true, json: false);
+        CliOutput.WriteDeploy(refused, null, [RenamedNamespace with { Refused = true }], dryRun: true, json: false);
         Assert.Equal(
             ["dry run: nothing was written; the deploy would be refused", "use --force to deploy it"],
             refused.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[^2..]
@@ -787,9 +870,9 @@ public class CliOutputTests
     public void Deploy_json_writes_the_name_changes_the_unknown_kinds_and_the_refusal()
     {
         var w = new StringWriter();
-        CliOutput.WriteDeploy(w, [RenamedNamespace with { Refused = true }], dryRun: true, json: true);
+        CliOutput.WriteDeploy(w, null, [RenamedNamespace with { Refused = true }], dryRun: true, json: true);
         Assert.Equal(
-            "{\"dryRun\":true,\"refused\":true,\"namespaces\":["
+            "{\"ledger\":null,\"dryRun\":true,\"refused\":true,\"namespaces\":["
                 + "{\"namespace\":\"billing\",\"deploymentVersion\":\"1.6.1+b81d04e\",\"environment\":\"Production\","
                 + "\"currentDeploymentVersion\":\"1.6.1+b81d04e\",\"older\":false,\"added\":[],\"changed\":[\"send-invoice\"],"
                 + "\"unchanged\":12,\"undeclared\":[],\"refused\":true,\"payloadChanges\":[],\"nameChanges\":["
@@ -805,7 +888,7 @@ public class CliOutputTests
     public void Deploy_plain_says_an_older_build_changed_nothing_and_names_the_flag()
     {
         var w = new StringWriter();
-        CliOutput.WriteDeploy(w, [OlderNamespace], dryRun: false, json: false);
+        CliOutput.WriteDeploy(w, null, [OlderNamespace], dryRun: false, json: false);
         Assert.Equal(
             [
                 "namespace billing: deployed at 1.6.1+b81d04e",
@@ -822,6 +905,7 @@ public class CliOutputTests
         var w = new StringWriter();
         CliOutput.WriteDeploy(
             w,
+            null,
             [DeployedNamespace with { EnvironmentName = null, Added = [], Changed = [], Undeclared = [] }],
             dryRun: false,
             json: false
@@ -839,7 +923,7 @@ public class CliOutputTests
     public void Deploy_plain_names_what_it_counts_as_unchanged(int unchanged, string line)
     {
         var w = new StringWriter();
-        CliOutput.WriteDeploy(w, [DeployedNamespace with { Unchanged = unchanged }], dryRun: false, json: false);
+        CliOutput.WriteDeploy(w, null, [DeployedNamespace with { Unchanged = unchanged }], dryRun: false, json: false);
         Assert.Contains(line, w.ToString().Split(Environment.NewLine));
     }
 
@@ -847,17 +931,19 @@ public class CliOutputTests
     public void Deploy_plain_says_so_when_the_host_runs_no_worker()
     {
         var w = new StringWriter();
-        CliOutput.WriteDeploy(w, [], dryRun: false, json: false);
+        CliOutput.WriteDeploy(w, null, [], dryRun: false, json: false);
         Assert.Equal("no worker namespace is registered in this host; nothing to deploy", w.ToString().Trim());
     }
 
     [Fact]
-    public void Deploy_json_writes_each_namespace_with_what_changed()
+    public void Deploy_json_writes_the_ledger_and_each_namespace_with_what_changed()
     {
         var w = new StringWriter();
-        CliOutput.WriteDeploy(w, [DeployedNamespace, OlderNamespace], dryRun: false, json: true);
+        CliOutput.WriteDeploy(w, NamedLedger, [DeployedNamespace, OlderNamespace], dryRun: false, json: true);
         Assert.Equal(
-            "{\"dryRun\":false,\"refused\":false,\"namespaces\":["
+            "{"
+                + NamedLedgerJson
+                + ",\"dryRun\":false,\"refused\":false,\"namespaces\":["
                 + "{\"namespace\":\"billing\",\"deploymentVersion\":\"1.6.1+b81d04e\",\"environment\":\"Production\","
                 + "\"currentDeploymentVersion\":\"1.6.1+b81d04e\",\"older\":false,\"added\":[\"send-receipt\"],"
                 + "\"changed\":[\"send-invoice\"],\"unchanged\":12,\"undeclared\":[\"old-report\"],\"refused\":false,"
@@ -919,8 +1005,9 @@ public class CliOutputTests
         nameof(CliOutput.WriteSnapshot),
         nameof(CliOutput.WriteStatus),
         // Usage text lists verbs and namespace names, migrate prints a schema and migration names, and
-        // deploy prints namespace names, job names and versions; none renders an entity, so none carries
-        // an identity to leak. Listed here so the surface comparison stays exact rather than filtered.
+        // deploy prints namespace names, job names and versions; both print the ledger, whose response
+        // carries its ref and no integer id, so none has an integer identity to leak. Listed here so the
+        // surface comparison stays exact rather than filtered.
         nameof(CliOutput.WriteDeploy),
         nameof(CliOutput.WriteMigrate),
         nameof(CliOutput.WriteUsage),

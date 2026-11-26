@@ -543,6 +543,7 @@ In production a deploy step applies Acta's migrations, never application startup
 
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
+ledger eu (ldg_01a1eb6c4f2a7d3e9b815c0f2e7a4d96)
 applied M20261126192306_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
@@ -551,7 +552,7 @@ namespace billing: 1.6.1+b81d04e (Production)
   0 jobs unchanged
 ```
 
-- A second run prints `schema acta is up to date` and each namespace with its jobs unchanged. It exits 0, or 1 with the database's error or a deploy refused for [contract drift](#contract-drift), after which the schema it applied stays applied; `--json` prints `{"schema":"acta","applied":[...],"refused":false,"namespaces":[...]}`, and a refused deploy ends its report with `the deploy was refused, so no definition was written; the schema stays applied`.
+- A second run prints `schema acta is up to date` and each namespace with its jobs unchanged. It exits 0, or 1 with the database's error or a deploy refused for [contract drift](#contract-drift), after which the schema it applied stays applied; `--json` prints `{"ledger":{...},"schema":"acta","applied":[...],"refused":false,"namespaces":[...]}`, and a refused deploy ends its report with `the deploy was refused, so no definition was written; the schema stays applied`.
 - It never creates a PostgreSQL or SQL Server database, never opens `master` or `postgres`, and never touches an outbox table.
 - Locally it is `dotnet run -- jobs migrate`; on a container platform, run the same image with the arguments `jobs migrate` as a pre-deploy job.
 - A verb runs while your host starts, and the process exits when it is done. A hosted service registered before `UseActa` has started by then and is ended without a stop, and one registered after it never starts, so register Acta before any service that should not run for a verb.
@@ -595,6 +596,7 @@ The external outbox's table lives in the producer's database, so Acta never crea
 
 ```
 $ dotnet MyApp.dll jobs deploy
+ledger eu (ldg_01a1eb6c4f2a7d3e9b815c0f2e7a4d96)
 namespace billing: 1.6.2+5c0ffee (Production)
   added    refund-invoice
   changed  send-invoice
@@ -602,6 +604,7 @@ namespace billing: 1.6.2+5c0ffee (Production)
   not declared by this build: old-report
 ```
 
+- The first line names the database the deploy went to: its ledger's name and its ref, or the ref and `(no name)` for a ledger that has none. A database's first deploy gives it the ledger, so a dry run of that deploy, or a first deploy that is refused, prints none.
 - The version is `JobsOptions.DeploymentVersion`, by default the entry assembly's informational version. A version's first deploy in a namespace adds a row to `deployments` (read it through `deployments_view`), and the version becomes the namespace's current one, `namespaces.deployment_version`.
 - Each definition keeps the version whose deploy introduced it in `definitions.created_deployment_version` (in `definitions_view` and the definition read); no other deploy changes it.
 - A version that deployed in the namespace earlier and is not its current one is an older build: its deploy changes nothing, says so, and exits 0. `--force` deploys it and makes it current, which is how a rollback restores the earlier definitions.
@@ -610,7 +613,7 @@ namespace billing: 1.6.2+5c0ffee (Production)
 - Every namespace is written in one transaction. A failure or a [refusal](#contract-drift) in any leaves all of them as they were, and the verb exits 1; after `jobs migrate`, the schema it applied stays applied.
 - The name after the version is `JobsOptions.EnvironmentName`, which decides the schedules a `[Schedule(Environments = ...)]` declares. Run the verb with the workers' configuration.
 - `not declared by this build` lists the active definitions the build does not carry. The deploy leaves them as they are, their stored durable names included.
-- `--json` prints `{"dryRun":false,"refused":false,"namespaces":[...]}`, one object per namespace: `namespace`, `deploymentVersion`, `environment`, `currentDeploymentVersion`, `older`, `added`, `changed`, `unchanged`, `undeclared`, `refused`, `payloadChanges` (each a `job` and the `change`, such as `input type A -> B`), `nameChanges` (each a `job`, `kind`, `name`, and `change` of `added`, `removed`, or `guard`), and `unknown` (each a `job` and the `kinds` it could not check).
+- `--json` prints `{"ledger":{...},"dryRun":false,"refused":false,"namespaces":[...]}`: `ledger` is `ledgerRef`, `ledgerName`, `ledgerAliases`, `displayName`, `description`, and `createdAtUtc`, or null when there is none, and `namespaces` holds one object per namespace: `namespace`, `deploymentVersion`, `environment`, `currentDeploymentVersion`, `older`, `added`, `changed`, `unchanged`, `undeclared`, `refused`, `payloadChanges` (each a `job` and the `change`, such as `input type A -> B`), `nameChanges` (each a `job`, `kind`, `name`, and `change` of `added`, `removed`, or `guard`), and `unknown` (each a `job` and the `kinds` it could not check).
 - A schedule that names a calendar needs that calendar published first: the deploy fails on a family with no published version ([Calendars](./scheduling.md#calendars)).
 - A host that runs no worker has nothing to deploy.
 
@@ -630,6 +633,7 @@ A deploy is contract-aware: it compares each stored job with the build's declara
 
 ```
 $ dotnet MyApp.dll jobs deploy
+ledger eu (ldg_01a1eb6c4f2a7d3e9b815c0f2e7a4d96)
 namespace billing: 2.4.0+0ddba11 (Production)
   changed  send-invoice
     removed  step charge-card

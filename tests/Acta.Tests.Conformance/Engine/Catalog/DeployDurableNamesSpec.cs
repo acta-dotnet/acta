@@ -204,7 +204,7 @@ public sealed class DeployDurableNamesSpec : DeployDurableNamesBase
                 "the deploy was refused, so nothing was written",
                 "use --force to deploy it",
             ],
-            lines[1..]
+            lines[2..]
         );
         var after = await ReadDefinitionAsync(ns, ct);
         Assert.Equal((before.Version, DurableNamesFirstManifest.Names), (after.Version, after.Manifest));
@@ -377,7 +377,9 @@ public sealed class DeployDurableNamesSpec : DeployDurableNamesBase
         var (exitCode, lines, error) = await RunAsync<DurableNamesFirstManifest>(ns, First, ContractDriftMode.Fail, ct, "deploy");
 
         Assert.True(exitCode == 0, error);
-        Assert.Equal([$"namespace {ns}: {First} (Staging)", "  1 job unchanged"], lines);
+        // The shared schema's one ledger, which no deploy in it names.
+        var ledger = (await Services.GetRequiredService<ILedger>().GetAsync(ct))!.LedgerRef;
+        Assert.Equal([$"ledger {ledger} (no name)", $"namespace {ns}: {First} (Staging)", "  1 job unchanged"], lines);
         var after = await ReadDefinitionAsync(ns, ct);
         Assert.Equal((before.Version, before.ModifiedAtUtc), (after.Version, after.ModifiedAtUtc));
     }

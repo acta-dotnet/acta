@@ -38,11 +38,15 @@ public sealed class CliRegistrationTests
         {
             var shipped = SchemaMigrations.Discover(typeof(SqliteMigrations).Assembly).Select(m => $"applied {m.Name} to schema acta");
 
-            // The manifest declares no job, so the deploy that follows the schema writes the system jobs alone.
+            // The manifest declares no job, so the deploy that follows the schema writes the system jobs alone. It also gives
+            // the new database its ledger, unnamed, which the second migrate prints again.
             var (first, firstOutput) = await MigrateAsync(path);
             Assert.Equal(0, first);
+            var ledger = Lines(firstOutput)[0];
+            Assert.Matches(@"^ledger ldg_[0-9a-f]{32} \(no name\)$", ledger);
             Assert.Equal(
                 [
+                    ledger,
                     .. shipped,
                     "namespace payments: 1.4.0 (Staging)",
                     "  added    sys.alerts",
@@ -54,7 +58,10 @@ public sealed class CliRegistrationTests
 
             var (second, secondOutput) = await MigrateAsync(path);
             Assert.Equal(0, second);
-            Assert.Equal(["schema acta is up to date", "namespace payments: 1.4.0 (Staging)", "  2 jobs unchanged"], Lines(secondOutput));
+            Assert.Equal(
+                [ledger, "schema acta is up to date", "namespace payments: 1.4.0 (Staging)", "  2 jobs unchanged"],
+                Lines(secondOutput)
+            );
         }
         finally
         {

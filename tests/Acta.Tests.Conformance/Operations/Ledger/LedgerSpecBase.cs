@@ -24,9 +24,9 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
 
     /// <summary>
     /// Runs <c>jobs deploy</c> with <paramref name="flags"/> as a release's own process deploying one job into
-    /// <paramref name="ns"/>, and answers its exit code, its error, and the ledger the process holds after.
+    /// <paramref name="ns"/>, and answers its exit code, its output lines, its error, and the ledger the process holds after.
     /// </summary>
-    private protected Task<(int ExitCode, string Error, GetLedgerResponse? Ledger)> DeployAsync(
+    private protected Task<(int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger)> DeployAsync(
         string ns,
         string? ledgerName,
         CancellationToken ct,
@@ -34,12 +34,21 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
     ) => DeployAsync(ns, ledgerName, wrap: null, ct, flags);
 
     /// <summary>The same deploy, its session wrapped by <paramref name="wrap"/>.</summary>
-    private protected async Task<(int ExitCode, string Error, GetLedgerResponse? Ledger)> DeployAsync(
+    private protected Task<(int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger)> DeployAsync(
         string ns,
         string? ledgerName,
         Func<IDbSession, IDbSession>? wrap,
         CancellationToken ct,
         params string[] flags
+    ) => RunVerbAsync(ns, ledgerName, wrap, ct, ["deploy", .. flags]);
+
+    /// <summary>The same process running <paramref name="args"/>, a verb and its flags.</summary>
+    private protected async Task<(int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger)> RunVerbAsync(
+        string ns,
+        string? ledgerName,
+        Func<IDbSession, IDbSession>? wrap,
+        CancellationToken ct,
+        params string[] args
     )
     {
         await using var provider = Build(
@@ -54,12 +63,18 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
             },
             First,
             ContractDriftMode.Fail,
-            ["deploy", .. flags]
+            args
         );
         var host = provider.GetServices<IHostedService>().OfType<CliCommandHost>().Single();
+        var output = new StringWriter();
         var error = new StringWriter();
-        var exitCode = await host.RunAsync(new StringWriter(), error, ct);
-        return (exitCode, error.ToString(), provider.GetRequiredService<LedgerRegistry>().Current?.Ledger);
+        var exitCode = await host.RunAsync(output, error, ct);
+        return (
+            exitCode,
+            output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries),
+            error.ToString(),
+            provider.GetRequiredService<LedgerRegistry>().Current?.Ledger
+        );
     }
 
     /// <summary>

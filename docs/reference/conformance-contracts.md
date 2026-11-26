@@ -409,12 +409,13 @@
 ### A configured name names an unnamed ledger once, and other names are refused
 - **Contract:** A deploy with LedgerName names an unnamed ledger once, and a deploy or start with a name the ledger does not answer to is refused, the deploy writing nothing.
 - **Guarantees:**
-  - A first deploy with a name gives the new ledger that name
+  - A first deploy with a name gives the new ledger that name and prints it first
   - A later deploy with a name names an unnamed ledger once, and keeps its row and ref
   - A deploy with a name names the newest of two unnamed rows and leaves the older one
   - Two deploys naming an unnamed ledger differently at once end with one name and one refusal
-  - A deploy with a name the ledger does not answer to exits 1, changes no row, and writes no namespace
-  - A deploy with one of the ledger's aliases passes and leaves its name
+  - A deploy with a name the ledger does not answer to exits 1, prints nothing, changes no row, and writes no namespace
+  - A migrate with a name the ledger does not answer to exits 1 after its schema report, which names no ledger
+  - A deploy with one of the ledger's aliases passes, leaves its name, and prints the ledger with its aliases
   - A host with no worker and a name the ledger does not answer to does not start
   - After a hand rename that keeps the old name as an alias, a host with the old name starts and deploys
   - With no name configured nothing is checked: a named ledger takes any host and any deploy
@@ -453,9 +454,9 @@
 ### The first deploy gives a database its ledger, and only a commit keeps it
 - **Contract:** A database's first committed deploy adds its one ledgers row, later deploys add none, and a refused deploy or a dry run leaves no row.
 - **Guarantees:**
-  - The first deploy adds one ledger row, a later one adds none, and both know its ref
+  - The first deploy adds one ledger row, a later one adds none, and both know its ref and print it first
   - Two first deploys at once add one ledger row: the second waits on the ledger lock and finds the first one's
-  - A deploy refused for contract drift and a dry run leave no ledger row, and the dry run answers none
+  - A deploy refused for contract drift and a dry run leave no ledger row, and neither prints nor answers one
   - A deploy into a ledger that exists does not wait on the ledger lock
   - A deploy that skips every namespace, as older or as already recorded, still adds the ledger row
   - A host start under MigrateOnStartup adds the ledger row and loads it

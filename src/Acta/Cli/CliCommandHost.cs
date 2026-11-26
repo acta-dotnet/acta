@@ -53,27 +53,30 @@ internal sealed class CliCommandHost(CliInvocation invocation, IServiceProvider 
             if (command.Verb == CliVerb.Migrate)
             {
                 var (schema, applied) = await services.GetRequiredService<SchemaBootstrap>().MigrateAsync(ct);
+                GetLedgerResponse? ledger;
                 IReadOnlyList<NamespaceDeployment> deployed;
                 try
                 {
-                    (_, deployed) = await services.GetRequiredService<CatalogDeployer>().DeployAsync(command.Force, dryRun: false, ct);
+                    (ledger, deployed) = await services.GetRequiredService<CatalogDeployer>().DeployAsync(command.Force, dryRun: false, ct);
                 }
                 catch
                 {
                     // The schema stays applied whatever the deploy does, so its report comes before the deploy's error.
-                    CliOutput.WriteMigrate(output, schema, applied, [], command.Json);
+                    CliOutput.WriteMigrate(output, schema, applied, null, [], command.Json);
                     throw;
                 }
 
-                CliOutput.WriteMigrate(output, schema, applied, deployed, command.Json);
+                CliOutput.WriteMigrate(output, schema, applied, ledger, deployed, command.Json);
                 return deployed.Any(d => d.Refused) ? 1 : 0;
             }
 
             if (command.Verb == CliVerb.Deploy)
             {
                 await services.GetRequiredService<SchemaBootstrap>().PreflightAsync(ct);
-                var (_, deployed) = await services.GetRequiredService<CatalogDeployer>().DeployAsync(command.Force, command.DryRun, ct);
-                CliOutput.WriteDeploy(output, deployed, command.DryRun, command.Json);
+                var (ledger, deployed) = await services
+                    .GetRequiredService<CatalogDeployer>()
+                    .DeployAsync(command.Force, command.DryRun, ct);
+                CliOutput.WriteDeploy(output, ledger, deployed, command.DryRun, command.Json);
                 return deployed.Any(d => d.Refused) ? 1 : 0;
             }
 

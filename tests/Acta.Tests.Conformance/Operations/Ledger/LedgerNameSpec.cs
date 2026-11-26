@@ -14,7 +14,7 @@ namespace Acta.Tests.Conformance.Operations.Ledger;
 )]
 public sealed class LedgerNameSpec : LedgerSpecBase
 {
-    [Fact(DisplayName = "A first deploy with a name gives the new ledger that name")]
+    [Fact(DisplayName = "A first deploy with a name gives the new ledger that name and prints it first")]
     public async Task A_first_deploy_with_a_name_names_the_ledger()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -22,8 +22,10 @@ public sealed class LedgerNameSpec : LedgerSpecBase
         var deployed = await DeployAsync(Unique("first"), "prod", ct);
 
         Assert.True(deployed.ExitCode == 0, deployed.Error);
-        Assert.Equal("prod", Assert.Single(await ReadLedgersAsync(ct)).LedgerName);
+        var row = Assert.Single(await ReadLedgersAsync(ct));
+        Assert.Equal("prod", row.LedgerName);
         Assert.Equal("prod", deployed.Ledger?.LedgerName);
+        Assert.Equal($"ledger prod ({new LedgerRef(row.LedgerRef)})", deployed.Lines[0]);
     }
 
     [Fact(DisplayName = "A later deploy with a name names an unnamed ledger once, and keeps its row and ref")]
@@ -63,8 +65,8 @@ public sealed class LedgerNameSpec : LedgerSpecBase
     {
         var ct = TestContext.Current.CancellationToken;
         Assert.Equal(0, (await DeployAsync(Unique("unnamed"), ledgerName: null, ct)).ExitCode);
-        (int ExitCode, string Error, GetLedgerResponse? Ledger) alpha;
-        (int ExitCode, string Error, GetLedgerResponse? Ledger) beta;
+        (int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger) alpha;
+        (int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger) beta;
         if (Db.Provider == DbProvider.Sqlite)
         {
             // SQLite's one writer runs the two one after the other; the first's hook only shows that it named the row.
@@ -93,7 +95,7 @@ public sealed class LedgerNameSpec : LedgerSpecBase
                 }),
                 ct
             );
-            Task<(int ExitCode, string Error, GetLedgerResponse? Ledger)>? betaRun = null;
+            Task<(int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger)>? betaRun = null;
             try
             {
                 var holder = await named.Task.WaitAsync(SpecWaits.Gate, ct);
@@ -118,19 +120,23 @@ public sealed class LedgerNameSpec : LedgerSpecBase
         Assert.Equal("alpha", Assert.Single(await ReadLedgersAsync(ct)).LedgerName);
     }
 
-    [Theory(DisplayName = "A deploy with a name the ledger does not answer to exits 1, changes no row, and writes no namespace")]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_name_the_ledger_does_not_answer_to_is_refused(bool force)
+    [Theory(
+        DisplayName = "A deploy with a name the ledger does not answer to exits 1, prints nothing, changes no row, and writes no namespace"
+    )]
+    [InlineData]
+    [InlineData("--force")]
+    [InlineData("--json")]
+    public async Task A_name_the_ledger_does_not_answer_to_is_refused(params string[] flags)
     {
         var ct = TestContext.Current.CancellationToken;
         Assert.Equal(0, (await DeployAsync(Unique("alpha"), "alpha", ct)).ExitCode);
         var before = Assert.Single(await ReadLedgersAsync(ct));
         var ns = Unique("beta");
 
-        var refused = await DeployAsync(ns, "beta", ct, force ? ["--force"] : []);
+        var refused = await DeployAsync(ns, "beta", ct, flags);
 
         Assert.Equal(1, refused.ExitCode);
+        Assert.Empty(refused.Lines);
         Assert.Null(refused.Ledger);
         Assert.Contains("'beta'", refused.Error, StringComparison.Ordinal);
         Assert.Contains("'alpha'", refused.Error, StringComparison.Ordinal);
@@ -140,7 +146,28 @@ public sealed class LedgerNameSpec : LedgerSpecBase
         Assert.Null(await Db.From<NamespaceEntity>().Where(n => n.NamespaceName == ns).SingleOrDefaultAsync(ct));
     }
 
-    [Fact(DisplayName = "A deploy with one of the ledger's aliases passes and leaves its name")]
+    [Theory(DisplayName = "A migrate with a name the ledger does not answer to exits 1 after its schema report, which names no ledger")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_migrate_with_a_name_the_ledger_does_not_answer_to_reports_no_ledger(bool json)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Assert.Equal(0, (await DeployAsync(Unique("alpha"), "alpha", ct)).ExitCode);
+
+        var refused = await RunVerbAsync(Unique("beta"), "beta", wrap: null, ct, json ? ["migrate", "--json"] : ["migrate"]);
+
+        Assert.Equal(1, refused.ExitCode);
+        Assert.Contains("'beta'", refused.Error, StringComparison.Ordinal);
+        var schema = Schema.SchemaName;
+        Assert.Equal(
+            json
+                ? $"{{\"ledger\":null,\"schema\":\"{schema}\",\"applied\":[],\"refused\":false,\"namespaces\":[]}}"
+                : $"schema {schema} is up to date",
+            Assert.Single(refused.Lines)
+        );
+    }
+
+    [Fact(DisplayName = "A deploy with one of the ledger's aliases passes, leaves its name, and prints the ledger with its aliases")]
     public async Task An_alias_is_accepted()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -148,10 +175,17 @@ public sealed class LedgerNameSpec : LedgerSpecBase
         var row = Assert.Single(await ReadLedgersAsync(ct));
         await RenameAsync(row.Id, "alpha", "eu1,beta", ct);
 
-        var deployed = await DeployAsync(Unique("beta"), "beta", ct);
+        var deployed = await DeployAsync(Unique("beta"), "beta", ct, "--json");
 
         Assert.True(deployed.ExitCode == 0, deployed.Error);
         Assert.Equal("alpha", Assert.Single(await ReadLedgersAsync(ct)).LedgerName);
+        Assert.StartsWith(
+            $"{{\"ledger\":{{\"ledgerRef\":\"{new LedgerRef(row.LedgerRef)}\",\"ledgerName\":\"alpha\",\"ledgerAliases\":[\"eu1\",\"beta\"],"
+                + "\"displayName\":null,\"description\":null,\"createdAtUtc\":\"",
+            deployed.Lines[0],
+            StringComparison.Ordinal
+        );
+        Assert.Matches("\"createdAtUtc\":\"\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z\"\\}", deployed.Lines[0]);
     }
 
     [Fact(DisplayName = "A host with no worker and a name the ledger does not answer to does not start")]

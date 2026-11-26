@@ -16,7 +16,7 @@ namespace Acta.Tests.Conformance.Operations.Ledger;
 )]
 public sealed class RegisterLedgerSpec : LedgerSpecBase
 {
-    [Fact(DisplayName = "The first deploy adds one ledger row, a later one adds none, and both know its ref")]
+    [Fact(DisplayName = "The first deploy adds one ledger row, a later one adds none, and both know its ref and print it first")]
     public async Task The_first_deploy_adds_one_row_and_a_later_one_none()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -30,14 +30,16 @@ public sealed class RegisterLedgerSpec : LedgerSpecBase
         Assert.Null(row.LedgerName);
         Assert.Equal(new LedgerRef(row.LedgerRef), first.Ledger?.LedgerRef);
         Assert.Equal(new LedgerRef(row.LedgerRef), second.Ledger?.LedgerRef);
+        Assert.Equal($"ledger {new LedgerRef(row.LedgerRef)} (no name)", first.Lines[0]);
+        Assert.Equal(first.Lines[0], second.Lines[0]);
     }
 
     [Fact(DisplayName = "Two first deploys at once add one ledger row: the second waits on the ledger lock and finds the first one's")]
     public async Task Two_first_deploys_add_one_row()
     {
         var ct = TestContext.Current.CancellationToken;
-        (int ExitCode, string Error, GetLedgerResponse? Ledger) first;
-        (int ExitCode, string Error, GetLedgerResponse? Ledger) second;
+        (int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger) first;
+        (int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger) second;
         if (Db.Provider == DbProvider.Sqlite)
         {
             // SQLite's one writer runs the two one after the other; the first's hook only shows that it reached its insert.
@@ -66,7 +68,7 @@ public sealed class RegisterLedgerSpec : LedgerSpecBase
                 }),
                 ct
             );
-            Task<(int ExitCode, string Error, GetLedgerResponse? Ledger)>? secondRun = null;
+            Task<(int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger)>? secondRun = null;
             try
             {
                 var holder = await locked.Task.WaitAsync(SpecWaits.Gate, ct);
@@ -90,7 +92,7 @@ public sealed class RegisterLedgerSpec : LedgerSpecBase
         Assert.Equal(new LedgerRef(row.LedgerRef), second.Ledger?.LedgerRef);
     }
 
-    [Fact(DisplayName = "A deploy refused for contract drift and a dry run leave no ledger row, and the dry run answers none")]
+    [Fact(DisplayName = "A deploy refused for contract drift and a dry run leave no ledger row, and neither prints nor answers one")]
     public async Task A_refused_deploy_and_a_dry_run_leave_no_row()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -104,6 +106,8 @@ public sealed class RegisterLedgerSpec : LedgerSpecBase
         Assert.Equal(1, refused.ExitCode);
         Assert.True(dryRun.ExitCode == 0, dryRun.Error);
         Assert.Null(dryRun.Ledger);
+        Assert.DoesNotContain(refused.Lines, l => l.StartsWith("ledger ", StringComparison.Ordinal));
+        Assert.DoesNotContain(dryRun.Lines, l => l.StartsWith("ledger ", StringComparison.Ordinal));
         Assert.Empty(await ReadLedgersAsync(ct));
         await using var provider = Build(j => j.Run<DurableNamesFirstManifest>(Unique("answer")), First, ContractDriftMode.Fail);
         var (ledger, _) = await provider.GetRequiredService<CatalogDeployer>().DeployAsync(force: false, dryRun: true, ct);

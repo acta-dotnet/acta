@@ -152,6 +152,10 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
 
     private static string[] Lines(string text) => text.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 
+    /// <summary>The line every deploy here prints first: the shared schema's one ledger, which no deploy in it names.</summary>
+    private async Task<string> LedgerLineAsync(CancellationToken ct) =>
+        $"ledger {(await Services.GetRequiredService<ILedger>().GetAsync(ct))!.LedgerRef} (no name)";
+
     [Theory(DisplayName = "A deploy writes the definitions and schedules and records the version, and a second run changes nothing")]
     [InlineData("deploy")]
     [InlineData("migrate")]
@@ -163,6 +167,7 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
         var (exitCode, output, error) = await RunAsync<DeployFirstManifest>(ns, First, ct, verb);
 
         Assert.True(exitCode == 0, error);
+        Assert.Equal(await LedgerLineAsync(ct), Lines(output)[0]);
         Assert.Contains($"namespace {ns}: {First}", output, StringComparison.Ordinal);
         Assert.Equal(
             [
@@ -206,6 +211,7 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.True(exitCode == 0, error);
         Assert.Equal(
             [
+                await LedgerLineAsync(ct),
                 $"namespace {ns}: {Second} (Staging)",
                 $"  added    {DeploySecondManifest.AddedJob}",
                 $"  changed  {DeployFirstManifest.ChangedJob}",
@@ -239,7 +245,12 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
 
         Assert.True(exitCode == 0, error);
         Assert.Equal(
-            [$"namespace {ns}: {Second} (Staging)", $"  changed  {DeployFirstManifest.ScheduledJob}", "  2 jobs unchanged"],
+            [
+                await LedgerLineAsync(ct),
+                $"namespace {ns}: {Second} (Staging)",
+                $"  changed  {DeployFirstManifest.ScheduledJob}",
+                "  2 jobs unchanged",
+            ],
             Lines(output)
         );
         var after = await ReadDefinitionsAsync(ns, ct);
@@ -268,6 +279,7 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.True(exitCode == 0, error);
         Assert.Equal(
             [
+                await LedgerLineAsync(ct),
                 $"namespace {ns}: deployed at {Second}",
                 $"  this build ({First}) deployed earlier; nothing changed",
                 "  use --force to deploy it",
