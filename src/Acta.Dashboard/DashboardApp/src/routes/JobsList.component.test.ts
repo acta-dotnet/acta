@@ -39,6 +39,36 @@ describe('JobsList', () => {
     await vi.waitFor(() => expect(container.querySelector('td[data-label="Executions"]')?.textContent?.trim()).toBe('6 (3 consecutive failures)'));
   });
 
+  it('links an addressed job by its whole address under its compact label, and jumps to a pasted one', async () => {
+    setScope('');
+    location.hash = '#/jobs';
+    const address = 'job_0195c3e8a4f17d2e9b6a51c072c9e1a4@eu';
+    const job = { jobRef: address, jobName: 'print-label', jobNamespace: 'billing', status: 'ready', tenantName: null, createdAtUtc: '2026-07-14T08:00:00Z', nextRunAtUtc: null, executionNumber: 0, failureCount: 0 };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(input as string | URL);
+        if (url.pathname.endsWith('/capabilities')) {
+          return json({ controlsEnabled: false, engineVersion: 'v', provider: 'sqlite', confirmationHeader: 'X-Acta-Control', permissions: ['acta.read'] });
+        }
+        if (url.pathname.endsWith('/jobs')) return json(paged([job]));
+        return json(paged([]));
+      })
+    );
+
+    const { container } = render(JobsListHarness);
+
+    const ref = await screen.findByRole('link', { name: address });
+    expect(ref.getAttribute('href')).toBe(`#/jobs/${address}`);
+    expect(ref.querySelector('.ref-tail')?.textContent).toBe('72c9e1a4');
+    expect(container.querySelector('td[data-label="Job"] a')?.getAttribute('href')).toBe(`#/jobs/${address}`);
+
+    const jump = screen.getByLabelText('Jump to');
+    await fireEvent.input(jump, { target: { value: 'job_0195c3e8a4f17d2e9b6a51c072c9e1a5@eu' } });
+    await fireEvent.keyDown(jump, { key: 'Enter' });
+    expect(location.hash).toBe('#/jobs/job_0195c3e8a4f17d2e9b6a51c072c9e1a5@eu');
+  });
+
   it('looks an idempotency key up in the scope picked while the namespaces load', async () => {
     location.hash = '#/jobs';
     let answerNamespaces = () => {};

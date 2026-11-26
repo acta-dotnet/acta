@@ -93,6 +93,18 @@ describe('QuickSearch', () => {
     expect(screen.queryByRole('dialog', { name: 'Quick search' })).toBeNull();
   });
 
+  it('jumps to a pasted address as given, its ledger name kept', async () => {
+    const user = userEvent.setup();
+    renderPalette();
+
+    await user.keyboard('{Control>}k{/Control}');
+    await user.keyboard('wrk_019f9b3508007e4dbfd13d9d20bc81f4@eu');
+    expect(screen.getByRole('option', { name: 'Open worker wrk_019f9b3508007e4dbfd13d9d20bc81f4@eu' })).toBeTruthy();
+    await user.keyboard('{Enter}');
+
+    expect(location.hash).toMatch(/^#\/workers\/wrk_019f9b3508007e4dbfd13d9d20bc81f4@eu(\?|$)/);
+  });
+
   it('finds definitions by fragment and navigates with the keyboard', async () => {
     const user = userEvent.setup();
     renderPalette();

@@ -80,7 +80,10 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 
 - Use one compact display format consisting of the type without its underscore, an ellipsis, and the final eight hexadecimal digits. Examples include `job…72c9e1a4`, `wrk…72c9e1a4`, and `alr…72c9e1a4`.
 - Keep full references available on hover, through accessible labels, full-value inspection, and copy controls.
-- Copy the complete stored reference, including its original underscore. Use the full reference in navigation, API calls, and search.
+- On a named ledger a reference is an address: the reference, `@`, and the ledger's name, as in `job_0195c3e8a4f17d2e9b6a51c072c9e1a4@eu`. Its compact label is the bare reference's, `job…72c9e1a4`. Its card shows the whole address, its accessible name is the whole address, and its copy control copies it.
+- Copy the complete reference as the server gave it, including its underscore and any address. Use it as given in navigation, API calls, and search.
+- Copy SQL takes a reference's bare identity, so an address and its bare reference copy the same statement.
+- Stored text, such as an event's details, its actor, or a checkpoint's name, holds the bare reference. A comparison between a reference from the API and one read from stored text ignores the ledger name.
 - Treat the condensed text as a display label. Eight trailing hexadecimal digits can collide. Keep the complete identifier available to inspect.
 - Show copy controls on hover and keyboard focus, and keep them visible on touch screens.
 - Use a small, light-outline copy glyph. Keep its visual weight below the reference text, and centre it on the reference's digits, beside the compact reference and in the full-reference popover alike.
@@ -143,7 +146,7 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 - Use low-contrast row separators and clear column headings.
 - Keep technical references consistent and long text safely inspectable.
 - Tell a system job by its reserved `sys.` prefix, set in the muted tone before the rest of the name, as a reference's type is. Put no mark after a name in its cell: text of varying length gives it a different place on each row, and the column's ellipsis hides it first.
-- The events feed names each event's subject by its public identity: a job, a worker, or an alert by its compact reference, linking to its page, and a namespace, tenant, definition, or calendar by its name or `namespace/name` path as plain text. A subject whose row is gone reads its kind and internal id, dimmed (`job #4242`).
+- The events feed names each event's subject by its public identity: a job, a worker, or an alert by its compact reference, linking to its page, and a namespace, tenant, definition, or calendar by its name or `namespace/name` path, which links nowhere and opens in full in its card. A subject whose row is gone reads its kind and internal id, dimmed (`job #4242`).
 - A table never scrolls sideways for one long value. The value ends in an ellipsis on its row and opens in full in its card.
 - A list's row actions stay in view at a 1440px window. Its prose cell gives way first: an alert's title and message share one cell that ends in an ellipsis, and the alert page shows both whole.
 - A list's name column gives way first and keeps twelve characters in any font: where the other columns need more room than the window has, the table scrolls sideways and the name still reads.

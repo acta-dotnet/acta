@@ -65,6 +65,13 @@ test('a child wait reads as a child job, not as a timer', () => {
   assert.deepEqual(activeWaitLabel('timer', 'nightly'), { kind: 'timer', name: 'nightly' });
 });
 
+test("a child wait names the child by the ref the wait gives, an address on a named ledger, over the key's bare ref", () => {
+  const address = 'job_0193a4f2c7e87b10a2b4c6d8e0f13579@eu';
+  assert.deepEqual(activeWaitLabel('child', 'sys.child.0193a4f2c7e87b10a2b4c6d8e0f13579', address), { kind: 'child', name: address });
+  // A child the parent named keeps its name; the ref stands beside it where the page shows one.
+  assert.deepEqual(activeWaitLabel('child', 'echo', address), { kind: 'child', name: 'echo' });
+});
+
 test('a permanent job counts its executions across firings; any other job names its execution', () => {
   assert.equal(executionLabel({ kind: 'permanent', executionNumber: 28 }), '28 executions');
   assert.equal(executionLabel({ kind: 'permanent', executionNumber: 1 }), '1 execution');
@@ -138,4 +145,24 @@ test('incident summary names the lease holder by its ref, with its deployment ve
   const summary = buildIncidentSummary(snapshot, explanation, [], 'http://localhost/#/jobs/job_1');
 
   assert.match(summary, /Lease: worker wrk_9 \(version 1\.0\.0\), expires 2026-01-02T00:00:00Z/);
+});
+
+test('incident summary names a waited-on child once, by the address the wait gives, and a named one beside its name', () => {
+  const snapshot = { jobRef: 'job_1', jobNamespace: 'billing', jobName: 'invoice', status: 'suspended' } as JobDetail;
+  const address = 'job_0193a4f2c7e87b10a2b4c6d8e0f13579@eu';
+  const waitingOn = (name: string) => ({
+    headline: 'Waiting.',
+    activeWait: { kind: 'child', name, dueAtUtc: null, childJobRef: address },
+    lease: null,
+    lastExecutedBy: null,
+    steps: [],
+    stepsHasMore: false,
+    reason: null,
+    nextActions: []
+  });
+
+  const unnamed = buildIncidentSummary(snapshot, waitingOn('sys.child.0193a4f2c7e87b10a2b4c6d8e0f13579'), [], '');
+  assert.match(unnamed, new RegExp(`^Active wait: child ${address}$`, 'm'));
+  const named = buildIncidentSummary(snapshot, waitingOn('echo'), [], '');
+  assert.match(named, new RegExp(`^Active wait: child echo \\(${address}\\)$`, 'm'));
 });

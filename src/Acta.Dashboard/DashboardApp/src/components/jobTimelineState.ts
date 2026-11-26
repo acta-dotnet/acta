@@ -1,4 +1,5 @@
 import { eventFacts } from '../lib/eventFacts.ts';
+import { sameRef } from '../lib/refs.ts';
 
 export type TimelineCategory = 'all' | 'failure' | 'control' | 'signal' | 'schedule';
 
@@ -90,11 +91,12 @@ export function timelinePresentation(evt: TimelineEvent): TimelinePresentation {
 
 /**
  * Who the rail's "by" line names. An action the job's own handler took, such as a state reset, records the job's ref
- * as its actor, and reads as the job rather than as its ref.
+ * as its actor, and reads as the job rather than as its ref. The stored actor is the bare ref, the event's an address
+ * on a named ledger.
  */
 export function timelineActor(evt: TimelineEvent): string | null {
   if (!evt.actor) return null;
-  return evt.entity === 'job' && evt.actor === evt.jobRef ? 'the job' : evt.actor;
+  return evt.entity === 'job' && sameRef(evt.actor, evt.jobRef) ? 'the job' : evt.actor;
 }
 
 /** A job status folded onto the shared tone classes, for the hero and lineage dots. */

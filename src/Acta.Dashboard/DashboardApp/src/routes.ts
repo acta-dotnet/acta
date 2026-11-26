@@ -92,22 +92,25 @@ function href(path: string, query: Record<string, QueryValue> = {}): string {
 
 const ns = (namespace?: string | null) => namespace || undefined;
 
+// A ref's path segment, where an address's `@` stays literal: a fragment may carry it, and the router reads both forms.
+const refSegment = (ref: string) => encodeURIComponent(ref).replaceAll('%40', '@');
+
 export const routes = {
   overview: (options: { namespace?: string | null } = {}) => href('', { ns: ns(options.namespace) }),
   jobs: (options: { namespace?: string | null; status?: string | null; jobName?: string | null; correlationKey?: string | null; tenantName?: string | null; lane?: string | null } = {}) =>
     href('jobs', { ns: ns(options.namespace), status: options.status, jobName: options.jobName, correlationKey: options.correlationKey, tenantName: options.tenantName, lane: options.lane }),
   job: (jobRef: string, options: { namespace?: string | null } = {}) =>
-    href(`jobs/${encodeURIComponent(jobRef)}`, { ns: ns(options.namespace) }),
+    href(`jobs/${refSegment(jobRef)}`, { ns: ns(options.namespace) }),
   enqueue: (options: { namespace?: string | null; jobName?: string | null; from?: string | null } = {}) =>
     href('enqueue', { ns: ns(options.namespace), jobName: options.jobName, from: options.from }),
   events: (options: { namespace?: string | null; tenantName?: string | null; jobRef?: string | null } = {}) =>
     href('events', { ns: ns(options.namespace), tenantName: options.tenantName, jobRef: options.jobRef }),
   workers: (options: { namespace?: string | null; status?: string | null } = {}) => href('workers', { ns: ns(options.namespace), status: options.status }),
   worker: (workerRef: string, options: { namespace?: string | null } = {}) =>
-    href(`workers/${encodeURIComponent(workerRef)}`, { ns: ns(options.namespace) }),
+    href(`workers/${refSegment(workerRef)}`, { ns: ns(options.namespace) }),
   alerts: (options: { namespace?: string | null } = {}) => href('alerts', { ns: ns(options.namespace) }),
   alert: (alertRef: string, options: { namespace?: string | null } = {}) =>
-    href(`alerts/${encodeURIComponent(alertRef)}`, { ns: ns(options.namespace) }),
+    href(`alerts/${refSegment(alertRef)}`, { ns: ns(options.namespace) }),
   definitions: (options: { namespace?: string | null } = {}) => href('definitions', { ns: ns(options.namespace) }),
   definition: (jobNamespace: string, jobName: string, options: { namespace?: string | null } = {}) =>
     href(`definitions/${encodeURIComponent(jobNamespace)}/${encodeURIComponent(jobName)}`, { ns: ns(options.namespace ?? jobNamespace) }),

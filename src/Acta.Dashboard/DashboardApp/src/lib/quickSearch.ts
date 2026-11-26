@@ -1,4 +1,5 @@
 import { navigationGroups, navigationHref } from '../routes.ts';
+import { parseRef } from './refs.ts';
 
 // The palette's input parser. One free-text box accepts pasted identifiers and typed fragments;
 // the shape decides the action. Reserved prefixes (corr:, key:) win over the generic tag
@@ -14,20 +15,16 @@ export type Recognition =
   | { kind: 'tag'; token: string }
   | { kind: 'text'; folded: string; raw: string };
 
-// The exact type tag + 32 hex digits in any casing, the one form the server parses. One regex per
-// entity so a pasted ref routes to its own detail screen rather than being probed as a name fragment.
-const JOB_REF = /^job_[0-9a-fA-F]{32}$/;
-const WORKER_REF = /^wrk_[0-9a-fA-F]{32}$/;
-const ALERT_REF = /^alr_[0-9a-fA-F]{32}$/;
 // One token, name:value, no whitespace; the server canonicalizes tag names.
 const TAG_TOKEN = /^[^\s:]+:[^\s:]+$/;
+const REF_KINDS = { job: 'jobRef', wrk: 'workerRef', alr: 'alertRef' } as const;
 
 export function parseQuery(input: string): Recognition | null {
   const value = input.trim();
   if (!value) return null;
-  if (JOB_REF.test(value)) return { kind: 'jobRef', ref: value.toLowerCase() };
-  if (WORKER_REF.test(value)) return { kind: 'workerRef', ref: value.toLowerCase() };
-  if (ALERT_REF.test(value)) return { kind: 'alertRef', ref: value.toLowerCase() };
+  // A pasted ref, bare or addressed, routes to its own detail screen rather than being probed as a name fragment.
+  const ref = parseRef(value);
+  if (ref) return { kind: REF_KINDS[ref.kind], ref: value.toLowerCase() };
   const lower = value.toLowerCase();
   if (lower.startsWith('corr:') && value.length > 5) return { kind: 'correlation', key: value.slice(5) };
   if (lower.startsWith('key:') && value.length > 4) return { kind: 'idempotencyKey', key: value.slice(4) };

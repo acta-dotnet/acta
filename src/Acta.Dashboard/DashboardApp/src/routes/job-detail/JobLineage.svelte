@@ -12,20 +12,15 @@
   import { activeWaitLabel, childRollup } from './jobDetailState.ts';
   import { routes } from '../../routes.ts';
   import { TERMINAL_STATUSES } from '../../format.ts';
+  import { compactRef, sameRef } from '../../lib/refs.ts';
 
   let { job, lineage = null }: { job: JobDetail; lineage?: JobLineage | null } = $props();
   const inspectorId = $props.id();
+  // Refs compare by their bare identity: an address from the API and a bare ref from stored text name one job.
   let branchRef = $state<string | null>(null);
   let selectedRef = $state<string | null>(null);
   let filter = $state('all');
   let showAll = $state(false);
-
-  // Siblings often share a job name (a fan-out starts many of one kind), so each node also carries the compact
-  // reference JobRef shows; JobRef itself is interactive and cannot sit inside the node's button.
-  const compactRef = (ref: string) => {
-    const match = /^([a-z0-9]+)_[0-9a-f]{24}([0-9a-f]{8})$/i.exec(ref);
-    return match ? match[1] + '…' + match[2] : ref;
-  };
 
   async function load(ref: string, signal: AbortSignal): Promise<JobDetailView | null> {
     try { return await api<JobDetailView>('jobs/' + ref + '/detail', {}, { signal }); }
@@ -37,7 +32,7 @@
   const branchQuery = createQuery(() => ({
     queryKey: keys.detail('jobs', branchRef ?? job.jobRef),
     queryFn: ({ signal }: { signal: AbortSignal }) => load(branchRef ?? job.jobRef, signal),
-    enabled: !!branchRef && branchRef !== job.jobRef
+    enabled: !!branchRef && !sameRef(branchRef, job.jobRef)
   }));
   const selectedQuery = createQuery(() => ({
     queryKey: keys.detail('jobs', selectedRef ?? job.jobRef),
@@ -45,8 +40,8 @@
     enabled: !!selectedRef
   }));
 
-  let current = $derived(!branchRef || branchRef === job.jobRef ? lineage : branchQuery.data?.lineage ?? null);
-  let currentJob = $derived(!branchRef || branchRef === job.jobRef ? job : branchQuery.data?.job ?? null);
+  let current = $derived(!branchRef || sameRef(branchRef, job.jobRef) ? lineage : branchQuery.data?.lineage ?? null);
+  let currentJob = $derived(!branchRef || sameRef(branchRef, job.jobRef) ? job : branchQuery.data?.job ?? null);
   let children = $derived.by(() => {
     const rows = [...(current?.children ?? [])];
     return rows.sort((a, b) => Number(b.status === 'failed') - Number(a.status === 'failed'));
@@ -54,15 +49,15 @@
   let matching = $derived(children.filter((child) => filter === 'problems' ? child.status === 'failed' : filter === 'active' ? !TERMINAL_STATUSES.includes(child.status) : true));
   let shown = $derived(showAll ? matching : matching.slice(0, 4));
   let rollup = $derived(childRollup(children));
-  let selected = $derived(current?.children.find((child) => child.jobRef === selectedRef) ?? null);
+  let selected = $derived(current?.children.find((child) => sameRef(child.jobRef, selectedRef)) ?? null);
   let selectedDetail = $derived(selectedQuery.data);
   // Ancestors run farthest first, so the branch's path below this job is everything after it. Past the
   // read's ancestor cap this job drops out of the list and the path starts at the nearest ones listed.
   let branchPath = $derived.by(() => {
     const ancestors = current?.ancestors ?? [];
-    return ancestors.slice(ancestors.findIndex((node) => node.jobRef === job.jobRef) + 1);
+    return ancestors.slice(ancestors.findIndex((node) => sameRef(node.jobRef, job.jobRef)) + 1);
   });
-  let branchPathCut = $derived(!!current?.ancestors.length && !current.ancestors.some((node) => node.jobRef === job.jobRef));
+  let branchPathCut = $derived(!!current?.ancestors.length && !current.ancestors.some((node) => sameRef(node.jobRef, job.jobRef)));
 
   // A changed parent read, from a poll or a refresh, means its children may have moved on, so the inspected
   // child and the explored branch are read again with it. Structural sharing keeps an unchanged lineage the same
@@ -77,12 +72,12 @@
 
   export function inspect(ref: string): void {
     // The status panel names a child of this page's job; an explored branch that lacks it returns to this job.
-    if (branchRef && !current?.children.some((child) => child.jobRef === ref)) explore(job.jobRef);
+    if (branchRef && !current?.children.some((child) => sameRef(child.jobRef, ref))) explore(job.jobRef);
     selectedRef = ref;
     void tick().then(() => document.getElementById(inspectorId)?.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
   }
   function explore(ref: string): void {
-    branchRef = ref === job.jobRef ? null : ref;
+    branchRef = sameRef(ref, job.jobRef) ? null : ref;
     selectedRef = null;
     filter = 'all';
     showAll = false;
@@ -125,9 +120,10 @@
     {/if}
     <div class="lineage-root"><span>{branchRef ? currentJob.jobName : 'This job'}</span><StatusBadge status={currentJob.status} /></div>
     {#if children.length}
+      <!-- Siblings often share a job name (a fan-out starts many of one kind), so each node also carries its compact reference; JobRef is interactive and cannot sit inside the node's button. -->
       <div class="lineage-children" class:unconnected={shown.length > 4} style={'--children:' + Math.max(shown.length, 1)} role="group" aria-label="Child jobs">
         {#each shown as child (child.jobRef)}
-          <button class="lineage-child" class:failed={child.status === 'failed'} class:selected={selectedRef === child.jobRef} aria-pressed={selectedRef === child.jobRef} title={child.jobRef} onclick={() => inspect(child.jobRef)}>
+          <button class="lineage-child" class:failed={child.status === 'failed'} class:selected={sameRef(selectedRef, child.jobRef)} aria-pressed={sameRef(selectedRef, child.jobRef)} title={child.jobRef} onclick={() => inspect(child.jobRef)}>
             <span class="child-name">{child.childName ?? child.jobName}</span>{#if child.childName}<span class="child-job dim">{child.jobName}</span>{/if}<span class="child-ref mono">{compactRef(child.jobRef)}</span><StatusBadge status={child.status} />
           </button>
         {/each}
@@ -147,7 +143,7 @@
       {:else if selectedQuery.error}<StateView error={selectedQuery.error.message} onRetry={() => selectedQuery.refetch()} />
       {:else if selectedDetail}
         <p>{selectedDetail.explain?.reason ?? selectedDetail.explain?.headline ?? 'Open this job for its complete execution details.'}</p>
-        {#if selectedDetail.explain?.activeWait}{@const wait = activeWaitLabel(selectedDetail.explain.activeWait.kind, selectedDetail.explain.activeWait.name)}<p class="dim">Waiting on {wait.kind} <span class="mono">{wait.name}</span>{#if selectedDetail.explain.activeWait.dueAtUtc}{' · due '}<RelativeTime value={selectedDetail.explain.activeWait.dueAtUtc} />{/if}</p>{/if}
+        {#if selectedDetail.explain?.activeWait}{@const wait = activeWaitLabel(selectedDetail.explain.activeWait.kind, selectedDetail.explain.activeWait.name, selectedDetail.explain.activeWait.childJobRef)}<p class="dim">Waiting on {wait.kind} <span class="mono">{wait.name}</span>{#if selectedDetail.explain.activeWait.dueAtUtc}{' · due '}<RelativeTime value={selectedDetail.explain.activeWait.dueAtUtc} />{/if}</p>{/if}
       {:else}<p class="dim">This job is no longer available. Its recorded lineage is shown above.</p>{/if}
       <div class="control-row">
         {#if selectedDetail?.lineage?.children.length}<button onclick={() => explore(selected!.jobRef)}>{selectedDetail.lineage.children.length}{selectedDetail.lineage.childrenHasMore ? '+' : ''} {selectedDetail.lineage.children.length === 1 && !selectedDetail.lineage.childrenHasMore ? 'child' : 'children'}<Icon name="chevron-right" /></button>{/if}

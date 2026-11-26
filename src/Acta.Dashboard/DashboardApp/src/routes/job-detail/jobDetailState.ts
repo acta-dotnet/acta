@@ -1,6 +1,7 @@
 import { compareEventIds, type EventItem, type JobScheduleView } from '../../api.ts';
 import { displayFormatter } from '../../format.ts';
 import { eventFacts } from '../../lib/eventFacts.ts';
+import { sameRef } from '../../lib/refs.ts';
 import type { JobExplanation, JobLineageNode, JobDetail } from './types.ts';
 
 /** The job's execution number as the page header reads it: it counts every run of the handler, each resume after a wait and each firing included, so it names an execution, not a try. */
@@ -86,16 +87,17 @@ const childLatchPrefix = 'sys.child.';
  * How an active durable wait reads on a job panel: the word for its kind, plus the part worth setting
  * in monospace. Mirrors the server explainer's phrasing so `jobs explain` and the dashboard describe
  * the same wait the same way. A child the parent gave no name arrives under the framework's key,
- * so `sys.child.0193...` reads as `child job_0193...`, the child's ref.
+ * so `sys.child.0193...` reads as `child job_0193...`, the child's ref: the one the wait gives, an
+ * address on a named ledger, else the bare one the key spells.
  */
-export function activeWaitLabel(kind: string, name: string): { kind: string; name: string } {
+export function activeWaitLabel(kind: string, name: string, childJobRef?: string | null): { kind: string; name: string } {
   switch (kind.toLowerCase()) {
     case 'signal':
       return { kind: 'signal', name };
     case 'timer':
       return { kind: 'timer', name };
     case 'child':
-      return { kind: 'child', name: name.startsWith(childLatchPrefix) ? `job_${name.slice(childLatchPrefix.length)}` : name };
+      return { kind: 'child', name: name.startsWith(childLatchPrefix) ? childJobRef ?? `job_${name.slice(childLatchPrefix.length)}` : name };
     default:
       // An unrecognized kind says its own name rather than borrowing another's. The panels previously
       // asked only "is it a signal?" and called everything else a timer, which is how a parent parked
@@ -128,8 +130,9 @@ export function buildIncidentSummary(
   if (explanation?.headline) lines.push(`Explain: ${explanation.headline}`);
   if (explanation?.reason) lines.push(`Reason: ${explanation.reason}`);
   if (explanation?.activeWait) {
-    const wait = activeWaitLabel(explanation.activeWait.kind, explanation.activeWait.name);
-    lines.push(`Active wait: ${wait.kind} ${wait.name}${explanation.activeWait.childJobRef ? ` (${explanation.activeWait.childJobRef})` : ''}`);
+    const { kind, name, childJobRef } = explanation.activeWait;
+    const wait = activeWaitLabel(kind, name, childJobRef);
+    lines.push(`Active wait: ${wait.kind} ${wait.name}${childJobRef && !sameRef(childJobRef, wait.name) ? ` (${childJobRef})` : ''}`);
   }
   if (explanation?.lease) {
     const { workerRef, workerVersion } = explanation.lease;

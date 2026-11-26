@@ -8,6 +8,7 @@
   import ActaGrid from '../components/grid/ActaGrid.svelte';
   import TimeCell from '../components/TimeCell.svelte';
   import EventDetails from '../components/EventDetails.svelte';
+  import ClippedValue from '../components/ClippedValue.svelte';
   import FilterBar from '../components/FilterBar.svelte';
   import ActiveFilters from '../components/ActiveFilters.svelte';
   import CopyButton from '../components/CopyButton.svelte';
@@ -164,7 +165,7 @@
       {:else if evt.entity === 'alert' && evt.subject}
         <JobRef value={evt.subject} href={routes.alert(evt.subject, { namespace: evt.jobNamespace })} />
       {:else if evt.subject}
-        {evt.subject}
+        <ClippedValue value={evt.subject} label="Subject" />
       {:else}
         <span class="dim">{evt.entity} #{evt.entityId}</span>
       {/if}

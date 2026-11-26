@@ -29,6 +29,9 @@ const notFoundHint = (minted: string) =>
   'a ref minted moments ago may belong to a transaction that has not committed.';
 const goneJobRef = 'job_019f5fa2a1687c3e9b5d2a4f6e8c1d07';
 const goneJobHint = notFoundHint('2026-07-14T07:58:41.512Z');
+// On a named ledger every ref the server hands out is an address: the ref, then @ and the ledger's name.
+const ledger = 'eu';
+const jobAddress = `${jobRef}@${ledger}`;
 
 const paged = <T>(items: T[]) => ({ items, nextCursor: null, hasMore: false, pageSize: 50, totalCount: items.length });
 
@@ -312,9 +315,11 @@ async function mockDashboard(
   await page.route('**/api/v1/**', async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
-    const path = url.pathname.split('/api/v1/')[1] ?? '';
+    const sent = url.pathname.split('/api/v1/')[1] ?? '';
+    // The mock is the eu ledger, which takes a ref addressed to it as the bare ref, as the server does its own.
+    const path = sent.replace(new RegExp(`(?:@|%40)${ledger}(?=/|$)`, 'g'), '');
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-    options.onRequest?.(path);
+    options.onRequest?.(sent);
     const undeclared = undeclaredQuery(request.method(), path, url);
     if (undeclared) {
       return json({ title: 'Invalid request.', status: 400, detail: `Unknown query parameter '${undeclared}'.` }, 400);
@@ -878,8 +883,39 @@ test('events feed links an alert by its ref, names a definition by its path, and
   const subjects = page.locator('table.data td[data-label="Subject"]');
   await expect(subjects).toHaveCount(3);
   await expect(subjects.nth(0).getByRole('link', { name: alertRef })).toHaveAttribute('href', new RegExp(`alerts/${alertRef}`));
-  await expect(subjects.nth(1)).toHaveText('billing/send-invoice');
+  await expect(subjects.nth(1).getByRole('button', { name: 'billing/send-invoice. Show full subject.' })).toHaveText('billing/send-invoice');
   await expect(subjects.nth(2)).toHaveText('job #9007199254740993');
+});
+
+test('a long event subject ends in an ellipsis on its row and opens in full in its card, so the table fits at 1440 px', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const subject = 'billing/' + 'quarter-end-close.ledger-reconciliation.settlement-window.'.repeat(3).slice(0, 152);
+  await mockDashboard(page, {
+    controls: false,
+    feedEvents: [
+      { ...event, eventId: '91', eventCode: 'calendar.published', entity: 'calendar', entityId: '7', subject, jobName: null, jobRef: null, workerRef: null, executionNumber: null, durationMs: null, actor: 'marko', message: 'Published version 3 of the quarter-end calendar for the settlement window.', detailsText: '{"version":"3","reason":"the auditors moved the settlement window by one business day"}' },
+      { ...event, subject: jobAddress, jobRef: jobAddress }
+    ]
+  });
+  await page.goto('/#/events?ns=billing');
+
+  expect(subject).toHaveLength(160);
+  const wrap = page.locator('.table-wrap');
+  const value = wrap.getByRole('button', { name: `${subject}. Show full subject.` });
+  await expect(value).toHaveText(subject);
+  expect(await value.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  expect(await wrap.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  await value.click();
+  const card = page.locator('.technical-popover:popover-open');
+  await expect(card).toContainText('Subject');
+  await expect(card).toContainText(subject);
+  await page.keyboard.press('Escape');
+
+  // The addressed job's subject keeps its compact label, no wider than a bare one's, and links by the whole address.
+  const ref = wrap.getByRole('link', { name: jobAddress, exact: true });
+  await expect(ref).toHaveAttribute('href', `#/jobs/${jobAddress}?ns=billing`);
+  await expect(ref.locator('.ref-tail')).toHaveText('158384a3');
+  expect(await ref.locator('.ref-ledger').evaluate((element) => element.getBoundingClientRect().width)).toBe(0);
 });
 
 test('the Permanent jobs view lists jobs by the permanent kind code', async ({ page }) => {
@@ -1014,6 +1050,39 @@ test('quick search finds definitions by fragment and jumps to a pasted job ref',
   await input.fill(jobRef);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('region', { name: 'Job status' })).toBeVisible();
+});
+
+test("on a named ledger a job's address keeps the compact label, copies whole, and opens the job by the address", async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const addressed = { ...job, jobRef: jobAddress };
+  const bareRow = { ...job, jobRef: goneJobRef, jobName: 'print-label' };
+  const sent: string[] = [];
+  await mockDashboard(page, { controls: false, jobs: [addressed, bareRow], jobRow: addressed, jobEvents: [{ ...event, subject: jobAddress, jobRef: jobAddress }], onRequest: (path) => sent.push(path) });
+  await page.goto('/#/jobs?ns=billing');
+
+  // The label is the tag and the last digits, as wide as a bare ref's; the ledger name takes no room.
+  const ref = page.getByRole('link', { name: jobAddress, exact: true });
+  await expect(ref.locator('.ref-tail')).toHaveText('158384a3');
+  const width = async (link: typeof ref) => (await link.boundingBox())!.width;
+  expect(await width(ref)).toBeCloseTo(await width(page.getByRole('link', { name: goneJobRef, exact: true })), 0);
+  const row = page.getByRole('row').filter({ has: ref });
+  await row.hover();
+  await row.getByRole('button', { name: 'Copy ref' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(jobAddress);
+
+  await ref.click();
+  await expect(page.getByRole('region', { name: 'Job status' })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe(`#/jobs/${jobAddress}?ns=billing`);
+  expect(sent).toContain(`jobs/${jobAddress}/detail`);
+  const reference = page.locator('.entity-summary .jobref');
+  await expect(reference).toHaveAccessibleName(`Show full reference ${jobAddress}`);
+  await expect(reference.locator('.ref-tail')).toHaveText('158384a3');
+  await reference.focus();
+  await page.keyboard.press('Enter');
+  const card = page.locator('.technical-popover:popover-open');
+  await expect(card).toContainText(jobAddress);
+  await card.getByRole('button', { name: 'Copy full reference' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(jobAddress);
 });
 
 test('the workers list says which live worker is not on the namespace\'s deployed version', async ({ page }) => {
@@ -2211,6 +2280,18 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>]> = [
     await mockDashboard(page, { controls: true });
     await page.goto('/#/events?ns=billing');
     await expect(page.locator('table.data').getByRole('button', { name: /^Show full details/ })).toContainText('Invoice provider timed out.');
+  }],
+  ['events', 'the events feed with a named subject and an addressed job', async (page) => {
+    const quiet = { jobRef: null, workerRef: null, executionNumber: null, durationMs: null, message: null, detailsText: null };
+    await mockDashboard(page, {
+      controls: true,
+      feedEvents: [
+        { ...event, ...quiet, eventId: '91', eventCode: 'definition.overrides-updated', entity: 'definition', entityId: '12', subject: 'billing/send-invoice' },
+        { ...event, subject: jobAddress, jobRef: jobAddress }
+      ]
+    });
+    await page.goto('/#/events?ns=billing');
+    await expect(page.getByRole('link', { name: jobAddress, exact: true })).toBeVisible();
   }],
   ['definitions', 'the definitions list', async (page) => {
     await mockDashboard(page, { controls: true, definitions: firstLookDefinitions });

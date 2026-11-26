@@ -71,6 +71,14 @@ test('an action the job took on itself reads as the job, and any other actor by 
   assert.equal(timelineActor({ eventCode: 'alert.resolved', entity: 'alert', entityId: '3', jobRef: null, actor: 'job_aa' }), 'job_aa');
 });
 
+test("on a named ledger the job's stored bare ref still reads as the job beside its addressed ref", () => {
+  const job = 'job_0195c3e8a4f17d2e9b6a51c072c9e1a4';
+  const resetBy = (actor: string) =>
+    timelineActor({ eventCode: 'job.state-reset', entity: 'job', entityId: '3', jobRef: job + '@eu', actor });
+  assert.equal(resetBy(job), 'the job');
+  assert.equal(resetBy('job_0195c3e8a4f17d2e9b6a51c072c9e1a5'), 'job_0195c3e8a4f17d2e9b6a51c072c9e1a5');
+});
+
 test('a steps line keeps its newest steps up to the cap, counts the earlier ones, and shows every step while expanded', () => {
   // The tenth step began and did not finish: it stays in view, at the end of the line.
   const step = (name: string, state: 'succeeded' | 'started') => ({ name, state, recordedIn: null, idempotencyKey: name });

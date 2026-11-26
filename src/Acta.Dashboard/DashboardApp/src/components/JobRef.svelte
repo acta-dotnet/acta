@@ -1,17 +1,18 @@
 <script lang="ts">
   import CopyButton from './CopyButton.svelte';
   import { hoverPopover } from '../lib/hoverPopover';
+  import { parseRef } from '../lib/refs';
   let { value, href = null, copy = true }: { value: string; href?: string | null; copy?: boolean } = $props();
-  // Public refs are a type tag ('job_') + a UUIDv7's 32 hex digits. The first 12 encode the creation
-  // millisecond, so rows created together share them; only the tail differs. The display shows the tag and
-  // the last 8 digits; the whole ref stays in the text for a selection or a find, and in the link's name.
-  const match = $derived(/^([a-z0-9]+_)([0-9a-f]{12})([0-9a-f]{12})([0-9a-f]{8})$/i.exec(value ?? ''));
+  // A UUIDv7's first 12 digits encode the creation millisecond, so rows created together share them; only the tail
+  // differs. The display shows the tag and the last 8 digits, and an address's ledger name not at all; the whole ref
+  // stays in the text for a selection or a find, and in the link's name.
+  const ref = $derived(parseRef(value ?? ''));
   const detailId = $props.id();
   const anchor = `--ref-${detailId}`;
 </script>
 
 {#snippet parts()}
-  {#if match}<span class="ref-head">{match[1].slice(0, -1)}</span><span class="ref-gap">_{match[2]}{match[3]}</span><span class="ref-tail">{match[4]}</span>{:else}{value}{/if}
+  {#if ref}<span class="ref-head">{ref.kind}</span><span class="ref-gap">_{ref.hex.slice(0, 24)}</span><span class="ref-tail">{ref.hex.slice(24)}</span>{#if ref.ledger}<span class="ref-ledger">@{ref.ledger}</span>{/if}{:else}{value}{/if}
 {/snippet}
 
 <span class="ref-group">
@@ -47,6 +48,13 @@
     content: '…' / '';
     display: inline-block;
     width: 1ch;
+  }
+  /* An address's ledger name stays in the text as the hidden digits do, and takes no room in the label. */
+  .ref-ledger {
+    display: inline-block;
+    width: 0;
+    overflow: hidden;
+    vertical-align: bottom;
   }
   /* Quiet until the row is under the pointer (or the button holds focus), so a refs column
      doesn't become a strip of glyph buttons. */

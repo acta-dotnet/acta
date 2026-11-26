@@ -37,6 +37,15 @@ test('a malformed ref falls through to text', () => {
   assert.equal(parseQuery('JOB_01a14f4e954e7bf68ac609f3fcad8e3d')!.kind, 'text');
 });
 
+test('a pasted address is a ref, searched with its ledger name', () => {
+  assert.deepEqual(parseQuery('job_01A14F4E954E7BF68AC609F3FCAD8E3D@eu'), {
+    kind: 'jobRef',
+    ref: 'job_01a14f4e954e7bf68ac609f3fcad8e3d@eu',
+  });
+  assert.deepEqual(parseQuery('alr_01a0083ad2c8768f88152ef8864d3a8c@eu'), { kind: 'alertRef', ref: 'alr_01a0083ad2c8768f88152ef8864d3a8c@eu' });
+  assert.equal(parseQuery('job_01a14f4e954e7bf68ac609f3fcad8e3d@')!.kind, 'text');
+});
+
 test('worker and alert refs route to their own screens', () => {
   assert.deepEqual(parseQuery('wrk_019f9b3508007e4dbfd13d9d20bc81f4'), { kind: 'workerRef', ref: 'wrk_019f9b3508007e4dbfd13d9d20bc81f4' });
   assert.deepEqual(parseQuery('alr_01a0083ad2c8768f88152ef8864d3a8c'), { kind: 'alertRef', ref: 'alr_01a0083ad2c8768f88152ef8864d3a8c' });

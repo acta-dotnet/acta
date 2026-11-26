@@ -7,6 +7,8 @@
 // codes). Names (namespace_name, definition_name, tenant_name, lane_name) are stored lowercase and the API
 // folds their filters, so the copy folds them the same way.
 
+import { parseRef } from './refs.ts';
+
 const ROW_LIMIT = 100;
 
 // The SQL flavor the emitted statement targets. Provider and schema come from the /capabilities read;
@@ -41,14 +43,14 @@ function sqlLiteral(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
-// A public job ref is `job_` and the uuid's 32 hex digits in any casing, but jobs_view.job_ref is the stored
-// uuid: PostgreSQL's uuid and SQL Server's uniqueidentifier read the dashed 8-4-4-4-12 form, and SQLite
-// stores that form as lowercase text. Anything that is not a ref stays as typed.
+// A public job ref, bare or addressed, carries the uuid's 32 hex digits, but jobs_view.job_ref is the stored uuid:
+// PostgreSQL's uuid and SQL Server's uniqueidentifier read the dashed 8-4-4-4-12 form, and SQLite stores that form as
+// lowercase text. Anything that is not a job ref stays as typed.
 function storedJobRef(ref: string): string {
-  const hex = /^job_([0-9a-fA-F]{32})$/.exec(ref)?.[1].toLowerCase();
-  return hex === undefined
-    ? ref
-    : `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  const parsed = parseRef(ref);
+  if (parsed?.kind !== 'job') return ref;
+  const hex = parsed.hex.toLowerCase();
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function select(dialect: SqlDialect, view: string, predicates: Predicate[], orderBy: string): string {

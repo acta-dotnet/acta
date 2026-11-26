@@ -107,6 +107,14 @@ test('eventsListSql lowercases an uppercase-hex job ref into the dashed uuid', (
   );
 });
 
+test('eventsListSql finds an addressed job ref by its bare uuid, as it finds the bare ref', () => {
+  const bare = 'job_019f9b3509487d1b911f2020158384a3';
+  for (const provider of ['pg', 'mssql', 'sqlite']) {
+    assert.equal(eventsListSql({ jobRef: bare + '@eu' }, { provider }), eventsListSql({ jobRef: bare }, { provider }));
+  }
+  assert.match(eventsListSql({ jobRef: bare + '@eu' }), /job_ref = '019f9b35-0948-7d1b-911f-2020158384a3'\)/);
+});
+
 test('eventsListSql keeps anything that is not a job ref as an escaped literal', () => {
   assert.equal(
     eventsListSql({ jobRef: "x' OR '1'='1" }),
