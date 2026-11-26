@@ -262,9 +262,8 @@ A write that cannot be repeated by itself, such as adding to a balance, commits 
 ```csharp
 var chargeId = await ctx.RunStepWithCheckAsync(
     "charge-card",
-    step => bank.ChargeAsync(order.Key, order.Amount, ct),   // the body
-    step => bank.FindChargeAsync(order.Key, ct),             // the check
-    ct);
+    step => bank.ChargeAsync(order.Key, order.Amount, ct),
+    check: step => bank.FindChargeAsync(order.Key, ct));
 ```
 
 The check is handed the same `step` as its body, so a provider that can be searched by the key the body sent is asked by `step.IdempotencyKey`. The check is asked only when the step was started and has no recorded result, in the same attempt or a later one. A value it finds is recorded as the step's result, and the body does not run; `null` (`false` for a step with no result) means the provider never saw the effect, and the body runs. The check is not asked on a first start, nor after `ctx.ResetStateAsync`, which removes the step.

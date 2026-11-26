@@ -163,7 +163,7 @@ namespace Acta.Learn.CheckStep
             var chargeId = await context.RunStepWithCheckAsync(
                 "charge-card",
                 step => bank.ChargeAsync(order.Key, order.Amount, ct),
-                step => bank.FindChargeAsync(order.Key, ct)
+                check: step => bank.FindChargeAsync(order.Key, ct)
             );
             // learn: end
 

@@ -33,6 +33,7 @@ public async Task Order_reserves_once_waits_for_approval_then_charges()
     var result = await enqueued.GetResultAsync<OrderResult>(Ct);
     Assert.True(result.Charged);
     Assert.Equal(1, Warehouse.ReservationsFor("o-1")); // reserve ran exactly once across the replay
+    Assert.Equal(1, Payments.ChargesFor("o-1"));
 }
 ```
 
@@ -67,6 +68,7 @@ public async Task Order_reserves_once_waits_for_approval_then_charges()
     var result = await enqueued.GetResultAsync<OrderResult>(Ct);
     Assert.True(result.Charged);
     Assert.Equal(1, Warehouse.ReservationsFor("o-1")); // reserve ran exactly once across the replay
+    Assert.Equal(1, Payments.ChargesFor("o-1"));
 }
 ```
 
@@ -101,6 +103,7 @@ public async Task Order_reserves_once_waits_for_approval_then_charges()
     var result = await enqueued.GetResultAsync<OrderResult>(Ct);
     Assert.True(result.Charged);
     Assert.Equal(1, Warehouse.ReservationsFor("o-1")); // reserve ran exactly once across the replay
+    Assert.Equal(1, Payments.ChargesFor("o-1"));
 }
 ```
 

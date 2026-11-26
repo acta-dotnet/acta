@@ -20,8 +20,8 @@ public async Task Handle(FetchForecast input, JobContext context, CancellationTo
 {
     await context.RunStepAsync("reserve-slot", async step =>
     {
+        await Task.Delay(50, ct);
         Console.WriteLine($"[{input.City}] report slot reserved");
-        await Task.CompletedTask;
     });
 
     try
@@ -43,8 +43,8 @@ public async Task Handle(FetchForecast input, JobContext context, CancellationTo
         // skips this block, which is why the release is a step of its own and safe to repeat.
         await context.RunStepAsync("release-slot", async step =>
         {
+            await Task.Delay(50, ct);
             Console.WriteLine($"[{input.City}] report slot released; the job fails for good");
-            await Task.CompletedTask;
         });
         throw;
     }
@@ -66,8 +66,8 @@ catch (Exception ex) when (context.EndsJob(ex))
     // skips this block, which is why the release is a step of its own and safe to repeat.
     await context.RunStepAsync("release-slot", async step =>
     {
+        await Task.Delay(50, ct);
         Console.WriteLine($"[{input.City}] report slot released; the job fails for good");
-        await Task.CompletedTask;
     });
     throw;
 }
@@ -95,8 +95,8 @@ catch (Exception ex) when (context.EndsJob(ex))
     // skips this block, which is why the release is a step of its own and safe to repeat.
     await context.RunStepAsync("release-slot", async step =>
     {
+        await Task.Delay(50, ct);
         Console.WriteLine($"[{input.City}] report slot released; the job fails for good");
-        await Task.CompletedTask;
     });
     throw;
 }

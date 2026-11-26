@@ -82,7 +82,7 @@
 <span class="hl">        <span class="k">var</span> chargeId = <span class="k">await</span> context.RunStepWithCheckAsync(</span>
 <span class="hl">            <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,</span>
 <span class="hl">            step =&gt; bank.ChargeAsync(order.Key, order.Amount, ct),</span>
-<span class="hl">            step =&gt; bank.FindChargeAsync(order.Key, ct)</span>
+<span class="hl">            check: step =&gt; bank.FindChargeAsync(order.Key, ct)</span>
 <span class="hl">        );</span>
 
         <span class="k">await</span> context.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;packed&quot;</span>);
@@ -103,7 +103,7 @@
         <span class="k">var</span> chargeId = <span class="k">await</span> context.RunStepWithCheckAsync(
             <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,
             step =&gt; bank.ChargeAsync(order.Key, order.Amount, ct),
-            step =&gt; bank.FindChargeAsync(order.Key, ct)
+            check: step =&gt; bank.FindChargeAsync(order.Key, ct)
         );
 
 <span class="hl">        <span class="k">await</span> context.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;packed&quot;</span>);</span>
@@ -123,7 +123,7 @@
         <span class="k">var</span> chargeId = <span class="k">await</span> context.RunStepWithCheckAsync(
             <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,
             step =&gt; bank.ChargeAsync(order.Key, order.Amount, ct),
-            step =&gt; bank.FindChargeAsync(order.Key, ct)
+            check: step =&gt; bank.FindChargeAsync(order.Key, ct)
         );
 
         <span class="k">await</span> context.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;packed&quot;</span>);

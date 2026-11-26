@@ -12,7 +12,7 @@ The lines that matter:
 var chargeId = await context.RunStepWithCheckAsync(
     "charge-card",
     step => bank.ChargeAsync(order.Key, order.Amount, ct),
-    step => bank.FindChargeAsync(order.Key, ct)
+    check: step => bank.FindChargeAsync(order.Key, ct)
 );
 ```
 
@@ -27,7 +27,7 @@ public sealed class ShipOrderJob(Bank bank, Carrier carrier)
         var chargeId = await context.RunStepWithCheckAsync(
             "charge-card",
             step => bank.ChargeAsync(order.Key, order.Amount, ct),
-            step => bank.FindChargeAsync(order.Key, ct)
+            check: step => bank.FindChargeAsync(order.Key, ct)
         );
 
         await context.WaitSignalAsync("packed");
@@ -60,7 +60,7 @@ public sealed class ShipOrderJob(Bank bank, Carrier carrier)
         var chargeId = await context.RunStepWithCheckAsync(
             "charge-card",
             step => bank.ChargeAsync(order.Key, order.Amount, ct),
-            step => bank.FindChargeAsync(order.Key, ct)
+            check: step => bank.FindChargeAsync(order.Key, ct)
         );
 
         await context.WaitSignalAsync("packed");
@@ -91,7 +91,7 @@ public sealed class ShipOrderJob(Bank bank, Carrier carrier)
         var chargeId = await context.RunStepWithCheckAsync(
             "charge-card",
             step => bank.ChargeAsync(order.Key, order.Amount, ct),
-            step => bank.FindChargeAsync(order.Key, ct)
+            check: step => bank.FindChargeAsync(order.Key, ct)
         );
 
         await context.WaitSignalAsync("packed");

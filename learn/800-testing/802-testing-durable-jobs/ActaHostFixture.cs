@@ -11,8 +11,10 @@ public sealed class ActaHostFixture : IAsyncLifetime
 {
     public IActaTestHost Host { get; private set; } = null!;
 
-    // The job's dependency, registered as a service rather than kept in a static field the tests would share.
+    // The job's dependencies, registered as services rather than kept in static fields the tests would share.
     public Warehouse Warehouse { get; } = new();
+
+    public Payments Payments { get; } = new();
 
     public async ValueTask InitializeAsync()
     {
@@ -24,7 +26,7 @@ public sealed class ActaHostFixture : IAsyncLifetime
                 j.UseLocalDatabase(configuration, schema);
                 j.Run<TestingDurableJobs>("testing-durable");
             },
-            new ActaTestHostOptions { ConfigureServices = services => services.AddSingleton(Warehouse) }
+            new ActaTestHostOptions { ConfigureServices = services => services.AddSingleton(Warehouse).AddSingleton(Payments) }
         );
     }
 
@@ -44,6 +46,8 @@ public abstract class ActaTestBase(ActaHostFixture acta) : IClassFixture<ActaHos
     protected IJobs Jobs => acta.Host.Jobs;
 
     protected Warehouse Warehouse => acta.Warehouse;
+
+    protected Payments Payments => acta.Payments;
 
     protected static CancellationToken Ct => TestContext.Current.CancellationToken;
 }

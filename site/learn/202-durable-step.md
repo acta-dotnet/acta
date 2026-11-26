@@ -9,10 +9,10 @@ A named step records its outcome, so a retry returns it instead of doing the wor
 The lines that matter:
 
 ```csharp
-await context.RunStepAsync("start-freeze-cycle", step =>
+await context.RunStepAsync("start-freeze-cycle", async step =>
 {
+    await Task.Delay(50, ct);
     Console.WriteLine($"[{box.BoxId}] requesting START-FREEZE with stable idempotency key freeze:{box.BoxId}");
-    return Task.CompletedTask;
 });
 ```
 
@@ -23,12 +23,12 @@ private static int _attempts;
 
 // MaxAttempts = 2: first attempt fails, second succeeds; retry waits 2s.
 [Job("freeze-box", MaxAttempts = 2, Backoff = "2s")]
-public async Task Handle(FreezeBox box, JobContext context)
+public async Task Handle(FreezeBox box, JobContext context, CancellationToken ct)
 {
-    await context.RunStepAsync("start-freeze-cycle", step =>
+    await context.RunStepAsync("start-freeze-cycle", async step =>
     {
+        await Task.Delay(50, ct);
         Console.WriteLine($"[{box.BoxId}] requesting START-FREEZE with stable idempotency key freeze:{box.BoxId}");
-        return Task.CompletedTask;
     });
 
     if (Interlocked.Increment(ref _attempts) == 1)
@@ -60,12 +60,12 @@ In `durable-step.cs` (excerpt):
 ```csharp
 // MaxAttempts = 2: first attempt fails, second succeeds; retry waits 2s.
 [Job("freeze-box", MaxAttempts = 2, Backoff = "2s")]
-public async Task Handle(FreezeBox box, JobContext context)
+public async Task Handle(FreezeBox box, JobContext context, CancellationToken ct)
 {
-    await context.RunStepAsync("start-freeze-cycle", step =>
+    await context.RunStepAsync("start-freeze-cycle", async step =>
     {
+        await Task.Delay(50, ct);
         Console.WriteLine($"[{box.BoxId}] requesting START-FREEZE with stable idempotency key freeze:{box.BoxId}");
-        return Task.CompletedTask;
     });
 
     if (Interlocked.Increment(ref _attempts) == 1)

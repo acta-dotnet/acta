@@ -90,13 +90,13 @@ Console.WriteLine(<span class="s">$&quot;immediately observed after restart: fai
 
 <span class="c">// MaxAttempts=3, 0s skips backoff so the budget exhausts quickly.</span>
 <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;flaky-report&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;0s&quot;</span></span>)]</span>
-<span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task Handle(FlakyReport input, JobContext context)
+<span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task Handle(FlakyReport input, JobContext context, CancellationToken ct)
 {
     Console.WriteLine(<span class="s">$&quot;[{input.Id}] bare handler entry #{Interlocked.Increment(ref _handlerEntries)}&quot;</span>);
-    <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;prepare-report&quot;</span>, step =&gt;
+    <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;prepare-report&quot;</span>, <span class="k">async</span> step =&gt;
     {
+        <span class="k">await</span> Task.Delay(50, ct);
         Console.WriteLine(<span class="s">$&quot;[{input.Id}] preparation step body invoked; its recorded success can be reused&quot;</span>);
-        <span class="k">return</span> Task.CompletedTask;
     });
 
     <span class="k">if</span> (!DataSourceFixed)

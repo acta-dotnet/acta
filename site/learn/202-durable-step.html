@@ -78,12 +78,12 @@
 
 <span class="c">// MaxAttempts = 2: first attempt fails, second succeeds; retry waits 2s.</span>
 <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;freeze-box&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 2</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;2s&quot;</span></span>)]</span>
-<span class="k">public</span> <span class="k">async</span> Task Handle(FreezeBox box, JobContext context)
+<span class="k">public</span> <span class="k">async</span> Task Handle(FreezeBox box, JobContext context, CancellationToken ct)
 {
-<span class="hl">    <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;start-freeze-cycle&quot;</span>, step =&gt;</span>
+<span class="hl">    <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;start-freeze-cycle&quot;</span>, <span class="k">async</span> step =&gt;</span>
 <span class="hl">    {</span>
+<span class="hl">        <span class="k">await</span> Task.Delay(50, ct);</span>
 <span class="hl">        Console.WriteLine(<span class="s">$&quot;[{box.BoxId}] requesting START-FREEZE with stable idempotency key freeze:{box.BoxId}&quot;</span>);</span>
-<span class="hl">        <span class="k">return</span> Task.CompletedTask;</span>
 <span class="hl">    });</span>
 
     <span class="k">if</span> (Interlocked.Increment(<span class="k">ref</span> _attempts) == 1)
@@ -99,12 +99,12 @@
 <p>Fail the first attempt; the retry skips the already-started freeze cycle.</p>
 <figure class="listing"><figcaption><span class="file">durable-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy durable-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// MaxAttempts = 2: first attempt fails, second succeeds; retry waits 2s.</span>
 <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;freeze-box&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 2</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;2s&quot;</span></span>)]</span>
-<span class="k">public</span> <span class="k">async</span> Task Handle(FreezeBox box, JobContext context)
+<span class="k">public</span> <span class="k">async</span> Task Handle(FreezeBox box, JobContext context, CancellationToken ct)
 {
-    <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;start-freeze-cycle&quot;</span>, step =&gt;
+    <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;start-freeze-cycle&quot;</span>, <span class="k">async</span> step =&gt;
     {
+        <span class="k">await</span> Task.Delay(50, ct);
         Console.WriteLine(<span class="s">$&quot;[{box.BoxId}] requesting START-FREEZE with stable idempotency key freeze:{box.BoxId}&quot;</span>);
-        <span class="k">return</span> Task.CompletedTask;
     });
 
 <span class="hl">    <span class="k">if</span> (Interlocked.Increment(<span class="k">ref</span> _attempts) == 1)</span>

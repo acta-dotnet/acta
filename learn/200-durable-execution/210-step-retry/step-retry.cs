@@ -45,8 +45,8 @@ namespace Acta.Learn.StepRetry
         {
             await context.RunStepAsync("reserve-slot", async step =>
             {
+                await Task.Delay(50, ct);
                 Console.WriteLine($"[{input.City}] report slot reserved");
-                await Task.CompletedTask;
             });
 
             try
@@ -70,8 +70,8 @@ namespace Acta.Learn.StepRetry
                 // skips this block, which is why the release is a step of its own and safe to repeat.
                 await context.RunStepAsync("release-slot", async step =>
                 {
+                    await Task.Delay(50, ct);
                     Console.WriteLine($"[{input.City}] report slot released; the job fails for good");
-                    await Task.CompletedTask;
                 });
                 throw;
             }

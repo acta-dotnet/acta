@@ -90,6 +90,7 @@
     <span class="k">var</span> result = <span class="k">await</span> enqueued.GetResultAsync&lt;OrderResult&gt;(Ct);
     Assert.True(result.Charged);
     Assert.Equal(1, Warehouse.ReservationsFor(<span class="s">&quot;o-1&quot;</span>)); <span class="c">// reserve ran exactly once across the replay</span>
+    Assert.Equal(1, Payments.ChargesFor(<span class="s">&quot;o-1&quot;</span>));
 }</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Raise the signal from the test</h2>
@@ -111,6 +112,7 @@
     <span class="k">var</span> result = <span class="k">await</span> enqueued.GetResultAsync&lt;OrderResult&gt;(Ct);
     Assert.True(result.Charged);
     Assert.Equal(1, Warehouse.ReservationsFor(<span class="s">&quot;o-1&quot;</span>)); <span class="c">// reserve ran exactly once across the replay</span>
+    Assert.Equal(1, Payments.ChargesFor(<span class="s">&quot;o-1&quot;</span>));
 }</code></pre></figure>
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>Drive it again, and assert that it finished</h2>
@@ -132,6 +134,7 @@
     <span class="k">var</span> result = <span class="k">await</span> enqueued.GetResultAsync&lt;OrderResult&gt;(Ct);
     Assert.True(result.Charged);
     Assert.Equal(1, Warehouse.ReservationsFor(<span class="s">&quot;o-1&quot;</span>)); <span class="c">// reserve ran exactly once across the replay</span>
+    Assert.Equal(1, Payments.ChargesFor(<span class="s">&quot;o-1&quot;</span>));
 }</code></pre></figure>
 </section>
 <section class="step" id="step-4"><h2><span class="step-n">4</span>Run it</h2>

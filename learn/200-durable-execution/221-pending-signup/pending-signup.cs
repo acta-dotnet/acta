@@ -73,19 +73,23 @@ namespace Acta.Learn.PendingSignup
 
         public IEnumerable<string> Emails => _users.Keys.Order();
 
-        public void CreateIfAbsent(string email, string displayName) => _users.TryAdd(email, displayName);
+        public Task CreateIfAbsentAsync(string email, string displayName, CancellationToken ct)
+        {
+            _users.TryAdd(email, displayName);
+            return Task.CompletedTask;
+        }
     }
 
     public sealed class RegistrationJobs(UserStore users)
     {
         // The finished job is kept with its input for seven days, not the default ninety.
         [Job("register-user", JobRetention = "7d")]
-        public async Task Handle(RegisterUser input, JobContext ctx)
+        public async Task Handle(RegisterUser input, JobContext ctx, CancellationToken ct)
         {
-            await ctx.RunStepAsync("send-confirmation", step =>
+            await ctx.RunStepAsync("send-confirmation", async step =>
             {
+                await Task.Delay(50, ct);
                 Console.WriteLine($"[{input.Email}] confirmation email sent");
-                return Task.CompletedTask;
             });
 
             // learn: 1. Wait for the confirmation, with a deadline
@@ -103,11 +107,10 @@ namespace Acta.Learn.PendingSignup
             // learn: 2. Create the user only after the confirmation
             // Only now does the sign-up become a real user. The insert is keyed by the email, so a repeat of the step
             // adds nothing.
-            await ctx.RunStepAsync("create-user", step =>
+            await ctx.RunStepAsync("create-user", async step =>
             {
-                users.CreateIfAbsent(input.Email, input.DisplayName);
+                await users.CreateIfAbsentAsync(input.Email, input.DisplayName, ct);
                 Console.WriteLine($"[{input.Email}] user created");
-                return Task.CompletedTask;
             });
             // learn: end
         }

@@ -20,10 +20,10 @@ if (confirmed.TimedOut)
 In `pending-signup.cs` (excerpt):
 
 ```csharp
-await ctx.RunStepAsync("send-confirmation", step =>
+await ctx.RunStepAsync("send-confirmation", async step =>
 {
+    await Task.Delay(50, ct);
     Console.WriteLine($"[{input.Email}] confirmation email sent");
-    return Task.CompletedTask;
 });
 
 var confirmed = await ctx.WaitSignalAsync<EmailConfirmed>("email-confirmed", input.ConfirmWithin);
@@ -32,6 +32,12 @@ if (confirmed.TimedOut)
     Console.WriteLine($"[{input.Email}] not confirmed in time");
     await ctx.CancelAsync("not confirmed in time");
 }
+
+await ctx.RunStepAsync("create-user", async step =>
+{
+    await users.CreateIfAbsentAsync(input.Email, input.DisplayName, ct);
+    Console.WriteLine($"[{input.Email}] user created");
+});
 ```
 
 ## 2. Create the user only after the confirmation
@@ -41,11 +47,10 @@ Only now does the sign-up become a real user. The insert is keyed by the email, 
 `pending-signup.cs` (excerpt):
 
 ```csharp
-await ctx.RunStepAsync("create-user", step =>
+await ctx.RunStepAsync("create-user", async step =>
 {
-    users.CreateIfAbsent(input.Email, input.DisplayName);
+    await users.CreateIfAbsentAsync(input.Email, input.DisplayName, ct);
     Console.WriteLine($"[{input.Email}] user created");
-    return Task.CompletedTask;
 });
 ```
 

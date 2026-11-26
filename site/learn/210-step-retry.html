@@ -79,8 +79,8 @@
 {
     <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;reserve-slot&quot;</span>, <span class="k">async</span> step =&gt;
     {
+        <span class="k">await</span> Task.Delay(50, ct);
         Console.WriteLine(<span class="s">$&quot;[{input.City}] report slot reserved&quot;</span>);
-        <span class="k">await</span> Task.CompletedTask;
     });
 
     <span class="k">try</span>
@@ -102,8 +102,8 @@
         <span class="c">// skips this block, which is why the release is a step of its own and safe to repeat.</span>
         <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;release-slot&quot;</span>, <span class="k">async</span> step =&gt;
         {
+            <span class="k">await</span> Task.Delay(50, ct);
             Console.WriteLine(<span class="s">$&quot;[{input.City}] report slot released; the job fails for good&quot;</span>);
-            <span class="k">await</span> Task.CompletedTask;
         });
         <span class="k">throw</span>;
     }
@@ -132,8 +132,8 @@
 <span class="hl">    <span class="c">// skips this block, which is why the release is a step of its own and safe to repeat.</span></span>
 <span class="hl">    <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;release-slot&quot;</span>, <span class="k">async</span> step =&gt;</span>
 <span class="hl">    {</span>
+<span class="hl">        <span class="k">await</span> Task.Delay(50, ct);</span>
 <span class="hl">        Console.WriteLine(<span class="s">$&quot;[{input.City}] report slot released; the job fails for good&quot;</span>);</span>
-<span class="hl">        <span class="k">await</span> Task.CompletedTask;</span>
 <span class="hl">    });</span>
 <span class="hl">    <span class="k">throw</span>;</span>
 <span class="hl">}</span>

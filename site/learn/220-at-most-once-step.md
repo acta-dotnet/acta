@@ -11,14 +11,17 @@ The step's start is recorded before its body runs. When the process dies inside 
 ```csharp
 await context.RunStepAsync(
     "charge-card",
-    step =>
+    async step =>
     {
         // Simulated external system: this write cannot share Acta's SQL transaction.
-        File.AppendAllText(SideEffectFile(context.JobRef), $"{input.OrderId}:{input.AmountCents}{Environment.NewLine}");
+        await File.AppendAllTextAsync(
+            SideEffectFile(context.JobRef),
+            $"{input.OrderId}:{input.AmountCents}{Environment.NewLine}",
+            ct
+        );
         Console.WriteLine("SIDE EFFECT COMMITTED. Terminating before Acta can record the step outcome...");
         Console.Out.Flush();
         Environment.FailFast("Intentional at-most-once lab crash after the external side effect.");
-        return Task.CompletedTask;
     },
     options => options.AtMostOnce()
 );
@@ -49,14 +52,17 @@ try
 {
     await context.RunStepAsync(
         "charge-card",
-        step =>
+        async step =>
         {
             // Simulated external system: this write cannot share Acta's SQL transaction.
-            File.AppendAllText(SideEffectFile(context.JobRef), $"{input.OrderId}:{input.AmountCents}{Environment.NewLine}");
+            await File.AppendAllTextAsync(
+                SideEffectFile(context.JobRef),
+                $"{input.OrderId}:{input.AmountCents}{Environment.NewLine}",
+                ct
+            );
             Console.WriteLine("SIDE EFFECT COMMITTED. Terminating before Acta can record the step outcome...");
             Console.Out.Flush();
             Environment.FailFast("Intentional at-most-once lab crash after the external side effect.");
-            return Task.CompletedTask;
         },
         options => options.AtMostOnce()
     );

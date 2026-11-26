@@ -76,14 +76,17 @@
 <p>The step's start is recorded before its body runs. When the process dies inside the body, the replay does not call it again: the step throws <code>StepInterruptedException</code> instead.</p>
 <figure class="listing"><figcaption><span class="file">at-most-once-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy at-most-once-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> context.RunStepAsync(</span>
 <span class="hl">    <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,</span>
-<span class="hl">    step =&gt;</span>
+<span class="hl">    <span class="k">async</span> step =&gt;</span>
 <span class="hl">    {</span>
 <span class="hl">        <span class="c">// Simulated external system: this write cannot share Acta's SQL transaction.</span></span>
-<span class="hl">        File.AppendAllText(SideEffectFile(context.JobRef), <span class="s">$&quot;{input.OrderId}:{input.AmountCents}{Environment.NewLine}&quot;</span>);</span>
+<span class="hl">        <span class="k">await</span> File.AppendAllTextAsync(</span>
+<span class="hl">            SideEffectFile(context.JobRef),</span>
+<span class="hl">            <span class="s">$&quot;{input.OrderId}:{input.AmountCents}{Environment.NewLine}&quot;</span>,</span>
+<span class="hl">            ct</span>
+<span class="hl">        );</span>
 <span class="hl">        Console.WriteLine(<span class="s">&quot;SIDE EFFECT COMMITTED. Terminating before Acta can record the step outcome...&quot;</span>);</span>
 <span class="hl">        Console.Out.Flush();</span>
 <span class="hl">        Environment.FailFast(<span class="s">&quot;Intentional at-most-once lab crash after the external side effect.&quot;</span>);</span>
-<span class="hl">        <span class="k">return</span> Task.CompletedTask;</span>
 <span class="hl">    },</span>
 <span class="hl">    options =&gt; options.AtMostOnce()</span>
 <span class="hl">);</span></code></pre></figure>
@@ -94,14 +97,17 @@
 {
     <span class="k">await</span> context.RunStepAsync(
         <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,
-        step =&gt;
+        <span class="k">async</span> step =&gt;
         {
             <span class="c">// Simulated external system: this write cannot share Acta's SQL transaction.</span>
-            File.AppendAllText(SideEffectFile(context.JobRef), <span class="s">$&quot;{input.OrderId}:{input.AmountCents}{Environment.NewLine}&quot;</span>);
+            <span class="k">await</span> File.AppendAllTextAsync(
+                SideEffectFile(context.JobRef),
+                <span class="s">$&quot;{input.OrderId}:{input.AmountCents}{Environment.NewLine}&quot;</span>,
+                ct
+            );
             Console.WriteLine(<span class="s">&quot;SIDE EFFECT COMMITTED. Terminating before Acta can record the step outcome...&quot;</span>);
             Console.Out.Flush();
             Environment.FailFast(<span class="s">&quot;Intentional at-most-once lab crash after the external side effect.&quot;</span>);
-            <span class="k">return</span> Task.CompletedTask;
         },
         options =&gt; options.AtMostOnce()
     );

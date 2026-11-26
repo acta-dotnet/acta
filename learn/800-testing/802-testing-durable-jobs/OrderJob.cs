@@ -16,21 +16,35 @@ public sealed class Warehouse
 {
     private readonly ConcurrentDictionary<string, int> _reservations = new();
 
-    public void Reserve(string orderId) => _reservations.AddOrUpdate(orderId, 1, (_, count) => count + 1);
+    public Task ReserveAsync(string orderId, CancellationToken ct)
+    {
+        _reservations.AddOrUpdate(orderId, 1, (_, count) => count + 1);
+        return Task.CompletedTask;
+    }
 
     public int ReservationsFor(string orderId) => _reservations.GetValueOrDefault(orderId);
 }
 
-public sealed class OrderJob(Warehouse warehouse)
+// The payment system the job charges, counted per order as the warehouse counts its reservations.
+public sealed class Payments
+{
+    private readonly ConcurrentDictionary<string, int> _charges = new();
+
+    public Task ChargeAsync(string orderId, decimal amount, CancellationToken ct)
+    {
+        _charges.AddOrUpdate(orderId, 1, (_, count) => count + 1);
+        return Task.CompletedTask;
+    }
+
+    public int ChargesFor(string orderId) => _charges.GetValueOrDefault(orderId);
+}
+
+public sealed class OrderJob(Warehouse warehouse, Payments payments)
 {
     [Job("process-order")]
-    public async Task<OrderResult> Handle(PlaceOrder order, JobContext context)
+    public async Task<OrderResult> Handle(PlaceOrder order, JobContext context, CancellationToken ct)
     {
-        await context.RunStepAsync("reserve-stock", step =>
-        {
-            warehouse.Reserve(order.OrderId);
-            return Task.CompletedTask;
-        });
+        await context.RunStepAsync("reserve-stock", step => warehouse.ReserveAsync(order.OrderId, ct));
 
         // Suspend until the signal arrives; on resume the job replays from the top but the recorded
         // reserve step is NOT re-run.
@@ -40,7 +54,7 @@ public sealed class OrderJob(Warehouse warehouse)
             return new OrderResult(order.OrderId, Charged: false);
         }
 
-        await context.RunStepAsync("charge", step => Task.CompletedTask);
+        await context.RunStepAsync("charge", step => payments.ChargeAsync(order.OrderId, order.Amount, ct));
         return new OrderResult(order.OrderId, Charged: true);
     }
 }
