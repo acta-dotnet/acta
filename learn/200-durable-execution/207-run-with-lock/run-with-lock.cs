@@ -37,16 +37,12 @@ namespace Acta.Learn.RunWithLock
         {
             // learn: Run the work under a named lock
             // Named lock held for the action; same key serializes both concurrently-running jobs. To exclude the whole job instead, set ConcurrencyKey on enqueue (see 209-concurrency-key).
-            await context.RunWithLockAsync(
-                "inventory",
-                async token =>
-                {
-                    Console.WriteLine($"[{input.Sku}] acquired lock, updating inventory...");
-                    await Task.Delay(1000, token);
-                    Console.WriteLine($"[{input.Sku}] done, releasing lock");
-                },
-                ct: ct
-            );
+            await context.RunWithLockAsync("inventory", async () =>
+            {
+                Console.WriteLine($"[{input.Sku}] acquired lock, updating inventory...");
+                await Task.Delay(1000, ct);
+                Console.WriteLine($"[{input.Sku}] done, releasing lock");
+            });
             // learn: end
         }
     }

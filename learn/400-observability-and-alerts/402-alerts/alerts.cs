@@ -57,8 +57,7 @@ namespace Acta.Learn.Alerts
                     title: $"Backup verification failed: {input.FolderName}",
                     message: $"The nightly backup of '{input.FolderName}' is missing or corrupt.",
                     severityCode: AlertSeverityCode.Error,
-                    deduplicationKey: $"backup-failed:{input.FolderName}",
-                    ct: ct
+                    deduplicationKey: $"backup-failed:{input.FolderName}"
                 );
                 // learn: end
                 Console.WriteLine($"[{input.FolderName}] backup is bad - alert raised");

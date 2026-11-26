@@ -18,7 +18,7 @@ public sealed class AlertsJobReplayTests
         var ct = TestContext.Current.CancellationToken;
         foreach (var e in events)
         {
-            await ctx.SetVariableAsync(Skip(e).VariableName, Skip(e).Record("test-ns", "invalid-event", "ArgumentException", "staged"), ct);
+            await ctx.SetVariableAsync(Skip(e).VariableName, Skip(e).Record("test-ns", "invalid-event", "ArgumentException", "staged"));
         }
 
         var alerts = services.GetRequiredService<AlertsOperations>();
@@ -28,7 +28,7 @@ public sealed class AlertsJobReplayTests
         Assert.Equal(events.Select(e => e.EventId), attempts);
         foreach (var e in events)
         {
-            Assert.False(await ctx.ExistsVariableAsync(Skip(e).VariableName, ct));
+            Assert.False(await ctx.ExistsVariableAsync(Skip(e).VariableName));
         }
     }
 
@@ -43,12 +43,12 @@ public sealed class AlertsJobReplayTests
         using var services = Session([e], attempts).Services();
         var ctx = new RecordingJobContext();
         var ct = TestContext.Current.CancellationToken;
-        await ctx.SetVariableAsync(Skip(e).VariableName, "staged", ct);
+        await ctx.SetVariableAsync(Skip(e).VariableName, "staged");
 
         await Job(services.GetRequiredService<AlertsOperations>()).Handle(ctx, ct);
 
         Assert.Empty(attempts);
-        Assert.False(await ctx.ExistsVariableAsync(Skip(e).VariableName, ct));
+        Assert.False(await ctx.ExistsVariableAsync(Skip(e).VariableName));
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class AlertsJobReplayTests
         using var services = Session([e], attempts).Services();
         var ctx = new RecordingJobContext();
         var ct = TestContext.Current.CancellationToken;
-        await ctx.SetVariableAsync(Skip(e).VariableName, "staged", ct);
+        await ctx.SetVariableAsync(Skip(e).VariableName, "staged");
         var alerts = services.GetRequiredService<AlertsOperations>();
         var job = new AlertsJob(alerts, new FixedClock(), channels: null!, transports: null!, Options.Create(new JobsOptions()))
         {
@@ -69,7 +69,7 @@ public sealed class AlertsJobReplayTests
         await job.Handle(ctx, ct);
 
         Assert.Empty(attempts);
-        Assert.True(await ctx.ExistsVariableAsync(Skip(e).VariableName, ct));
+        Assert.True(await ctx.ExistsVariableAsync(Skip(e).VariableName));
     }
 
     private static ScriptedSession Session(AlertableEvent[] events, List<long> attempts) =>

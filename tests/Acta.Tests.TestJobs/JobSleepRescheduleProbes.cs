@@ -14,42 +14,42 @@ public static class JobSleepRescheduleProbes
     [Job("job-reschedule-delay")]
     public static async Task RescheduleDelay(JobContext ctx, CancellationToken ct)
     {
-        await ctx.SetVariableAsync("ran.before", true, ct);
-        await ctx.RescheduleAsync(TimeSpan.FromMinutes(10), "cooldown", ct);
-        await ctx.SetVariableAsync("ran.after", true, ct);
+        await ctx.SetVariableAsync("ran.before", true);
+        await ctx.RescheduleAsync(TimeSpan.FromMinutes(10), "cooldown");
+        await ctx.SetVariableAsync("ran.after", true);
     }
 
     [Job("job-reschedule-until-past")]
     public static Task RescheduleUntilPast(JobContext ctx, CancellationToken ct) =>
-        ctx.RescheduleUntilAsync(DateTimeOffset.UtcNow.AddMinutes(-5), "immediate", ct);
+        ctx.RescheduleUntilAsync(DateTimeOffset.UtcNow.AddMinutes(-5), "immediate");
 
     [Job("job-sleep-basic")]
     public static async Task SleepBasic(JobContext ctx, CancellationToken ct)
     {
-        await ctx.SetVariableAsync("ran.before", true, ct);
-        await ctx.SleepAsync("nap", TimeSpan.FromMinutes(10), "waiting", ct);
-        await ctx.SetVariableAsync("ran.after", true, ct);
+        await ctx.SetVariableAsync("ran.before", true);
+        await ctx.SleepAsync("nap", TimeSpan.FromMinutes(10), "waiting");
+        await ctx.SetVariableAsync("ran.after", true);
     }
 
     [Job("job-sleep-then-reschedule")]
     public static async Task SleepThenReschedule(JobContext ctx, CancellationToken ct)
     {
-        await ctx.SleepAsync("nap", TimeSpan.FromMinutes(10), "waiting", ct);
-        await ctx.RescheduleAsync(TimeSpan.FromMinutes(10), "cooldown", ct);
+        await ctx.SleepAsync("nap", TimeSpan.FromMinutes(10), "waiting");
+        await ctx.RescheduleAsync(TimeSpan.FromMinutes(10), "cooldown");
     }
 
     [Job("job-sleep-zero")]
     public static async Task SleepZero(JobContext ctx, CancellationToken ct)
     {
-        await ctx.SleepAsync("instant", TimeSpan.Zero, ct: ct);
-        await ctx.SetVariableAsync("ran.after", true, ct);
+        await ctx.SleepAsync("instant", TimeSpan.Zero);
+        await ctx.SetVariableAsync("ran.after", true);
     }
 
     [Job("job-sleep-reject")]
     public static async Task SleepReject(JobContext ctx, CancellationToken ct)
     {
-        await ctx.SleepAsync("second-name", TimeSpan.FromMinutes(10), ct: ct);
-        await ctx.SetVariableAsync("ran.after", true, ct);
+        await ctx.SleepAsync("second-name", TimeSpan.FromMinutes(10));
+        await ctx.SetVariableAsync("ran.after", true);
     }
 
     [Job("job-sleep-validation")]
@@ -59,10 +59,10 @@ public static class JobSleepRescheduleProbes
         // locals, since the build itself refuses such a constant (ACTA0152).
         string badName = "Bad Name",
             reservedName = "sys.reserved";
-        var invalid = await Rejects<ActaException>(() => ctx.SleepAsync(badName, TimeSpan.FromMinutes(1), ct: ct));
-        var reserved = await Rejects<ActaException>(() => ctx.SleepAsync(reservedName, TimeSpan.FromMinutes(1), ct: ct));
+        var invalid = await Rejects<ActaException>(() => ctx.SleepAsync(badName, TimeSpan.FromMinutes(1)));
+        var reserved = await Rejects<ActaException>(() => ctx.SleepAsync(reservedName, TimeSpan.FromMinutes(1)));
         // A remaining time computed against a passed deadline is negative, and the sleep it bounds is over.
-        await ctx.SleepAsync("neg", TimeSpan.FromSeconds(-1), ct: ct);
+        await ctx.SleepAsync("neg", TimeSpan.FromSeconds(-1));
         return new SleepValidationResult(invalid, reserved, NegativeDelayReturned: true);
     }
 

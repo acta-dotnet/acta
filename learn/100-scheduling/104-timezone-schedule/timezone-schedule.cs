@@ -38,7 +38,7 @@ namespace Acta.Learn.TimezoneSchedule
         // learn: end
         // The second schedule is here so the program prints while you watch. Intervals are absolute gaps and take no timezone.
         [Schedule("demo-tick", "PT15S")]
-        public Task Handle(DailyDigest input, JobContext context, CancellationToken ct)
+        public Task Handle(DailyDigest input, JobContext context)
         {
             Console.WriteLine(
                 $"{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(", ", context.TriggeringSchedules.Select(s => s.ScheduleName))}]"

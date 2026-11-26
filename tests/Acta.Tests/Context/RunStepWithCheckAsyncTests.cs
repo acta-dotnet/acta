@@ -1,6 +1,3 @@
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
 
 namespace Acta.Tests.Context;
@@ -12,15 +9,12 @@ namespace Acta.Tests.Context;
 public sealed class RunStepWithCheckAsyncTests
 {
     [Theory]
-    [InlineData("(step, ct) => api.ChargeAsync(ct), (step, ct) => api.FindChargeAsync(ct), ct", "reference")]
-    [InlineData("(step, ct) => api.ChargeAsync(ct), (step, ct) => api.FindChargeAsync(ct)", "reference")]
-    [InlineData("(step, ct) => api.ChargeAsync(ct), (step, ct) => api.FindChargeAsync(), ct", "reference")]
-    [InlineData("(step, ct) => api.CountAsync(ct), (step, ct) => api.FindCountAsync(ct), ct", "value")]
-    [InlineData("(step, ct) => api.CountAsync(ct), (step, ct) => api.FindCountAsync(ct)", "value")]
-    [InlineData("(step, ct) => api.SendAsync(ct), (step, ct) => api.WasSentAsync(ct), ct", "no result")]
-    [InlineData("(step, ct) => api.SendAsync(ct), (step, ct) => api.WasSentAsync(ct)", "no result")]
-    [InlineData("(step, ct) => api.ApproveAsync(ct), (step, ct) => api.WasApprovedAsync(ct), ct", "value")]
-    [InlineData("(step, ct) => api.ApproveAsync(ct), (step, ct) => api.WasSentAsync(ct), ct", "no result")]
+    [InlineData("step => api.ChargeAsync(ct), step => api.FindChargeAsync(ct)", "reference")]
+    [InlineData("step => api.ChargeAsync(ct), step => api.FindChargeAsync()", "reference")]
+    [InlineData("step => api.CountAsync(ct), step => api.FindCountAsync(ct)", "value")]
+    [InlineData("step => api.SendAsync(ct), step => api.WasSentAsync(ct)", "no result")]
+    [InlineData("step => api.ApproveAsync(ct), step => api.WasApprovedAsync(ct)", "value")]
+    [InlineData("step => api.ApproveAsync(ct), step => api.WasSentAsync(ct)", "no result")]
     public void A_check_binds_the_form_of_its_step(string arguments, string form)
     {
         var (bound, diagnostics) = Compile($"await ctx.RunStepWithCheckAsync(\"charge-card\", {arguments});");
@@ -30,9 +24,9 @@ public sealed class RunStepWithCheckAsyncTests
     }
 
     [Theory]
-    [InlineData("(step, ct) => api.ChargeAsync(ct), (step, ct) => api.FindCountAsync(ct), ct", "CS1662")]
-    [InlineData("(step, ct) => api.ChargeAsync(ct), o => o.AtMostOnce(), ct", "CS0453")]
-    [InlineData("(step, ct) => api.MaybeCountAsync(ct), (step, ct) => api.FindCountAsync(ct), ct", "CS1662")]
+    [InlineData("step => api.ChargeAsync(ct), step => api.FindCountAsync(ct)", "CS1662")]
+    [InlineData("step => api.ChargeAsync(ct), o => o.AtMostOnce()", "CS1061")]
+    [InlineData("step => api.MaybeCountAsync(ct), step => api.FindCountAsync(ct)", "CS1662")]
     public void A_check_that_does_not_fit_its_step_does_not_compile(string arguments, string error)
     {
         var (_, diagnostics) = Compile($"await ctx.RunStepWithCheckAsync(\"charge-card\", {arguments});");
@@ -44,11 +38,11 @@ public sealed class RunStepWithCheckAsyncTests
     // compile, and a nullable check binds the value form.
     [Theory]
     [InlineData(
-        "var approved = await ctx.RunStepWithCheckAsync(\"approve\", (step, ct) => api.ApproveAsync(ct), (step, ct) => api.WasSentAsync(ct), ct);",
+        "var approved = await ctx.RunStepWithCheckAsync(\"approve\", step => api.ApproveAsync(ct), step => api.WasSentAsync(ct));",
         "CS0815"
     )]
     [InlineData(
-        "bool approved = await ctx.RunStepWithCheckAsync(\"approve\", (step, ct) => api.ApproveAsync(ct), (step, ct) => api.WasSentAsync(ct), ct);",
+        "bool approved = await ctx.RunStepWithCheckAsync(\"approve\", step => api.ApproveAsync(ct), step => api.WasSentAsync(ct));",
         "CS0029"
     )]
     public void A_bool_result_read_from_a_bool_check_does_not_compile(string statement, string error) =>
@@ -59,10 +53,10 @@ public sealed class RunStepWithCheckAsyncTests
     public void A_nullable_reference_body_names_its_type_argument()
     {
         var inferred = Compile(
-            "await ctx.RunStepWithCheckAsync(\"charge-card\", (step, ct) => api.MaybeAsync(ct), (step, ct) => api.FindChargeAsync(ct), ct);"
+            "await ctx.RunStepWithCheckAsync(\"charge-card\", step => api.MaybeAsync(ct), step => api.FindChargeAsync(ct));"
         );
         var named = Compile(
-            "await ctx.RunStepWithCheckAsync<string?>(\"charge-card\", (step, ct) => api.MaybeAsync(ct), (step, ct) => api.FindChargeAsync(ct), ct);"
+            "await ctx.RunStepWithCheckAsync<string?>(\"charge-card\", step => api.MaybeAsync(ct), step => api.FindChargeAsync(ct));"
         );
 
         Assert.Equal("reference", inferred.Form);
@@ -75,42 +69,26 @@ public sealed class RunStepWithCheckAsyncTests
     public async Task A_null_body_or_check_is_refused_in_every_form()
     {
         var ctx = new RecordingJobContext();
-        var ct = TestContext.Current.CancellationToken;
 
         var refused = new[]
         {
             await Assert.ThrowsAsync<ArgumentNullException>(() =>
-                ctx.RunStepWithCheckAsync("charge", null!, (step, ct) => Task.FromResult<string?>(null), ct)
+                ctx.RunStepWithCheckAsync("charge", null!, step => Task.FromResult<string?>(null))
             ),
             await Assert.ThrowsAsync<ArgumentNullException>(() =>
-                ctx.RunStepWithCheckAsync(
-                    "charge",
-                    (step, ct) => Task.FromResult("ch_1"),
-                    (Func<StepContext, CancellationToken, Task<string?>>)null!,
-                    ct
-                )
+                ctx.RunStepWithCheckAsync("charge", step => Task.FromResult("ch_1"), (Func<StepContext, Task<string?>>)null!)
             ),
             await Assert.ThrowsAsync<ArgumentNullException>(() =>
-                ctx.RunStepWithCheckAsync("count", null!, (step, ct) => Task.FromResult<int?>(null), ct)
+                ctx.RunStepWithCheckAsync("count", null!, step => Task.FromResult<int?>(null))
             ),
             await Assert.ThrowsAsync<ArgumentNullException>(() =>
-                ctx.RunStepWithCheckAsync(
-                    "count",
-                    (step, ct) => Task.FromResult(1),
-                    (Func<StepContext, CancellationToken, Task<int?>>)null!,
-                    ct
-                )
+                ctx.RunStepWithCheckAsync("count", step => Task.FromResult(1), (Func<StepContext, Task<int?>>)null!)
             ),
             await Assert.ThrowsAsync<ArgumentNullException>(() =>
-                ctx.RunStepWithCheckAsync("refund", null!, (step, ct) => Task.FromResult(false), ct)
+                ctx.RunStepWithCheckAsync("refund", null!, step => Task.FromResult(false))
             ),
             await Assert.ThrowsAsync<ArgumentNullException>(() =>
-                ctx.RunStepWithCheckAsync(
-                    "refund",
-                    (step, ct) => Task.CompletedTask,
-                    (Func<StepContext, CancellationToken, Task<bool>>)null!,
-                    ct
-                )
+                ctx.RunStepWithCheckAsync("refund", step => Task.CompletedTask, (Func<StepContext, Task<bool>>)null!)
             ),
         };
 
@@ -120,55 +98,7 @@ public sealed class RunStepWithCheckAsyncTests
 
     private static (string? Form, string[] Diagnostics) Compile(string statement)
     {
-        var source = $$"""
-            #nullable enable
-            using System;
-            using System.Threading;
-            using System.Threading.Tasks;
-            using Acta;
-
-            namespace ShapeTests;
-
-            public sealed class Api
-            {
-                public Task<string> ChargeAsync(CancellationToken ct) => Task.FromResult("ch_1");
-                public Task<string?> FindChargeAsync(CancellationToken ct) => Task.FromResult<string?>(null);
-                public Task<string?> FindChargeAsync() => Task.FromResult<string?>(null);
-                public Task<string?> MaybeAsync(CancellationToken ct) => Task.FromResult<string?>(null);
-                public Task<int> CountAsync(CancellationToken ct) => Task.FromResult(1);
-                public Task<int?> FindCountAsync(CancellationToken ct) => Task.FromResult<int?>(null);
-                public Task<int?> MaybeCountAsync(CancellationToken ct) => Task.FromResult<int?>(null);
-                public Task SendAsync(CancellationToken ct) => Task.CompletedTask;
-                public Task<bool> ApproveAsync(CancellationToken ct) => Task.FromResult(true);
-                public Task<bool> WasSentAsync(CancellationToken ct) => Task.FromResult(false);
-                public Task<bool?> WasApprovedAsync(CancellationToken ct) => Task.FromResult<bool?>(null);
-            }
-
-            public static class Handler
-            {
-                public static async Task Run(JobContext ctx, Api api, CancellationToken ct)
-                {
-                    {{statement}}
-                }
-            }
-            """;
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator)
-            .Append(typeof(JobContext).Assembly.Location)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(path => MetadataReference.CreateFromFile(path));
-        var tree = CSharpSyntaxTree.ParseText(source);
-        var compilation = CSharpCompilation.Create(
-            "ShapeTests",
-            [tree],
-            references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)
-        );
-        var call = tree.GetRoot()
-            .DescendantNodes()
-            .OfType<InvocationExpressionSyntax>()
-            .First(i => i.ToString().Contains("RunStepWithCheckAsync", StringComparison.Ordinal));
-        var method = compilation.GetSemanticModel(tree).GetSymbolInfo(call).Symbol as IMethodSymbol;
+        var (method, diagnostics) = ContextSnippet.Compile($"var api = new Api(); {statement}", "RunStepWithCheckAsync", Api);
         var form = method?.OriginalDefinition switch
         {
             null => null,
@@ -176,13 +106,23 @@ public sealed class RunStepWithCheckAsyncTests
             { TypeParameters: [{ HasValueTypeConstraint: true }] } => "value",
             _ => "reference",
         };
-        // Errors, and the nullable warnings (CS86xx) a caller's build would show for the call.
-        var diagnostics = compilation
-            .GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error || d.Id.StartsWith("CS86", StringComparison.Ordinal))
-            .Select(d => d.Id)
-            .Distinct()
-            .ToArray();
         return (form, diagnostics);
     }
+
+    private const string Api = """
+        public sealed class Api
+        {
+            public Task<string> ChargeAsync(CancellationToken ct) => Task.FromResult("ch_1");
+            public Task<string?> FindChargeAsync(CancellationToken ct) => Task.FromResult<string?>(null);
+            public Task<string?> FindChargeAsync() => Task.FromResult<string?>(null);
+            public Task<string?> MaybeAsync(CancellationToken ct) => Task.FromResult<string?>(null);
+            public Task<int> CountAsync(CancellationToken ct) => Task.FromResult(1);
+            public Task<int?> FindCountAsync(CancellationToken ct) => Task.FromResult<int?>(null);
+            public Task<int?> MaybeCountAsync(CancellationToken ct) => Task.FromResult<int?>(null);
+            public Task SendAsync(CancellationToken ct) => Task.CompletedTask;
+            public Task<bool> ApproveAsync(CancellationToken ct) => Task.FromResult(true);
+            public Task<bool> WasSentAsync(CancellationToken ct) => Task.FromResult(false);
+            public Task<bool?> WasApprovedAsync(CancellationToken ct) => Task.FromResult<bool?>(null);
+        }
+        """;
 }

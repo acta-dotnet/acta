@@ -13,8 +13,7 @@ var result = await context.MapAsync(
     "process",
     ids,
     itemKey: id => id,
-    child: id => new ProcessItem(id, ShouldFail: id == "item-b"),
-    ct
+    child: id => new ProcessItem(id, ShouldFail: id == "item-b")
 );
 
 var succeeded = result.Items.Count(i => i.Outcome.Succeeded);
@@ -34,8 +33,7 @@ var result = await context.MapAsync(
     "process",
     ids,
     itemKey: id => id,
-    child: id => new ProcessItem(id, ShouldFail: id == "item-b"),
-    ct
+    child: id => new ProcessItem(id, ShouldFail: id == "item-b")
 );
 
 var succeeded = result.Items.Count(i => i.Outcome.Succeeded);
@@ -64,12 +62,12 @@ In `child-failure-outcomes.cs` (excerpt):
 // Scenario 2: two children enqueued and waited for; one child fails. The handler calls
 // ThrowIfAnyFailed on the outcome, and the parent lands Failed at once, with no retry.
 [Job("run-join-escalated")]
-public async Task HandleJoinEscalated(RunJoinEscalated _, JobContext context, CancellationToken ct)
+public async Task HandleJoinEscalated(RunJoinEscalated _, JobContext context)
 {
-    var alpha = await context.EnqueueChildAsync("alpha", new RunChild("alpha", ShouldFail: false), ct);
-    var beta = await context.EnqueueChildAsync("beta", new RunChild("beta", ShouldFail: true), ct);
+    var alpha = await context.EnqueueChildAsync("alpha", new RunChild("alpha", ShouldFail: false));
+    var beta = await context.EnqueueChildAsync("beta", new RunChild("beta", ShouldFail: true));
 
-    var result = await context.WaitChildrenAsync([alpha, beta], ct);
+    var result = await context.WaitChildrenAsync([alpha, beta]);
 
     foreach (var child in result.Failed)
     {

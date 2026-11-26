@@ -9,31 +9,30 @@ The status says where the job is in Acta's terms. What it is doing in your terms
 The lines that matter:
 
 ```csharp
-await ctx.SetVariableAsync("stage", "charging", ct);
+await ctx.SetVariableAsync("stage", "charging");
 ```
 
 In `own-status-page.cs` (excerpt):
 
 ```csharp
-[Job("prepare-order", MaxAttempts = 3, Backoff = "2s")]
-public async Task Handle(PrepareOrder order, JobContext ctx, CancellationToken ct)
+public sealed class PrepareOrderJob
 {
-    await ctx.RunStepAsync(
-        "charge",
-        async (step, ct) =>
+    [Job("prepare-order", MaxAttempts = 3, Backoff = "2s")]
+    public async Task Handle(PrepareOrder order, JobContext ctx)
+    {
+        await ctx.RunStepAsync("charge", async step =>
         {
-            await ctx.SetVariableAsync("stage", "charging", ct);
+            await ctx.SetVariableAsync("stage", "charging");
             if (ctx.ExecutionNumber == 1)
             {
                 throw new InvalidOperationException("the payment provider timed out");
             }
-        },
-        ct
-    );
+        });
 
-    await ctx.RunStepAsync("hand-to-warehouse", async (step, ct) => await ctx.SetVariableAsync("stage", "packing", ct), ct);
-    await ctx.WaitSignalAsync("packed", ct);
-    await ctx.SetVariableAsync("stage", "shipped", ct);
+        await ctx.RunStepAsync("hand-to-warehouse", async step => await ctx.SetVariableAsync("stage", "packing"));
+        await ctx.WaitSignalAsync("packed");
+        await ctx.SetVariableAsync("stage", "shipped");
+    }
 }
 ```
 

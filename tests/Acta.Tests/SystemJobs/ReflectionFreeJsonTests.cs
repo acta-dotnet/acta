@@ -61,7 +61,7 @@ public sealed class ReflectionFreeJsonTests
         using var services = ledger.Session().Services(acta => acta.Services.AddSingleton<IJobPayloadSerializer>(json));
         var alerts = services.GetRequiredService<AlertsOperations>();
         var job = new AlertsJob(alerts, new FixedClock(), channels: null!, transports: null!, Options.Create(new JobsOptions()));
-        var ctx = SlotContext(services);
+        var ctx = SlotContext(services, ct);
 
         await job.Handle(ctx, ct);
         ledger.Events.Add(Event(13, 103));
@@ -74,7 +74,7 @@ public sealed class ReflectionFreeJsonTests
         Assert.Equal(new PoisonAlertEvent(11, PoisonJobId, DateTime.UnixEpoch.Ticks), Assert.Single(floor.Poison));
     }
 
-    private static RuntimeJobContext SlotContext(IServiceProvider services) =>
+    private static RuntimeJobContext SlotContext(IServiceProvider services, CancellationToken ct) =>
         new(
             new ClaimedJob(
                 JobId: 1000,
@@ -100,7 +100,7 @@ public sealed class ReflectionFreeJsonTests
             executionStore: services.GetRequiredService<ExecutionOperations>(),
             services.GetRequiredService<IJobPayloadSerializerRegistry>(),
             services.GetRequiredService<LocksOperations>(),
-            cancellationToken: CancellationToken.None,
+            cancellationToken: ct,
             firing: null,
             deadlineAtUtc: null
         );

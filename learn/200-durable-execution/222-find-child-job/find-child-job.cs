@@ -57,23 +57,23 @@ namespace Acta.Learn.FindChildJob
     public sealed class InvoiceJobs
     {
         [Job("send-invoices")]
-        public async Task Handle(SendInvoices batch, JobContext ctx, CancellationToken ct)
+        public async Task Handle(SendInvoices batch, JobContext ctx)
         {
             // learn: 1. Start each child under the item's own key
             // `itemKey` names each child after its item. The name is stored as the child's idempotency key, and it
             // is how a replay of the parent and a reader from outside find the same child.
-            var sent = await ctx.MapAsync("invoice", batch.InvoiceIds, itemKey: id => id, child: id => new SendInvoice(id), ct);
+            var sent = await ctx.MapAsync("invoice", batch.InvoiceIds, itemKey: id => id, child: id => new SendInvoice(id));
             // learn: end
             Console.WriteLine($"{sent.Items.Count(item => item.Outcome.Succeeded)} of {batch.InvoiceIds.Length} invoices sent");
         }
 
         [Job("send-invoice")]
-        public async Task Send(SendInvoice invoice, JobContext ctx, CancellationToken ct)
+        public async Task Send(SendInvoice invoice, JobContext ctx)
         {
             // FailAsync ends the job there, Failed with no retry, so only the other invoices print as sent.
             if (invoice.InvoiceId == 7)
             {
-                await ctx.FailAsync("the customer's address bounced", ct);
+                await ctx.FailAsync("the customer's address bounced");
             }
             Console.WriteLine($"invoice {invoice.InvoiceId} sent");
         }

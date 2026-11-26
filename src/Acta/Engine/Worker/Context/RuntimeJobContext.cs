@@ -173,11 +173,7 @@ internal sealed partial class RuntimeJobContext(
     }
 
     [DebuggerDisableUserUnhandledExceptions]
-    private protected override async Task<T> GetOrSetVariableCoreAsync<T>(
-        string name,
-        Func<CancellationToken, Task<T>> valueFactory,
-        CancellationToken ct
-    )
+    private protected override async Task<T> GetOrSetVariableCoreAsync<T>(string name, Func<Task<T>> valueFactory, CancellationToken ct)
     {
         var existing = await CheckpointAccess.GetAsync(_executionStore, Fence, CheckpointKindCode.Variable, name, ct);
         if (existing is not null)
@@ -185,7 +181,7 @@ internal sealed partial class RuntimeJobContext(
             return Deserialize<T>(existing);
         }
 
-        var value = await valueFactory(ct);
+        var value = await valueFactory();
         var payload = value is null ? JobPayload.None : JsonSerializer().Serialize(value);
         if (payload.IsNone || payload.IsJsonNull)
         {

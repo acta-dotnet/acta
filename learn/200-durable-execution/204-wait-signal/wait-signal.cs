@@ -192,12 +192,12 @@ namespace Acta.Learn.WaitSignal
     public sealed class ApproveExpenseJob
     {
         [Job("approve-expense")]
-        public async Task Handle(ApproveExpense expense, JobContext context, CancellationToken ct)
+        public async Task Handle(ApproveExpense expense, JobContext context)
         {
             // learn: 1. Wait for a named signal in the handler
             // `WaitSignalAsync` stores the wait as a row and ends this execution. The job reads `suspended`.
             // Suspends (no executor held) until the named signal is raised, then re-enters with the latched payload.
-            var decision = await context.WaitSignalAsync<Decision>("approval", ct);
+            var decision = await context.WaitSignalAsync<Decision>("approval");
             // learn: end
             var amount = expense.Amount.ToString("0.00", CultureInfo.InvariantCulture);
             Console.WriteLine($"[{expense.Id}] expense for {amount} EUR {(decision!.Approved ? "APPROVED" : "rejected")} by {decision.By}");

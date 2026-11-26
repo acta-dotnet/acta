@@ -31,17 +31,17 @@ public static class ChildTimeoutProbes
     [Job("job-child-with-grandchild")]
     public static async Task ChildWithGrandchild(JobContext ctx, CancellationToken ct)
     {
-        await ctx.EnqueueChildAsync("grand", ctx.JobNamespace, "job-wait-signal", JobPayload.None, ct: ct);
-        await ctx.WaitSignalAsync("go", ct);
+        await ctx.EnqueueChildAsync("grand", ctx.JobNamespace, "job-wait-signal", JobPayload.None);
+        await ctx.WaitSignalAsync("go");
     }
 
     [Job("job-parent-try-wait-child")]
     public static async Task<ChildWaitReport> ParentTryWaitChild(TryWaitChildStart input, JobContext ctx, CancellationToken ct)
     {
-        var child = await ctx.EnqueueChildAsync("only", ctx.JobNamespace, input.ChildJobName, JobPayload.None, ct: ct);
-        var result = await ctx.WaitChildAsync(child, LongWait, ct);
-        await ctx.NoteAsync("child wait resumed", ct);
-        await ctx.SetVariableAsync("ran.after", true, ct);
+        var child = await ctx.EnqueueChildAsync("only", ctx.JobNamespace, input.ChildJobName, JobPayload.None);
+        var result = await ctx.WaitChildAsync(child, LongWait);
+        await ctx.NoteAsync("child wait resumed");
+        await ctx.SetVariableAsync("ran.after", true);
         return Report(result);
     }
 
@@ -52,11 +52,11 @@ public static class ChildTimeoutProbes
     [Job("job-parent-try-wait-child-subtree")]
     public static async Task<ChildWaitReport> ParentTryWaitChildSubtree(JobContext ctx, CancellationToken ct)
     {
-        var slow = await ctx.EnqueueChildAsync("slow", ctx.JobNamespace, "job-child-with-grandchild", JobPayload.None, ct: ct);
-        await ctx.EnqueueChildAsync("sibling", ctx.JobNamespace, "job-wait-signal", JobPayload.None, ct: ct);
-        var result = await ctx.WaitChildAsync(slow, LongWait, ct);
-        await ctx.NoteAsync("child wait resumed", ct);
-        await ctx.SetVariableAsync("ran.after", true, ct);
+        var slow = await ctx.EnqueueChildAsync("slow", ctx.JobNamespace, "job-child-with-grandchild", JobPayload.None);
+        await ctx.EnqueueChildAsync("sibling", ctx.JobNamespace, "job-wait-signal", JobPayload.None);
+        var result = await ctx.WaitChildAsync(slow, LongWait);
+        await ctx.NoteAsync("child wait resumed");
+        await ctx.SetVariableAsync("ran.after", true);
         return Report(result);
     }
 
@@ -69,17 +69,17 @@ public static class ChildTimeoutProbes
     [Job("job-parent-try-wait-child-then-unbounded")]
     public static async Task ParentTryWaitChildThenUnbounded(JobContext ctx, CancellationToken ct)
     {
-        var child = await ctx.EnqueueChildAsync("only", ctx.JobNamespace, "job-wait-signal", JobPayload.None, ct: ct);
-        if (await ctx.ExistsVariableAsync("child.timed-out", ct))
+        var child = await ctx.EnqueueChildAsync("only", ctx.JobNamespace, "job-wait-signal", JobPayload.None);
+        if (await ctx.ExistsVariableAsync("child.timed-out"))
         {
-            await ctx.WaitChildAsync(child, ct);
-            await ctx.NoteAsync("unbounded child wait resumed", ct);
+            await ctx.WaitChildAsync(child);
+            await ctx.NoteAsync("unbounded child wait resumed");
             return;
         }
 
-        var result = await ctx.WaitChildAsync(child, LongWait, ct);
-        await ctx.SetVariableAsync("child.timed-out", result.TimedOut, ct);
-        await ctx.WaitSignalAsync("hold", ct);
+        var result = await ctx.WaitChildAsync(child, LongWait);
+        await ctx.SetVariableAsync("child.timed-out", result.TimedOut);
+        await ctx.WaitSignalAsync("hold");
     }
 
     /// <summary>
@@ -90,8 +90,8 @@ public static class ChildTimeoutProbes
     public static async Task<ChildWaitReport> ParentTryWaitForeignJob(TryWaitForeignStart input, JobContext ctx, CancellationToken ct)
     {
         var foreign = new EnqueueJobResponse(input.ForeignJobId, input.ForeignJobRef, EnqueueJobAction.Deduplicated);
-        var result = await ctx.WaitChildAsync(foreign, LongWait, ct);
-        await ctx.NoteAsync("foreign wait resumed", ct);
+        var result = await ctx.WaitChildAsync(foreign, LongWait);
+        await ctx.NoteAsync("foreign wait resumed");
         return Report(result);
     }
 
@@ -103,16 +103,16 @@ public static class ChildTimeoutProbes
     [Job("job-parent-try-wait-child-then-retry")]
     public static async Task<ChildWaitReport> ParentTryWaitChildThenRetry(JobContext ctx, CancellationToken ct)
     {
-        var first = await ctx.EnqueueChildAsync("first", ctx.JobNamespace, "job-wait-signal", JobPayload.None, ct: ct);
-        var result = await ctx.WaitChildAsync(first, LongWait, ct);
+        var first = await ctx.EnqueueChildAsync("first", ctx.JobNamespace, "job-wait-signal", JobPayload.None);
+        var result = await ctx.WaitChildAsync(first, LongWait);
         if (!result.TimedOut)
         {
             return Report(result);
         }
 
-        var replacement = await ctx.EnqueueChildAsync("second", ctx.JobNamespace, "job-child-quick", JobPayload.None, ct: ct);
-        var landed = await ctx.WaitChildAsync(replacement, ct);
-        await ctx.NoteAsync("replacement child joined", ct);
+        var replacement = await ctx.EnqueueChildAsync("second", ctx.JobNamespace, "job-child-quick", JobPayload.None);
+        var landed = await ctx.WaitChildAsync(replacement);
+        await ctx.NoteAsync("replacement child joined");
         return new ChildWaitReport(TimedOut: true, Completed: false, result.JobId, ChildOutcomeEntry.Of(landed));
     }
 

@@ -74,33 +74,47 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Send the step's key with the charge</h2>
 <p>The body is handed the step. Its key is the same on every pass through this step's row, so the run after a crash sends the key the first run sent, and the provider answers with the charge it kept. Every parameter comes from the job's input, because a provider refuses other parameters under a key it holds. With Stripe the same call is: <code>await new PaymentIntentService().CreateAsync(options, new RequestOptions { IdempotencyKey = step.IdempotencyKey }, ct)</code>.</p>
-<figure class="listing"><figcaption><span class="file">step-idempotency-key.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy step-idempotency-key.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> charge = <span class="k">await</span> ctx.RunStepAsync(</span>
-<span class="hl">    <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,</span>
-<span class="hl">    <span class="k">async</span> (step, ct) =&gt;</span>
-<span class="hl">    {</span>
-<span class="hl">        Console.WriteLine(<span class="s">$&quot;[{run.Name}] charge-card sends key {step.IdempotencyKey}&quot;</span>);</span>
-<span class="hl">        <span class="k">var</span> taken = <span class="k">await</span> payments.ChargeAsync(order.Customer, order.AmountCents, order.OrderId, step.IdempotencyKey, ct);</span>
-<span class="hl">        run.DieOnTheFirstRun(<span class="s">&quot;the provider took the charge; the process dies before Acta records the step&quot;</span>);</span>
-<span class="hl">        <span class="k">return</span> taken;</span>
-<span class="hl">    },</span>
-<span class="hl">    ct</span>
-<span class="hl">);</span>
+<figure class="listing"><figcaption><span class="file">step-idempotency-key.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy step-idempotency-key.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ChargeOrderJob(PaymentProvider payments, Shop shop, AppRun run)
+{
+    <span class="c">// A crash spends an attempt, so the job keeps a retry for the restarted app.</span>
+    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;charge-order&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>)]</span>
+    <span class="k">public</span> <span class="k">async</span> Task Handle(ChargeOrder order, JobContext ctx, CancellationToken ct)
+    {
+<span class="hl">        <span class="k">var</span> charge = <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>, <span class="k">async</span> step =&gt;</span>
+<span class="hl">        {</span>
+<span class="hl">            Console.WriteLine(<span class="s">$&quot;[{run.Name}] charge-card sends key {step.IdempotencyKey}&quot;</span>);</span>
+<span class="hl">            <span class="k">var</span> taken = <span class="k">await</span> payments.ChargeAsync(order.Customer, order.AmountCents, order.OrderId, step.IdempotencyKey, ct);</span>
+<span class="hl">            run.DieOnTheFirstRun(<span class="s">&quot;the provider took the charge; the process dies before Acta records the step&quot;</span>);</span>
+<span class="hl">            <span class="k">return</span> taken;</span>
+<span class="hl">        });</span>
 
-<span class="k">await</span> ctx.RunStepAsync(
-    <span class="s ct" data-ct="step" tabindex="0">&quot;record-payment&quot;</span>,
-    (step, ct) =&gt; shop.RecordPaymentAsync(step.IdempotencyKey, order.OrderId, charge.Id, ct),
-    ct
-);</code></pre></figure>
+        <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;record-payment&quot;</span>, step =&gt; shop.RecordPaymentAsync(step.IdempotencyKey, order.OrderId, charge.Id, ct));
+
+        Console.WriteLine(<span class="s">$&quot;[{run.Name}] {order.OrderId} paid with {charge.Id}&quot;</span>);
+    }
+}</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Make the step's own write safe to repeat</h2>
 <p>The payment row keeps this step's key in a unique column, so a repeat of the step writes no second row.</p>
-<figure class="listing"><figcaption><span class="file">step-idempotency-key.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy step-idempotency-key.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> ctx.RunStepAsync(</span>
-<span class="hl">    <span class="s ct" data-ct="step" tabindex="0">&quot;record-payment&quot;</span>,</span>
-<span class="hl">    (step, ct) =&gt; shop.RecordPaymentAsync(step.IdempotencyKey, order.OrderId, charge.Id, ct),</span>
-<span class="hl">    ct</span>
-<span class="hl">);</span>
+<figure class="listing"><figcaption><span class="file">step-idempotency-key.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy step-idempotency-key.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ChargeOrderJob(PaymentProvider payments, Shop shop, AppRun run)
+{
+    <span class="c">// A crash spends an attempt, so the job keeps a retry for the restarted app.</span>
+    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;charge-order&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>)]</span>
+    <span class="k">public</span> <span class="k">async</span> Task Handle(ChargeOrder order, JobContext ctx, CancellationToken ct)
+    {
+        <span class="k">var</span> charge = <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>, <span class="k">async</span> step =&gt;
+        {
+            Console.WriteLine(<span class="s">$&quot;[{run.Name}] charge-card sends key {step.IdempotencyKey}&quot;</span>);
+            <span class="k">var</span> taken = <span class="k">await</span> payments.ChargeAsync(order.Customer, order.AmountCents, order.OrderId, step.IdempotencyKey, ct);
+            run.DieOnTheFirstRun(<span class="s">&quot;the provider took the charge; the process dies before Acta records the step&quot;</span>);
+            <span class="k">return</span> taken;
+        });
 
-Console.WriteLine(<span class="s">$&quot;[{run.Name}] {order.OrderId} paid with {charge.Id}&quot;</span>);</code></pre></figure>
+<span class="hl">        <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;record-payment&quot;</span>, step =&gt; shop.RecordPaymentAsync(step.IdempotencyKey, order.OrderId, charge.Id, ct));</span>
+
+        Console.WriteLine(<span class="s">$&quot;[{run.Name}] {order.OrderId} paid with {charge.Id}&quot;</span>);
+    }
+}</code></pre></figure>
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>Charge each period in a job of its own</h2>
 <p>A per-occurrence schedule makes every firing a new job, and the step of a new job has a new key, so each month is charged once, and a retry inside a month charges nothing more.</p>
@@ -109,10 +123,8 @@ Console.WriteLine(<span class="s">$&quot;[{run.Name}] {order.OrderId} paid with 
 <span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;charge-monthly-fee&quot;</span>, ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]</span></span>
 <span class="hl">    <span class="a">[Schedule(<span class="s">&quot;monthly&quot;</span>, <span class="st" data-st="expression" tabindex="0">Cron.Monthly</span>)]</span></span>
 <span class="hl">    <span class="k">public</span> Task&lt;Charge&gt; Handle(JobContext ctx, CancellationToken ct) =&gt;</span>
-<span class="hl">        ctx.RunStepAsync(</span>
-<span class="hl">            <span class="s ct" data-ct="step" tabindex="0">&quot;charge-fee&quot;</span>,</span>
-<span class="hl">            (step, ct) =&gt; payments.ChargeAsync(<span class="s">&quot;cus_ada&quot;</span>, 9_00, <span class="s">$&quot;monthly fee, {ctx.JobRef.Bare}&quot;</span>, step.IdempotencyKey, ct),</span>
-<span class="hl">            ct</span>
+<span class="hl">        ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;charge-fee&quot;</span>, step =&gt;</span>
+<span class="hl">            payments.ChargeAsync(<span class="s">&quot;cus_ada&quot;</span>, 9_00, <span class="s">$&quot;monthly fee, {ctx.JobRef.Bare}&quot;</span>, step.IdempotencyKey, ct)</span>
 <span class="hl">        );</span>
 }</code></pre></figure>
 </section>

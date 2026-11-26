@@ -41,7 +41,7 @@ public static class ExecutionFenceProbe
         await gate.Release.Task.WaitAsync(ct);
         try
         {
-            await ctx.SetVariableAsync(ReceiptName, $"attempt-{ctx.ExecutionNumber}", ct);
+            await ctx.SetVariableAsync(ReceiptName, $"attempt-{ctx.ExecutionNumber}");
         }
         catch (Exception ex)
         {

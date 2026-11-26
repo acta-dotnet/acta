@@ -43,32 +43,24 @@ namespace Acta.Learn.StepRetry
         // learn: end
         public async Task Handle(FetchForecast input, JobContext context, CancellationToken ct)
         {
-            await context.RunStepAsync(
-                "reserve-slot",
-                async (step, ct) =>
-                {
-                    Console.WriteLine($"[{input.City}] report slot reserved");
-                    await Task.CompletedTask;
-                },
-                ct
-            );
+            await context.RunStepAsync("reserve-slot", async step =>
+            {
+                Console.WriteLine($"[{input.City}] report slot reserved");
+                await Task.CompletedTask;
+            });
 
             try
             {
-                await context.RunStepAsync(
-                    "call-weather-api",
-                    async (step, ct) =>
+                await context.RunStepAsync("call-weather-api", async step =>
+                {
+                    Console.WriteLine($"[{input.City}] calling weather API (attempt {context.ExecutionNumber})");
+                    await Task.Delay(50, ct);
+                    if (input.City == "Atlantis" || context.ExecutionNumber < 3)
                     {
-                        Console.WriteLine($"[{input.City}] calling weather API (attempt {context.ExecutionNumber})");
-                        await Task.Delay(50, ct);
-                        if (input.City == "Atlantis" || context.ExecutionNumber < 3)
-                        {
-                            throw new InvalidOperationException("weather API timeout");
-                        }
-                        Console.WriteLine($"[{input.City}] forecast: 18C, light rain");
-                    },
-                    ct
-                );
+                        throw new InvalidOperationException("weather API timeout");
+                    }
+                    Console.WriteLine($"[{input.City}] forecast: 18C, light rain");
+                });
             }
             // learn: 2. Compensate in a catch that fires only when the failure ends the job
             // EndsJob is true when this failure ends the job: on the last attempt, or on any attempt for one that is not retried.
@@ -76,15 +68,11 @@ namespace Acta.Learn.StepRetry
             {
                 // This failure ends the job, so give the slot back first. Best effort: a crash on the last attempt
                 // skips this block, which is why the release is a step of its own and safe to repeat.
-                await context.RunStepAsync(
-                    "release-slot",
-                    async (step, ct) =>
-                    {
-                        Console.WriteLine($"[{input.City}] report slot released; the job fails for good");
-                        await Task.CompletedTask;
-                    },
-                    ct
-                );
+                await context.RunStepAsync("release-slot", async step =>
+                {
+                    Console.WriteLine($"[{input.City}] report slot released; the job fails for good");
+                    await Task.CompletedTask;
+                });
                 throw;
             }
             // learn: end

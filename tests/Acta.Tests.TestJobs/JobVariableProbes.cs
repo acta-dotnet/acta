@@ -64,16 +64,16 @@ public static class JobVariableProbes
     [Job("job-variable-lifecycle")]
     public static async Task<VariableLifecycleResult> Lifecycle(JobContext ctx, CancellationToken ct)
     {
-        var absent = await ctx.GetVariableOrDefaultAsync<string>("fetch.status", ct);
-        var existsBefore = await ctx.ExistsVariableAsync("fetch.status", ct);
-        var defaultValue = await ctx.GetVariableOrDefaultAsync("missing.value", "fallback", ct);
+        var absent = await ctx.GetVariableOrDefaultAsync<string>("fetch.status");
+        var existsBefore = await ctx.ExistsVariableAsync("fetch.status");
+        var defaultValue = await ctx.GetVariableOrDefaultAsync("missing.value", "fallback");
         // Value-type default: an absent int must return the supplied default, not default(int) == 0.
-        var defaultIntAbsent = await ctx.GetVariableOrDefaultAsync("missing.count", -1, ct);
+        var defaultIntAbsent = await ctx.GetVariableOrDefaultAsync("missing.count", -1);
 
         var requiredAbsentValueTypeThrew = false;
         try
         {
-            await ctx.GetVariableAsync<int>("never.set.count", ct);
+            await ctx.GetVariableAsync<int>("never.set.count");
         }
         catch (InvalidOperationException)
         {
@@ -83,23 +83,23 @@ public static class JobVariableProbes
         var requiredAbsentMessage = "";
         try
         {
-            await ctx.GetVariableAsync<string>("never.set", ct);
+            await ctx.GetVariableAsync<string>("never.set");
         }
         catch (InvalidOperationException ex)
         {
             requiredAbsentMessage = ex.Message;
         }
 
-        await ctx.SetVariableAsync("fetch.status", "done", ct);
-        var existsAfterSet = await ctx.ExistsVariableAsync("fetch.status", ct);
-        var required = await ctx.GetVariableAsync<string>("fetch.status", ct);
+        await ctx.SetVariableAsync("fetch.status", "done");
+        var existsAfterSet = await ctx.ExistsVariableAsync("fetch.status");
+        var required = await ctx.GetVariableAsync<string>("fetch.status");
 
         var (inserted, existing, factoryCalls) = await GetOrSetRetryCountTwiceAsync(ctx, ct);
 
-        await ctx.SetVariableAsync("cleanup.target", "remove-me", ct);
-        var deleteFirst = await ctx.DeleteVariableAsync("cleanup.target", ct);
-        var deleteSecond = await ctx.DeleteVariableAsync("cleanup.target", ct);
-        var deleted = await ctx.GetVariableOrDefaultAsync<string>("cleanup.target", ct);
+        await ctx.SetVariableAsync("cleanup.target", "remove-me");
+        var deleteFirst = await ctx.DeleteVariableAsync("cleanup.target");
+        var deleteSecond = await ctx.DeleteVariableAsync("cleanup.target");
+        var deleted = await ctx.GetVariableOrDefaultAsync<string>("cleanup.target");
 
         return new VariableLifecycleResult(
             existsBefore,
@@ -122,15 +122,15 @@ public static class JobVariableProbes
     [Job("job-variable-persistence")]
     public static async Task<VariablePersistenceResult> Persistence(JobContext ctx, CancellationToken ct)
     {
-        await ctx.SetVariableAsync("fetch.status", "done", ct);
+        await ctx.SetVariableAsync("fetch.status", "done");
 
-        await ctx.SetVariableAsync("payload.empty-string", JobPayload.Json(string.Empty), ct);
-        var emptyString = await ctx.GetVariableAsync<string>("payload.empty-string", ct);
+        await ctx.SetVariableAsync("payload.empty-string", JobPayload.Json(string.Empty));
+        var emptyString = await ctx.GetVariableAsync<string>("payload.empty-string");
 
-        await ctx.SetVariableAsync("payload.empty-bytes", JobPayload.Bytes([]), ct);
-        var emptyBytes = await ctx.GetVariableAsync<byte[]>("payload.empty-bytes", ct);
+        await ctx.SetVariableAsync("payload.empty-bytes", JobPayload.Bytes([]));
+        var emptyBytes = await ctx.GetVariableAsync<byte[]>("payload.empty-bytes");
 
-        await ctx.SetProgressAsync("stage-two", ct);
+        await ctx.SetProgressAsync("stage-two");
 
         return new VariablePersistenceResult(emptyString, emptyBytes.Length);
     }
@@ -138,9 +138,9 @@ public static class JobVariableProbes
     [Job("job-variable-versioning")]
     public static async Task<VariableVersioningResult> Versioning(JobContext ctx, CancellationToken ct)
     {
-        await ctx.SetVariableAsync("fetch.status", "v1", ct);
-        await ctx.SetVariableAsync("fetch.status", "v2", ct);
-        var overwritten = await ctx.GetVariableAsync<string>("fetch.status", ct);
+        await ctx.SetVariableAsync("fetch.status", "v1");
+        await ctx.SetVariableAsync("fetch.status", "v2");
+        var overwritten = await ctx.GetVariableAsync<string>("fetch.status");
 
         var (inserted, existing, factoryCalls) = await GetOrSetRetryCountTwiceAsync(ctx, ct);
 
@@ -156,36 +156,36 @@ public static class JobVariableProbes
         foreach (var name in invalidNames)
         {
             // A name a handler records that breaks the rule is an ActaException, which fails the job at once.
-            invalidNamesRejected &= await ThrowsAsync<ActaException>(() => ctx.ExistsVariableAsync(name, ct));
+            invalidNamesRejected &= await ThrowsAsync<ActaException>(() => ctx.ExistsVariableAsync(name));
         }
 
         // A local, since the build itself refuses a reserved constant (ACTA0152).
         var reserved = "sys.progress";
-        var reservedSetRejected = await ThrowsAsync<ActaException>(() => ctx.SetVariableAsync(reserved, "bad", ct));
-        var reservedDeleteRejected = await ThrowsAsync<ActaException>(() => ctx.DeleteVariableAsync(reserved, ct));
-        var nonePayloadRejected = await ThrowsAsync<ArgumentException>(() => ctx.SetVariableAsync("payload.none", JobPayload.None, ct));
+        var reservedSetRejected = await ThrowsAsync<ActaException>(() => ctx.SetVariableAsync(reserved, "bad"));
+        var reservedDeleteRejected = await ThrowsAsync<ActaException>(() => ctx.DeleteVariableAsync(reserved));
+        var nonePayloadRejected = await ThrowsAsync<ArgumentException>(() => ctx.SetVariableAsync("payload.none", JobPayload.None));
         var unregisteredPayloadRejected = await ThrowsAsync<InvalidOperationException>(() =>
-            ctx.SetVariableAsync("payload.custom", JobPayload.CopyBytes(JobPayloadFormat.Custom(128, "test-custom"), [1]), ct)
+            ctx.SetVariableAsync("payload.custom", JobPayload.CopyBytes(JobPayloadFormat.Custom(128, "test-custom"), [1]))
         );
         var jsonNullPayloadRejected = await ThrowsAsync<ArgumentException>(() =>
-            ctx.SetVariableAsync("payload.json-null", JobPayload.CopyBytes(JobPayloadFormat.Json, Encoding.UTF8.GetBytes("null")), ct)
+            ctx.SetVariableAsync("payload.json-null", JobPayload.CopyBytes(JobPayloadFormat.Json, Encoding.UTF8.GetBytes("null")))
         );
         // Null stores nothing: setting null, or a value whose JSON is null, over a value removes the variable, and setting
         // null where there is none stores none.
-        await ctx.SetVariableAsync("null.value", "present", ct);
-        await ctx.SetVariableAsync<string?>("null.value", null, ct);
-        var nullSetRemoved = !await ctx.ExistsVariableAsync("null.value", ct);
-        await ctx.SetVariableAsync("json-null.value", "present", ct);
-        await ctx.SetVariableAsync("json-null.value", new JsonNullValue(1), ct);
-        var jsonNullSetRemoved = !await ctx.ExistsVariableAsync("json-null.value", ct);
-        await ctx.SetVariableAsync<string?>("null.never-set", null, ct);
-        var nullSetOverNothingStoresNone = !await ctx.ExistsVariableAsync("null.never-set", ct);
+        await ctx.SetVariableAsync("null.value", "present");
+        await ctx.SetVariableAsync<string?>("null.value", null);
+        var nullSetRemoved = !await ctx.ExistsVariableAsync("null.value");
+        await ctx.SetVariableAsync("json-null.value", "present");
+        await ctx.SetVariableAsync("json-null.value", new JsonNullValue(1));
+        var jsonNullSetRemoved = !await ctx.ExistsVariableAsync("json-null.value");
+        await ctx.SetVariableAsync<string?>("null.never-set", null);
+        var nullSetOverNothingStoresNone = !await ctx.ExistsVariableAsync("null.never-set");
         var nullFactoryRejected = await ThrowsAsync<InvalidOperationException>(() =>
-            ctx.GetOrSetVariableAsync<string>("null.factory", () => null!, ct)
+            ctx.GetOrSetVariableAsync<string>("null.factory", () => (string)null!)
         );
 
-        await ctx.SetVariableAsync("payload.empty-bytes", JobPayload.Bytes([]), ct);
-        var emptyBytes = await ctx.GetVariableAsync<byte[]>("payload.empty-bytes", ct);
+        await ctx.SetVariableAsync("payload.empty-bytes", JobPayload.Bytes([]));
+        var emptyBytes = await ctx.GetVariableAsync<byte[]>("payload.empty-bytes");
 
         return new VariableValidationResult(
             invalidNamesRejected,
@@ -208,12 +208,12 @@ public static class JobVariableProbes
     {
         if (ctx.ExecutionNumber == 1)
         {
-            await ctx.SetVariableAsync("stage", "packed", ct);
-            await ctx.SetVariableAsync<string?>("stage", null, ct);
-            await ctx.WaitSignalAsync("proceed", ct);
+            await ctx.SetVariableAsync("stage", "packed");
+            await ctx.SetVariableAsync<string?>("stage", null);
+            await ctx.WaitSignalAsync("proceed");
         }
 
-        return !await ctx.ExistsVariableAsync("stage", ct) && await ctx.GetVariableOrDefaultAsync<string>("stage", ct) is null;
+        return !await ctx.ExistsVariableAsync("stage") && await ctx.GetVariableOrDefaultAsync<string>("stage") is null;
     }
 
     [Job("job-variable-race")]
@@ -222,22 +222,16 @@ public static class JobVariableProbes
         var factoryCalls = 0;
         var tasks = Enumerable
             .Range(0, 16)
-            .Select(i =>
-                ctx.GetOrSetVariableAsync(
-                    "race.winner",
-                    async token =>
-                    {
-                        Interlocked.Increment(ref factoryCalls);
-                        await Task.Delay(10, token);
-                        return i;
-                    },
-                    ct
-                )
-            )
+            .Select(i => ctx.GetOrSetVariableAsync("race.winner", async () =>
+                {
+                    Interlocked.Increment(ref factoryCalls);
+                    await Task.Delay(10, ct);
+                    return i;
+                }))
             .ToArray();
 
         var observed = await Task.WhenAll(tasks);
-        var stored = await ctx.GetVariableAsync<int>("race.winner", ct);
+        var stored = await ctx.GetVariableAsync<int>("race.winner");
         return new VariableRaceResult(stored, observed.Distinct().Count(), observed, factoryCalls);
     }
 
@@ -246,68 +240,67 @@ public static class JobVariableProbes
     [Job("job-variable-roundtrip")]
     public static async Task<VariableRoundTripResult> RoundTrip(JobContext ctx, CancellationToken ct)
     {
-        await ctx.SetVariableAsync("primitive.true", true, ct);
-        await ctx.SetVariableAsync("primitive.false", false, ct);
-        await ctx.SetVariableAsync("primitive.int-max", int.MaxValue, ct);
-        await ctx.SetVariableAsync("primitive.int-min", int.MinValue, ct);
-        await ctx.SetVariableAsync("primitive.long-max", long.MaxValue, ct);
-        await ctx.SetVariableAsync("primitive.long-min", long.MinValue, ct);
-        await ctx.SetVariableAsync("primitive.decimal", 12345.67m, ct);
-        await ctx.SetVariableAsync("primitive.double", 123.456d, ct);
-        await ctx.SetVariableAsync("primitive.float", 123.456f, ct);
-        await ctx.SetVariableAsync("primitive.datetime", new DateTime(2025, 1, 1, 12, 30, 0, DateTimeKind.Unspecified), ct);
+        await ctx.SetVariableAsync("primitive.true", true);
+        await ctx.SetVariableAsync("primitive.false", false);
+        await ctx.SetVariableAsync("primitive.int-max", int.MaxValue);
+        await ctx.SetVariableAsync("primitive.int-min", int.MinValue);
+        await ctx.SetVariableAsync("primitive.long-max", long.MaxValue);
+        await ctx.SetVariableAsync("primitive.long-min", long.MinValue);
+        await ctx.SetVariableAsync("primitive.decimal", 12345.67m);
+        await ctx.SetVariableAsync("primitive.double", 123.456d);
+        await ctx.SetVariableAsync("primitive.float", 123.456f);
+        await ctx.SetVariableAsync("primitive.datetime", new DateTime(2025, 1, 1, 12, 30, 0, DateTimeKind.Unspecified));
 
-        await ctx.SetVariableAsync("string.empty", string.Empty, ct);
-        await ctx.SetVariableAsync("string.whitespace", "    ", ct);
-        await ctx.SetVariableAsync("string.special", "!@#$%^&*()_+-={}[]:\";'<>?,./", ct);
-        await ctx.SetVariableAsync("string.unicode", "你好世界", ct);
-        await ctx.SetVariableAsync("string.emoji", "🔥❤️🚀 Individuals and interactions 福", ct);
+        await ctx.SetVariableAsync("string.empty", string.Empty);
+        await ctx.SetVariableAsync("string.whitespace", "    ");
+        await ctx.SetVariableAsync("string.special", "!@#$%^&*()_+-={}[]:\";'<>?,./");
+        await ctx.SetVariableAsync("string.unicode", "你好世界");
+        await ctx.SetVariableAsync("string.emoji", "🔥❤️🚀 Individuals and interactions 福");
 
-        await ctx.SetVariableAsync("object.complex", new VariableComplexObject("complex test"), ct);
-        await ctx.SetVariableAsync("object.record", new VariableSomeRecord("record test", 123), ct);
-        await ctx.SetVariableAsync("object.list", new List<int> { 1, 2, 3, 4, 5 }, ct);
-        await ctx.SetVariableAsync("object.array", value, ct);
-        await ctx.SetVariableAsync("object.dictionary", new Dictionary<string, int> { { "key1", 100 }, { "key2", 200 } }, ct);
+        await ctx.SetVariableAsync("object.complex", new VariableComplexObject("complex test"));
+        await ctx.SetVariableAsync("object.record", new VariableSomeRecord("record test", 123));
+        await ctx.SetVariableAsync("object.list", new List<int> { 1, 2, 3, 4, 5 });
+        await ctx.SetVariableAsync("object.array", value);
+        await ctx.SetVariableAsync("object.dictionary", new Dictionary<string, int> { { "key1", 100 }, { "key2", 200 } });
 
-        await ctx.SetVariableAsync("overwrite.value", "initial", ct);
-        await ctx.SetVariableAsync("overwrite.value", "updated", ct);
+        await ctx.SetVariableAsync("overwrite.value", "initial");
+        await ctx.SetVariableAsync("overwrite.value", "updated");
 
-        await ctx.SetVariableAsync("large.value", new string('A', 10_000), ct);
+        await ctx.SetVariableAsync("large.value", new string('A', 10_000));
 
         var primitiveValues =
-            await ctx.GetVariableAsync<bool>("primitive.true", ct)
-            && !await ctx.GetVariableAsync<bool>("primitive.false", ct)
-            && await ctx.GetVariableAsync<int>("primitive.int-max", ct) == int.MaxValue
-            && await ctx.GetVariableAsync<int>("primitive.int-min", ct) == int.MinValue
-            && await ctx.GetVariableAsync<long>("primitive.long-max", ct) == long.MaxValue
-            && await ctx.GetVariableAsync<long>("primitive.long-min", ct) == long.MinValue
-            && await ctx.GetVariableAsync<decimal>("primitive.decimal", ct) == 12345.67m
-            && await ctx.GetVariableAsync<double>("primitive.double", ct) == 123.456d
-            && await ctx.GetVariableAsync<float>("primitive.float", ct) == 123.456f
-            && await ctx.GetVariableAsync<DateTime>("primitive.datetime", ct)
-                == new DateTime(2025, 1, 1, 12, 30, 0, DateTimeKind.Unspecified);
+            await ctx.GetVariableAsync<bool>("primitive.true")
+            && !await ctx.GetVariableAsync<bool>("primitive.false")
+            && await ctx.GetVariableAsync<int>("primitive.int-max") == int.MaxValue
+            && await ctx.GetVariableAsync<int>("primitive.int-min") == int.MinValue
+            && await ctx.GetVariableAsync<long>("primitive.long-max") == long.MaxValue
+            && await ctx.GetVariableAsync<long>("primitive.long-min") == long.MinValue
+            && await ctx.GetVariableAsync<decimal>("primitive.decimal") == 12345.67m
+            && await ctx.GetVariableAsync<double>("primitive.double") == 123.456d
+            && await ctx.GetVariableAsync<float>("primitive.float") == 123.456f
+            && await ctx.GetVariableAsync<DateTime>("primitive.datetime") == new DateTime(2025, 1, 1, 12, 30, 0, DateTimeKind.Unspecified);
 
         var stringValues =
-            await ctx.GetVariableAsync<string>("string.empty", ct) == string.Empty
-            && await ctx.GetVariableAsync<string>("string.whitespace", ct) == "    "
-            && await ctx.GetVariableAsync<string>("string.special", ct) == "!@#$%^&*()_+-={}[]:\";'<>?,./"
-            && await ctx.GetVariableAsync<string>("string.unicode", ct) == "你好世界"
-            && await ctx.GetVariableAsync<string>("string.emoji", ct) == "🔥❤️🚀 Individuals and interactions 福";
+            await ctx.GetVariableAsync<string>("string.empty") == string.Empty
+            && await ctx.GetVariableAsync<string>("string.whitespace") == "    "
+            && await ctx.GetVariableAsync<string>("string.special") == "!@#$%^&*()_+-={}[]:\";'<>?,./"
+            && await ctx.GetVariableAsync<string>("string.unicode") == "你好世界"
+            && await ctx.GetVariableAsync<string>("string.emoji") == "🔥❤️🚀 Individuals and interactions 福";
 
-        var list = await ctx.GetVariableAsync<List<int>>("object.list", ct);
-        var array = await ctx.GetVariableAsync<string[]>("object.array", ct);
-        var dictionary = await ctx.GetVariableAsync<Dictionary<string, int>>("object.dictionary", ct);
+        var list = await ctx.GetVariableAsync<List<int>>("object.list");
+        var array = await ctx.GetVariableAsync<string[]>("object.array");
+        var dictionary = await ctx.GetVariableAsync<Dictionary<string, int>>("object.dictionary");
         var objectValues =
-            await ctx.GetVariableAsync<VariableComplexObject>("object.complex", ct) == new VariableComplexObject("complex test")
-            && await ctx.GetVariableAsync<VariableSomeRecord>("object.record", ct) == new VariableSomeRecord("record test", 123)
+            await ctx.GetVariableAsync<VariableComplexObject>("object.complex") == new VariableComplexObject("complex test")
+            && await ctx.GetVariableAsync<VariableSomeRecord>("object.record") == new VariableSomeRecord("record test", 123)
             && list.SequenceEqual([1, 2, 3, 4, 5])
             && array.SequenceEqual(["apple", "banana", "cherry"])
             && dictionary.Count == 2
             && dictionary["key1"] == 100
             && dictionary["key2"] == 200;
 
-        var overwritten = await ctx.GetVariableAsync<string>("overwrite.value", ct);
-        var large = await ctx.GetVariableAsync<string>("large.value", ct);
+        var overwritten = await ctx.GetVariableAsync<string>("overwrite.value");
+        var large = await ctx.GetVariableAsync<string>("large.value");
 
         return new VariableRoundTripResult(primitiveValues, stringValues, objectValues, overwritten, large.Length);
     }
@@ -316,17 +309,11 @@ public static class JobVariableProbes
     public static async Task<VariableCorruptReadResult> CorruptReader(JobContext ctx, CancellationToken ct)
     {
         var factoryRan = false;
-        var rejected = await ThrowsAnyAsync(() =>
-            ctx.GetOrSetVariableAsync(
-                "corrupt.value",
-                () =>
-                {
-                    factoryRan = true;
-                    return new VariableComplexObject("fallback");
-                },
-                ct
-            )
-        );
+        var rejected = await ThrowsAnyAsync(() => ctx.GetOrSetVariableAsync("corrupt.value", () =>
+            {
+                factoryRan = true;
+                return new VariableComplexObject("fallback");
+            }));
         return new VariableCorruptReadResult(rejected, factoryRan);
     }
 
@@ -339,24 +326,16 @@ public static class JobVariableProbes
     )
     {
         var factoryCalls = 0;
-        var inserted = await ctx.GetOrSetVariableAsync(
-            "retry-count",
-            () =>
-            {
-                factoryCalls++;
-                return 7;
-            },
-            ct
-        );
-        var existing = await ctx.GetOrSetVariableAsync(
-            "retry-count",
-            () =>
-            {
-                factoryCalls++;
-                return 99;
-            },
-            ct
-        );
+        var inserted = await ctx.GetOrSetVariableAsync("retry-count", () =>
+        {
+            factoryCalls++;
+            return 7;
+        });
+        var existing = await ctx.GetOrSetVariableAsync("retry-count", () =>
+        {
+            factoryCalls++;
+            return 99;
+        });
         return (inserted, existing, factoryCalls);
     }
 

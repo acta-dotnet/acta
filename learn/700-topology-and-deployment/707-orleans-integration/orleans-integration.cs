@@ -156,17 +156,17 @@ namespace Acta.Learn.Wallets
         // after its backoff, and the attempt and its error are on the job's record.
         [Job("top-up-wallet", MaxAttempts = 3, Backoff = "1s")]
         // learn: end
-        public async Task Handle(TopUpWallet input, JobContext context, CancellationToken ct)
+        public async Task Handle(TopUpWallet input, JobContext context)
         {
             // learn: 4. Wait for the payment and call the grain back
             // The wait is a row in the database, not a call held open, so it can last days. Once a step is
             // recorded, a later run reuses it. When the receipt fails and the job runs again, the payment is not
             // requested again, the job does not wait again, and the grain is not told again.
-            await context.RunStepAsync("request-payment", (step, ct) => PaymentProvider.RequestAsync(input.Amount), ct);
-            await context.WaitSignalAsync("payment-confirmed", ct);
+            await context.RunStepAsync("request-payment", step => PaymentProvider.RequestAsync(input.Amount));
+            await context.WaitSignalAsync("payment-confirmed");
             var wallet = grains.GetGrain<IWalletGrain>(input.WalletId);
-            await context.RunStepAsync("add-to-balance", (step, ct) => wallet.AddToBalanceAsync(input.TopUpId, input.Amount), ct);
-            await context.RunStepAsync("send-receipt", (step, ct) => Receipts.SendAsync(input.Amount, context.ExecutionNumber), ct);
+            await context.RunStepAsync("add-to-balance", step => wallet.AddToBalanceAsync(input.TopUpId, input.Amount));
+            await context.RunStepAsync("send-receipt", step => Receipts.SendAsync(input.Amount, context.ExecutionNumber));
             // learn: end
         }
     }

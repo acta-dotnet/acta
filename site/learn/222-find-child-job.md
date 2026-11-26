@@ -9,7 +9,7 @@ A child's name on the reads is its idempotency key, `{map}/{key}` for a child th
 The lines that matter:
 
 ```csharp
-var sent = await ctx.MapAsync("invoice", batch.InvoiceIds, itemKey: id => id, child: id => new SendInvoice(id), ct);
+var sent = await ctx.MapAsync("invoice", batch.InvoiceIds, itemKey: id => id, child: id => new SendInvoice(id));
 ```
 
 In `find-child-job.cs` (excerpt):
@@ -18,19 +18,19 @@ In `find-child-job.cs` (excerpt):
 public sealed class InvoiceJobs
 {
     [Job("send-invoices")]
-    public async Task Handle(SendInvoices batch, JobContext ctx, CancellationToken ct)
+    public async Task Handle(SendInvoices batch, JobContext ctx)
     {
-        var sent = await ctx.MapAsync("invoice", batch.InvoiceIds, itemKey: id => id, child: id => new SendInvoice(id), ct);
+        var sent = await ctx.MapAsync("invoice", batch.InvoiceIds, itemKey: id => id, child: id => new SendInvoice(id));
         Console.WriteLine($"{sent.Items.Count(item => item.Outcome.Succeeded)} of {batch.InvoiceIds.Length} invoices sent");
     }
 
     [Job("send-invoice")]
-    public async Task Send(SendInvoice invoice, JobContext ctx, CancellationToken ct)
+    public async Task Send(SendInvoice invoice, JobContext ctx)
     {
         // FailAsync ends the job there, Failed with no retry, so only the other invoices print as sent.
         if (invoice.InvoiceId == 7)
         {
-            await ctx.FailAsync("the customer's address bounced", ct);
+            await ctx.FailAsync("the customer's address bounced");
         }
         Console.WriteLine($"invoice {invoice.InvoiceId} sent");
     }

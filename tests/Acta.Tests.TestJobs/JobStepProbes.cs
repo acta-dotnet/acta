@@ -20,32 +20,23 @@ public static class JobStepProbes
 
     // Typed step, single tick: runs once and returns the stored value as the job result.
     [Job("job-step-basic")]
-    public static Task<string> StepBasic(JobContext ctx, CancellationToken ct) =>
-        ctx.RunStepAsync(
-            "compute",
-            async (step, ct) =>
-            {
-                RecordInvocation(ctx.JobId);
-                await Task.CompletedTask;
-                return "ok";
-            },
-            ct: ct
-        );
+    public static Task<string> StepBasic(JobContext ctx, CancellationToken ct) => ctx.RunStepAsync("compute", async step =>
+        {
+            RecordInvocation(ctx.JobId);
+            await Task.CompletedTask;
+            return "ok";
+        });
 
     // Void step: succeeds with no result payload.
     [Job("job-step-void")]
     public static async Task StepVoid(JobContext ctx, CancellationToken ct)
     {
-        await ctx.RunStepAsync(
-            "side-effect",
-            async (step, ct) =>
-            {
-                RecordInvocation(ctx.JobId);
-                await Task.CompletedTask;
-            },
-            ct: ct
-        );
-        await ctx.SetVariableAsync("step.ran", true, ct);
+        await ctx.RunStepAsync("side-effect", async step =>
+        {
+            RecordInvocation(ctx.JobId);
+            await Task.CompletedTask;
+        });
+        await ctx.SetVariableAsync("step.ran", true);
     }
 
     // Replay: the step runs, then the handler waits on a signal. After the signal is raised the
@@ -54,18 +45,14 @@ public static class JobStepProbes
     [Job("job-step-replay")]
     public static async Task StepReplay(JobContext ctx, CancellationToken ct)
     {
-        var value = await ctx.RunStepAsync(
-            "once",
-            async (step, ct) =>
-            {
-                RecordInvocation(ctx.JobId);
-                await Task.CompletedTask;
-                return 7;
-            },
-            ct: ct
-        );
-        await ctx.WaitSignalAsync("proceed", ct);
-        await ctx.SetVariableAsync("step.value", value, ct);
+        var value = await ctx.RunStepAsync("once", async step =>
+        {
+            RecordInvocation(ctx.JobId);
+            await Task.CompletedTask;
+            return 7;
+        });
+        await ctx.WaitSignalAsync("proceed");
+        await ctx.SetVariableAsync("step.value", value);
     }
 
     /// <summary>Per-job, per-step body invocation count, for a spec that tells two steps of one job apart.</summary>
@@ -77,78 +64,56 @@ public static class JobStepProbes
     // A wait inside an ordinary step: the first pass suspends at the wait, and the replay runs the body again up to
     // the wait, which returns because the signal is set.
     [Job("job-step-wait")]
-    public static Task<string> StepWait(JobContext ctx, CancellationToken ct) =>
-        ctx.RunStepAsync(
-            "approve",
-            async (step, ct) =>
-            {
-                RecordInvocation(ctx.JobId);
-                await ctx.WaitSignalAsync("approval", ct);
-                return "approved";
-            },
-            ct: ct
-        );
+    public static Task<string> StepWait(JobContext ctx, CancellationToken ct) => ctx.RunStepAsync("approve", async step =>
+        {
+            RecordInvocation(ctx.JobId);
+            await ctx.WaitSignalAsync("approval");
+            return "approved";
+        });
 
     // A wait inside an ordinary step, then one failure past it. MaxAttempts = 2 leaves that failure a retry only when
     // the resume after the wait charged nothing.
     [Job("job-step-wait-then-fail", MaxAttempts = 2, Backoff = "0s")]
-    public static Task StepWaitThenFail(JobContext ctx, CancellationToken ct) =>
-        ctx.RunStepAsync(
-            "approve",
-            async (step, ct) =>
+    public static Task StepWaitThenFail(JobContext ctx, CancellationToken ct) => ctx.RunStepAsync("approve", async step =>
+        {
+            var n = RecordInvocation(ctx.JobId);
+            await ctx.WaitSignalAsync("approval");
+            if (n == 2)
             {
-                var n = RecordInvocation(ctx.JobId);
-                await ctx.WaitSignalAsync("approval", ct);
-                if (n == 2)
-                {
-                    throw new InvalidOperationException("transient failure past the wait");
-                }
-            },
-            ct: ct
-        );
+                throw new InvalidOperationException("transient failure past the wait");
+            }
+        });
 
     // Two steps; the second throws on its first invocation. The throw fails the attempt, and the retry replays the
     // first step from its stored outcome.
     [Job("job-step-throw", MaxAttempts = 3, Backoff = "0s")]
     public static async Task StepThrow(JobContext ctx, CancellationToken ct)
     {
-        await ctx.RunStepAsync(
-            "reserve",
-            (step, ct) =>
+        await ctx.RunStepAsync("reserve", step =>
+        {
+            RecordStepInvocation(ctx.JobId, "reserve");
+            return Task.CompletedTask;
+        });
+        await ctx.RunStepAsync("charge", step =>
+        {
+            if (RecordStepInvocation(ctx.JobId, "charge") == 1)
             {
-                RecordStepInvocation(ctx.JobId, "reserve");
-                return Task.CompletedTask;
-            },
-            ct
-        );
-        await ctx.RunStepAsync(
-            "charge",
-            (step, ct) =>
-            {
-                if (RecordStepInvocation(ctx.JobId, "charge") == 1)
-                {
-                    throw new InvalidOperationException("card declined once");
-                }
-                return Task.CompletedTask;
-            },
-            ct
-        );
+                throw new InvalidOperationException("card declined once");
+            }
+            return Task.CompletedTask;
+        });
     }
 
     // A body that returns null records no result, and the execution after the raise replays it as null without its body.
     [Job("job-step-null-replay")]
     public static async Task<bool> StepNullReplay(JobContext ctx, CancellationToken ct)
     {
-        var found = await ctx.RunStepAsync(
-            "lookup",
-            (step, ct) =>
-            {
-                RecordInvocation(ctx.JobId);
-                return Task.FromResult<string?>(null);
-            },
-            ct
-        );
-        await ctx.WaitSignalAsync("proceed", ct);
+        var found = await ctx.RunStepAsync("lookup", step =>
+        {
+            RecordInvocation(ctx.JobId);
+            return Task.FromResult<string?>(null);
+        });
+        await ctx.WaitSignalAsync("proceed");
         return found is null;
     }
 
@@ -160,17 +125,17 @@ public static class JobStepProbes
     {
         if (ctx.ExecutionNumber == 1)
         {
-            await ctx.RunStepAsync("count", (step, ct) => Task.FromResult<int?>(null), ct);
-            await ctx.WaitSignalAsync("proceed", ct);
+            await ctx.RunStepAsync("count", step => Task.FromResult<int?>(null));
+            await ctx.WaitSignalAsync("proceed");
         }
 
         try
         {
-            await ctx.RunStepAsync("count", (step, ct) => Task.FromResult(1), ct);
+            await ctx.RunStepAsync("count", step => Task.FromResult(1));
         }
         catch (Exception ex) when (ctx.EndsJob(ex))
         {
-            await ctx.SetVariableAsync("ended-by", ex.GetType().Name, ct);
+            await ctx.SetVariableAsync("ended-by", ex.GetType().Name);
             throw;
         }
     }
@@ -181,13 +146,12 @@ public static class JobStepProbes
     public static async Task<bool> StepNullAtMostOnce(JobContext ctx, CancellationToken ct) =>
         await ctx.RunStepAsync(
             "lookup",
-            (step, ct) =>
+            step =>
             {
                 RecordInvocation(ctx.JobId);
                 return Task.FromResult<string?>(null);
             },
-            options => options.AtMostOnce(),
-            ct
+            options => options.AtMostOnce()
         )
             is null;
 
@@ -195,18 +159,14 @@ public static class JobStepProbes
     [Job("job-step-null-reset")]
     public static async Task<bool> StepNullReset(NullStepReset input, JobContext ctx, CancellationToken ct)
     {
-        var found = await ctx.RunStepAsync(
-            "lookup",
-            (step, ct) =>
-            {
-                RecordInvocation(ctx.JobId);
-                return Task.FromResult<string?>(null);
-            },
-            ct
-        );
+        var found = await ctx.RunStepAsync("lookup", step =>
+        {
+            RecordInvocation(ctx.JobId);
+            return Task.FromResult<string?>(null);
+        });
         if (input.ResetAtEnd)
         {
-            await ctx.ResetStateAsync(ct);
+            await ctx.ResetStateAsync();
         }
         return found is null;
     }
@@ -215,28 +175,19 @@ public static class JobStepProbes
     [Job("job-step-json-null")]
     public static async Task<bool> StepJsonNull(JobContext ctx, CancellationToken ct)
     {
-        var value = await ctx.RunStepAsync(
-            "lookup",
-            (step, ct) =>
-            {
-                RecordInvocation(ctx.JobId);
-                return Task.FromResult<JsonNullValue?>(new JsonNullValue(1));
-            },
-            ct
-        );
-        await ctx.WaitSignalAsync("proceed", ct);
+        var value = await ctx.RunStepAsync("lookup", step =>
+        {
+            RecordInvocation(ctx.JobId);
+            return Task.FromResult<JsonNullValue?>(new JsonNullValue(1));
+        });
+        await ctx.WaitSignalAsync("proceed");
         return value is null;
     }
 
     // The unserializable body below in an at-most-once step, which a restart then finds interrupted.
     [Job("job-step-unserializable-result-at-most-once")]
     public static Task StepUnserializableResultAtMostOnce(JobContext ctx, CancellationToken ct) =>
-        ctx.RunStepAsync(
-            "unrecorded",
-            (step, ct) => UnrecordedAsync(ctx, new UnserializableOutput(ctx.JobId)),
-            options => options.AtMostOnce(),
-            ct
-        );
+        ctx.RunStepAsync("unrecorded", step => UnrecordedAsync(ctx, new UnserializableOutput(ctx.JobId)), options => options.AtMostOnce());
 
     /// <summary>The length of the text the oversize step probes return: past the small cap a spec sets.</summary>
     public const int OversizeStepResultLength = 4096;
@@ -244,14 +195,14 @@ public static class JobStepProbes
     // A step whose result is past the cap a spec sets, which the job returns as its own.
     [Job("job-step-oversize-result")]
     public static Task<string> StepOversizeResult(JobContext ctx, CancellationToken ct) =>
-        ctx.RunStepAsync("oversize", (step, ct) => OversizeAsync(ctx), ct);
+        ctx.RunStepAsync("oversize", step => OversizeAsync(ctx));
 
     // The same step, then a wait on a signal: the execution after the raise replays the step from its stored result.
     [Job("job-step-oversize-result-replay")]
     public static async Task<string> StepOversizeResultReplay(JobContext ctx, CancellationToken ct)
     {
-        var value = await ctx.RunStepAsync("oversize", (step, ct) => OversizeAsync(ctx), ct);
-        await ctx.WaitSignalAsync("proceed", ct);
+        var value = await ctx.RunStepAsync("oversize", step => OversizeAsync(ctx));
+        await ctx.WaitSignalAsync("proceed");
         return value;
     }
 
@@ -265,7 +216,7 @@ public static class JobStepProbes
     // running once proves the failure is not retried.
     [Job("job-step-unserializable-result")]
     public static async Task<long> StepUnserializableResult(JobContext ctx, CancellationToken ct) =>
-        (await ctx.RunStepAsync("unrecorded", (step, ct) => UnrecordedAsync(ctx, new UnserializableOutput(ctx.JobId)), ct)).Value;
+        (await ctx.RunStepAsync("unrecorded", step => UnrecordedAsync(ctx, new UnserializableOutput(ctx.JobId)))).Value;
 
     // The compensation idiom of the developer guide, around a step whose result cannot be recorded.
     [Job("job-step-unserializable-result-compensated")]
@@ -273,11 +224,11 @@ public static class JobStepProbes
     {
         try
         {
-            await ctx.RunStepAsync("unrecorded", (step, ct) => UnrecordedAsync(ctx, new UnserializableOutput(ctx.JobId)), ct);
+            await ctx.RunStepAsync("unrecorded", step => UnrecordedAsync(ctx, new UnserializableOutput(ctx.JobId)));
         }
         catch (Exception ex) when (ctx.EndsJob(ex))
         {
-            await ctx.RunStepAsync("compensate", (step, ct) => Task.CompletedTask, ct);
+            await ctx.RunStepAsync("compensate", step => Task.CompletedTask);
             throw;
         }
     }
@@ -290,8 +241,7 @@ public static class JobStepProbes
 
     // A body that resets the job's state deletes its own step's row, so the step's completion finds nothing to complete.
     [Job("job-step-reset-inside", MaxAttempts = 1)]
-    public static Task StepResetInside(JobContext ctx, CancellationToken ct) =>
-        ctx.RunStepAsync("resets", (step, ct) => ctx.ResetStateAsync(ct), ct);
+    public static Task StepResetInside(JobContext ctx, CancellationToken ct) => ctx.RunStepAsync("resets", step => ctx.ResetStateAsync());
 
     // An at-most-once body that throws fails the step. The parent's default budget has attempts left, so the job
     // failing at once proves the uncaught StepFailedException is not retried.
@@ -299,13 +249,12 @@ public static class JobStepProbes
     public static Task StepFail(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             "always-fails",
-            async (step, ct) =>
+            async step =>
             {
                 RecordInvocation(ctx.JobId);
                 await Task.CompletedTask;
                 throw new InvalidOperationException("boom");
             },
-            options => options.AtMostOnce(),
-            ct
+            options => options.AtMostOnce()
         );
 }

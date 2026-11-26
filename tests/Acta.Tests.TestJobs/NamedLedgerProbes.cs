@@ -19,17 +19,11 @@ public static class NamedLedgerProbes
     [Job("named-ledger-probe")]
     public static async Task Probe(JobContext ctx, CancellationToken ct)
     {
-        var alert = await ctx.AlertAsync(
-            "Probe alert",
-            "The probe raised it.",
-            AlertSeverityCode.Warning,
-            deduplicationKey: "probe",
-            ct: ct
-        );
-        await ctx.ResolveAlertAsync("probe", ct);
-        var child = await ctx.EnqueueChildAsync("child", new ChildEcho(1), ct: ct);
+        var alert = await ctx.AlertAsync("Probe alert", "The probe raised it.", AlertSeverityCode.Warning, deduplicationKey: "probe");
+        await ctx.ResolveAlertAsync("probe");
+        var child = await ctx.EnqueueChildAsync("child", new ChildEcho(1));
         Handed[ctx.JobId] = (ctx.JobRef, child.JobRef, alert);
-        await ctx.ResetStateAsync(ct);
+        await ctx.ResetStateAsync();
     }
 
     /// <summary>
@@ -39,11 +33,11 @@ public static class NamedLedgerProbes
     [Job("named-ledger-writes")]
     public static async Task<OwnRef> Writes(JobContext ctx, CancellationToken ct)
     {
-        await ctx.RunStepAsync("charge", (_, _) => Task.FromResult(ctx.JobRef), ct);
-        await ctx.SetVariableAsync("own", ctx.JobRef, ct);
-        await ctx.SetProgressAsync(ctx.JobRef, ct);
-        await ctx.NoteAsync("wrote", ctx.JobRef, ct);
-        await ctx.EnqueueChildAsync("child", new OwnRef(ctx.JobRef), ct);
+        await ctx.RunStepAsync("charge", step => Task.FromResult(ctx.JobRef));
+        await ctx.SetVariableAsync("own", ctx.JobRef);
+        await ctx.SetProgressAsync(ctx.JobRef);
+        await ctx.NoteAsync("wrote", ctx.JobRef);
+        await ctx.EnqueueChildAsync("child", new OwnRef(ctx.JobRef));
         return new OwnRef(ctx.JobRef);
     }
 
@@ -54,7 +48,7 @@ public static class NamedLedgerProbes
     /// <summary>Calls a child that fails for good, and fails with its outcome.</summary>
     [Job("named-ledger-failed-call", MaxAttempts = 1)]
     public static async Task FailedCall(JobContext ctx, CancellationToken ct) =>
-        (await ctx.CallChildAsync("doomed", TestJobsManifest.JobChildFail(), ct)).ThrowIfFailed();
+        (await ctx.CallChildAsync("doomed", TestJobsManifest.JobChildFail())).ThrowIfFailed();
 
     /// <summary>A schedule whose every occurrence is a root of its own, so a manual trigger mints the root's ref.</summary>
     [Job("named-ledger-scheduled", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]

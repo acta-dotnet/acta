@@ -76,7 +76,7 @@
 <p>The step's start is recorded before its body runs. When the process dies inside the body, the replay does not call it again: the step throws <code>StepInterruptedException</code> instead.</p>
 <figure class="listing"><figcaption><span class="file">at-most-once-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy at-most-once-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> context.RunStepAsync(</span>
 <span class="hl">    <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,</span>
-<span class="hl">    (step, ct) =&gt;</span>
+<span class="hl">    step =&gt;</span>
 <span class="hl">    {</span>
 <span class="hl">        <span class="c">// Simulated external system: this write cannot share Acta's SQL transaction.</span></span>
 <span class="hl">        File.AppendAllText(SideEffectFile(context.JobRef), <span class="s">$&quot;{input.OrderId}:{input.AmountCents}{Environment.NewLine}&quot;</span>);</span>
@@ -85,8 +85,7 @@
 <span class="hl">        Environment.FailFast(<span class="s">&quot;Intentional at-most-once lab crash after the external side effect.&quot;</span>);</span>
 <span class="hl">        <span class="k">return</span> Task.CompletedTask;</span>
 <span class="hl">    },</span>
-<span class="hl">    options =&gt; options.AtMostOnce(),</span>
-<span class="hl">    ct</span>
+<span class="hl">    options =&gt; options.AtMostOnce()</span>
 <span class="hl">);</span></code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Catch the interruption and reconcile</h2>
@@ -95,7 +94,7 @@
 {
     <span class="k">await</span> context.RunStepAsync(
         <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,
-        (step, ct) =&gt;
+        step =&gt;
         {
             <span class="c">// Simulated external system: this write cannot share Acta's SQL transaction.</span>
             File.AppendAllText(SideEffectFile(context.JobRef), <span class="s">$&quot;{input.OrderId}:{input.AmountCents}{Environment.NewLine}&quot;</span>);
@@ -104,8 +103,7 @@
             Environment.FailFast(<span class="s">&quot;Intentional at-most-once lab crash after the external side effect.&quot;</span>);
             <span class="k">return</span> Task.CompletedTask;
         },
-        options =&gt; options.AtMostOnce(),
-        ct
+        options =&gt; options.AtMostOnce()
     );
 }
 <span class="hl"><span class="k">catch</span> (StepInterruptedException interrupted)</span>

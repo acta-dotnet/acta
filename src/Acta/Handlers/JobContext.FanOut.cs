@@ -13,27 +13,23 @@ public abstract partial class JobContext
     /// outcomes come back in caller order. Never throws because a child failed and does not cancel siblings; branch on the
     /// outcome or call <see cref="ChildrenWaitOutcome.ThrowIfAnyFailed"/>.
     /// </summary>
-    public async Task<ChildrenWaitOutcome> WaitChildrenAsync(IReadOnlyList<EnqueueJobResponse> children, CancellationToken ct = default)
+    public async Task<ChildrenWaitOutcome> WaitChildrenAsync(IReadOnlyList<EnqueueJobResponse> children)
     {
         ThrowIfInAtMostOnceStep(nameof(WaitChildrenAsync));
         ValidateChildren(children);
-        var waits = await WaitChildGroupAsync(children, timeout: null, ct);
+        var waits = await WaitChildGroupAsync(children, timeout: null);
         return ChildrenWaitOutcome.From([.. waits.Select(wait => wait.Outcome)]);
     }
 
     /// <summary>
-    /// Bounded twin of <see cref="WaitChildrenAsync(IReadOnlyList{EnqueueJobResponse}, CancellationToken)"/>: the first pass stores
+    /// Bounded twin of <see cref="WaitChildrenAsync(IReadOnlyList{EnqueueJobResponse})"/>: the first pass stores
     /// <c>db_now + timeout</c> once as the join's deadline (whole seconds, at least one, for the whole join rather than per
     /// child), and every child on every replay waits toward that one instant, so the budget never restarts, except after
     /// <see cref="ResetStateAsync"/>, which clears the stored deadline with every other checkpoint. Children that landed
     /// keep their outcome; on expiry Acta cancels only the unfinished ones and their subtrees (<c>wait-timed-out</c>), and
     /// this Job resumes with the outcome either way.
     /// </summary>
-    public async Task<ChildrenWaitOutcome> WaitChildrenAsync(
-        IReadOnlyList<EnqueueJobResponse> children,
-        TimeSpan timeout,
-        CancellationToken ct = default
-    )
+    public async Task<ChildrenWaitOutcome> WaitChildrenAsync(IReadOnlyList<EnqueueJobResponse> children, TimeSpan timeout)
     {
         ThrowIfInAtMostOnceStep(nameof(WaitChildrenAsync));
         ValidateChildren(children);
@@ -44,7 +40,7 @@ public abstract partial class JobContext
             return ChildrenWaitOutcome.From([]);
         }
 
-        var waits = await WaitChildGroupAsync(children, timeout, ct);
+        var waits = await WaitChildGroupAsync(children, timeout);
         return ChildrenWaitOutcome.From([.. waits.Select(wait => wait.Outcome)]);
     }
 
@@ -62,41 +58,26 @@ public abstract partial class JobContext
     }
 
     /// <summary>
-    /// Fans out one child job per item and waits for all of them, returning outcomes keyed back to the items. The
-    /// group name plus the caller's stable item key derives a deterministic, parent-scoped child name (readable when
-    /// the key is name-safe, otherwise a stable hash), so a replay finds the same children and builds neither input nor
-    /// options for one already started. Duplicate keys are rejected before any child starts; every child starts before
-    /// any is awaited. Does not throw on a failed child and does not limit worker concurrency; branch on the outcome or
-    /// call <see cref="MapOutcome{TKey}.ThrowIfAnyFailed"/>.
+    /// Fans out one child job per item and waits for all of them, returning outcomes keyed back to the items. The group name plus the
+    /// caller's stable item key derives a deterministic, parent-scoped child name (readable when the key is name-safe, otherwise a
+    /// stable hash), so a replay finds the same children and builds neither input nor options for one already started. Duplicate keys
+    /// are rejected before any child starts; every child starts before any is awaited. Does not throw on a failed child and does not
+    /// limit worker concurrency; branch on the outcome or call <see cref="MapOutcome{TKey}.ThrowIfAnyFailed"/>.
+    /// <paramref name="configure"/> sets options for every child; the parent and each child's idempotency key stay the framework's.
     /// </summary>
     public Task<MapOutcome<TKey>> MapAsync<TItem, TKey, TInput>(
         string groupName,
         IEnumerable<TItem> items,
         Func<TItem, TKey> itemKey,
         Func<TItem, TInput> child,
-        CancellationToken ct = default
+        Action<JobEnqueueOptionsBuilder>? configure = null
     )
         where TKey : notnull
-        where TInput : notnull => MapOutcomesAsync(groupName, items, itemKey, child, timeout: null, configure: null, ct);
-
-    /// <summary>
-    /// <see cref="MapAsync{TItem, TKey, TInput}(string, IEnumerable{TItem}, Func{TItem, TKey}, Func{TItem, TInput}, CancellationToken)"/>
-    /// with options every child of the map gets; the parent and each child's idempotency key stay the framework's.
-    /// </summary>
-    public Task<MapOutcome<TKey>> MapAsync<TItem, TKey, TInput>(
-        string groupName,
-        IEnumerable<TItem> items,
-        Func<TItem, TKey> itemKey,
-        Func<TItem, TInput> child,
-        Action<JobEnqueueOptionsBuilder> configure,
-        CancellationToken ct = default
-    )
-        where TKey : notnull
-        where TInput : notnull => MapOutcomesAsync(groupName, items, itemKey, child, timeout: null, configure, ct);
+        where TInput : notnull => MapOutcomesAsync(groupName, items, itemKey, child, timeout: null, configure);
 
     /// <summary>
     /// Bounded twin of
-    /// <see cref="MapAsync{TItem, TKey, TInput}(string, IEnumerable{TItem}, Func{TItem, TKey}, Func{TItem, TInput}, CancellationToken)"/>:
+    /// <see cref="MapAsync{TItem, TKey, TInput}(string, IEnumerable{TItem}, Func{TItem, TKey}, Func{TItem, TInput}, Action{JobEnqueueOptionsBuilder})"/>:
     /// every fanned-out child waits toward one stored absolute deadline (whole seconds, at least one, for the group rather
     /// than per item) that a replay reuses and never extends. An item whose child did not land by then reports
     /// <see cref="JobOutcome.TimedOut"/> and that child is cancelled along with its subtree; the item keying is
@@ -108,23 +89,10 @@ public abstract partial class JobContext
         Func<TItem, TKey> itemKey,
         Func<TItem, TInput> child,
         TimeSpan timeout,
-        CancellationToken ct = default
+        Action<JobEnqueueOptionsBuilder>? configure = null
     )
         where TKey : notnull
-        where TInput : notnull => MapOutcomesAsync(groupName, items, itemKey, child, timeout, configure: null, ct);
-
-    /// <summary>The bounded map with options every child of the map gets.</summary>
-    public Task<MapOutcome<TKey>> MapAsync<TItem, TKey, TInput>(
-        string groupName,
-        IEnumerable<TItem> items,
-        Func<TItem, TKey> itemKey,
-        Func<TItem, TInput> child,
-        TimeSpan timeout,
-        Action<JobEnqueueOptionsBuilder> configure,
-        CancellationToken ct = default
-    )
-        where TKey : notnull
-        where TInput : notnull => MapOutcomesAsync(groupName, items, itemKey, child, timeout, configure, ct);
+        where TInput : notnull => MapOutcomesAsync(groupName, items, itemKey, child, timeout, configure);
 
     /// <summary>
     /// The map of generated calls of a job with a result: each item's outcome carries the child's typed result, read with
@@ -135,24 +103,11 @@ public abstract partial class JobContext
         IEnumerable<TItem> items,
         Func<TItem, TKey> itemKey,
         Func<TItem, JobCall<TInput, TResult>> child,
-        CancellationToken ct = default
+        Action<JobEnqueueOptionsBuilder>? configure = null
     )
         where TKey : notnull
         where TInput : notnull
-        where TResult : notnull => MapResultsAsync(groupName, items, itemKey, child, timeout: null, configure: null, ct);
-
-    /// <summary>The typed map with options every child of the map gets.</summary>
-    public Task<MapOutcome<TKey, TResult>> MapAsync<TItem, TKey, TInput, TResult>(
-        string groupName,
-        IEnumerable<TItem> items,
-        Func<TItem, TKey> itemKey,
-        Func<TItem, JobCall<TInput, TResult>> child,
-        Action<JobEnqueueOptionsBuilder> configure,
-        CancellationToken ct = default
-    )
-        where TKey : notnull
-        where TInput : notnull
-        where TResult : notnull => MapResultsAsync(groupName, items, itemKey, child, timeout: null, configure, ct);
+        where TResult : notnull => MapResultsAsync(groupName, items, itemKey, child, timeout: null, configure);
 
     /// <summary>The bounded typed map; a child that timed out carries no result.</summary>
     public Task<MapOutcome<TKey, TResult>> MapAsync<TItem, TKey, TInput, TResult>(
@@ -161,25 +116,11 @@ public abstract partial class JobContext
         Func<TItem, TKey> itemKey,
         Func<TItem, JobCall<TInput, TResult>> child,
         TimeSpan timeout,
-        CancellationToken ct = default
+        Action<JobEnqueueOptionsBuilder>? configure = null
     )
         where TKey : notnull
         where TInput : notnull
-        where TResult : notnull => MapResultsAsync(groupName, items, itemKey, child, timeout, configure: null, ct);
-
-    /// <summary>The bounded typed map with options every child of the map gets.</summary>
-    public Task<MapOutcome<TKey, TResult>> MapAsync<TItem, TKey, TInput, TResult>(
-        string groupName,
-        IEnumerable<TItem> items,
-        Func<TItem, TKey> itemKey,
-        Func<TItem, JobCall<TInput, TResult>> child,
-        TimeSpan timeout,
-        Action<JobEnqueueOptionsBuilder> configure,
-        CancellationToken ct = default
-    )
-        where TKey : notnull
-        where TInput : notnull
-        where TResult : notnull => MapResultsAsync(groupName, items, itemKey, child, timeout, configure, ct);
+        where TResult : notnull => MapResultsAsync(groupName, items, itemKey, child, timeout, configure);
 
     private async Task<MapOutcome<TKey>> MapOutcomesAsync<TItem, TKey, TInput>(
         string groupName,
@@ -187,13 +128,12 @@ public abstract partial class JobContext
         Func<TItem, TKey> itemKey,
         Func<TItem, TInput> child,
         TimeSpan? timeout,
-        Action<JobEnqueueOptionsBuilder>? configure,
-        CancellationToken ct
+        Action<JobEnqueueOptionsBuilder>? configure
     )
         where TKey : notnull
         where TInput : notnull
     {
-        var (keys, _, waits) = await FanOutAsync(groupName, items, itemKey, child, timeout, configure, ct);
+        var (keys, _, waits) = await FanOutAsync(groupName, items, itemKey, child, timeout, configure);
         var outcomes = new MapItemOutcome<TKey>[keys.Length];
         for (var i = 0; i < keys.Length; i++)
         {
@@ -209,18 +149,17 @@ public abstract partial class JobContext
         Func<TItem, TKey> itemKey,
         Func<TItem, JobCall<TInput, TResult>> child,
         TimeSpan? timeout,
-        Action<JobEnqueueOptionsBuilder>? configure,
-        CancellationToken ct
+        Action<JobEnqueueOptionsBuilder>? configure
     )
         where TKey : notnull
         where TInput : notnull
         where TResult : notnull
     {
-        var (keys, started, waits) = await FanOutAsync(groupName, items, itemKey, child, timeout, configure, ct);
+        var (keys, started, waits) = await FanOutAsync(groupName, items, itemKey, child, timeout, configure);
         var outcomes = new MapItemOutcome<TKey, TResult>[keys.Length];
         for (var i = 0; i < keys.Length; i++)
         {
-            outcomes[i] = new MapItemOutcome<TKey, TResult>(keys[i], await LandAsync<TResult>(started[i], waits[i], ct));
+            outcomes[i] = new MapItemOutcome<TKey, TResult>(keys[i], await LandAsync<TResult>(started[i], waits[i]));
         }
 
         return new MapOutcome<TKey, TResult>(outcomes);
@@ -238,8 +177,7 @@ public abstract partial class JobContext
         Func<TItem, TKey> itemKey,
         Func<TItem, TInput> child,
         TimeSpan? timeout,
-        Action<JobEnqueueOptionsBuilder>? configure,
-        CancellationToken ct
+        Action<JobEnqueueOptionsBuilder>? configure
     )
         where TKey : notnull
         where TInput : notnull
@@ -282,8 +220,7 @@ public abstract partial class JobContext
         IReadOnlyDictionary<string, EnqueueJobResponse>? existing = null;
         if (names.Length > 0)
         {
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-            existing = await ListChildJobsByNameCoreAsync(names, linked.Token);
+            existing = await ListChildJobsByNameCoreAsync(names, CancellationToken);
         }
 
         // A child already started is answered from its row, so the start's checks of route, definition, tenant and payload
@@ -294,10 +231,10 @@ public abstract partial class JobContext
             started[i] =
                 existing is not null && existing.TryGetValue(names[i], out var found)
                     ? found
-                    : await EnqueueGroupChildAsync(names[i], child(materialized[i]), configure, ct);
+                    : await EnqueueGroupChildAsync(names[i], child(materialized[i]), configure);
         }
 
-        return (keys, started, await WaitChildGroupAsync(started, timeout, ct));
+        return (keys, started, await WaitChildGroupAsync(started, timeout));
     }
 
     /// <summary>

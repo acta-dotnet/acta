@@ -14,37 +14,37 @@ namespace Acta.Tests.Generators;
 public sealed class DurableNameAnalyzerTests
 {
     [Theory]
-    [InlineData("await ctx.RunStepAsync($\"expire/{id}\", (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.RunStepAsync(\"charge_card\", (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.SetVariableAsync(\"stage..next\", 1, ct);")]
-    [InlineData("await ctx.WaitSignalAsync(\"9-approval\", ct);")]
-    [InlineData("await ctx.SleepAsync(\"cool-down-\", TimeSpan.FromMinutes(1), ct: ct);")]
-    [InlineData("await ctx.SetVariableAsync(\"sys.progress\", 1, ct);")]
-    [InlineData("await ctx.RunStepAsync($\"plan.1{id}\", (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.RunStepAsync($\"{id}.\", (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.RunStepAsync(\"\", (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.RunStepAsync($\"apply.{n}\", (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.RunStepAsync($\"{n}\", (step, ct) => Task.CompletedTask, ct);")]
+    [InlineData("await ctx.RunStepAsync($\"expire/{id}\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunStepAsync(\"charge_card\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.SetVariableAsync(\"stage..next\", 1);")]
+    [InlineData("await ctx.WaitSignalAsync(\"9-approval\");")]
+    [InlineData("await ctx.SleepAsync(\"cool-down-\", TimeSpan.FromMinutes(1));")]
+    [InlineData("await ctx.SetVariableAsync(\"sys.progress\", 1);")]
+    [InlineData("await ctx.RunStepAsync($\"plan.1{id}\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunStepAsync($\"{id}.\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunStepAsync(\"\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunStepAsync($\"apply.{n}\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunStepAsync($\"{n}\", step => Task.CompletedTask);")]
     public async Task A_name_that_can_never_be_valid_is_reported(string body) => Assert.Single(await AnalyzeAsync(body));
 
     [Theory]
-    [InlineData("await ctx.RunStepAsync(\"charge-card\", (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.RunStepAsync(\"Charge-Card\", (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.RunStepAsync($\"apply.{id}\", (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.RunStepAsync($\"plan.f{id}\", (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.RunStepAsync($\"invoice-{id}\", (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.RunStepAsync(name, (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.RunStepAsync($\"{id}\", (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.RunWithLockAsync(\"ledger:acme/1\", _ => Task.CompletedTask, ct: ct);")]
-    [InlineData("await ctx.RunStepAsync($\"apply-{n}\", (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.RunStepAsync($\"batch.n{n}\", (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.RunStepAsync($\"shard.{n:x}\", (step, ct) => Task.CompletedTask, ct);")]
+    [InlineData("await ctx.RunStepAsync(\"charge-card\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunStepAsync(\"Charge-Card\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunStepAsync($\"apply.{id}\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunStepAsync($\"plan.f{id}\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunStepAsync($\"invoice-{id}\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunStepAsync(name, step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunStepAsync($\"{id}\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunWithLockAsync(\"ledger:acme/1\", () => Task.CompletedTask);")]
+    [InlineData("await ctx.RunStepAsync($\"apply-{n}\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunStepAsync($\"batch.n{n}\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunStepAsync($\"shard.{n:x}\", step => Task.CompletedTask);")]
     public async Task A_name_some_value_could_make_valid_is_quiet(string body) => Assert.Empty(await AnalyzeAsync(body));
 
     [Fact]
     public async Task The_report_shows_a_letter_before_the_id()
     {
-        var diagnostic = Assert.Single(await AnalyzeAsync("await ctx.RunStepAsync($\"apply.{n}\", (step, ct) => Task.CompletedTask, ct);"));
+        var diagnostic = Assert.Single(await AnalyzeAsync("await ctx.RunStepAsync($\"apply.{n}\", step => Task.CompletedTask);"));
         Assert.Contains("($\"apply-{id}\")", diagnostic.GetMessage(), StringComparison.Ordinal);
     }
 

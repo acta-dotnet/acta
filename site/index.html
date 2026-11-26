@@ -152,23 +152,23 @@
 <span class="k">public</span> <span class="k">async</span> Task Process(Order order, JobContext ctx, CancellationToken ct)
 {
     <span class="k">var</span> booking = <span class="k">await</span> ctx.RunStepAsync(<span class="s">"book-shipment"</span>,
-        (step, ct) =&gt; shipping.BookAsync(order.Id, $<span class="s">"booking:{order.Id}"</span>, ct), ct);
+        step =&gt; shipping.BookAsync(order.Id, $<span class="s">"booking:{order.Id}"</span>, ct));
 
     <span class="k">if</span> (!booking.Confirmed)
     {
-        <span class="k">await</span> ctx.FailAsync(<span class="s">"Shipment booking was rejected"</span>, ct);
+        <span class="k">await</span> ctx.FailAsync(<span class="s">"Shipment booking was rejected"</span>);
         <span class="k">return</span>;
     }
 
     <span class="k">var</span> charge = <span class="k">await</span> ctx.RunStepAsync(<span class="s">"charge-card"</span>,
-        (step, ct) =&gt; payments.ChargeConfirmedAsync(order, $<span class="s">"payment:{order.Id}"</span>, ct), ct);
+        step =&gt; payments.ChargeConfirmedAsync(order, $<span class="s">"payment:{order.Id}"</span>, ct));
 
     <span class="k">var</span> invoice = <span class="k">await</span> ctx.RunStepAsync(<span class="s">"issue-invoice"</span>,
-        (step, ct) =&gt; invoices.IssueAsync(order.Id, booking.Id, charge.Id,
-            $<span class="s">"invoice:{order.Id}"</span>, ct), ct);
+        step =&gt; invoices.IssueAsync(order.Id, booking.Id, charge.Id,
+            $<span class="s">"invoice:{order.Id}"</span>, ct));
 
     <span class="k">await</span> ctx.RunStepAsync(<span class="s">"send-receipt"</span>,
-        (step, ct) =&gt; mail.ReceiptAsync(invoice.Id, $<span class="s">"receipt:{invoice.Id}"</span>, ct), ct);
+        step =&gt; mail.ReceiptAsync(invoice.Id, $<span class="s">"receipt:{invoice.Id}"</span>, ct));
 }</code></pre>
           </div>
           <ol class="flow-rows" aria-label="Order steps and their dependencies">
@@ -194,11 +194,11 @@
 <span class="a">[Schedule(<span class="s">"every-5s"</span>, <span class="s">"PT5S"</span>)]</span>
 <span class="k">public async</span> Task Sync(JobContext ctx, CancellationToken ct)
 {
-    <span class="k">var</span> watermark = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s">"watermark"</span>, 0L, ct);
+    <span class="k">var</span> watermark = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s">"watermark"</span>, 0L);
     <span class="k">var</span> changes = <span class="k">await</span> shop.ChangesAfterAsync(watermark, 40, ct);
     <span class="k">if</span> (changes.Count == 0) <span class="k">return</span>;   <span class="c">// up to date until the next firing</span>
     <span class="k">await</span> store.ApplyAsync(changes, ct);   <span class="c">// an upsert: a replay lands once</span>
-    <span class="k">await</span> ctx.SetVariableAsync(<span class="s">"watermark"</span>, changes[^1].ChangeId, ct);
+    <span class="k">await</span> ctx.SetVariableAsync(<span class="s">"watermark"</span>, changes[^1].ChangeId);
 }</code></pre>
           </div>
           <ol class="flow-rows" aria-label="The rows this job keeps">
@@ -222,33 +222,33 @@
     Manuscript manuscript, JobContext ctx, CancellationToken ct)
 {
     <span class="k">var</span> proofId = <span class="k">await</span> ctx.GetOrSetVariableAsync(
-        <span class="s">"proof-id"</span>, Guid.NewGuid, ct);
+        <span class="s">"proof-id"</span>, Guid.NewGuid);
 
     <span class="k">var</span> pdf = <span class="k">await</span> ctx.EnqueueChildAsync(<span class="s">"pdf"</span>,
-        <span class="k">new</span> BuildProofPdf(manuscript.RevisionKey, proofId), ct);
+        <span class="k">new</span> BuildProofPdf(manuscript.RevisionKey, proofId));
     <span class="k">var</span> references = <span class="k">await</span> ctx.EnqueueChildAsync(<span class="s">"references"</span>,
-        <span class="k">new</span> CheckReferences(manuscript.RevisionKey), ct);
-    <span class="k">var</span> prepared = <span class="k">await</span> ctx.WaitChildrenAsync([pdf, references], ct);
+        <span class="k">new</span> CheckReferences(manuscript.RevisionKey));
+    <span class="k">var</span> prepared = <span class="k">await</span> ctx.WaitChildrenAsync([pdf, references]);
 
     prepared.ThrowIfAnyFailed();
 
     <span class="k">await</span> ctx.RunStepAsync(<span class="s">"request-review"</span>,
-        (step, ct) =&gt; proofs.RequestReviewAsync(proofId, ct), ct);
+        step =&gt; proofs.RequestReviewAsync(proofId, ct));
 
     <span class="k">foreach</span> (<span class="k">var</span> role <span class="k">in</span> <span class="k">new</span>[] { <span class="s">"author"</span>, <span class="s">"editor"</span> })
     {
         <span class="k">var</span> approval = (<span class="k">await</span> ctx.WaitSignalAsync&lt;ProofApproval&gt;(
-            $<span class="s">"{role}-approval"</span>, TimeSpan.FromDays(14), ct)).Value;
+            $<span class="s">"{role}-approval"</span>, TimeSpan.FromDays(14))).Value;
 
         <span class="k">if</span> (approval <span class="k">is</span> <span class="k">not</span> { Approved: <span class="k">true</span> } || approval.ProofId != proofId)
         {
-            <span class="k">await</span> ctx.CancelAsync(<span class="s">"This proof was not approved"</span>, ct);
+            <span class="k">await</span> ctx.CancelAsync(<span class="s">"This proof was not approved"</span>);
             <span class="k">return</span>;
         }
     }
 
     <span class="k">await</span> ctx.RunStepAsync(<span class="s">"publish"</span>,
-        (step, ct) =&gt; proofs.PublishAsync(proofId, ct), ct);
+        step =&gt; proofs.PublishAsync(proofId, ct));
 }</code></pre>
           </div>
           <ol class="flow-rows" aria-label="Manuscript workflow and durable records">

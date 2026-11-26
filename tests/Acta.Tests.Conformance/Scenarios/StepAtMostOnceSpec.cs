@@ -21,13 +21,12 @@ internal static class AtMostOnceStepHandler
     private static Task ChargeAsync(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             StepName,
-            (step, ct) =>
+            step =>
             {
                 BodyInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
                 return Task.CompletedTask;
             },
-            o => o.AtMostOnce(),
-            ct
+            o => o.AtMostOnce()
         );
 
     /// <summary>What the wait inside an at-most-once body threw at the call, per job id.</summary>
@@ -42,36 +41,34 @@ internal static class AtMostOnceStepHandler
     public static Task RunNestedOutcomeUnknownAsync(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             "checkout",
-            (step, ct) =>
+            step =>
             {
                 CheckoutInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
                 return RunOutcomeUnknownAsync(ctx, ct);
             },
-            o => o.AtMostOnce(),
-            ct
+            o => o.AtMostOnce()
         );
 
     /// <summary>A charge whose call timed out after the request left, so the body cannot tell whether it went through.</summary>
     public static Task RunOutcomeUnknownAsync(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             StepName,
-            (step, ct) =>
+            step =>
             {
                 BodyInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
                 throw new OutcomeUnknownException("The capture timed out after the request left.", new TimeoutException());
             },
-            o => o.AtMostOnce(),
-            ct
+            o => o.AtMostOnce()
         );
 
     public static Task RunWaitInsideAsync(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             StepName,
-            async (step, ct) =>
+            async step =>
             {
                 try
                 {
-                    await ctx.WaitSignalAsync("approval", ct);
+                    await ctx.WaitSignalAsync("approval");
                 }
                 catch (Exception ex)
                 {
@@ -79,8 +76,7 @@ internal static class AtMostOnceStepHandler
                     throw;
                 }
             },
-            o => o.AtMostOnce(),
-            ct
+            o => o.AtMostOnce()
         );
 
     // A wait begun outside the body whose control flow the body ends with, as a wait started before the step and awaited
@@ -90,14 +86,14 @@ internal static class AtMostOnceStepHandler
         JobControlException? carried = null;
         try
         {
-            await ctx.WaitSignalAsync("approval", ct);
+            await ctx.WaitSignalAsync("approval");
         }
         catch (JobControlException ex)
         {
             carried = ex;
         }
 
-        await ctx.RunStepAsync(StepName, (step, ct) => Task.FromException(carried!), o => o.AtMostOnce(), ct);
+        await ctx.RunStepAsync(StepName, step => Task.FromException(carried!), o => o.AtMostOnce());
     }
 
     public static async Task RunCaughtAsync(JobContext ctx, CancellationToken ct)

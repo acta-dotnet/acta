@@ -78,7 +78,7 @@ human-centric processes.
 
 - A `suspended` job is healthy. It is waiting, not stuck.
 - The handler starts from the top when the signal arrives. Put work that must not repeat in a step.
-- Decide what happens if nobody answers: `WaitSignalAsync<Decision>("approval", TimeSpan.FromDays(14), ct)` returns an outcome whose `TimedOut` is true when the deadline passed.
+- Decide what happens if nobody answers: `WaitSignalAsync<Decision>("approval", TimeSpan.FromDays(14))` returns an outcome whose `TimedOut` is true when the deadline passed.
 - A raise proves nothing about who sent it. Check the caller in your endpoint before you raise.
 - A raise that comes before the handler reaches its wait is stored, and the wait reads it without parking.
 - The typed value is null when the signal was raised without one. A value binds leniently, so give an enum a first value that grants nothing.

@@ -74,42 +74,42 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Start each child under a name</h2>
 <p>On a replay of the parent, the same name answers the child that is already there, so no child starts twice.</p>
-<figure class="listing"><figcaption><span class="file">child-jobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy child-jobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> bottom = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;bottom&quot;</span>, <span class="k">new</span> RollSnowball(<span class="s">&quot;bottom&quot;</span>, input.FailPart == <span class="s">&quot;bottom&quot;</span>), ct);</span>
-<span class="hl"><span class="k">var</span> middle = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;middle&quot;</span>, <span class="k">new</span> RollSnowball(<span class="s">&quot;middle&quot;</span>, input.FailPart == <span class="s">&quot;middle&quot;</span>), ct);</span>
-<span class="hl"><span class="k">var</span> head = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;head&quot;</span>, <span class="k">new</span> RollSnowball(<span class="s">&quot;head&quot;</span>, input.FailPart == <span class="s">&quot;head&quot;</span>), ct);</span>
+<figure class="listing"><figcaption><span class="file">child-jobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy child-jobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> bottom = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;bottom&quot;</span>, <span class="k">new</span> RollSnowball(<span class="s">&quot;bottom&quot;</span>, input.FailPart == <span class="s">&quot;bottom&quot;</span>));</span>
+<span class="hl"><span class="k">var</span> middle = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;middle&quot;</span>, <span class="k">new</span> RollSnowball(<span class="s">&quot;middle&quot;</span>, input.FailPart == <span class="s">&quot;middle&quot;</span>));</span>
+<span class="hl"><span class="k">var</span> head = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;head&quot;</span>, <span class="k">new</span> RollSnowball(<span class="s">&quot;head&quot;</span>, input.FailPart == <span class="s">&quot;head&quot;</span>));</span>
 
-<span class="k">var</span> joined = <span class="k">await</span> context.WaitChildrenAsync([bottom, middle, head], ct);
+<span class="k">var</span> joined = <span class="k">await</span> context.WaitChildrenAsync([bottom, middle, head]);
 <span class="k">foreach</span> (<span class="k">var</span> outcome <span class="k">in</span> joined.Failed)
 {
-    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason&quot;</span>, ct);
+    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason&quot;</span>);
 }</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Wait for all of them, and decide what a failed child means</h2>
 <p>The parent parks, holding no executor, and wakes as the children it waits on land, so it can run again more than once before every child is terminal. A failed child does not throw here: the wait lists it, and the parent decides. <code>FailAsync</code> ends the handler there, so the results are read only when all three succeeded.</p>
-<figure class="listing"><figcaption><span class="file">child-jobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy child-jobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> bottom = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;bottom&quot;</span>, <span class="k">new</span> RollSnowball(<span class="s">&quot;bottom&quot;</span>, input.FailPart == <span class="s">&quot;bottom&quot;</span>), ct);
-<span class="k">var</span> middle = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;middle&quot;</span>, <span class="k">new</span> RollSnowball(<span class="s">&quot;middle&quot;</span>, input.FailPart == <span class="s">&quot;middle&quot;</span>), ct);
-<span class="k">var</span> head = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;head&quot;</span>, <span class="k">new</span> RollSnowball(<span class="s">&quot;head&quot;</span>, input.FailPart == <span class="s">&quot;head&quot;</span>), ct);
+<figure class="listing"><figcaption><span class="file">child-jobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy child-jobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> bottom = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;bottom&quot;</span>, <span class="k">new</span> RollSnowball(<span class="s">&quot;bottom&quot;</span>, input.FailPart == <span class="s">&quot;bottom&quot;</span>));
+<span class="k">var</span> middle = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;middle&quot;</span>, <span class="k">new</span> RollSnowball(<span class="s">&quot;middle&quot;</span>, input.FailPart == <span class="s">&quot;middle&quot;</span>));
+<span class="k">var</span> head = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;head&quot;</span>, <span class="k">new</span> RollSnowball(<span class="s">&quot;head&quot;</span>, input.FailPart == <span class="s">&quot;head&quot;</span>));
 
-<span class="hl"><span class="k">var</span> joined = <span class="k">await</span> context.WaitChildrenAsync([bottom, middle, head], ct);</span>
+<span class="hl"><span class="k">var</span> joined = <span class="k">await</span> context.WaitChildrenAsync([bottom, middle, head]);</span>
 <span class="hl"><span class="k">foreach</span> (<span class="k">var</span> outcome <span class="k">in</span> joined.Failed)</span>
 <span class="hl">{</span>
-<span class="hl">    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason&quot;</span>, ct);</span>
+<span class="hl">    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason&quot;</span>);</span>
 <span class="hl">}</span>
 
-<span class="k">var</span> b = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(bottom, ct);
-<span class="k">var</span> m = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(middle, ct);
-<span class="k">var</span> h = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(head, ct);</code></pre></figure>
+<span class="k">var</span> b = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(bottom);
+<span class="k">var</span> m = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(middle);
+<span class="k">var</span> h = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(head);</code></pre></figure>
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>Read each child's result</h2>
-<figure class="listing"><figcaption><span class="file">child-jobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy child-jobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> joined = <span class="k">await</span> context.WaitChildrenAsync([bottom, middle, head], ct);
+<figure class="listing"><figcaption><span class="file">child-jobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy child-jobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> joined = <span class="k">await</span> context.WaitChildrenAsync([bottom, middle, head]);
 <span class="k">foreach</span> (<span class="k">var</span> outcome <span class="k">in</span> joined.Failed)
 {
-    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason&quot;</span>, ct);
+    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason&quot;</span>);
 }
 
-<span class="hl"><span class="k">var</span> b = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(bottom, ct);</span>
-<span class="hl"><span class="k">var</span> m = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(middle, ct);</span>
-<span class="hl"><span class="k">var</span> h = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(head, ct);</span>
+<span class="hl"><span class="k">var</span> b = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(bottom);</span>
+<span class="hl"><span class="k">var</span> m = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(middle);</span>
+<span class="hl"><span class="k">var</span> h = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(head);</span>
 
 <span class="k">var</span> height = b.Diameter + m.Diameter + h.Diameter;
 Console.WriteLine(<span class="s">$&quot;[{input.Name}] stacked {b.Diameter} + {m.Diameter} + {h.Diameter} = {height}cm tall&quot;</span>);

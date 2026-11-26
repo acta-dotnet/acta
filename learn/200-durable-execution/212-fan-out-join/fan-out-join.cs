@@ -40,7 +40,7 @@ namespace Acta.Learn.FanOutJoin
     public sealed class AddNumbersJobs
     {
         [Job("add-numbers")]
-        public async Task<SumResult> Handle(AddNumbers request, JobContext context, CancellationToken ct)
+        public async Task<SumResult> Handle(AddNumbers request, JobContext context)
         {
             // learn: 1. Map the list onto child jobs
             // MapAsync starts one child per chunk and waits for all of them. Each child is keyed by its range,
@@ -50,8 +50,7 @@ namespace Acta.Learn.FanOutJoin
                 "chunk",
                 request.Chunks,
                 itemKey: chunk => $"{chunk.From}-{chunk.To}",
-                child: chunk => FanOutJoinJobs.SumRange(chunk),
-                ct
+                child: chunk => FanOutJoinJobs.SumRange(chunk)
             );
             // learn: end
 
@@ -60,7 +59,7 @@ namespace Acta.Learn.FanOutJoin
             // there, so the merge runs only when every chunk succeeded.
             if (!chunks.Succeeded)
             {
-                await context.FailAsync("a chunk failed", ct);
+                await context.FailAsync("a chunk failed");
             }
 
             return new SumResult(chunks.Items.Sum(item => item.Outcome.ValueOrThrow().Value));

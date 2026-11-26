@@ -124,27 +124,19 @@ namespace Acta.Learn.StepIdempotencyKey
             // comes from the job's input, because a provider refuses other parameters under a key it holds. With Stripe
             // the same call is:
             // `await new PaymentIntentService().CreateAsync(options, new RequestOptions { IdempotencyKey = step.IdempotencyKey }, ct)`.
-            var charge = await ctx.RunStepAsync(
-                "charge-card",
-                async (step, ct) =>
-                {
-                    Console.WriteLine($"[{run.Name}] charge-card sends key {step.IdempotencyKey}");
-                    var taken = await payments.ChargeAsync(order.Customer, order.AmountCents, order.OrderId, step.IdempotencyKey, ct);
-                    run.DieOnTheFirstRun("the provider took the charge; the process dies before Acta records the step");
-                    return taken;
-                },
-                ct
-            );
+            var charge = await ctx.RunStepAsync("charge-card", async step =>
+            {
+                Console.WriteLine($"[{run.Name}] charge-card sends key {step.IdempotencyKey}");
+                var taken = await payments.ChargeAsync(order.Customer, order.AmountCents, order.OrderId, step.IdempotencyKey, ct);
+                run.DieOnTheFirstRun("the provider took the charge; the process dies before Acta records the step");
+                return taken;
+            });
 
             // learn: end
 
             // learn: 2. Make the step's own write safe to repeat
             // The payment row keeps this step's key in a unique column, so a repeat of the step writes no second row.
-            await ctx.RunStepAsync(
-                "record-payment",
-                (step, ct) => shop.RecordPaymentAsync(step.IdempotencyKey, order.OrderId, charge.Id, ct),
-                ct
-            );
+            await ctx.RunStepAsync("record-payment", step => shop.RecordPaymentAsync(step.IdempotencyKey, order.OrderId, charge.Id, ct));
 
             // learn: end
 
@@ -160,10 +152,8 @@ namespace Acta.Learn.StepIdempotencyKey
         [Job("charge-monthly-fee", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
         [Schedule("monthly", Cron.Monthly)]
         public Task<Charge> Handle(JobContext ctx, CancellationToken ct) =>
-            ctx.RunStepAsync(
-                "charge-fee",
-                (step, ct) => payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef.Bare}", step.IdempotencyKey, ct),
-                ct
+            ctx.RunStepAsync("charge-fee", step =>
+                payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef.Bare}", step.IdempotencyKey, ct)
             );
 
         // learn: end

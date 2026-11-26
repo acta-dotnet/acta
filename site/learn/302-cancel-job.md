@@ -9,7 +9,7 @@ CancelAsync ends the job as Cancelled: terminal, not a failure, so no retry and 
 The lines that matter:
 
 ```csharp
-await context.CancelAsync("source feed no longer exists", ct);
+await context.CancelAsync("source feed no longer exists");
 ```
 
 In `cancel-job.cs` (excerpt):
@@ -18,11 +18,11 @@ In `cancel-job.cs` (excerpt):
 public sealed class ImportFeedJob
 {
     [Job("import-feed", MaxAttempts = 5)]
-    public async Task Handle(ImportFeed feed, JobContext context, CancellationToken ct)
+    public async Task Handle(ImportFeed feed, JobContext context)
     {
         if (feed.SourceGone)
         {
-            await context.CancelAsync("source feed no longer exists", ct);
+            await context.CancelAsync("source feed no longer exists");
         }
 
         Console.WriteLine($"[{feed.Url}] imported");

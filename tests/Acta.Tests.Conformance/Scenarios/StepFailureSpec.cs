@@ -20,14 +20,13 @@ internal static class StepFailureProbes
     public static Task Fail(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             "always-fails",
-            async (step, ct) =>
+            async step =>
             {
                 RecordInvocation(ctx.JobId);
                 await Task.CompletedTask;
                 throw new InvalidOperationException("step body always fails");
             },
-            o => o.AtMostOnce(),
-            ct
+            o => o.AtMostOnce()
         );
 
     // The handler catches the first failure and reschedules, so the replay re-enters the failed step; the second
@@ -40,7 +39,7 @@ internal static class StepFailureProbes
         }
         catch (StepFailedException) when (Failures.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1) == 1)
         {
-            await ctx.RescheduleAsync(TimeSpan.Zero, ct: ct);
+            await ctx.RescheduleAsync(TimeSpan.Zero);
         }
     }
 }

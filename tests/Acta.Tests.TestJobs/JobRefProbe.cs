@@ -8,5 +8,5 @@ namespace TestJobs;
 public static class JobRefProbe
 {
     [Job("jobref-probe")]
-    public static async Task Run(JobContext ctx, CancellationToken ct) => await ctx.SetVariableAsync("seen-ref", ctx.JobRef.ToString(), ct);
+    public static async Task Run(JobContext ctx, CancellationToken ct) => await ctx.SetVariableAsync("seen-ref", ctx.JobRef.ToString());
 }

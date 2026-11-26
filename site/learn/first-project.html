@@ -503,18 +503,18 @@ public sealed class SalesReportJobs(SalesFiles files, ILogger&lt;SalesReportJobs
     {
         log.LogInformation("{Job} execution {Execution}: building the {Month} report", ctx.JobRef, ctx.ExecutionNumber, input.Month);
 
-        var figures = await ctx.RunStepAsync("load-sales", async token =&gt;
+        var figures = await ctx.RunStepAsync("load-sales", async step =&gt;
         {
             log.LogInformation("{Job} loading sales for {Month}", ctx.JobRef, input.Month);
-            return await files.LoadAsync(input.Month, token);
-        }, ct);
+            return await files.LoadAsync(input.Month, ct);
+        });
 
-        var file = await ctx.RunStepAsync("write-report", async token =&gt;
+        var file = await ctx.RunStepAsync("write-report", async step =&gt;
         {
             // Demo only: a pause long enough to stop the app halfway. Delete it when you are done.
-            await Task.Delay(TimeSpan.FromSeconds(15), token);
-            return await files.WriteAsync($"sales-{input.Month}-{ctx.JobRef}.txt", figures, token);
-        }, ct);
+            await Task.Delay(TimeSpan.FromSeconds(15), ct);
+            return await files.WriteAsync($"sales-{input.Month}-{ctx.JobRef}.txt", figures, ct);
+        });
 
         log.LogInformation("{Job} wrote {File}", ctx.JobRef, file);
         return new ReportResult(input.Month, figures.Orders, figures.Total, file);

@@ -11,7 +11,7 @@ public sealed class ChildJobOptionsTests
     {
         var ctx = new RecordingJobContext();
 
-        await ctx.EnqueueChildAsync("send-email", new Probe(), o => o.TenantName("Tenant-A"), TestContext.Current.CancellationToken);
+        await ctx.EnqueueChildAsync("send-email", new Probe(), o => o.TenantName("Tenant-A"));
 
         var options = Assert.Single(ctx.StartOptions);
         Assert.Equal("tenant-a", options.TenantName);
@@ -24,13 +24,7 @@ public sealed class ChildJobOptionsTests
     {
         var ctx = new RecordingJobContext();
 
-        await ctx.EnqueueChildAsync(
-            "send-email",
-            "mail",
-            "send-email",
-            configure: o => o.TenantName("Tenant-A"),
-            ct: TestContext.Current.CancellationToken
-        );
+        await ctx.EnqueueChildAsync("send-email", "mail", "send-email", configure: o => o.TenantName("Tenant-A"));
 
         var request = Assert.Single(ctx.RawStarted);
         Assert.Equal("tenant-a", request.TenantName);

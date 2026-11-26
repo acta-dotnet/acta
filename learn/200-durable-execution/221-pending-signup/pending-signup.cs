@@ -80,43 +80,35 @@ namespace Acta.Learn.PendingSignup
     {
         // The finished job is kept with its input for seven days, not the default ninety.
         [Job("register-user", JobRetention = "7d")]
-        public async Task Handle(RegisterUser input, JobContext ctx, CancellationToken ct)
+        public async Task Handle(RegisterUser input, JobContext ctx)
         {
-            await ctx.RunStepAsync(
-                "send-confirmation",
-                (step, ct) =>
-                {
-                    Console.WriteLine($"[{input.Email}] confirmation email sent");
-                    return Task.CompletedTask;
-                },
-                ct
-            );
+            await ctx.RunStepAsync("send-confirmation", step =>
+            {
+                Console.WriteLine($"[{input.Email}] confirmation email sent");
+                return Task.CompletedTask;
+            });
 
             // learn: 1. Wait for the confirmation, with a deadline
             // The wait is a row with its deadline stored in the database, so no process has to stay alive for it. When
             // nobody confirms in time, the job cancels itself: no user was ever written, so there is nothing to undo.
             // `CancelAsync` ends the handler there, so the lines after it run only for a confirmed sign-up.
-            var confirmed = await ctx.WaitSignalAsync<EmailConfirmed>("email-confirmed", input.ConfirmWithin, ct);
+            var confirmed = await ctx.WaitSignalAsync<EmailConfirmed>("email-confirmed", input.ConfirmWithin);
             if (confirmed.TimedOut)
             {
                 Console.WriteLine($"[{input.Email}] not confirmed in time");
-                await ctx.CancelAsync("not confirmed in time", ct);
+                await ctx.CancelAsync("not confirmed in time");
             }
             // learn: end
 
             // learn: 2. Create the user only after the confirmation
             // Only now does the sign-up become a real user. The insert is keyed by the email, so a repeat of the step
             // adds nothing.
-            await ctx.RunStepAsync(
-                "create-user",
-                (step, ct) =>
-                {
-                    users.CreateIfAbsent(input.Email, input.DisplayName);
-                    Console.WriteLine($"[{input.Email}] user created");
-                    return Task.CompletedTask;
-                },
-                ct
-            );
+            await ctx.RunStepAsync("create-user", step =>
+            {
+                users.CreateIfAbsent(input.Email, input.DisplayName);
+                Console.WriteLine($"[{input.Email}] user created");
+                return Task.CompletedTask;
+            });
             // learn: end
         }
     }

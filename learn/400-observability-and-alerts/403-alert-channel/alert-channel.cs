@@ -73,8 +73,7 @@ namespace Acta.Learn.AlertChannel
                     message: $"Only {input.FreePercent}% free on {input.Server}.",
                     severityCode: AlertSeverityCode.Error,
                     channelName: "ops",
-                    deduplicationKey: $"disk:{input.Server}",
-                    ct: ct
+                    deduplicationKey: $"disk:{input.Server}"
                 );
                 // learn: end
                 Console.WriteLine($"[{input.Server}] low disk - alerted ops ({input.FreePercent}% free)");

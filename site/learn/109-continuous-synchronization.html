@@ -80,7 +80,7 @@
 <span class="hl"><span class="a">[Schedule(<span class="s">&quot;every-5s&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;PT5S&quot;</span></span>)]</span></span>
 <span class="k">public</span> <span class="k">async</span> Task Sync(JobContext ctx, CancellationToken ct)
 {
-    <span class="k">var</span> watermark = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, 0L, ct);
+    <span class="k">var</span> watermark = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, 0L);
     <span class="k">var</span> changes = <span class="k">await</span> shop.ChangesAfterAsync(watermark, BatchSize, ct);
     <span class="k">if</span> (changes.Count == 0)
     {
@@ -90,7 +90,7 @@
 
     <span class="k">await</span> store.ApplyAsync(changes, ct);
     <span class="k">var</span> head = changes[^1].ChangeId;
-    <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, head, ct);
+    <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, head);
     Console.WriteLine(<span class="s">$&quot;[sync-orders] execution {ctx.ExecutionNumber}: {changes.Count} changes applied, watermark {head}&quot;</span>);
     <span class="c">// The lab's switch for killing the worker after a batch; a job of your own has no such line.</span>
     <span class="k">await</span> crash.AfterBatchAsync(head, ct);
@@ -98,7 +98,7 @@
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Read the watermark and ask for what changed after it</h2>
 <p>The call to the service is a bare line on purpose: a read is safe to repeat, and on a permanent job a step would answer from an earlier firing's record. A firing that finds nothing returns; the next one comes on schedule.</p>
-<figure class="listing"><figcaption><span class="file">SyncOrdersJob.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy SyncOrdersJob.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> watermark = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, 0L, ct);</span>
+<figure class="listing"><figcaption><span class="file">SyncOrdersJob.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy SyncOrdersJob.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> watermark = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, 0L);</span>
 <span class="hl"><span class="k">var</span> changes = <span class="k">await</span> shop.ChangesAfterAsync(watermark, BatchSize, ct);</span>
 <span class="hl"><span class="k">if</span> (changes.Count == 0)</span>
 <span class="hl">{</span>
@@ -120,7 +120,7 @@
 <span class="a">[Schedule(<span class="s">&quot;every-5s&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;PT5S&quot;</span></span>)]</span>
 <span class="k">public</span> <span class="k">async</span> Task Sync(JobContext ctx, CancellationToken ct)
 {
-    <span class="k">var</span> watermark = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, 0L, ct);
+    <span class="k">var</span> watermark = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, 0L);
     <span class="k">var</span> changes = <span class="k">await</span> shop.ChangesAfterAsync(watermark, BatchSize, ct);
     <span class="k">if</span> (changes.Count == 0)
     {
@@ -130,7 +130,7 @@
 
 <span class="hl">    <span class="k">await</span> store.ApplyAsync(changes, ct);</span>
 <span class="hl">    <span class="k">var</span> head = changes[^1].ChangeId;</span>
-<span class="hl">    <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, head, ct);</span>
+<span class="hl">    <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, head);</span>
     Console.WriteLine(<span class="s">$&quot;[sync-orders] execution {ctx.ExecutionNumber}: {changes.Count} changes applied, watermark {head}&quot;</span>);
     <span class="c">// The lab's switch for killing the worker after a batch; a job of your own has no such line.</span>
     <span class="k">await</span> crash.AfterBatchAsync(head, ct);
@@ -173,11 +173,11 @@ feed head: change 120; local orders: 40 (newest change 120)</code></pre></figure
 <span class="a">[Schedule(<span class="s">&quot;every-5s&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;PT5S&quot;</span></span>)]</span>
 <span class="k">public</span> <span class="k">async</span> Task Sync(JobContext ctx, CancellationToken ct)
 {
-    <span class="k">var</span> watermark = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, 0L, ct);
+    <span class="k">var</span> watermark = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, 0L);
     <span class="k">var</span> changes = <span class="k">await</span> shop.ChangesAfterAsync(watermark, 40, ct);
     <span class="k">if</span> (changes.Count == 0) <span class="k">return</span>;                                    <span class="c">// up to date: nothing to do until the next firing</span>
     <span class="k">await</span> store.ApplyAsync(changes, ct);                               <span class="c">// an upsert: a replayed batch lands once</span>
-    <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, changes[^1].ChangeId, ct);
+    <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;watermark&quot;</span>, changes[^1].ChangeId);
 }</code></pre></figure>
 <p>The web shop is a simulator: an append-only table of order changes in the lab's own SQLite file, beside the local orders and Acta's tables, seeded the same way on every machine. The handler reads it through <code>ShopFeed</code> as it would read a remote API, never through Acta.</p>
 <p>The schedule admits a firing onto the permanent job every five seconds; the firing applies one batch of forty changes and returns; the job then sits <code>Idle</code> until the next admission, holding no thread. The watermark, the id of the last shop change applied, is a variable on the job. Acta keeps it the way it keeps the job itself: a row in <code>checkpoints_view</code>, carried across firings, retries, and workers, and the handler reads it at the top of every execution. Nothing else remembers how far the sync has come: no table of the application's, no field, no loop.</p>

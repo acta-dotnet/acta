@@ -23,7 +23,7 @@ public sealed class SyncOrdersJob(ShopFeed shop, OrderStore store, CrashSignal c
         // The call to the service is a bare line on purpose: a read is safe to repeat, and on a permanent job a step
         // would answer from an earlier firing's record. A firing that finds nothing returns; the next one comes on
         // schedule.
-        var watermark = await ctx.GetVariableOrDefaultAsync("watermark", 0L, ct);
+        var watermark = await ctx.GetVariableOrDefaultAsync("watermark", 0L);
         var changes = await shop.ChangesAfterAsync(watermark, BatchSize, ct);
         if (changes.Count == 0)
         {
@@ -37,7 +37,7 @@ public sealed class SyncOrdersJob(ShopFeed shop, OrderStore store, CrashSignal c
         // which the upsert absorbs; the other order would skip one.
         await store.ApplyAsync(changes, ct);
         var head = changes[^1].ChangeId;
-        await ctx.SetVariableAsync("watermark", head, ct);
+        await ctx.SetVariableAsync("watermark", head);
         // learn: end
         Console.WriteLine($"[sync-orders] execution {ctx.ExecutionNumber}: {changes.Count} changes applied, watermark {head}");
         // The lab's switch for killing the worker after a batch; a job of your own has no such line.

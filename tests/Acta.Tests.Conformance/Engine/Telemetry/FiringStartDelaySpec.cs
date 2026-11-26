@@ -12,8 +12,7 @@ namespace Acta.Tests.Conformance.Engine.Telemetry;
 /// </summary>
 internal static class NapHandler
 {
-    public static Task Run(JobContext ctx, CancellationToken ct) =>
-        ctx.SleepAsync($"nap-{ctx.FiringId:N}", TimeSpan.FromMinutes(10), ct: ct);
+    public static Task Run(JobContext ctx, CancellationToken ct) => ctx.SleepAsync($"nap-{ctx.FiringId:N}", TimeSpan.FromMinutes(10));
 }
 
 /// <summary>One Permanent definition on an every-minute cron, whose handler sleeps once per firing.</summary>

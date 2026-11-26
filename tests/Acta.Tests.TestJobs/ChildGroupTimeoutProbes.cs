@@ -40,17 +40,17 @@ public static class ChildGroupTimeoutProbes
     [Job("job-child-group-hold")]
     public static async Task ChildGroupHold(GroupHold input, JobContext ctx, CancellationToken ct)
     {
-        await ctx.SetVariableAsync("hold.label", input.Label, ct);
-        await ctx.WaitSignalAsync("go", ct);
+        await ctx.SetVariableAsync("hold.label", input.Label);
+        await ctx.WaitSignalAsync("go");
     }
 
     [Job("job-parent-join-children")]
     public static async Task<ChildGroupReport> ParentJoinChildren(ChildGroupStart input, JobContext ctx, CancellationToken ct)
     {
         var children = await StartGroupAsync(ctx, input.ChildJobNames, ct);
-        var result = await ctx.WaitChildrenAsync(children, LongWait, ct);
-        await ctx.NoteAsync("group wait resumed", ct);
-        await ctx.SetVariableAsync("ran.after", true, ct);
+        var result = await ctx.WaitChildrenAsync(children, LongWait);
+        await ctx.NoteAsync("group wait resumed");
+        await ctx.SetVariableAsync("ran.after", true);
         return Report(result);
     }
 
@@ -66,9 +66,9 @@ public static class ChildGroupTimeoutProbes
     )
     {
         var children = await StartGroupAsync(ctx, input.ChildJobNames, ct);
-        var result = await ctx.WaitChildrenAsync(children, ct);
-        await ctx.NoteAsync("group wait resumed", ct);
-        await ctx.SetVariableAsync("ran.after", true, ct);
+        var result = await ctx.WaitChildrenAsync(children);
+        await ctx.NoteAsync("group wait resumed");
+        await ctx.SetVariableAsync("ran.after", true);
         return Report(result);
     }
 
@@ -80,13 +80,13 @@ public static class ChildGroupTimeoutProbes
     [Job("job-parent-join-children-subtree")]
     public static async Task<ChildGroupReport> ParentJoinChildrenSubtree(JobContext ctx, CancellationToken ct)
     {
-        var deep = await ctx.EnqueueChildAsync("deep", ctx.JobNamespace, "job-child-with-grandchild", JobPayload.None, ct: ct);
-        var quick = await ctx.EnqueueChildAsync("quick", ctx.JobNamespace, "job-child-quick", JobPayload.None, ct: ct);
-        await ctx.EnqueueChildAsync("sibling", ctx.JobNamespace, "job-wait-signal", JobPayload.None, ct: ct);
+        var deep = await ctx.EnqueueChildAsync("deep", ctx.JobNamespace, "job-child-with-grandchild", JobPayload.None);
+        var quick = await ctx.EnqueueChildAsync("quick", ctx.JobNamespace, "job-child-quick", JobPayload.None);
+        await ctx.EnqueueChildAsync("sibling", ctx.JobNamespace, "job-wait-signal", JobPayload.None);
 
-        var result = await ctx.WaitChildrenAsync([deep, quick], LongWait, ct);
-        await ctx.NoteAsync("group wait resumed", ct);
-        await ctx.SetVariableAsync("ran.after", true, ct);
+        var result = await ctx.WaitChildrenAsync([deep, quick], LongWait);
+        await ctx.NoteAsync("group wait resumed");
+        await ctx.SetVariableAsync("ran.after", true);
         return Report(result);
     }
 
@@ -98,13 +98,13 @@ public static class ChildGroupTimeoutProbes
     [Job("job-parent-two-groups")]
     public static async Task<TwoGroupReport> ParentTwoGroups(JobContext ctx, CancellationToken ct)
     {
-        var a0 = await ctx.EnqueueChildAsync("a0", ctx.JobNamespace, "job-wait-signal", JobPayload.None, ct: ct);
-        var a1 = await ctx.EnqueueChildAsync("a1", ctx.JobNamespace, "job-wait-signal", JobPayload.None, ct: ct);
-        var b0 = await ctx.EnqueueChildAsync("b0", ctx.JobNamespace, "job-wait-signal", JobPayload.None, ct: ct);
+        var a0 = await ctx.EnqueueChildAsync("a0", ctx.JobNamespace, "job-wait-signal", JobPayload.None);
+        var a1 = await ctx.EnqueueChildAsync("a1", ctx.JobNamespace, "job-wait-signal", JobPayload.None);
+        var b0 = await ctx.EnqueueChildAsync("b0", ctx.JobNamespace, "job-wait-signal", JobPayload.None);
 
-        var first = await ctx.WaitChildrenAsync([a0, a1], LongWait, ct);
-        var second = await ctx.WaitChildrenAsync([b0], LongerWait, ct);
-        await ctx.NoteAsync("both groups resolved", ct);
+        var first = await ctx.WaitChildrenAsync([a0, a1], LongWait);
+        var second = await ctx.WaitChildrenAsync([b0], LongerWait);
+        await ctx.NoteAsync("both groups resolved");
         return new TwoGroupReport(Report(first), Report(second));
     }
 
@@ -116,27 +116,27 @@ public static class ChildGroupTimeoutProbes
     [Job("job-parent-re-wait-same-group")]
     public static async Task<TwoGroupReport> ParentReWaitSameGroup(JobContext ctx, CancellationToken ct)
     {
-        var c0 = await ctx.EnqueueChildAsync("c0", ctx.JobNamespace, "job-wait-signal", JobPayload.None, ct: ct);
+        var c0 = await ctx.EnqueueChildAsync("c0", ctx.JobNamespace, "job-wait-signal", JobPayload.None);
 
-        var first = await ctx.WaitChildrenAsync([c0], LongWait, ct);
-        var second = await ctx.WaitChildrenAsync([c0], LongWait, ct);
-        await ctx.NoteAsync("re-wait resolved", ct);
+        var first = await ctx.WaitChildrenAsync([c0], LongWait);
+        var second = await ctx.WaitChildrenAsync([c0], LongWait);
+        await ctx.NoteAsync("re-wait resolved");
         return new TwoGroupReport(Report(first), Report(second));
     }
 
     [Job("job-parent-call-child-bounded")]
     public static async Task<ChildOutcomeEntry> ParentCallChildBounded(JobContext ctx, CancellationToken ct)
     {
-        var outcome = await ctx.CallChildAsync("only", new GroupHold("only"), LongWait, ct);
-        await ctx.NoteAsync("execute child resumed", ct);
+        var outcome = await ctx.CallChildAsync("only", new GroupHold("only"), LongWait);
+        await ctx.NoteAsync("execute child resumed");
         return ChildOutcomeEntry.Of(outcome);
     }
 
     [Job("job-parent-map-bounded")]
     public static async Task<ChildGroupReport> ParentMapBounded(JobContext ctx, CancellationToken ct)
     {
-        var outcome = await ctx.MapAsync("grp", (string[])["fast", "slow"], key => key, key => new GroupHold(key), LongWait, ct);
-        await ctx.NoteAsync("map resumed", ct);
+        var outcome = await ctx.MapAsync("grp", (string[])["fast", "slow"], key => key, key => new GroupHold(key), LongWait);
+        await ctx.NoteAsync("map resumed");
         return new ChildGroupReport(outcome.TimedOut, outcome.Succeeded, [.. outcome.Items.Select(i => ChildOutcomeEntry.Of(i.Outcome))]);
     }
 
@@ -149,7 +149,7 @@ public static class ChildGroupTimeoutProbes
         var children = new EnqueueJobResponse[childJobNames.Count];
         for (var i = 0; i < childJobNames.Count; i++)
         {
-            children[i] = await ctx.EnqueueChildAsync($"c{i}", ctx.JobNamespace, childJobNames[i], JobPayload.None, ct: ct);
+            children[i] = await ctx.EnqueueChildAsync($"c{i}", ctx.JobNamespace, childJobNames[i], JobPayload.None);
         }
         return children;
     }

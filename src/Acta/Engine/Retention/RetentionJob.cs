@@ -59,17 +59,17 @@ internal sealed class RetentionJob(
                 BatchSize,
                 MaxIterations,
                 JobsWalkBudget,
-                await ctx.GetVariableOrDefaultAsync(RetentionCursor.VariableName, RetentionCursor.None, ct) is { Ticks: > 0 } stored
+                await ctx.GetVariableOrDefaultAsync(RetentionCursor.VariableName, RetentionCursor.None) is { Ticks: > 0 } stored
                     ? stored
                     : null,
                 SweepSystemEvents: true
             ),
             ct,
-            place => ctx.SetVariableAsync(RetentionCursor.VariableName, place ?? RetentionCursor.None, ct)
+            place => ctx.SetVariableAsync(RetentionCursor.VariableName, place ?? RetentionCursor.None)
         );
         if (swept.BudgetSpent)
         {
-            await ctx.RescheduleAsync(TimeSpan.Zero, "More rows have expired than one pass deletes.", ct);
+            await ctx.RescheduleAsync(TimeSpan.Zero, "More rows have expired than one pass deletes.");
         }
     }
 

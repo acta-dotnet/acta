@@ -28,7 +28,7 @@ public sealed class WorkerExecutorAttemptContextTests
         var outcome = await harness.RunAsync(
             async (ctx, ct) =>
             {
-                rejected = await Assert.ThrowsAsync<PayloadTooLargeException>(() => ctx.SetVariableAsync("receipt", oversized, ct));
+                rejected = await Assert.ThrowsAsync<PayloadTooLargeException>(() => ctx.SetVariableAsync("receipt", oversized));
             }
         );
 

@@ -151,7 +151,7 @@ namespace Acta.Learn.AtMostOnceStep
             Path.Combine(Path.GetTempPath(), $"acta-at-most-once-side-effects-{jobRef.Bare}.log");
 
         [Job("charge-card", MaxAttempts = 3, Backoff = "0s")]
-        public static async Task Handle(ChargeCard input, JobContext context, CancellationToken ct)
+        public static async Task Handle(ChargeCard input, JobContext context)
         {
             try
             {
@@ -160,7 +160,7 @@ namespace Acta.Learn.AtMostOnceStep
                 // replay does not call it again: the step throws `StepInterruptedException` instead.
                 await context.RunStepAsync(
                     "charge-card",
-                    (step, ct) =>
+                    step =>
                     {
                         // Simulated external system: this write cannot share Acta's SQL transaction.
                         File.AppendAllText(SideEffectFile(context.JobRef), $"{input.OrderId}:{input.AmountCents}{Environment.NewLine}");
@@ -169,8 +169,7 @@ namespace Acta.Learn.AtMostOnceStep
                         Environment.FailFast("Intentional at-most-once lab crash after the external side effect.");
                         return Task.CompletedTask;
                     },
-                    options => options.AtMostOnce(),
-                    ct
+                    options => options.AtMostOnce()
                 );
                 // learn: end
             }

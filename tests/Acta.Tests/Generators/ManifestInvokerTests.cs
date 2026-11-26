@@ -1,3 +1,4 @@
+using Acta.Tests.Context;
 using Microsoft.Extensions.DependencyInjection;
 using TestJobs;
 using Xunit;
@@ -6,7 +7,7 @@ namespace Acta.Tests.Generators;
 
 /// <summary>
 /// Runs the generated invokers of <see cref="TestJobsManifest"/> against a real service provider: how an instance
-/// handler is activated and who disposes it.
+/// handler is activated, who disposes it, and what a handler that takes no token is handed.
 /// </summary>
 public sealed class ManifestInvokerTests
 {
@@ -68,11 +69,26 @@ public sealed class ManifestInvokerTests
         );
     }
 
-    private static async Task<JobHandlerOutput> InvokeAsync(IServiceCollection services, string jobName)
+    [Fact]
+    public async Task A_handler_that_takes_the_context_without_a_token_is_handed_the_context()
+    {
+        var input = new ContextOnlyProbe.ContextOnlyInput("ada");
+
+        var output = await InvokeAsync(new ServiceCollection(), "context-only-probe", input, new RecordingJobContext());
+
+        Assert.Equal("ada:parent", output.Result);
+    }
+
+    private static async Task<JobHandlerOutput> InvokeAsync(
+        IServiceCollection services,
+        string jobName,
+        object? request = null,
+        JobContext? context = null
+    )
     {
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var descriptor = TestJobsManifest.Descriptors.Descriptors.Single(d => d.JobName == jobName);
-        return await descriptor.Invoker(scope.ServiceProvider, new NoInput(), null!, TestContext.Current.CancellationToken);
+        return await descriptor.Invoker(scope.ServiceProvider, request ?? new NoInput(), context!, TestContext.Current.CancellationToken);
     }
 }

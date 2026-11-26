@@ -10,7 +10,7 @@ The lines that matter:
 
 ```csharp
 var transcode = CallChildJobs.TranscodeVideo(new TranscodeVideo(episode.SourceUrl));
-var transcoded = await context.CallChildAsync("transcode", transcode, ct);
+var transcoded = await context.CallChildAsync("transcode", transcode);
 return new EpisodePublished(episode.EpisodeId, transcoded.ValueOrThrow().StreamUrl);
 ```
 
@@ -20,10 +20,10 @@ In `call-child.cs` (excerpt):
 // A child is a real job (own retry policy, queue identity, operator-visible), unlike a private
 // idempotent step (202).
 [Job("publish-episode")]
-public async Task<EpisodePublished> Handle(PublishEpisode episode, JobContext context, CancellationToken ct)
+public async Task<EpisodePublished> Handle(PublishEpisode episode, JobContext context)
 {
     var transcode = CallChildJobs.TranscodeVideo(new TranscodeVideo(episode.SourceUrl));
-    var transcoded = await context.CallChildAsync("transcode", transcode, ct);
+    var transcoded = await context.CallChildAsync("transcode", transcode);
     return new EpisodePublished(episode.EpisodeId, transcoded.ValueOrThrow().StreamUrl);
 }
 ```

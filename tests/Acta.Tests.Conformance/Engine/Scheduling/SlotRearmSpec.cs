@@ -17,7 +17,7 @@ internal static class RearmingSlotHandler
     {
         if (_runs.AddOrUpdate(ctx.JobNamespace, 1, static (_, n) => n + 1) == 1)
         {
-            await ctx.RescheduleAsync(TimeSpan.Zero, "more to do", ct);
+            await ctx.RescheduleAsync(TimeSpan.Zero, "more to do");
         }
     }
 }

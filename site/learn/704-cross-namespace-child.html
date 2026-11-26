@@ -91,29 +91,46 @@ builder.Services.UseActa(j =&gt;
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Name the child's namespace and job</h2>
 <p>The raw EnqueueChildAsync overload names an explicit (namespace, job) route. The first argument is the child's name: on a re-entry the same name finds the child already enqueued, so it is sent once.</p>
-<figure class="listing"><figcaption><span class="file">cross-namespace-child.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy cross-namespace-child.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> charge = <span class="k">await</span> context.EnqueueChildAsync(</span>
-<span class="hl">    <span class="s ct" data-ct="child" tabindex="0">&quot;charge&quot;</span>,</span>
-<span class="hl">    <span class="s">&quot;billing&quot;</span>,</span>
-<span class="hl">    <span class="s">&quot;charge-payment&quot;</span>,</span>
-<span class="hl">    JobPayload.Json(<span class="k">new</span> ChargePayment(order.OrderId, order.Amount)),</span>
-<span class="hl">    ct: ct</span>
-<span class="hl">);</span>
-
-<span class="k">var</span> outcome = <span class="k">await</span> context.WaitChildAsync(charge, ct);
-<span class="k">if</span> (!outcome.Succeeded)
+<figure class="listing"><figcaption><span class="file">cross-namespace-child.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy cross-namespace-child.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;place-order&quot;</span>)]</span>
+<span class="k">public</span> <span class="k">async</span> Task&lt;OrderConfirmation&gt; Handle(PlaceOrder order, JobContext context)
 {
-    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;billing declined ({outcome.Status}); see the child's job events for the reason&quot;</span>, ct);
+<span class="hl">    <span class="k">var</span> charge = <span class="k">await</span> context.EnqueueChildAsync(</span>
+<span class="hl">        <span class="s ct" data-ct="child" tabindex="0">&quot;charge&quot;</span>,</span>
+<span class="hl">        <span class="s">&quot;billing&quot;</span>,</span>
+<span class="hl">        <span class="s">&quot;charge-payment&quot;</span>,</span>
+<span class="hl">        JobPayload.Json(<span class="k">new</span> ChargePayment(order.OrderId, order.Amount))</span>
+<span class="hl">    );</span>
+
+    <span class="k">var</span> outcome = <span class="k">await</span> context.WaitChildAsync(charge);
+    <span class="k">if</span> (!outcome.Succeeded)
+    {
+        <span class="k">await</span> context.FailAsync(<span class="s">$&quot;billing declined ({outcome.Status}); see the child's job events for the reason&quot;</span>);
+    }
+
+    <span class="k">var</span> receipt = <span class="k">await</span> context.GetChildResultAsync&lt;PaymentReceipt&gt;(charge);
+    <span class="k">return</span> <span class="k">new</span> OrderConfirmation(order.OrderId, receipt.TransactionId);
 }</code></pre></figure>
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>Wait for the child and read its result</h2>
-<figure class="listing"><figcaption><span class="file">cross-namespace-child.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy cross-namespace-child.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> outcome = <span class="k">await</span> context.WaitChildAsync(charge, ct);</span>
-<span class="hl"><span class="k">if</span> (!outcome.Succeeded)</span>
-<span class="hl">{</span>
-<span class="hl">    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;billing declined ({outcome.Status}); see the child's job events for the reason&quot;</span>, ct);</span>
-<span class="hl">}</span>
+<figure class="listing"><figcaption><span class="file">cross-namespace-child.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy cross-namespace-child.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;place-order&quot;</span>)]</span>
+<span class="k">public</span> <span class="k">async</span> Task&lt;OrderConfirmation&gt; Handle(PlaceOrder order, JobContext context)
+{
+    <span class="k">var</span> charge = <span class="k">await</span> context.EnqueueChildAsync(
+        <span class="s ct" data-ct="child" tabindex="0">&quot;charge&quot;</span>,
+        <span class="s">&quot;billing&quot;</span>,
+        <span class="s">&quot;charge-payment&quot;</span>,
+        JobPayload.Json(<span class="k">new</span> ChargePayment(order.OrderId, order.Amount))
+    );
+
+<span class="hl">    <span class="k">var</span> outcome = <span class="k">await</span> context.WaitChildAsync(charge);</span>
+<span class="hl">    <span class="k">if</span> (!outcome.Succeeded)</span>
+<span class="hl">    {</span>
+<span class="hl">        <span class="k">await</span> context.FailAsync(<span class="s">$&quot;billing declined ({outcome.Status}); see the child's job events for the reason&quot;</span>);</span>
+<span class="hl">    }</span>
 <span class="hl"> </span>
-<span class="hl"><span class="k">var</span> receipt = <span class="k">await</span> context.GetChildResultAsync&lt;PaymentReceipt&gt;(charge, ct);</span>
-<span class="k">return</span> <span class="k">new</span> OrderConfirmation(order.OrderId, receipt.TransactionId);</code></pre></figure>
+<span class="hl">    <span class="k">var</span> receipt = <span class="k">await</span> context.GetChildResultAsync&lt;PaymentReceipt&gt;(charge);</span>
+    <span class="k">return</span> <span class="k">new</span> OrderConfirmation(order.OrderId, receipt.TransactionId);
+}</code></pre></figure>
 </section>
 <section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>

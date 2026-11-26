@@ -11,31 +11,31 @@ public static class JobControlProbes
     [Job("job-handler-fail")]
     public static async Task HandlerFail(JobContext ctx, CancellationToken ct)
     {
-        await ctx.SetVariableAsync("ran.before", true, ct);
-        await ctx.FailAsync("payload invalid", ct);
-        await ctx.SetVariableAsync("ran.after", true, ct);
+        await ctx.SetVariableAsync("ran.before", true);
+        await ctx.FailAsync("payload invalid");
+        await ctx.SetVariableAsync("ran.after", true);
     }
 
     [Job("job-handler-cancel")]
     public static async Task HandlerCancel(JobContext ctx, CancellationToken ct)
     {
-        await ctx.SetVariableAsync("ran.before", true, ct);
-        await ctx.CancelAsync("duplicate request", ct);
-        await ctx.SetVariableAsync("ran.after", true, ct);
+        await ctx.SetVariableAsync("ran.before", true);
+        await ctx.CancelAsync("duplicate request");
+        await ctx.SetVariableAsync("ran.after", true);
     }
 
     [Job("job-throw-not-implemented")]
     public static async Task ThrowNotImplemented(JobContext ctx, CancellationToken ct)
     {
-        await ctx.SetVariableAsync("ran.before", true, ct);
+        await ctx.SetVariableAsync("ran.before", true);
         throw new NotImplementedException("handler is a stub");
     }
 
     [Job("job-handler-pause")]
     public static async Task HandlerPause(JobContext ctx, CancellationToken ct)
     {
-        await ctx.SetVariableAsync("ran.before", true, ct);
-        await ctx.PauseAsync("awaiting manual review", ct);
-        await ctx.SetVariableAsync("ran.after", true, ct);
+        await ctx.SetVariableAsync("ran.before", true);
+        await ctx.PauseAsync("awaiting manual review");
+        await ctx.SetVariableAsync("ran.after", true);
     }
 }

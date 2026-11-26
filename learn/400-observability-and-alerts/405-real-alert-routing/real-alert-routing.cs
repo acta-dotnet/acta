@@ -77,8 +77,7 @@ namespace Acta.Learn.RealAlertRouting
                     message: $"'{input.Queue}' depth is {input.Depth}, above the 10k threshold.",
                     severityCode: AlertSeverityCode.Error,
                     channelName: "ops-slack",
-                    deduplicationKey: $"queue-depth:{input.Queue}",
-                    ct: ct
+                    deduplicationKey: $"queue-depth:{input.Queue}"
                 );
                 // learn: end
                 Console.WriteLine($"[{input.Queue}] depth {input.Depth} - alerted ops-slack");

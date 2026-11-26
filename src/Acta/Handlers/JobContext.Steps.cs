@@ -16,34 +16,18 @@ public abstract partial class JobContext
     /// with the effect. <paramref name="configure"/> chooses <see cref="StepOptionsBuilder.AtMostOnce"/>.
     /// </summary>
     [DebuggerDisableUserUnhandledExceptions]
-    public async Task RunStepAsync(
-        string name,
-        Func<StepContext, CancellationToken, Task> body,
-        Action<StepOptionsBuilder>? configure = null,
-        CancellationToken ct = default
-    )
+    public async Task RunStepAsync(string name, Func<StepContext, Task> body, Action<StepOptionsBuilder>? configure = null)
     {
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         ArgumentNullException.ThrowIfNull(body);
         var options = BuildStepOptions(name, configure);
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        await RunStepCoreAsync(name, body, options, check: null, linked.Token);
+        await RunStepCoreAsync(name, body, options, check: null, CancellationToken);
     }
 
     /// <summary>
-    /// <see cref="RunStepAsync(string, Func{StepContext, CancellationToken, Task}, Action{StepOptionsBuilder}, CancellationToken)"/>
-    /// with <paramref name="ct"/> in the third position: no <c>configure</c>, no named <c>ct: ct</c>.
-    /// </summary>
-    /// <param name="name">Stable kebab-case step name, unique per Job; durable identity across replays.</param>
-    /// <param name="body">The side-effecting work; receives the step and a cancellation token linked to the attempt.</param>
-    /// <param name="ct">Cancellation; linked with the per-attempt <see cref="CancellationToken"/>.</param>
-    public Task RunStepAsync(string name, Func<StepContext, CancellationToken, Task> body, CancellationToken ct) =>
-        RunStepAsync(name, body, configure: null, ct: ct);
-
-    /// <summary>
     /// Result-returning variant of
-    /// <see cref="RunStepAsync(string, Func{StepContext, CancellationToken, Task}, Action{StepOptionsBuilder}, CancellationToken)"/>:
+    /// <see cref="RunStepAsync(string, Func{StepContext, Task}, Action{StepOptionsBuilder})"/>:
     /// a replay of a succeeded step returns the stored result as <typeparamref name="TResult"/> without re-running the body,
     /// or throws <see cref="StepResultContractMismatchException"/> when it no longer fits. A null result stores none and
     /// replays as null; one that cannot be serialized or stored throws <see cref="StepFailedException"/>. Wrap each
@@ -52,28 +36,16 @@ public abstract partial class JobContext
     [DebuggerDisableUserUnhandledExceptions]
     public async Task<TResult> RunStepAsync<TResult>(
         string name,
-        Func<StepContext, CancellationToken, Task<TResult>> body,
-        Action<StepOptionsBuilder>? configure = null,
-        CancellationToken ct = default
+        Func<StepContext, Task<TResult>> body,
+        Action<StepOptionsBuilder>? configure = null
     )
     {
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         ArgumentNullException.ThrowIfNull(body);
         var options = BuildStepOptions(name, configure);
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        return await RunStepCoreAsync(name, body, options, check: null, linked.Token);
+        return await RunStepCoreAsync(name, body, options, check: null, CancellationToken);
     }
-
-    /// <summary>
-    /// <see cref="RunStepAsync{TResult}(string, Func{StepContext, CancellationToken, Task{TResult}}, Action{StepOptionsBuilder}, CancellationToken)"/>
-    /// with <paramref name="ct"/> in the third position: no <c>configure</c>, no named <c>ct: ct</c>.
-    /// </summary>
-    public Task<TResult> RunStepAsync<TResult>(
-        string name,
-        Func<StepContext, CancellationToken, Task<TResult>> body,
-        CancellationToken ct
-    ) => RunStepAsync(name, body, configure: null, ct: ct);
 
     /// <summary>
     /// Runs <paramref name="body"/> as a durable step whose <paramref name="check"/> asks the outside world whether the body's
@@ -85,37 +57,25 @@ public abstract partial class JobContext
     /// </summary>
     public Task<TResult> RunStepWithCheckAsync<TResult>(
         string name,
-        Func<StepContext, CancellationToken, Task<TResult>> body,
-        Func<StepContext, CancellationToken, Task<TResult?>> check,
-        CancellationToken ct = default
+        Func<StepContext, Task<TResult>> body,
+        Func<StepContext, Task<TResult?>> check
     )
         where TResult : class?
     {
         ArgumentNullException.ThrowIfNull(check);
-        return RunCheckStepAsync(
-            name,
-            body,
-            async (step, token) => await check(step, token) is { } found ? (true, found) : (false, default!),
-            ct
-        );
+        return RunCheckStepAsync(name, body, async step => await check(step) is { } found ? (true, found) : (false, default!));
     }
 
-    /// <inheritdoc cref="RunStepWithCheckAsync{TResult}(string, Func{StepContext, CancellationToken, Task{TResult}}, Func{StepContext, CancellationToken, Task{TResult}}, CancellationToken)"/>
+    /// <inheritdoc cref="RunStepWithCheckAsync{TResult}(string, Func{StepContext, Task{TResult}}, Func{StepContext, Task{TResult}})"/>
     public Task<TResult> RunStepWithCheckAsync<TResult>(
         string name,
-        Func<StepContext, CancellationToken, Task<TResult>> body,
-        Func<StepContext, CancellationToken, Task<TResult?>> check,
-        CancellationToken ct = default
+        Func<StepContext, Task<TResult>> body,
+        Func<StepContext, Task<TResult?>> check
     )
         where TResult : struct
     {
         ArgumentNullException.ThrowIfNull(check);
-        return RunCheckStepAsync(
-            name,
-            body,
-            async (step, token) => await check(step, token) is { } found ? (true, found) : (false, default),
-            ct
-        );
+        return RunCheckStepAsync(name, body, async step => await check(step) is { } found ? (true, found) : (false, default));
     }
 
     /// <summary>
@@ -127,37 +87,29 @@ public abstract partial class JobContext
     /// reschedule, pause or child wait in the body fails the job at once.
     /// </summary>
     [DebuggerDisableUserUnhandledExceptions]
-    public async Task RunStepWithCheckAsync(
-        string name,
-        Func<StepContext, CancellationToken, Task> body,
-        Func<StepContext, CancellationToken, Task<bool>> check,
-        CancellationToken ct = default
-    )
+    public async Task RunStepWithCheckAsync(string name, Func<StepContext, Task> body, Func<StepContext, Task<bool>> check)
     {
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         ArgumentNullException.ThrowIfNull(body);
         ArgumentNullException.ThrowIfNull(check);
         _markedStep.Value = (name, AtMostOnce: false);
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        await RunStepCoreAsync(name, body, StepOptions.Inherit, check, linked.Token);
+        await RunStepCoreAsync(name, body, StepOptions.Inherit, check, CancellationToken);
     }
 
     /// <summary>A check step with a result. It marks the calling async flow, as an at-most-once step does.</summary>
     [DebuggerDisableUserUnhandledExceptions]
     private async Task<TResult> RunCheckStepAsync<TResult>(
         string name,
-        Func<StepContext, CancellationToken, Task<TResult>> body,
-        Func<StepContext, CancellationToken, Task<(bool Found, TResult Value)>> check,
-        CancellationToken ct
+        Func<StepContext, Task<TResult>> body,
+        Func<StepContext, Task<(bool Found, TResult Value)>> check
     )
     {
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         ArgumentNullException.ThrowIfNull(body);
         _markedStep.Value = (name, AtMostOnce: false);
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        return await RunStepCoreAsync(name, body, StepOptions.Inherit, check, linked.Token);
+        return await RunStepCoreAsync(name, body, StepOptions.Inherit, check, CancellationToken);
     }
 
     /// <summary>
@@ -220,22 +172,22 @@ public abstract partial class JobContext
     /// </summary>
     private protected abstract Task RunStepCoreAsync(
         string name,
-        Func<StepContext, CancellationToken, Task> body,
+        Func<StepContext, Task> body,
         StepOptions options,
-        Func<StepContext, CancellationToken, Task<bool>>? check,
+        Func<StepContext, Task<bool>>? check,
         CancellationToken ct
     );
 
     /// <summary>
     /// Subclass sink: result-returning step orchestration. Returns the (possibly replayed or found) result;
     /// throws as described on
-    /// <see cref="RunStepCoreAsync(string, Func{StepContext, CancellationToken, Task}, StepOptions, Func{StepContext, CancellationToken, Task{bool}}, CancellationToken)"/>.
+    /// <see cref="RunStepCoreAsync(string, Func{StepContext, Task}, StepOptions, Func{StepContext, Task{bool}}, CancellationToken)"/>.
     /// </summary>
     private protected abstract Task<TResult> RunStepCoreAsync<TResult>(
         string name,
-        Func<StepContext, CancellationToken, Task<TResult>> body,
+        Func<StepContext, Task<TResult>> body,
         StepOptions options,
-        Func<StepContext, CancellationToken, Task<(bool Found, TResult Value)>>? check,
+        Func<StepContext, Task<(bool Found, TResult Value)>>? check,
         CancellationToken ct
     );
 }

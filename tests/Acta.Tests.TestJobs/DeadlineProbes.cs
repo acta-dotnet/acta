@@ -11,7 +11,7 @@ public sealed class DeadlineProbes
     /// Strict 1s deadline. Records "ran" so the admission test can assert the handler did NOT run.
     /// </summary>
     [Job("deadline-strict-probe", Deadline = "PT1S")]
-    public static async Task Strict(JobContext ctx, CancellationToken ct) => await ctx.SetVariableAsync("ran", true, ct);
+    public static async Task Strict(JobContext ctx, CancellationToken ct) => await ctx.SetVariableAsync("ran", true);
 
     /// <summary>
     /// Strict one-minute deadline around an unbounded wait: long enough to reach the wait, and overdue once a spec
@@ -20,15 +20,15 @@ public sealed class DeadlineProbes
     [Job("deadline-strict-wait-probe", Deadline = "PT1M")]
     public static async Task StrictWait(JobContext ctx, CancellationToken ct)
     {
-        await ctx.WaitSignalAsync("go", ct);
-        await ctx.SetVariableAsync("ran-after", true, ct);
+        await ctx.WaitSignalAsync("go");
+        await ctx.SetVariableAsync("ran-after", true);
     }
 
     /// <summary>
     /// Advisory 1s deadline. Records ctx.IsOverdue; returns normally so the job lands Succeeded.
     /// </summary>
     [Job("deadline-advisory-probe", Deadline = "PT1S", DeadlineBehavior = DeadlineBehaviorCode.Advisory)]
-    public static async Task Advisory(JobContext ctx, CancellationToken ct) => await ctx.SetVariableAsync("overdue", ctx.IsOverdue, ct);
+    public static async Task Advisory(JobContext ctx, CancellationToken ct) => await ctx.SetVariableAsync("overdue", ctx.IsOverdue);
 
     /// <summary>
     /// Strict 1s deadline, 60s backoff, throws so a retry is attempted. The next retry (now+60s)

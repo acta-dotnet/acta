@@ -26,6 +26,20 @@ public sealed class ControlCallNullStateTests
         await Assert.ThrowsAsync<HandlerCancelException>(() => LengthOrCancelAsync(ctx, null));
     }
 
+    [Fact]
+    public async Task A_control_verb_on_a_cancelled_attempt_ends_in_the_cancellation()
+    {
+        using var attempt = new CancellationTokenSource();
+        var ctx = new RecordingJobContext { Attempt = attempt };
+        await attempt.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await ctx.FailAsync("no name"));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await ctx.CancelAsync("no name"));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await ctx.PauseAsync("no name"));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await ctx.RescheduleAsync(TimeSpan.FromSeconds(1)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await ctx.RescheduleUntilAsync(DateTimeOffset.UtcNow));
+    }
+
     private static async Task<int> LengthOrFailAsync(JobContext ctx, string? name)
     {
         if (name is null)

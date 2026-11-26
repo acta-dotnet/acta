@@ -10,7 +10,7 @@ The lines that matter:
 
 ```csharp
 Console.WriteLine($"[{input.Url}] not ready, rescheduling...");
-await context.RescheduleAsync(TimeSpan.FromSeconds(1), "resource not ready", ct);
+await context.RescheduleAsync(TimeSpan.FromSeconds(1), "resource not ready");
 ```
 
 In `reschedule.cs` (excerpt):
@@ -21,13 +21,13 @@ public sealed class PollResourceJob
     private static int _tries;
 
     [Job("poll-resource")]
-    public async Task Handle(PollResource input, JobContext context, CancellationToken ct)
+    public async Task Handle(PollResource input, JobContext context)
     {
         var ready = Interlocked.Increment(ref _tries) >= 2;
         if (!ready)
         {
             Console.WriteLine($"[{input.Url}] not ready, rescheduling...");
-            await context.RescheduleAsync(TimeSpan.FromSeconds(1), "resource not ready", ct);
+            await context.RescheduleAsync(TimeSpan.FromSeconds(1), "resource not ready");
         }
 
         Console.WriteLine($"[{input.Url}] ready - processed");

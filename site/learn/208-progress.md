@@ -9,7 +9,7 @@ Each call replaces the last value. The dashboard shows it with the job's checkpo
 The lines that matter:
 
 ```csharp
-await context.SetProgressAsync(percent, ct);
+await context.SetProgressAsync(percent);
 ```
 
 In `progress.cs` (excerpt):
@@ -24,7 +24,7 @@ public async Task Handle(ImportFile input, JobContext context, CancellationToken
 
         var percent = row * 100 / input.Rows;
 
-        await context.SetProgressAsync(percent, ct);
+        await context.SetProgressAsync(percent);
 
         var filled = percent / 10;
         Console.Write($"\r[{input.Name}] [{new string('#', filled)}{new string('-', 10 - filled)}] {percent, 3}%");

@@ -94,15 +94,13 @@ public sealed class ResultCeilingTests
 
         if (bytes <= ceiling)
         {
-            Assert.Equal(value, await ctx.RunStepAsync("sized", (step, ct) => Task.FromResult(value), CancellationToken.None));
+            Assert.Equal(value, await ctx.RunStepAsync("sized", step => Task.FromResult(value)));
             Assert.Contains(session.Calls, call => call.Stem == "CompleteJobStep");
             AssertWarnsOnlyPastTheCap(log, cap, bytes, $"step 'sized': {bytes} bytes, cap {cap} bytes");
         }
         else
         {
-            var failed = await Assert.ThrowsAsync<StepFailedException>(() =>
-                ctx.RunStepAsync("sized", (step, ct) => Task.FromResult(value), CancellationToken.None)
-            );
+            var failed = await Assert.ThrowsAsync<StepFailedException>(() => ctx.RunStepAsync("sized", step => Task.FromResult(value)));
             Assert.Contains($"{bytes} bytes, over the {ceiling}-byte ceiling", failed.Message, StringComparison.Ordinal);
             Assert.DoesNotContain(session.Calls, call => call.Stem == "CompleteJobStep");
             Assert.Empty(log.Warnings);
@@ -136,9 +134,8 @@ public sealed class ResultCeilingTests
         Task<string> Step() =>
             ctx.RunStepWithCheckAsync(
                 "sized",
-                (step, ct) => throw new InvalidOperationException("The body ran."),
-                (step, ct) => Task.FromResult<string?>(value),
-                CancellationToken.None
+                step => throw new InvalidOperationException("The body ran."),
+                step => Task.FromResult<string?>(value)
             );
 
         if (bytes <= Ceiling)

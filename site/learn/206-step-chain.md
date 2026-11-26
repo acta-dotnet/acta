@@ -9,16 +9,12 @@ Typed durable steps: each result is recorded once, so on replay the chain rebuil
 `step-chain.cs` (excerpt):
 
 ```csharp
-var fetched = await context.RunStepAsync(
-    "fetch",
-    async (step, ct) =>
-    {
-        await Task.Delay(50, ct);
-        Console.WriteLine($"[{doc.DocId}] fetched");
-        return new FetchedDocument(doc.DocId, 4096);
-    },
-    ct
-);
+var fetched = await context.RunStepAsync("fetch", async step =>
+{
+    await Task.Delay(50, ct);
+    Console.WriteLine($"[{doc.DocId}] fetched");
+    return new FetchedDocument(doc.DocId, 4096);
+});
 ```
 
 ## 2. Use it in the next step
@@ -26,16 +22,12 @@ var fetched = await context.RunStepAsync(
 `step-chain.cs` (excerpt):
 
 ```csharp
-var extracted = await context.RunStepAsync(
-    "extract-text",
-    async (step, ct) =>
-    {
-        await Task.Delay(50, ct);
-        Console.WriteLine($"[{doc.DocId}] extracted text from {fetched.Bytes} bytes");
-        return new ExtractedText(doc.DocId, 600);
-    },
-    ct
-);
+var extracted = await context.RunStepAsync("extract-text", async step =>
+{
+    await Task.Delay(50, ct);
+    Console.WriteLine($"[{doc.DocId}] extracted text from {fetched.Bytes} bytes");
+    return new ExtractedText(doc.DocId, 600);
+});
 ```
 
 ## 3. Run it and check the output

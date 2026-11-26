@@ -63,8 +63,8 @@ The variants and their fixes:
   calls the handler from a class of its own, so both are `public`, `internal`, or `protected internal`.
 - An instance method of a struct: a handler instance comes from DI or is built for the attempt, so
   make the method `static` or the type a class.
-- `(TIn, JobContext)` without `CancellationToken`, or `JobContext` on a synchronous handler: the
-  context is paired with the per-attempt token and an awaitable return.
+- `JobContext` on a synchronous handler: the calls on the context are asynchronous, so a handler that
+  takes it returns an awaitable.
 
 ```csharp
 public sealed class InvoiceHandlers(InvoiceService invoices)

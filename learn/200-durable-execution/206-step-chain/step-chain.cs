@@ -44,41 +44,29 @@ namespace Acta.Learn.StepChain
             // Typed durable steps: each result is recorded once, so on replay the chain rebuilds from recorded outputs
             // and no step re-runs. A body that returns null fails the job for good, since a retry would run the
             // finished body again. A result over `MaxInlinePayloadBytes` is stored with a warning, up to 16 MiB.
-            var fetched = await context.RunStepAsync(
-                "fetch",
-                async (step, ct) =>
-                {
-                    await Task.Delay(50, ct);
-                    Console.WriteLine($"[{doc.DocId}] fetched");
-                    return new FetchedDocument(doc.DocId, 4096);
-                },
-                ct
-            );
+            var fetched = await context.RunStepAsync("fetch", async step =>
+            {
+                await Task.Delay(50, ct);
+                Console.WriteLine($"[{doc.DocId}] fetched");
+                return new FetchedDocument(doc.DocId, 4096);
+            });
             // learn: end
 
             // learn: 2. Use it in the next step
-            var extracted = await context.RunStepAsync(
-                "extract-text",
-                async (step, ct) =>
-                {
-                    await Task.Delay(50, ct);
-                    Console.WriteLine($"[{doc.DocId}] extracted text from {fetched.Bytes} bytes");
-                    return new ExtractedText(doc.DocId, 600);
-                },
-                ct
-            );
+            var extracted = await context.RunStepAsync("extract-text", async step =>
+            {
+                await Task.Delay(50, ct);
+                Console.WriteLine($"[{doc.DocId}] extracted text from {fetched.Bytes} bytes");
+                return new ExtractedText(doc.DocId, 600);
+            });
             // learn: end
 
-            var summary = await context.RunStepAsync(
-                "summarize",
-                async (step, ct) =>
-                {
-                    await Task.Delay(50, ct);
-                    Console.WriteLine($"[{doc.DocId}] summarized {extracted.Words} words");
-                    return new Summary(doc.DocId, $"{extracted.Words}-word digest");
-                },
-                ct
-            );
+            var summary = await context.RunStepAsync("summarize", async step =>
+            {
+                await Task.Delay(50, ct);
+                Console.WriteLine($"[{doc.DocId}] summarized {extracted.Words} words");
+                return new Summary(doc.DocId, $"{extracted.Words}-word digest");
+            });
 
             Console.WriteLine($"[{doc.DocId}] done -> {fetched.Bytes} bytes, {extracted.Words} words, summary \"{summary.Text}\"");
         }

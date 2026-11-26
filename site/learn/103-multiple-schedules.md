@@ -21,7 +21,7 @@ public sealed class ReportJob
     [Job("report", EventRecording = EventRecordingCode.Audit)]
     [Schedule("fast", "PT10S")]
     [Schedule("faster", "PT5S")]
-    public Task Handle(Report input, JobContext context, CancellationToken ct)
+    public Task Handle(Report input, JobContext context)
     {
         Console.WriteLine(
             $"{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(", ", context.TriggeringSchedules.Select(s => s.ScheduleName))}]"
@@ -49,7 +49,7 @@ public sealed class ReportJob
     [Job("report", EventRecording = EventRecordingCode.Audit)]
     [Schedule("fast", "PT10S")]
     [Schedule("faster", "PT5S")]
-    public Task Handle(Report input, JobContext context, CancellationToken ct)
+    public Task Handle(Report input, JobContext context)
     {
         Console.WriteLine(
             $"{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(", ", context.TriggeringSchedules.Select(s => s.ScheduleName))}]"

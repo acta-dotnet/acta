@@ -41,7 +41,7 @@ public sealed class WorkHandler(EffectClient effects)
     {
         if (input.Witness)
         {
-            await ctx.NoteAsync("begin " + input.Key, ct);
+            await ctx.NoteAsync("begin " + input.Key);
         }
         if (input.Boundary == "claim" && ctx.ExecutionNumber == 1)
         {
@@ -56,16 +56,16 @@ public sealed class WorkHandler(EffectClient effects)
         }
         if (input.SleepSeconds > 0)
         {
-            await ctx.SleepAsync("sleep", TimeSpan.FromSeconds(input.SleepSeconds), ct: ct);
+            await ctx.SleepAsync("sleep", TimeSpan.FromSeconds(input.SleepSeconds));
         }
         if (input.Signal is not null)
         {
             if (input.SignalTimeoutSeconds > 0)
             {
-                var signalled = await ctx.WaitSignalAsync(input.Signal, TimeSpan.FromSeconds(input.SignalTimeoutSeconds), ct);
+                var signalled = await ctx.WaitSignalAsync(input.Signal, TimeSpan.FromSeconds(input.SignalTimeoutSeconds));
                 return signalled.TimedOut ? "expired" : "signalled";
             }
-            await ctx.WaitSignalAsync(input.Signal, ct);
+            await ctx.WaitSignalAsync(input.Signal);
         }
         if (input.WorkMs > 0 && input.EffectMode is null)
         {
@@ -74,7 +74,7 @@ public sealed class WorkHandler(EffectClient effects)
         long sum = 0;
         if (input.EffectMode is not null)
         {
-            Func<StepContext, CancellationToken, Task> effect = async (step, ct) =>
+            Func<StepContext, Task> effect = async step =>
             {
                 await effects.CallAsync("effect", input.Key, null, input.EffectMode == "idempotent", input.WorkMs, ct);
                 if (input.Boundary == "effect" && ctx.ExecutionNumber == 1)
@@ -84,8 +84,8 @@ public sealed class WorkHandler(EffectClient effects)
             };
             await (
                 input.EffectMode == "checked"
-                    ? ctx.RunStepWithCheckAsync("effect", effect, (step, ct) => effects.AppliedAsync(input.Key, ct), ct)
-                    : ctx.RunStepAsync("effect", effect, configure: input.AtMostOnce ? o => o.AtMostOnce() : null, ct: ct)
+                    ? ctx.RunStepWithCheckAsync("effect", effect, step => effects.AppliedAsync(input.Key, ct))
+                    : ctx.RunStepAsync("effect", effect, configure: input.AtMostOnce ? o => o.AtMostOnce() : null)
             );
             if (input.Boundary == "completion" && ctx.ExecutionNumber == 1)
             {
@@ -95,18 +95,14 @@ public sealed class WorkHandler(EffectClient effects)
         for (var i = 1; i <= input.Steps; i++)
         {
             var number = i;
-            sum += await ctx.RunStepAsync(
-                $"step-{i}",
-                async (step, ct) =>
+            sum += await ctx.RunStepAsync($"step-{i}", async step =>
+            {
+                if (input.Boundary == "checkpoint")
                 {
-                    if (input.Boundary == "checkpoint")
-                    {
-                        await ctx.NoteAsync($"checkpoint-body {number}", ct);
-                    }
-                    return number * 7L;
-                },
-                ct: ct
-            );
+                    await ctx.NoteAsync($"checkpoint-body {number}");
+                }
+                return number * 7L;
+            });
             if (i == 2 && input.Boundary == "checkpoint" && ctx.ExecutionNumber == 1)
             {
                 await effects.CallAsync("barrier", input.Key, "checkpoint", false, 0, ct);
@@ -131,8 +127,7 @@ public sealed class WorkHandler(EffectClient effects)
                         $"child-{i}",
                         input.ChildNamespace,
                         "work",
-                        JobPayload.Json(child, WorkJson.Default.WorkInput),
-                        ct: ct
+                        JobPayload.Json(child, WorkJson.Default.WorkInput)
                     );
                     children.Add(handle);
                     if (i == 3 && input.Boundary == "children" && ctx.ExecutionNumber == 1)
@@ -144,7 +139,7 @@ public sealed class WorkHandler(EffectClient effects)
                 {
                     await effects.CallAsync("barrier", input.Key, "join-before", false, 0, ct);
                 }
-                var joined = await ctx.WaitChildrenAsync(children, ct);
+                var joined = await ctx.WaitChildrenAsync(children);
                 foreach (var outcome in joined.Children)
                 {
                     if (outcome.Succeeded)
@@ -157,7 +152,7 @@ public sealed class WorkHandler(EffectClient effects)
         var bytes = Encoding.UTF8.GetBytes(input.Payload ?? input.Key);
         if (input.AfterChildrenSignal is not null)
         {
-            await ctx.WaitSignalAsync(input.AfterChildrenSignal, ct);
+            await ctx.WaitSignalAsync(input.AfterChildrenSignal);
         }
         for (var i = 0; i < input.CpuRounds; i++)
         {
@@ -165,7 +160,7 @@ public sealed class WorkHandler(EffectClient effects)
         }
         if (input.Witness)
         {
-            await ctx.NoteAsync("end " + input.Key, ct);
+            await ctx.NoteAsync("end " + input.Key);
         }
         return input.Steps > 0 || input.Children > 0
             ? sum.ToString(CultureInfo.InvariantCulture)
@@ -179,7 +174,7 @@ public sealed class LateWorkHandler(EffectClient effects)
     public async Task<string> Run(WorkInput input, JobContext ctx, CancellationToken ct)
     {
         await effects.CallAsync("effect", input.Key, null, false, 2500, CancellationToken.None);
-        await ctx.SetVariableAsync("late-write", true, CancellationToken.None);
+        await ctx.SetVariableAsync("late-write", true);
         return "late";
     }
 }

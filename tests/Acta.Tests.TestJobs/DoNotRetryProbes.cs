@@ -30,7 +30,7 @@ public static class DoNotRetryProbes
         }
         catch (Exception ex) when (ctx.EndsJob(ex))
         {
-            await ctx.SetVariableAsync("compensated", true, ct);
+            await ctx.SetVariableAsync("compensated", true);
             throw;
         }
     }

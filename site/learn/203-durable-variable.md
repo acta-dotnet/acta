@@ -9,7 +9,7 @@ Pin the sync window once: GetOrSet stores it on the first pass and replays it on
 The lines that matter:
 
 ```csharp
-var syncedAt = await context.GetOrSetVariableAsync("synced-at-utc", () => DateTime.UtcNow, ct);
+var syncedAt = await context.GetOrSetVariableAsync("synced-at-utc", () => DateTime.UtcNow);
 ```
 
 In `durable-variable.cs` (excerpt):
@@ -20,9 +20,9 @@ public sealed class SyncUsersJob
     private static int _attempts;
 
     [Job("sync-users", MaxAttempts = 2, Backoff = "2s")]
-    public async Task Handle(SyncUsers input, JobContext context, CancellationToken ct)
+    public async Task Handle(SyncUsers input, JobContext context)
     {
-        var syncedAt = await context.GetOrSetVariableAsync("synced-at-utc", () => DateTime.UtcNow, ct);
+        var syncedAt = await context.GetOrSetVariableAsync("synced-at-utc", () => DateTime.UtcNow);
         Console.WriteLine($"[{input.Source}] syncing changes as of {syncedAt:HH:mm:ss.fff} UTC");
 
         // Fail the first attempt; the same timestamp comes back on the retry.

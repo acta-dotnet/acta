@@ -27,7 +27,7 @@ public static class PayloadProbes
     {
         try
         {
-            await ctx.SetVariableAsync("big", BigValue(), ct);
+            await ctx.SetVariableAsync("big", BigValue());
             return "not-caught";
         }
         catch (PayloadTooLargeException)

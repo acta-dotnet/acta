@@ -75,50 +75,42 @@
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Compute a value once</h2>
 <p>GetOrSet: factory runs on the first call; the second call returns the stored value without invoking the factory.</p>
 <figure class="listing"><figcaption><span class="file">variable-lifecycle.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy variable-lifecycle.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> factoryCalls = 0;
-<span class="hl"><span class="k">var</span> v1 = <span class="k">await</span> context.GetOrSetVariableAsync(</span>
-<span class="hl">    <span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>,</span>
-<span class="hl">    () =&gt;</span>
-<span class="hl">    {</span>
-<span class="hl">        factoryCalls++;</span>
-<span class="hl">        <span class="k">return</span> 42;</span>
-<span class="hl">    },</span>
-<span class="hl">    ct</span>
-<span class="hl">);</span>
-<span class="hl"><span class="k">var</span> v2 = <span class="k">await</span> context.GetOrSetVariableAsync(</span>
-<span class="hl">    <span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>,</span>
-<span class="hl">    () =&gt;</span>
-<span class="hl">    {</span>
-<span class="hl">        factoryCalls++;</span>
-<span class="hl">        <span class="k">return</span> 99;</span>
-<span class="hl">    },</span>
-<span class="hl">    ct</span>
-<span class="hl">);</span>
+<span class="hl"><span class="k">var</span> v1 = <span class="k">await</span> context.GetOrSetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>, () =&gt;</span>
+<span class="hl">{</span>
+<span class="hl">    factoryCalls++;</span>
+<span class="hl">    <span class="k">return</span> 42;</span>
+<span class="hl">});</span>
+<span class="hl"><span class="k">var</span> v2 = <span class="k">await</span> context.GetOrSetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>, () =&gt;</span>
+<span class="hl">{</span>
+<span class="hl">    factoryCalls++;</span>
+<span class="hl">    <span class="k">return</span> 99;</span>
+<span class="hl">});</span>
 Console.WriteLine(<span class="s">$&quot;get-or-set: v1={v1} v2={v2} factory-calls={factoryCalls}&quot;</span>);
 
 <span class="c">// ExistsVariableAsync: the variable is present right after get-or-set.</span>
-<span class="k">var</span> existsBefore = <span class="k">await</span> context.ExistsVariableAsync(<span class="s">&quot;counter&quot;</span>, ct);
+<span class="k">var</span> existsBefore = <span class="k">await</span> context.ExistsVariableAsync(<span class="s">&quot;counter&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;exists before delete: {existsBefore}&quot;</span>);</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Delete a variable, and check whether one is there</h2>
 <p>DeleteVariableAsync removes the variable; Exists is false immediately after.</p>
 <figure class="listing"><figcaption><span class="file">variable-lifecycle.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy variable-lifecycle.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// ExistsVariableAsync: the variable is present right after get-or-set.</span>
-<span class="k">var</span> existsBefore = <span class="k">await</span> context.ExistsVariableAsync(<span class="s">&quot;counter&quot;</span>, ct);
+<span class="k">var</span> existsBefore = <span class="k">await</span> context.ExistsVariableAsync(<span class="s">&quot;counter&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;exists before delete: {existsBefore}&quot;</span>);
 
-<span class="hl"><span class="k">await</span> context.DeleteVariableAsync(<span class="s">&quot;counter&quot;</span>, ct);</span>
-<span class="hl"><span class="k">var</span> existsAfter = <span class="k">await</span> context.ExistsVariableAsync(<span class="s">&quot;counter&quot;</span>, ct);</span>
+<span class="hl"><span class="k">await</span> context.DeleteVariableAsync(<span class="s">&quot;counter&quot;</span>);</span>
+<span class="hl"><span class="k">var</span> existsAfter = <span class="k">await</span> context.ExistsVariableAsync(<span class="s">&quot;counter&quot;</span>);</span>
 Console.WriteLine(<span class="s">$&quot;exists after delete: {existsAfter}&quot;</span>);
 
-<span class="k">var</span> fallback = <span class="k">await</span> context.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>, <span class="s">&quot;missing&quot;</span>, ct);
+<span class="k">var</span> fallback = <span class="k">await</span> context.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>, <span class="s">&quot;missing&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;default fallback: {fallback}&quot;</span>);</code></pre></figure>
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>Read a variable that may not be there</h2>
 <p>GetVariableOrDefaultAsync with a default value: absent variable returns the supplied default.</p>
-<figure class="listing"><figcaption><span class="file">variable-lifecycle.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy variable-lifecycle.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">await</span> context.DeleteVariableAsync(<span class="s">&quot;counter&quot;</span>, ct);
-<span class="k">var</span> existsAfter = <span class="k">await</span> context.ExistsVariableAsync(<span class="s">&quot;counter&quot;</span>, ct);
+<figure class="listing"><figcaption><span class="file">variable-lifecycle.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy variable-lifecycle.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">await</span> context.DeleteVariableAsync(<span class="s">&quot;counter&quot;</span>);
+<span class="k">var</span> existsAfter = <span class="k">await</span> context.ExistsVariableAsync(<span class="s">&quot;counter&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;exists after delete: {existsAfter}&quot;</span>);
 
-<span class="hl"><span class="k">var</span> fallback = <span class="k">await</span> context.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>, <span class="s">&quot;missing&quot;</span>, ct);</span>
+<span class="hl"><span class="k">var</span> fallback = <span class="k">await</span> context.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>, <span class="s">&quot;missing&quot;</span>);</span>
 Console.WriteLine(<span class="s">$&quot;default fallback: {fallback}&quot;</span>);</code></pre></figure>
 </section>
 <section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>

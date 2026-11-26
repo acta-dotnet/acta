@@ -75,7 +75,7 @@ namespace Acta.Learn.MultipleSchedules
         [Schedule("fast", "PT10S")]
         [Schedule("faster", "PT5S")]
         // learn: end
-        public Task Handle(Report input, JobContext context, CancellationToken ct)
+        public Task Handle(Report input, JobContext context)
         {
             // learn: 2. Read which schedules fired this execution
             Console.WriteLine(

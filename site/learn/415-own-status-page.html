@@ -74,25 +74,24 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Keep what the screen shows in a variable</h2>
 <p>The status says where the job is in Acta's terms. What it is doing in your terms is a variable the handler writes as the work advances, inside the step, so a replay does not write it again.</p>
-<figure class="listing"><figcaption><span class="file">own-status-page.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy own-status-page.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;prepare-order&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;2s&quot;</span></span>)]</span>
-<span class="k">public</span> <span class="k">async</span> Task Handle(PrepareOrder order, JobContext ctx, CancellationToken ct)
+<figure class="listing"><figcaption><span class="file">own-status-page.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy own-status-page.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> PrepareOrderJob
 {
-    <span class="k">await</span> ctx.RunStepAsync(
-        <span class="s ct" data-ct="step" tabindex="0">&quot;charge&quot;</span>,
-        <span class="k">async</span> (step, ct) =&gt;
+    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;prepare-order&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;2s&quot;</span></span>)]</span>
+    <span class="k">public</span> <span class="k">async</span> Task Handle(PrepareOrder order, JobContext ctx)
+    {
+        <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;charge&quot;</span>, <span class="k">async</span> step =&gt;
         {
-<span class="hl">            <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;stage&quot;</span>, <span class="s">&quot;charging&quot;</span>, ct);</span>
+<span class="hl">            <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;stage&quot;</span>, <span class="s">&quot;charging&quot;</span>);</span>
             <span class="k">if</span> (ctx.ExecutionNumber == 1)
             {
                 <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">&quot;the payment provider timed out&quot;</span>);
             }
-        },
-        ct
-    );
+        });
 
-    <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;hand-to-warehouse&quot;</span>, <span class="k">async</span> (step, ct) =&gt; <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;stage&quot;</span>, <span class="s">&quot;packing&quot;</span>, ct), ct);
-    <span class="k">await</span> ctx.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;packed&quot;</span>, ct);
-    <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;stage&quot;</span>, <span class="s">&quot;shipped&quot;</span>, ct);
+        <span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;hand-to-warehouse&quot;</span>, <span class="k">async</span> step =&gt; <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;stage&quot;</span>, <span class="s">&quot;packing&quot;</span>));
+        <span class="k">await</span> ctx.WaitSignalAsync(<span class="s ct" data-ct="signal" tabindex="0">&quot;packed&quot;</span>);
+        <span class="k">await</span> ctx.SetVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;stage&quot;</span>, <span class="s">&quot;shipped&quot;</span>);
+    }
 }</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Read the job, its stage, and the sentence that says why</h2>

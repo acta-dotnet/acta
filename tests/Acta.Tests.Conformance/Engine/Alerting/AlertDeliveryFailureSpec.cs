@@ -624,7 +624,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
             executionStore: Services.GetRequiredService<ExecutionOperations>(),
             serializers: Services.GetRequiredService<IJobPayloadSerializerRegistry>(),
             locks: Services.GetRequiredService<LocksOperations>(),
-            cancellationToken: CancellationToken.None,
+            cancellationToken: ct,
             firing: null,
             deadlineAtUtc: null,
             workerId: JobStateStaging.StagedWorkerId

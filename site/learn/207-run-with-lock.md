@@ -9,16 +9,12 @@ Named lock held for the action; same key serializes both concurrently-running jo
 The lines that matter:
 
 ```csharp
-await context.RunWithLockAsync(
-    "inventory",
-    async token =>
-    {
-        Console.WriteLine($"[{input.Sku}] acquired lock, updating inventory...");
-        await Task.Delay(1000, token);
-        Console.WriteLine($"[{input.Sku}] done, releasing lock");
-    },
-    ct: ct
-);
+await context.RunWithLockAsync("inventory", async () =>
+{
+    Console.WriteLine($"[{input.Sku}] acquired lock, updating inventory...");
+    await Task.Delay(1000, ct);
+    Console.WriteLine($"[{input.Sku}] done, releasing lock");
+});
 ```
 
 In `run-with-lock.cs` (excerpt):
@@ -29,16 +25,12 @@ public sealed class UpdateInventoryJob
     [Job("update-inventory")]
     public async Task Handle(UpdateInventory input, JobContext context, CancellationToken ct)
     {
-        await context.RunWithLockAsync(
-            "inventory",
-            async token =>
-            {
-                Console.WriteLine($"[{input.Sku}] acquired lock, updating inventory...");
-                await Task.Delay(1000, token);
-                Console.WriteLine($"[{input.Sku}] done, releasing lock");
-            },
-            ct: ct
-        );
+        await context.RunWithLockAsync("inventory", async () =>
+        {
+            Console.WriteLine($"[{input.Sku}] acquired lock, updating inventory...");
+            await Task.Delay(1000, ct);
+            Console.WriteLine($"[{input.Sku}] done, releasing lock");
+        });
     }
 }
 ```

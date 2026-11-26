@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Acta;
@@ -51,8 +52,10 @@ public abstract partial class JobContext
     public virtual JobRef JobRef => default;
 
     /// <summary>
-    /// Per-attempt cancellation token; cancels on lease expiry, host shutdown, or descriptor
-    /// <c>ExecutionTimeout</c>.
+    /// The attempt's one cancellation token, the handler's <c>ct</c>; cancels on an external cancel, host shutdown,
+    /// descriptor <c>ExecutionTimeout</c>, a lost lease or lock hold, or a write refused because another execution holds the
+    /// job. Every call on this context is cancelled with it and none takes a token; a step body, a check, a lock action and
+    /// a variable factory use it too.
     /// </summary>
     public abstract CancellationToken CancellationToken { get; }
 
@@ -172,10 +175,10 @@ public abstract partial class JobContext
     /// <c>await</c> still stops the handler; the <see cref="Task"/> return mirrors <see cref="SleepAsync"/>.
     /// </summary>
     [DoesNotReturn]
-    public Task RescheduleAsync(TimeSpan delay, string? reasonMessage = null, CancellationToken ct = default)
+    public Task RescheduleAsync(TimeSpan delay, string? reasonMessage = null)
     {
         ThrowIfInAtMostOnceStep(nameof(RescheduleAsync));
-        ct.ThrowIfCancellationRequested();
+        CancellationToken.ThrowIfCancellationRequested();
         throw Thrown(new RescheduleJobException(delay, reasonMessage));
     }
 
@@ -185,10 +188,10 @@ public abstract partial class JobContext
     /// budget semantics match <see cref="RescheduleAsync"/>.
     /// </summary>
     [DoesNotReturn]
-    public Task RescheduleUntilAsync(DateTimeOffset resumeAtUtc, string? reasonMessage = null, CancellationToken ct = default)
+    public Task RescheduleUntilAsync(DateTimeOffset resumeAtUtc, string? reasonMessage = null)
     {
         ThrowIfInAtMostOnceStep(nameof(RescheduleUntilAsync));
-        ct.ThrowIfCancellationRequested();
+        CancellationToken.ThrowIfCancellationRequested();
         throw Thrown(new RescheduleJobException(resumeAtUtc, reasonMessage));
     }
 
@@ -199,9 +202,9 @@ public abstract partial class JobContext
     /// <c>await</c> still stops the handler; the <see cref="Task"/> return mirrors the other control verbs.
     /// </summary>
     [DoesNotReturn]
-    public Task FailAsync(string? reasonMessage = null, CancellationToken ct = default)
+    public Task FailAsync(string? reasonMessage = null)
     {
-        ct.ThrowIfCancellationRequested();
+        CancellationToken.ThrowIfCancellationRequested();
         throw Thrown(new HandlerFailException(reasonMessage));
     }
 
@@ -213,9 +216,9 @@ public abstract partial class JobContext
     /// subtree (descendants land <c>Cancelled</c> with the event reason <c>parent-cancelled</c>).
     /// </summary>
     [DoesNotReturn]
-    public Task CancelAsync(string? reasonMessage = null, CancellationToken ct = default)
+    public Task CancelAsync(string? reasonMessage = null)
     {
-        ct.ThrowIfCancellationRequested();
+        CancellationToken.ThrowIfCancellationRequested();
         throw Thrown(new HandlerCancelException(reasonMessage));
     }
 
@@ -224,13 +227,13 @@ public abstract partial class JobContext
     /// approval, operator intervention). Throws <see cref="HandlerPauseException"/> synchronously; code
     /// after this call in the current attempt is unreachable. The Job is not retried automatically, and the
     /// failure budget is untouched. Resumes only through <c>IJobs.ResumeAsync</c>. This is an operator-driven hold, not
-    /// the framework-managed <c>Suspended</c> a <see cref="WaitSignalAsync(string, CancellationToken)"/> produces.
+    /// the framework-managed <c>Suspended</c> a <see cref="WaitSignalAsync(string)"/> produces.
     /// </summary>
     [DoesNotReturn]
-    public Task PauseAsync(string? reasonMessage = null, CancellationToken ct = default)
+    public Task PauseAsync(string? reasonMessage = null)
     {
         ThrowIfInAtMostOnceStep(nameof(PauseAsync));
-        ct.ThrowIfCancellationRequested();
+        CancellationToken.ThrowIfCancellationRequested();
         throw Thrown(new HandlerPauseException(reasonMessage));
     }
 
@@ -239,16 +242,14 @@ public abstract partial class JobContext
     /// this job's namespace and job, and answers its ref. A non-null <paramref name="deduplicationKey"/> collapses repeats
     /// onto the one unresolved row carrying it (<c>occurrence_count</c>++, content refreshed), whose ref it answers, and
     /// opens a fresh row once that one is resolved; a null key always inserts. A null <paramref name="channelName"/> routes
-    /// to the <c>default</c> channel. Title and message are capped to column width, and <paramref name="ct"/> is linked
-    /// with the per-attempt token.
+    /// to the <c>default</c> channel. Title and message are capped to column width.
     /// </summary>
     public async Task<AlertRef> AlertAsync(
         string title,
         string message,
         AlertSeverityCode severityCode,
         string? channelName = null,
-        string? deduplicationKey = null,
-        CancellationToken ct = default
+        string? deduplicationKey = null
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -258,8 +259,7 @@ public abstract partial class JobContext
             channelName = NameSyntax.Canonicalize(channelName, nameof(channelName), maxLength: NameSyntax.ExtendedMaxLength);
         }
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        return await RaiseAlertCoreAsync(severityCode, title, message, channelName, deduplicationKey, linked.Token);
+        return await RaiseAlertCoreAsync(severityCode, title, message, channelName, deduplicationKey, CancellationToken);
     }
 
     /// <summary>
@@ -277,21 +277,14 @@ public abstract partial class JobContext
 
     /// <summary>
     /// Resolves the open alert holding <paramref name="deduplicationKey"/> in this job's namespace, whichever job opened
-    /// that incident, and answers whether one was open; its <c>alert.resolved</c> event names this job's ref as the actor. Once
-    /// it is resolved a replayed <see cref="AlertAsync"/> on the key opens a new incident, so raise and resolve each in a step.
+    /// that incident, and answers whether one was open; its <c>alert.resolved</c> event names this job's ref as the actor and
+    /// carries <paramref name="reasonMessage"/>, why the incident is over, in its message. Once it is resolved a replayed
+    /// <see cref="AlertAsync"/> on the key opens a new incident, so raise and resolve each in a step.
     /// </summary>
-    public Task<bool> ResolveAlertAsync(string deduplicationKey, CancellationToken ct = default) =>
-        ResolveAlertAsync(deduplicationKey, reasonMessage: null, ct);
-
-    /// <summary>
-    /// <see cref="ResolveAlertAsync(string, CancellationToken)"/> with why the incident is over, which the
-    /// <c>alert.resolved</c> event carries in its message.
-    /// </summary>
-    public async Task<bool> ResolveAlertAsync(string deduplicationKey, string? reasonMessage, CancellationToken ct = default)
+    public async Task<bool> ResolveAlertAsync(string deduplicationKey, string? reasonMessage = null)
     {
         deduplicationKey = KeySyntax.Canonicalize(deduplicationKey, nameof(deduplicationKey), ActaTextLimits.AlertDeduplicationKey);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        return await ResolveAlertCoreAsync(deduplicationKey, reasonMessage, linked.Token);
+        return await ResolveAlertCoreAsync(deduplicationKey, reasonMessage, CancellationToken);
     }
 
     /// <summary>Subclass sink: resolve the namespace's open alert holding the canonical key, if one is open.</summary>
@@ -305,29 +298,31 @@ public abstract partial class JobContext
     /// loss. Notes are the only event code an application can write and the runtime never emits, so an application can
     /// annotate the job's history but never forge an attempt's outcome; do not widen this to a second code.
     /// </summary>
-    public async Task NoteAsync(string message, CancellationToken ct = default)
+    public async Task NoteAsync(string message)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        await WriteNoteCoreAsync<object>(message, null, linked.Token);
+        await WriteNoteCoreAsync<object>(message, null, CancellationToken);
     }
 
-    /// <inheritdoc cref="NoteAsync(string, CancellationToken)"/>
+    /// <inheritdoc cref="NoteAsync(string)"/>
     /// <param name="message">The note line; truncated to the event message column width.</param>
     /// <param name="detail">
     /// Structured context, stored as JSON. Bounded by <c>JobsOptions.MaxInlinePayloadBytes</c>, the
     /// same cap as every other caller-controlled write, and a payload past it throws
     /// <see cref="PayloadTooLargeException"/> rather than truncating or surfacing a driver error.
     /// </param>
-    /// <param name="ct">Cancellation token, linked to the job's own.</param>
-    public async Task NoteAsync<T>(string message, T detail, CancellationToken ct = default)
+    public async Task NoteAsync<T>(string message, T detail)
         where T : notnull
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
         ArgumentNullException.ThrowIfNull(detail);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        await WriteNoteCoreAsync(message, detail, linked.Token);
+        await WriteNoteCoreAsync(message, detail, CancellationToken);
     }
+
+    /// <summary>Refuses a token passed to a note, which would otherwise be taken for the note's detail.</summary>
+    [Obsolete("A ctx call takes no token: drop the last argument.", error: true)]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public Task NoteAsync(string message, CancellationToken ct) => NoteAsync(message);
 
     /// <summary>
     /// Subclass sink: append the note as a <c>job.note-recorded</c> event. Generic so the subclass serializes

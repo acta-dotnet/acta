@@ -9,39 +9,37 @@ The body is handed the step. Its key is the same on every pass through this step
 The lines that matter:
 
 ```csharp
-var charge = await ctx.RunStepAsync(
-    "charge-card",
-    async (step, ct) =>
-    {
-        Console.WriteLine($"[{run.Name}] charge-card sends key {step.IdempotencyKey}");
-        var taken = await payments.ChargeAsync(order.Customer, order.AmountCents, order.OrderId, step.IdempotencyKey, ct);
-        run.DieOnTheFirstRun("the provider took the charge; the process dies before Acta records the step");
-        return taken;
-    },
-    ct
-);
+var charge = await ctx.RunStepAsync("charge-card", async step =>
+{
+    Console.WriteLine($"[{run.Name}] charge-card sends key {step.IdempotencyKey}");
+    var taken = await payments.ChargeAsync(order.Customer, order.AmountCents, order.OrderId, step.IdempotencyKey, ct);
+    run.DieOnTheFirstRun("the provider took the charge; the process dies before Acta records the step");
+    return taken;
+});
 ```
 
 In `step-idempotency-key.cs` (excerpt):
 
 ```csharp
-var charge = await ctx.RunStepAsync(
-    "charge-card",
-    async (step, ct) =>
+public sealed class ChargeOrderJob(PaymentProvider payments, Shop shop, AppRun run)
+{
+    // A crash spends an attempt, so the job keeps a retry for the restarted app.
+    [Job("charge-order", MaxAttempts = 3)]
+    public async Task Handle(ChargeOrder order, JobContext ctx, CancellationToken ct)
     {
-        Console.WriteLine($"[{run.Name}] charge-card sends key {step.IdempotencyKey}");
-        var taken = await payments.ChargeAsync(order.Customer, order.AmountCents, order.OrderId, step.IdempotencyKey, ct);
-        run.DieOnTheFirstRun("the provider took the charge; the process dies before Acta records the step");
-        return taken;
-    },
-    ct
-);
+        var charge = await ctx.RunStepAsync("charge-card", async step =>
+        {
+            Console.WriteLine($"[{run.Name}] charge-card sends key {step.IdempotencyKey}");
+            var taken = await payments.ChargeAsync(order.Customer, order.AmountCents, order.OrderId, step.IdempotencyKey, ct);
+            run.DieOnTheFirstRun("the provider took the charge; the process dies before Acta records the step");
+            return taken;
+        });
 
-await ctx.RunStepAsync(
-    "record-payment",
-    (step, ct) => shop.RecordPaymentAsync(step.IdempotencyKey, order.OrderId, charge.Id, ct),
-    ct
-);
+        await ctx.RunStepAsync("record-payment", step => shop.RecordPaymentAsync(step.IdempotencyKey, order.OrderId, charge.Id, ct));
+
+        Console.WriteLine($"[{run.Name}] {order.OrderId} paid with {charge.Id}");
+    }
+}
 ```
 
 ## 2. Make the step's own write safe to repeat
@@ -51,23 +49,31 @@ The payment row keeps this step's key in a unique column, so a repeat of the ste
 The lines that matter:
 
 ```csharp
-await ctx.RunStepAsync(
-    "record-payment",
-    (step, ct) => shop.RecordPaymentAsync(step.IdempotencyKey, order.OrderId, charge.Id, ct),
-    ct
-);
+await ctx.RunStepAsync("record-payment", step => shop.RecordPaymentAsync(step.IdempotencyKey, order.OrderId, charge.Id, ct));
 ```
 
 In `step-idempotency-key.cs` (excerpt):
 
 ```csharp
-await ctx.RunStepAsync(
-    "record-payment",
-    (step, ct) => shop.RecordPaymentAsync(step.IdempotencyKey, order.OrderId, charge.Id, ct),
-    ct
-);
+public sealed class ChargeOrderJob(PaymentProvider payments, Shop shop, AppRun run)
+{
+    // A crash spends an attempt, so the job keeps a retry for the restarted app.
+    [Job("charge-order", MaxAttempts = 3)]
+    public async Task Handle(ChargeOrder order, JobContext ctx, CancellationToken ct)
+    {
+        var charge = await ctx.RunStepAsync("charge-card", async step =>
+        {
+            Console.WriteLine($"[{run.Name}] charge-card sends key {step.IdempotencyKey}");
+            var taken = await payments.ChargeAsync(order.Customer, order.AmountCents, order.OrderId, step.IdempotencyKey, ct);
+            run.DieOnTheFirstRun("the provider took the charge; the process dies before Acta records the step");
+            return taken;
+        });
 
-Console.WriteLine($"[{run.Name}] {order.OrderId} paid with {charge.Id}");
+        await ctx.RunStepAsync("record-payment", step => shop.RecordPaymentAsync(step.IdempotencyKey, order.OrderId, charge.Id, ct));
+
+        Console.WriteLine($"[{run.Name}] {order.OrderId} paid with {charge.Id}");
+    }
+}
 ```
 
 ## 3. Charge each period in a job of its own
@@ -80,10 +86,8 @@ The lines that matter:
 [Job("charge-monthly-fee", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
 [Schedule("monthly", Cron.Monthly)]
 public Task<Charge> Handle(JobContext ctx, CancellationToken ct) =>
-    ctx.RunStepAsync(
-        "charge-fee",
-        (step, ct) => payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef.Bare}", step.IdempotencyKey, ct),
-        ct
+    ctx.RunStepAsync("charge-fee", step =>
+        payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef.Bare}", step.IdempotencyKey, ct)
     );
 ```
 
@@ -95,10 +99,8 @@ public sealed class MonthlyFeeJob(PaymentProvider payments)
     [Job("charge-monthly-fee", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
     [Schedule("monthly", Cron.Monthly)]
     public Task<Charge> Handle(JobContext ctx, CancellationToken ct) =>
-        ctx.RunStepAsync(
-            "charge-fee",
-            (step, ct) => payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef.Bare}", step.IdempotencyKey, ct),
-            ct
+        ctx.RunStepAsync("charge-fee", step =>
+            payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef.Bare}", step.IdempotencyKey, ct)
         );
 }
 ```

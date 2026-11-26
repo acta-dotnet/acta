@@ -64,30 +64,22 @@ internal static class ChargeSteps
     {
         try
         {
-            await ctx.RunStepAsync(
-                "charge-card",
-                (step, ct) =>
-                {
-                    var db = contextForStep();
-                    db.Orders.Add(new Order { Number = number + "-charged" });
-                    db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(0, number)), o => o.CorrelationKey(number));
-                    throw new InvalidOperationException("card declined");
-                },
-                ct
-            );
+            await ctx.RunStepAsync("charge-card", step =>
+            {
+                var db = contextForStep();
+                db.Orders.Add(new Order { Number = number + "-charged" });
+                db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(0, number)), o => o.CorrelationKey(number));
+                throw new InvalidOperationException("card declined");
+            });
         }
         catch (Exception ex) when (ctx.EndsJob(ex))
         {
-            await ctx.RunStepAsync(
-                "release-stock",
-                async (step, ct) =>
-                {
-                    var db = contextForStep();
-                    db.Orders.Add(new Order { Number = number + "-released" });
-                    await db.SaveChangesAsync(ct);
-                },
-                ct
-            );
+            await ctx.RunStepAsync("release-stock", async step =>
+            {
+                var db = contextForStep();
+                db.Orders.Add(new Order { Number = number + "-released" });
+                await db.SaveChangesAsync(ct);
+            });
             throw;
         }
     }

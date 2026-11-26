@@ -144,7 +144,7 @@ internal sealed class AlertsJob(
 
         // Read before the replay, which never moves the cursor, so a replay that keeps failing cannot hide the lag. A
         // namespace's first pass has no cursor yet, so there is no wait to report.
-        var cursor = await ctx.GetVariableOrDefaultAsync(CursorVariableName, new AlertsCursor(0L, 0L), ct);
+        var cursor = await ctx.GetVariableOrDefaultAsync(CursorVariableName, new AlertsCursor(0L, 0L));
         if (cursor.Ticks > 0)
         {
             _metrics?.RecordAlertLag(ctx.JobNamespace, nowUtc - cursor.Utc);
@@ -176,7 +176,7 @@ internal sealed class AlertsJob(
                 }
                 catch (AlertProjectionDataException ex)
                 {
-                    await RecordProjectionSkipAsync(ctx, e, ex, ct);
+                    await RecordProjectionSkipAsync(ctx, e, ex);
                 }
             }
 
@@ -205,7 +205,7 @@ internal sealed class AlertsJob(
             if (nextId != cursorId || nextUtc != cursorUtc)
             {
                 cursor = new AlertsCursor(nextUtc.Ticks, nextId);
-                await ctx.SetVariableAsync(CursorVariableName, cursor, ct);
+                await ctx.SetVariableAsync(CursorVariableName, cursor);
                 cursorId = nextId;
                 cursorUtc = nextUtc;
             }
@@ -258,7 +258,7 @@ internal sealed class AlertsJob(
         var held = events.Select(e => e.EventId).ToHashSet();
         foreach (var gone in floor.Poison.Where(skip => !held.Contains(skip.EventId)))
         {
-            await ctx.DeleteVariableAsync(gone.VariableName, ct);
+            await ctx.DeleteVariableAsync(gone.VariableName);
         }
 
         foreach (var e in events)
@@ -285,7 +285,7 @@ internal sealed class AlertsJob(
                 }
             }
 
-            await ctx.DeleteVariableAsync(new PoisonAlertEvent(e.EventId, e.JobId, e.CreatedAtUtc.Ticks).VariableName, ct);
+            await ctx.DeleteVariableAsync(new PoisonAlertEvent(e.EventId, e.JobId, e.CreatedAtUtc.Ticks).VariableName);
             if (_log.IsEnabled(LogLevel.Information))
             {
                 var disposition =
@@ -310,12 +310,7 @@ internal sealed class AlertsJob(
         _metrics?.RecordAlertProjectionSkip(ctx.JobNamespace, AlertProjectionDataException.UnknownJob);
     }
 
-    private async Task RecordProjectionSkipAsync(
-        JobContext ctx,
-        AlertableEvent e,
-        AlertProjectionDataException exception,
-        CancellationToken ct
-    )
+    private async Task RecordProjectionSkipAsync(JobContext ctx, AlertableEvent e, AlertProjectionDataException exception)
     {
         var reason = exception.Reason;
         var skip = new PoisonAlertEvent(e.EventId, e.JobId, e.CreatedAtUtc.Ticks);
@@ -325,7 +320,7 @@ internal sealed class AlertsJob(
 
         // Persist before moving the shared cursor. If this write fails, the whole pass fails and the event
         // is retried. A crash after this write but before the cursor update safely overwrites the same variable.
-        await ctx.SetVariableAsync(variableName, durableRecord, ct);
+        await ctx.SetVariableAsync(variableName, durableRecord);
 
         if (_log.IsEnabled(LogLevel.Warning))
         {

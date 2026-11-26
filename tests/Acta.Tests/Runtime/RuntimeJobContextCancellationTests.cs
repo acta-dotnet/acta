@@ -3,60 +3,90 @@ using Xunit;
 
 namespace Acta.Tests.Runtime;
 
+/// <summary>
+/// A call on the context takes no token: Acta tells a cancellation from a business failure by the attempt's token, so a
+/// cancel of the attempt passes through with nothing recorded, and a body that ends on a token of its own has failed.
+/// </summary>
 public sealed class RuntimeJobContextCancellationTests
 {
     [Fact]
-    public async Task RunStepAsync_propagates_linked_token_cancellation_without_completing_step_failure()
+    public async Task A_cancel_of_the_attempt_passes_through_an_at_most_once_step_with_no_completion_recorded()
     {
-        var db = StepCancellationSession();
-        var ctx = new RuntimeJobContext(
-            new ClaimedJob(
-                JobId: 42,
-                JobRef: JobRef.New(),
-                DefinitionId: 1,
-                TenantId: null,
-                ExecutionNumber: 1,
-                CorrelationKey: null,
-                ConcurrencyKey: null,
-                InputFormatId: 0,
-                Input: ReadOnlyMemory<byte>.Empty,
-                NextRunAtUtc: null,
-                CreatedAtUtc: DateTime.UtcNow,
-                FailureCount: 0
-            ),
-            jobName: "step-host",
-            namespaceName: "test",
-            namespaceId: 1,
-            leaseTtlSeconds: 180,
-            jobOperations: null!,
-            signals: null!,
-            alerts: null!,
-            executionStore: db.Services().GetRequiredService<ExecutionOperations>(),
-            new ThrowingSerializerRegistry(),
-            ScriptedSession.Unreachable.GetRequiredService<LocksOperations>(),
-            cancellationToken: CancellationToken.None,
-            firing: null,
-            deadlineAtUtc: null
-        );
+        var db = StepSession();
+        using var attempt = new CancellationTokenSource();
+        var ctx = Context(db, attempt.Token);
+        var entered = false;
 
-        using var callerCts = new CancellationTokenSource();
-        await callerCts.CancelAsync();
-
+        // At most once, so a cancel taken for a business failure would be recorded: the completion below would be there.
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            ctx.RunStepAsync("cancelled-step", (step, ct) => Task.FromCanceled(ct), ct: callerCts.Token)
+            ctx.RunStepAsync(
+                "cancelled-step",
+                async step =>
+                {
+                    entered = true;
+                    await attempt.CancelAsync();
+                    attempt.Token.ThrowIfCancellationRequested();
+                },
+                options => options.AtMostOnce()
+            )
         );
 
+        Assert.True(entered);
         Assert.DoesNotContain(db.Calls, call => call.Stem == "CompleteJobStep");
     }
 
-    // Same as above, but through the positional-ct convenience overload: proves the forwarder
-    // preserves the linked-token cancellation semantics of the canonical configure-taking overload
-    // rather than only the compile-time shape.
     [Fact]
-    public async Task RunStepAsync_positional_ct_overload_propagates_linked_token_cancellation_without_completing_step_failure()
+    public async Task A_body_that_ends_on_a_token_of_its_own_fails_an_at_most_once_step_and_records_the_failure()
     {
-        var db = StepCancellationSession();
-        var ctx = new RuntimeJobContext(
+        var db = StepSession();
+        using var attempt = new CancellationTokenSource();
+        var ctx = Context(db, attempt.Token);
+        using var own = new CancellationTokenSource();
+
+        var failed = await Assert.ThrowsAsync<StepFailedException>(() =>
+            ctx.RunStepAsync(
+                "own-token-step",
+                async step =>
+                {
+                    await own.CancelAsync();
+                    own.Token.ThrowIfCancellationRequested();
+                },
+                options => options.AtMostOnce()
+            )
+        );
+
+        Assert.IsType<OperationCanceledException>(failed.InnerException);
+        Assert.False(attempt.IsCancellationRequested);
+        var completion = Assert.Single(db.Calls, call => call.Stem == "CompleteJobStep");
+        Assert.False(completion.Get(ActaSchema.Sql.StepSucceeded));
+    }
+
+    [Fact]
+    public async Task GetOrSetVariableAsync_stores_nothing_when_the_factory_ends_on_the_attempt_token()
+    {
+        // The read finds no variable, so the factory runs; a store is never reached.
+        var db = new ScriptedSession(call =>
+            call.Stem == "AccessJobCheckpoint" && Action(call) == AccessJobCheckpointAction.Get
+                ? new AccessJobCheckpointResponse(Found: 0, ValueFormatId: null, Value: null, Version: null)
+                : throw new InvalidOperationException("Only the read may run for a cancelled attempt.")
+        );
+        using var attempt = new CancellationTokenSource();
+        var ctx = Context(db, attempt.Token);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ctx.GetOrSetVariableAsync("seed", async () =>
+            {
+                await attempt.CancelAsync();
+                attempt.Token.ThrowIfCancellationRequested();
+                return 1;
+            }));
+
+        Assert.Equal(AccessJobCheckpointAction.Get, Action(Assert.Single(db.Calls)));
+    }
+
+    private static AccessJobCheckpointAction Action(BoundCall call) => (AccessJobCheckpointAction)call.Get(ActaSchema.Sql.CheckpointAction);
+
+    private static RuntimeJobContext Context(ScriptedSession db, CancellationToken attempt) =>
+        new(
             new ClaimedJob(
                 JobId: 42,
                 JobRef: JobRef.New(),
@@ -81,24 +111,13 @@ public sealed class RuntimeJobContextCancellationTests
             executionStore: db.Services().GetRequiredService<ExecutionOperations>(),
             new ThrowingSerializerRegistry(),
             ScriptedSession.Unreachable.GetRequiredService<LocksOperations>(),
-            cancellationToken: CancellationToken.None,
+            cancellationToken: attempt,
             firing: null,
             deadlineAtUtc: null
         );
 
-        using var callerCts = new CancellationTokenSource();
-        await callerCts.CancelAsync();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            ctx.RunStepAsync("cancelled-step", (step, ct) => Task.FromCanceled(ct), callerCts.Token)
-        );
-
-        Assert.DoesNotContain(db.Calls, call => call.Stem == "CompleteJobStep");
-    }
-
-    // Only StartJobStep and CompleteJobStep are exercised: StartJobStep yields an Invoke decision so the body
-    // runs, and CompleteJobStep must never be reached once the caller token is already cancelled.
-    private static ScriptedSession StepCancellationSession() =>
+    // StartJobStep yields an Invoke decision so the body runs; CompleteJobStep records what the body ended in.
+    private static ScriptedSession StepSession() =>
         new(call =>
             call.Stem switch
             {
@@ -110,7 +129,7 @@ public sealed class RuntimeJobContextCancellationTests
                     FailureMessage: null,
                     StartedExecutionNumber: 1
                 ),
-                "CompleteJobStep" => throw new InvalidOperationException("CompleteJobStep must not run for caller cancellation."),
+                "CompleteJobStep" => new CompleteJobStepResponse(CompleteJobStepOutcomeCode.Failed),
                 _ => throw new NotSupportedException(call.Stem),
             }
         );

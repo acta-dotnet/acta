@@ -43,26 +43,31 @@ var charge = await context.EnqueueChildAsync(
     "charge",
     "billing",
     "charge-payment",
-    JobPayload.Json(new ChargePayment(order.OrderId, order.Amount)),
-    ct: ct
+    JobPayload.Json(new ChargePayment(order.OrderId, order.Amount))
 );
 ```
 
 In `cross-namespace-child.cs` (excerpt):
 
 ```csharp
-var charge = await context.EnqueueChildAsync(
-    "charge",
-    "billing",
-    "charge-payment",
-    JobPayload.Json(new ChargePayment(order.OrderId, order.Amount)),
-    ct: ct
-);
-
-var outcome = await context.WaitChildAsync(charge, ct);
-if (!outcome.Succeeded)
+[Job("place-order")]
+public async Task<OrderConfirmation> Handle(PlaceOrder order, JobContext context)
 {
-    await context.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason", ct);
+    var charge = await context.EnqueueChildAsync(
+        "charge",
+        "billing",
+        "charge-payment",
+        JobPayload.Json(new ChargePayment(order.OrderId, order.Amount))
+    );
+
+    var outcome = await context.WaitChildAsync(charge);
+    if (!outcome.Succeeded)
+    {
+        await context.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason");
+    }
+
+    var receipt = await context.GetChildResultAsync<PaymentReceipt>(charge);
+    return new OrderConfirmation(order.OrderId, receipt.TransactionId);
 }
 ```
 
@@ -71,26 +76,37 @@ if (!outcome.Succeeded)
 The lines that matter:
 
 ```csharp
-var outcome = await context.WaitChildAsync(charge, ct);
+var outcome = await context.WaitChildAsync(charge);
 if (!outcome.Succeeded)
 {
-    await context.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason", ct);
+    await context.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason");
 }
 
-var receipt = await context.GetChildResultAsync<PaymentReceipt>(charge, ct);
+var receipt = await context.GetChildResultAsync<PaymentReceipt>(charge);
 ```
 
 In `cross-namespace-child.cs` (excerpt):
 
 ```csharp
-var outcome = await context.WaitChildAsync(charge, ct);
-if (!outcome.Succeeded)
+[Job("place-order")]
+public async Task<OrderConfirmation> Handle(PlaceOrder order, JobContext context)
 {
-    await context.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason", ct);
-}
+    var charge = await context.EnqueueChildAsync(
+        "charge",
+        "billing",
+        "charge-payment",
+        JobPayload.Json(new ChargePayment(order.OrderId, order.Amount))
+    );
 
-var receipt = await context.GetChildResultAsync<PaymentReceipt>(charge, ct);
-return new OrderConfirmation(order.OrderId, receipt.TransactionId);
+    var outcome = await context.WaitChildAsync(charge);
+    if (!outcome.Succeeded)
+    {
+        await context.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason");
+    }
+
+    var receipt = await context.GetChildResultAsync<PaymentReceipt>(charge);
+    return new OrderConfirmation(order.OrderId, receipt.TransactionId);
+}
 ```
 
 ## 4. Run it and check the output

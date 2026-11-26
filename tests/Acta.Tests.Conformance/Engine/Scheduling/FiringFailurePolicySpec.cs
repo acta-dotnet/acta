@@ -20,7 +20,7 @@ internal static class UnsupportedPingHandler
 /// <summary>Ends its own job with ctx.FailAsync, the handler's verdict on the job rather than a firing that failed.</summary>
 internal static class SelfFailingPingHandler
 {
-    public static Task Run(JobContext ctx, CancellationToken ct) => ctx.FailAsync("the handler gave up", ct);
+    public static Task Run(JobContext ctx, CancellationToken ct) => ctx.FailAsync("the handler gave up");
 }
 
 /// <summary>Scheduled definitions that always fail: one under each firing failure policy, one that fails without a retry, and one whose handler fails its own job.</summary>

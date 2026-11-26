@@ -84,10 +84,10 @@ namespace Acta.Learn.JobsCli
     public static class ReviewDocumentJob
     {
         [Job("review-document")]
-        public static async Task Handle(ReviewDocument input, JobContext context, CancellationToken ct)
+        public static async Task Handle(ReviewDocument input, JobContext context)
         {
             Console.WriteLine($"[{input.DocumentId}] indexed; waiting for legal approval");
-            await context.WaitSignalAsync("legal-approval", ct);
+            await context.WaitSignalAsync("legal-approval");
             Console.WriteLine($"[{input.DocumentId}] approved");
         }
     }

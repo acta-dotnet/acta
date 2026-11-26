@@ -269,7 +269,7 @@ public sealed class RetentionJobTests
         var jobs = store.Calls.Where(c => c.Stem == Jobs).ToList();
         Assert.Null(After(jobs[0]));
         Assert.Equal(Later(jobs[0]), After(jobs[1]));
-        Assert.Equal(Later(jobs[1]), await ctx.GetVariableAsync<RetentionCursor>(RetentionCursor.VariableName, ct));
+        Assert.Equal(Later(jobs[1]), await ctx.GetVariableAsync<RetentionCursor>(RetentionCursor.VariableName));
     }
 
     [Fact]
@@ -281,7 +281,7 @@ public sealed class RetentionJobTests
 
         await Job(store.Handler, new Clock()).Handle(ctx, ct);
 
-        Assert.Equal(RetentionCursor.None, await ctx.GetVariableAsync<RetentionCursor>(RetentionCursor.VariableName, ct));
+        Assert.Equal(RetentionCursor.None, await ctx.GetVariableAsync<RetentionCursor>(RetentionCursor.VariableName));
     }
 
     // A walk that never reaches the end of the expired range.

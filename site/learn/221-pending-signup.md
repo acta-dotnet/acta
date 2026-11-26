@@ -6,14 +6,31 @@ The job is the pending sign-up: Acta stores its input, a signal confirms it, and
 
 The wait is a row with its deadline stored in the database, so no process has to stay alive for it. When nobody confirms in time, the job cancels itself: no user was ever written, so there is nothing to undo. `CancelAsync` ends the handler there, so the lines after it run only for a confirmed sign-up.
 
-`pending-signup.cs` (excerpt):
+The lines that matter:
 
 ```csharp
-var confirmed = await ctx.WaitSignalAsync<EmailConfirmed>("email-confirmed", input.ConfirmWithin, ct);
+var confirmed = await ctx.WaitSignalAsync<EmailConfirmed>("email-confirmed", input.ConfirmWithin);
 if (confirmed.TimedOut)
 {
     Console.WriteLine($"[{input.Email}] not confirmed in time");
-    await ctx.CancelAsync("not confirmed in time", ct);
+    await ctx.CancelAsync("not confirmed in time");
+}
+```
+
+In `pending-signup.cs` (excerpt):
+
+```csharp
+await ctx.RunStepAsync("send-confirmation", step =>
+{
+    Console.WriteLine($"[{input.Email}] confirmation email sent");
+    return Task.CompletedTask;
+});
+
+var confirmed = await ctx.WaitSignalAsync<EmailConfirmed>("email-confirmed", input.ConfirmWithin);
+if (confirmed.TimedOut)
+{
+    Console.WriteLine($"[{input.Email}] not confirmed in time");
+    await ctx.CancelAsync("not confirmed in time");
 }
 ```
 
@@ -24,16 +41,12 @@ Only now does the sign-up become a real user. The insert is keyed by the email, 
 `pending-signup.cs` (excerpt):
 
 ```csharp
-await ctx.RunStepAsync(
-    "create-user",
-    (step, ct) =>
-    {
-        users.CreateIfAbsent(input.Email, input.DisplayName);
-        Console.WriteLine($"[{input.Email}] user created");
-        return Task.CompletedTask;
-    },
-    ct
-);
+await ctx.RunStepAsync("create-user", step =>
+{
+    users.CreateIfAbsent(input.Email, input.DisplayName);
+    Console.WriteLine($"[{input.Email}] user created");
+    return Task.CompletedTask;
+});
 ```
 
 ## 3. Start the job when the form is submitted

@@ -14,9 +14,9 @@ public static class JobSignalProbes
     [Job("job-wait-signal")]
     public static async Task WaitSignal(JobContext ctx, CancellationToken ct)
     {
-        await ctx.SetVariableAsync("ran.before", true, ct);
-        await ctx.WaitSignalAsync("go", ct);
-        await ctx.SetVariableAsync("ran.after", true, ct);
+        await ctx.SetVariableAsync("ran.before", true);
+        await ctx.WaitSignalAsync("go");
+        await ctx.SetVariableAsync("ran.after", true);
     }
 
     // Resets on the way out of its wait, as a finally around a whole handler does.
@@ -25,11 +25,11 @@ public static class JobSignalProbes
     {
         try
         {
-            await ctx.WaitSignalAsync("go", ct);
+            await ctx.WaitSignalAsync("go");
         }
         finally
         {
-            await ctx.ResetStateAsync(ct);
+            await ctx.ResetStateAsync();
         }
     }
 
@@ -38,18 +38,18 @@ public static class JobSignalProbes
     [Job("job-wait-signal-twice")]
     public static async Task<string> WaitSignalTwice(JobContext ctx, CancellationToken ct)
     {
-        var first = await ctx.WaitSignalAsync<ReviewDecision>("review", ct);
-        var second = await ctx.WaitSignalAsync<ReviewDecision>("review", ct);
+        var first = await ctx.WaitSignalAsync<ReviewDecision>("review");
+        var second = await ctx.WaitSignalAsync<ReviewDecision>("review");
         var read = $"{first!.Comment}|{second!.Comment}";
-        var firstPass = await ctx.GetOrSetVariableAsync("first-pass", () => read, ct);
-        await ctx.WaitSignalAsync("go", ct);
+        var firstPass = await ctx.GetOrSetVariableAsync("first-pass", () => read);
+        await ctx.WaitSignalAsync("go");
         return $"{firstPass} then {read}";
     }
 
     [Job("job-wait-signal-typed")]
     public static async Task<ReviewDecision> WaitSignalTyped(JobContext ctx, CancellationToken ct)
     {
-        var decision = await ctx.WaitSignalAsync<ReviewDecision>("review", ct);
+        var decision = await ctx.WaitSignalAsync<ReviewDecision>("review");
         return decision!;
     }
 }

@@ -29,7 +29,7 @@ public sealed class DurableNameGeneratorTests
 
         public static class Recording
         {
-            public static Task Record(this JobContext context) => context.RunStepAsync("hidden", (step, ct) => Task.CompletedTask);
+            public static Task Record(this JobContext context) => context.RunStepAsync("hidden", step => Task.CompletedTask);
         }
         """;
 
@@ -47,13 +47,13 @@ public sealed class DurableNameGeneratorTests
     {
         var text = NamesOf(
             """
-            await ctx.RunStepAsync("charge-card", (step, ct) => Task.CompletedTask, o => o.AtMostOnce(), ct);
-            await ctx.RunStepWithCheckAsync("ship", (step, ct) => Task.CompletedTask, (step, ct) => Task.FromResult(false), ct);
-            await ctx.WaitSignalAsync("approved", ct);
-            await ctx.SleepAsync("cool-down", TimeSpan.FromMinutes(1), ct: ct);
-            await ctx.SetVariableAsync("stage", 1, ct);
-            await ctx.CallChildAsync("audit", new Audit(), ct);
-            await ctx.MapAsync("orders", new[] { 1, 2 }, i => i, i => new Audit(), ct);
+            await ctx.RunStepAsync("charge-card", step => Task.CompletedTask, o => o.AtMostOnce());
+            await ctx.RunStepWithCheckAsync("ship", step => Task.CompletedTask, step => Task.FromResult(false));
+            await ctx.WaitSignalAsync("approved");
+            await ctx.SleepAsync("cool-down", TimeSpan.FromMinutes(1));
+            await ctx.SetVariableAsync("stage", 1);
+            await ctx.CallChildAsync("audit", new Audit());
+            await ctx.MapAsync("orders", new[] { 1, 2 }, i => i, i => new Audit());
             """
         );
 
@@ -73,23 +73,14 @@ public sealed class DurableNameGeneratorTests
 
     // A name is canonical as the run stores it, and each interpolation hole is written {}.
     [Theory]
+    [InlineData("await ctx.RunStepAsync($\"item-{id}\", step => Task.CompletedTask);", "{\"kind\":\"step\",\"name\":\"item-{}\"}")]
+    [InlineData("await ctx.SetVariableAsync($\"Batch-{n}.part-{id:x}\", 1);", "{\"kind\":\"variable\",\"name\":\"batch-{}.part-{}\"}")]
     [InlineData(
-        "await ctx.RunStepAsync($\"item-{id}\", (step, ct) => Task.CompletedTask, ct);",
-        "{\"kind\":\"step\",\"name\":\"item-{}\"}"
-    )]
-    [InlineData("await ctx.SetVariableAsync($\"Batch-{n}.part-{id:x}\", 1, ct);", "{\"kind\":\"variable\",\"name\":\"batch-{}.part-{}\"}")]
-    [InlineData(
-        "await ctx.MapAsync($\"shard-{n}\", new[] { 1 }, i => i, i => new Audit(), ct);",
+        "await ctx.MapAsync($\"shard-{n}\", new[] { 1 }, i => i, i => new Audit());",
         "{\"kind\":\"child\",\"name\":\"shard-{}/{}\"}"
     )]
-    [InlineData(
-        "await ctx.RunStepAsync(\" Charge-Card \", (step, ct) => Task.CompletedTask, ct);",
-        "{\"kind\":\"step\",\"name\":\"charge-card\"}"
-    )]
-    [InlineData(
-        "const string signal = \"approved\"; await ctx.WaitSignalAsync(signal, ct);",
-        "{\"kind\":\"signal\",\"name\":\"approved\"}"
-    )]
+    [InlineData("await ctx.RunStepAsync(\" Charge-Card \", step => Task.CompletedTask);", "{\"kind\":\"step\",\"name\":\"charge-card\"}")]
+    [InlineData("const string signal = \"approved\"; await ctx.WaitSignalAsync(signal);", "{\"kind\":\"signal\",\"name\":\"approved\"}")]
     public void A_constant_or_an_interpolation_is_a_name(string body, string entry) =>
         Assert.Equal($"{{\"manifest\":1,\"names\":[{entry}],\"unknown\":[]}}", NamesOf(body));
 
@@ -103,22 +94,22 @@ public sealed class DurableNameGeneratorTests
     public void A_step_guard_is_read_from_its_options(string configure, string entry) =>
         Assert.Equal(
             $"{{\"manifest\":1,\"names\":[{entry}],\"unknown\":[]}}",
-            NamesOf($"await ctx.RunStepAsync(\"pay\", (step, ct) => Task.CompletedTask, {configure}, ct);")
+            NamesOf($"await ctx.RunStepAsync(\"pay\", step => Task.CompletedTask, {configure});")
         );
 
     [Theory]
-    [InlineData("await ctx.WaitSignalAsync(name, ct);", "signal")]
-    [InlineData("await ctx.RunStepAsync($\"{id}\", (step, ct) => Task.CompletedTask, ct);", "step")]
-    [InlineData("await ctx.SleepAsync(name.ToUpperInvariant(), TimeSpan.Zero, ct: ct);", "timer")]
-    [InlineData("await ctx.MapAsync(name, new[] { 1 }, i => i, i => new Audit(), ct);", "child")]
+    [InlineData("await ctx.WaitSignalAsync(name);", "signal")]
+    [InlineData("await ctx.RunStepAsync($\"{id}\", step => Task.CompletedTask);", "step")]
+    [InlineData("await ctx.SleepAsync(name.ToUpperInvariant(), TimeSpan.Zero);", "timer")]
+    [InlineData("await ctx.MapAsync(name, new[] { 1 }, i => i, i => new Audit());", "child")]
     public void A_name_built_wholly_at_run_time_makes_its_kind_unknown(string body, string kind) =>
         Assert.Equal($"{{\"manifest\":1,\"names\":[],\"unknown\":[\"{kind}\"]}}", NamesOf(body));
 
     [Theory]
-    [InlineData("await ctx.SetVariableAsync(\"sys.progress\", 1, ct);")]
-    [InlineData("await ctx.RunStepAsync($\"SYS.{id}\", (step, ct) => Task.CompletedTask, ct);")]
-    [InlineData("await ctx.WaitSignalAsync(\" Sys \", ct);")]
-    [InlineData("await ctx.MapAsync(\"sys\", new[] { 1 }, i => i, i => new Audit(), ct);")]
+    [InlineData("await ctx.SetVariableAsync(\"sys.progress\", 1);")]
+    [InlineData("await ctx.RunStepAsync($\"SYS.{id}\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.WaitSignalAsync(\" Sys \");")]
+    [InlineData("await ctx.MapAsync(\"sys\", new[] { 1 }, i => i, i => new Audit());")]
     public void A_system_name_is_not_collected(string body) => Assert.Equal(Empty, NamesOf(body));
 
     [Fact]
@@ -126,7 +117,7 @@ public sealed class DurableNameGeneratorTests
     {
         var text = NamesOf(
             """
-            await ctx.RunStepAsync("outer", async (step, ct) => await ctx.SetVariableAsync("inner", 1));
+            await ctx.RunStepAsync("outer", async step => await ctx.SetVariableAsync("inner", 1));
             await Local(ctx);
 
             static Task Local(JobContext context) => context.WaitSignalAsync("local");
@@ -151,7 +142,7 @@ public sealed class DurableNameGeneratorTests
             "await Charge(ctx, ct); await Loop(ctx, 3); await new Shipping().ShipAsync(ctx);",
             """
             private static Task Charge(JobContext context, CancellationToken ct) =>
-                context.RunStepAsync("charge", (step, ct) => Task.CompletedTask, ct);
+                context.RunStepAsync("charge", step => Task.CompletedTask);
 
             private static async Task Loop(JobContext context, int left)
             {
@@ -223,37 +214,33 @@ public sealed class DurableNameGeneratorTests
     [InlineData("Many(ctx);")]
     [InlineData("_ = Back(ctx);")]
     [InlineData("Func<JobContext> later = () => ctx;")]
-    [InlineData("Func<string, CancellationToken, Task> wait = ctx.WaitSignalAsync;")]
+    [InlineData("Func<string, Task> wait = ctx.WaitSignalAsync;")]
     [InlineData("await new Steps().RunAsync(ctx);")]
     public void A_context_that_escapes_makes_every_kind_unknown(string body) => Assert.Equal(AllUnknown, NamesOf(body));
 
     [Theory]
     [InlineData("ArgumentNullException.ThrowIfNull(ctx);")]
     [InlineData("if (ctx is null) { return; }")]
-    [InlineData("if (ctx is not null) { await ctx.WaitSignalAsync(\"sys.none\", ct); }")]
+    [InlineData("if (ctx is not null) { await ctx.WaitSignalAsync(\"sys.none\"); }")]
     [InlineData("if (ctx == null) { return; }")]
     public void A_null_check_on_the_context_is_not_an_escape(string body) => Assert.Equal(Empty, NamesOf(body));
 
     // NotGenerated stands for a generated job call: another generator's output, absent from the compilation a generator
     // reads, so the context call does not bind and its name is read from the methods it may name.
     [Theory]
-    [InlineData("await ctx.CallChildAsync(\"echo\", NotGenerated.Echo(), ct);", "{\"kind\":\"child\",\"name\":\"echo\"}", "")]
-    [InlineData("await ctx.CallChildAsync(name: \"echo\", NotGenerated.Echo(), ct);", "{\"kind\":\"child\",\"name\":\"echo\"}", "")]
-    [InlineData("await ctx.CallChildAsync($\"echo-{id}\", NotGenerated.Echo(), ct);", "{\"kind\":\"child\",\"name\":\"echo-{}\"}", "")]
-    [InlineData("await ctx.CallChildAsync(name, NotGenerated.Echo(), ct);", "", "\"child\"")]
-    [InlineData("await ctx.WaitChildAsync(NotGenerated.Child(), ct);", "", "")]
+    [InlineData("await ctx.CallChildAsync(\"echo\", NotGenerated.Echo());", "{\"kind\":\"child\",\"name\":\"echo\"}", "")]
+    [InlineData("await ctx.CallChildAsync(name: \"echo\", NotGenerated.Echo());", "{\"kind\":\"child\",\"name\":\"echo\"}", "")]
+    [InlineData("await ctx.CallChildAsync($\"echo-{id}\", NotGenerated.Echo());", "{\"kind\":\"child\",\"name\":\"echo-{}\"}", "")]
+    [InlineData("await ctx.CallChildAsync(name, NotGenerated.Echo());", "", "\"child\"")]
+    [InlineData("await ctx.WaitChildAsync(NotGenerated.Child());", "", "")]
     [InlineData(
-        "await ctx.MapAsync(\"orders\", new[] { 1 }, i => i, i => NotGenerated.Echo(i), ct);",
+        "await ctx.MapAsync(\"orders\", new[] { 1 }, i => i, i => NotGenerated.Echo(i));",
         "{\"kind\":\"child\",\"name\":\"orders/{}\"}",
         ""
     )]
+    [InlineData("await ctx.RunStepAsync(\"pay\", NotGenerated.Body);", "{\"kind\":\"step\",\"name\":\"pay\"}", "")]
     [InlineData(
-        "await ctx.RunStepAsync(\"pay\", NotGenerated.Body, ct);",
-        "{\"guard\":\"unknown\",\"kind\":\"step\",\"name\":\"pay\"}",
-        ""
-    )]
-    [InlineData(
-        "await ctx.RunStepWithCheckAsync(\"ship\", NotGenerated.Body, NotGenerated.Check, ct);",
+        "await ctx.RunStepWithCheckAsync(\"ship\", NotGenerated.Body, NotGenerated.Check);",
         "{\"guard\":\"check\",\"kind\":\"step\",\"name\":\"ship\"}",
         ""
     )]
@@ -268,7 +255,7 @@ public sealed class DurableNameGeneratorTests
             expected,
             UnboundNamesOf(
                 "await Charge(ctx, NotGenerated.Amount());",
-                "private static Task Charge(JobContext context, int amount) => context.RunStepAsync(\"charge\", (step, ct) => Task.CompletedTask);\n"
+                "private static Task Charge(JobContext context, int amount) => context.RunStepAsync(\"charge\", step => Task.CompletedTask);\n"
                     + overload
             )
         );
@@ -295,7 +282,7 @@ public sealed class DurableNameGeneratorTests
                 {
                     extension(JobContext context)
                     {
-                        public Task Record() => context.RunStepAsync("hidden", (step, ct) => Task.CompletedTask);
+                        public Task Record() => context.RunStepAsync("hidden", step => Task.CompletedTask);
                     }
                 }
                 """
@@ -343,7 +330,7 @@ public sealed class DurableNameGeneratorTests
             AllUnknown,
             UnboundNamesOf(
                 "await ctx.Record(NotGenerated.Value());",
-                "public static Task Record(this JobContext context, int value) => context.RunStepAsync(\"hidden\", (step, ct) => Task.CompletedTask);\n"
+                "public static Task Record(this JobContext context, int value) => context.RunStepAsync(\"hidden\", step => Task.CompletedTask);\n"
                     + overload
             )
         );
@@ -358,7 +345,7 @@ public sealed class DurableNameGeneratorTests
             var either = n > 0 ? ctx : alias;
             _ = ctx.JobId;
             _ = ctx?.JobName;
-            await either.RunStepAsync("aliased", (step, ct) => Task.CompletedTask, ct);
+            await either.RunStepAsync("aliased", step => Task.CompletedTask);
             """
         );
 
@@ -374,21 +361,21 @@ public sealed class DurableNameGeneratorTests
             """;
         var forward = NamesOf(
             """
-            await ctx.WaitSignalAsync("b", ct);
+            await ctx.WaitSignalAsync("b");
             await Variable(ctx);
             await Nothing(ctx);
-            await ctx.RunStepAsync("a", (step, ct) => Task.CompletedTask, o => o.AtMostOnce(), ct);
-            await ctx.RunStepAsync("a", (step, ct) => Task.CompletedTask, ct);
+            await ctx.RunStepAsync("a", step => Task.CompletedTask, o => o.AtMostOnce());
+            await ctx.RunStepAsync("a", step => Task.CompletedTask);
             """,
             Helpers
         );
         var reversed = NamesOf(
             """
-            await ctx.RunStepAsync("a", (step, ct) => Task.CompletedTask, ct);
-            await ctx.RunStepAsync("a", (step, ct) => Task.CompletedTask, o => o.AtMostOnce(), ct);
+            await ctx.RunStepAsync("a", step => Task.CompletedTask);
+            await ctx.RunStepAsync("a", step => Task.CompletedTask, o => o.AtMostOnce());
             await Nothing(ctx);
             await Variable(ctx);
-            await ctx.WaitSignalAsync("b", ct);
+            await ctx.WaitSignalAsync("b");
             """,
             string.Join("\n", Helpers.Split('\n').Reverse())
         );
@@ -411,7 +398,7 @@ public sealed class DurableNameGeneratorTests
     {
         var ct = TestContext.Current.CancellationToken;
         var unrelated = CSharpSyntaxTree.ParseText("namespace GeneratorTests; public static class Unrelated { }", cancellationToken: ct);
-        var handler = CSharpSyntaxTree.ParseText(Source("await ctx.WaitSignalAsync(\"go\", ct);"), cancellationToken: ct);
+        var handler = CSharpSyntaxTree.ParseText(Source("await ctx.WaitSignalAsync(\"go\");"), cancellationToken: ct);
         var compilation = Compile(handler, unrelated);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             [new DurableNameGenerator().AsSourceGenerator()],

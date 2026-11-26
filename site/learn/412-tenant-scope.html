@@ -113,10 +113,10 @@ Console.WriteLine(
 <figure class="listing"><figcaption><span class="file">tenant-scope.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy tenant-scope.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> ExportAccountJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;export-account&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task Handle(ExportAccount input, JobContext context, CancellationToken ct)
+    <span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task Handle(ExportAccount input, JobContext context)
     {
         <span class="c">// No TenantName override: the child inherits the parent's resolved tenant_id.</span>
-        <span class="k">await</span> context.CallChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;write-export&quot;</span>, <span class="k">new</span> WriteExport(input.TenantName), ct);
+        <span class="k">await</span> context.CallChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;write-export&quot;</span>, <span class="k">new</span> WriteExport(input.TenantName));
     }
 
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;write-export&quot;</span>)]</span>

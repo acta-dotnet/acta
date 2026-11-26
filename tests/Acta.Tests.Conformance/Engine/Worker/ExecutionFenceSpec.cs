@@ -39,18 +39,18 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         var (old, current) = await SupersedeAsync(sameWorker, ct);
         using var oldAttempt = old;
         using var currentAttempt = current;
-        await current.Ctx.SetVariableAsync(Receipt, "current", ct);
+        await current.Ctx.SetVariableAsync(Receipt, "current");
 
-        await AssertFencedOutAsync(old, () => old.Ctx.SetVariableAsync(Receipt, "stale", ct), ct);
+        await AssertFencedOutAsync(old, () => old.Ctx.SetVariableAsync(Receipt, "stale"), ct);
 
         // The worker writes no completion for the refused attempt, so nothing it throws ends the job.
         Assert.False(old.Ctx.EndsJob(new NotSupportedException("never retried")));
         Assert.False(old.Ctx.EndsJob(new StepInterruptedException("charge")));
         Assert.True(current.Ctx.EndsJob(new NotSupportedException("never retried")));
         Assert.True(current.Ctx.EndsJob(new StepInterruptedException("charge")));
-        Assert.Equal("current", await current.Ctx.GetVariableAsync<string>(Receipt, ct));
-        await current.Ctx.SetVariableAsync(Receipt, "current-2", ct);
-        Assert.Equal("current-2", await current.Ctx.GetVariableAsync<string>(Receipt, ct));
+        Assert.Equal("current", await current.Ctx.GetVariableAsync<string>(Receipt));
+        await current.Ctx.SetVariableAsync(Receipt, "current-2");
+        Assert.Equal("current-2", await current.Ctx.GetVariableAsync<string>(Receipt));
         await AssertCompletionAcceptedAsync(current, ct);
     }
 
@@ -64,9 +64,9 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         using var oldAttempt = old;
         using var currentAttempt = current;
 
-        await AssertFencedOutAsync(old, () => old.Ctx.GetOrSetVariableAsync("seed", () => "stale", ct), ct);
+        await AssertFencedOutAsync(old, () => old.Ctx.GetOrSetVariableAsync("seed", () => "stale"), ct);
 
-        Assert.Equal("current", await current.Ctx.GetOrSetVariableAsync("seed", () => "current", ct));
+        Assert.Equal("current", await current.Ctx.GetOrSetVariableAsync("seed", () => "current"));
         await AssertCompletionAcceptedAsync(current, ct);
     }
 
@@ -79,12 +79,12 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         var (old, current) = await SupersedeAsync(sameWorker, ct);
         using var oldAttempt = old;
         using var currentAttempt = current;
-        await current.Ctx.SetVariableAsync(Receipt, "current", ct);
+        await current.Ctx.SetVariableAsync(Receipt, "current");
 
-        await AssertFencedOutAsync(old, () => old.Ctx.DeleteVariableAsync(Receipt, ct), ct);
+        await AssertFencedOutAsync(old, () => old.Ctx.DeleteVariableAsync(Receipt), ct);
 
-        Assert.Equal("current", await current.Ctx.GetVariableAsync<string>(Receipt, ct));
-        Assert.True(await current.Ctx.DeleteVariableAsync(Receipt, ct));
+        Assert.Equal("current", await current.Ctx.GetVariableAsync<string>(Receipt));
+        Assert.True(await current.Ctx.DeleteVariableAsync(Receipt));
         await AssertCompletionAcceptedAsync(current, ct);
     }
 
@@ -97,11 +97,11 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         var (old, current) = await SupersedeAsync(sameWorker, ct);
         using var oldAttempt = old;
         using var currentAttempt = current;
-        await current.Ctx.SetProgressAsync(5, ct);
+        await current.Ctx.SetProgressAsync(5);
 
-        await AssertFencedOutAsync(old, () => old.Ctx.SetProgressAsync(99, ct), ct);
+        await AssertFencedOutAsync(old, () => old.Ctx.SetProgressAsync(99), ct);
 
-        await current.Ctx.SetProgressAsync(6, ct);
+        await current.Ctx.SetProgressAsync(6);
         var progress = await CheckpointAccess.GetAsync(Execution, current.Fence, CheckpointKindCode.Progress, "sys.progress", ct);
         Assert.NotNull(progress);
         Assert.Equal("6", Encoding.UTF8.GetString(progress.Value));
@@ -121,14 +121,13 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var running = current.Ctx.RunStepAsync(
             "charge",
-            async (step, ct) =>
+            async step =>
             {
                 entered.TrySetResult();
-                await release.Task.WaitAsync(ct);
+                await release.Task.WaitAsync(current.Ctx.CancellationToken);
                 return 42;
             },
-            step => step.AtMostOnce(),
-            ct
+            step => step.AtMostOnce()
         );
         await entered.Task.WaitAsync(SpecWaits.Gate, ct);
 
@@ -138,13 +137,12 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
             () =>
                 old.Ctx.RunStepAsync(
                     "charge",
-                    (step, ct) =>
+                    step =>
                     {
                         bodyRan = true;
                         return Task.FromResult(13);
                     },
-                    step => step.AtMostOnce(),
-                    ct
+                    step => step.AtMostOnce()
                 ),
             ct
         );
@@ -171,16 +169,12 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         // version is still the one it started at, so only the fence stands between that completion and the row.
         var (old, current) = await SupersedeAsync(sameWorker, ct, async attempt =>
         {
-            stale = attempt.Ctx.RunStepAsync(
-                "ship",
-                async (step, ct) =>
-                {
-                    entered.TrySetResult();
-                    await release.Task.WaitAsync(ct);
-                    return 13;
-                },
-                ct
-            );
+            stale = attempt.Ctx.RunStepAsync("ship", async step =>
+            {
+                entered.TrySetResult();
+                await release.Task.WaitAsync(attempt.Ctx.CancellationToken);
+                return 13;
+            });
             await entered.Task.WaitAsync(SpecWaits.Gate, ct);
         });
         using var oldAttempt = old;
@@ -196,7 +190,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
             ct
         );
 
-        Assert.Equal(7, await current.Ctx.RunStepAsync("ship", (step, ct) => Task.FromResult(7), ct));
+        Assert.Equal(7, await current.Ctx.RunStepAsync("ship", step => Task.FromResult(7)));
         var step = await ReadStepAsync(current.Claim.JobId, "ship", ct);
         Assert.Equal(StepStatusCode.Succeeded, step.Status);
         await AssertCompletionAcceptedAsync(current, ct);
@@ -212,9 +206,9 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         using var oldAttempt = old;
         using var currentAttempt = current;
 
-        await AssertFencedOutAsync(old, () => old.Ctx.SleepAsync("nap", TimeSpan.FromHours(1), ct: ct), ct);
+        await AssertFencedOutAsync(old, () => old.Ctx.SleepAsync("nap", TimeSpan.FromHours(1)), ct);
 
-        await Assert.ThrowsAsync<SuspendSignal>(() => current.Ctx.SleepAsync("nap", TimeSpan.FromMinutes(10), ct: ct));
+        await Assert.ThrowsAsync<SuspendSignal>(() => current.Ctx.SleepAsync("nap", TimeSpan.FromMinutes(10)));
         await AssertCompletionAcceptedAsync(current, ct);
     }
 
@@ -228,9 +222,9 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         using var oldAttempt = old;
         using var currentAttempt = current;
 
-        await AssertFencedOutAsync(old, () => old.Ctx.WaitSignalAsync("approval", TimeSpan.FromSeconds(1), ct), ct);
+        await AssertFencedOutAsync(old, () => old.Ctx.WaitSignalAsync("approval", TimeSpan.FromSeconds(1)), ct);
 
-        await Assert.ThrowsAsync<SignalSuspendSignal>(() => current.Ctx.WaitSignalAsync("approval", ct));
+        await Assert.ThrowsAsync<SignalSuspendSignal>(() => current.Ctx.WaitSignalAsync("approval"));
         await AssertCompletionAcceptedAsync(current, ct);
     }
 
@@ -243,17 +237,11 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         var (old, current) = await SupersedeAsync(sameWorker, ct);
         using var oldAttempt = old;
         using var currentAttempt = current;
-        var child = await current.Ctx.EnqueueChildAsync(
-            "child-a",
-            TestNamespace,
-            "add-numbers",
-            JobPayload.Json(new AddNumbers(1, 1)),
-            ct: ct
-        );
+        var child = await current.Ctx.EnqueueChildAsync("child-a", TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1)));
 
-        await AssertFencedOutAsync(old, () => old.Ctx.WaitChildAsync(child, ct), ct);
+        await AssertFencedOutAsync(old, () => old.Ctx.WaitChildAsync(child), ct);
 
-        await Assert.ThrowsAsync<SignalSuspendSignal>(() => current.Ctx.WaitChildAsync(child, ct));
+        await Assert.ThrowsAsync<SignalSuspendSignal>(() => current.Ctx.WaitChildAsync(child));
         await AssertCompletionAcceptedAsync(current, ct);
     }
 
@@ -268,19 +256,13 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         var ct = TestContext.Current.CancellationToken;
         EnqueueJobResponse child = null!;
         var (old, current) = await SupersedeAsync(sameWorker, ct, async first =>
-            child = await first.Ctx.EnqueueChildAsync(
-                "child-a",
-                TestNamespace,
-                "add-numbers",
-                JobPayload.Json(new AddNumbers(1, 1)),
-                ct: ct
-            )
+            child = await first.Ctx.EnqueueChildAsync("child-a", TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1)))
         );
         using var oldAttempt = old;
         using var currentAttempt = current;
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(JobLookup.ById(child.JobId), ct: ct)).Action);
-        await current.Ctx.ResetStateAsync(ct);
-        await Assert.ThrowsAsync<SignalSuspendSignal>(() => current.Ctx.WaitChildAsync(child, TimeSpan.FromHours(1), ct));
+        await current.Ctx.ResetStateAsync();
+        await Assert.ThrowsAsync<SignalSuspendSignal>(() => current.Ctx.WaitChildAsync(child, TimeSpan.FromHours(1)));
         var parentBefore = await DurableStateAsync(current.Claim.JobId, ct);
 
         await Assert.ThrowsAsync<ExecutionFencedException>(() =>
@@ -301,13 +283,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
             ct
         );
         using var attempt = await ClaimAsync(parent, worker, ct);
-        var child = await attempt.Ctx.EnqueueChildAsync(
-            "child-a",
-            TestNamespace,
-            "add-numbers",
-            JobPayload.Json(new AddNumbers(1, 1)),
-            ct: ct
-        );
+        var child = await attempt.Ctx.EnqueueChildAsync("child-a", TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1)));
         var grandchild = await Jobs.EnqueueAsync(
             new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2)), ParentJobId: child.JobId),
             ct
@@ -332,17 +308,11 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
 
         await AssertFencedOutAsync(
             old,
-            () => old.Ctx.EnqueueChildAsync("child-a", TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(9, 9)), ct: ct),
+            () => old.Ctx.EnqueueChildAsync("child-a", TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(9, 9))),
             ct
         );
 
-        var child = await current.Ctx.EnqueueChildAsync(
-            "child-a",
-            TestNamespace,
-            "add-numbers",
-            JobPayload.Json(new AddNumbers(1, 1)),
-            ct: ct
-        );
+        var child = await current.Ctx.EnqueueChildAsync("child-a", TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1)));
         Assert.Equal(EnqueueJobAction.Inserted, child.Action);
         Assert.Equal(child.JobId, Assert.Single((await Execution.ListChildJobIdsAsync(current.Claim.JobId, ct)).ChildJobIds));
         await AssertCompletionAcceptedAsync(current, ct);
@@ -358,9 +328,9 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         using var oldAttempt = old;
         using var currentAttempt = current;
 
-        await AssertFencedOutAsync(old, () => old.Ctx.NoteAsync("stale note", ct), ct);
+        await AssertFencedOutAsync(old, () => old.Ctx.NoteAsync("stale note"), ct);
 
-        await current.Ctx.NoteAsync("current note", ct);
+        await current.Ctx.NoteAsync("current note");
         var note = Assert.Single(await NotesAsync(current.Claim.JobId, ct));
         Assert.Equal("current note", note.EventMessage);
         Assert.Equal(current.Claim.ExecutionNumber, note.ExecutionNumber);
@@ -376,13 +346,13 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         var (old, current) = await SupersedeAsync(sameWorker, ct);
         using var oldAttempt = old;
         using var currentAttempt = current;
-        await current.Ctx.SetVariableAsync(Receipt, "current", ct);
+        await current.Ctx.SetVariableAsync(Receipt, "current");
 
-        await AssertFencedOutAsync(old, () => old.Ctx.ResetStateAsync(ct), ct);
+        await AssertFencedOutAsync(old, () => old.Ctx.ResetStateAsync(), ct);
 
-        Assert.Equal("current", await current.Ctx.GetVariableAsync<string>(Receipt, ct));
-        await current.Ctx.ResetStateAsync(ct);
-        Assert.False(await current.Ctx.ExistsVariableAsync(Receipt, ct));
+        Assert.Equal("current", await current.Ctx.GetVariableAsync<string>(Receipt));
+        await current.Ctx.ResetStateAsync();
+        Assert.False(await current.Ctx.ExistsVariableAsync(Receipt));
         await AssertCompletionAcceptedAsync(current, ct);
     }
 
@@ -486,7 +456,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         var claim = Assert.Single(
             await Execution.ClaimJobAsync(Runtime.RegisteredNamespaceIds[TestNamespace], workerId, LeaseTtlSeconds, job, ct)
         );
-        var entry = new InFlightJob(claim, leaseRunway: null, CancellationToken.None);
+        var entry = new InFlightJob(claim, leaseRunway: null, ct);
         var ctx = new RuntimeJobContext(
             claim,
             jobName: "add-numbers",

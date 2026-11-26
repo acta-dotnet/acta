@@ -17,40 +17,40 @@ public static class JobSignalTimeoutProbes
     [Job("job-wait-signal-timeout")]
     public static async Task WaitWithTimeout(JobContext ctx, CancellationToken ct)
     {
-        await ctx.SetVariableAsync("ran.before", true, ct);
-        (await ctx.WaitSignalAsync("go", LongWait, ct)).ThrowIfTimedOut();
-        await ctx.NoteAsync("wait resumed", ct);
-        await ctx.SetVariableAsync("ran.after", true, ct);
+        await ctx.SetVariableAsync("ran.before", true);
+        (await ctx.WaitSignalAsync("go", LongWait)).ThrowIfTimedOut();
+        await ctx.NoteAsync("wait resumed");
+        await ctx.SetVariableAsync("ran.after", true);
     }
 
     [Job("job-wait-signal-timeout-typed")]
     public static async Task<WaitTimeoutReport> WaitWithTimeoutTyped(JobContext ctx, CancellationToken ct)
     {
-        var decision = (await ctx.WaitSignalAsync<ReviewDecision>("review", LongWait, ct)).ValueOrThrow();
-        await ctx.NoteAsync("wait resumed", ct);
+        var decision = (await ctx.WaitSignalAsync<ReviewDecision>("review", LongWait)).ValueOrThrow();
+        await ctx.NoteAsync("wait resumed");
         return new WaitTimeoutReport(TimedOut: false, Received: true, decision?.Comment);
     }
 
     /// <summary>A wait bounded by the instant its input names, answering whether it timed out.</summary>
     [Job("job-wait-signal-until")]
     public static async Task<bool> WaitUntil(DateTimeOffset until, JobContext ctx, CancellationToken ct) =>
-        (await ctx.WaitSignalAsync("go", until, ct)).TimedOut;
+        (await ctx.WaitSignalAsync("go", until)).TimedOut;
 
     [Job("job-wait-signal-outcome")]
     public static async Task<WaitTimeoutReport> WaitWithTimeoutOutcome(JobContext ctx, CancellationToken ct)
     {
-        await ctx.SetVariableAsync("ran.before", true, ct);
-        var result = await ctx.WaitSignalAsync("go", LongWait, ct);
-        await ctx.NoteAsync("wait resumed", ct);
-        await ctx.SetVariableAsync("ran.after", true, ct);
+        await ctx.SetVariableAsync("ran.before", true);
+        var result = await ctx.WaitSignalAsync("go", LongWait);
+        await ctx.NoteAsync("wait resumed");
+        await ctx.SetVariableAsync("ran.after", true);
         return new WaitTimeoutReport(result.TimedOut, result.Received, Comment: null);
     }
 
     [Job("job-wait-signal-outcome-typed")]
     public static async Task<WaitTimeoutReport> WaitWithTimeoutOutcomeTyped(JobContext ctx, CancellationToken ct)
     {
-        var result = await ctx.WaitSignalAsync<ReviewDecision>("review", LongWait, ct);
-        await ctx.NoteAsync("wait resumed", ct);
+        var result = await ctx.WaitSignalAsync<ReviewDecision>("review", LongWait);
+        await ctx.NoteAsync("wait resumed");
         return new WaitTimeoutReport(result.TimedOut, result.Received, result.Value?.Comment);
     }
 
@@ -61,10 +61,10 @@ public static class JobSignalTimeoutProbes
     [Job("job-wait-signal-outcome-then-hold")]
     public static async Task WaitWithTimeoutOutcomeThenHold(JobContext ctx, CancellationToken ct)
     {
-        var result = await ctx.WaitSignalAsync("go", LongWait, ct);
-        await ctx.SetVariableAsync("go.timed-out", result.TimedOut, ct);
-        await ctx.WaitSignalAsync("hold", ct);
-        await ctx.NoteAsync("released", ct);
+        var result = await ctx.WaitSignalAsync("go", LongWait);
+        await ctx.SetVariableAsync("go.timed-out", result.TimedOut);
+        await ctx.WaitSignalAsync("hold");
+        await ctx.NoteAsync("released");
     }
 
     /// <summary>
@@ -74,7 +74,7 @@ public static class JobSignalTimeoutProbes
     [Job("job-wait-signal-outcome-then-fail")]
     public static async Task WaitWithTimeoutOutcomeThenFail(JobContext ctx, CancellationToken ct)
     {
-        var result = await ctx.WaitSignalAsync("go", LongWait, ct);
+        var result = await ctx.WaitSignalAsync("go", LongWait);
         throw new NotSupportedException($"Gave up after the wait (timed out: {result.TimedOut}).");
     }
 
@@ -86,16 +86,16 @@ public static class JobSignalTimeoutProbes
     [Job("job-wait-signal-outcome-then-unbounded")]
     public static async Task WaitWithTimeoutOutcomeThenUnbounded(JobContext ctx, CancellationToken ct)
     {
-        if (await ctx.ExistsVariableAsync("go.timed-out", ct))
+        if (await ctx.ExistsVariableAsync("go.timed-out"))
         {
-            await ctx.WaitSignalAsync("go", ct);
-            await ctx.NoteAsync("unbounded wait resumed", ct);
+            await ctx.WaitSignalAsync("go");
+            await ctx.NoteAsync("unbounded wait resumed");
             return;
         }
 
-        var result = await ctx.WaitSignalAsync("go", LongWait, ct);
-        await ctx.SetVariableAsync("go.timed-out", result.TimedOut, ct);
-        await ctx.WaitSignalAsync("hold", ct);
+        var result = await ctx.WaitSignalAsync("go", LongWait);
+        await ctx.SetVariableAsync("go.timed-out", result.TimedOut);
+        await ctx.WaitSignalAsync("hold");
     }
 
     /// <summary>
@@ -105,8 +105,8 @@ public static class JobSignalTimeoutProbes
     [Job("job-wait-signal-timeout-replay")]
     public static async Task WaitWithGrowingTimeout(JobContext ctx, CancellationToken ct)
     {
-        (await ctx.WaitSignalAsync("go", ctx.ExecutionNumber == 1 ? LongWait : LongWait + LongWait, ct)).ThrowIfTimedOut();
-        await ctx.NoteAsync("wait resumed", ct);
+        (await ctx.WaitSignalAsync("go", ctx.ExecutionNumber == 1 ? LongWait : LongWait + LongWait)).ThrowIfTimedOut();
+        await ctx.NoteAsync("wait resumed");
     }
 
     /// <summary>
@@ -118,13 +118,13 @@ public static class JobSignalTimeoutProbes
     {
         if (ctx.ExecutionNumber == 1)
         {
-            await ctx.WaitSignalAsync("go", ct);
+            await ctx.WaitSignalAsync("go");
         }
         else
         {
-            (await ctx.WaitSignalAsync("go", LongWait, ct)).ThrowIfTimedOut();
+            (await ctx.WaitSignalAsync("go", LongWait)).ThrowIfTimedOut();
         }
-        await ctx.NoteAsync("wait resumed", ct);
+        await ctx.NoteAsync("wait resumed");
     }
 
     /// <summary>
@@ -136,12 +136,12 @@ public static class JobSignalTimeoutProbes
     {
         if (ctx.ExecutionNumber == 1)
         {
-            (await ctx.WaitSignalAsync("go", LongWait, ct)).ThrowIfTimedOut();
+            (await ctx.WaitSignalAsync("go", LongWait)).ThrowIfTimedOut();
         }
         else
         {
-            await ctx.WaitSignalAsync("go", ct);
+            await ctx.WaitSignalAsync("go");
         }
-        await ctx.NoteAsync("wait resumed", ct);
+        await ctx.NoteAsync("wait resumed");
     }
 }

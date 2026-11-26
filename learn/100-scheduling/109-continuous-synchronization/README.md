@@ -36,11 +36,11 @@ crash switch:
 [Schedule("every-5s", "PT5S")]
 public async Task Sync(JobContext ctx, CancellationToken ct)
 {
-    var watermark = await ctx.GetVariableOrDefaultAsync("watermark", 0L, ct);
+    var watermark = await ctx.GetVariableOrDefaultAsync("watermark", 0L);
     var changes = await shop.ChangesAfterAsync(watermark, 40, ct);
     if (changes.Count == 0) return;                                    // up to date: nothing to do until the next firing
     await store.ApplyAsync(changes, ct);                               // an upsert: a replayed batch lands once
-    await ctx.SetVariableAsync("watermark", changes[^1].ChangeId, ct);
+    await ctx.SetVariableAsync("watermark", changes[^1].ChangeId);
 }
 ```
 

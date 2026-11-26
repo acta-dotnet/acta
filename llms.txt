@@ -108,7 +108,7 @@ public static class ShippingHandlers
   longer read fails the job at once too, naming the signal or step and the type.
 - An attempt is cut off at its `ExecutionTimeout`, 5 minutes unless `[Job("import-catalog", ExecutionTimeout = "2h")]` says otherwise,
   and the cut spends an attempt. A long loop either sets it, or records each chunk as a step and yields every few
-  minutes with `await ctx.RescheduleAsync(TimeSpan.Zero, ct: ct)`, which starts a fresh execution, its recorded
+  minutes with `await ctx.RescheduleAsync(TimeSpan.Zero)`, which starts a fresh execution, its recorded
   chunks replayed, without spending budget.
 - `ShippingJobs` is the source-generated manifest, named from the LAST segment of the project's
   `RootNamespace` plus `Jobs` (`Users` → `UsersJobs`; a segment already ending in `Jobs` gets
@@ -175,9 +175,10 @@ public static class ShippingHandlers
 
 ## Steps
 
-`await ctx.RunStepAsync("name", (step, ct) => ...)` is a named run-once step. On re-entry a completed step
-returns its recorded result instead of running the body. Every body and check takes `(step, ct)`. That promise has
-three conditions:
+`await ctx.RunStepAsync("name", step => ...)` is a named run-once step. On re-entry a completed step
+returns its recorded result instead of running the body. No call on `ctx` takes a token: each is cancelled with the
+attempt. Every body and check takes the step alone and uses the handler's `ct`, the attempt's one token. That promise
+has three conditions:
 
 - The outcome is durable only after it is recorded. A crash after the side effect ran but before
   the outcome landed re-runs the body on replay, so the body must be idempotent: send `step.IdempotencyKey`
@@ -259,7 +260,7 @@ public sealed class WebhookJobs(HttpClient http)
     {
         try
         {
-            await ctx.RunStepAsync("post", async (step, ct) =>
+            await ctx.RunStepAsync("post", async step =>
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, input.Url);
                 // The receiver's idempotency key comes from the JOB (stable across attempts), never the attempt.
@@ -271,11 +272,11 @@ public sealed class WebhookJobs(HttpClient http)
                     throw new WebhookRejected((int)response.StatusCode);
                 }
                 response.EnsureSuccessStatusCode(); // a 5xx, a 408 or a 429 throws, and the attempt retries
-            }, ct);
+            });
         }
         catch (WebhookRejected rejected)
         {
-            await ctx.FailAsync(rejected.Message, ct); // ends the job now: a retry would get the same answer
+            await ctx.FailAsync(rejected.Message); // ends the job now: a retry would get the same answer
         }
     }
 }
@@ -296,15 +297,15 @@ would record success with the refusal in it, and a restart would never send agai
 | Instead of | Do | Because |
 | --- | --- | --- |
 | static/instance fields for progress | `SetVariableAsync` / `GetVariableOrDefaultAsync` | fields die with the process; variables are rows |
-| computing a value fixed once (a quote, a snapshot) in a bare line | `await ctx.GetOrSetVariableAsync("quote", ct => ..., ct)` after the step that produced it, with a factory that returns a value: null stores nothing | the first stored value stays; a bare line recomputes on every re-entry |
-| `Task.Delay` or `Thread.Sleep` | `await ctx.SleepAsync("cool-down", delay, ct: ct)` | delays hold a worker; durable sleep frees it and survives deploys |
-| calling an API directly in the body | `await ctx.RunStepAsync("charge", (step, ct) => ...)` | a step records its outcome, so a retry does not repeat recorded work |
+| computing a value fixed once (a quote, a snapshot) in a bare line | `await ctx.GetOrSetVariableAsync("quote", () => ...)` after the step that produced it, with a factory that returns a value: null stores nothing | the first stored value stays; a bare line recomputes on every re-entry |
+| `Task.Delay` or `Thread.Sleep` | `await ctx.SleepAsync("cool-down", delay)` | delays hold a worker; durable sleep frees it and survives deploys |
+| calling an API directly in the body | `await ctx.RunStepAsync("charge", step => ...)` | a step records its outcome, so a retry does not repeat recorded work |
 | `catch { }` around the body | let it throw, or `await ctx.FailAsync(reason)` | swallowing turns a retryable failure into a silent success |
 | `catch (Exception)` around a wait, sleep or ctx call | `catch (Exception ex) when (ex is not JobControlException)`, or `when (ctx.EndsJob(ex))` to compensate | the call ends the attempt by throwing a `JobControlException` (a `finally` still runs); a handler that swallows it and returns fails at once, and `ACTA0151` warns at build time |
-| polling a flag in a loop | `var r = await ctx.WaitSignalAsync("approved", timeout, ct)` | polling burns a worker; a signal parks the job, and the timeout keeps it from parking forever |
-| enqueuing children and looping until they are done | `await ctx.WaitChildrenAsync([audit, receipt], ct)` on the children you enqueued (a `TimeSpan` before the token sets a deadline), or `MapAsync` when the children come from a list | the parent parks instead of occupying a worker |
-| `jobs.CallAsync` or `handle.WaitAsync()` on an injected `IJobs` inside a handler | `await ctx.CallChildAsync("label", ShippingJobs.PrintLabel(input), ct)` (in these samples `print-label` returns a `ShipmentLabel`; in `docs/first-job.md` it returns nothing), or `EnqueueChildAsync` and a wait later | an `IJobs` wait holds the worker until the job ends or the wait times out, and each re-entry enqueues another job; a child call parks the job, and its name finds the same child |
-| `Task.WhenAll` over several `CallChildAsync` calls | `EnqueueChildAsync` each, then one `await ctx.WaitChildrenAsync([email, sms], ct)` | the group wait wakes the parent only when the child it waits on lands, where `Task.WhenAll` wakes it on every landing, and a timeout on it is one deadline for every child |
+| polling a flag in a loop | `var r = await ctx.WaitSignalAsync("approved", timeout)` | polling burns a worker; a signal parks the job, and the timeout keeps it from parking forever |
+| enqueuing children and looping until they are done | `await ctx.WaitChildrenAsync([audit, receipt])` on the children you enqueued (a `TimeSpan` after them sets a deadline), or `MapAsync` when the children come from a list | the parent parks instead of occupying a worker |
+| `jobs.CallAsync` or `handle.WaitAsync()` on an injected `IJobs` inside a handler | `await ctx.CallChildAsync("label", ShippingJobs.PrintLabel(input))` (in these samples `print-label` returns a `ShipmentLabel`; in `docs/first-job.md` it returns nothing), or `EnqueueChildAsync` and a wait later | an `IJobs` wait holds the worker until the job ends or the wait times out, and each re-entry enqueues another job; a child call parks the job, and its name finds the same child |
+| `Task.WhenAll` over several `CallChildAsync` calls | `EnqueueChildAsync` each, then one `await ctx.WaitChildrenAsync([email, sms])` | the group wait wakes the parent only when the child it waits on lands, where `Task.WhenAll` wakes it on every landing, and a timeout on it is one deadline for every child |
 | `==` between a ref you hold bare (outbox staging's answer, a typed ref read back from a variable or a result, a ref read from your own column) and one Acta answered | `a.Bare == b.Bare`, or `a.Value == b.Value` | on a named ledger Acta answers addresses (`job_...@eu`) and stores a typed ref in a payload bare, and `==` compares the address too |
 | storing or sending a ref as text (a column of your own, a message, a string variable) | `jobRef.Bare`, or `jobRef.Value` | text keeps the address, so after a rename it opens only while the old name stays an alias |
 | `ctx.JobRef` as text in a name or a key (`$"lock-{ctx.JobRef}"`) | `ctx.JobRef.Value` behind a letter in a step, variable, signal, timer or child name (`$"audit.j{ctx.JobRef.Value:N}"`), `ctx.JobRef.Bare` in a lock or idempotency key | the name rule refuses `_` and `@`, and a key built from the address changes when the ledger is named or renamed, so a job in flight would replay under other keys |
@@ -313,10 +314,10 @@ would record success with the refusal in it, and a restart would never send agai
 ## Waiting for an outside event
 
 A handler parks on a named signal and something outside raises it: a webhook, an operator, another
-job. `await ctx.WaitSignalAsync("shipped", ct)` parks until the raise, and
-`await ctx.WaitSignalAsync<Shipped>("shipped", ct)` returns the raised value, null when the signal was
+job. `await ctx.WaitSignalAsync("shipped")` parks until the raise, and
+`await ctx.WaitSignalAsync<Shipped>("shipped")` returns the raised value, null when the signal was
 raised without one. A wait that can time out answers an outcome instead:
-`var r = await ctx.WaitSignalAsync<Shipped>("shipped", TimeSpan.FromDays(14), ct);` returns a
+`var r = await ctx.WaitSignalAsync<Shipped>("shipped", TimeSpan.FromDays(14));` returns a
 `SignalWaitOutcome<T>`, so branch on `r.TimedOut` and read `r.Value`, or call `r.ValueOrThrow()`
 (or `r.ThrowIfTimedOut()`, on either outcome) to fail the job at once when the deadline passed; it answers null for a raise that
 carried no value, and `r.HasValue`, like `r.TryGetValue(out var shipped)`, is true only for a raise that carried one. An outcome left
@@ -334,7 +335,7 @@ clock, which can trail `DateTime.UtcNow` by a clock tick (about 16 ms on Windows
 job re-enters, even after the deadline has passed: the job wakes at its deadline, and only its re-entry settles
 the wait expired. A wait's timeout rounds up to whole seconds, at least one, so a wait whose span is zero or less
 still parks about a second before it times out (a sleep of zero or less returns at once). A deadline shared by
-several waits is an instant: `await ctx.WaitSignalAsync("approval", deadline, ct)` takes a `DateTimeOffset` and
+several waits is an instant: `await ctx.WaitSignalAsync("approval", deadline)` takes a `DateTimeOffset` and
 stores it as the wait's expiration, and a wait first armed at or past it times out at once. The expiry writes `job.wait-expired` naming the signal or child and its deadline. An expired wait stays expired, and a late raise answers
 `Rejected` with `Reason` `wait-expired`. Only a restart reopens one: the timed-out wait that ended the job. A wait bounded by a
 timeout then waits again under a fresh bound, and one bounded by an instant meets that instant again and times out at once; a
@@ -370,11 +371,11 @@ until the job ends or the wait times out; a handler's wait parks the job and hol
 
 | To | Call | Answers |
 | --- | --- | --- |
-| call one child | `await ctx.CallChildAsync("email", new SendEmail(orderId), ct)` | `JobOutcome`: `Succeeded`, `Status`, `ThrowIfFailed()` |
-| call one child and read its result | `await ctx.CallChildAsync("label", ShippingJobs.PrintLabel(new PrintLabel(orderId)), ct)` | `JobOutcome<TResult>`: also `Value`, `HasValue`, `TryGetValue`, `ValueOrThrow()` |
-| call one child per item of a list | `await ctx.MapAsync("reserve", skus, itemKey: sku => sku, child: sku => new ReserveStock(orderId, sku), ct)` | `MapOutcome<TKey>`: `Items` (each `Key` and `Outcome`), `Failed`, `ThrowIfAnyFailed()` |
-| read a result per item of a list | `await ctx.MapAsync("label", orders, o => o.Id, o => ShippingJobs.PrintLabel(new PrintLabel(o.Id)), ct)` | `MapOutcome<TKey, TResult>`: each item's `Outcome.ValueOrThrow()` |
-| call different jobs at once, or enqueue now and wait later | `var email = await ctx.EnqueueChildAsync("email", new SendEmail(orderId), ct);` and `sms` alike, then `await ctx.WaitChildrenAsync([email, sms], ct)` | `ChildrenWaitOutcome`: `Children`, `Succeeded`, `Failed`, `ThrowIfAnyFailed()` |
+| call one child | `await ctx.CallChildAsync("email", new SendEmail(orderId))` | `JobOutcome`: `Succeeded`, `Status`, `ThrowIfFailed()` |
+| call one child and read its result | `await ctx.CallChildAsync("label", ShippingJobs.PrintLabel(new PrintLabel(orderId)))` | `JobOutcome<TResult>`: also `Value`, `HasValue`, `TryGetValue`, `ValueOrThrow()` |
+| call one child per item of a list | `await ctx.MapAsync("reserve", skus, itemKey: sku => sku, child: sku => new ReserveStock(orderId, sku))` | `MapOutcome<TKey>`: `Items` (each `Key` and `Outcome`), `Failed`, `ThrowIfAnyFailed()` |
+| read a result per item of a list | `await ctx.MapAsync("label", orders, o => o.Id, o => ShippingJobs.PrintLabel(new PrintLabel(o.Id)))` | `MapOutcome<TKey, TResult>`: each item's `Outcome.ValueOrThrow()` |
+| call different jobs at once, or enqueue now and wait later | `var email = await ctx.EnqueueChildAsync("email", new SendEmail(orderId));` and `sms` alike, then `await ctx.WaitChildrenAsync([email, sms])` | `ChildrenWaitOutcome`: `Children`, `Succeeded`, `Failed`, `ThrowIfAnyFailed()` |
 
 - A failed or cancelled child never throws in the parent by itself. Every wait answers an outcome and the handler decides: `ThrowIfFailed()` or `ThrowIfAnyFailed()` to fail with it, or branch on `Failed` and compensate. A group waits for every child; it never fails fast and never cancels siblings.
 - Every child ends in a `JobOutcome`, alone or as a member of a group: `JobRef`, `Status`, `Succeeded`, `TimedOut`, and `ThrowIfFailed()`. A child that failed carries the message it failed with in `FailureMessage`, and `ThrowIfFailed()` puts it in the parent's failure; one that crash recovery failed carries none. `IJobs.WaitAsync` answers the same type outside a handler, with no `FailureMessage`: read that job's timeline. Wait now with `CallChildAsync`; wait later for children you enqueued, one or many, with `WaitChildrenAsync`; fan a list out with `MapAsync`.
@@ -383,8 +384,8 @@ until the job ends or the wait times out; a handler's wait parks the job and hol
 - A child alerts on its own failure as its definition's `AlertProfile` says (`OnFailure` by default), also when the
   parent expects the failure and compensates for it. When the parent reports it, declare the child
   `[Job("reserve-room", AlertProfile = AlertProfileCode.None)]`; an alert the parent raises is still created.
-- A child's result rides on the outcome when the child is the manifest's call (`ShippingJobs.PrintLabel(...)`), alone with `CallChildAsync` or per item with `MapAsync`. For a child you enqueued and waited for, pass what `EnqueueChildAsync` answered: `await ctx.GetChildResultAsync<string>(child, ct)` throws when there is none, and `TryGetChildResultAsync<T>` answers `(Found, Value)`. The child's `JobRef` works too, at one more read.
-- `MapAsync` and `WaitChildrenAsync` take a `TimeSpan` timeout before the token: one deadline for the whole group, which cancels only the members still running and reports `TimedOut` on the outcome. `MapAsync` takes one `configure` that every child gets. A replay starts only the children not yet started, without running the `child` selector or `configure` for one already started.
+- A child's result rides on the outcome when the child is the manifest's call (`ShippingJobs.PrintLabel(...)`), alone with `CallChildAsync` or per item with `MapAsync`. For a child you enqueued and waited for, pass what `EnqueueChildAsync` answered: `await ctx.GetChildResultAsync<string>(child)` throws when there is none, and `TryGetChildResultAsync<T>` answers `(Found, Value)`. The child's `JobRef` works too, at one more read.
+- `MapAsync` and `WaitChildrenAsync` take a `TimeSpan` timeout: one deadline for the whole group, which cancels only the members still running and reports `TimedOut` on the outcome. `MapAsync` takes one `configure` that every child gets. A replay starts only the children not yet started, without running the `child` selector or `configure` for one already started.
 - A generated call passed where an input is expected, a map's child included, is enqueued by the job it names.
 - A group does not limit how many of its children run at once; that is `ConcurrencyLimit` on the child's definition.
 - The runnable proof is `learn/200-durable-execution/215-map-wait-children`; a failed child's outcomes are in `219-child-failure-outcomes`.
@@ -431,7 +432,7 @@ It is mutual exclusion, never ordering: an older job can be overtaken while the 
 Each bounce is an execution of its own (the job's `ExecutionNumber` moves and the timeline gains its rows), so a
 long queue behind a narrow key writes many rows; a lane, which holds its queue `Blocked` and claims only the head,
 writes none for waiting. A slot held by a worker that died frees when that worker's lease lapses; recovery reclaims the job after that.
-For one section of a handler rather than the whole job, `await ctx.RunWithLockAsync("account:acme", ct => ..., ct: ct)`
+For one section of a handler rather than the whole job, `await ctx.RunWithLockAsync("account:acme", () => ...)`
 runs the action under a lock on an opaque key, scoped to the namespace; acquiring waits about 30 seconds (the
 `timeout:` argument) before it throws `LockAcquisitionTimeoutException`. The hold renews with the holder's
 heartbeat, so a dead holder keeps the key for up to one lease, the same window as its job's lease.
@@ -519,17 +520,17 @@ must be refused, and give an enum a first value that grants nothing (`Unset`).
   does not stop on them; it stops on errors. Every exception Acta defines derives from `ActaException`.
 - An alert for a failed job is not instant. The `sys.alerts` job turns failure events into alerts once
   a minute, so one appears up to about two minutes after the failure. A handler that wants one now
-  writes it: `await ctx.AlertAsync("Stock low", "Bin 7 is empty", AlertSeverityCode.Warning, ct: ct)`.
+  writes it: `await ctx.AlertAsync("Stock low", "Bin 7 is empty", AlertSeverityCode.Warning)`.
   An alert raised that way stays open until something resolves it: `AlertAsync` answers its `AlertRef`, and
   `acta.Alerts.ResolveAsync(alertRef)` resolves it from the step that fixed the cause (keep the ref in a
   variable across waits). One raised with a
   `deduplicationKey` resolves by that key from any job of its namespace, the job that opened it or another:
-  `await ctx.ResolveAlertAsync("stock-low-bin-7", ct)` answers true when it resolved an open one, and
-  `ctx.ResolveAlertAsync("stock-low-bin-7", "restocked by Sara", ct)` puts the reason on its `alert.resolved` event. The row is written at once; its delivery to
+  `await ctx.ResolveAlertAsync("stock-low-bin-7")` answers true when it resolved an open one, and
+  `ctx.ResolveAlertAsync("stock-low-bin-7", "restocked by Sara")` puts the reason on its `alert.resolved` event. The row is written at once; its delivery to
   the alert channel runs on the `sys.alerts` pass, so it reaches a channel within about a minute. The line runs again on every
   re-entry, like any bare line: without a `deduplicationKey` each run inserts another alert, and with one a
   repeat folds into the open alert, counting an occurrence, while a repeat after it was resolved opens a new one.
-  To raise it once, raise it in a step: `await ctx.RunStepAsync("ring-engineer", (step, ct) => ctx.AlertAsync(...), ct)`.
+  To raise it once, raise it in a step: `await ctx.RunStepAsync("ring-engineer", step => ctx.AlertAsync(...))`.
 - `acta.Definitions.UpdateOverridesAsync` replaces the definition's whole override set, and a null field clears
   that override: read `Overrides` from `GetAsync`, change it with `with { ConcurrencyLimit = 4 }`, and send it back
   with the definition's `version`. Workers take the change on their next heartbeat (`HeartbeatInterval`, 45
@@ -629,9 +630,9 @@ service or another singleton included.
 
 - One job is `IJobs`. `GetAsync(jobRef)` answers the status, `NextRunAtUtc`, the lease, the parent, and the lane, or null when there is no such job; a laned job that is `Blocked` names the job that moves its lane on in `BlockedBehindJobRef`; `LeaseLapsed` is true for an executing job past its lease, whose worker stopped heartbeating. `Status.IsFinished` is true once the job landed `Succeeded`, `Failed`, or `Cancelled`. It also states the format and size of the input and of the result (`InputFormatId`, `InputByteLength`, `ResultFormatId`, `ResultByteLength`), so a screen knows a result exists, and how large it is, before it reads one. `GetStatusAsync`, `GetInputAsync`, `GetResultAsync<T>`, and `ExplainAsync` read one part. `var order = await jobs.GetInputAsync<ShipOrder>(jobRef, ct)` reads the input, as enqueued or last updated, as its type, and throws when no job matches. `ListStepsAsync(new ListJobStepsQuery(jobRef))` and `ListCheckpointsAsync(new ListJobCheckpointsQuery(jobRef))` list what the handler recorded, steps newest first and checkpoints by kind and name.
 - Many jobs are `IActaOperations`. `acta.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: "shipping", Status: JobStatusCode.Failed))` finds jobs, also by `JobName`, `Parent`, `CorrelationKey`, `Tags`, and `Lane`, and `Finished: false` lists the unfinished ones (`true` the finished). `acta.Ledger.ListEventsAsync(new ListEventsQuery(Job: job.JobRef))` reads a timeline, newest first, and `new ListEventsQuery(LineageRoot: root.JobRef)` reads a whole tree's in one query, children included. A timeline starts at the first attempt: the enqueue is the job's row (`CreatedAtUtc`), not an event. An event carries the job's `ExecutionNumber` as it stood when the event was written, so a `schedule.admitted` carries the number before the firing it starts; its details carry the firing id. A wait writes two events at one instant, `job.execution-yielded` (the execution's outcome) and `job.suspended` (the job's move), and a sleep writes `job.execution-yielded` and `job.slept`; a wait on a child reads `Child 'echo' pending.`, by the name the parent gave it when that attempt enqueued it (`Child job_... pending.`, by its ref, when it was carried over in a variable), and the child's end resumes it with `job.signal-raised` reading `Child 'echo' succeeded.` (or `failed: ` and the child's message, or `cancelled.`, which is `cancelled: ` and the reason when the child's handler cancelled it with one); its details name the child, `{"child":"job_...","status":"succeeded"}`, and an operator's raise names its signal, `{"signal":"approved"}`. A raise that released the job writes `job.resumed` beside it with the reason `signal-released`; a raise the job was not parked on writes none. An execution reaches the timeline when it ends; the one running shows on `GetAsync` (`ExecutionNumber`, the lease). An event names what it is about by `Entity` and `EntityId`, and by `Subject`, its public identity: a job's, a worker's or an alert's ref, a namespace's or a tenant's name, or a definition's or a calendar's `{jobNamespace}/{name}`, null once that row is gone. Over HTTP `eventId` and `entityId` are strings of digits, since they pass what a JavaScript number holds exactly. `Definitions`, `Schedules`, `Alerts`, and `Workers` sit beside `Ledger`.
-- `await ctx.NoteAsync("Packed by Ana", ct)` writes a line of your own onto the job's timeline (`EventCode.JobNoteRecorded`), beside Acta's events. A note is written each time its line runs, so one before a wait or a sleep is written again when the job resumes: put it in a step, or after the last wait.
+- `await ctx.NoteAsync("Packed by Ana")` writes a line of your own onto the job's timeline (`EventCode.JobNoteRecorded`), beside Acta's events. A note is written each time its line runs, so one before a wait or a sleep is written again when the job resumes: put it in a step, or after the last wait.
 - A list answers a page: `Items`, `HasMore`, and `NextCursor`, which goes back in as the query's `Cursor`.
-- A step shows `Name`, `Status`, `CreatedAtUtc`, and `ModifiedAtUtc`, the execution that started it and the one that recorded its outcome (`StartedExecutionNumber`, `RecordedExecutionNumber`, null while the step is pending), and the `IdempotencyKey` its body was handed, to find its effect at the provider. Its result reads on its own: `await jobs.GetStepResultOrDefaultAsync<Receipt>(jobRef, "charge-card", ct)`, default until the step has succeeded with one. Any other value the screen needs goes in a variable, `await ctx.SetVariableAsync("stage", new Stage("packed", 3), ct)`, and the screen reads it with `await jobs.GetVariableOrDefaultAsync<Stage>(jobRef, "stage", ct)`, null until the handler has set it. A variable write is durable by itself and needs no step around it; a step is for work that must not run twice. `ctx.SetProgressAsync(value, ct)` keeps one "how far along" value, last write wins, as the checkpoint `sys.progress`, which Acta's dashboard lists with the job's checkpoints; a value your own screen reads goes in a variable, as above.
+- A step shows `Name`, `Status`, `CreatedAtUtc`, and `ModifiedAtUtc`, the execution that started it and the one that recorded its outcome (`StartedExecutionNumber`, `RecordedExecutionNumber`, null while the step is pending), and the `IdempotencyKey` its body was handed, to find its effect at the provider. Its result reads on its own: `await jobs.GetStepResultOrDefaultAsync<Receipt>(jobRef, "charge-card", ct)`, default until the step has succeeded with one. Any other value the screen needs goes in a variable, `await ctx.SetVariableAsync("stage", new Stage("packed", 3))`, and the screen reads it with `await jobs.GetVariableOrDefaultAsync<Stage>(jobRef, "stage", ct)`, null until the handler has set it. A variable write is durable by itself and needs no step around it; a step is for work that must not run twice. `ctx.SetProgressAsync(value)` keeps one "how far along" value, last write wins, as the checkpoint `sys.progress`, which Acta's dashboard lists with the job's checkpoints; a value your own screen reads goes in a variable, as above.
 - The checkpoints also list what the job waits for: a `Signal` or a `Timer` with its `DueAtUtc`, and a `Child` per child. A variable's checkpoint has no `Status`, and a checkpoint's `ExecutionNumber` is the execution that wrote it, null when a raise, a child's landing, an operator or the scheduler did. A checkpoint states its value's format and size (`ValueFormatId`, `ValueByteLength`) and not the value, which is its own read: `var read = await jobs.GetCheckpointValueAsync(jobRef, CheckpointKindCode.Signal, "approved", ct)`, null when the checkpoint holds none. `read.Value` is the payload as stored, so a raised signal's value reads with the serializer Acta wrote it with, `JsonJobPayloadSerializer.Default.Deserialize<Decision>(read.Value)` (with `JsonJobPayloadSerializer.WithResolver(...)` when the app registered a source-generated context with `UseJsonPayloads`).
 - To label what a job is doing, read `jobs.ExplainAsync(jobRef)`: `Headline` says it in a sentence and `ActiveWait` names the wait it is parked on (`Kind`, `Name`, `DueAtUtc`), a child by the name its parent gave it. The status alone does not tell a sleep from a retry's backoff or a delayed start (each is `ready` with a future `NextRunAtUtc`), nor a wait for a person from a wait for a child (both `suspended`).
 - A job between attempts reads `ready` with `FailureCount` above zero and its next attempt at `NextRunAtUtc`, and the step that threw reads `pending`. `FailureCount` is the retry budget's counter: the attempts that failed since the job last succeeded, a crash included, carried across waits and sleeps (a wait is not a success), and 0 again when the job succeeds; the events keep every failure. `ExecutionNumber` counts every claim of the job, each resume after a wait and each bounce off a full concurrency key included, so a parent that never failed can read execution 4: show `FailureCount` as the tries. A success says what it lost on the way: `ExplainAsync` reads `Succeeded after 1 lost lease and 2 failed attempts.`, counted from the job's events since its last restart. The exception's message is on the timeline, as the `Message` of each event whose `EventCode` is `EventCode.JobExecutionFailed`; an event also shows `CreatedAtUtc`, `DetailsText`, and `Actor`. A step's `FailureMessage` is set only for an at-most-once step that failed or was interrupted.

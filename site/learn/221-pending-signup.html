@@ -74,25 +74,27 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Wait for the confirmation, with a deadline</h2>
 <p>The wait is a row with its deadline stored in the database, so no process has to stay alive for it. When nobody confirms in time, the job cancels itself: no user was ever written, so there is nothing to undo. <code>CancelAsync</code> ends the handler there, so the lines after it run only for a confirmed sign-up.</p>
-<figure class="listing"><figcaption><span class="file">pending-signup.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy pending-signup.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> confirmed = <span class="k">await</span> ctx.WaitSignalAsync&lt;EmailConfirmed&gt;(<span class="s ct" data-ct="signal" tabindex="0">&quot;email-confirmed&quot;</span>, input.ConfirmWithin, ct);</span>
+<figure class="listing"><figcaption><span class="file">pending-signup.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy pending-signup.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;send-confirmation&quot;</span>, step =&gt;
+{
+    Console.WriteLine(<span class="s">$&quot;[{input.Email}] confirmation email sent&quot;</span>);
+    <span class="k">return</span> Task.CompletedTask;
+});
+
+<span class="hl"><span class="k">var</span> confirmed = <span class="k">await</span> ctx.WaitSignalAsync&lt;EmailConfirmed&gt;(<span class="s ct" data-ct="signal" tabindex="0">&quot;email-confirmed&quot;</span>, input.ConfirmWithin);</span>
 <span class="hl"><span class="k">if</span> (confirmed.TimedOut)</span>
 <span class="hl">{</span>
 <span class="hl">    Console.WriteLine(<span class="s">$&quot;[{input.Email}] not confirmed in time&quot;</span>);</span>
-<span class="hl">    <span class="k">await</span> ctx.CancelAsync(<span class="s">&quot;not confirmed in time&quot;</span>, ct);</span>
+<span class="hl">    <span class="k">await</span> ctx.CancelAsync(<span class="s">&quot;not confirmed in time&quot;</span>);</span>
 <span class="hl">}</span></code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Create the user only after the confirmation</h2>
 <p>Only now does the sign-up become a real user. The insert is keyed by the email, so a repeat of the step adds nothing.</p>
-<figure class="listing"><figcaption><span class="file">pending-signup.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy pending-signup.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> ctx.RunStepAsync(</span>
-<span class="hl">    <span class="s ct" data-ct="step" tabindex="0">&quot;create-user&quot;</span>,</span>
-<span class="hl">    (step, ct) =&gt;</span>
-<span class="hl">    {</span>
-<span class="hl">        users.CreateIfAbsent(input.Email, input.DisplayName);</span>
-<span class="hl">        Console.WriteLine(<span class="s">$&quot;[{input.Email}] user created&quot;</span>);</span>
-<span class="hl">        <span class="k">return</span> Task.CompletedTask;</span>
-<span class="hl">    },</span>
-<span class="hl">    ct</span>
-<span class="hl">);</span></code></pre></figure>
+<figure class="listing"><figcaption><span class="file">pending-signup.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy pending-signup.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;create-user&quot;</span>, step =&gt;</span>
+<span class="hl">{</span>
+<span class="hl">    users.CreateIfAbsent(input.Email, input.DisplayName);</span>
+<span class="hl">    Console.WriteLine(<span class="s">$&quot;[{input.Email}] user created&quot;</span>);</span>
+<span class="hl">    <span class="k">return</span> Task.CompletedTask;</span>
+<span class="hl">});</span></code></pre></figure>
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>Start the job when the form is submitted</h2>
 <p>The input is the pending sign-up, so there is no table of pending users. The one-time code also goes into the link of the email. Ada gets a day to confirm; Sam gets two seconds, so the program can show a sign-up that expires.</p>

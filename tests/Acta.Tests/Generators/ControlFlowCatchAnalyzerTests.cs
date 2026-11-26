@@ -14,41 +14,39 @@ namespace Acta.Tests.Generators;
 public sealed class ControlFlowCatchAnalyzerTests
 {
     [Theory]
-    [InlineData("try { await ctx.WaitSignalAsync(\"approved\", ct); } catch (Exception ex) { Log(ex); }")]
-    [InlineData("try { await ctx.SleepAsync(\"nap\", TimeSpan.FromMinutes(1), ct: ct); } catch { }")]
-    [InlineData("try { await ctx.RunStepAsync(\"charge\", (step, ct) => Task.CompletedTask, ct); } catch (ActaException) { }")]
-    [InlineData("try { await ctx.RescheduleAsync(TimeSpan.FromMinutes(1), ct: ct); } catch (JobControlException) { }")]
-    [InlineData("try { await ctx.PauseAsync(ct: ct); } catch (HandlerPauseException) { }")]
+    [InlineData("try { await ctx.WaitSignalAsync(\"approved\"); } catch (Exception ex) { Log(ex); }")]
+    [InlineData("try { await ctx.SleepAsync(\"nap\", TimeSpan.FromMinutes(1)); } catch { }")]
+    [InlineData("try { await ctx.RunStepAsync(\"charge\", step => Task.CompletedTask); } catch (ActaException) { }")]
+    [InlineData("try { await ctx.RescheduleAsync(TimeSpan.FromMinutes(1)); } catch (JobControlException) { }")]
+    [InlineData("try { await ctx.PauseAsync(); } catch (HandlerPauseException) { }")]
     [InlineData("try { await Approve(ctx, ct); } catch (Exception) { }")]
     [InlineData(
-        "try { await ctx.RunStepAsync(\"charge\", (step, ct) => Task.CompletedTask, ct); } "
+        "try { await ctx.RunStepAsync(\"charge\", step => Task.CompletedTask); } "
             + "catch (Exception ex) when (ctx.IsLastAttempt || ex is StepFailedException) "
-            + "{ await ctx.RunStepAsync(\"release\", (step, ct) => Task.CompletedTask, ct); throw; }"
+            + "{ await ctx.RunStepAsync(\"release\", step => Task.CompletedTask); throw; }"
     )]
-    [InlineData("try { await ctx.WaitSignalAsync(\"approved\", ct); } catch (Exception ex) when (ex is JobControlException) { }")]
+    [InlineData("try { await ctx.WaitSignalAsync(\"approved\"); } catch (Exception ex) when (ex is JobControlException) { }")]
     [InlineData(
-        "try { await ctx.WaitSignalAsync(\"approved\", ct); } catch (Exception ex) when (ex is not JobControlException || ctx.IsLastAttempt) { }"
+        "try { await ctx.WaitSignalAsync(\"approved\"); } catch (Exception ex) when (ex is not JobControlException || ctx.IsLastAttempt) { }"
     )]
     public async Task A_catch_that_can_take_a_park_is_reported(string body) => Assert.Single(await AnalyzeAsync(body));
 
     [Theory]
+    [InlineData("try { await ctx.WaitSignalAsync(\"approved\"); } catch (Exception ex) when (ex is not JobControlException) { Log(ex); }")]
     [InlineData(
-        "try { await ctx.WaitSignalAsync(\"approved\", ct); } catch (Exception ex) when (ex is not JobControlException) { Log(ex); }"
+        "try { await ctx.RunStepAsync(\"charge\", step => Task.CompletedTask); } catch (Exception ex) when (ex is StepFailedException) { }"
     )]
     [InlineData(
-        "try { await ctx.RunStepAsync(\"charge\", (step, ct) => Task.CompletedTask, ct); } catch (Exception ex) when (ex is StepFailedException) { }"
+        "try { await ctx.RunStepAsync(\"charge\", step => Task.CompletedTask); } catch (Exception ex) when (ctx.EndsJob(ex)) "
+            + "{ await ctx.RunStepAsync(\"release\", step => Task.CompletedTask); throw; }"
     )]
     [InlineData(
-        "try { await ctx.RunStepAsync(\"charge\", (step, ct) => Task.CompletedTask, ct); } catch (Exception ex) when (ctx.EndsJob(ex)) "
-            + "{ await ctx.RunStepAsync(\"release\", (step, ct) => Task.CompletedTask, ct); throw; }"
+        "try { await ctx.WaitSignalAsync(\"approved\"); } catch (Exception ex) when (ex is not JobControlException && ctx.IsLastAttempt) { }"
     )]
-    [InlineData(
-        "try { await ctx.WaitSignalAsync(\"approved\", ct); } catch (Exception ex) when (ex is not JobControlException && ctx.IsLastAttempt) { }"
-    )]
-    [InlineData("try { await ctx.RunStepAsync(\"charge\", (step, ct) => Task.CompletedTask, ct); } catch (StepFailedException) { }")]
-    [InlineData("try { await ctx.FailAsync(\"bad input\", ct); } catch (HandlerFailException) { throw; }")]
-    [InlineData("try { await ctx.SetVariableAsync(\"v\", 1, ct); } catch (Exception) { }")]
-    [InlineData("try { await ctx.WaitSignalAsync(\"approved\", ct); } catch (Exception ex) { Log(ex); throw; }")]
+    [InlineData("try { await ctx.RunStepAsync(\"charge\", step => Task.CompletedTask); } catch (StepFailedException) { }")]
+    [InlineData("try { await ctx.FailAsync(\"bad input\"); } catch (HandlerFailException) { throw; }")]
+    [InlineData("try { await ctx.SetVariableAsync(\"v\", 1); } catch (Exception) { }")]
+    [InlineData("try { await ctx.WaitSignalAsync(\"approved\"); } catch (Exception ex) { Log(ex); throw; }")]
     public async Task A_catch_that_cannot_take_a_park_or_only_observes_is_quiet(string body) => Assert.Empty(await AnalyzeAsync(body));
 
     [Fact]

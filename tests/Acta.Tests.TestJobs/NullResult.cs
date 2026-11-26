@@ -86,12 +86,12 @@ public static class NullResultHandler
     /// <summary>Calls a child that returns null and reports what its outcome answers; a retry runs at once.</summary>
     [Job("job-parent-of-null-child", Backoff = "0s")]
     public static async Task<ChildValueSeen> ParentOfNullChild(JobContext ctx, CancellationToken ct) =>
-        ChildValueSeen.Of(await ctx.CallChildAsync("lookup", TestJobsManifest.NullResult(new NullResultInput(1)), ct));
+        ChildValueSeen.Of(await ctx.CallChildAsync("lookup", TestJobsManifest.NullResult(new NullResultInput(1))));
 
     /// <summary>Calls a child that returns null and then, run again, a value, and reports what its outcome answers.</summary>
     [Job("job-parent-of-null-then-value-child", Backoff = "0s")]
     public static async Task<ChildValueSeen> ParentOfNullThenValueChild(JobContext ctx, CancellationToken ct) =>
-        ChildValueSeen.Of(await ctx.CallChildAsync("lookup", TestJobsManifest.NullThenValue(new NullThenValueInput(5)), ct));
+        ChildValueSeen.Of(await ctx.CallChildAsync("lookup", TestJobsManifest.NullThenValue(new NullThenValueInput(5))));
 
     /// <summary>
     /// The same call with one attempt, so a single charged failure would end this job, and reports what the outcome
@@ -99,12 +99,12 @@ public static class NullResultHandler
     /// </summary>
     [Job("job-parent-once-of-null-then-value-child", MaxAttempts = 1)]
     public static async Task<ChildValueSeen> ParentOnceOfNullThenValueChild(JobContext ctx, CancellationToken ct) =>
-        ChildValueSeen.Of(await ctx.CallChildAsync("lookup", TestJobsManifest.NullThenValue(new NullThenValueInput(5)), ct));
+        ChildValueSeen.Of(await ctx.CallChildAsync("lookup", TestJobsManifest.NullThenValue(new NullThenValueInput(5))));
 
     /// <summary>Calls a child that returns null and requires its result, which ends this job at once.</summary>
     [Job("job-parent-requires-null-child")]
     public static async Task<NullResultOutput> ParentRequiresNullChild(JobContext ctx, CancellationToken ct) =>
-        (await ctx.CallChildAsync("lookup", TestJobsManifest.NullResult(new NullResultInput(1)), ct)).ValueOrThrow();
+        (await ctx.CallChildAsync("lookup", TestJobsManifest.NullResult(new NullResultInput(1)))).ValueOrThrow();
 
     /// <summary>
     /// Starts a child that declares no result under a name, then calls a job with a result under the same name, which
@@ -113,21 +113,15 @@ public static class NullResultHandler
     [Job("job-parent-name-clash", MaxAttempts = 1)]
     public static async Task<bool> ParentNameClash(JobContext ctx, CancellationToken ct)
     {
-        await ctx.EnqueueChildAsync("lookup", ctx.JobNamespace, "void-child", JobPayload.None, ct: ct);
-        return (await ctx.CallChildAsync("lookup", TestJobsManifest.NullResult(new NullResultInput(1)), ct)).HasValue;
+        await ctx.EnqueueChildAsync("lookup", ctx.JobNamespace, "void-child", JobPayload.None);
+        return (await ctx.CallChildAsync("lookup", TestJobsManifest.NullResult(new NullResultInput(1)))).HasValue;
     }
 
     /// <summary>Maps three children, the middle one returning null, and reports each item's status and result or none.</summary>
     [Job("job-parent-map-maybe")]
     public static async Task<string> ParentMapMaybe(JobContext ctx, CancellationToken ct)
     {
-        var doubled = await ctx.MapAsync(
-            "double",
-            (int[])[1, 0, 3],
-            n => n,
-            n => TestJobsManifest.MaybeDouble(new MaybeDoubleInput(n)),
-            ct
-        );
+        var doubled = await ctx.MapAsync("double", (int[])[1, 0, 3], n => n, n => TestJobsManifest.MaybeDouble(new MaybeDoubleInput(n)));
         return string.Join(
             ",",
             doubled.Items.Select(item =>
@@ -145,10 +139,10 @@ public static class NullResultHandler
         var until = DateTimeOffset.UtcNow.AddMinutes(30);
         return string.Join(
             ",",
-            Seen(await ctx.WaitSignalAsync<int>("with-value", TimeSpan.FromMinutes(30), ct)),
-            Seen(await ctx.WaitSignalAsync<int>("without-value", TimeSpan.FromMinutes(30), ct)),
-            Seen(await ctx.WaitSignalAsync<int>("until-with-value", until, ct)),
-            Seen(await ctx.WaitSignalAsync<int>("until-without-value", until, ct))
+            Seen(await ctx.WaitSignalAsync<int>("with-value", TimeSpan.FromMinutes(30))),
+            Seen(await ctx.WaitSignalAsync<int>("without-value", TimeSpan.FromMinutes(30))),
+            Seen(await ctx.WaitSignalAsync<int>("until-with-value", until)),
+            Seen(await ctx.WaitSignalAsync<int>("until-without-value", until))
         );
 
         static string Seen(SignalWaitOutcome<int> outcome) =>

@@ -80,8 +80,7 @@
 <span class="hl">    <span class="s ct" data-ct="child" tabindex="0">&quot;process&quot;</span>,</span>
 <span class="hl">    ids,</span>
 <span class="hl">    itemKey: id =&gt; id,</span>
-<span class="hl">    child: id =&gt; <span class="k">new</span> ProcessItem(id, ShouldFail: id == <span class="s">&quot;item-b&quot;</span>),</span>
-<span class="hl">    ct</span>
+<span class="hl">    child: id =&gt; <span class="k">new</span> ProcessItem(id, ShouldFail: id == <span class="s">&quot;item-b&quot;</span>)</span>
 <span class="hl">);</span>
 <span class="hl"> </span>
 <span class="hl"><span class="k">var</span> succeeded = result.Items.Count(i =&gt; i.Outcome.Succeeded);</span>
@@ -98,12 +97,12 @@
 <figure class="listing"><figcaption><span class="file">child-failure-outcomes.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy child-failure-outcomes.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// Scenario 2: two children enqueued and waited for; one child fails. The handler calls</span>
 <span class="c">// ThrowIfAnyFailed on the outcome, and the parent lands Failed at once, with no retry.</span>
 <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;run-join-escalated&quot;</span>)]</span>
-<span class="k">public</span> <span class="k">async</span> Task HandleJoinEscalated(RunJoinEscalated _, JobContext context, CancellationToken ct)
+<span class="k">public</span> <span class="k">async</span> Task HandleJoinEscalated(RunJoinEscalated _, JobContext context)
 {
-    <span class="k">var</span> alpha = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;alpha&quot;</span>, <span class="k">new</span> RunChild(<span class="s">&quot;alpha&quot;</span>, ShouldFail: <span class="k">false</span>), ct);
-    <span class="k">var</span> beta = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;beta&quot;</span>, <span class="k">new</span> RunChild(<span class="s">&quot;beta&quot;</span>, ShouldFail: <span class="k">true</span>), ct);
+    <span class="k">var</span> alpha = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;alpha&quot;</span>, <span class="k">new</span> RunChild(<span class="s">&quot;alpha&quot;</span>, ShouldFail: <span class="k">false</span>));
+    <span class="k">var</span> beta = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;beta&quot;</span>, <span class="k">new</span> RunChild(<span class="s">&quot;beta&quot;</span>, ShouldFail: <span class="k">true</span>));
 
-    <span class="k">var</span> result = <span class="k">await</span> context.WaitChildrenAsync([alpha, beta], ct);
+    <span class="k">var</span> result = <span class="k">await</span> context.WaitChildrenAsync([alpha, beta]);
 
     <span class="k">foreach</span> (<span class="k">var</span> child <span class="k">in</span> result.Failed)
     {

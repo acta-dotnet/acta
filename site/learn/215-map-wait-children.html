@@ -74,10 +74,10 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Enqueue a few named children and wait for them together</h2>
 <p>Independent analyzes, none needs another's result: enqueue each, and they run at once.</p>
-<figure class="listing"><figcaption><span class="file">map-wait-children.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy map-wait-children.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> exif = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;exif&quot;</span>, <span class="k">new</span> ExtractExif(photo.AssetId, photo.SourceUrl), ct);</span>
-<span class="hl"><span class="k">var</span> blurhash = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;blurhash&quot;</span>, <span class="k">new</span> ComputeBlurhash(photo.AssetId, photo.SourceUrl), ct);</span>
-<span class="hl"><span class="k">var</span> moderation = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;moderation&quot;</span>, <span class="k">new</span> ScanModeration(photo.AssetId, photo.SourceUrl), ct);</span>
-<span class="hl"><span class="k">var</span> analyze = <span class="k">await</span> context.WaitChildrenAsync([exif, blurhash, moderation], ct);</span>
+<figure class="listing"><figcaption><span class="file">map-wait-children.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy map-wait-children.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> exif = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;exif&quot;</span>, <span class="k">new</span> ExtractExif(photo.AssetId, photo.SourceUrl));</span>
+<span class="hl"><span class="k">var</span> blurhash = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;blurhash&quot;</span>, <span class="k">new</span> ComputeBlurhash(photo.AssetId, photo.SourceUrl));</span>
+<span class="hl"><span class="k">var</span> moderation = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;moderation&quot;</span>, <span class="k">new</span> ScanModeration(photo.AssetId, photo.SourceUrl));</span>
+<span class="hl"><span class="k">var</span> analyze = <span class="k">await</span> context.WaitChildrenAsync([exif, blurhash, moderation]);</span>
 
 analyze.ThrowIfAnyFailed();</code></pre></figure>
 </section>
@@ -90,8 +90,7 @@ analyze.ThrowIfAnyFailed();</code></pre></figure>
 <span class="hl">    <span class="s ct" data-ct="child" tabindex="0">&quot;resize&quot;</span>,</span>
 <span class="hl">    widths,</span>
 <span class="hl">    itemKey: width =&gt; width,</span>
-<span class="hl">    child: width =&gt; <span class="k">new</span> Resize(photo.AssetId, photo.SourceUrl, width),</span>
-<span class="hl">    ct</span>
+<span class="hl">    child: width =&gt; <span class="k">new</span> Resize(photo.AssetId, photo.SourceUrl, width)</span>
 <span class="hl">);</span>
 
 <span class="k">var</span> renditionsReady = resized.Items.Count(i =&gt; i.Outcome.Succeeded);</code></pre></figure>
@@ -101,9 +100,9 @@ analyze.ThrowIfAnyFailed();</code></pre></figure>
 <figure class="listing"><figcaption><span class="file">map-wait-children.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy map-wait-children.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> renditionsReady = resized.Items.Count(i =&gt; i.Outcome.Succeeded);</span>
 
 <span class="c">// Two independent side effects, enqueued and waited for the same way.</span>
-<span class="k">var</span> cdn = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;publish-cdn&quot;</span>, <span class="k">new</span> PublishCdn(photo.AssetId), ct);
-<span class="k">var</span> index = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;update-index&quot;</span>, <span class="k">new</span> UpdateIndex(photo.AssetId), ct);
-<span class="k">var</span> published = <span class="k">await</span> context.WaitChildrenAsync([cdn, index], ct);</code></pre></figure>
+<span class="k">var</span> cdn = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;publish-cdn&quot;</span>, <span class="k">new</span> PublishCdn(photo.AssetId));
+<span class="k">var</span> index = <span class="k">await</span> context.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;update-index&quot;</span>, <span class="k">new</span> UpdateIndex(photo.AssetId));
+<span class="k">var</span> published = <span class="k">await</span> context.WaitChildrenAsync([cdn, index]);</code></pre></figure>
 </section>
 <section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>

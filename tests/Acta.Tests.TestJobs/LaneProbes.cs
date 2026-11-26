@@ -70,7 +70,7 @@ public static class LaneProbes
     public static async Task Pauser(LanePauserStep input, JobContext ctx, CancellationToken ct)
     {
         await RecordAsync(ctx.JobNamespace, input.Lane, input.Label, ct);
-        await ctx.PauseAsync("held by its handler", ct);
+        await ctx.PauseAsync("held by its handler");
     }
 
     [Job("lane-defined", Lane = "defined-lane")]
@@ -80,13 +80,10 @@ public static class LaneProbes
     [Job("lane-parent-waits")]
     public static async Task ParentWaits(LaneParentStep input, JobContext ctx, CancellationToken ct)
     {
-        var child = await ctx.EnqueueChildAsync(
-            "child",
-            new LaneStep(input.ChildLane, input.Label + "-child"),
-            options => options.Lane(input.ChildLane),
-            ct
+        var child = await ctx.EnqueueChildAsync("child", new LaneStep(input.ChildLane, input.Label + "-child"), options =>
+            options.Lane(input.ChildLane)
         );
-        await ctx.WaitChildAsync(child, ct);
+        await ctx.WaitChildAsync(child);
     }
 
     private static async Task RecordAsync(string jobNamespace, string lane, string label, CancellationToken ct)

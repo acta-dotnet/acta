@@ -67,15 +67,11 @@ public sealed class StepContextTests
         var ctx = new RecordingJobContext();
         string? seen = null;
 
-        await ctx.RunStepAsync(
-            "charge",
-            (step, ct) =>
-            {
-                seen = step.IdempotencyKey;
-                return Task.CompletedTask;
-            },
-            TestContext.Current.CancellationToken
-        );
+        await ctx.RunStepAsync("charge", step =>
+        {
+            seen = step.IdempotencyKey;
+            return Task.CompletedTask;
+        });
 
         // The double's job ref is the empty uuid and its execution is 1: the hash of "000...000/charge/1".
         Assert.Equal("8836b608-6101-8aa5-a56c-46b566a66664", seen);

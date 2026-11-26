@@ -20,7 +20,7 @@ internal static class FailingRootHandler
 /// <summary>Waits for a signal nobody raises, so a root suspends on its first attempt.</summary>
 internal static class WaitingRootHandler
 {
-    public static Task Run(JobContext ctx, CancellationToken ct) => ctx.WaitSignalAsync("go", ct);
+    public static Task Run(JobContext ctx, CancellationToken ct) => ctx.WaitSignalAsync("go");
 }
 
 /// <summary>PerOccurrence definitions, one per fact, each with one five-minute schedule of the declared capacity.</summary>

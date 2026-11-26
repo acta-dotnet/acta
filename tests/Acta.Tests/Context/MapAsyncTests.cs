@@ -23,13 +23,7 @@ public sealed class MapAsyncTests
     {
         var ctx = new RecordingJobContext();
 
-        var resized = await ctx.MapAsync(
-            "resize-images",
-            ThreeImages,
-            itemKey: img => img.Id,
-            child: img => new ResizeInput(img.Id),
-            ct: TestContext.Current.CancellationToken
-        );
+        var resized = await ctx.MapAsync("resize-images", ThreeImages, itemKey: img => img.Id, child: img => new ResizeInput(img.Id));
 
         Assert.Equal([1, 2, 3], resized.Items.Select(i => i.Key));
         Assert.All(resized.Items, i => Assert.True(i.Outcome.Succeeded));
@@ -40,13 +34,7 @@ public sealed class MapAsyncTests
     {
         var ctx = new RecordingJobContext();
 
-        await ctx.MapAsync(
-            "resize-images",
-            ThreeImages,
-            img => img.Id,
-            img => new ResizeInput(img.Id),
-            TestContext.Current.CancellationToken
-        );
+        await ctx.MapAsync("resize-images", ThreeImages, img => img.Id, img => new ResizeInput(img.Id));
 
         Assert.Equal(["resize-images/1", "resize-images/2", "resize-images/3"], ctx.Started.Select(s => s.Name));
     }
@@ -56,13 +44,7 @@ public sealed class MapAsyncTests
     {
         var ctx = new RecordingJobContext();
 
-        await ctx.MapAsync(
-            "resize-images",
-            ThreeImages,
-            img => img.Id,
-            img => new ResizeInput(img.Id),
-            TestContext.Current.CancellationToken
-        );
+        await ctx.MapAsync("resize-images", ThreeImages, img => img.Id, img => new ResizeInput(img.Id));
 
         Assert.Equal(3, ctx.Events.Count(e => e.StartsWith("wait:")));
     }
@@ -72,13 +54,7 @@ public sealed class MapAsyncTests
     {
         var ctx = new RecordingJobContext();
 
-        await ctx.MapAsync(
-            "resize-images",
-            ThreeImages,
-            img => img.Id,
-            img => new ResizeInput(img.Id),
-            TestContext.Current.CancellationToken
-        );
+        await ctx.MapAsync("resize-images", ThreeImages, img => img.Id, img => new ResizeInput(img.Id));
 
         var firstWait = ctx.Events.FindIndex(e => e.StartsWith("wait:"));
         var lastStart = ctx.Events.FindLastIndex(e => e.StartsWith("start:"));
@@ -92,7 +68,7 @@ public sealed class MapAsyncTests
         var dupes = new[] { new Image(1, "a.png"), new Image(1, "b.png") };
 
         await Assert.ThrowsAnyAsync<ArgumentException>(() =>
-            ctx.MapAsync("resize-images", dupes, img => img.Id, img => new ResizeInput(img.Id), TestContext.Current.CancellationToken)
+            ctx.MapAsync("resize-images", dupes, img => img.Id, img => new ResizeInput(img.Id))
         );
 
         Assert.Empty(ctx.Started);
@@ -104,9 +80,7 @@ public sealed class MapAsyncTests
         var ctx = new RecordingJobContext();
         var items = new[] { "a", "b" };
 
-        await Assert.ThrowsAnyAsync<ArgumentException>(() =>
-            ctx.MapAsync("group", items, _ => (string)null!, _ => new ResizeInput(0), TestContext.Current.CancellationToken)
-        );
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => ctx.MapAsync("group", items, _ => (string)null!, _ => new ResizeInput(0)));
     }
 
     [Fact]
@@ -115,10 +89,10 @@ public sealed class MapAsyncTests
         var unsafeKey = new[] { "Has Space/And.Caps" };
 
         var ctx1 = new RecordingJobContext();
-        await ctx1.MapAsync("group", unsafeKey, s => s, _ => new ResizeInput(0), TestContext.Current.CancellationToken);
+        await ctx1.MapAsync("group", unsafeKey, s => s, _ => new ResizeInput(0));
 
         var ctx2 = new RecordingJobContext();
-        await ctx2.MapAsync("group", unsafeKey, s => s, _ => new ResizeInput(0), TestContext.Current.CancellationToken);
+        await ctx2.MapAsync("group", unsafeKey, s => s, _ => new ResizeInput(0));
 
         var name = ctx1.Started[0].Name;
         Assert.Equal(name, ctx2.Started[0].Name);
@@ -135,13 +109,7 @@ public sealed class MapAsyncTests
 
         // "a" names a readable child that fits; "B C" is unsafe, so it hashes to a name past the limit.
         await Assert.ThrowsAnyAsync<ArgumentException>(() =>
-            ctx.MapAsync(
-                new string('g', 120),
-                TooLongKeys,
-                itemKey: k => k,
-                child: k => new ResizeInput(k.Length),
-                ct: TestContext.Current.CancellationToken
-            )
+            ctx.MapAsync(new string('g', 120), TooLongKeys, itemKey: k => k, child: k => new ResizeInput(k.Length))
         );
 
         Assert.Empty(ctx.Started);
@@ -158,13 +126,7 @@ public sealed class MapAsyncTests
             try
             {
                 var ctx = new RecordingJobContext();
-                await ctx.MapAsync(
-                    "scale",
-                    keys,
-                    itemKey: k => k,
-                    child: k => new ResizeInput(k),
-                    ct: TestContext.Current.CancellationToken
-                );
+                await ctx.MapAsync("scale", keys, itemKey: k => k, child: k => new ResizeInput(k));
                 return [.. ctx.Started.Select(s => s.Name)];
             }
             finally
@@ -182,13 +144,7 @@ public sealed class MapAsyncTests
     {
         var ctx = new RecordingJobContext(new Dictionary<string, JobStatusCode> { ["resize-images/2"] = JobStatusCode.Failed });
 
-        var resized = await ctx.MapAsync(
-            "resize-images",
-            ThreeImages,
-            img => img.Id,
-            img => new ResizeInput(img.Id),
-            TestContext.Current.CancellationToken
-        );
+        var resized = await ctx.MapAsync("resize-images", ThreeImages, img => img.Id, img => new ResizeInput(img.Id));
 
         Assert.False(resized.Succeeded);
         Assert.Equal(2, Assert.Single(resized.Failed).Key);

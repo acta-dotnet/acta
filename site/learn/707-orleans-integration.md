@@ -98,13 +98,13 @@ In `orleans-integration.cs` (excerpt):
 public sealed class TopUpWalletJob(IGrainFactory grains)
 {
     [Job("top-up-wallet", MaxAttempts = 3, Backoff = "1s")]
-    public async Task Handle(TopUpWallet input, JobContext context, CancellationToken ct)
+    public async Task Handle(TopUpWallet input, JobContext context)
     {
-        await context.RunStepAsync("request-payment", (step, ct) => PaymentProvider.RequestAsync(input.Amount), ct);
-        await context.WaitSignalAsync("payment-confirmed", ct);
+        await context.RunStepAsync("request-payment", step => PaymentProvider.RequestAsync(input.Amount));
+        await context.WaitSignalAsync("payment-confirmed");
         var wallet = grains.GetGrain<IWalletGrain>(input.WalletId);
-        await context.RunStepAsync("add-to-balance", (step, ct) => wallet.AddToBalanceAsync(input.TopUpId, input.Amount), ct);
-        await context.RunStepAsync("send-receipt", (step, ct) => Receipts.SendAsync(input.Amount, context.ExecutionNumber), ct);
+        await context.RunStepAsync("add-to-balance", step => wallet.AddToBalanceAsync(input.TopUpId, input.Amount));
+        await context.RunStepAsync("send-receipt", step => Receipts.SendAsync(input.Amount, context.ExecutionNumber));
     }
 }
 ```
@@ -116,11 +116,11 @@ The wait is a row in the database, not a call held open, so it can last days. On
 The lines that matter:
 
 ```csharp
-await context.RunStepAsync("request-payment", (step, ct) => PaymentProvider.RequestAsync(input.Amount), ct);
-await context.WaitSignalAsync("payment-confirmed", ct);
+await context.RunStepAsync("request-payment", step => PaymentProvider.RequestAsync(input.Amount));
+await context.WaitSignalAsync("payment-confirmed");
 var wallet = grains.GetGrain<IWalletGrain>(input.WalletId);
-await context.RunStepAsync("add-to-balance", (step, ct) => wallet.AddToBalanceAsync(input.TopUpId, input.Amount), ct);
-await context.RunStepAsync("send-receipt", (step, ct) => Receipts.SendAsync(input.Amount, context.ExecutionNumber), ct);
+await context.RunStepAsync("add-to-balance", step => wallet.AddToBalanceAsync(input.TopUpId, input.Amount));
+await context.RunStepAsync("send-receipt", step => Receipts.SendAsync(input.Amount, context.ExecutionNumber));
 ```
 
 In `orleans-integration.cs` (excerpt):
@@ -129,13 +129,13 @@ In `orleans-integration.cs` (excerpt):
 public sealed class TopUpWalletJob(IGrainFactory grains)
 {
     [Job("top-up-wallet", MaxAttempts = 3, Backoff = "1s")]
-    public async Task Handle(TopUpWallet input, JobContext context, CancellationToken ct)
+    public async Task Handle(TopUpWallet input, JobContext context)
     {
-        await context.RunStepAsync("request-payment", (step, ct) => PaymentProvider.RequestAsync(input.Amount), ct);
-        await context.WaitSignalAsync("payment-confirmed", ct);
+        await context.RunStepAsync("request-payment", step => PaymentProvider.RequestAsync(input.Amount));
+        await context.WaitSignalAsync("payment-confirmed");
         var wallet = grains.GetGrain<IWalletGrain>(input.WalletId);
-        await context.RunStepAsync("add-to-balance", (step, ct) => wallet.AddToBalanceAsync(input.TopUpId, input.Amount), ct);
-        await context.RunStepAsync("send-receipt", (step, ct) => Receipts.SendAsync(input.Amount, context.ExecutionNumber), ct);
+        await context.RunStepAsync("add-to-balance", step => wallet.AddToBalanceAsync(input.TopUpId, input.Amount));
+        await context.RunStepAsync("send-receipt", step => Receipts.SendAsync(input.Amount, context.ExecutionNumber));
     }
 }
 ```

@@ -162,19 +162,18 @@ namespace Acta.Learn.CheckStep
             // not run.
             var chargeId = await context.RunStepWithCheckAsync(
                 "charge-card",
-                (step, ct) => bank.ChargeAsync(order.Key, order.Amount, ct),
-                (step, ct) => bank.FindChargeAsync(order.Key, ct),
-                ct
+                step => bank.ChargeAsync(order.Key, order.Amount, ct),
+                step => bank.FindChargeAsync(order.Key, ct)
             );
             // learn: end
 
             // learn: 2. Keep the wait between steps
             // A wait inside a check step's body is refused: after it the check would find the charge and skip the rest of the body.
-            await context.WaitSignalAsync("packed", ct);
+            await context.WaitSignalAsync("packed");
             // learn: end
 
             // learn: 3. Give each outside effect a step of its own
-            await context.RunStepAsync("book-carrier", (step, ct) => carrier.BookAsync(order, ct), ct);
+            await context.RunStepAsync("book-carrier", step => carrier.BookAsync(order, ct));
             // learn: end
 
             return chargeId;

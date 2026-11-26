@@ -77,16 +77,12 @@ public static class ChaosProbes
     [Job("chaos-step-before-complete", EventRecording = EventRecordingCode.Audit)]
     public static async Task<string> StepBeforeComplete(JobContext ctx, CancellationToken ct)
     {
-        await ctx.RunStepAsync(
-            "durable-side-effect",
-            async (step, ct) =>
-            {
-                JobStepProbes.BodyInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
-                await Task.CompletedTask;
-                return "ok";
-            },
-            ct: ct
-        );
+        await ctx.RunStepAsync("durable-side-effect", async step =>
+        {
+            JobStepProbes.BodyInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
+            await Task.CompletedTask;
+            return "ok";
+        });
 
         return "ok";
     }

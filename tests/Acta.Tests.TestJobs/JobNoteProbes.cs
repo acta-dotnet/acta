@@ -10,7 +10,7 @@ public static class JobNoteProbes
     [Job("job-note")]
     public static async Task WriteNotes(JobContext ctx, CancellationToken ct)
     {
-        await ctx.NoteAsync("plain note", ct);
-        await ctx.NoteAsync("note with detail", new NoteDetail("gather", 1), ct);
+        await ctx.NoteAsync("plain note");
+        await ctx.NoteAsync("note with detail", new NoteDetail("gather", 1));
     }
 }

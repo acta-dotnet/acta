@@ -37,7 +37,6 @@ internal static class JobSignatureReader
 
         var hasJobContext = false;
         var hasCancellationToken = false;
-        var validOrder = true;
 
         for (var i = scanFrom; i < parameters.Length; i++)
         {
@@ -53,7 +52,6 @@ internal static class JobSignatureReader
                     else if (hasCancellationToken)
                     {
                         diagnostics.Add(ManifestDiagnostics.InvalidParameterOrder(method, location));
-                        validOrder = false;
                     }
                     hasJobContext = true;
                     break;
@@ -68,14 +66,8 @@ internal static class JobSignatureReader
 
                 default:
                     diagnostics.Add(ManifestDiagnostics.ExtraParameter(method, p, location));
-                    validOrder = false;
                     break;
             }
-        }
-
-        if (validOrder && hasJobContext && !hasCancellationToken)
-        {
-            diagnostics.Add(ManifestDiagnostics.JobContextWithoutCancellationToken(method, location));
         }
 
         return new ParameterModel(

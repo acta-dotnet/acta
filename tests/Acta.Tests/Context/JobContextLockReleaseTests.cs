@@ -10,7 +10,7 @@ public sealed class JobContextLockReleaseTests
         var releaseFailure = new TimeoutException("release failed");
         var ctx = new RecordingJobContext { LockReleaseException = releaseFailure };
 
-        var result = await ctx.RunWithLockAsync("key", _ => Task.FromResult(42), ct: TestContext.Current.CancellationToken);
+        var result = await ctx.RunWithLockAsync("key", () => Task.FromResult(42));
 
         Assert.Equal(42, result);
         Assert.Equal(1, ctx.LockReleaseCalls);
@@ -18,34 +18,27 @@ public sealed class JobContextLockReleaseTests
     }
 
     [Fact]
-    public async Task The_action_takes_a_token_the_attempt_and_the_caller_both_cancel()
+    public async Task An_action_ended_by_the_attempt_or_a_token_of_its_own_still_releases_the_lock()
     {
+        // The action takes no token: it observes the handler's, which is the attempt's, or one of its own.
         using var attempt = new CancellationTokenSource();
-        using var caller = new CancellationTokenSource();
-        var ctx = new RecordingJobContext { Attempt = attempt };
-
-        var byAttempt = await ctx.RunWithLockAsync(
-            "key",
-            async token =>
+        var byAttempt = new RecordingJobContext { Attempt = attempt };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => byAttempt.RunWithLockAsync("key", async () =>
             {
                 await attempt.CancelAsync();
-                return token.IsCancellationRequested;
-            },
-            ct: caller.Token
-        );
-        Assert.True(byAttempt);
+                byAttempt.CancellationToken.ThrowIfCancellationRequested();
+            }));
+        Assert.Equal(1, byAttempt.LockReleaseCalls);
+        Assert.False(byAttempt.LockReleaseCancellable);
 
-        using var second = new CancellationTokenSource();
-        var byCaller = await new RecordingJobContext { Attempt = second }.RunWithLockAsync(
-            "key",
-            async token =>
+        using var own = new CancellationTokenSource();
+        var byOwn = new RecordingJobContext();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => byOwn.RunWithLockAsync("key", async () =>
             {
-                await caller.CancelAsync();
-                return token.IsCancellationRequested;
-            },
-            ct: caller.Token
-        );
-        Assert.True(byCaller);
+                await own.CancelAsync();
+                own.Token.ThrowIfCancellationRequested();
+            }));
+        Assert.Equal(1, byOwn.LockReleaseCalls);
     }
 
     [Fact]
@@ -55,7 +48,7 @@ public sealed class JobContextLockReleaseTests
         var ctx = new RecordingJobContext { LockReleaseException = new TimeoutException("release failed") };
 
         var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            ctx.RunWithLockAsync<int>("key", _ => Task.FromException<int>(actionFailure), ct: TestContext.Current.CancellationToken)
+            ctx.RunWithLockAsync<int>("key", () => Task.FromException<int>(actionFailure))
         );
 
         Assert.Same(actionFailure, thrown);
@@ -72,17 +65,11 @@ public sealed class JobContextLockReleaseTests
         var ctx = new RecordingJobContext { Attempt = attempt, AcquireStopsAttempt = true };
         var ran = false;
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            ctx.RunWithLockAsync(
-                "key",
-                _ =>
-                {
-                    ran = true;
-                    return Task.CompletedTask;
-                },
-                ct: TestContext.Current.CancellationToken
-            )
-        );
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ctx.RunWithLockAsync("key", () =>
+            {
+                ran = true;
+                return Task.CompletedTask;
+            }));
 
         Assert.False(ran);
         Assert.Equal(1, ctx.LockReleaseCalls);
@@ -96,7 +83,7 @@ public sealed class JobContextLockReleaseTests
         var ctx = new RecordingJobContext { LockReleaseException = new TimeoutException("release failed") };
 
         var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            ctx.RunWithLockAsync<int>("key", _ => Task.FromCanceled<int>(cts.Token), ct: TestContext.Current.CancellationToken)
+            ctx.RunWithLockAsync<int>("key", () => Task.FromCanceled<int>(cts.Token))
         );
 
         Assert.Equal(cts.Token, thrown.CancellationToken);

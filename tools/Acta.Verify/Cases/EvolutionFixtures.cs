@@ -17,15 +17,15 @@ public static class EvolutionFixtureHandler
         int result;
         if (Environment.GetEnvironmentVariable("ACTA_VERIFY_FIXTURE") == "v2")
         {
-            var value = await ctx.RunStepAsync("value", (step, ct) => Task.FromResult(new FixtureValueV2(7)), ct: ct);
+            var value = await ctx.RunStepAsync("value", step => Task.FromResult(new FixtureValueV2(7)));
             result = value.Value + value.Additional;
         }
         else
         {
-            var value = await ctx.RunStepAsync("value", (step, ct) => Task.FromResult(new FixtureValueV1(7)), ct: ct);
+            var value = await ctx.RunStepAsync("value", step => Task.FromResult(new FixtureValueV1(7)));
             result = value.Value;
         }
-        await ctx.WaitSignalAsync("continue", ct);
+        await ctx.WaitSignalAsync("continue");
         return result.ToString(CultureInfo.InvariantCulture);
     }
 }

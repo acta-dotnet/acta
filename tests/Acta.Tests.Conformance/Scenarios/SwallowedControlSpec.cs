@@ -13,7 +13,7 @@ internal static class SwallowedControlHandler
     {
         try
         {
-            await ctx.WaitSignalAsync("approval", ct);
+            await ctx.WaitSignalAsync("approval");
         }
         catch (JobControlException)
         {
@@ -21,32 +21,27 @@ internal static class SwallowedControlHandler
         }
     }
 
-    public static Task RunSwallowedWaitInStepAsync(JobContext ctx, CancellationToken ct) =>
-        ctx.RunStepAsync(
-            StepName,
-            async (step, ct) =>
+    public static Task RunSwallowedWaitInStepAsync(JobContext ctx, CancellationToken ct) => ctx.RunStepAsync(StepName, async step =>
+        {
+            try
             {
-                try
-                {
-                    await ctx.WaitSignalAsync("approval", ct);
-                }
-                catch (JobControlException)
-                {
-                    // Swallowed inside the body, which then returns.
-                }
-            },
-            ct
-        );
+                await ctx.WaitSignalAsync("approval");
+            }
+            catch (JobControlException)
+            {
+                // Swallowed inside the body, which then returns.
+            }
+        });
 
     public static async Task RunCleanupInFinallyAsync(JobContext ctx, CancellationToken ct)
     {
         try
         {
-            await ctx.WaitSignalAsync("approval", ct);
+            await ctx.WaitSignalAsync("approval");
         }
         finally
         {
-            await ctx.RunStepAsync(StepName, static (step, ct) => Task.CompletedTask, ct);
+            await ctx.RunStepAsync(StepName, static step => Task.CompletedTask);
         }
     }
 }

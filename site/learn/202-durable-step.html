@@ -74,31 +74,47 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Put the work in a named step</h2>
 <p><code>RunStepAsync</code> gives the work a name and records its outcome under that name. On a later run of the handler, a step with a recorded outcome returns it instead of running its body. In this controlled path the later failure happens after step success is durable, so execution two reuses that outcome. A process crash after the external request but before Acta records success could invoke a normal step body again.</p>
-<figure class="listing"><figcaption><span class="file">durable-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy durable-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> context.RunStepAsync(</span>
-<span class="hl">    <span class="s ct" data-ct="step" tabindex="0">&quot;start-freeze-cycle&quot;</span>,</span>
-<span class="hl">    (step, ct) =&gt;</span>
+<figure class="listing"><figcaption><span class="file">durable-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy durable-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">private</span> <span class="k">static</span> <span class="k">int</span> _attempts;
+
+<span class="c">// MaxAttempts = 2: first attempt fails, second succeeds; retry waits 2s.</span>
+<span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;freeze-box&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 2</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;2s&quot;</span></span>)]</span>
+<span class="k">public</span> <span class="k">async</span> Task Handle(FreezeBox box, JobContext context)
+{
+<span class="hl">    <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;start-freeze-cycle&quot;</span>, step =&gt;</span>
 <span class="hl">    {</span>
 <span class="hl">        Console.WriteLine(<span class="s">$&quot;[{box.BoxId}] requesting START-FREEZE with stable idempotency key freeze:{box.BoxId}&quot;</span>);</span>
 <span class="hl">        <span class="k">return</span> Task.CompletedTask;</span>
-<span class="hl">    },</span>
-<span class="hl">    ct</span>
-<span class="hl">);</span>
+<span class="hl">    });</span>
 
-<span class="k">if</span> (Interlocked.Increment(<span class="k">ref</span> _attempts) == 1)
-{
-    Console.WriteLine(<span class="s">$&quot;[{box.BoxId}] thermostat hiccup - retrying...&quot;</span>);
-    <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">&quot;simulated transient failure&quot;</span>);
+    <span class="k">if</span> (Interlocked.Increment(<span class="k">ref</span> _attempts) == 1)
+    {
+        Console.WriteLine(<span class="s">$&quot;[{box.BoxId}] thermostat hiccup - retrying...&quot;</span>);
+        <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">&quot;simulated transient failure&quot;</span>);
+    }
+
+    Console.WriteLine(<span class="s">$&quot;[{box.BoxId}] box frozen&quot;</span>);
 }</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Fail once after the step, and watch the retry skip it</h2>
 <p>Fail the first attempt; the retry skips the already-started freeze cycle.</p>
-<figure class="listing"><figcaption><span class="file">durable-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy durable-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">if</span> (Interlocked.Increment(<span class="k">ref</span> _attempts) == 1)</span>
-<span class="hl">{</span>
-<span class="hl">    Console.WriteLine(<span class="s">$&quot;[{box.BoxId}] thermostat hiccup - retrying...&quot;</span>);</span>
-<span class="hl">    <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">&quot;simulated transient failure&quot;</span>);</span>
-<span class="hl">}</span>
+<figure class="listing"><figcaption><span class="file">durable-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy durable-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// MaxAttempts = 2: first attempt fails, second succeeds; retry waits 2s.</span>
+<span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;freeze-box&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 2</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;2s&quot;</span></span>)]</span>
+<span class="k">public</span> <span class="k">async</span> Task Handle(FreezeBox box, JobContext context)
+{
+    <span class="k">await</span> context.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;start-freeze-cycle&quot;</span>, step =&gt;
+    {
+        Console.WriteLine(<span class="s">$&quot;[{box.BoxId}] requesting START-FREEZE with stable idempotency key freeze:{box.BoxId}&quot;</span>);
+        <span class="k">return</span> Task.CompletedTask;
+    });
 
-Console.WriteLine(<span class="s">$&quot;[{box.BoxId}] box frozen&quot;</span>);</code></pre></figure>
+<span class="hl">    <span class="k">if</span> (Interlocked.Increment(<span class="k">ref</span> _attempts) == 1)</span>
+<span class="hl">    {</span>
+<span class="hl">        Console.WriteLine(<span class="s">$&quot;[{box.BoxId}] thermostat hiccup - retrying...&quot;</span>);</span>
+<span class="hl">        <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">&quot;simulated transient failure&quot;</span>);</span>
+<span class="hl">    }</span>
+
+    Console.WriteLine(<span class="s">$&quot;[{box.BoxId}] box frozen&quot;</span>);
+}</code></pre></figure>
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>

@@ -8,7 +8,7 @@ using Xunit;
 namespace Acta.Tests.Conformance.Scenarios;
 
 /// <summary>
-/// Conformance for check steps (<c>ctx.RunStepWithCheckAsync(name, body, check, ct)</c>). A step started and never
+/// Conformance for check steps (<c>ctx.RunStepWithCheckAsync(name, body, check)</c>). A step started and never
 /// recorded, as after a crash between its effect and its record, asks its check first, in the same attempt or a later
 /// one: a value it finds is recorded as the step's result and the body does not run, and nothing found runs the body. A
 /// first start, and a start after a state reset, never asks. A wait inside the body fails the job at once. The probes

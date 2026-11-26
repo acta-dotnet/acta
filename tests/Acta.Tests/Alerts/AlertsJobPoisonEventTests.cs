@@ -22,8 +22,8 @@ public sealed class AlertsJobPoisonEventTests
         await job.Handle(ctx, ct);
 
         Assert.Equal([12L], store.RaiseAttempts);
-        Assert.Equal(12L, (await ctx.GetVariableAsync<AlertsCursor>(AlertsJob.CursorVariableName, ct)).EventId);
-        var skip = await ctx.GetVariableAsync<string>("alerts-skip-11", ct);
+        Assert.Equal(12L, (await ctx.GetVariableAsync<AlertsCursor>(AlertsJob.CursorVariableName)).EventId);
+        var skip = await ctx.GetVariableAsync<string>("alerts-skip-11");
         Assert.Contains("namespace=test-ns", skip);
         Assert.Contains("eventId=11", skip);
         Assert.Equal(new PoisonAlertEvent(11, 101, DateTime.UnixEpoch.Ticks), PoisonAlertEvent.Parse("alerts-skip-11", skip));
@@ -47,8 +47,8 @@ public sealed class AlertsJobPoisonEventTests
 
         // Nothing can bring the job back, so a record of the event would only hold the retention floor at it for good.
         Assert.Equal([11L, 12L], store.RaiseAttempts);
-        Assert.Equal(12L, (await ctx.GetVariableAsync<AlertsCursor>(AlertsJob.CursorVariableName, ct)).EventId);
-        Assert.False(await ctx.ExistsVariableAsync("alerts-skip-11", ct));
+        Assert.Equal(12L, (await ctx.GetVariableAsync<AlertsCursor>(AlertsJob.CursorVariableName)).EventId);
+        Assert.False(await ctx.ExistsVariableAsync("alerts-skip-11"));
         Assert.DoesNotContain(LogLevel.Warning, logger.Levels);
 
         await job.Handle(ctx, ct);
@@ -68,8 +68,8 @@ public sealed class AlertsJobPoisonEventTests
 
         // Retention removed the job and kept its event: no ref keys an incident, and no job takes one.
         Assert.Equal([12L], store.RaiseAttempts);
-        Assert.Equal(12L, (await ctx.GetVariableAsync<AlertsCursor>(AlertsJob.CursorVariableName, ct)).EventId);
-        Assert.False(await ctx.ExistsVariableAsync("alerts-skip-11", ct));
+        Assert.Equal(12L, (await ctx.GetVariableAsync<AlertsCursor>(AlertsJob.CursorVariableName)).EventId);
+        Assert.False(await ctx.ExistsVariableAsync("alerts-skip-11"));
         Assert.DoesNotContain(LogLevel.Warning, logger.Levels);
     }
 
@@ -83,8 +83,8 @@ public sealed class AlertsJobPoisonEventTests
 
         await Assert.ThrowsAsync<TimeoutException>(() => job.Handle(ctx, ct));
 
-        Assert.False(await ctx.ExistsVariableAsync(AlertsJob.CursorVariableName, ct));
-        Assert.False(await ctx.ExistsVariableAsync("alerts-skip-11", ct));
+        Assert.False(await ctx.ExistsVariableAsync(AlertsJob.CursorVariableName));
+        Assert.False(await ctx.ExistsVariableAsync("alerts-skip-11"));
     }
 
     [Fact]
@@ -100,8 +100,8 @@ public sealed class AlertsJobPoisonEventTests
 
         await Assert.ThrowsAsync<ArgumentException>(() => job.Handle(ctx, ct));
 
-        Assert.False(await ctx.ExistsVariableAsync(AlertsJob.CursorVariableName, ct));
-        Assert.False(await ctx.ExistsVariableAsync("alerts-skip-11", ct));
+        Assert.False(await ctx.ExistsVariableAsync(AlertsJob.CursorVariableName));
+        Assert.False(await ctx.ExistsVariableAsync("alerts-skip-11"));
     }
 
     private static AlertsJob CreateJob(PoisonAlertStore store, ILogger<AlertsJob> logger)

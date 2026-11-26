@@ -24,11 +24,8 @@ public class JobContextDeadlineTests
         private protected override Task<(bool Found, T? Value)> TryGetVariableCoreAsync<T>(string name, CancellationToken ct)
             where T : default => throw new NotSupportedException();
 
-        private protected override Task<T> GetOrSetVariableCoreAsync<T>(
-            string name,
-            Func<CancellationToken, Task<T>> valueFactory,
-            CancellationToken ct
-        ) => throw new NotSupportedException();
+        private protected override Task<T> GetOrSetVariableCoreAsync<T>(string name, Func<Task<T>> valueFactory, CancellationToken ct) =>
+            throw new NotSupportedException();
 
         private protected override Task<bool> ResolveAlertCoreAsync(string deduplicationKey, string? reasonMessage, CancellationToken ct) =>
             throw new NotSupportedException();
@@ -82,17 +79,17 @@ public class JobContextDeadlineTests
 
         private protected override Task RunStepCoreAsync(
             string name,
-            Func<StepContext, CancellationToken, Task> body,
+            Func<StepContext, Task> body,
             StepOptions options,
-            Func<StepContext, CancellationToken, Task<bool>>? check,
+            Func<StepContext, Task<bool>>? check,
             CancellationToken ct
         ) => throw new NotSupportedException();
 
         private protected override Task<TResult> RunStepCoreAsync<TResult>(
             string name,
-            Func<StepContext, CancellationToken, Task<TResult>> body,
+            Func<StepContext, Task<TResult>> body,
             StepOptions options,
-            Func<StepContext, CancellationToken, Task<(bool Found, TResult Value)>>? check,
+            Func<StepContext, Task<(bool Found, TResult Value)>>? check,
             CancellationToken ct
         ) => throw new NotSupportedException();
 

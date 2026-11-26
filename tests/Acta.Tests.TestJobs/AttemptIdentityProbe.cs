@@ -19,7 +19,7 @@ public static class AttemptIdentityProbe
     [Job("attempt-identity", MaxAttempts = 3, Backoff = "0s")]
     public static async Task Run(JobContext ctx, CancellationToken ct)
     {
-        await ctx.NoteAsync("attempt identity", new AttemptIdentity(ctx.ExecutionNumber, ctx.WorkerId), ct);
+        await ctx.NoteAsync("attempt identity", new AttemptIdentity(ctx.ExecutionNumber, ctx.WorkerId));
         if (ctx.ExecutionNumber == 1)
         {
             throw new InvalidOperationException("attempt-identity fails its first attempt.");

@@ -8,132 +8,93 @@ namespace Acta;
 public abstract partial class JobContext
 {
     /// <summary>
-    /// <see cref="EnqueueChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/> for a
+    /// <see cref="EnqueueChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder})"/> for a
     /// generated call: <c>ctx.EnqueueChildAsync("ship", ShippingJobs.Ship(order))</c>.
     /// </summary>
     public Task<EnqueueJobResponse> EnqueueChildAsync<TInput>(
         string name,
         JobCall<TInput> job,
-        Action<JobEnqueueOptionsBuilder>? configure = null,
-        CancellationToken ct = default
+        Action<JobEnqueueOptionsBuilder>? configure = null
     )
-        where TInput : notnull =>
-        EnqueueChildCallAsync(name, job.Contract.ManifestType, job.Contract.JobName, job.Input, null, configure, ct);
+        where TInput : notnull => EnqueueChildCallAsync(name, job.Contract.ManifestType, job.Contract.JobName, job.Input, null, configure);
 
-    /// <inheritdoc cref="EnqueueChildAsync{TInput}(string, JobCall{TInput}, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>
-    public Task<EnqueueJobResponse> EnqueueChildAsync<TInput>(string name, JobCall<TInput> job, CancellationToken ct)
-        where TInput : notnull => EnqueueChildAsync(name, job, configure: null, ct: ct);
-
-    /// <inheritdoc cref="EnqueueChildAsync{TInput}(string, JobCall{TInput}, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>
+    /// <inheritdoc cref="EnqueueChildAsync{TInput}(string, JobCall{TInput}, Action{JobEnqueueOptionsBuilder})"/>
     public Task<EnqueueJobResponse> EnqueueChildAsync<TInput, TResult>(
         string name,
         JobCall<TInput, TResult> job,
-        Action<JobEnqueueOptionsBuilder>? configure = null,
-        CancellationToken ct = default
+        Action<JobEnqueueOptionsBuilder>? configure = null
     )
         where TInput : notnull
         where TResult : notnull =>
-        EnqueueChildCallAsync(name, job.Contract.ManifestType, job.Contract.JobName, job.Input, typeof(TResult), configure, ct);
-
-    /// <inheritdoc cref="EnqueueChildAsync{TInput}(string, JobCall{TInput}, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>
-    public Task<EnqueueJobResponse> EnqueueChildAsync<TInput, TResult>(string name, JobCall<TInput, TResult> job, CancellationToken ct)
-        where TInput : notnull
-        where TResult : notnull => EnqueueChildAsync(name, job, configure: null, ct: ct);
+        EnqueueChildCallAsync(name, job.Contract.ManifestType, job.Contract.JobName, job.Input, typeof(TResult), configure);
 
     /// <summary>
-    /// <see cref="CallChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/> for a
+    /// <see cref="CallChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder})"/> for a
     /// generated call of a job with no result.
     /// </summary>
     public async Task<JobOutcome> CallChildAsync<TInput>(
         string name,
         JobCall<TInput> job,
-        Action<JobEnqueueOptionsBuilder>? configure = null,
-        CancellationToken ct = default
+        Action<JobEnqueueOptionsBuilder>? configure = null
     )
         where TInput : notnull
     {
         ThrowIfInAtMostOnceStep(nameof(CallChildAsync));
-        return await SettleChildAsync(await EnqueueChildAsync(name, job, configure, ct), timeout: null, ct);
+        return await SettleChildAsync(await EnqueueChildAsync(name, job, configure), timeout: null);
     }
 
-    /// <inheritdoc cref="CallChildAsync{TInput}(string, JobCall{TInput}, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>
-    public Task<JobOutcome> CallChildAsync<TInput>(string name, JobCall<TInput> job, CancellationToken ct)
-        where TInput : notnull => CallChildAsync(name, job, configure: null, ct: ct);
-
     /// <summary>
-    /// <see cref="CallChildAsync{TInput}(string, TInput, TimeSpan, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>
+    /// <see cref="CallChildAsync{TInput}(string, TInput, TimeSpan, Action{JobEnqueueOptionsBuilder})"/>
     /// for a generated call of a job with no result.
     /// </summary>
     public async Task<JobOutcome> CallChildAsync<TInput>(
         string name,
         JobCall<TInput> job,
         TimeSpan timeout,
-        Action<JobEnqueueOptionsBuilder>? configure = null,
-        CancellationToken ct = default
+        Action<JobEnqueueOptionsBuilder>? configure = null
     )
         where TInput : notnull
     {
         ThrowIfInAtMostOnceStep(nameof(CallChildAsync));
         ToWaitTimeoutSeconds(timeout);
-        return await SettleChildAsync(await EnqueueChildAsync(name, job, configure, ct), timeout, ct);
+        return await SettleChildAsync(await EnqueueChildAsync(name, job, configure), timeout);
     }
-
-    /// <inheritdoc cref="CallChildAsync{TInput}(string, JobCall{TInput}, TimeSpan, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>
-    public Task<JobOutcome> CallChildAsync<TInput>(string name, JobCall<TInput> job, TimeSpan timeout, CancellationToken ct)
-        where TInput : notnull => CallChildAsync(name, job, timeout, configure: null, ct: ct);
 
     /// <summary>
     /// Enqueues the child a generated call names and waits for its outcome, typed by the job's result:
-    /// <c>ctx.CallChildAsync("ship", ShippingJobs.Ship(order), ct)</c> answers the child's outcome with its result, read
+    /// <c>ctx.CallChildAsync("ship", ShippingJobs.Ship(order))</c> answers the child's outcome with its result, read
     /// from the execution the wait saw.
     /// </summary>
     public async Task<JobOutcome<TResult>> CallChildAsync<TInput, TResult>(
         string name,
         JobCall<TInput, TResult> job,
-        Action<JobEnqueueOptionsBuilder>? configure = null,
-        CancellationToken ct = default
+        Action<JobEnqueueOptionsBuilder>? configure = null
     )
         where TInput : notnull
         where TResult : notnull
     {
         ThrowIfInAtMostOnceStep(nameof(CallChildAsync));
-        return await SettleChildAsync<TResult>(await EnqueueChildAsync(name, job, configure, ct), timeout: null, ct);
+        return await SettleChildAsync<TResult>(await EnqueueChildAsync(name, job, configure), timeout: null);
     }
-
-    /// <inheritdoc cref="CallChildAsync{TInput, TResult}(string, JobCall{TInput, TResult}, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>
-    public Task<JobOutcome<TResult>> CallChildAsync<TInput, TResult>(string name, JobCall<TInput, TResult> job, CancellationToken ct)
-        where TInput : notnull
-        where TResult : notnull => CallChildAsync(name, job, configure: null, ct: ct);
 
     /// <summary>
     /// Bounded twin of
-    /// <see cref="CallChildAsync{TInput, TResult}(string, JobCall{TInput, TResult}, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>:
+    /// <see cref="CallChildAsync{TInput, TResult}(string, JobCall{TInput, TResult}, Action{JobEnqueueOptionsBuilder})"/>:
     /// on expiry the outcome reports <see cref="JobOutcome.TimedOut"/> with no value, and Acta cancels the child.
     /// </summary>
     public async Task<JobOutcome<TResult>> CallChildAsync<TInput, TResult>(
         string name,
         JobCall<TInput, TResult> job,
         TimeSpan timeout,
-        Action<JobEnqueueOptionsBuilder>? configure = null,
-        CancellationToken ct = default
+        Action<JobEnqueueOptionsBuilder>? configure = null
     )
         where TInput : notnull
         where TResult : notnull
     {
         ThrowIfInAtMostOnceStep(nameof(CallChildAsync));
         ToWaitTimeoutSeconds(timeout);
-        return await SettleChildAsync<TResult>(await EnqueueChildAsync(name, job, configure, ct), timeout, ct);
+        return await SettleChildAsync<TResult>(await EnqueueChildAsync(name, job, configure), timeout);
     }
-
-    /// <inheritdoc cref="CallChildAsync{TInput, TResult}(string, JobCall{TInput, TResult}, TimeSpan, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>
-    public Task<JobOutcome<TResult>> CallChildAsync<TInput, TResult>(
-        string name,
-        JobCall<TInput, TResult> job,
-        TimeSpan timeout,
-        CancellationToken ct
-    )
-        where TInput : notnull
-        where TResult : notnull => CallChildAsync(name, job, timeout, configure: null, ct: ct);
 
     [DebuggerDisableUserUnhandledExceptions]
     private async Task<EnqueueJobResponse> EnqueueChildCallAsync<TInput>(
@@ -142,16 +103,21 @@ public abstract partial class JobContext
         string? jobName,
         TInput input,
         Type? resultType,
-        Action<JobEnqueueOptionsBuilder>? configure,
-        CancellationToken ct
+        Action<JobEnqueueOptionsBuilder>? configure
     )
         where TInput : notnull
     {
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         ArgumentNullException.ThrowIfNull(input);
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        return await EnqueueChildCallCoreAsync(manifestType, jobName, input, resultType, BuildChildOptions(name, configure), linked.Token);
+        return await EnqueueChildCallCoreAsync(
+            manifestType,
+            jobName,
+            input,
+            resultType,
+            BuildChildOptions(name, configure),
+            CancellationToken
+        );
     }
 
     /// <summary>

@@ -170,10 +170,10 @@ namespace Acta.Learn.TenantScope
     public static class ExportAccountJob
     {
         [Job("export-account")]
-        public static async Task Handle(ExportAccount input, JobContext context, CancellationToken ct)
+        public static async Task Handle(ExportAccount input, JobContext context)
         {
             // No TenantName override: the child inherits the parent's resolved tenant_id.
-            await context.CallChildAsync("write-export", new WriteExport(input.TenantName), ct);
+            await context.CallChildAsync("write-export", new WriteExport(input.TenantName));
         }
 
         [Job("write-export")]

@@ -11,36 +11,23 @@ public abstract partial class JobContext
     /// <param name="name">Stable kebab-case child name, unique among this Job's children.</param>
     /// <param name="input">Typed input resolved to a job route via the generated manifest.</param>
     /// <param name="configure">Optional enqueue options; the parent id and idempotency key are framework-set and win.</param>
-    /// <param name="ct">Cancellation; linked with the per-attempt <see cref="CancellationToken"/>.</param>
     [DebuggerDisableUserUnhandledExceptions]
     public async Task<EnqueueJobResponse> EnqueueChildAsync<TInput>(
         string name,
         TInput input,
-        Action<JobEnqueueOptionsBuilder>? configure = null,
-        CancellationToken ct = default
+        Action<JobEnqueueOptionsBuilder>? configure = null
     )
         where TInput : notnull
     {
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         ArgumentNullException.ThrowIfNull(input);
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        return await EnqueueChildCoreAsync(input, BuildChildOptions(name, configure), linked.Token);
+        return await EnqueueChildCoreAsync(input, BuildChildOptions(name, configure), CancellationToken);
     }
 
     /// <summary>
-    /// <see cref="EnqueueChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/> with
-    /// <paramref name="ct"/> in the third position: no <c>configure</c>, no named <c>ct: ct</c>.
-    /// </summary>
-    /// <param name="name">Stable kebab-case child name, unique among this Job's children.</param>
-    /// <param name="input">Typed input resolved to a job route via the generated manifest.</param>
-    /// <param name="ct">Cancellation; linked with the per-attempt <see cref="CancellationToken"/>.</param>
-    public Task<EnqueueJobResponse> EnqueueChildAsync<TInput>(string name, TInput input, CancellationToken ct)
-        where TInput : notnull => EnqueueChildAsync(name, input, configure: null, ct: ct);
-
-    /// <summary>
     /// Raw-route variant of
-    /// <see cref="EnqueueChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>
+    /// <see cref="EnqueueChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder})"/>
     /// for explicit
     /// (<paramref name="jobNamespace"/>, <paramref name="jobName"/>) targeting, including a namespace
     /// other than this Job's.
@@ -51,8 +38,7 @@ public abstract partial class JobContext
         string jobNamespace,
         string jobName,
         JobPayload input = default,
-        Action<JobEnqueueOptionsBuilder>? configure = null,
-        CancellationToken ct = default
+        Action<JobEnqueueOptionsBuilder>? configure = null
     )
     {
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
@@ -74,8 +60,7 @@ public abstract partial class JobContext
             Lane: options.Lane
         );
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        return await EnqueueChildCoreAsync(request, linked.Token);
+        return await EnqueueChildCoreAsync(request, CancellationToken);
     }
 
     /// <summary>
@@ -83,9 +68,9 @@ public abstract partial class JobContext
     /// after a wait answered the child Succeeded. Throws <see cref="InvalidOperationException"/> when the child has
     /// stored none; <see cref="TryGetChildResultAsync{TResult}"/> reads one that may not exist, and states the rest.
     /// </summary>
-    public async Task<TResult> GetChildResultAsync<TResult>(JobLookup child, CancellationToken ct = default)
+    public async Task<TResult> GetChildResultAsync<TResult>(JobLookup child)
         where TResult : notnull =>
-        await TryGetChildResultAsync<TResult>(child, ct) is (true, var value)
+        await TryGetChildResultAsync<TResult>(child) is (true, var value)
             ? value!
             : throw new InvalidOperationException(
                 $"Child {child.Named()} has no result: it has not succeeded, it stored none, or retention purged it. "
@@ -99,7 +84,7 @@ public abstract partial class JobContext
     /// first when ordering matters. Pass the <see cref="EnqueueJobResponse"/> the child's enqueue answered, read with no
     /// lookup, or the child's ref.
     /// </summary>
-    public async Task<(bool Found, TResult? Value)> TryGetChildResultAsync<TResult>(JobLookup child, CancellationToken ct = default)
+    public async Task<(bool Found, TResult? Value)> TryGetChildResultAsync<TResult>(JobLookup child)
     {
         if (child.Kind == JobLookupKind.IdempotencyKey)
         {
@@ -109,8 +94,7 @@ public abstract partial class JobContext
             );
         }
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        return await ReadChildResultCoreAsync<TResult>(child, executionNumber: null, linked.Token);
+        return await ReadChildResultCoreAsync<TResult>(child, executionNumber: null, CancellationToken);
     }
 
     /// <summary>
@@ -118,32 +102,18 @@ public abstract partial class JobContext
     /// mirror of <c>IJobs.CallAsync</c>. Returned, never thrown; branch on the outcome or call
     /// <see cref="JobOutcome.ThrowIfFailed"/>. Waits this one child before returning: to fan out, enqueue
     /// every child first and wait for them with
-    /// <see cref="WaitChildrenAsync(IReadOnlyList{EnqueueJobResponse}, CancellationToken)"/>.
+    /// <see cref="WaitChildrenAsync(IReadOnlyList{EnqueueJobResponse})"/>.
     /// </summary>
-    public async Task<JobOutcome> CallChildAsync<TInput>(
-        string name,
-        TInput input,
-        Action<JobEnqueueOptionsBuilder>? configure = null,
-        CancellationToken ct = default
-    )
+    public async Task<JobOutcome> CallChildAsync<TInput>(string name, TInput input, Action<JobEnqueueOptionsBuilder>? configure = null)
         where TInput : notnull
     {
         ThrowIfInAtMostOnceStep(nameof(CallChildAsync));
-        return await SettleChildAsync(await EnqueueChildAsync(name, input, configure, ct), timeout: null, ct);
+        return await SettleChildAsync(await EnqueueChildAsync(name, input, configure), timeout: null);
     }
 
     /// <summary>
-    /// Convenience overload of
-    /// <see cref="CallChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>:
-    /// <paramref name="ct"/> takes the third position when no <c>configure</c> override is
-    /// needed, instead of requiring the named <c>ct: ct</c> form. Equivalent to <c>configure: null</c>.
-    /// </summary>
-    public Task<JobOutcome> CallChildAsync<TInput>(string name, TInput input, CancellationToken ct)
-        where TInput : notnull => CallChildAsync(name, input, configure: null, ct: ct);
-
-    /// <summary>
     /// Bounded twin of
-    /// <see cref="CallChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>:
+    /// <see cref="CallChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder})"/>:
     /// the child is started, then awaited under one stored expiration (<c>db_now + timeout</c>, whole seconds,
     /// at least one) that a replay reuses and never extends. On expiry the outcome reports
     /// <see cref="JobOutcome.TimedOut"/>, Acta cancels the child and its descendant subtree, and this Job resumes.
@@ -152,8 +122,7 @@ public abstract partial class JobContext
         string name,
         TInput input,
         TimeSpan timeout,
-        Action<JobEnqueueOptionsBuilder>? configure = null,
-        CancellationToken ct = default
+        Action<JobEnqueueOptionsBuilder>? configure = null
     )
         where TInput : notnull
     {
@@ -161,31 +130,22 @@ public abstract partial class JobContext
         // leave an enqueued child behind that nothing is going to wait for.
         ThrowIfInAtMostOnceStep(nameof(CallChildAsync));
         ToWaitTimeoutSeconds(timeout);
-        var child = await EnqueueChildAsync(name, input, configure, ct);
+        var child = await EnqueueChildAsync(name, input, configure);
         // One child needs no group deadline checkpoint: the latch's own stored expiration already is the one
         // persisted absolute instant, and a second copy of it could only drift.
-        return await SettleChildAsync(child, timeout, ct);
+        return await SettleChildAsync(child, timeout);
     }
 
-    /// <summary>
-    /// Convenience overload of
-    /// <see cref="CallChildAsync{TInput}(string, TInput, TimeSpan, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>:
-    /// <paramref name="ct"/> takes the fourth position when no <c>configure</c> override is
-    /// needed, instead of requiring the named <c>ct: ct</c> form. Equivalent to <c>configure: null</c>.
-    /// </summary>
-    public Task<JobOutcome> CallChildAsync<TInput>(string name, TInput input, TimeSpan timeout, CancellationToken ct)
-        where TInput : notnull => CallChildAsync(name, input, timeout, configure: null, ct: ct);
-
     /// <summary>Waits a started child to its outcome, under <paramref name="timeout"/> when one is given.</summary>
-    private async Task<JobOutcome> SettleChildAsync(EnqueueJobResponse child, TimeSpan? timeout, CancellationToken ct) =>
-        (await WaitChildCoreAsync(child, timeout, ct)).Outcome;
+    private async Task<JobOutcome> SettleChildAsync(EnqueueJobResponse child, TimeSpan? timeout) =>
+        (await WaitChildCoreAsync(child, timeout)).Outcome;
 
     /// <summary>
-    /// <see cref="SettleChildAsync(EnqueueJobResponse, TimeSpan?, CancellationToken)"/> with the result a succeeded
+    /// <see cref="SettleChildAsync(EnqueueJobResponse, TimeSpan?)"/> with the result a succeeded
     /// child stored, or none when it stored none.
     /// </summary>
-    private async Task<JobOutcome<TResult>> SettleChildAsync<TResult>(EnqueueJobResponse child, TimeSpan? timeout, CancellationToken ct)
-        where TResult : notnull => await LandAsync<TResult>(child, await WaitChildCoreAsync(child, timeout, ct), ct);
+    private async Task<JobOutcome<TResult>> SettleChildAsync<TResult>(EnqueueJobResponse child, TimeSpan? timeout)
+        where TResult : notnull => await LandAsync<TResult>(child, await WaitChildCoreAsync(child, timeout));
 
     /// <summary>
     /// A waited child's outcome, on a success with what the execution whose landing set the latch stored, or the one the
@@ -193,11 +153,7 @@ public abstract partial class JobContext
     /// restarted or has run again, which cleared its result, and the throw retries this job, which then reads the child's
     /// next landing.
     /// </summary>
-    private async Task<JobOutcome<TResult>> LandAsync<TResult>(
-        EnqueueJobResponse child,
-        (JobOutcome Outcome, long? ExecutionNumber) wait,
-        CancellationToken ct
-    )
+    private async Task<JobOutcome<TResult>> LandAsync<TResult>(EnqueueJobResponse child, (JobOutcome Outcome, long? ExecutionNumber) wait)
         where TResult : notnull
     {
         if (wait.Outcome.TimedOut)
@@ -210,8 +166,7 @@ public abstract partial class JobContext
             return JobOutcome<TResult>.Landed(child.JobId, child.JobRef, wait.Outcome.Status, wait.Outcome.FailureMessage);
         }
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        var (success, jobName) = await ReadChildSuccessCoreAsync<TResult>(child, wait.ExecutionNumber, linked.Token);
+        var (success, jobName) = await ReadChildSuccessCoreAsync<TResult>(child, wait.ExecutionNumber, CancellationToken);
         return success
             ?? throw new InvalidOperationException(
                 $"Child job {child.JobRef.Bare}{(jobName is null ? "" : $" ('{jobName}')")} no longer holds the success its latch "
@@ -228,14 +183,12 @@ public abstract partial class JobContext
     internal async Task<EnqueueJobResponse> EnqueueGroupChildAsync<TInput>(
         string key,
         TInput input,
-        Action<JobEnqueueOptionsBuilder>? configure,
-        CancellationToken ct
+        Action<JobEnqueueOptionsBuilder>? configure
     )
         where TInput : notnull
     {
         ArgumentNullException.ThrowIfNull(input);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        return await EnqueueChildCoreAsync(input, BuildChildOptions(key, configure), linked.Token);
+        return await EnqueueChildCoreAsync(input, BuildChildOptions(key, configure), CancellationToken);
     }
 
     private JobEnqueueOptions BuildChildOptions(string name, Action<JobEnqueueOptionsBuilder>? configure)

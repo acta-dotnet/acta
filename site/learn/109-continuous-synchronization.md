@@ -22,7 +22,7 @@ public const int BatchSize = 40;
 [Schedule("every-5s", "PT5S")]
 public async Task Sync(JobContext ctx, CancellationToken ct)
 {
-    var watermark = await ctx.GetVariableOrDefaultAsync("watermark", 0L, ct);
+    var watermark = await ctx.GetVariableOrDefaultAsync("watermark", 0L);
     var changes = await shop.ChangesAfterAsync(watermark, BatchSize, ct);
     if (changes.Count == 0)
     {
@@ -32,7 +32,7 @@ public async Task Sync(JobContext ctx, CancellationToken ct)
 
     await store.ApplyAsync(changes, ct);
     var head = changes[^1].ChangeId;
-    await ctx.SetVariableAsync("watermark", head, ct);
+    await ctx.SetVariableAsync("watermark", head);
     Console.WriteLine($"[sync-orders] execution {ctx.ExecutionNumber}: {changes.Count} changes applied, watermark {head}");
     // The lab's switch for killing the worker after a batch; a job of your own has no such line.
     await crash.AfterBatchAsync(head, ct);
@@ -46,7 +46,7 @@ The call to the service is a bare line on purpose: a read is safe to repeat, and
 `SyncOrdersJob.cs` (excerpt):
 
 ```csharp
-var watermark = await ctx.GetVariableOrDefaultAsync("watermark", 0L, ct);
+var watermark = await ctx.GetVariableOrDefaultAsync("watermark", 0L);
 var changes = await shop.ChangesAfterAsync(watermark, BatchSize, ct);
 if (changes.Count == 0)
 {
@@ -85,7 +85,7 @@ The lines that matter:
 ```csharp
 await store.ApplyAsync(changes, ct);
 var head = changes[^1].ChangeId;
-await ctx.SetVariableAsync("watermark", head, ct);
+await ctx.SetVariableAsync("watermark", head);
 ```
 
 In `SyncOrdersJob.cs` (excerpt):
@@ -95,7 +95,7 @@ In `SyncOrdersJob.cs` (excerpt):
 [Schedule("every-5s", "PT5S")]
 public async Task Sync(JobContext ctx, CancellationToken ct)
 {
-    var watermark = await ctx.GetVariableOrDefaultAsync("watermark", 0L, ct);
+    var watermark = await ctx.GetVariableOrDefaultAsync("watermark", 0L);
     var changes = await shop.ChangesAfterAsync(watermark, BatchSize, ct);
     if (changes.Count == 0)
     {
@@ -105,7 +105,7 @@ public async Task Sync(JobContext ctx, CancellationToken ct)
 
     await store.ApplyAsync(changes, ct);
     var head = changes[^1].ChangeId;
-    await ctx.SetVariableAsync("watermark", head, ct);
+    await ctx.SetVariableAsync("watermark", head);
     Console.WriteLine($"[sync-orders] execution {ctx.ExecutionNumber}: {changes.Count} changes applied, watermark {head}");
     // The lab's switch for killing the worker after a batch; a job of your own has no such line.
     await crash.AfterBatchAsync(head, ct);
@@ -218,11 +218,11 @@ crash switch:
 [Schedule("every-5s", "PT5S")]
 public async Task Sync(JobContext ctx, CancellationToken ct)
 {
-    var watermark = await ctx.GetVariableOrDefaultAsync("watermark", 0L, ct);
+    var watermark = await ctx.GetVariableOrDefaultAsync("watermark", 0L);
     var changes = await shop.ChangesAfterAsync(watermark, 40, ct);
     if (changes.Count == 0) return;                                    // up to date: nothing to do until the next firing
     await store.ApplyAsync(changes, ct);                               // an upsert: a replayed batch lands once
-    await ctx.SetVariableAsync("watermark", changes[^1].ChangeId, ct);
+    await ctx.SetVariableAsync("watermark", changes[^1].ChangeId);
 }
 ```
 

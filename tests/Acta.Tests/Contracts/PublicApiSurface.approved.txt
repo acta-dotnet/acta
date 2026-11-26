@@ -1348,77 +1348,62 @@ abstract class Acta.JobContext
     System.String JobNamespace { get; }
     System.String? TenantName { get; }
     System.Threading.CancellationToken CancellationToken { get; }
-    System.Threading.Tasks.Task CancelAsync(System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task FailAsync(System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task NoteAsync(System.String message, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task NoteAsync<T>(System.String message, T detail, System.Threading.CancellationToken ct = default) where T : notnull
-    System.Threading.Tasks.Task PauseAsync(System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task RescheduleAsync(System.TimeSpan delay, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task RescheduleUntilAsync(System.DateTimeOffset resumeAtUtc, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task ResetStateAsync(System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task RunStepAsync(System.String name, System.Func<Acta.StepContext, System.Threading.CancellationToken, System.Threading.Tasks.Task> body, System.Action<Acta.StepOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task RunStepAsync(System.String name, System.Func<Acta.StepContext, System.Threading.CancellationToken, System.Threading.Tasks.Task> body, System.Threading.CancellationToken ct)
-    System.Threading.Tasks.Task RunStepWithCheckAsync(System.String name, System.Func<Acta.StepContext, System.Threading.CancellationToken, System.Threading.Tasks.Task> body, System.Func<Acta.StepContext, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Boolean>> check, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task RunWithLockAsync(System.String key, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task> action, System.Nullable<System.TimeSpan> timeout = null, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task SetProgressAsync<T>(T value, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task SetVariableAsync(System.String name, Acta.JobPayload payload, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task SetVariableAsync<T>(System.String name, T value, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task SleepAsync(System.String name, System.TimeSpan delay, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task SleepUntilAsync(System.String name, System.DateTimeOffset resumeAtUtc, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task WaitSignalAsync(System.String name, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<Acta.AlertRef> AlertAsync(System.String title, System.String message, Acta.AlertSeverityCode severityCode, System.String? channelName = null, System.String? deduplicationKey = null, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<Acta.ChildrenWaitOutcome> WaitChildrenAsync(System.Collections.Generic.IReadOnlyList<Acta.EnqueueJobResponse> children, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<Acta.ChildrenWaitOutcome> WaitChildrenAsync(System.Collections.Generic.IReadOnlyList<Acta.EnqueueJobResponse> children, System.TimeSpan timeout, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueChildAsync(System.String name, System.String jobNamespace, System.String jobName, Acta.JobPayload input = default, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueChildAsync<TInput, TResult>(System.String name, Acta.JobCall<TInput, TResult> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull where TResult : notnull
-    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueChildAsync<TInput, TResult>(System.String name, Acta.JobCall<TInput, TResult> job, System.Threading.CancellationToken ct) where TInput : notnull where TResult : notnull
-    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueChildAsync<TInput>(System.String name, Acta.JobCall<TInput> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull
-    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueChildAsync<TInput>(System.String name, Acta.JobCall<TInput> job, System.Threading.CancellationToken ct) where TInput : notnull
-    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueChildAsync<TInput>(System.String name, TInput input, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull
-    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueChildAsync<TInput>(System.String name, TInput input, System.Threading.CancellationToken ct) where TInput : notnull
-    System.Threading.Tasks.Task<Acta.JobOutcome<TResult>> CallChildAsync<TInput, TResult>(System.String name, Acta.JobCall<TInput, TResult> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull where TResult : notnull
-    System.Threading.Tasks.Task<Acta.JobOutcome<TResult>> CallChildAsync<TInput, TResult>(System.String name, Acta.JobCall<TInput, TResult> job, System.Threading.CancellationToken ct) where TInput : notnull where TResult : notnull
-    System.Threading.Tasks.Task<Acta.JobOutcome<TResult>> CallChildAsync<TInput, TResult>(System.String name, Acta.JobCall<TInput, TResult> job, System.TimeSpan timeout, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull where TResult : notnull
-    System.Threading.Tasks.Task<Acta.JobOutcome<TResult>> CallChildAsync<TInput, TResult>(System.String name, Acta.JobCall<TInput, TResult> job, System.TimeSpan timeout, System.Threading.CancellationToken ct) where TInput : notnull where TResult : notnull
-    System.Threading.Tasks.Task<Acta.JobOutcome> CallChildAsync<TInput>(System.String name, Acta.JobCall<TInput> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull
-    System.Threading.Tasks.Task<Acta.JobOutcome> CallChildAsync<TInput>(System.String name, Acta.JobCall<TInput> job, System.Threading.CancellationToken ct) where TInput : notnull
-    System.Threading.Tasks.Task<Acta.JobOutcome> CallChildAsync<TInput>(System.String name, Acta.JobCall<TInput> job, System.TimeSpan timeout, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull
-    System.Threading.Tasks.Task<Acta.JobOutcome> CallChildAsync<TInput>(System.String name, Acta.JobCall<TInput> job, System.TimeSpan timeout, System.Threading.CancellationToken ct) where TInput : notnull
-    System.Threading.Tasks.Task<Acta.JobOutcome> CallChildAsync<TInput>(System.String name, TInput input, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull
-    System.Threading.Tasks.Task<Acta.JobOutcome> CallChildAsync<TInput>(System.String name, TInput input, System.Threading.CancellationToken ct) where TInput : notnull
-    System.Threading.Tasks.Task<Acta.JobOutcome> CallChildAsync<TInput>(System.String name, TInput input, System.TimeSpan timeout, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull
-    System.Threading.Tasks.Task<Acta.JobOutcome> CallChildAsync<TInput>(System.String name, TInput input, System.TimeSpan timeout, System.Threading.CancellationToken ct) where TInput : notnull
-    System.Threading.Tasks.Task<Acta.JobOutcome> WaitChildAsync(Acta.EnqueueJobResponse child, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<Acta.JobOutcome> WaitChildAsync(Acta.EnqueueJobResponse child, System.TimeSpan timeout, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<Acta.MapOutcome<TKey, TResult>> MapAsync<TItem, TKey, TInput, TResult>(System.String groupName, System.Collections.Generic.IEnumerable<TItem> items, System.Func<TItem, TKey> itemKey, System.Func<TItem, Acta.JobCall<TInput, TResult>> child, System.Action<Acta.JobEnqueueOptionsBuilder> configure, System.Threading.CancellationToken ct = default) where TKey : notnull where TInput : notnull where TResult : notnull
-    System.Threading.Tasks.Task<Acta.MapOutcome<TKey, TResult>> MapAsync<TItem, TKey, TInput, TResult>(System.String groupName, System.Collections.Generic.IEnumerable<TItem> items, System.Func<TItem, TKey> itemKey, System.Func<TItem, Acta.JobCall<TInput, TResult>> child, System.Threading.CancellationToken ct = default) where TKey : notnull where TInput : notnull where TResult : notnull
-    System.Threading.Tasks.Task<Acta.MapOutcome<TKey, TResult>> MapAsync<TItem, TKey, TInput, TResult>(System.String groupName, System.Collections.Generic.IEnumerable<TItem> items, System.Func<TItem, TKey> itemKey, System.Func<TItem, Acta.JobCall<TInput, TResult>> child, System.TimeSpan timeout, System.Action<Acta.JobEnqueueOptionsBuilder> configure, System.Threading.CancellationToken ct = default) where TKey : notnull where TInput : notnull where TResult : notnull
-    System.Threading.Tasks.Task<Acta.MapOutcome<TKey, TResult>> MapAsync<TItem, TKey, TInput, TResult>(System.String groupName, System.Collections.Generic.IEnumerable<TItem> items, System.Func<TItem, TKey> itemKey, System.Func<TItem, Acta.JobCall<TInput, TResult>> child, System.TimeSpan timeout, System.Threading.CancellationToken ct = default) where TKey : notnull where TInput : notnull where TResult : notnull
-    System.Threading.Tasks.Task<Acta.MapOutcome<TKey>> MapAsync<TItem, TKey, TInput>(System.String groupName, System.Collections.Generic.IEnumerable<TItem> items, System.Func<TItem, TKey> itemKey, System.Func<TItem, TInput> child, System.Action<Acta.JobEnqueueOptionsBuilder> configure, System.Threading.CancellationToken ct = default) where TKey : notnull where TInput : notnull
-    System.Threading.Tasks.Task<Acta.MapOutcome<TKey>> MapAsync<TItem, TKey, TInput>(System.String groupName, System.Collections.Generic.IEnumerable<TItem> items, System.Func<TItem, TKey> itemKey, System.Func<TItem, TInput> child, System.Threading.CancellationToken ct = default) where TKey : notnull where TInput : notnull
-    System.Threading.Tasks.Task<Acta.MapOutcome<TKey>> MapAsync<TItem, TKey, TInput>(System.String groupName, System.Collections.Generic.IEnumerable<TItem> items, System.Func<TItem, TKey> itemKey, System.Func<TItem, TInput> child, System.TimeSpan timeout, System.Action<Acta.JobEnqueueOptionsBuilder> configure, System.Threading.CancellationToken ct = default) where TKey : notnull where TInput : notnull
-    System.Threading.Tasks.Task<Acta.MapOutcome<TKey>> MapAsync<TItem, TKey, TInput>(System.String groupName, System.Collections.Generic.IEnumerable<TItem> items, System.Func<TItem, TKey> itemKey, System.Func<TItem, TInput> child, System.TimeSpan timeout, System.Threading.CancellationToken ct = default) where TKey : notnull where TInput : notnull
-    System.Threading.Tasks.Task<Acta.SignalWaitOutcome<T>> WaitSignalAsync<T>(System.String name, System.DateTimeOffset until, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<Acta.SignalWaitOutcome<T>> WaitSignalAsync<T>(System.String name, System.TimeSpan timeout, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<Acta.SignalWaitOutcome> WaitSignalAsync(System.String name, System.DateTimeOffset until, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<Acta.SignalWaitOutcome> WaitSignalAsync(System.String name, System.TimeSpan timeout, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<System.Boolean> DeleteVariableAsync(System.String name, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<System.Boolean> ExistsVariableAsync(System.String name, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<System.Boolean> ResolveAlertAsync(System.String deduplicationKey, System.String? reasonMessage, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<System.Boolean> ResolveAlertAsync(System.String deduplicationKey, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<System.ValueTuple<System.Boolean Found, TResult? Value>> TryGetChildResultAsync<TResult>(Acta.JobLookup child, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<T> GetOrSetVariableAsync<T>(System.String name, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>> valueFactory, System.Threading.CancellationToken ct = default) where T : notnull
-    System.Threading.Tasks.Task<T> GetOrSetVariableAsync<T>(System.String name, System.Func<T> valueFactory, System.Threading.CancellationToken ct = default) where T : notnull
-    System.Threading.Tasks.Task<T> GetVariableAsync<T>(System.String name, System.Threading.CancellationToken ct = default) where T : notnull
-    System.Threading.Tasks.Task<T> GetVariableOrDefaultAsync<T>(System.String name, T defaultValue, System.Threading.CancellationToken ct = default) where T : notnull
-    System.Threading.Tasks.Task<T?> GetVariableOrDefaultAsync<T>(System.String name, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<T?> WaitSignalAsync<T>(System.String name, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<TResult> GetChildResultAsync<TResult>(Acta.JobLookup child, System.Threading.CancellationToken ct = default) where TResult : notnull
-    System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.CancellationToken, System.Threading.Tasks.Task<TResult>> body, System.Action<Acta.StepOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.CancellationToken, System.Threading.Tasks.Task<TResult>> body, System.Threading.CancellationToken ct)
-    System.Threading.Tasks.Task<TResult> RunStepWithCheckAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.CancellationToken, System.Threading.Tasks.Task<TResult>> body, System.Func<Acta.StepContext, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Nullable<TResult>>> check, System.Threading.CancellationToken ct = default) where TResult : struct
-    System.Threading.Tasks.Task<TResult> RunStepWithCheckAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.CancellationToken, System.Threading.Tasks.Task<TResult>> body, System.Func<Acta.StepContext, System.Threading.CancellationToken, System.Threading.Tasks.Task<TResult?>> check, System.Threading.CancellationToken ct = default) where TResult : class?
-    System.Threading.Tasks.Task<TResult> RunWithLockAsync<TResult>(System.String key, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<TResult>> action, System.Nullable<System.TimeSpan> timeout = null, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task CancelAsync(System.String? reasonMessage = null)
+    System.Threading.Tasks.Task FailAsync(System.String? reasonMessage = null)
+    System.Threading.Tasks.Task NoteAsync(System.String message)
+    System.Threading.Tasks.Task NoteAsync(System.String message, System.Threading.CancellationToken ct)
+    System.Threading.Tasks.Task NoteAsync<T>(System.String message, T detail) where T : notnull
+    System.Threading.Tasks.Task PauseAsync(System.String? reasonMessage = null)
+    System.Threading.Tasks.Task RescheduleAsync(System.TimeSpan delay, System.String? reasonMessage = null)
+    System.Threading.Tasks.Task RescheduleUntilAsync(System.DateTimeOffset resumeAtUtc, System.String? reasonMessage = null)
+    System.Threading.Tasks.Task ResetStateAsync()
+    System.Threading.Tasks.Task RunStepAsync(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task> body, System.Action<Acta.StepOptionsBuilder>? configure = null)
+    System.Threading.Tasks.Task RunStepWithCheckAsync(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task> body, System.Func<Acta.StepContext, System.Threading.Tasks.Task<System.Boolean>> check)
+    System.Threading.Tasks.Task RunWithLockAsync(System.String key, System.Func<System.Threading.Tasks.Task> action, System.Nullable<System.TimeSpan> timeout = null)
+    System.Threading.Tasks.Task SetProgressAsync<T>(T value)
+    System.Threading.Tasks.Task SetVariableAsync(System.String name, Acta.JobPayload payload)
+    System.Threading.Tasks.Task SetVariableAsync<T>(System.String name, T value)
+    System.Threading.Tasks.Task SleepAsync(System.String name, System.TimeSpan delay, System.String? reasonMessage = null)
+    System.Threading.Tasks.Task SleepUntilAsync(System.String name, System.DateTimeOffset resumeAtUtc, System.String? reasonMessage = null)
+    System.Threading.Tasks.Task WaitSignalAsync(System.String name)
+    System.Threading.Tasks.Task<Acta.AlertRef> AlertAsync(System.String title, System.String message, Acta.AlertSeverityCode severityCode, System.String? channelName = null, System.String? deduplicationKey = null)
+    System.Threading.Tasks.Task<Acta.ChildrenWaitOutcome> WaitChildrenAsync(System.Collections.Generic.IReadOnlyList<Acta.EnqueueJobResponse> children)
+    System.Threading.Tasks.Task<Acta.ChildrenWaitOutcome> WaitChildrenAsync(System.Collections.Generic.IReadOnlyList<Acta.EnqueueJobResponse> children, System.TimeSpan timeout)
+    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueChildAsync(System.String name, System.String jobNamespace, System.String jobName, Acta.JobPayload input = default, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null)
+    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueChildAsync<TInput, TResult>(System.String name, Acta.JobCall<TInput, TResult> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull where TResult : notnull
+    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueChildAsync<TInput>(System.String name, Acta.JobCall<TInput> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
+    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueChildAsync<TInput>(System.String name, TInput input, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
+    System.Threading.Tasks.Task<Acta.JobOutcome<TResult>> CallChildAsync<TInput, TResult>(System.String name, Acta.JobCall<TInput, TResult> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull where TResult : notnull
+    System.Threading.Tasks.Task<Acta.JobOutcome<TResult>> CallChildAsync<TInput, TResult>(System.String name, Acta.JobCall<TInput, TResult> job, System.TimeSpan timeout, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull where TResult : notnull
+    System.Threading.Tasks.Task<Acta.JobOutcome> CallChildAsync<TInput>(System.String name, Acta.JobCall<TInput> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
+    System.Threading.Tasks.Task<Acta.JobOutcome> CallChildAsync<TInput>(System.String name, Acta.JobCall<TInput> job, System.TimeSpan timeout, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
+    System.Threading.Tasks.Task<Acta.JobOutcome> CallChildAsync<TInput>(System.String name, TInput input, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
+    System.Threading.Tasks.Task<Acta.JobOutcome> CallChildAsync<TInput>(System.String name, TInput input, System.TimeSpan timeout, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
+    System.Threading.Tasks.Task<Acta.JobOutcome> WaitChildAsync(Acta.EnqueueJobResponse child)
+    System.Threading.Tasks.Task<Acta.JobOutcome> WaitChildAsync(Acta.EnqueueJobResponse child, System.TimeSpan timeout)
+    System.Threading.Tasks.Task<Acta.MapOutcome<TKey, TResult>> MapAsync<TItem, TKey, TInput, TResult>(System.String groupName, System.Collections.Generic.IEnumerable<TItem> items, System.Func<TItem, TKey> itemKey, System.Func<TItem, Acta.JobCall<TInput, TResult>> child, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TKey : notnull where TInput : notnull where TResult : notnull
+    System.Threading.Tasks.Task<Acta.MapOutcome<TKey, TResult>> MapAsync<TItem, TKey, TInput, TResult>(System.String groupName, System.Collections.Generic.IEnumerable<TItem> items, System.Func<TItem, TKey> itemKey, System.Func<TItem, Acta.JobCall<TInput, TResult>> child, System.TimeSpan timeout, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TKey : notnull where TInput : notnull where TResult : notnull
+    System.Threading.Tasks.Task<Acta.MapOutcome<TKey>> MapAsync<TItem, TKey, TInput>(System.String groupName, System.Collections.Generic.IEnumerable<TItem> items, System.Func<TItem, TKey> itemKey, System.Func<TItem, TInput> child, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TKey : notnull where TInput : notnull
+    System.Threading.Tasks.Task<Acta.MapOutcome<TKey>> MapAsync<TItem, TKey, TInput>(System.String groupName, System.Collections.Generic.IEnumerable<TItem> items, System.Func<TItem, TKey> itemKey, System.Func<TItem, TInput> child, System.TimeSpan timeout, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TKey : notnull where TInput : notnull
+    System.Threading.Tasks.Task<Acta.SignalWaitOutcome<T>> WaitSignalAsync<T>(System.String name, System.DateTimeOffset until)
+    System.Threading.Tasks.Task<Acta.SignalWaitOutcome<T>> WaitSignalAsync<T>(System.String name, System.TimeSpan timeout)
+    System.Threading.Tasks.Task<Acta.SignalWaitOutcome> WaitSignalAsync(System.String name, System.DateTimeOffset until)
+    System.Threading.Tasks.Task<Acta.SignalWaitOutcome> WaitSignalAsync(System.String name, System.TimeSpan timeout)
+    System.Threading.Tasks.Task<System.Boolean> DeleteVariableAsync(System.String name)
+    System.Threading.Tasks.Task<System.Boolean> ExistsVariableAsync(System.String name)
+    System.Threading.Tasks.Task<System.Boolean> ResolveAlertAsync(System.String deduplicationKey, System.String? reasonMessage = null)
+    System.Threading.Tasks.Task<System.ValueTuple<System.Boolean Found, TResult? Value>> TryGetChildResultAsync<TResult>(Acta.JobLookup child)
+    System.Threading.Tasks.Task<T> GetOrSetVariableAsync<T>(System.String name, System.Func<System.Threading.Tasks.Task<T>> valueFactory) where T : notnull
+    System.Threading.Tasks.Task<T> GetOrSetVariableAsync<T>(System.String name, System.Func<T> valueFactory) where T : notnull
+    System.Threading.Tasks.Task<T> GetVariableAsync<T>(System.String name) where T : notnull
+    System.Threading.Tasks.Task<T> GetVariableOrDefaultAsync<T>(System.String name, T defaultValue) where T : notnull
+    System.Threading.Tasks.Task<T?> GetVariableOrDefaultAsync<T>(System.String name)
+    System.Threading.Tasks.Task<T?> WaitSignalAsync<T>(System.String name)
+    System.Threading.Tasks.Task<TResult> GetChildResultAsync<TResult>(Acta.JobLookup child) where TResult : notnull
+    System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Action<Acta.StepOptionsBuilder>? configure = null)
+    System.Threading.Tasks.Task<TResult> RunStepWithCheckAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Func<Acta.StepContext, System.Threading.Tasks.Task<System.Nullable<TResult>>> check) where TResult : struct
+    System.Threading.Tasks.Task<TResult> RunStepWithCheckAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult?>> check) where TResult : class?
+    System.Threading.Tasks.Task<TResult> RunWithLockAsync<TResult>(System.String key, System.Func<System.Threading.Tasks.Task<TResult>> action, System.Nullable<System.TimeSpan> timeout = null)
 record struct Acta.JobContract<TInput>
     .ctor(System.Type ManifestType, System.String JobName)
     System.String JobName { get;init; }

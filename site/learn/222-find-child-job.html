@@ -77,19 +77,19 @@
 <figure class="listing"><figcaption><span class="file">find-child-job.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy find-child-job.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> InvoiceJobs
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;send-invoices&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(SendInvoices batch, JobContext ctx, CancellationToken ct)
+    <span class="k">public</span> <span class="k">async</span> Task Handle(SendInvoices batch, JobContext ctx)
     {
-<span class="hl">        <span class="k">var</span> sent = <span class="k">await</span> ctx.MapAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;invoice&quot;</span>, batch.InvoiceIds, itemKey: id =&gt; id, child: id =&gt; <span class="k">new</span> SendInvoice(id), ct);</span>
+<span class="hl">        <span class="k">var</span> sent = <span class="k">await</span> ctx.MapAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;invoice&quot;</span>, batch.InvoiceIds, itemKey: id =&gt; id, child: id =&gt; <span class="k">new</span> SendInvoice(id));</span>
         Console.WriteLine(<span class="s">$&quot;{sent.Items.Count(item =&gt; item.Outcome.Succeeded)} of {batch.InvoiceIds.Length} invoices sent&quot;</span>);
     }
 
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;send-invoice&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Send(SendInvoice invoice, JobContext ctx, CancellationToken ct)
+    <span class="k">public</span> <span class="k">async</span> Task Send(SendInvoice invoice, JobContext ctx)
     {
         <span class="c">// FailAsync ends the job there, Failed with no retry, so only the other invoices print as sent.</span>
         <span class="k">if</span> (invoice.InvoiceId == 7)
         {
-            <span class="k">await</span> ctx.FailAsync(<span class="s">&quot;the customer's address bounced&quot;</span>, ct);
+            <span class="k">await</span> ctx.FailAsync(<span class="s">&quot;the customer's address bounced&quot;</span>);
         }
         Console.WriteLine(<span class="s">$&quot;invoice {invoice.InvoiceId} sent&quot;</span>);
     }

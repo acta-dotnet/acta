@@ -58,7 +58,7 @@ internal sealed class OutboxJob(
         }
         else if (summary.QuarantineTotal == 0 && open is not null)
         {
-            await ctx.ResolveAlertAsync(QuarantineAlertKey, ct);
+            await ctx.ResolveAlertAsync(QuarantineAlertKey);
         }
 
         // A failed tick throws above and leaves the previous status standing. The summary is serialized with Acta's
@@ -71,7 +71,7 @@ internal sealed class OutboxJob(
             },
             OutboxTickSummaryJsonContext.Default.OutboxTickSummary
         );
-        await ctx.SetVariableAsync(OutboxTickSummary.VariableName, JobPayload.Trusted(JobPayloadFormat.Json, status), ct);
+        await ctx.SetVariableAsync(OutboxTickSummary.VariableName, JobPayload.Trusted(JobPayloadFormat.Json, status));
     }
 
     private async Task RaiseQuarantineAlertAsync(
@@ -94,8 +94,7 @@ internal sealed class OutboxJob(
             message,
             AlertSeverityCode.Critical,
             channel,
-            QuarantineAlertKey,
-            ct
+            QuarantineAlertKey
         );
     }
 }

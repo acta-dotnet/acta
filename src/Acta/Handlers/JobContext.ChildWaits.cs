@@ -4,31 +4,31 @@ public abstract partial class JobContext
 {
     /// <summary>
     /// Durable, replay-safe wait for a child enqueued by
-    /// <see cref="EnqueueChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder}, CancellationToken)"/>, given
+    /// <see cref="EnqueueChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder})"/>, given
     /// what the enqueue answered, to reach a terminal status. Returns the child's terminal outcome immediately when it
     /// already finished; otherwise suspends this Job (budget-neutral) until the child's terminal landing releases it.
     /// Never throws on a failed or cancelled child; branch on <see cref="JobOutcome.Succeeded"/>.
     /// The outcome latch lives on this Job and survives the child row's retention purge.
     /// </summary>
-    public async Task<JobOutcome> WaitChildAsync(EnqueueJobResponse child, CancellationToken ct = default)
+    public async Task<JobOutcome> WaitChildAsync(EnqueueJobResponse child)
     {
         ThrowIfInAtMostOnceStep(nameof(WaitChildAsync));
         ValidateChild(child, nameof(child));
-        return (await WaitChildCoreAsync(child, timeout: null, ct)).Outcome;
+        return (await WaitChildCoreAsync(child, timeout: null)).Outcome;
     }
 
     /// <summary>
-    /// Bounded twin of <see cref="WaitChildAsync(EnqueueJobResponse, CancellationToken)"/>. The first pass stores
+    /// Bounded twin of <see cref="WaitChildAsync(EnqueueJobResponse)"/>. The first pass stores
     /// <c>db_now + timeout</c> (whole seconds, rounded up, at least one) as the latch's expiration; a replay reuses that
     /// instant and never extends it. A child landing before the replayed wait settles the latch is still taken. A timeout
     /// never cancels this Job: the handler resumes with <see cref="JobOutcome.TimedOut"/> after Acta cancels the
     /// unfinished child and its subtree (<c>wait-timed-out</c>), free to compensate, start a replacement, or cancel itself.
     /// </summary>
-    public async Task<JobOutcome> WaitChildAsync(EnqueueJobResponse child, TimeSpan timeout, CancellationToken ct = default)
+    public async Task<JobOutcome> WaitChildAsync(EnqueueJobResponse child, TimeSpan timeout)
     {
         ThrowIfInAtMostOnceStep(nameof(WaitChildAsync));
         ValidateChild(child, nameof(child));
-        return (await WaitChildCoreAsync(child, timeout, ct)).Outcome;
+        return (await WaitChildCoreAsync(child, timeout)).Outcome;
     }
 
     /// <summary>
@@ -36,19 +36,14 @@ public abstract partial class JobContext
     /// execution whose landing set the latch, whose result the typed wait reads; null when the latch names none or the
     /// wait timed out.
     /// </summary>
-    private async Task<(JobOutcome Outcome, long? ExecutionNumber)> WaitChildCoreAsync(
-        EnqueueJobResponse child,
-        TimeSpan? timeout,
-        CancellationToken ct
-    )
+    private async Task<(JobOutcome Outcome, long? ExecutionNumber)> WaitChildCoreAsync(EnqueueJobResponse child, TimeSpan? timeout)
     {
         int? seconds = timeout is { } bound ? ToWaitTimeoutSeconds(bound) : null;
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        await CheckChildLedgerCoreAsync(child, linked.Token);
+        await CheckChildLedgerCoreAsync(child, CancellationToken);
         var latch = seconds is null
-            ? await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef.Value), linked.Token)
-            : await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef.Value), seconds, linked.Token);
-        return await ResolveChildWaitAsync(child, latch, linked.Token);
+            ? await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef.Value), CancellationToken)
+            : await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef.Value), seconds, CancellationToken);
+        return await ResolveChildWaitAsync(child, latch);
     }
 
     /// <summary>
@@ -60,8 +55,7 @@ public abstract partial class JobContext
     /// </summary>
     private async Task<(JobOutcome Outcome, long? ExecutionNumber)> ResolveChildWaitAsync(
         EnqueueJobResponse child,
-        SignalCheckpointState latch,
-        CancellationToken ct
+        SignalCheckpointState latch
     )
     {
         if (!latch.TimedOut)
@@ -72,7 +66,7 @@ public abstract partial class JobContext
             return (JobOutcome.Landed(child.JobId, child.JobRef, status, failureMessage), executionNumber);
         }
 
-        await CancelTimedOutChildCoreAsync(child, ct);
+        await CancelTimedOutChildCoreAsync(child, CancellationToken);
         return (JobOutcome.Expired(child.JobId, child.JobRef, JobStatusCode.Cancelled), null);
     }
 
@@ -111,14 +105,12 @@ public abstract partial class JobContext
     /// </summary>
     private async Task<(JobOutcome Outcome, long? ExecutionNumber)[]> WaitChildGroupAsync(
         IReadOnlyList<EnqueueJobResponse> children,
-        TimeSpan? timeout,
-        CancellationToken ct
+        TimeSpan? timeout
     )
     {
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
         foreach (var child in children)
         {
-            await CheckChildLedgerCoreAsync(child, linked.Token);
+            await CheckChildLedgerCoreAsync(child, CancellationToken);
         }
 
         DateTime? deadlineAtUtc = null;
@@ -129,7 +121,7 @@ public abstract partial class JobContext
             deadlineAtUtc = await GetOrSetWaitDeadlineCoreAsync(
                 GroupDeadlineName([.. children.Select(child => child.JobRef.Value)]),
                 TimeSpan.FromSeconds(ToWaitTimeoutSeconds(bound)),
-                linked.Token
+                CancellationToken
             );
         }
 
@@ -137,9 +129,9 @@ public abstract partial class JobContext
         for (var i = 0; i < children.Count; i++)
         {
             var latch = deadlineAtUtc is { } due
-                ? await WaitSignalUntilCoreAsync(RaiseChildLatch.Name(children[i].JobRef.Value), due, linked.Token)
-                : await WaitSignalCoreAsync(RaiseChildLatch.Name(children[i].JobRef.Value), linked.Token);
-            outcomes[i] = await ResolveChildWaitAsync(children[i], latch, linked.Token);
+                ? await WaitSignalUntilCoreAsync(RaiseChildLatch.Name(children[i].JobRef.Value), due, CancellationToken)
+                : await WaitSignalCoreAsync(RaiseChildLatch.Name(children[i].JobRef.Value), CancellationToken);
+            outcomes[i] = await ResolveChildWaitAsync(children[i], latch);
         }
         return outcomes;
     }
@@ -179,7 +171,7 @@ public abstract partial class JobContext
     /// <summary>
     /// Subclass sink: read the group's stored absolute deadline, writing <c>db_now + timeout</c> on the
     /// first call and returning the stored instant unchanged on every call after it (first-write-wins,
-    /// the <see cref="GetOrSetVariableAsync{T}(string, Func{T}, CancellationToken)"/> shape). The default
+    /// the <see cref="GetOrSetVariableAsync{T}(string, Func{T})"/> shape). The default
     /// computes an instant from the host clock and stores nothing, so a <see cref="JobContext"/> subclass
     /// without durable storage keeps working; only a durable implementation makes the deadline survive a replay.
     /// </summary>

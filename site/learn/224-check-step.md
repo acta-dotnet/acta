@@ -11,9 +11,8 @@ The lines that matter:
 ```csharp
 var chargeId = await context.RunStepWithCheckAsync(
     "charge-card",
-    (step, ct) => bank.ChargeAsync(order.Key, order.Amount, ct),
-    (step, ct) => bank.FindChargeAsync(order.Key, ct),
-    ct
+    step => bank.ChargeAsync(order.Key, order.Amount, ct),
+    step => bank.FindChargeAsync(order.Key, ct)
 );
 ```
 
@@ -27,14 +26,13 @@ public sealed class ShipOrderJob(Bank bank, Carrier carrier)
     {
         var chargeId = await context.RunStepWithCheckAsync(
             "charge-card",
-            (step, ct) => bank.ChargeAsync(order.Key, order.Amount, ct),
-            (step, ct) => bank.FindChargeAsync(order.Key, ct),
-            ct
+            step => bank.ChargeAsync(order.Key, order.Amount, ct),
+            step => bank.FindChargeAsync(order.Key, ct)
         );
 
-        await context.WaitSignalAsync("packed", ct);
+        await context.WaitSignalAsync("packed");
 
-        await context.RunStepAsync("book-carrier", (step, ct) => carrier.BookAsync(order, ct), ct);
+        await context.RunStepAsync("book-carrier", step => carrier.BookAsync(order, ct));
 
         return chargeId;
     }
@@ -48,7 +46,7 @@ A wait inside a check step's body is refused: after it the check would find the 
 The lines that matter:
 
 ```csharp
-await context.WaitSignalAsync("packed", ct);
+await context.WaitSignalAsync("packed");
 ```
 
 In `check-step.cs` (excerpt):
@@ -61,14 +59,13 @@ public sealed class ShipOrderJob(Bank bank, Carrier carrier)
     {
         var chargeId = await context.RunStepWithCheckAsync(
             "charge-card",
-            (step, ct) => bank.ChargeAsync(order.Key, order.Amount, ct),
-            (step, ct) => bank.FindChargeAsync(order.Key, ct),
-            ct
+            step => bank.ChargeAsync(order.Key, order.Amount, ct),
+            step => bank.FindChargeAsync(order.Key, ct)
         );
 
-        await context.WaitSignalAsync("packed", ct);
+        await context.WaitSignalAsync("packed");
 
-        await context.RunStepAsync("book-carrier", (step, ct) => carrier.BookAsync(order, ct), ct);
+        await context.RunStepAsync("book-carrier", step => carrier.BookAsync(order, ct));
 
         return chargeId;
     }
@@ -80,7 +77,7 @@ public sealed class ShipOrderJob(Bank bank, Carrier carrier)
 The lines that matter:
 
 ```csharp
-await context.RunStepAsync("book-carrier", (step, ct) => carrier.BookAsync(order, ct), ct);
+await context.RunStepAsync("book-carrier", step => carrier.BookAsync(order, ct));
 ```
 
 In `check-step.cs` (excerpt):
@@ -93,14 +90,13 @@ public sealed class ShipOrderJob(Bank bank, Carrier carrier)
     {
         var chargeId = await context.RunStepWithCheckAsync(
             "charge-card",
-            (step, ct) => bank.ChargeAsync(order.Key, order.Amount, ct),
-            (step, ct) => bank.FindChargeAsync(order.Key, ct),
-            ct
+            step => bank.ChargeAsync(order.Key, order.Amount, ct),
+            step => bank.FindChargeAsync(order.Key, ct)
         );
 
-        await context.WaitSignalAsync("packed", ct);
+        await context.WaitSignalAsync("packed");
 
-        await context.RunStepAsync("book-carrier", (step, ct) => carrier.BookAsync(order, ct), ct);
+        await context.RunStepAsync("book-carrier", step => carrier.BookAsync(order, ct));
 
         return chargeId;
     }

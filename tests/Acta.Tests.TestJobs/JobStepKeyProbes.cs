@@ -63,51 +63,45 @@ public static class JobStepKeyProbes
     {
         if (plan.ResetFirst)
         {
-            await ctx.ResetStateAsync(ct);
+            await ctx.ResetStateAsync();
         }
 
         await ChargeAsync(plan, ctx, ct);
         if (plan.ResetThenAgain)
         {
-            await ctx.ResetStateAsync(ct);
+            await ctx.ResetStateAsync();
             await ChargeAsync(plan, ctx, ct);
         }
     }
 
-    private static Task ChargeAsync(StepKeyPlan plan, JobContext ctx, CancellationToken ct) =>
-        ctx.RunStepAsync(
-            "charge",
-            async (step, ct) =>
+    private static Task ChargeAsync(StepKeyPlan plan, JobContext ctx, CancellationToken ct) => ctx.RunStepAsync("charge", async step =>
+        {
+            var n = await RecordBodyAsync(ctx, step, ct);
+            if (n == 1 && plan.ThrowOnce)
             {
-                var n = await RecordBodyAsync(ctx, step, ct);
-                if (n == 1 && plan.ThrowOnce)
-                {
-                    throw new TimeoutException("The reply was lost after the charge applied.");
-                }
-                if (n == 1 && plan.FailForGood)
-                {
-                    throw new NotSupportedException("The provider refused the charge's reply.");
-                }
-            },
-            ct
-        );
+                throw new TimeoutException("The reply was lost after the charge applied.");
+            }
+            if (n == 1 && plan.FailForGood)
+            {
+                throw new NotSupportedException("The provider refused the charge's reply.");
+            }
+        });
 
     // A charge with a check: the first body applies its effect and throws, so the retry asks the check, which finds it.
     [Job("job-step-key-check", MaxAttempts = 3, Backoff = "0s")]
     public static Task<string> StepKeyCheck(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepWithCheckAsync(
             "charge",
-            async (step, ct) =>
+            async step =>
             {
                 await RecordBodyAsync(ctx, step, ct);
                 throw new TimeoutException("The reply was lost after the charge applied.");
             },
-            (step, ct) =>
+            step =>
             {
                 CheckKeys.GetOrAdd(ctx.JobId, static _ => new()).Enqueue(step.IdempotencyKey);
                 return Task.FromResult<string?>("receipt");
-            },
-            ct
+            }
         );
 
     // An at-most-once charge whose body always fails, which fails the step and the job for good.
@@ -115,38 +109,32 @@ public static class JobStepKeyProbes
     public static Task StepKeyAtMostOnce(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             "charge",
-            async (step, ct) =>
+            async step =>
             {
                 await RecordBodyAsync(ctx, step, ct);
                 throw new InvalidOperationException("The card was declined.");
             },
-            o => o.AtMostOnce(),
-            ct
+            o => o.AtMostOnce()
         );
 
     // A permanent job's per-period charge: the first body throws, which fails the firing with one attempt, and a later
     // firing finds the step started and runs it again.
     [Job("job-step-key-period", MaxAttempts = 1)]
     [Schedule("daily", Cron.Daily)]
-    public static Task StepKeyPeriod(JobContext ctx, CancellationToken ct) =>
-        ctx.RunStepAsync(
-            PeriodStep,
-            async (step, ct) =>
+    public static Task StepKeyPeriod(JobContext ctx, CancellationToken ct) => ctx.RunStepAsync(PeriodStep, async step =>
+        {
+            if (await RecordBodyAsync(ctx, step, ct) == 1)
             {
-                if (await RecordBodyAsync(ctx, step, ct) == 1)
-                {
-                    throw new TimeoutException("The reply was lost after the charge applied.");
-                }
-            },
-            ct
-        );
+                throw new TimeoutException("The reply was lost after the charge applied.");
+            }
+        });
 
     // A permanent job that charges and resets its state as its last action, so each firing starts the step afresh.
     [Job("job-step-key-reset")]
     [Schedule("daily", Cron.Daily)]
     public static async Task StepKeyReset(JobContext ctx, CancellationToken ct)
     {
-        await ctx.RunStepAsync("charge", async (step, ct) => await RecordBodyAsync(ctx, step, ct), ct);
-        await ctx.ResetStateAsync(ct);
+        await ctx.RunStepAsync("charge", async step => await RecordBodyAsync(ctx, step, ct));
+        await ctx.ResetStateAsync();
     }
 }

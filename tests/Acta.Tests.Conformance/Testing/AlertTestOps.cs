@@ -93,7 +93,7 @@ internal static class AlertTestOps
         await AsExecutionAsync(
             services,
             cursorOwnerJobId,
-            fence => alertsJob.Handle(BuildAlertsContext(services, jobNamespace, namespaceId, fence), ct),
+            fence => alertsJob.Handle(BuildAlertsContext(services, jobNamespace, namespaceId, fence, ct), ct),
             ct
         );
     }
@@ -175,8 +175,8 @@ internal static class AlertTestOps
         CancellationToken ct
     ) =>
         // A read checks no fence, so the stand-in reads the slot without standing executing.
-        BuildAlertsContext(services, jobNamespace, namespaceId, new ExecutionFence(cursorOwnerJobId, 0, 0))
-            .GetVariableOrDefaultAsync(AlertsJob.CursorVariableName, new AlertsCursor(0L, 0L), ct);
+        BuildAlertsContext(services, jobNamespace, namespaceId, new ExecutionFence(cursorOwnerJobId, 0, 0), ct)
+            .GetVariableOrDefaultAsync(AlertsJob.CursorVariableName, new AlertsCursor(0L, 0L));
 
     /// <summary>Puts the projector's cursor at <paramref name="cursor"/> through the same variable write the projector uses.</summary>
     public static Task SetAlertsCursorAsync(
@@ -191,7 +191,7 @@ internal static class AlertTestOps
             services,
             cursorOwnerJobId,
             fence =>
-                BuildAlertsContext(services, jobNamespace, namespaceId, fence).SetVariableAsync(AlertsJob.CursorVariableName, cursor, ct),
+                BuildAlertsContext(services, jobNamespace, namespaceId, fence, ct).SetVariableAsync(AlertsJob.CursorVariableName, cursor),
             ct
         );
 
@@ -217,8 +217,8 @@ internal static class AlertTestOps
             services,
             cursorOwnerJobId,
             fence =>
-                BuildAlertsContext(services, jobNamespace, namespaceId, fence)
-                    .SetVariableAsync(AlertsJob.CursorVariableName, new AlertsCursor(ticks, cursorEventId), ct),
+                BuildAlertsContext(services, jobNamespace, namespaceId, fence, ct)
+                    .SetVariableAsync(AlertsJob.CursorVariableName, new AlertsCursor(ticks, cursorEventId)),
             ct
         );
     }
@@ -242,16 +242,10 @@ internal static class AlertTestOps
             services,
             slotJobId,
             fence =>
-                BuildAlertsContext(services, jobNamespace, namespaceId, fence)
+                BuildAlertsContext(services, jobNamespace, namespaceId, fence, ct)
                     .SetVariableAsync(
                         SkipVariableName(eventId),
-                        new PoisonAlertEvent(eventId, jobId, ticks).Record(
-                            jobNamespace,
-                            "unknown-job",
-                            nameof(ArgumentException),
-                            "staged"
-                        ),
-                        ct
+                        new PoisonAlertEvent(eventId, jobId, ticks).Record(jobNamespace, "unknown-job", nameof(ArgumentException), "staged")
                     ),
             ct
         );
@@ -313,7 +307,8 @@ internal static class AlertTestOps
         IServiceProvider services,
         string jobNamespace,
         int namespaceId,
-        ExecutionFence owner
+        ExecutionFence owner,
+        CancellationToken ct
     )
     {
         var slot = new ClaimedJob(
@@ -343,7 +338,7 @@ internal static class AlertTestOps
             executionStore: services.GetRequiredService<ExecutionOperations>(),
             serializers: services.GetRequiredService<IJobPayloadSerializerRegistry>(),
             locks: services.GetRequiredService<LocksOperations>(),
-            cancellationToken: CancellationToken.None,
+            cancellationToken: ct,
             firing: null,
             deadlineAtUtc: null,
             workerId: owner.WorkerId

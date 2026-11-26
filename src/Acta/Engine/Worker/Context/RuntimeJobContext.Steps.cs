@@ -9,30 +9,30 @@ internal sealed partial class RuntimeJobContext
 {
     private protected override Task RunStepCoreAsync(
         string name,
-        Func<StepContext, CancellationToken, Task> body,
+        Func<StepContext, Task> body,
         StepOptions options,
-        Func<StepContext, CancellationToken, Task<bool>>? check,
+        Func<StepContext, Task<bool>>? check,
         CancellationToken ct
     ) =>
         RunStepImplAsync<bool>(
             name,
             [DebuggerDisableUserUnhandledExceptions]
-            async (step, token) =>
+            async (step) =>
             {
-                await body(step, token);
+                await body(step);
                 return false;
             },
             storeResult: false,
             options,
-            check is null ? null : async (step, token) => (await check(step, token), false),
+            check is null ? null : async step => (await check(step), false),
             ct
         );
 
     private protected override Task<TResult> RunStepCoreAsync<TResult>(
         string name,
-        Func<StepContext, CancellationToken, Task<TResult>> body,
+        Func<StepContext, Task<TResult>> body,
         StepOptions options,
-        Func<StepContext, CancellationToken, Task<(bool Found, TResult Value)>>? check,
+        Func<StepContext, Task<(bool Found, TResult Value)>>? check,
         CancellationToken ct
     ) => RunStepImplAsync(name, body, storeResult: true, options, check, ct);
 
@@ -45,10 +45,10 @@ internal sealed partial class RuntimeJobContext
     [DebuggerDisableUserUnhandledExceptions]
     private async Task<TResult> RunStepImplAsync<TResult>(
         string name,
-        Func<StepContext, CancellationToken, Task<TResult>> body,
+        Func<StepContext, Task<TResult>> body,
         bool storeResult,
         StepOptions options,
-        Func<StepContext, CancellationToken, Task<(bool Found, TResult Value)>>? check,
+        Func<StepContext, Task<(bool Found, TResult Value)>>? check,
         CancellationToken ct
     )
     {
@@ -82,10 +82,10 @@ internal sealed partial class RuntimeJobContext
             // Only a step started before can have had its effect without a record, so only then is the outside world asked.
             if (check is not null && start.Outcome == StartJobStepOutcomeCode.InvokeAgain)
             {
-                found = await check(step, ct);
+                found = await check(step);
             }
 
-            value = found.Found ? found.Value : await body(step, ct);
+            value = found.Found ? found.Value : await body(step);
         }
         catch (JobControlException control) when (options.AtMostOnce && control is not (HandlerFailException or HandlerCancelException))
         {
@@ -106,7 +106,7 @@ internal sealed partial class RuntimeJobContext
                 && (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             )
         {
-            // A business failure. A genuine parent or caller cancel is NOT caught here, nor a control verb the body
+            // A business failure. A cancel of the attempt is NOT caught here, nor a control verb the body
             // called (fail, cancel, reschedule, a wait), nor a write the fence refused: each decides the attempt's
             // outcome, not this step's.
             if (!options.AtMostOnce)

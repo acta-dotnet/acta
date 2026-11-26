@@ -5,7 +5,7 @@ namespace Acta.Tests.Context;
 /// the order of child starts and child waits, hands every start a fresh sequential id, and resolves
 /// each wait from a seeded per-child-name status (defaulting to Succeeded); also records every step
 /// invocation's resolved <see cref="StepOptions"/> and runs its body inline. No database, no
-/// substrate; only the child-job and step sinks are implemented, the rest throw.
+/// substrate; only the child-job, step, variable and lock sinks are implemented, the rest throw.
 /// </summary>
 internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? seeded = null) : JobContext
 {
@@ -36,6 +36,9 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
 
     public Exception? LockReleaseException { get; init; }
     public int LockReleaseCalls { get; private set; }
+
+    /// <summary>Whether any release was handed a token that can cancel it.</summary>
+    public bool LockReleaseCancellable { get; private set; }
     public List<Exception> LockReleaseFailures { get; } = [];
 
     /// <summary>The attempt's source, which a lock acquire cancels when <see cref="AcquireStopsAttempt"/> is set.</summary>
@@ -126,11 +129,15 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
         return Task.FromResult((found, found ? (T)value! : default));
     }
 
-    private protected override Task<T> GetOrSetVariableCoreAsync<T>(
-        string name,
-        Func<CancellationToken, Task<T>> valueFactory,
-        CancellationToken ct
-    ) => Unsupported<Task<T>>();
+    private protected override async Task<T> GetOrSetVariableCoreAsync<T>(string name, Func<Task<T>> valueFactory, CancellationToken ct)
+    {
+        if (!_variables.TryGetValue(name, out var stored))
+        {
+            stored = await valueFactory();
+            _variables[name] = stored;
+        }
+        return (T)stored;
+    }
 
     private protected override Task<bool> ExistsVariableCoreAsync(string name, CancellationToken ct) =>
         Task.FromResult(_variables.ContainsKey(name));
@@ -171,26 +178,26 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
 
     private protected override async Task RunStepCoreAsync(
         string name,
-        Func<StepContext, CancellationToken, Task> body,
+        Func<StepContext, Task> body,
         StepOptions options,
-        Func<StepContext, CancellationToken, Task<bool>>? check,
+        Func<StepContext, Task<bool>>? check,
         CancellationToken ct
     )
     {
         Steps.Add((name, options, check is not null));
-        await body(Step(name), ct);
+        await body(Step(name));
     }
 
     private protected override async Task<TResult> RunStepCoreAsync<TResult>(
         string name,
-        Func<StepContext, CancellationToken, Task<TResult>> body,
+        Func<StepContext, Task<TResult>> body,
         StepOptions options,
-        Func<StepContext, CancellationToken, Task<(bool Found, TResult Value)>>? check,
+        Func<StepContext, Task<(bool Found, TResult Value)>>? check,
         CancellationToken ct
     )
     {
         Steps.Add((name, options, check is not null));
-        return await body(Step(name), ct);
+        return await body(Step(name));
     }
 
     /// <summary>The step as a first start in this execution opens it, so its key follows the runtime's protocol.</summary>
@@ -208,6 +215,7 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
     private protected override Task ReleaseLockCoreAsync(string key, Guid holdToken, CancellationToken ct)
     {
         LockReleaseCalls++;
+        LockReleaseCancellable |= ct.CanBeCanceled;
         return LockReleaseException is null ? Task.CompletedTask : Task.FromException(LockReleaseException);
     }
 

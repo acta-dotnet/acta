@@ -114,11 +114,11 @@ Console.WriteLine(<span class="s">$&quot;operator read: ListJobs filtered by Cor
     <span class="c">// The framework opens a log scope with the job identity before calling this handler;</span>
     <span class="c">// ActaCorrelationKey is one of the scope properties. Every log line below inherits it automatically.</span>
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;run-pipeline&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(RunPipeline input, JobContext context, CancellationToken ct)
+    <span class="k">public</span> <span class="k">async</span> Task Handle(RunPipeline input, JobContext context)
     {
         _log.LogInformation(<span class="s">&quot;parent handler: RunId={RunId}; look for ActaCorrelationKey in Scopes&quot;</span>, input.RunId);
 
-        <span class="k">await</span> context.CallChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;step-1&quot;</span>, <span class="k">new</span> ProcessStep(input.RunId, 1), ct);
+        <span class="k">await</span> context.CallChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;step-1&quot;</span>, <span class="k">new</span> ProcessStep(input.RunId, 1));
 
         _log.LogInformation(<span class="s">&quot;parent handler complete&quot;</span>);
     }

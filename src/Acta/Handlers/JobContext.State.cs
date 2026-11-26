@@ -7,12 +7,11 @@ public abstract partial class JobContext
     /// write wins. Silent: no event, no version bump. Its own write, not a step's checkpoint: written inside a step
     /// body, it can report work a crash then takes back.
     /// </summary>
-    public async Task SetProgressAsync<T>(T value, CancellationToken ct = default)
+    public async Task SetProgressAsync<T>(T value)
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        await SetProgressCoreAsync(value, linked.Token);
+        await SetProgressCoreAsync(value, CancellationToken);
     }
 
     /// <summary>
@@ -29,24 +28,23 @@ public abstract partial class JobContext
     /// state that must survive a retry or a crash belongs in the ledger, not in memory.
     /// </para>
     /// </summary>
-    public async Task SetVariableAsync<T>(string name, T value, CancellationToken ct = default)
+    public async Task SetVariableAsync<T>(string name, T value)
     {
         name = ValidateUserVariableName(name);
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
         if (value is null)
         {
-            await DeleteVariableCoreAsync(name, linked.Token);
+            await DeleteVariableCoreAsync(name, CancellationToken);
             return;
         }
 
-        await SetVariableCoreAsync(name, value, linked.Token);
+        await SetVariableCoreAsync(name, value, CancellationToken);
     }
 
     /// <summary>
     /// Set a durable per-job variable using an exact payload format and byte buffer.
     /// </summary>
-    public async Task SetVariableAsync(string name, JobPayload payload, CancellationToken ct = default)
+    public async Task SetVariableAsync(string name, JobPayload payload)
     {
         name = ValidateUserVariableName(name);
         if (payload.IsNone)
@@ -54,45 +52,41 @@ public abstract partial class JobContext
             throw new ArgumentException("Variable payload cannot be None.", nameof(payload));
         }
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        await SetVariableCoreAsync(name, payload, linked.Token);
+        await SetVariableCoreAsync(name, payload, CancellationToken);
     }
 
     /// <summary>
     /// Get a durable per-job variable, or <c>default</c> when the variable is absent.
     /// </summary>
-    public async Task<T?> GetVariableOrDefaultAsync<T>(string name, CancellationToken ct = default)
+    public async Task<T?> GetVariableOrDefaultAsync<T>(string name)
     {
         name = ValidateUserVariableName(name);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        var (found, value) = await TryGetVariableCoreAsync<T>(name, linked.Token);
+        var (found, value) = await TryGetVariableCoreAsync<T>(name, CancellationToken);
         return found ? value : default;
     }
 
     /// <summary>
     /// Get a durable per-job variable, or <paramref name="defaultValue"/> when the variable is absent.
     /// </summary>
-    public async Task<T> GetVariableOrDefaultAsync<T>(string name, T defaultValue, CancellationToken ct = default)
+    public async Task<T> GetVariableOrDefaultAsync<T>(string name, T defaultValue)
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(defaultValue);
         name = ValidateUserVariableName(name);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
         // One read that reports existence: a value-type T cannot carry "absent" as null, so a stored
         // value-type default (e.g. 0) must not be mistaken for an absent variable.
-        var (found, value) = await TryGetVariableCoreAsync<T>(name, linked.Token);
+        var (found, value) = await TryGetVariableCoreAsync<T>(name, CancellationToken);
         return found ? value! : defaultValue;
     }
 
     /// <summary>
     /// Get a durable per-job variable, or throw when the variable is absent.
     /// </summary>
-    public async Task<T> GetVariableAsync<T>(string name, CancellationToken ct = default)
+    public async Task<T> GetVariableAsync<T>(string name)
         where T : notnull
     {
         name = ValidateUserVariableName(name);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        var (found, value) = await TryGetVariableCoreAsync<T>(name, linked.Token);
+        var (found, value) = await TryGetVariableCoreAsync<T>(name, CancellationToken);
         return found
             ? value!
             : throw new InvalidOperationException(
@@ -102,51 +96,44 @@ public abstract partial class JobContext
 
     /// <summary>
     /// Convenience overload of
-    /// <see cref="GetOrSetVariableAsync{T}(string, Func{CancellationToken, Task{T}}, CancellationToken)"/>
+    /// <see cref="GetOrSetVariableAsync{T}(string, Func{Task{T}})"/>
     /// taking a synchronous factory.
     /// </summary>
-    public Task<T> GetOrSetVariableAsync<T>(string name, Func<T> valueFactory, CancellationToken ct = default)
+    public Task<T> GetOrSetVariableAsync<T>(string name, Func<T> valueFactory)
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(valueFactory);
-        return GetOrSetVariableAsync(name, _ => Task.FromResult(valueFactory()), ct);
+        return GetOrSetVariableAsync<T>(name, () => Task.FromResult(valueFactory()));
     }
 
     /// <summary>
     /// Get a durable per-job variable, or compute and store a non-null JSON value when absent.
     /// </summary>
-    public async Task<T> GetOrSetVariableAsync<T>(
-        string name,
-        Func<CancellationToken, Task<T>> valueFactory,
-        CancellationToken ct = default
-    )
+    public async Task<T> GetOrSetVariableAsync<T>(string name, Func<Task<T>> valueFactory)
         where T : notnull
     {
         name = ValidateUserVariableName(name);
         ArgumentNullException.ThrowIfNull(valueFactory);
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        return await GetOrSetVariableCoreAsync(name, valueFactory, linked.Token);
+        return await GetOrSetVariableCoreAsync(name, valueFactory, CancellationToken);
     }
 
     /// <summary>
     /// True when a durable per-job variable exists.
     /// </summary>
-    public async Task<bool> ExistsVariableAsync(string name, CancellationToken ct = default)
+    public async Task<bool> ExistsVariableAsync(string name)
     {
         name = ValidateUserVariableName(name);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        return await ExistsVariableCoreAsync(name, linked.Token);
+        return await ExistsVariableCoreAsync(name, CancellationToken);
     }
 
     /// <summary>
     /// Delete a durable per-job variable. Returns <c>true</c> when a row was removed.
     /// </summary>
-    public async Task<bool> DeleteVariableAsync(string name, CancellationToken ct = default)
+    public async Task<bool> DeleteVariableAsync(string name)
     {
         name = ValidateUserVariableName(name);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        return await DeleteVariableCoreAsync(name, linked.Token);
+        return await DeleteVariableCoreAsync(name, CancellationToken);
     }
 
     private static string ValidateUserVariableName(string name) => NameSyntax.CanonicalizeDurable(name, nameof(name));
@@ -170,11 +157,7 @@ public abstract partial class JobContext
     /// <summary>
     /// Subclass sink: get a user variable, or compute and store it when absent.
     /// </summary>
-    private protected abstract Task<T> GetOrSetVariableCoreAsync<T>(
-        string name,
-        Func<CancellationToken, Task<T>> valueFactory,
-        CancellationToken ct
-    )
+    private protected abstract Task<T> GetOrSetVariableCoreAsync<T>(string name, Func<Task<T>> valueFactory, CancellationToken ct)
         where T : notnull;
 
     /// <summary>
@@ -195,10 +178,9 @@ public abstract partial class JobContext
     /// recovery pass (use per-fire child names), and an already-run <c>AtMostOnce</c> step can run twice if the attempt aborts.
     /// Once a wait or sleep has suspended the attempt it throws, as in a finally around one: the job waits on that checkpoint.
     /// </summary>
-    public async Task ResetStateAsync(CancellationToken ct = default)
+    public async Task ResetStateAsync()
     {
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        await ResetStateCoreAsync(linked.Token);
+        await ResetStateCoreAsync(CancellationToken);
     }
 
     /// <summary>

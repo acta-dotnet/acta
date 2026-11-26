@@ -297,11 +297,13 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Single(Of(result, "ACTA0103"));
     }
 
-    [Fact]
-    public void Sync_handler_with_JobContext_errors_ACTA0103()
+    [Theory]
+    [InlineData("Input input, JobContext ctx, CancellationToken ct")]
+    [InlineData("Input input, JobContext ctx")]
+    public void Sync_handler_with_JobContext_errors_ACTA0103(string parameters)
     {
         var result = RunGenerator(
-            """
+            $$"""
             using Acta;
             using System.Threading;
 
@@ -312,7 +314,7 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("sync-with-context")]
-                public static void Run(Input input, JobContext ctx, CancellationToken ct) { }
+                public static void Run({{parameters}}) { }
             }
             """
         );
@@ -320,11 +322,17 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Single(Of(result, "ACTA0103"));
     }
 
-    [Fact]
-    public void JobContext_without_CancellationToken_errors_ACTA0103()
+    // A handler that takes the context and no token, after its input or with none, is invoked with the context alone.
+    [Theory]
+    [InlineData(
+        "public static Task Run(Input input, JobContext ctx) => Task.CompletedTask;",
+        "global::GenTests.Handler.Run(typedRequest, context)"
+    )]
+    [InlineData("public static Task Run(JobContext ctx) => Task.CompletedTask;", "global::GenTests.Handler.Run(context)")]
+    public void JobContext_without_CancellationToken_is_accepted_and_invoked_with_the_context(string handler, string call)
     {
         var result = RunGenerator(
-            """
+            $$"""
             using Acta;
             using System.Threading.Tasks;
 
@@ -335,12 +343,16 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("context-no-ct")]
-                public static Task Run(Input input, JobContext ctx) => Task.CompletedTask;
+                {{handler}}
             }
-            """
+            """,
+            "GenTests",
+            out var output
         );
 
-        Assert.Single(Of(result, "ACTA0103"));
+        Assert.Empty(Of(result, "ACTA0103"));
+        Assert.Equal("", CompileErrors(output));
+        Assert.Contains(call, Assert.Single(result.GeneratedTrees).ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

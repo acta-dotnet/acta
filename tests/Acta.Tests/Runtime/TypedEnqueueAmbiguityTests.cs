@@ -57,7 +57,7 @@ public sealed class TypedEnqueueAmbiguityTests
         using var services = Services();
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Context(services).EnqueueChildAsync("add", new AddNumbers(1, 2), TestContext.Current.CancellationToken)
+            Context(services).EnqueueChildAsync("add", new AddNumbers(1, 2))
         );
 
         Assert.Equal(RegistryMessage(services), ex.Message);
@@ -70,8 +70,7 @@ public sealed class TypedEnqueueAmbiguityTests
         IEnumerable<int> items = [1];
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Context(services)
-                .MapAsync("adds", items, item => item, item => new AddNumbers(item, item), TestContext.Current.CancellationToken)
+            Context(services).MapAsync("adds", items, item => item, item => new AddNumbers(item, item))
         );
 
         Assert.Equal(RegistryMessage(services), ex.Message);
@@ -115,7 +114,7 @@ public sealed class TypedEnqueueAmbiguityTests
             executionStore: services.GetRequiredService<ExecutionOperations>(),
             services.GetRequiredService<IJobPayloadSerializerRegistry>(),
             services.GetRequiredService<LocksOperations>(),
-            cancellationToken: CancellationToken.None,
+            cancellationToken: TestContext.Current.CancellationToken,
             firing: null,
             deadlineAtUtc: null
         );

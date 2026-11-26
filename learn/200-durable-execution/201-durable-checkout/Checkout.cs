@@ -20,10 +20,10 @@ public sealed class CheckoutJob
             // No thread or executor waits here. Acta stores the signal checkpoint, releases the lease,
             // and re-enters this handler from the top after another actor raises the signal. `CancelAsync`
             // ends the handler there, so the lines after it run only for an approved order.
-            var decision = await context.WaitSignalAsync<FraudDecision>("fraud-review", ct);
+            var decision = await context.WaitSignalAsync<FraudDecision>("fraud-review");
             if (decision is not { Approved: true })
             {
-                await context.CancelAsync($"fraud review rejected by {decision?.Reviewer}", ct);
+                await context.CancelAsync($"fraud review rejected by {decision?.Reviewer}");
             }
             // learn: end
 
@@ -36,48 +36,36 @@ public sealed class CheckoutJob
         // Normal durable steps replay completed outcomes, but an in-flight body can run again after a
         // crash. These simulated external calls therefore carry stable idempotency keys. A real
         // inventory, payment, or mail service must persist and honor the same contract.
-        await context.RunStepAsync(
-            "reserve-inventory",
-            async (step, ct) =>
-            {
-                await Task.Delay(150, ct);
-                Console.WriteLine($"[{order.OrderId}] inventory request: idempotency-key=reservation:{order.OrderId}");
-            },
-            ct
-        );
+        await context.RunStepAsync("reserve-inventory", async step =>
+        {
+            await Task.Delay(150, ct);
+            Console.WriteLine($"[{order.OrderId}] inventory request: idempotency-key=reservation:{order.OrderId}");
+        });
 
-        var charge = await context.RunStepAsync(
-            "charge-card",
-            async (step, ct) =>
-            {
-                await Task.Delay(150, ct);
-                Console.WriteLine($"[{order.OrderId}] payment request: idempotency-key=payment:{order.OrderId}");
-                return new ChargeResult($"ch_{order.OrderId}");
-            },
-            ct
-        );
+        var charge = await context.RunStepAsync("charge-card", async step =>
+        {
+            await Task.Delay(150, ct);
+            Console.WriteLine($"[{order.OrderId}] payment request: idempotency-key=payment:{order.OrderId}");
+            return new ChargeResult($"ch_{order.OrderId}");
+        });
         // learn: end
 
         // learn: 3. Keep a value in a variable
         // Get-or-set demonstrates that the variable row is read, not rewritten, on handler re-entry.
-        var chargeId = await context.GetOrSetVariableAsync("charge-id", () => charge.ChargeId, ct);
+        var chargeId = await context.GetOrSetVariableAsync("charge-id", () => charge.ChargeId);
         // learn: end
 
         // learn: 4. Wait out the settlement window with a named timer
         // The named timer stores an intention in SQL. It does not preserve a process-local continuation.
-        await context.SleepAsync("settlement-delay", TimeSpan.FromSeconds(5), "simulated settlement window", ct);
+        await context.SleepAsync("settlement-delay", TimeSpan.FromSeconds(5), "simulated settlement window");
         // learn: end
 
-        await context.RunStepAsync(
-            "send-receipt",
-            async (step, ct) =>
-            {
-                var storedChargeId = await context.GetVariableAsync<string>("charge-id", ct);
-                await Task.Delay(100, ct);
-                Console.WriteLine($"[{order.OrderId}] receipt request for {storedChargeId}: idempotency-key=receipt:{order.OrderId}");
-            },
-            ct
-        );
+        await context.RunStepAsync("send-receipt", async step =>
+        {
+            var storedChargeId = await context.GetVariableAsync<string>("charge-id");
+            await Task.Delay(100, ct);
+            Console.WriteLine($"[{order.OrderId}] receipt request for {storedChargeId}: idempotency-key=receipt:{order.OrderId}");
+        });
 
         return new CheckoutResult(order.OrderId, chargeId);
     }

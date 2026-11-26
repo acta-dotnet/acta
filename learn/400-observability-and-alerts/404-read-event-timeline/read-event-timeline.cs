@@ -59,21 +59,21 @@ namespace Acta.Learn.ReadEventTimeline
     {
         // Parent starts a child that gathers data; the child fails deliberately to show a failure reason on the timeline.
         [Job("run-report", MaxAttempts = 1)]
-        public static async Task HandleParent(RunReport input, JobContext context, CancellationToken ct)
+        public static async Task HandleParent(RunReport input, JobContext context)
         {
             Console.WriteLine($"[run-report] starting data collection for {input.Period}");
-            var collected = await context.CallChildAsync("collect", new CollectData(input.Period), ct);
+            var collected = await context.CallChildAsync("collect", new CollectData(input.Period));
             if (!collected.Succeeded)
             {
-                await context.FailAsync($"data collection failed for {input.Period}", ct);
+                await context.FailAsync($"data collection failed for {input.Period}");
             }
         }
 
         [Job("collect-data", MaxAttempts = 1)]
-        public static Task HandleChild(CollectData input, JobContext context, CancellationToken ct)
+        public static Task HandleChild(CollectData input, JobContext context)
         {
             Console.WriteLine($"[collect-data] data origin unavailable for {input.Period}");
-            return context.FailAsync("data origin unavailable", ct);
+            return context.FailAsync("data origin unavailable");
         }
     }
 }

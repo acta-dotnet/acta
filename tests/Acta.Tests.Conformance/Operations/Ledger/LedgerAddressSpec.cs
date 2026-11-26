@@ -97,8 +97,8 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
             cancellationToken: ct
         );
 
-        await Assert.ThrowsAsync<LedgerMismatchException>(() => ctx.WaitChildAsync(foreign, ct));
-        await Assert.ThrowsAsync<LedgerMismatchException>(() => ctx.WaitChildrenAsync([child, foreign], TimeSpan.FromMinutes(5), ct));
+        await Assert.ThrowsAsync<LedgerMismatchException>(() => ctx.WaitChildAsync(foreign));
+        await Assert.ThrowsAsync<LedgerMismatchException>(() => ctx.WaitChildrenAsync([child, foreign], TimeSpan.FromMinutes(5)));
 
         Assert.Empty(await Db.From<CheckpointEntity>().Where(c => c.JobId == parent.JobId).ToListAsync(ct));
     }

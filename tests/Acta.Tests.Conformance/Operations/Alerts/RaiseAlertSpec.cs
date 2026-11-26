@@ -181,16 +181,9 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
     public async Task AlertAsync_through_context_stamps_kind_and_key()
     {
         var ct = TestContext.Current.CancellationToken;
-        var ctx = BuildContext();
+        var ctx = BuildContext(ct);
 
-        var alertRef = await ctx.AlertAsync(
-            "title",
-            "message",
-            AlertSeverityCode.Error,
-            channelName: "ops",
-            deduplicationKey: "ctx-key",
-            ct: ct
-        );
+        var alertRef = await ctx.AlertAsync("title", "message", AlertSeverityCode.Error, channelName: "ops", deduplicationKey: "ctx-key");
 
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
         Assert.Equal(row.AlertRef, alertRef.Value);
@@ -208,7 +201,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         // A repeat of the key collapses onto the open row and answers its ref.
         Assert.Equal(
             alertRef,
-            await ctx.AlertAsync("title", "again", AlertSeverityCode.Error, channelName: "ops", deduplicationKey: "ctx-key", ct: ct)
+            await ctx.AlertAsync("title", "again", AlertSeverityCode.Error, channelName: "ops", deduplicationKey: "ctx-key")
         );
     }
 
@@ -216,10 +209,10 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
     public async Task ResolveAlertAsync_through_context_resolves_the_open_incident()
     {
         var ct = TestContext.Current.CancellationToken;
-        var ctx = BuildContext();
-        var alertRef = await ctx.AlertAsync("title", "message", AlertSeverityCode.Error, deduplicationKey: "resolve-key", ct: ct);
+        var ctx = BuildContext(ct);
+        var alertRef = await ctx.AlertAsync("title", "message", AlertSeverityCode.Error, deduplicationKey: "resolve-key");
 
-        Assert.True(await ctx.ResolveAlertAsync("resolve-key", ct));
+        Assert.True(await ctx.ResolveAlertAsync("resolve-key"));
 
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
         Assert.Equal(alertRef.Value, row.AlertRef);
@@ -231,17 +224,17 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         );
         Assert.Equal(ctx.JobRef.ToString(), resolved.Actor);
         Assert.StartsWith("job_", resolved.Actor);
-        Assert.False(await ctx.ResolveAlertAsync("resolve-key", ct));
+        Assert.False(await ctx.ResolveAlertAsync("resolve-key"));
     }
 
     [Fact(DisplayName = "ResolveAlertAsync with a reason puts it on the alert.resolved event, after the alert's ref")]
     public async Task ResolveAlertAsync_with_a_reason_records_it_on_the_event()
     {
         var ct = TestContext.Current.CancellationToken;
-        var ctx = BuildContext();
-        var alertRef = await ctx.AlertAsync("title", "message", AlertSeverityCode.Error, deduplicationKey: "reason-key", ct: ct);
+        var ctx = BuildContext(ct);
+        var alertRef = await ctx.AlertAsync("title", "message", AlertSeverityCode.Error, deduplicationKey: "reason-key");
 
-        Assert.True(await ctx.ResolveAlertAsync("reason-key", "Sara decided: RefundAnyway", ct));
+        Assert.True(await ctx.ResolveAlertAsync("reason-key", "Sara decided: RefundAnyway"));
 
         var row = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
         var resolved = Assert.Single(
@@ -294,7 +287,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(1, count.OccurrenceCount);
     }
 
-    private RuntimeJobContext BuildContext()
+    private RuntimeJobContext BuildContext(CancellationToken ct)
     {
         var job = new ClaimedJob(
             JobId: JobIdValue,
@@ -323,7 +316,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
             executionStore: Services.GetRequiredService<ExecutionOperations>(),
             serializers: Services.GetRequiredService<IJobPayloadSerializerRegistry>(),
             locks: Services.GetRequiredService<LocksOperations>(),
-            cancellationToken: CancellationToken.None,
+            cancellationToken: ct,
             firing: null,
             deadlineAtUtc: null
         );

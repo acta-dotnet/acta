@@ -13,8 +13,7 @@ var chunks = await context.MapAsync(
     "chunk",
     request.Chunks,
     itemKey: chunk => $"{chunk.From}-{chunk.To}",
-    child: chunk => FanOutJoinJobs.SumRange(chunk),
-    ct
+    child: chunk => FanOutJoinJobs.SumRange(chunk)
 );
 ```
 
@@ -22,19 +21,18 @@ In `fan-out-join.cs` (excerpt):
 
 ```csharp
 [Job("add-numbers")]
-public async Task<SumResult> Handle(AddNumbers request, JobContext context, CancellationToken ct)
+public async Task<SumResult> Handle(AddNumbers request, JobContext context)
 {
     var chunks = await context.MapAsync(
         "chunk",
         request.Chunks,
         itemKey: chunk => $"{chunk.From}-{chunk.To}",
-        child: chunk => FanOutJoinJobs.SumRange(chunk),
-        ct
+        child: chunk => FanOutJoinJobs.SumRange(chunk)
     );
 
     if (!chunks.Succeeded)
     {
-        await context.FailAsync("a chunk failed", ct);
+        await context.FailAsync("a chunk failed");
     }
 
     return new SumResult(chunks.Items.Sum(item => item.Outcome.ValueOrThrow().Value));
@@ -50,7 +48,7 @@ The lines that matter:
 ```csharp
 if (!chunks.Succeeded)
 {
-    await context.FailAsync("a chunk failed", ct);
+    await context.FailAsync("a chunk failed");
 }
 
 return new SumResult(chunks.Items.Sum(item => item.Outcome.ValueOrThrow().Value));
@@ -60,19 +58,18 @@ In `fan-out-join.cs` (excerpt):
 
 ```csharp
 [Job("add-numbers")]
-public async Task<SumResult> Handle(AddNumbers request, JobContext context, CancellationToken ct)
+public async Task<SumResult> Handle(AddNumbers request, JobContext context)
 {
     var chunks = await context.MapAsync(
         "chunk",
         request.Chunks,
         itemKey: chunk => $"{chunk.From}-{chunk.To}",
-        child: chunk => FanOutJoinJobs.SumRange(chunk),
-        ct
+        child: chunk => FanOutJoinJobs.SumRange(chunk)
     );
 
     if (!chunks.Succeeded)
     {
-        await context.FailAsync("a chunk failed", ct);
+        await context.FailAsync("a chunk failed");
     }
 
     return new SumResult(chunks.Items.Sum(item => item.Outcome.ValueOrThrow().Value));

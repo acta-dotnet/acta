@@ -16,7 +16,7 @@ public static class LastAttemptProbes
     public static async Task Budget(JobContext ctx, CancellationToken ct)
     {
         Reads[(ctx.JobId, ctx.ExecutionNumber)] = ctx.IsLastAttempt;
-        await ctx.WaitSignalAsync("go", ct);
+        await ctx.WaitSignalAsync("go");
         throw new InvalidOperationException("fails after the wait");
     }
 

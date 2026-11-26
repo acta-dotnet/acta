@@ -43,7 +43,7 @@ namespace Acta.Learn.Progress
                 // learn: Store the progress as the work advances
                 // Each call replaces the last value. The dashboard shows it with the job's checkpoints; a page of your
                 // own reads a variable instead (415).
-                await context.SetProgressAsync(percent, ct);
+                await context.SetProgressAsync(percent);
                 // learn: end
 
                 var filled = percent / 10;

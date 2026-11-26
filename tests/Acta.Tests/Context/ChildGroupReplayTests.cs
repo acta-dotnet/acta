@@ -8,7 +8,6 @@ public sealed class ChildGroupReplayTests
     [Fact]
     public async Task A_replayed_map_starts_and_builds_only_the_children_it_has_not_started()
     {
-        var ct = TestContext.Current.CancellationToken;
         var ctx = new ReadingContext();
         ctx.Existing["grp/1"] = new EnqueueJobResponse(101, JobRef.New(), EnqueueJobAction.Deduplicated);
         ctx.Existing["grp/3"] = new EnqueueJobResponse(103, JobRef.New(), EnqueueJobAction.Deduplicated);
@@ -22,8 +21,7 @@ public sealed class ChildGroupReplayTests
             {
                 built.Add(i);
                 return new { };
-            },
-            ct
+            }
         );
 
         Assert.Equal([2], built);

@@ -15,25 +15,25 @@ public sealed class AtMostOnceSuspensionTests
 
     public static TheoryData<string> Calls => [.. SuspendingCalls.Keys];
 
-    private static readonly Dictionary<string, Func<JobContext, CancellationToken, Task>> SuspendingCalls = new()
+    private static readonly Dictionary<string, Func<JobContext, Task>> SuspendingCalls = new()
     {
-        ["SleepAsync"] = (ctx, ct) => ctx.SleepAsync("nap", TimeSpan.FromMinutes(1), ct: ct),
-        ["SleepUntilAsync"] = (ctx, ct) => ctx.SleepUntilAsync("nap", DateTimeOffset.UtcNow.AddMinutes(1), ct: ct),
-        ["WaitSignalAsync"] = (ctx, ct) => ctx.WaitSignalAsync("approval", ct),
-        ["WaitSignalAsync<T>"] = (ctx, ct) => ctx.WaitSignalAsync<string>("approval", ct),
-        ["WaitSignalAsync timeout"] = (ctx, ct) => ctx.WaitSignalAsync("approval", Timeout, ct),
-        ["WaitSignalAsync<T> timeout"] = (ctx, ct) => ctx.WaitSignalAsync<string>("approval", Timeout, ct),
-        ["WaitChildAsync"] = (ctx, ct) => ctx.WaitChildAsync(Child, ct),
-        ["WaitChildAsync timeout"] = (ctx, ct) => ctx.WaitChildAsync(Child, Timeout, ct),
-        ["CallChildAsync"] = (ctx, ct) => ctx.CallChildAsync("ship", new NoInput(), ct),
-        ["CallChildAsync timeout"] = (ctx, ct) => ctx.CallChildAsync("ship", new NoInput(), Timeout, ct),
-        ["WaitChildrenAsync"] = (ctx, ct) => ctx.WaitChildrenAsync([], ct),
-        ["WaitChildrenAsync timeout"] = (ctx, ct) => ctx.WaitChildrenAsync([], Timeout, ct),
-        ["MapAsync"] = (ctx, ct) => ctx.MapAsync("ship", new[] { 1 }, i => i, _ => new NoInput(), ct),
-        ["MapAsync timeout"] = (ctx, ct) => ctx.MapAsync("ship", new[] { 1 }, i => i, _ => new NoInput(), Timeout, ct),
-        ["RescheduleAsync"] = (ctx, ct) => ctx.RescheduleAsync(TimeSpan.FromMinutes(1), ct: ct),
-        ["RescheduleUntilAsync"] = (ctx, ct) => ctx.RescheduleUntilAsync(DateTimeOffset.UtcNow.AddMinutes(1), ct: ct),
-        ["PauseAsync"] = (ctx, ct) => ctx.PauseAsync(ct: ct),
+        ["SleepAsync"] = ctx => ctx.SleepAsync("nap", TimeSpan.FromMinutes(1)),
+        ["SleepUntilAsync"] = ctx => ctx.SleepUntilAsync("nap", DateTimeOffset.UtcNow.AddMinutes(1)),
+        ["WaitSignalAsync"] = ctx => ctx.WaitSignalAsync("approval"),
+        ["WaitSignalAsync<T>"] = ctx => ctx.WaitSignalAsync<string>("approval"),
+        ["WaitSignalAsync timeout"] = ctx => ctx.WaitSignalAsync("approval", Timeout),
+        ["WaitSignalAsync<T> timeout"] = ctx => ctx.WaitSignalAsync<string>("approval", Timeout),
+        ["WaitChildAsync"] = ctx => ctx.WaitChildAsync(Child),
+        ["WaitChildAsync timeout"] = ctx => ctx.WaitChildAsync(Child, Timeout),
+        ["CallChildAsync"] = ctx => ctx.CallChildAsync("ship", new NoInput()),
+        ["CallChildAsync timeout"] = ctx => ctx.CallChildAsync("ship", new NoInput(), Timeout),
+        ["WaitChildrenAsync"] = ctx => ctx.WaitChildrenAsync([]),
+        ["WaitChildrenAsync timeout"] = ctx => ctx.WaitChildrenAsync([], Timeout),
+        ["MapAsync"] = ctx => ctx.MapAsync("ship", new[] { 1 }, i => i, _ => new NoInput()),
+        ["MapAsync timeout"] = ctx => ctx.MapAsync("ship", new[] { 1 }, i => i, _ => new NoInput(), Timeout),
+        ["RescheduleAsync"] = ctx => ctx.RescheduleAsync(TimeSpan.FromMinutes(1)),
+        ["RescheduleUntilAsync"] = ctx => ctx.RescheduleUntilAsync(DateTimeOffset.UtcNow.AddMinutes(1)),
+        ["PauseAsync"] = ctx => ctx.PauseAsync(),
     };
 
     [Theory]
@@ -41,10 +41,9 @@ public sealed class AtMostOnceSuspensionTests
     public async Task A_suspending_call_inside_an_at_most_once_body_is_refused_before_it_writes(string call)
     {
         var ctx = new RecordingJobContext();
-        var ct = TestContext.Current.CancellationToken;
 
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            ctx.RunStepAsync("charge", (step, ct) => SuspendingCalls[call](ctx, ct), o => o.AtMostOnce(), ct)
+            ctx.RunStepAsync("charge", step => SuspendingCalls[call](ctx), o => o.AtMostOnce())
         );
 
         Assert.Contains("AtMostOnce step 'charge'", refused.Message, StringComparison.Ordinal);
@@ -56,21 +55,15 @@ public sealed class AtMostOnceSuspensionTests
     public async Task A_nested_ordinary_step_inherits_the_refusal_and_the_mark_ends_with_the_at_most_once_step()
     {
         var ctx = new RecordingJobContext();
-        var ct = TestContext.Current.CancellationToken;
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            ctx.RunStepAsync(
-                "charge",
-                (step, ct) => ctx.RunStepAsync("inner", (step, ct) => ctx.WaitSignalAsync("approval", ct), ct),
-                o => o.AtMostOnce(),
-                ct
-            )
+            ctx.RunStepAsync("charge", step => ctx.RunStepAsync("inner", step => ctx.WaitSignalAsync("approval")), o => o.AtMostOnce())
         );
-        await ctx.RunStepAsync("charge-again", (step, ct) => Task.CompletedTask, o => o.AtMostOnce(), ct);
+        await ctx.RunStepAsync("charge-again", step => Task.CompletedTask, o => o.AtMostOnce());
 
         // Outside an at-most-once body the same waits run: after one, and inside an ordinary step.
-        await ctx.WaitSignalAsync("approval", ct);
-        await ctx.RunStepAsync("approve", (step, ct) => ctx.WaitSignalAsync("approval", ct), ct);
+        await ctx.WaitSignalAsync("approval");
+        await ctx.RunStepAsync("approve", step => ctx.WaitSignalAsync("approval"));
         Assert.Equal(["wait:approval", "wait:approval"], ctx.Events);
     }
 
@@ -91,34 +84,29 @@ public sealed class AtMostOnceSuspensionTests
     }
 
     // The three forms of RunStepWithCheckAsync around the same body, with a check that finds nothing.
-    private static readonly Dictionary<
-        string,
-        Func<JobContext, Func<StepContext, CancellationToken, Task>, CancellationToken, Task>
-    > CheckForms = new()
+    private static readonly Dictionary<string, Func<JobContext, Func<StepContext, Task>, Task>> CheckForms = new()
     {
-        ["reference"] = (ctx, body, ct) =>
+        ["reference"] = (ctx, body) =>
             ctx.RunStepWithCheckAsync(
                 "charge",
-                async (step, ct) =>
+                async step =>
                 {
-                    await body(step, ct);
+                    await body(step);
                     return "ch_1";
                 },
-                (step, ct) => Task.FromResult<string?>(null),
-                ct
+                step => Task.FromResult<string?>(null)
             ),
-        ["value"] = (ctx, body, ct) =>
+        ["value"] = (ctx, body) =>
             ctx.RunStepWithCheckAsync(
                 "charge",
-                async (step, ct) =>
+                async step =>
                 {
-                    await body(step, ct);
+                    await body(step);
                     return 1;
                 },
-                (step, ct) => Task.FromResult<int?>(null),
-                ct
+                step => Task.FromResult<int?>(null)
             ),
-        ["no result"] = (ctx, body, ct) => ctx.RunStepWithCheckAsync("charge", body, (step, ct) => Task.FromResult(false), ct),
+        ["no result"] = (ctx, body) => ctx.RunStepWithCheckAsync("charge", body, step => Task.FromResult(false)),
     };
 
     // The refusal is a StepFailedException, which no retry runs again: a retry would ask the check, find the body's
@@ -128,11 +116,8 @@ public sealed class AtMostOnceSuspensionTests
     public async Task A_suspending_call_inside_a_check_step_body_fails_the_step_for_good_before_it_writes(string call, string form)
     {
         var ctx = new RecordingJobContext();
-        var ct = TestContext.Current.CancellationToken;
 
-        var refused = await Assert.ThrowsAsync<StepFailedException>(() =>
-            CheckForms[form](ctx, (step, ct) => SuspendingCalls[call](ctx, ct), ct)
-        );
+        var refused = await Assert.ThrowsAsync<StepFailedException>(() => CheckForms[form](ctx, step => SuspendingCalls[call](ctx)));
 
         Assert.Equal("charge", refused.StepName);
         Assert.Contains("inside a check step's body is refused", refused.Message, StringComparison.Ordinal);
@@ -144,26 +129,17 @@ public sealed class AtMostOnceSuspensionTests
     public async Task The_mark_ends_with_the_check_step()
     {
         var ctx = new RecordingJobContext();
-        var ct = TestContext.Current.CancellationToken;
 
         Assert.Equal(
             "ch_1",
-            await ctx.RunStepWithCheckAsync(
-                "charge",
-                (step, ct) => Task.FromResult("ch_1"),
-                (step, ct) => Task.FromResult<string?>(null),
-                ct
-            )
+            await ctx.RunStepWithCheckAsync("charge", step => Task.FromResult("ch_1"), step => Task.FromResult<string?>(null))
         );
-        Assert.Equal(
-            3,
-            await ctx.RunStepWithCheckAsync("count", (step, ct) => Task.FromResult(3), (step, ct) => Task.FromResult<int?>(null), ct)
-        );
-        await ctx.RunStepWithCheckAsync("refund", (step, ct) => Task.CompletedTask, (step, ct) => Task.FromResult(false), ct);
+        Assert.Equal(3, await ctx.RunStepWithCheckAsync("count", step => Task.FromResult(3), step => Task.FromResult<int?>(null)));
+        await ctx.RunStepWithCheckAsync("refund", step => Task.CompletedTask, step => Task.FromResult(false));
 
         // A wait after a check step runs, and so does one inside an ordinary step.
-        await ctx.WaitSignalAsync("approval", ct);
-        await ctx.RunStepAsync("approve", (step, ct) => ctx.WaitSignalAsync("approval", ct), ct);
+        await ctx.WaitSignalAsync("approval");
+        await ctx.RunStepAsync("approve", step => ctx.WaitSignalAsync("approval"));
         Assert.Equal(["wait:approval", "wait:approval"], ctx.Events);
         Assert.Equal([true, true, true, false], ctx.Steps.Select(step => step.Checked));
     }

@@ -92,22 +92,18 @@ public sealed class SlowSuccessJob(IJobs jobs)
         // Tenant witness, one per attempt. Comparing events.tenant_id to jobs.tenant_id would be
         // tautological - two projections of one stored value - so the only non-circular question is
         // what the HANDLER saw after the whole enqueue, claim and dispatch path, which is this.
-        await ctx.NoteAsync($"tenant {ctx.TenantName ?? "-"}", ct);
+        await ctx.NoteAsync($"tenant {ctx.TenantName ?? "-"}");
 
         for (var step = 1; step <= input.StepCount; step++)
         {
             var name = $"step-{step}";
-            await ctx.RunStepAsync(
-                name,
-                async (step, ct) =>
-                {
-                    await StepBodyNote.WriteAsync(jobs, ctx, name, ct);
-                    await Task.Delay(input.StepDelayMs, ct);
-                },
-                ct: ct
-            );
-            await StepBodyNote.WriteDoneAsync(ctx, name, ct);
-            await ctx.SetProgressAsync(step * 100 / input.StepCount, ct);
+            await ctx.RunStepAsync(name, async step =>
+            {
+                await StepBodyNote.WriteAsync(jobs, ctx, name, ct);
+                await Task.Delay(input.StepDelayMs, ct);
+            });
+            await StepBodyNote.WriteDoneAsync(ctx, name);
+            await ctx.SetProgressAsync(step * 100 / input.StepCount);
         }
 
         return $"done: {input.Label}";
@@ -121,10 +117,10 @@ public static class FlakyOnceJob
     [Job("flaky-once", MaxAttempts = 5, Backoff = "2s..4s")]
     public static async Task<string> Handle(FlakyOnce input, JobContext ctx, CancellationToken ct)
     {
-        var primed = await ctx.ExistsVariableAsync("primed", ct);
+        var primed = await ctx.ExistsVariableAsync("primed");
         if (!primed)
         {
-            await ctx.SetVariableAsync("primed", true, ct);
+            await ctx.SetVariableAsync("primed", true);
             throw new InvalidOperationException($"Transient glitch handling '{input.Label}' (succeeds on retry).");
         }
 
@@ -167,10 +163,10 @@ public static class FanOutJob
         var children = new List<EnqueueJobResponse>(input.ChildCount);
         for (var i = 0; i < input.ChildCount; i++)
         {
-            children.Add(await ctx.EnqueueChildAsync($"child-{i}", new SteadySuccess($"{input.Label}-child-{i}", 50), ct: ct));
+            children.Add(await ctx.EnqueueChildAsync($"child-{i}", new SteadySuccess($"{input.Label}-child-{i}", 50)));
         }
 
-        var joined = await ctx.WaitChildrenAsync(children, ct);
+        var joined = await ctx.WaitChildrenAsync(children);
         var succeeded = joined.Children.Count(outcome => outcome.Succeeded);
         return $"fan-out {input.Label}: {succeeded}/{joined.Children.Count} children succeeded";
     }
@@ -192,16 +188,15 @@ public static class AtMostOnceChargeJob
     [Job("at-most-once-charge", MaxAttempts = 3, Backoff = "2s..4s")]
     public static async Task<string> Handle(AtMostOnceCharge input, JobContext ctx, CancellationToken ct)
     {
-        await ctx.NoteAsync($"tenant {ctx.TenantName ?? "-"}", ct);
+        await ctx.NoteAsync($"tenant {ctx.TenantName ?? "-"}");
         await ctx.RunStepAsync(
             "charge",
-            async (step, ct) =>
+            async step =>
             {
-                await ctx.NoteAsync("charge-body", ct);
+                await ctx.NoteAsync("charge-body");
                 await Task.Delay(input.WorkMs, ct);
             },
-            options => options.AtMostOnce(),
-            ct
+            options => options.AtMostOnce()
         );
 
         return $"charged: {input.Label}";
@@ -246,7 +241,7 @@ public static class MeteredJob
 
     private static async Task<string> AdmitAsync(string label, JobContext ctx, CancellationToken ct)
     {
-        await ctx.NoteAsync("metered-admitted", ct);
+        await ctx.NoteAsync("metered-admitted");
         // Long enough that a kill can land inside an admitted attempt, whose reclaim is then metered again.
         await Task.Delay(MeteredDwellMs, ct);
         return $"metered: {label}";
@@ -267,16 +262,12 @@ public sealed class LanedJob(IJobs jobs)
         for (var step = 1; step <= input.StepCount; step++)
         {
             var name = $"step-{step}";
-            await ctx.RunStepAsync(
-                name,
-                async (step, ct) =>
-                {
-                    await StepBodyNote.WriteAsync(jobs, ctx, name, ct);
-                    await Task.Delay(input.StepDelayMs, ct);
-                },
-                ct: ct
-            );
-            await StepBodyNote.WriteDoneAsync(ctx, name, ct);
+            await ctx.RunStepAsync(name, async step =>
+            {
+                await StepBodyNote.WriteAsync(jobs, ctx, name, ct);
+                await Task.Delay(input.StepDelayMs, ct);
+            });
+            await StepBodyNote.WriteDoneAsync(ctx, name);
         }
 
         return $"laned: {input.Label}";
@@ -294,10 +285,10 @@ internal static class StepBodyNote
         // A body that finds its step already succeeded says so; why that read is exact is stated once, at Acta Verify's
         // ChaosJobs.NoteStepBodyAsync.
         var succeeded = await HasSucceededAsync(jobs, ctx.JobId, name, ct);
-        await ctx.NoteAsync(succeeded ? $"step-body-after-success {name}" : $"step-body {name}", ct);
+        await ctx.NoteAsync(succeeded ? $"step-body-after-success {name}" : $"step-body {name}");
     }
 
-    public static Task WriteDoneAsync(JobContext ctx, string name, CancellationToken ct) => ctx.NoteAsync($"step-done {name}", ct);
+    public static Task WriteDoneAsync(JobContext ctx, string name) => ctx.NoteAsync($"step-done {name}");
 
     private static async Task<bool> HasSucceededAsync(IJobs jobs, long jobId, string name, CancellationToken ct)
     {

@@ -11,14 +11,12 @@ public abstract partial class JobContext
     /// <param name="name">Dotted-kebab wait name, unique per Job; identifies the timer across replays.</param>
     /// <param name="delay">Wait length from DB now, sub-second rounding up; zero or less arms nothing, and an armed timer still decides.</param>
     /// <param name="reasonMessage">Operator-readable suspend reason.</param>
-    /// <param name="ct">Cancellation; linked with the per-attempt <see cref="CancellationToken"/>.</param>
-    public async Task SleepAsync(string name, TimeSpan delay, string? reasonMessage = null, CancellationToken ct = default)
+    public async Task SleepAsync(string name, TimeSpan delay, string? reasonMessage = null)
     {
         ThrowIfInAtMostOnceStep(nameof(SleepAsync));
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         var seconds = delay <= TimeSpan.Zero ? 0 : DurationSyntax.ToWholeSeconds(delay, nameof(delay));
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        await SleepCoreAsync(name, TimeSpan.FromSeconds(seconds), resumeAtUtc: null, reasonMessage, linked.Token);
+        await SleepCoreAsync(name, TimeSpan.FromSeconds(seconds), resumeAtUtc: null, reasonMessage, CancellationToken);
     }
 
     /// <summary>
@@ -26,12 +24,11 @@ public abstract partial class JobContext
     /// Whether the instant is already due is decided by DB UTC time inside the timer routine, not the app
     /// clock, so a past instant consumes immediately and the handler proceeds.
     /// </summary>
-    public async Task SleepUntilAsync(string name, DateTimeOffset resumeAtUtc, string? reasonMessage = null, CancellationToken ct = default)
+    public async Task SleepUntilAsync(string name, DateTimeOffset resumeAtUtc, string? reasonMessage = null)
     {
         ThrowIfInAtMostOnceStep(nameof(SleepUntilAsync));
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        await SleepCoreAsync(name, delay: null, resumeAtUtc.UtcDateTime, reasonMessage, linked.Token);
+        await SleepCoreAsync(name, delay: null, resumeAtUtc.UtcDateTime, reasonMessage, CancellationToken);
     }
 
     /// <summary>
@@ -54,58 +51,53 @@ public abstract partial class JobContext
     /// the wait returns because the signal is now <c>Set</c>. Suspending is budget-neutral.
     /// </summary>
     /// <param name="name">Kebab-case signal name, unique per Job; identifies the signal across replays.</param>
-    /// <param name="ct">Cancellation; linked with the per-attempt <see cref="CancellationToken"/>.</param>
-    public async Task WaitSignalAsync(string name, CancellationToken ct = default)
+    public async Task WaitSignalAsync(string name)
     {
         ThrowIfInAtMostOnceStep(nameof(WaitSignalAsync));
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        ThrowIfTimedOut(await WaitSignalCoreAsync(name, linked.Token), name);
+        ThrowIfTimedOut(await WaitSignalCoreAsync(name, CancellationToken), name);
     }
 
     /// <summary>
-    /// Typed-payload variant of <see cref="WaitSignalAsync(string, CancellationToken)"/>. Deserializes the
+    /// Typed-payload variant of <see cref="WaitSignalAsync(string)"/>. Deserializes the
     /// raised payload through the registered serializer. A presence-only signal (raised without a value)
     /// returns <c>default</c>.
     /// </summary>
-    public async Task<T?> WaitSignalAsync<T>(string name, CancellationToken ct = default)
+    public async Task<T?> WaitSignalAsync<T>(string name)
     {
         ThrowIfInAtMostOnceStep(nameof(WaitSignalAsync));
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        var outcome = ThrowIfTimedOut(await WaitSignalCoreAsync(name, linked.Token), name);
+        var outcome = ThrowIfTimedOut(await WaitSignalCoreAsync(name, CancellationToken), name);
         return ReadSignalValue<T>(name, outcome);
     }
 
     /// <summary>
-    /// Bounded twin of <see cref="WaitSignalAsync(string, CancellationToken)"/>, answering whether the signal arrived. The
+    /// Bounded twin of <see cref="WaitSignalAsync(string)"/>, answering whether the signal arrived. The
     /// first pass stores <c>db_now + timeout</c> (whole seconds, rounded up, at least one) as the wait's expiration, and a
     /// replay reuses that instant and never extends it. A raise landing before the replayed wait settles it is still
     /// taken; once it settles <c>Expired</c> the outcome reports <see cref="SignalWaitOutcome.TimedOut"/>, and
     /// <see cref="SignalWaitOutcome.ThrowIfTimedOut"/> fails the job with it.
     /// </summary>
-    public async Task<SignalWaitOutcome> WaitSignalAsync(string name, TimeSpan timeout, CancellationToken ct = default)
+    public async Task<SignalWaitOutcome> WaitSignalAsync(string name, TimeSpan timeout)
     {
         ThrowIfInAtMostOnceStep(nameof(WaitSignalAsync));
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         var seconds = ToWaitTimeoutSeconds(timeout);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        var outcome = await WaitSignalCoreAsync(name, seconds, linked.Token);
+        var outcome = await WaitSignalCoreAsync(name, seconds, CancellationToken);
         return outcome.TimedOut ? SignalWaitOutcome.Expired(name) : SignalWaitOutcome.Signalled(name);
     }
 
     /// <summary>
-    /// Typed twin of <see cref="WaitSignalAsync(string, TimeSpan, CancellationToken)"/>: <c>Value</c> is the raised
+    /// Typed twin of <see cref="WaitSignalAsync(string, TimeSpan)"/>: <c>Value</c> is the raised
     /// payload, <c>default</c> on a timeout and on a presence-only raise, and <see cref="SignalWaitOutcome{T}.ValueOrThrow"/>
     /// reads it or fails the job with the timeout.
     /// </summary>
-    public async Task<SignalWaitOutcome<T>> WaitSignalAsync<T>(string name, TimeSpan timeout, CancellationToken ct = default)
+    public async Task<SignalWaitOutcome<T>> WaitSignalAsync<T>(string name, TimeSpan timeout)
     {
         ThrowIfInAtMostOnceStep(nameof(WaitSignalAsync));
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         var seconds = ToWaitTimeoutSeconds(timeout);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        var outcome = await WaitSignalCoreAsync(name, seconds, linked.Token);
+        var outcome = await WaitSignalCoreAsync(name, seconds, CancellationToken);
         if (outcome.TimedOut)
         {
             return SignalWaitOutcome<T>.Expired(name);
@@ -115,29 +107,27 @@ public abstract partial class JobContext
     }
 
     /// <summary>
-    /// <see cref="WaitSignalAsync(string, TimeSpan, CancellationToken)"/> bounded by an instant rather than a length:
+    /// <see cref="WaitSignalAsync(string, TimeSpan)"/> bounded by an instant rather than a length:
     /// <paramref name="until"/> is stored as the wait's expiration, and a wait first armed at or past it times out at
     /// once, so a deadline several waits share is the same instant at each, and a restart after it meets it again.
     /// </summary>
-    public async Task<SignalWaitOutcome> WaitSignalAsync(string name, DateTimeOffset until, CancellationToken ct = default)
+    public async Task<SignalWaitOutcome> WaitSignalAsync(string name, DateTimeOffset until)
     {
         ThrowIfInAtMostOnceStep(nameof(WaitSignalAsync));
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        var outcome = await WaitSignalUntilCoreAsync(name, until.UtcDateTime, linked.Token);
+        var outcome = await WaitSignalUntilCoreAsync(name, until.UtcDateTime, CancellationToken);
         return outcome.TimedOut ? SignalWaitOutcome.Expired(name) : SignalWaitOutcome.Signalled(name);
     }
 
     /// <summary>
-    /// Typed twin of <see cref="WaitSignalAsync(string, DateTimeOffset, CancellationToken)"/>, read as
-    /// <see cref="WaitSignalAsync{T}(string, TimeSpan, CancellationToken)"/> reads its value.
+    /// Typed twin of <see cref="WaitSignalAsync(string, DateTimeOffset)"/>, read as
+    /// <see cref="WaitSignalAsync{T}(string, TimeSpan)"/> reads its value.
     /// </summary>
-    public async Task<SignalWaitOutcome<T>> WaitSignalAsync<T>(string name, DateTimeOffset until, CancellationToken ct = default)
+    public async Task<SignalWaitOutcome<T>> WaitSignalAsync<T>(string name, DateTimeOffset until)
     {
         ThrowIfInAtMostOnceStep(nameof(WaitSignalAsync));
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        var outcome = await WaitSignalUntilCoreAsync(name, until.UtcDateTime, linked.Token);
+        var outcome = await WaitSignalUntilCoreAsync(name, until.UtcDateTime, CancellationToken);
         return outcome.TimedOut
             ? SignalWaitOutcome<T>.Expired(name)
             : SignalWaitOutcome<T>.Signalled(name, outcome.ValueFormatId != 0, ReadSignalValue<T>(name, outcome));

@@ -17,13 +17,12 @@ public sealed class JobContextWaitTimeoutTests
     {
         // A remaining time computed against a deadline goes negative on the replay after it. The wait has to reach the
         // store, which answers from the expiration the first pass stored, rather than throw before it.
-        var ct = TestContext.Current.CancellationToken;
         var ctx = new BoundRecordingContext();
         var timeout = TimeSpan.FromSeconds(seconds);
 
-        await ctx.WaitSignalAsync("go", timeout, ct);
-        await ctx.WaitSignalAsync<string>("go", timeout, ct);
-        await ctx.WaitChildAsync(await ctx.EnqueueChildAsync("only", new { }, ct: ct), timeout, ct);
+        await ctx.WaitSignalAsync("go", timeout);
+        await ctx.WaitSignalAsync<string>("go", timeout);
+        await ctx.WaitChildAsync(await ctx.EnqueueChildAsync("only", new { }), timeout);
 
         Assert.Equal<int?>([1, 1, 1], ctx.Bounds);
     }
@@ -35,10 +34,9 @@ public sealed class JobContextWaitTimeoutTests
     {
         // A delay computed against a deadline goes negative on the replay after it. The sleep still reaches the store,
         // which consumes the timer the first pass armed, so that timer does not stay pending and refuse a later sleep.
-        var ct = TestContext.Current.CancellationToken;
         var ctx = new SleepRecordingContext();
 
-        await ctx.SleepAsync("cool-down", TimeSpan.FromSeconds(seconds), ct: ct);
+        await ctx.SleepAsync("cool-down", TimeSpan.FromSeconds(seconds));
 
         Assert.Equal<TimeSpan?>([TimeSpan.Zero], ctx.Delays);
     }
@@ -46,10 +44,9 @@ public sealed class JobContextWaitTimeoutTests
     [Fact]
     public async Task A_subclass_implementing_only_the_unbounded_sink_still_serves_a_bounded_wait()
     {
-        var ct = TestContext.Current.CancellationToken;
         var ctx = new RecordingJobContext();
 
-        var result = await ctx.WaitSignalAsync("go", TimeSpan.FromMinutes(5), ct);
+        var result = await ctx.WaitSignalAsync("go", TimeSpan.FromMinutes(5));
 
         Assert.True(result.Received);
         Assert.False(result.TimedOut);
@@ -59,17 +56,16 @@ public sealed class JobContextWaitTimeoutTests
     [Fact]
     public async Task A_bounded_child_wait_validates_its_arguments_before_any_store_call()
     {
-        var ct = TestContext.Current.CancellationToken;
         var ctx = new RecordingJobContext();
-        var child = await ctx.EnqueueChildAsync("only", new { }, ct: ct);
+        var child = await ctx.EnqueueChildAsync("only", new { });
 
-        var badTimeout = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ctx.WaitChildAsync(child, TimeSpan.MaxValue, ct));
-        var badId = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ctx.WaitChildAsync(Child(0), TimeSpan.FromMinutes(5), ct));
+        var badTimeout = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ctx.WaitChildAsync(child, TimeSpan.MaxValue));
+        var badId = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ctx.WaitChildAsync(Child(0), TimeSpan.FromMinutes(5)));
         // A handle without a ref would wait on a latch no child raises, since the latch is named by the ref.
         var noRef = new EnqueueJobResponse(child.JobId, default, EnqueueJobAction.Inserted);
-        var badRef = await Assert.ThrowsAsync<ArgumentException>(() => ctx.WaitChildAsync(noRef, TimeSpan.FromMinutes(5), ct));
-        var badMember = await Assert.ThrowsAsync<ArgumentException>(() => ctx.WaitChildrenAsync([child, noRef], ct));
-        await Assert.ThrowsAsync<ArgumentNullException>(() => ctx.WaitChildAsync(null!, TimeSpan.FromMinutes(5), ct));
+        var badRef = await Assert.ThrowsAsync<ArgumentException>(() => ctx.WaitChildAsync(noRef, TimeSpan.FromMinutes(5)));
+        var badMember = await Assert.ThrowsAsync<ArgumentException>(() => ctx.WaitChildrenAsync([child, noRef]));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => ctx.WaitChildAsync(null!, TimeSpan.FromMinutes(5)));
 
         // Each throw names the argument the caller actually got wrong, not whichever guard ran first.
         Assert.Equal("timeout", badTimeout.ParamName);
@@ -82,11 +78,10 @@ public sealed class JobContextWaitTimeoutTests
     [Fact]
     public async Task A_child_landing_before_the_deadline_returns_its_outcome_and_cancels_nothing()
     {
-        var ct = TestContext.Current.CancellationToken;
         var ctx = new RecordingJobContext();
-        var child = await ctx.EnqueueChildAsync("only", new { }, ct: ct);
+        var child = await ctx.EnqueueChildAsync("only", new { });
 
-        var result = await ctx.WaitChildAsync(child, TimeSpan.FromMinutes(5), ct);
+        var result = await ctx.WaitChildAsync(child, TimeSpan.FromMinutes(5));
 
         Assert.False(result.TimedOut);
         Assert.Equal((child.JobId, child.JobRef), (result.JobId, result.JobRef));
@@ -97,10 +92,9 @@ public sealed class JobContextWaitTimeoutTests
     [Fact]
     public async Task A_timed_out_child_wait_cancels_the_child_before_it_returns()
     {
-        var ct = TestContext.Current.CancellationToken;
         var ctx = new TimingOutChildContext();
 
-        var result = await ctx.WaitChildAsync(Child(7), TimeSpan.FromMinutes(5), ct);
+        var result = await ctx.WaitChildAsync(Child(7), TimeSpan.FromMinutes(5));
 
         // The ordering is the point: the handler must never regain control while the subtree it gave
         // up on is still live. The outcome reports Cancelled, the status Acta drove the child to.
@@ -113,12 +107,11 @@ public sealed class JobContextWaitTimeoutTests
     [Fact]
     public async Task A_bounded_wrapper_rejects_its_timeout_before_it_starts_a_child()
     {
-        var ct = TestContext.Current.CancellationToken;
         var ctx = new RecordingJobContext();
         var tooLong = TimeSpan.MaxValue;
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ctx.CallChildAsync("only", new { }, tooLong, ct));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ctx.MapAsync("grp", (int[])[1], i => i, i => new { }, tooLong, ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ctx.CallChildAsync("only", new { }, tooLong));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ctx.MapAsync("grp", (int[])[1], i => i, i => new { }, tooLong));
 
         // Every wrapper starts its children before it waits on any of them, so a rejected timeout must
         // not leave enqueued work that nothing is going to join on.
@@ -128,10 +121,9 @@ public sealed class JobContextWaitTimeoutTests
     [Fact]
     public async Task An_empty_bounded_group_wait_resolves_without_touching_the_store()
     {
-        var ct = TestContext.Current.CancellationToken;
         var ctx = new RecordingJobContext();
 
-        var result = await ctx.WaitChildrenAsync([], TimeSpan.FromMinutes(5), ct);
+        var result = await ctx.WaitChildrenAsync([], TimeSpan.FromMinutes(5));
 
         Assert.Empty(result.Children);
         Assert.False(result.TimedOut);
@@ -142,11 +134,10 @@ public sealed class JobContextWaitTimeoutTests
     [Fact]
     public async Task A_timed_out_group_member_reports_the_timeout_and_is_cancelled()
     {
-        var ct = TestContext.Current.CancellationToken;
         var ctx = new TimingOutChildContext();
 
         var seven = Child(7);
-        var result = await ctx.WaitChildrenAsync([seven, Child(9)], TimeSpan.FromMinutes(5), ct);
+        var result = await ctx.WaitChildrenAsync([seven, Child(9)], TimeSpan.FromMinutes(5));
 
         Assert.True(result.TimedOut);
         Assert.False(result.Succeeded);
@@ -166,10 +157,9 @@ public sealed class JobContextWaitTimeoutTests
     [Fact]
     public async Task Every_group_member_waits_toward_the_stored_deadline_itself()
     {
-        var ct = TestContext.Current.CancellationToken;
         var ctx = new FixedDeadlineContext();
 
-        await ctx.WaitChildrenAsync([Child(7), Child(9), Child(11)], TimeSpan.FromMinutes(5), ct);
+        await ctx.WaitChildrenAsync([Child(7), Child(9), Child(11)], TimeSpan.FromMinutes(5));
 
         // Each member is bounded by the one stored instant rather than by a length measured when the walk
         // reaches it, so however long the walk takes, no member's expiry lands past the group's deadline.
@@ -185,10 +175,9 @@ public sealed class JobContextWaitTimeoutTests
     [InlineData(5000, 5)]
     public async Task A_group_bound_reaches_its_deadline_in_whole_seconds_rounded_up(int milliseconds, int seconds)
     {
-        var ct = TestContext.Current.CancellationToken;
         var ctx = new FixedDeadlineContext();
 
-        await ctx.WaitChildrenAsync([Child(7), Child(9)], TimeSpan.FromMilliseconds(milliseconds), ct);
+        await ctx.WaitChildrenAsync([Child(7), Child(9)], TimeSpan.FromMilliseconds(milliseconds));
 
         // A single child's bound rounds up to whole seconds, and a group's is documented the same: a millisecond
         // passed through as written would be spent by the round trip that stores it.
@@ -210,12 +199,11 @@ public sealed class JobContextWaitTimeoutTests
     [Fact]
     public async Task The_group_deadline_checkpoint_is_named_by_the_children_not_by_their_order()
     {
-        var ct = TestContext.Current.CancellationToken;
         var ascending = new TimingOutChildContext();
         var descending = new TimingOutChildContext();
 
-        await ascending.WaitChildrenAsync([Child(7), Child(9)], TimeSpan.FromMinutes(5), ct);
-        var result = await descending.WaitChildrenAsync([Child(9), Child(7)], TimeSpan.FromMinutes(5), ct);
+        await ascending.WaitChildrenAsync([Child(7), Child(9)], TimeSpan.FromMinutes(5));
+        var result = await descending.WaitChildrenAsync([Child(9), Child(7)], TimeSpan.FromMinutes(5));
 
         // The checkpoint names the SET of children, so a handler that lists the same ids in a different order
         // between replays cannot mint a second deadline and restart the group's budget.

@@ -35,7 +35,7 @@ public sealed class ChildNameProtocolTests
     {
         var ctx = new RecordingJobContext();
 
-        await ctx.MapAsync("resize", new[] { key }, k => k, _ => new { }, TestContext.Current.CancellationToken);
+        await ctx.MapAsync("resize", new[] { key }, k => k, _ => new { });
 
         Assert.Equal(expected, Assert.Single(ctx.Started).Name);
     }
@@ -43,14 +43,11 @@ public sealed class ChildNameProtocolTests
     [Fact]
     public async Task A_group_has_95_characters_of_room_beside_a_hashed_key()
     {
-        var ct = TestContext.Current.CancellationToken;
         var fits = new RecordingJobContext();
         var over = new RecordingJobContext();
 
-        await fits.MapAsync(new string('g', 95), HashedKey, k => k, _ => new { }, ct);
-        var thrown = await Assert.ThrowsAsync<ArgumentException>(() =>
-            over.MapAsync(new string('g', 96), HashedKey, k => k, _ => new { }, ct)
-        );
+        await fits.MapAsync(new string('g', 95), HashedKey, k => k, _ => new { });
+        var thrown = await Assert.ThrowsAsync<ArgumentException>(() => over.MapAsync(new string('g', 96), HashedKey, k => k, _ => new { }));
 
         Assert.Equal(NameSyntax.ExtendedMaxLength, Assert.Single(fits.Started).Name.Length);
         Assert.Equal("groupName", thrown.ParamName);

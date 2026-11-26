@@ -15,7 +15,7 @@ public sealed class ChaosJobs(IJobs jobs)
     public async Task<string> SlowSuccess(WorkInput input, JobContext ctx, CancellationToken ct)
     {
         // The tenant the handler saw after enqueue, claim, dispatch and decode; certify.sql check 13 compares it.
-        await ctx.NoteAsync($"tenant {ctx.TenantName ?? "-"}", ct);
+        await ctx.NoteAsync($"tenant {ctx.TenantName ?? "-"}");
         return await StepsAsync(input, ctx, ct);
     }
 
@@ -23,9 +23,9 @@ public sealed class ChaosJobs(IJobs jobs)
     [Job("laned")]
     public async Task<string> Laned(WorkInput input, JobContext ctx, CancellationToken ct)
     {
-        await ctx.NoteAsync("begin " + input.Key, ct);
+        await ctx.NoteAsync("begin " + input.Key);
         var result = await StepsAsync(input, ctx, ct);
-        await ctx.NoteAsync("end " + input.Key, ct);
+        await ctx.NoteAsync("end " + input.Key);
         return result;
     }
 
@@ -45,17 +45,16 @@ public sealed class ChaosJobs(IJobs jobs)
     [Job("at-most-once-charge", MaxAttempts = 3, Backoff = "2s..4s")]
     public static async Task<string> Charge(WorkInput input, JobContext ctx, CancellationToken ct)
     {
-        await ctx.NoteAsync($"tenant {ctx.TenantName ?? "-"}", ct);
+        await ctx.NoteAsync($"tenant {ctx.TenantName ?? "-"}");
         await ctx.RunStepAsync(
             "effect",
-            async (step, ct) =>
+            async step =>
             {
                 // Its own operation, so the note survives when the step's outcome does not.
-                await ctx.NoteAsync("charge-body", ct);
+                await ctx.NoteAsync("charge-body");
                 await Task.Delay(input.WorkMs, ct);
             },
-            options => options.AtMostOnce(),
-            ct
+            options => options.AtMostOnce()
         );
         return Hash(input.Key);
     }
@@ -67,20 +66,16 @@ public sealed class ChaosJobs(IJobs jobs)
         {
             var number = i;
             var name = $"step-{number}";
-            sum += await ctx.RunStepAsync(
-                name,
-                async (step, ct) =>
-                {
-                    await NoteStepBodyAsync(ctx, name, ct);
-                    await Task.Delay(input.WorkMs, ct);
-                    return number * 7L;
-                },
-                ct: ct
-            );
+            sum += await ctx.RunStepAsync(name, async step =>
+            {
+                await NoteStepBodyAsync(ctx, name, ct);
+                await Task.Delay(input.WorkMs, ct);
+                return number * 7L;
+            });
 
             // The step returned, so its success committed: certify.sql check 7 reads a body run in a later attempt than
             // this note as a replay.
-            await ctx.NoteAsync($"step-done {name}", ct);
+            await ctx.NoteAsync($"step-done {name}");
         }
         return sum.ToString(CultureInfo.InvariantCulture);
     }
@@ -93,7 +88,7 @@ public sealed class ChaosJobs(IJobs jobs)
         // Pending row, and a stale attempt cannot flip that row while this attempt holds the job, because the execution
         // fence refuses its writes. A stale attempt that reads Succeeded is refused this note by the same fence.
         var succeeded = await HasSucceededAsync(ctx.JobId, name, ct);
-        await ctx.NoteAsync(succeeded ? $"step-body-after-success {name}" : $"step-body {name}", ct);
+        await ctx.NoteAsync(succeeded ? $"step-body-after-success {name}" : $"step-body {name}");
     }
 
     private async Task<bool> HasSucceededAsync(long jobId, string name, CancellationToken ct)
@@ -114,7 +109,7 @@ public sealed class ChaosJobs(IJobs jobs)
     private static async Task<string> AdmitAsync(WorkInput input, JobContext ctx, CancellationToken ct)
     {
         // Written first, so it stands for the instant the meter admitted this attempt; certify.sql check 14 counts them.
-        await ctx.NoteAsync("metered-admitted", ct);
+        await ctx.NoteAsync("metered-admitted");
         await Task.Delay(input.WorkMs, ct);
         return Hash(input.Key);
     }

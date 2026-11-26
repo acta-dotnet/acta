@@ -78,28 +78,24 @@ namespace Acta.Learn.OwnStatusPage
     public sealed class PrepareOrderJob
     {
         [Job("prepare-order", MaxAttempts = 3, Backoff = "2s")]
-        public async Task Handle(PrepareOrder order, JobContext ctx, CancellationToken ct)
+        public async Task Handle(PrepareOrder order, JobContext ctx)
         {
-            await ctx.RunStepAsync(
-                "charge",
-                async (step, ct) =>
+            await ctx.RunStepAsync("charge", async step =>
+            {
+                // learn: 1. Keep what the screen shows in a variable
+                // The status says where the job is in Acta's terms. What it is doing in your terms is a variable
+                // the handler writes as the work advances, inside the step, so a replay does not write it again.
+                await ctx.SetVariableAsync("stage", "charging");
+                // learn: end
+                if (ctx.ExecutionNumber == 1)
                 {
-                    // learn: 1. Keep what the screen shows in a variable
-                    // The status says where the job is in Acta's terms. What it is doing in your terms is a variable
-                    // the handler writes as the work advances, inside the step, so a replay does not write it again.
-                    await ctx.SetVariableAsync("stage", "charging", ct);
-                    // learn: end
-                    if (ctx.ExecutionNumber == 1)
-                    {
-                        throw new InvalidOperationException("the payment provider timed out");
-                    }
-                },
-                ct
-            );
+                    throw new InvalidOperationException("the payment provider timed out");
+                }
+            });
 
-            await ctx.RunStepAsync("hand-to-warehouse", async (step, ct) => await ctx.SetVariableAsync("stage", "packing", ct), ct);
-            await ctx.WaitSignalAsync("packed", ct);
-            await ctx.SetVariableAsync("stage", "shipped", ct);
+            await ctx.RunStepAsync("hand-to-warehouse", async step => await ctx.SetVariableAsync("stage", "packing"));
+            await ctx.WaitSignalAsync("packed");
+            await ctx.SetVariableAsync("stage", "shipped");
         }
     }
 }

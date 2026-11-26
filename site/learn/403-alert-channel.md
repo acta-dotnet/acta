@@ -48,24 +48,33 @@ await context.AlertAsync(
     message: $"Only {input.FreePercent}% free on {input.Server}.",
     severityCode: AlertSeverityCode.Error,
     channelName: "ops",
-    deduplicationKey: $"disk:{input.Server}",
-    ct: ct
+    deduplicationKey: $"disk:{input.Server}"
 );
 ```
 
 In `alert-channel.cs` (excerpt):
 
 ```csharp
-await context.AlertAsync(
-    title: $"Low disk space on {input.Server}",
-    message: $"Only {input.FreePercent}% free on {input.Server}.",
-    severityCode: AlertSeverityCode.Error,
-    channelName: "ops",
-    deduplicationKey: $"disk:{input.Server}",
-    ct: ct
-);
-Console.WriteLine($"[{input.Server}] low disk - alerted ops ({input.FreePercent}% free)");
-return;
+[Job("check-disk-space")]
+public async Task Handle(CheckDiskSpace input, JobContext context, CancellationToken ct)
+{
+    await Task.Delay(50, ct);
+
+    if (input.FreePercent < 10)
+    {
+        await context.AlertAsync(
+            title: $"Low disk space on {input.Server}",
+            message: $"Only {input.FreePercent}% free on {input.Server}.",
+            severityCode: AlertSeverityCode.Error,
+            channelName: "ops",
+            deduplicationKey: $"disk:{input.Server}"
+        );
+        Console.WriteLine($"[{input.Server}] low disk - alerted ops ({input.FreePercent}% free)");
+        return;
+    }
+
+    Console.WriteLine($"[{input.Server}] disk OK ({input.FreePercent}% free)");
+}
 ```
 
 ## 3. Run it and check the output

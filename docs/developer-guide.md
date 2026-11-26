@@ -175,14 +175,13 @@ Retention follows the same rule. A permanent job keeps its steps and the childre
 ```csharp
 [Job("import-files", ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]
 [Schedule("hourly", "PT1H", MaxOutstanding = 1)]
-public async Task ImportFiles(JobContext ctx, CancellationToken ct)
+public async Task ImportFiles(JobContext ctx)
 {
     // One root per admitted hour: its children and steps belong to it, and retention purges it once it is terminal.
     // A manual trigger carries no occurrence, so a step freezes the hour once for every re-entry.
     var hour = await ctx.RunStepAsync(
         "hour",
-        (step, ct) => Task.FromResult(ctx.TriggeringSchedules.Count > 0 ? ctx.TriggeringSchedules[0].OccurrenceAtUtc : DateTime.UtcNow),
-        ct
+        step => Task.FromResult(ctx.TriggeringSchedules.Count > 0 ? ctx.TriggeringSchedules[0].OccurrenceAtUtc : DateTime.UtcNow)
     );
 }
 ```
@@ -194,14 +193,14 @@ A step retries through its job. A body that throws fails the attempt, which spen
 `ctx.IsLastAttempt` is true when a retryable failure of this attempt would end the job for good, or on a permanent job its current firing (the next firing starts with a fresh budget): the failures already charged leave no `MaxAttempts` budget for a retry, or the retry's backoff would land past a `Strict` deadline. It counts charged failures, not `ExecutionNumber`, which also rises on reclaims and on resumes that spend nothing. The completion reads the time left to a `Strict` deadline again when it lands, so when that time is close to the backoff the answer can change between the read and the landing.
 
 ```csharp
-await ctx.RunStepAsync("reserve-stock", (step, ct) => ReserveStockAsync(ct), ct);
+await ctx.RunStepAsync("reserve-stock", step => ReserveStockAsync(ct));
 try
 {
-    await ctx.RunStepAsync("charge-card", (step, ct) => ChargeCardAsync(step.IdempotencyKey, ct), ct);
+    await ctx.RunStepAsync("charge-card", step => ChargeCardAsync(step.IdempotencyKey, ct));
 }
 catch (Exception ex) when (ctx.EndsJob(ex))
 {
-    await ctx.RunStepAsync("release-stock", (step, ct) => ReleaseStockAsync(ct), ct);
+    await ctx.RunStepAsync("release-stock", step => ReleaseStockAsync(ct));
     throw;
 }
 ```
@@ -224,16 +223,15 @@ A check usually prevents the repeat and can still let one through. An at-most-on
 
 #### The step's idempotency key
 
-Every step body and check is handed the step: `(step, ct) => ...`. `step.IdempotencyKey` is a key for the step's outside effect, and it stays the same for as long as the step's row does: across a retry, a crash, a reclaim, a restart, and a later firing of a permanent job that finishes a step an earlier firing began. It is new when the step's row is new in a later execution: after `ctx.ResetStateAsync` when the next firing runs, and after a failed at-most-once step is restarted. The key is a UUID (version 8) in its dashed lowercase form, 36 characters, derived from the job's UUID, the step's name, and the execution that started the step's row, so it fits a provider that takes only a UUID or caps a key near 36 characters. `step.IdempotencyKeyFor("refund")` gives each of several effects in one body a key of its own, and `IJobs.ListStepsAsync` reads a step's key back as `IdempotencyKey`, to find its effect at the provider.
+Every step body and check is handed the step: `step => ...`. `step.IdempotencyKey` is a key for the step's outside effect, and it stays the same for as long as the step's row does: across a retry, a crash, a reclaim, a restart, and a later firing of a permanent job that finishes a step an earlier firing began. It is new when the step's row is new in a later execution: after `ctx.ResetStateAsync` when the next firing runs, and after a failed at-most-once step is restarted. The key is a UUID (version 8) in its dashed lowercase form, 36 characters, derived from the job's UUID, the step's name, and the execution that started the step's row, so it fits a provider that takes only a UUID or caps a key near 36 characters. `step.IdempotencyKeyFor("refund")` gives each of several effects in one body a key of its own, and `IJobs.ListStepsAsync` reads a step's key back as `IdempotencyKey`, to find its effect at the provider.
 
 ```csharp
 var charge = await ctx.RunStepAsync(
     "charge-card",
-    (step, ct) => payments.CreateAsync(
+    step => payments.CreateAsync(
         new PaymentIntentCreateOptions { Amount = order.AmountCents, Currency = "eur", Customer = order.CustomerId },
         new RequestOptions { IdempotencyKey = step.IdempotencyKey },
-        ct),
-    ct);
+        ct));
 ```
 
 Three rules shape such a step, shown here with Stripe's behaviour:
@@ -245,14 +243,14 @@ Three rules shape such a step, shown here with Stripe's behaviour:
 A step's own database write is made safe to repeat with its key too. Keep the key in a unique column of the row the step writes, and a repeat writes nothing new:
 
 ```csharp
-await ctx.RunStepAsync("record-payment", async (step, ct) =>
+await ctx.RunStepAsync("record-payment", async step =>
 {
     // payments.idempotency_key is unique, so a repeat of the step inserts no second row (PostgreSQL and SQLite syntax).
     await db.ExecuteAsync(
         "INSERT INTO payments (idempotency_key, order_id, charge_id) VALUES (@key, @order, @charge) "
             + "ON CONFLICT (idempotency_key) DO NOTHING",
         new { key = step.IdempotencyKey, order = order.Id, charge = charge.Id });
-}, ct);
+});
 ```
 
 A write that cannot be repeated by itself, such as adding to a balance, commits in one transaction with an insert into a table of applied keys: when the key is already there, the step's transaction writes nothing.
@@ -264,8 +262,8 @@ A write that cannot be repeated by itself, such as adding to a balance, commits 
 ```csharp
 var chargeId = await ctx.RunStepWithCheckAsync(
     "charge-card",
-    (step, ct) => bank.ChargeAsync(order.Key, order.Amount, ct),   // the body
-    (step, ct) => bank.FindChargeAsync(order.Key, ct),             // the check
+    step => bank.ChargeAsync(order.Key, order.Amount, ct),   // the body
+    step => bank.FindChargeAsync(order.Key, ct),             // the check
     ct);
 ```
 
@@ -288,7 +286,7 @@ For a side effect where running twice is worse than not running (charging a card
 ```csharp
 try
 {
-    await ctx.RunStepAsync("charge-card", (step, ct) => ChargeCardAsync(ct), o => o.AtMostOnce());
+    await ctx.RunStepAsync("charge-card", step => ChargeCardAsync(ct), o => o.AtMostOnce());
 }
 catch (StepInterruptedException)
 {
@@ -304,7 +302,7 @@ A body that throws leaves the step `Failed`, and `RunStepAsync` throws `StepFail
 A body that cannot know whether its effect happened, such as a capture that timed out after the request left, throws `OutcomeUnknownException` instead of failing. The step then ends as a crash ends it: it stays started, `RunStepAsync` throws `StepInterruptedException`, and neither a retry nor a restart runs the body again, so an operator restart cannot charge twice.
 
 ```csharp
-await ctx.RunStepAsync("charge-card", async (step, ct) =>
+await ctx.RunStepAsync("charge-card", async step =>
 {
     try
     {
@@ -421,7 +419,7 @@ public sealed class LoggingBehavior(ILogger<LoggingBehavior> log) : IJobPipeline
 
 ### Method handler shapes
 
-Four canonical shapes.
+The canonical shapes:
 
 ```csharp
 [Job("add-numbers")]
@@ -458,13 +456,14 @@ Parameter forms:
 ```text
 (TIn)
 (TIn, CancellationToken)
+(TIn, JobContext)
 (TIn, JobContext, CancellationToken)
 ```
 
-The two illegal shapes are synchronous handlers with `JobContext`:
+The illegal shapes are synchronous handlers with `JobContext`, with or without `CancellationToken`:
 
 ```csharp
-void Handle(TIn input, JobContext context, CancellationToken ct);
+void Handle(TIn input, JobContext context);
 TResult Handle(TIn input, JobContext context, CancellationToken ct);
 ```
 
@@ -479,6 +478,7 @@ Only these orderings are valid:
 ```csharp
 Handle(TIn request)
 Handle(TIn request, CancellationToken ct)
+Handle(TIn request, JobContext context)
 Handle(TIn request, JobContext context, CancellationToken ct)
 ```
 
@@ -487,12 +487,11 @@ Invalid:
 ```csharp
 Handle(JobContext context, TIn request, CancellationToken ct)
 Handle(TIn request, CancellationToken ct, JobContext context)
-Handle(TIn request, JobContext context)
 Handle(TIn request, CancellationToken ct, HttpClient http)
 ```
 
 A handler with no input drops the request parameter and keeps the rest of the order, so
-`Handle(CancellationToken ct)` and `Handle(JobContext context, CancellationToken ct)` are the
+`Handle(CancellationToken ct)`, `Handle(JobContext context)` and `Handle(JobContext context, CancellationToken ct)` are the
 payload-less shapes; see [Payload-less jobs](#payload-less-jobs). A handler may instead take several input parameters
 before the rest, `Handle(Guid invoiceId, string recipient, CancellationToken ct)`; see
 [Handlers with several input parameters](#handlers-with-several-input-parameters).
@@ -536,7 +535,7 @@ The input parameter is optional. A job with no logical input omits it:
 [Job("tick")]            public void Handle() { }
 ```
 
-Dropping the input adds three more parameter forms (`()`, `(CancellationToken)`, `(JobContext, CancellationToken)`) with the same return forms. A recurring or scheduled job with no meaningful input is the common case.
+Dropping the input adds the parameter forms `()`, `(CancellationToken)`, `(JobContext)` and `(JobContext, CancellationToken)`, with the same return forms. A recurring or scheduled job with no meaningful input is the common case.
 
 The descriptor's input type is the framework `NoInput` sentinel (`Acta.NoInput`), never written by handler authors, so the one-input invariant holds. The format is `JobPayloadFormat.None`: nothing is serialized.
 
@@ -680,7 +679,7 @@ Minimum guaranteed surface categories:
 * Transition helpers.
 * Alerts.
 
-A child is started from its input, `ctx.CallChildAsync("ship", order, ct)`, which finds the job by the input's type, or from the manifest's generated call, `ctx.CallChildAsync("ship", ShippingJobs.Ship(order), ct)`, which names the job and, for a job with a result, answers `JobOutcome<TResult>` with no type argument. `EnqueueChildAsync` takes both forms too. Use the call when two jobs share an input type, and name the namespace as well when one job is registered in several.
+A child is started from its input, `ctx.CallChildAsync("ship", order)`, which finds the job by the input's type, or from the manifest's generated call, `ctx.CallChildAsync("ship", ShippingJobs.Ship(order))`, which names the job and, for a job with a result, answers `JobOutcome<TResult>` with no type argument. `EnqueueChildAsync` takes both forms too. Use the call when two jobs share an input type, and name the namespace as well when one job is registered in several.
 
 ### Child-job groups: Map and WaitChildren
 
@@ -691,7 +690,7 @@ A child is started from its input, `ctx.CallChildAsync("ship", order, ct)`, whic
 
 ```csharp
 // One child per order; each outcome carries that child's typed result.
-var labels = await ctx.MapAsync("label", orders, o => o.Id, o => ShippingJobs.PrintLabel(new PrintLabel(o.Id)), ct);
+var labels = await ctx.MapAsync("label", orders, o => o.Id, o => ShippingJobs.PrintLabel(new PrintLabel(o.Id)));
 labels.ThrowIfAnyFailed();
 var printed = labels.Items.Select(item => item.Outcome.ValueOrThrow()).ToList();
 ```
@@ -704,7 +703,7 @@ A map's children are keyed deterministically: `{group}/{key}` when the key is lo
 
 ### CancellationToken semantics
 
-The token passed to a handler is the current attempt token, not a logical-job token. It can cancel due to external cancellation, timeout, worker shutdown, lease loss, or a `ctx` write refused because another execution now holds the job.
+An attempt has one cancellation token, not a logical-job token: the handler's `ct`, also `ctx.CancellationToken`. It can cancel due to external cancellation, timeout, worker shutdown, a lost lease or lock, or a `ctx` write refused because another execution now holds the job. No call on `ctx` takes a token: each is cancelled with the attempt. A step body, a check, a lock action and a variable factory take none either and use `ct`. A body that needs a shorter limit links its own source from `ct`, and a wait that needs one takes its `timeout`.
 
 | Cancellation cause   | Final/retry behavior                 |
 | -------------------- | ------------------------------------ |
@@ -1044,9 +1043,9 @@ A step's name is a contract, and so is every other durable name. Acta is contrac
 
 ```csharp
 // The release before:
-await ctx.RunStepAsync("charge-card", (step, ct) => payments.ChargeAsync(invoice, step.IdempotencyKey, ct), ct);
+await ctx.RunStepAsync("charge-card", step => payments.ChargeAsync(invoice, step.IdempotencyKey, ct));
 // This release: a job in flight that already charged under "charge-card" charges again under "charge".
-await ctx.RunStepAsync("charge", (step, ct) => payments.ChargeAsync(invoice, step.IdempotencyKey, ct), ct);
+await ctx.RunStepAsync("charge", step => payments.ChargeAsync(invoice, step.IdempotencyKey, ct));
 ```
 
 - The generator reads each step, signal, timer, variable, and child name passed as a constant or an interpolated string (a hole is written `{}`), in the handler and in the methods of the same project it hands its `JobContext` to, and each step's guard (`AtMostOnce`, a check). A definition stores them as its `manifest`.
@@ -1255,7 +1254,7 @@ touching the policy; to walk the retry path with no forcing at all, give the tes
 public static class FlakyJobs
 {
     [Job("flaky-step", MaxAttempts = 2, Backoff = "0s")]
-    public static Task Handle(FlakyStep input, JobContext ctx, CancellationToken ct)
+    public static Task Handle(FlakyStep input, JobContext ctx)
     {
         // The attempt's own number decides, so nothing is shared with a test running beside this one.
         if (ctx.ExecutionNumber == 1)
@@ -1315,12 +1314,12 @@ public sealed record ApproveExpense(long ExpenseId);
 public static class ExpenseJobs
 {
     [Job("approve-expense")]
-    public static async Task Handle(ApproveExpense input, JobContext ctx, CancellationToken ct)
+    public static async Task Handle(ApproveExpense input, JobContext ctx)
     {
-        var approved = await ctx.WaitSignalAsync<bool>("approval", ct);
+        var approved = await ctx.WaitSignalAsync<bool>("approval");
         if (!approved)
         {
-            await ctx.FailAsync("rejected", ct);
+            await ctx.FailAsync("rejected");
         }
     }
 }

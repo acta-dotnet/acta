@@ -85,7 +85,7 @@ public static class JobCheckStepProbes
     {
         if (input.ResetFirst)
         {
-            await ctx.ResetStateAsync(ct);
+            await ctx.ResetStateAsync();
         }
 
         string receipt;
@@ -99,14 +99,14 @@ public static class JobCheckStepProbes
         }
 
         Returned[ctx.JobId] = receipt;
-        await ctx.WaitSignalAsync("proceed", ct);
+        await ctx.WaitSignalAsync("proceed");
         return receipt;
     }
 
     private static Task<string> ChargeAsync(CheckStepFault input, JobContext ctx, CancellationToken ct) =>
         ctx.RunStepWithCheckAsync(
             "charge",
-            (step, ct) =>
+            step =>
             {
                 var n = Count(BodyInvocations, ctx.JobId);
                 Effects[ctx.JobId] = BodyReceipt;
@@ -120,8 +120,7 @@ public static class JobCheckStepProbes
                 }
                 return Task.FromResult(BodyReceipt);
             },
-            (step, ct) => LookUpAsync(ctx.JobId, ct, failFirst: input.CheckThrows),
-            ct
+            step => LookUpAsync(ctx.JobId, ct, failFirst: input.CheckThrows)
         );
 
     // A count with a value-type result: the check answers the count the provider holds, or null.
@@ -130,17 +129,16 @@ public static class JobCheckStepProbes
     {
         var count = await ctx.RunStepWithCheckAsync(
             "count",
-            (step, ct) =>
+            step =>
             {
                 Count(BodyInvocations, ctx.JobId);
                 Effects[ctx.JobId] = "7";
                 return Task.FromResult(7);
             },
-            async (step, ct) => await LookUpAsync(ctx.JobId, ct) is { } found ? int.Parse(found, CultureInfo.InvariantCulture) : (int?)null,
-            ct
+            async step => await LookUpAsync(ctx.JobId, ct) is { } found ? int.Parse(found, CultureInfo.InvariantCulture) : (int?)null
         );
         Returned[ctx.JobId] = count;
-        await ctx.WaitSignalAsync("proceed", ct);
+        await ctx.WaitSignalAsync("proceed");
         return count;
     }
 
@@ -150,16 +148,15 @@ public static class JobCheckStepProbes
     {
         await ctx.RunStepWithCheckAsync(
             "refund",
-            (step, ct) =>
+            step =>
             {
                 Count(BodyInvocations, ctx.JobId);
                 Effects[ctx.JobId] = "refunded";
                 return Task.CompletedTask;
             },
-            async (step, ct) => await LookUpAsync(ctx.JobId, ct) is not null,
-            ct
+            async step => await LookUpAsync(ctx.JobId, ct) is not null
         );
-        await ctx.WaitSignalAsync("proceed", ct);
+        await ctx.WaitSignalAsync("proceed");
     }
 
     // A wait inside a check step's body, after the body's effect or before it, in the form the input names. The job has
@@ -172,33 +169,30 @@ public static class JobCheckStepProbes
             case "reference":
                 await ctx.RunStepWithCheckAsync(
                     "pack",
-                    async (step, ct) =>
+                    async step =>
                     {
                         await PackAsync(input, ctx, ct);
                         return BodyReceipt;
                     },
-                    (step, ct) => LookUpAsync(ctx.JobId, ct),
-                    ct
+                    step => LookUpAsync(ctx.JobId, ct)
                 );
                 break;
             case "value":
                 await ctx.RunStepWithCheckAsync(
                     "pack",
-                    async (step, ct) =>
+                    async step =>
                     {
                         await PackAsync(input, ctx, ct);
                         return 7;
                     },
-                    async (step, ct) => await LookUpAsync(ctx.JobId, ct) is null ? null : (int?)7,
-                    ct
+                    async step => await LookUpAsync(ctx.JobId, ct) is null ? null : (int?)7
                 );
                 break;
             default:
                 await ctx.RunStepWithCheckAsync(
                     "pack",
-                    (step, ct) => PackAsync(input, ctx, ct),
-                    async (step, ct) => await LookUpAsync(ctx.JobId, ct) is not null,
-                    ct
+                    step => PackAsync(input, ctx, ct),
+                    async step => await LookUpAsync(ctx.JobId, ct) is not null
                 );
                 break;
         }
@@ -214,7 +208,7 @@ public static class JobCheckStepProbes
 
         try
         {
-            await ctx.WaitSignalAsync("packed", ct);
+            await ctx.WaitSignalAsync("packed");
         }
         catch (Exception ex)
         {
@@ -230,17 +224,16 @@ public static class JobCheckStepProbes
     public static async Task CheckStepUnrecorded(JobContext ctx, CancellationToken ct) =>
         await ctx.RunStepWithCheckAsync(
             "charge",
-            (step, ct) =>
+            step =>
             {
                 Count(BodyInvocations, ctx.JobId);
                 return Task.FromResult(new UnserializableOutput(ctx.JobId));
             },
-            (step, ct) =>
+            step =>
             {
                 Count(CheckInvocations, ctx.JobId);
                 return Task.FromResult<UnserializableOutput?>(new UnserializableOutput(ctx.JobId));
-            },
-            ct
+            }
         );
 
     // The charge as an at-most-once step, which takes no check.
@@ -248,12 +241,11 @@ public static class JobCheckStepProbes
     public static Task<string> CheckStepAtMostOnce(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             "charge",
-            (step, ct) =>
+            step =>
             {
                 Count(BodyInvocations, ctx.JobId);
                 return Task.FromResult(BodyReceipt);
             },
-            o => o.AtMostOnce(),
-            ct
+            o => o.AtMostOnce()
         );
 }

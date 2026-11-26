@@ -79,16 +79,12 @@
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;update-inventory&quot;</span>)]</span>
     <span class="k">public</span> <span class="k">async</span> Task Handle(UpdateInventory input, JobContext context, CancellationToken ct)
     {
-<span class="hl">        <span class="k">await</span> context.RunWithLockAsync(</span>
-<span class="hl">            <span class="s">&quot;inventory&quot;</span>,</span>
-<span class="hl">            <span class="k">async</span> token =&gt;</span>
-<span class="hl">            {</span>
-<span class="hl">                Console.WriteLine(<span class="s">$&quot;[{input.Sku}] acquired lock, updating inventory...&quot;</span>);</span>
-<span class="hl">                <span class="k">await</span> Task.Delay(1000, token);</span>
-<span class="hl">                Console.WriteLine(<span class="s">$&quot;[{input.Sku}] done, releasing lock&quot;</span>);</span>
-<span class="hl">            },</span>
-<span class="hl">            ct: ct</span>
-<span class="hl">        );</span>
+<span class="hl">        <span class="k">await</span> context.RunWithLockAsync(<span class="s">&quot;inventory&quot;</span>, <span class="k">async</span> () =&gt;</span>
+<span class="hl">        {</span>
+<span class="hl">            Console.WriteLine(<span class="s">$&quot;[{input.Sku}] acquired lock, updating inventory...&quot;</span>);</span>
+<span class="hl">            <span class="k">await</span> Task.Delay(1000, ct);</span>
+<span class="hl">            Console.WriteLine(<span class="s">$&quot;[{input.Sku}] done, releasing lock&quot;</span>);</span>
+<span class="hl">        });</span>
     }
 }</code></pre></figure>
 </section>

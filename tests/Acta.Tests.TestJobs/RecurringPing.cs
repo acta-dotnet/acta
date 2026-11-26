@@ -61,7 +61,7 @@ public static class RecurringPingHandler
 
         if (CancelOnSequence.TryGetValue(ctx.JobNamespace, out var cancelAt) && sequence == cancelAt)
         {
-            await ctx.CancelAsync($"recurring slot stopped by handler on sequence {sequence}", ct);
+            await ctx.CancelAsync($"recurring slot stopped by handler on sequence {sequence}");
         }
 
         return new RecurringPingResult(sequence);

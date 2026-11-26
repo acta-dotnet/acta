@@ -379,17 +379,10 @@ internal static partial class ManifestDiagnostics
             location
         );
 
-    public static DiagnosticRecord JobContextWithoutCancellationToken(IMethodSymbol method, Location location) =>
-        new(
-            "ACTA0103",
-            $"`[Job]` method `{method.Name}` declares `(TIn, JobContext)` without `CancellationToken`. Context-aware handlers must also accept `CancellationToken`; canonical shape is `Handle(TIn, JobContext, CancellationToken)`.",
-            location
-        );
-
     public static DiagnosticRecord SyncWithJobContext(IMethodSymbol method, Location location) =>
         new(
             "ACTA0103",
-            $"`[Job]` method `{method.Name}` declares `JobContext` but returns synchronously. `JobContext` is paired with the per-attempt `CancellationToken`; return `Task`/`Task<TResult>`/`ValueTask`/`ValueTask<TResult>`.",
+            $"`[Job]` method `{method.Name}` declares `JobContext` but returns synchronously. The calls on `JobContext` are asynchronous; return `Task`/`Task<TResult>`/`ValueTask`/`ValueTask<TResult>`.",
             location
         );
 

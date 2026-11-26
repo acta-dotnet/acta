@@ -18,8 +18,7 @@ public sealed class WorkerExecutorOutcomeTests
         var harness = new WorkerExecutorHarness();
 
         var outcome = await harness.RunAsync(
-            static (ctx, ct) =>
-                ctx.RunStepAsync(WorkerExecutorHarness.StepName, async (step, ct) => await ctx.FailAsync("bad input", ct), ct: ct)
+            static (ctx, ct) => ctx.RunStepAsync(WorkerExecutorHarness.StepName, async step => await ctx.FailAsync("bad input"))
         );
 
         Assert.Equal(RunOnceStatus.Failed, outcome);
@@ -38,7 +37,7 @@ public sealed class WorkerExecutorOutcomeTests
             {
                 try
                 {
-                    await ctx.RescheduleAsync(TimeSpan.FromMinutes(1), ct: ct);
+                    await ctx.RescheduleAsync(TimeSpan.FromMinutes(1));
                 }
                 catch (JobControlException)
                 {
@@ -72,7 +71,7 @@ public sealed class WorkerExecutorOutcomeTests
         var harness = new WorkerExecutorHarness(replayedStepResult: "\"not a number\""u8.ToArray());
 
         var outcome = await harness.RunAsync(
-            static (ctx, ct) => ctx.RunStepAsync(WorkerExecutorHarness.StepName, static (step, ct) => Task.FromResult(42), ct)
+            static (ctx, ct) => ctx.RunStepAsync(WorkerExecutorHarness.StepName, static step => Task.FromResult(42))
         );
 
         // Every attempt would read the same stored bytes, so no retry can help.
@@ -90,7 +89,7 @@ public sealed class WorkerExecutorOutcomeTests
     {
         var harness = new WorkerExecutorHarness();
 
-        var outcome = await harness.RunAsync(static (ctx, ct) => ctx.RescheduleAsync(TimeSpan.FromMinutes(1), ct: ct));
+        var outcome = await harness.RunAsync(static (ctx, ct) => ctx.RescheduleAsync(TimeSpan.FromMinutes(1)));
 
         Assert.Equal(RunOnceStatus.Rearmed, outcome);
         Assert.Equal(EventReason.HandlerRescheduled, harness.Completion.Reason);
@@ -107,7 +106,7 @@ public sealed class WorkerExecutorOutcomeTests
             {
                 try
                 {
-                    await ctx.RescheduleAsync(TimeSpan.FromMinutes(1), ct: ct);
+                    await ctx.RescheduleAsync(TimeSpan.FromMinutes(1));
                 }
                 catch (JobControlException)
                 {

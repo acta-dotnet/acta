@@ -79,13 +79,13 @@
     <span class="k">private</span> <span class="k">static</span> <span class="k">int</span> _tries;
 
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;poll-resource&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(PollResource input, JobContext context, CancellationToken ct)
+    <span class="k">public</span> <span class="k">async</span> Task Handle(PollResource input, JobContext context)
     {
         <span class="k">var</span> ready = Interlocked.Increment(<span class="k">ref</span> _tries) &gt;= 2;
         <span class="k">if</span> (!ready)
         {
 <span class="hl">            Console.WriteLine(<span class="s">$&quot;[{input.Url}] not ready, rescheduling...&quot;</span>);</span>
-<span class="hl">            <span class="k">await</span> context.RescheduleAsync(TimeSpan.FromSeconds(1), <span class="s">&quot;resource not ready&quot;</span>, ct);</span>
+<span class="hl">            <span class="k">await</span> context.RescheduleAsync(TimeSpan.FromSeconds(1), <span class="s">&quot;resource not ready&quot;</span>);</span>
         }
 
         Console.WriteLine(<span class="s">$&quot;[{input.Url}] ready - processed&quot;</span>);

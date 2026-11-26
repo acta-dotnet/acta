@@ -9,22 +9,22 @@ On a replay of the parent, the same name answers the child that is already there
 The lines that matter:
 
 ```csharp
-var bottom = await context.EnqueueChildAsync("bottom", new RollSnowball("bottom", input.FailPart == "bottom"), ct);
-var middle = await context.EnqueueChildAsync("middle", new RollSnowball("middle", input.FailPart == "middle"), ct);
-var head = await context.EnqueueChildAsync("head", new RollSnowball("head", input.FailPart == "head"), ct);
+var bottom = await context.EnqueueChildAsync("bottom", new RollSnowball("bottom", input.FailPart == "bottom"));
+var middle = await context.EnqueueChildAsync("middle", new RollSnowball("middle", input.FailPart == "middle"));
+var head = await context.EnqueueChildAsync("head", new RollSnowball("head", input.FailPart == "head"));
 ```
 
 In `child-jobs.cs` (excerpt):
 
 ```csharp
-var bottom = await context.EnqueueChildAsync("bottom", new RollSnowball("bottom", input.FailPart == "bottom"), ct);
-var middle = await context.EnqueueChildAsync("middle", new RollSnowball("middle", input.FailPart == "middle"), ct);
-var head = await context.EnqueueChildAsync("head", new RollSnowball("head", input.FailPart == "head"), ct);
+var bottom = await context.EnqueueChildAsync("bottom", new RollSnowball("bottom", input.FailPart == "bottom"));
+var middle = await context.EnqueueChildAsync("middle", new RollSnowball("middle", input.FailPart == "middle"));
+var head = await context.EnqueueChildAsync("head", new RollSnowball("head", input.FailPart == "head"));
 
-var joined = await context.WaitChildrenAsync([bottom, middle, head], ct);
+var joined = await context.WaitChildrenAsync([bottom, middle, head]);
 foreach (var outcome in joined.Failed)
 {
-    await context.FailAsync($"child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason", ct);
+    await context.FailAsync($"child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason");
 }
 ```
 
@@ -35,29 +35,29 @@ The parent parks, holding no executor, and wakes as the children it waits on lan
 The lines that matter:
 
 ```csharp
-var joined = await context.WaitChildrenAsync([bottom, middle, head], ct);
+var joined = await context.WaitChildrenAsync([bottom, middle, head]);
 foreach (var outcome in joined.Failed)
 {
-    await context.FailAsync($"child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason", ct);
+    await context.FailAsync($"child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason");
 }
 ```
 
 In `child-jobs.cs` (excerpt):
 
 ```csharp
-var bottom = await context.EnqueueChildAsync("bottom", new RollSnowball("bottom", input.FailPart == "bottom"), ct);
-var middle = await context.EnqueueChildAsync("middle", new RollSnowball("middle", input.FailPart == "middle"), ct);
-var head = await context.EnqueueChildAsync("head", new RollSnowball("head", input.FailPart == "head"), ct);
+var bottom = await context.EnqueueChildAsync("bottom", new RollSnowball("bottom", input.FailPart == "bottom"));
+var middle = await context.EnqueueChildAsync("middle", new RollSnowball("middle", input.FailPart == "middle"));
+var head = await context.EnqueueChildAsync("head", new RollSnowball("head", input.FailPart == "head"));
 
-var joined = await context.WaitChildrenAsync([bottom, middle, head], ct);
+var joined = await context.WaitChildrenAsync([bottom, middle, head]);
 foreach (var outcome in joined.Failed)
 {
-    await context.FailAsync($"child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason", ct);
+    await context.FailAsync($"child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason");
 }
 
-var b = await context.GetChildResultAsync<Snowball>(bottom, ct);
-var m = await context.GetChildResultAsync<Snowball>(middle, ct);
-var h = await context.GetChildResultAsync<Snowball>(head, ct);
+var b = await context.GetChildResultAsync<Snowball>(bottom);
+var m = await context.GetChildResultAsync<Snowball>(middle);
+var h = await context.GetChildResultAsync<Snowball>(head);
 ```
 
 ## 3. Read each child's result
@@ -65,23 +65,23 @@ var h = await context.GetChildResultAsync<Snowball>(head, ct);
 The lines that matter:
 
 ```csharp
-var b = await context.GetChildResultAsync<Snowball>(bottom, ct);
-var m = await context.GetChildResultAsync<Snowball>(middle, ct);
-var h = await context.GetChildResultAsync<Snowball>(head, ct);
+var b = await context.GetChildResultAsync<Snowball>(bottom);
+var m = await context.GetChildResultAsync<Snowball>(middle);
+var h = await context.GetChildResultAsync<Snowball>(head);
 ```
 
 In `child-jobs.cs` (excerpt):
 
 ```csharp
-var joined = await context.WaitChildrenAsync([bottom, middle, head], ct);
+var joined = await context.WaitChildrenAsync([bottom, middle, head]);
 foreach (var outcome in joined.Failed)
 {
-    await context.FailAsync($"child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason", ct);
+    await context.FailAsync($"child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason");
 }
 
-var b = await context.GetChildResultAsync<Snowball>(bottom, ct);
-var m = await context.GetChildResultAsync<Snowball>(middle, ct);
-var h = await context.GetChildResultAsync<Snowball>(head, ct);
+var b = await context.GetChildResultAsync<Snowball>(bottom);
+var m = await context.GetChildResultAsync<Snowball>(middle);
+var h = await context.GetChildResultAsync<Snowball>(head);
 
 var height = b.Diameter + m.Diameter + h.Diameter;
 Console.WriteLine($"[{input.Name}] stacked {b.Diameter} + {m.Diameter} + {h.Diameter} = {height}cm tall");

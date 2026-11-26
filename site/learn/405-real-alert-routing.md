@@ -50,24 +50,33 @@ await context.AlertAsync(
     message: $"'{input.Queue}' depth is {input.Depth}, above the 10k threshold.",
     severityCode: AlertSeverityCode.Error,
     channelName: "ops-slack",
-    deduplicationKey: $"queue-depth:{input.Queue}",
-    ct: ct
+    deduplicationKey: $"queue-depth:{input.Queue}"
 );
 ```
 
 In `real-alert-routing.cs` (excerpt):
 
 ```csharp
-await context.AlertAsync(
-    title: $"Queue backlog: {input.Queue}",
-    message: $"'{input.Queue}' depth is {input.Depth}, above the 10k threshold.",
-    severityCode: AlertSeverityCode.Error,
-    channelName: "ops-slack",
-    deduplicationKey: $"queue-depth:{input.Queue}",
-    ct: ct
-);
-Console.WriteLine($"[{input.Queue}] depth {input.Depth} - alerted ops-slack");
-return;
+[Job("queue-depth-check")]
+public async Task Handle(QueueDepthCheck input, JobContext context, CancellationToken ct)
+{
+    await Task.Delay(50, ct);
+
+    if (input.Depth > 10_000)
+    {
+        await context.AlertAsync(
+            title: $"Queue backlog: {input.Queue}",
+            message: $"'{input.Queue}' depth is {input.Depth}, above the 10k threshold.",
+            severityCode: AlertSeverityCode.Error,
+            channelName: "ops-slack",
+            deduplicationKey: $"queue-depth:{input.Queue}"
+        );
+        Console.WriteLine($"[{input.Queue}] depth {input.Depth} - alerted ops-slack");
+        return;
+    }
+
+    Console.WriteLine($"[{input.Queue}] depth {input.Depth} OK");
+}
 ```
 
 ## 3. Run it and check the output
