@@ -117,7 +117,7 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 - A finished job's signal, or a permanent job's between firings, clears from its row in the checkpoints panel behind a confirmation; a system job's signals carry no Clear. Once the job has shown checkpoints the panel stays, so clearing the last one keeps its outcome in view.
 - Preserve permanent-job firing and attempt-budget semantics. A retrying job states its budget beside its failures: "fails permanently at N", or "each firing gets N attempts" on a permanent job.
 - When a job turns terminal, the timeline reads its newest events once more, since the last poll can precede them.
-- A not-found page names the reference that was requested. When the server's answer says what may have happened to a job that held that ref, when the ref was minted and the causes that fit, the page shows that sentence after it. A panel whose read finds the job gone reads the same way: "Job not found.", then that sentence. A job reference addressed to another ledger shows the same page.
+- A not-found page names the reference that was requested. When the server's answer says what may have happened to a job that held that ref, when the ref was minted and the causes that fit, the page shows that sentence after it. A panel whose read finds the job gone reads the same way: "Job not found.", then that sentence. A job, worker, or alert page opened by a reference addressed to another ledger keeps its ordinary heading and shows the server's own sentence on the refusal where the not-found line stands, with no Retry, since the server refuses it the same way every time.
 
 ## Job lineage
 

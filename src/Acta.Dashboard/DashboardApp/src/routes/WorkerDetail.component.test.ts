@@ -46,4 +46,39 @@ describe('WorkerDetail', () => {
     expect(await screen.findByText('Try again later.')).toBeTruthy();
     expect(screen.queryByText(/not found/)).toBeNull();
   });
+
+  it("shows the API's sentence for a ref addressed to another ledger, with nothing to retry", async () => {
+    const detail = `${worker.workerRef} is addressed to ledger 'zz', and this database is ledger 'eu'.`;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ title: 'Invalid request.', status: 400, detail, reasonCode: 'ledger-mismatch' }), { status: 400 }))
+    );
+    render(WorkerDetailHarness, { workerRef: worker.workerRef + '@zz' });
+
+    expect(await screen.findByText(detail)).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Worker' })).toBeTruthy();
+    // It reads as the not-found line does, not as an error to retry.
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.queryByText('Update failed')).toBeNull();
+  });
+
+  it('shows a malformed ref as an error to retry', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ title: 'Invalid request.', status: 400, detail: 'workerRef is not a valid worker ref.' }), { status: 400 }))
+    );
+    render(WorkerDetailHarness, { workerRef: 'not-a-ref' });
+
+    expect(await screen.findByText('workerRef is not a valid worker ref.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+
+  it('shows a missing worker as not found, naming the ref', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ title: 'Worker not found.', status: 404 }), { status: 404 })));
+    render(WorkerDetailHarness, { workerRef: worker.workerRef });
+
+    expect(await screen.findByText(`Worker ${worker.workerRef} not found.`)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
 });

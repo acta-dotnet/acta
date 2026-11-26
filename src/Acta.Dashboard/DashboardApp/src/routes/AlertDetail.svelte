@@ -4,6 +4,7 @@
   import { keys, capabilitiesQuery, can, Permission } from '../query.ts';
   import { scope } from '../scope.ts';
   import { routes } from '../routes.ts';
+  import { ledgerMismatch } from '../lib/ledgerMismatch.ts';
   import { useControlMutation } from '../lib/useControlMutation.ts';
   import { alertStateBucket } from './alertStateFilter.ts';
   import { displayFormatter } from '../format.ts';
@@ -41,6 +42,7 @@
   let alert = $derived(detail.data ?? null);
   let missing = $derived(!detail.isPending && !detail.error && detail.data === null);
   let error = $derived(detail.error instanceof Error ? detail.error.message : detail.error ? String(detail.error) : null);
+  let refused = $derived(ledgerMismatch(detail.error));
   let bucket = $derived(alert ? alertStateBucket(alert) : 'unacknowledged');
   // Once a send settles, delivered or failed, retryAfterUtc holds no retry: it is when an automatic alert still
   // unresolved is sent again as a reminder.
@@ -80,9 +82,10 @@
   {#snippet breadcrumb()}<a href={backHref}><Icon name="chevron-left" />Alerts</a>{/snippet}
   {#snippet actions()}
     {#if alert}<CopyButton value={alert.alertRef + '\n' + alert.title + '\n' + alert.message} label="Copy alert summary" />{/if}
-    <PageFreshness dataUpdatedAt={detail.dataUpdatedAt} isFetching={detail.isFetching} isError={!!detail.error} onRefresh={() => detail.refetch()} />
+    <PageFreshness dataUpdatedAt={detail.dataUpdatedAt} isFetching={detail.isFetching} isError={!!detail.error && !refused} onRefresh={() => detail.refetch()} />
   {/snippet}
   {#if missing}<div class="panel"><StateView emptyText="Alert not found." /></div>
+  {:else if refused}<div class="panel"><StateView emptyText={refused} /></div>
   {:else if error}<div class="panel"><StateView {error} onRetry={() => detail.refetch()} /></div>
   {:else if alert}
     <section class="entity-summary" aria-label="Alert identity">

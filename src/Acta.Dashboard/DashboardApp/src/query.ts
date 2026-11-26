@@ -3,6 +3,7 @@
 // compiler; components get createQuery/createInfiniteQuery from @tanstack/svelte-query.
 import { QueryClient, keepPreviousData } from '@tanstack/query-core';
 import { api, ApiError, fetchCapabilities, type Capabilities, type NamespaceListItem, type Paged } from './api.ts';
+import { ledgerMismatch } from './lib/ledgerMismatch.ts';
 import { readAllPages } from './lib/pagedWalk.ts';
 import { isSysNamespace } from './routes/namespaceAdmin.ts';
 
@@ -12,9 +13,9 @@ export const LIST_REFETCH_MS = 10_000;
 
 // retry 1: the API maps backend faults to 503 ProblemDetails, so a single retry rides out a
 // transient hiccup without hammering a database that is actually down. A 401 is never retried: the
-// session has ended, and only a reload signs in again.
+// session has ended, and only a reload signs in again. Nor is a ref addressed to another ledger.
 export function retryOnce(failureCount: number, error: unknown): boolean {
-  return failureCount < 1 && !(error instanceof ApiError && error.status === 401);
+  return failureCount < 1 && !(error instanceof ApiError && error.status === 401) && ledgerMismatch(error) === null;
 }
 
 export function createAppQueryClient(): QueryClient {

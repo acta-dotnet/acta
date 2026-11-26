@@ -24,12 +24,14 @@ export class ApiError extends Error {
   readonly title: string | null;
   readonly detail: string | null;
   readonly traceId: string | null;
+  readonly reasonCode: string | null;
 
   constructor(
     status: number,
     title: string | null,
     detail: string | null,
-    traceId: string | null
+    traceId: string | null,
+    reasonCode: string | null = null
   ) {
     // A not-found title names what is missing and its detail says what may have happened, so a 404 reads both.
     super(status === 404 && title && detail ? `${title} ${detail}` : detail ?? title ?? `HTTP ${status}`);
@@ -38,6 +40,7 @@ export class ApiError extends Error {
     this.title = title;
     this.detail = detail;
     this.traceId = traceId;
+    this.reasonCode = reasonCode;
   }
 }
 
@@ -45,6 +48,7 @@ interface ProblemDetails {
   title?: unknown;
   detail?: unknown;
   traceId?: unknown;
+  reasonCode?: unknown;
 }
 
 interface RequestOptions {
@@ -142,7 +146,8 @@ async function request<T>(options: RequestOptions): Promise<{ response: Response
       response.status,
       problemValue(parsed.body, 'title'),
       problemValue(parsed.body, 'detail'),
-      problemValue(parsed.body, 'traceId')
+      problemValue(parsed.body, 'traceId'),
+      problemValue(parsed.body, 'reasonCode')
     );
   }
 
@@ -255,7 +260,8 @@ export async function controlRequest<TResult extends { action: string }>(
     response.status,
     problemValue(parsed, 'title'),
     problemValue(parsed, 'detail'),
-    problemValue(parsed, 'traceId')
+    problemValue(parsed, 'traceId'),
+    problemValue(parsed, 'reasonCode')
   );
 }
 
@@ -865,7 +871,13 @@ async function readUpTo(response: Response, limit: number): Promise<Uint8Array |
 async function problemError(response: Response): Promise<ApiError> {
   if (response.status === 401) return sessionError();
   const problem = (await parseJson(response)).body;
-  return new ApiError(response.status, problemValue(problem, 'title'), problemValue(problem, 'detail'), problemValue(problem, 'traceId'));
+  return new ApiError(
+    response.status,
+    problemValue(problem, 'title'),
+    problemValue(problem, 'detail'),
+    problemValue(problem, 'traceId'),
+    problemValue(problem, 'reasonCode')
+  );
 }
 
 // POST /jobs enqueue outcome: the assigned public ref and the coarse action ('inserted' for a fresh

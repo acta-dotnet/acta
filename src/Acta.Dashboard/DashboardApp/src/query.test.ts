@@ -72,9 +72,11 @@ test('a polled list waits its cadence plus a jitter that its data timestamp fixe
   assert.equal(listRefetchDelay(updatedAt, 10), 120_000 + 700);
 });
 
-test('a query retries once, but never a 401', () => {
+test('a query retries once, but never a 401 or a ref addressed to another ledger', () => {
   assert.equal(retryOnce(0, new ApiError(503, 'Unavailable', null, null)), true);
   assert.equal(retryOnce(1, new ApiError(503, 'Unavailable', null, null)), false);
   assert.equal(retryOnce(0, new ApiError(401, null, null, null)), false);
   assert.equal(retryOnce(0, new Error('network')), true);
+  const mismatch = "job_0195c3e8a4f17d2e9b6a51c072c9e1a4 is addressed to ledger 'zz', and this database is ledger 'eu'.";
+  assert.equal(retryOnce(0, new ApiError(400, 'Invalid request.', mismatch, null, 'ledger-mismatch')), false);
 });

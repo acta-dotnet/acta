@@ -72,7 +72,7 @@ test('controlRequest serializes a JSON body and required headers', async () => {
 test('api preserves parsed ProblemDetails on ApiError', async () => {
   globalThis.fetch = (async () =>
     new Response(
-      JSON.stringify({ title: 'Query failed.', detail: 'Database unavailable.', traceId: 'trace-42' }),
+      JSON.stringify({ title: 'Query failed.', detail: 'Database unavailable.', traceId: 'trace-42', reasonCode: 'some-reason' }),
       { status: 503 }
     )) as typeof fetch;
 
@@ -84,6 +84,7 @@ test('api preserves parsed ProblemDetails on ApiError', async () => {
       assert.equal(error.title, 'Query failed.');
       assert.equal(error.detail, 'Database unavailable.');
       assert.equal(error.traceId, 'trace-42');
+      assert.equal(error.reasonCode, 'some-reason');
       return true;
     }
   );
@@ -100,6 +101,7 @@ test('api reports a non-JSON error response by status', async () => {
       assert.equal(error.title, null);
       assert.equal(error.detail, null);
       assert.equal(error.traceId, null);
+      assert.equal(error.reasonCode, null);
       return true;
     }
   );

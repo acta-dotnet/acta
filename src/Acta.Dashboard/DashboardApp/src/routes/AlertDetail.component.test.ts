@@ -26,7 +26,7 @@ function alert(deliveryStatus: string, retryCount: number) {
   };
 }
 
-function serve(body: unknown) {
+function serve(body: unknown, status = 200) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
@@ -34,7 +34,7 @@ function serve(body: unknown) {
       if (url.pathname.endsWith('/capabilities')) {
         return new Response(JSON.stringify({ controlsEnabled: false, engineVersion: 'v', provider: 'sqlite', confirmationHeader: 'X-Acta-Control', permissions: ['acta.read'] }), { status: 200 });
       }
-      return new Response(JSON.stringify(body), { status: 200 });
+      return new Response(JSON.stringify(body), { status });
     })
   );
 }
@@ -54,5 +54,34 @@ describe('AlertDetail', () => {
 
     expect(await screen.findByText('Next attempt')).toBeTruthy();
     expect(screen.queryByText('Next reminder')).toBeNull();
+  });
+
+  it("shows the API's sentence for a ref addressed to another ledger, with nothing to retry", async () => {
+    const detail = `${alertRef} is addressed to ledger 'zz', and this database is ledger 'eu'.`;
+    serve({ title: 'Invalid request.', status: 400, detail, reasonCode: 'ledger-mismatch' }, 400);
+    render(AlertDetailHarness, { alertRef: alertRef + '@zz' });
+
+    expect(await screen.findByText(detail)).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Alert' })).toBeTruthy();
+    // It reads as the not-found line does, not as an error to retry.
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.queryByText('Update failed')).toBeNull();
+  });
+
+  it('shows a malformed ref as an error to retry', async () => {
+    serve({ title: 'Invalid request.', status: 400, detail: 'alertRef is not a valid alert ref.' }, 400);
+    render(AlertDetailHarness, { alertRef: 'not-a-ref' });
+
+    expect(await screen.findByText('alertRef is not a valid alert ref.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+
+  it('shows a missing alert as not found', async () => {
+    serve({ title: 'Alert not found.', status: 404 }, 404);
+    render(AlertDetailHarness, { alertRef });
+
+    expect(await screen.findByText('Alert not found.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 });

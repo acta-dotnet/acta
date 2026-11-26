@@ -31,6 +31,7 @@
   import JobExecutionsPanel from './job-detail/JobExecutionsPanel.svelte';
   import JobSchedulesPanel from './job-detail/JobSchedulesPanel.svelte';
   import { createUrlFilters } from '../urlFilters.ts';
+  import { ledgerMismatch } from '../lib/ledgerMismatch.ts';
   import { activeWaitLabel, buildIncidentSummary, executionLabel } from './job-detail/jobDetailState.ts';
   import { statusTonePresentation } from '../components/jobTimelineState.ts';
   import { routes } from '../routes.ts';
@@ -63,8 +64,9 @@
             notFound = { ref: target, hint: error.detail };
             return null;
           }
-          // The route answers 400 only for a target that does not parse, which names no job either, and a retry cannot fix.
-          if (error instanceof ApiError && error.status === 400) return null;
+          // A 400 is a target that does not parse, which names no job either and a retry cannot fix, or a ref addressed to
+          // another ledger, which stays an error so the page shows the API's sentence.
+          if (error instanceof ApiError && error.status === 400 && ledgerMismatch(error) === null) return null;
           throw error;
         }
       },
@@ -94,6 +96,7 @@
 
   let missing = $derived(!detailQuery.isPending && !detailQuery.error && detailQuery.data === null);
   let missingHint = $derived(notFound?.ref === jobRef ? notFound.hint : null);
+  let refused = $derived(ledgerMismatch(detailQuery.error));
   let explanation = $derived(detail?.explain ?? null);
   let lineage = $derived(detail?.lineage ?? null);
   let workers = $derived(detail?.workers ?? null);
@@ -185,7 +188,7 @@
 <Page title={job?.jobName ?? 'Job'}>
   {#snippet breadcrumb()}<a href={backHref}><Icon name="chevron-left" />Jobs</a>{/snippet}
   {#snippet actions()}
-    <PageFreshness dataUpdatedAt={detailQuery.dataUpdatedAt} isFetching={detailQuery.isFetching} isError={!!detailQuery.error} polling={!!job && !TERMINAL_STATUSES.includes(job.status)} onRefresh={reload} />
+    <PageFreshness dataUpdatedAt={detailQuery.dataUpdatedAt} isFetching={detailQuery.isFetching} isError={!!detailQuery.error && !refused} polling={!!job && !TERMINAL_STATUSES.includes(job.status)} onRefresh={reload} />
 
     {#if job && detail && (showControls || canEnqueueNow || canPurgeNow)}
       <DetailActions>
@@ -199,6 +202,8 @@
 
   {#if missing}
     <div class="panel"><StateView emptyText={`Job ${jobRef} not found.` + (missingHint ? ' ' + missingHint : '')} /></div>
+  {:else if refused}
+    <div class="panel"><StateView emptyText={refused} /></div>
   {:else if detailQuery.error}
     <div class="panel"><StateView error={errorMessage(detailQuery.error)} onRetry={() => detailQuery.refetch()} /></div>
   {:else if job && detail}

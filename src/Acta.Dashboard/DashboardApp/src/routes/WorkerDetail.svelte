@@ -21,6 +21,7 @@
   import StatusBadge from '../components/StatusBadge.svelte';
   import { workerStatusInterpretation, workerSupportSummary, type WorkerDetailShape } from './workerDetailState.ts';
   import { detailRefetchInterval, livePaused } from '../polling.ts';
+  import { ledgerMismatch } from '../lib/ledgerMismatch.ts';
 
   let { workerRef }: { workerRef: string } = $props();
 
@@ -63,6 +64,7 @@
   }));
   let missing = $derived(!detail.isPending && !detail.error && detail.data === null);
   let error = $derived(detail.error instanceof Error ? detail.error.message : detail.error ? String(detail.error) : null);
+  let refused = $derived(ledgerMismatch(detail.error));
   let polling = $derived(worker?.status === 'active' || worker?.status === 'draining');
   let backHref = $derived(routes.workers({ namespace: $scope }));
   let supportSummary = $derived(worker ? workerSupportSummary(worker) : '');
@@ -72,10 +74,12 @@
   {#snippet breadcrumb()}<a href={backHref}><Icon name="chevron-left" />Workers</a>{/snippet}
   {#snippet actions()}
     {#if worker}<CopyButton value={supportSummary} label="Copy support summary" />{/if}
-    <PageFreshness dataUpdatedAt={detail.dataUpdatedAt} isFetching={detail.isFetching} isError={!!detail.error} {polling} onRefresh={() => detail.refetch()} />
+    <PageFreshness dataUpdatedAt={detail.dataUpdatedAt} isFetching={detail.isFetching} isError={!!detail.error && !refused} {polling} onRefresh={() => detail.refetch()} />
   {/snippet}
   {#if missing}
     <div class="panel"><StateView emptyText={`Worker ${workerRef} not found.`} /></div>
+  {:else if refused}
+    <div class="panel"><StateView emptyText={refused} /></div>
   {:else if error}
     <div class="panel"><StateView {error} onRetry={() => detail.refetch()} /></div>
   {:else if worker}

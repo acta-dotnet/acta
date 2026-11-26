@@ -327,6 +327,12 @@ async function mockDashboard(
     if (options.sessionEnded?.()) {
       return route.fulfill({ status: 401, body: '' });
     }
+    // A ref addressed to any other ledger is refused before it is used, on every route, as the server refuses it.
+    const foreign = /((?:job|wrk|alr)_[0-9a-f]{32})(?:@|%40)([a-z][a-z0-9]{0,7})/.exec(path);
+    if (foreign) {
+      const detail = `${foreign[1]} is addressed to ledger '${foreign[2]}', and this database is ledger '${ledger}'.`;
+      return json({ title: 'Invalid request.', status: 400, detail, reasonCode: 'ledger-mismatch' }, 400);
+    }
 
     if (path === 'capabilities') {
       return json({
@@ -596,6 +602,33 @@ test('a missing job names the ref, then when it was minted and what may have hap
   const randomRef = 'job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d';
   await page.goto(`/#/jobs/${randomRef}`);
   await expect(page.getByText(`Job ${randomRef} not found.`, { exact: true })).toBeVisible();
+});
+
+test("a link addressed to another ledger shows the API's sentence on the job, worker and alert pages, asked once", async ({ page }) => {
+  const sent: string[] = [];
+  await mockDashboard(page, { controls: false, onRequest: (path) => sent.push(path) });
+  const refusal = (ref: string) => `${ref} is addressed to ledger 'zz', and this database is ledger '${ledger}'.`;
+  const links = [
+    ['jobs', jobRef, 'Job'],
+    ['workers', 'wrk_019f9b3508007e4dbfd13d9d20bc81f4', 'Worker'],
+    ['alerts', 'alr_019f9b3508007e4dbfd13d9d20bc81f4', 'Alert']
+  ] as const;
+  for (const [collection, ref, heading] of links) {
+    await page.goto(`/#/${collection}/${ref}@zz`);
+    await expect(page.getByText(refusal(ref), { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+    await expect(page.getByText('Update failed')).toHaveCount(0);
+  }
+  // The refusal is never retried: each page asked once before it showed the sentence.
+  expect(sent.filter((path) => path === `jobs/${jobRef}@zz/detail`)).toHaveLength(1);
+  expect(sent.filter((path) => path === 'workers/wrk_019f9b3508007e4dbfd13d9d20bc81f4%40zz')).toHaveLength(1);
+  expect(sent.filter((path) => path === 'alerts/alr_019f9b3508007e4dbfd13d9d20bc81f4%40zz')).toHaveLength(1);
+
+  // A page opened again while its read is cached reads the same sentence, never a not-found.
+  await page.goto('/#/jobs?ns=billing');
+  await page.goto(`/#/jobs/${jobRef}@zz`);
+  await expect(page.getByText(refusal(jobRef), { exact: true })).toBeVisible();
 });
 
 test('executions disclosure summarizes the attempt and deep-links expanded', async ({ page }) => {
