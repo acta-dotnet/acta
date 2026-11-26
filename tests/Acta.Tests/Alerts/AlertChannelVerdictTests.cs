@@ -65,7 +65,7 @@ public sealed class AlertChannelVerdictTests
             CreatedAtUtc: DateTime.UnixEpoch,
             RetryCount: 0,
             ChannelName: "ops",
-            AlertRef: new Guid("019826f0-0000-7000-8000-000000000001"),
+            AlertRef: new AlertRef(new Guid("019826f0-0000-7000-8000-000000000001")),
             JobRef: null,
             Version: 0
         );

@@ -91,7 +91,7 @@ public class FailureCountSaturationTests
     private static ClaimedJob Job(int failureCount) =>
         new(
             JobId: 1,
-            JobRef: Guid.Empty,
+            JobRef: default,
             DefinitionId: 1,
             TenantId: null,
             ExecutionNumber: 1,

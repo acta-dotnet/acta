@@ -98,7 +98,7 @@ internal sealed class WorkerExecutorHarness(
     public BoundCompletion Completion => Assert.Single(Submitted);
 
     /// <summary>The ref of the job the last run claimed.</summary>
-    public JobRef JobRef => new(_entry!.Claim.JobRef);
+    public JobRef JobRef => _entry!.Claim.JobRef;
 
     /// <summary>
     /// Fires the attempt's execution timeout now, so <c>InFlightJob.TimedOut</c> reads true and the linked
@@ -281,7 +281,7 @@ internal sealed class WorkerExecutorHarness(
     private ClaimedJob Job() =>
         new(
             JobId: 4242,
-            JobRef: Guid.CreateVersion7(),
+            JobRef: JobRef.New(),
             DefinitionId: 1,
             TenantId: null,
             ExecutionNumber: 3,

@@ -98,7 +98,7 @@ public sealed class ListDeliverableAlertsSpec : ActaStorageTestBase<ConformanceF
 
         var due = await DueAsync(TestNamespaceId, 50, ct);
 
-        var bound = Assert.Single(due, a => a.JobRef == JobRefValue);
+        var bound = Assert.Single(due, a => a.JobRef?.Value == JobRefValue);
         Assert.Equal("https://runbooks.example/override", bound.RunbookUrl);
         AssertMatchesRow(rows[bound.AlertId], bound);
 
@@ -122,8 +122,8 @@ public sealed class ListDeliverableAlertsSpec : ActaStorageTestBase<ConformanceF
 
     private static void AssertMatchesRow(AlertEntity row, DeliverableAlert due)
     {
-        Assert.Equal(row.AlertRef, due.AlertRef);
-        Assert.Equal(row.JobRef, due.JobRef);
+        Assert.Equal(row.AlertRef, due.AlertRef.Value);
+        Assert.Equal(row.JobRef, due.JobRef?.Value);
         Assert.Equal(row.Version, due.Version);
         Assert.Equal(row.SeverityCode, due.Severity);
         Assert.Equal(row.Kind, due.Kind);

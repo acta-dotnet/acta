@@ -31,7 +31,7 @@ internal sealed class EnqueueJobHandler(
             );
         }
 
-        var outcome = new EnqueueJobResponse(rows[0].JobId, new JobRef(rows[0].JobRef), rows[0].Action);
+        var outcome = new EnqueueJobResponse(rows[0].JobId, rows[0].JobRef, rows[0].Action);
         if (command.Transaction is null && JobEnqueue.WakeReason(request, outcome.Action) is { } reason)
         {
             await wakeup.WakeAsync(WorkerWakeupChannel.WorkerNamespace(request.JobNamespace), reason, ct);

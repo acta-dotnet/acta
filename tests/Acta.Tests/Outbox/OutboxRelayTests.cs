@@ -461,8 +461,8 @@ public sealed class OutboxRelayTests
             }
             Batches.Add(requests);
             return call.Stem == "EnqueueJob"
-                ? new[] { new EnqueueJobRow(0, 1, Guid.NewGuid(), Action) }
-                : requests.Select((_, ordinal) => new EnqueueJobsRow(ordinal, 1, Guid.NewGuid(), Action)).ToArray();
+                ? new[] { new EnqueueJobRow(0, 1, JobRef.New(), Action) }
+                : requests.Select((_, ordinal) => new EnqueueJobsRow(ordinal, 1, JobRef.New(), Action)).ToArray();
         }
 
         // One row binds its columns; a batch binds its rows as one JSON array.

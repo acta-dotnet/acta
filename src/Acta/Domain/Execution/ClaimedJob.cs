@@ -10,7 +10,7 @@ namespace Acta;
 /// </summary>
 internal sealed record ClaimedJob(
     long JobId,
-    Guid JobRef,
+    JobRef JobRef,
     int DefinitionId,
     int? TenantId,
     long ExecutionNumber,

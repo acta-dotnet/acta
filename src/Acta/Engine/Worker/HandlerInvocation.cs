@@ -292,7 +292,7 @@ internal sealed class HandlerInvocation(
             // decide re-arm vs terminal; a timeout is a retryable failure like an exception.
             if (log.IsEnabled(LogLevel.Warning))
             {
-                ActaLog.ExecutionTimedOut(log, descriptor.JobName, new JobRef(job.JobRef).ToString());
+                ActaLog.ExecutionTimedOut(log, descriptor.JobName, job.JobRef.ToString());
             }
             return new ExecutionCompletion(CompletionKind.Failed)
             {
@@ -311,7 +311,7 @@ internal sealed class HandlerInvocation(
         // row Executing until its lease lapses.
         if (log.IsEnabled(LogLevel.Warning))
         {
-            ActaLog.AttemptAborted(log, new JobRef(job.JobRef).ToString());
+            ActaLog.AttemptAborted(log, job.JobRef.ToString());
         }
         return new ExecutionCompletion(CompletionKind.Failed)
         {
@@ -331,7 +331,7 @@ internal sealed class HandlerInvocation(
         var nonRetryable = nonRetryableExceptions.Matches(ex, descriptor.JobName, attemptCancelled);
         if (!inputDeserialized && log.IsEnabled(LogLevel.Warning))
         {
-            ActaLog.InputDeserializationFailed(log, ex, descriptor.JobName, new JobRef(job.JobRef).ToString());
+            ActaLog.InputDeserializationFailed(log, ex, descriptor.JobName, job.JobRef.ToString());
         }
 
         return new ExecutionCompletion(CompletionKind.Failed)

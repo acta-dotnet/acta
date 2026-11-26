@@ -411,7 +411,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
         new(
             new ClaimedJob(
                 JobId: jobId,
-                JobRef: Guid.CreateVersion7(),
+                JobRef: JobRef.New(),
                 DefinitionId: 1,
                 TenantId: null,
                 ExecutionNumber: executionNumber,

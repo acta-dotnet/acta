@@ -600,7 +600,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
 
         var slot = new ClaimedJob(
             JobId: _slotJobId.Value,
-            JobRef: Guid.Empty,
+            JobRef: default,
             DefinitionId: 0,
             TenantId: null,
             ExecutionNumber: 1,

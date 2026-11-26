@@ -91,7 +91,7 @@ public sealed class CompleteExecutionsSpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatusCode.Succeeded), Answer(answers, head));
         Assert.True(answers[head.JobId].LanePromoted);
         Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(next.JobId, ct)).Status);
-        var latchName = RaiseChildLatch.Name(child.JobRef);
+        var latchName = RaiseChildLatch.Name(child.JobRef.Value);
         var latch = await Db.From<CheckpointEntity>()
             .Where(c => c.JobId == parent.JobId && c.CheckpointName == latchName)
             .SingleOrDefaultAsync(ct);

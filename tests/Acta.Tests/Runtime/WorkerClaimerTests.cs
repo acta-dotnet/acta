@@ -140,7 +140,7 @@ public sealed class WorkerClaimerTests
     private static ClaimedJob Claimed(DateTime due) =>
         new(
             JobId: 1,
-            JobRef: Guid.CreateVersion7(),
+            JobRef: JobRef.New(),
             DefinitionId: 1,
             TenantId: null,
             ExecutionNumber: 1,

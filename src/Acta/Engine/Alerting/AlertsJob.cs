@@ -476,12 +476,6 @@ internal sealed class AlertsJob(
     }
 
     /// <summary>
-    /// Encodes the render-don't-pass-typed rule for log sites: a serializing sink must never see
-    /// the raw uuid.
-    /// </summary>
-    internal static string RenderRef(Guid alertRef) => new AlertRef(alertRef).ToString();
-
-    /// <summary>
     /// An automatic incident's identity: the job's ref, so each job of a definition opens its own row and a success
     /// resolves only its own, then the kind and the event's reason, so repeated failures of one job collapse onto one row.
     /// </summary>

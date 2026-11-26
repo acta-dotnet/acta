@@ -179,7 +179,7 @@ internal sealed class WorkerExecutor(
                         _log,
                         namespaceName,
                         job.JobId,
-                        $"ref {job.JobRef}, definition_id {job.DefinitionId}",
+                        $"ref {job.JobRef.Value}, definition_id {job.DefinitionId}",
                         (long)_options.SafetyPollInterval.TotalMilliseconds
                     );
                 }
@@ -195,7 +195,7 @@ internal sealed class WorkerExecutor(
             using var logScope = ActaLog.BeginJobScope(
                 _log,
                 job.JobId,
-                new JobRef(job.JobRef).ToString(),
+                job.JobRef.ToString(),
                 descriptor.JobName,
                 namespaceName,
                 job.ExecutionNumber,

@@ -41,7 +41,7 @@ public sealed class ClaimJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
 
         // The claim carries what the runner needs without reading jobs again.
         Assert.Equal(enqueued.JobId, claimed.JobId);
-        Assert.Equal(enqueued.JobRef.Value, claimed.JobRef);
+        Assert.Equal(enqueued.JobRef, claimed.JobRef);
         Assert.Equal(after.ExecutionNumber, claimed.ExecutionNumber);
         Assert.Equal(before.DefinitionId, claimed.DefinitionId);
         Assert.False(claimed.Input.IsEmpty);

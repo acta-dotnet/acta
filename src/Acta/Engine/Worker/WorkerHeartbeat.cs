@@ -150,7 +150,7 @@ internal sealed class WorkerHeartbeat(
             {
                 if (entry.OutranTimeout(_leaseRunway))
                 {
-                    ActaLog.HandlerIgnoredTimeout(_log, entry.Descriptor?.JobName ?? "?", new JobRef(entry.Claim.JobRef).ToString());
+                    ActaLog.HandlerIgnoredTimeout(_log, entry.Descriptor?.JobName ?? "?", entry.Claim.JobRef.ToString());
                 }
             }
 

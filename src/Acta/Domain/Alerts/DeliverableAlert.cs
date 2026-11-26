@@ -20,7 +20,7 @@ internal sealed record DeliverableAlert(
     DateTime CreatedAtUtc,
     int RetryCount,
     string ChannelName,
-    Guid AlertRef,
-    Guid? JobRef,
+    AlertRef AlertRef,
+    JobRef? JobRef,
     long Version
 );

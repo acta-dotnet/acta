@@ -26,8 +26,8 @@ public class JobExplainerTests
         string? latestReasonMessage = null,
         string? latestReasonActor = null,
         string? lastExecutedByWorkerVersion = null,
-        Guid? leasedByWorkerRef = null,
-        Guid? lastExecutedByWorkerRef = null,
+        WorkerRef? leasedByWorkerRef = null,
+        WorkerRef? lastExecutedByWorkerRef = null,
         // Retention deletes workers rows, so a jobs_state/events worker id can outlive its row. The LEFT
         // JOINs then yield neither a ref nor a deployment version while the id still points somewhere.
         bool workerRowPurged = false,
@@ -35,7 +35,7 @@ public class JobExplainerTests
     ) =>
         new(
             JobId: 4821,
-            JobRef: Guid.NewGuid(),
+            JobRef: JobRef.New(),
             JobNamespace: "payments",
             JobName: "checkout",
             Kind: kind,
@@ -55,7 +55,7 @@ public class JobExplainerTests
             LastExecutedByWorkerVersion: workerRowPurged ? null : lastExecutedByWorkerVersion,
             // The SQL LEFT JOINs produce a ref exactly when the id is present and its row still exists,
             // so the fixture mirrors that.
-            LeasedByWorkerRef: workerRowPurged ? null : leasedByWorkerRef ?? (leasedByWorkerId is null ? null : LeaseWorkerRef.Value),
+            LeasedByWorkerRef: workerRowPurged ? null : leasedByWorkerRef ?? (leasedByWorkerId is null ? null : LeaseWorkerRef),
             LastExecutedByWorkerRef: workerRowPurged ? null : lastExecutedByWorkerRef,
             DefinitionStatus: definitionStatus
         );
@@ -433,13 +433,13 @@ public class JobExplainerTests
 
         var versioned = ExplainJobHandler.Explain(
             Data(
-                Header(JobStatusCode.Suspended, lastExecutedByWorkerVersion: "payments-v42", lastExecutedByWorkerRef: lastRef.Value),
+                Header(JobStatusCode.Suspended, lastExecutedByWorkerVersion: "payments-v42", lastExecutedByWorkerRef: lastRef),
                 checkpoints: [signal]
             ),
             Now
         );
         var unversioned = ExplainJobHandler.Explain(
-            Data(Header(JobStatusCode.Suspended, lastExecutedByWorkerRef: lastRef.Value), checkpoints: [signal]),
+            Data(Header(JobStatusCode.Suspended, lastExecutedByWorkerRef: lastRef), checkpoints: [signal]),
             Now
         );
 

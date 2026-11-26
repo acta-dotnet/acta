@@ -31,7 +31,7 @@ public sealed class ListChildJobsByNameSpec : ActaRuntimeTestBase<ConformanceFix
 
         Assert.Equal(
             [(a.JobId, a.JobRef, Unique("a")), (b.JobId, b.JobRef, Unique("b"))],
-            found.OrderBy(child => child.JobId).Select(child => (child.JobId, new JobRef(child.JobRef), child.IdempotencyKey))
+            found.OrderBy(child => child.JobId).Select(child => (child.JobId, child.JobRef, child.IdempotencyKey))
         );
     }
 

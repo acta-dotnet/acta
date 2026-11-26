@@ -15,7 +15,7 @@ internal sealed record ClaimJobRow(
     DateTime? NextRunAtUtc,
     DateTime? CreatedAtUtc,
     int? FailureCount,
-    Guid? JobRef,
+    JobRef? JobRef,
     int? TenantId,
     DateTime? DbNowUtc,
     long? LaneId,

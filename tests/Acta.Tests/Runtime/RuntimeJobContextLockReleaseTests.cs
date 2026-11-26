@@ -27,7 +27,7 @@ public sealed class RuntimeJobContextLockReleaseTests
         new(
             new ClaimedJob(
                 JobId: 42,
-                JobRef: Guid.CreateVersion7(),
+                JobRef: JobRef.New(),
                 DefinitionId: 1,
                 TenantId: null,
                 ExecutionNumber: 1,

@@ -298,7 +298,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var job = new ClaimedJob(
             JobId: JobIdValue,
-            JobRef: JobRefValue,
+            JobRef: new JobRef(JobRefValue),
             DefinitionId: DefId,
             TenantId: null,
             ExecutionNumber: ExecNo,

@@ -127,7 +127,7 @@ internal sealed partial class RuntimeJobContext(
     public override int? TenantId { get; } = job.TenantId;
     public override string? TenantName { get; } = tenantName;
     public override string JobName { get; } = jobName;
-    public override JobRef JobRef { get; } = new JobRef(job.JobRef);
+    public override JobRef JobRef { get; } = job.JobRef;
     public override long ExecutionNumber { get; } = job.ExecutionNumber;
     public override int WorkerId { get; } = workerId;
     public override CancellationToken CancellationToken { get; } = cancellationToken;
@@ -408,8 +408,8 @@ internal sealed partial class RuntimeJobContext(
         var children = new Dictionary<string, EnqueueJobResponse>(StringComparer.Ordinal);
         foreach (var child in (await _executionStore.ListChildJobsByNameAsync(JobId, names, ct)).Children)
         {
-            children[child.IdempotencyKey] = new EnqueueJobResponse(child.JobId, new JobRef(child.JobRef), EnqueueJobAction.Deduplicated);
-            _childNames[RaiseChildLatch.Name(child.JobRef)] = child.IdempotencyKey;
+            children[child.IdempotencyKey] = new EnqueueJobResponse(child.JobId, child.JobRef, EnqueueJobAction.Deduplicated);
+            _childNames[RaiseChildLatch.Name(child.JobRef.Value)] = child.IdempotencyKey;
         }
         return children;
     }

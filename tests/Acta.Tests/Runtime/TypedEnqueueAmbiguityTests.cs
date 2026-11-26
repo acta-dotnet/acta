@@ -93,7 +93,7 @@ public sealed class TypedEnqueueAmbiguityTests
         new(
             new ClaimedJob(
                 JobId: 1000,
-                JobRef: Guid.CreateVersion7(),
+                JobRef: JobRef.New(),
                 DefinitionId: 1,
                 TenantId: null,
                 ExecutionNumber: 1,

@@ -71,7 +71,7 @@ public sealed class ClaimJobsSkewSpec : ClaimSkewTestBase
         ClaimJobsResponse claimed;
         while ((claimed = await store.ClaimJobsAsync(new ClaimOptions(ns, workerId, MaxBatch: Batch), leaseTtl, ct)).Jobs.Count > 0)
         {
-            batches.Add([.. claimed.Jobs.Select(j => j.JobRef).Order()]);
+            batches.Add([.. claimed.Jobs.Select(j => j.JobRef.Value).Order()]);
         }
 
         Assert.Equal(expected.Chunk(Batch).Select(c => c.Order().ToArray()), batches);

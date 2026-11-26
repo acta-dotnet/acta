@@ -224,7 +224,7 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
 
         return new ExplainJobResponse(
             h.JobId,
-            new JobRef(h.JobRef),
+            h.JobRef,
             h.JobNamespace,
             h.JobName,
             status,
@@ -374,7 +374,7 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
             h.WorkerLastSeenAtUtc,
             stale,
             recovery,
-            h.LeasedByWorkerRef is { } leaseRef ? new WorkerRef(leaseRef) : null
+            h.LeasedByWorkerRef
         );
     }
 
@@ -412,10 +412,10 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
     /// with the workers row itself gone (retention purges workers, so a lease or an execution can outlive its holder),
     /// nothing at all. The internal worker id is never prose, and a missing row never fabricates a ref.
     /// </summary>
-    private static string? WorkerIdentity(Guid? workerRef, string? deploymentVersion) =>
+    private static string? WorkerIdentity(WorkerRef? workerRef, string? deploymentVersion) =>
         workerRef is not { } reference ? null
-        : Blank(deploymentVersion) is { } version ? $"{new WorkerRef(reference)} (version {version})"
-        : new WorkerRef(reference).ToString();
+        : Blank(deploymentVersion) is { } version ? $"{reference} (version {version})"
+        : reference.ToString();
 
     private static string WorkerLabel(ExplainJobHeaderRow h) =>
         WorkerIdentity(h.LeasedByWorkerRef, h.WorkerDeploymentVersion) is { } identity ? $"worker {identity}" : "an unknown worker";

@@ -37,5 +37,25 @@ public sealed class ClaimedJobWaitTests
     }
 
     private static ClaimJobsRow Row(DateTime? claimedAtUtc) =>
-        new(1, 2, 3, null, JobKindCode.Ordinary, null, null, 0, null, Due, Due, 0, Guid.Empty, null, claimedAtUtc, null, null, null, null);
+        new(
+            1,
+            2,
+            3,
+            null,
+            JobKindCode.Ordinary,
+            null,
+            null,
+            0,
+            null,
+            Due,
+            Due,
+            0,
+            default(JobRef),
+            null,
+            claimedAtUtc,
+            null,
+            null,
+            null,
+            null
+        );
 }

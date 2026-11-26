@@ -318,7 +318,7 @@ internal static class AlertTestOps
     {
         var slot = new ClaimedJob(
             JobId: owner.JobId,
-            JobRef: Guid.Empty,
+            JobRef: default,
             DefinitionId: 1,
             TenantId: null,
             ExecutionNumber: owner.ExecutionNumber,

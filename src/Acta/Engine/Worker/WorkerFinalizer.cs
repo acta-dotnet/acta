@@ -371,7 +371,7 @@ internal sealed partial class WorkerFinalizer(
 
         var job = entry.Claim;
         var descriptor = entry.Descriptor!;
-        var jobRef = new JobRef(job.JobRef).ToString();
+        var jobRef = job.JobRef.ToString();
         using var scope = ActaLog.BeginJobScope(
             _log,
             job.JobId,
@@ -477,7 +477,7 @@ internal sealed partial class WorkerFinalizer(
             // A retry never cancels a job: one cancelled meanwhile takes back the retry its failure line announced.
             if (completion.HandlerException is not null && write.Row.RescheduleDelaySeconds is not null && complete.IsCancelled)
             {
-                ActaLog.RetryTakenBack(_log, entry.Descriptor!.JobName, new JobRef(job.JobRef).ToString());
+                ActaLog.RetryTakenBack(_log, entry.Descriptor!.JobName, job.JobRef.ToString());
             }
         }
 

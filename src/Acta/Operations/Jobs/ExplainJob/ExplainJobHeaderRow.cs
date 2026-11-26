@@ -10,7 +10,7 @@ namespace Acta;
 [DbProjection(ByName = true)]
 internal sealed record ExplainJobHeaderRow(
     long JobId,
-    Guid JobRef,
+    JobRef JobRef,
     string JobNamespace,
     string JobName,
     JobKindCode Kind,
@@ -28,8 +28,8 @@ internal sealed record ExplainJobHeaderRow(
     byte? LatestReasonDetailsFormatId,
     byte[]? LatestReasonDetails,
     string? LastExecutedByWorkerVersion,
-    Guid? LeasedByWorkerRef,
-    Guid? LastExecutedByWorkerRef,
+    WorkerRef? LeasedByWorkerRef,
+    WorkerRef? LastExecutedByWorkerRef,
     DefinitionStatusCode DefinitionStatus,
     int? FailedExecutions = null,
     int? OrphanedExecutions = null

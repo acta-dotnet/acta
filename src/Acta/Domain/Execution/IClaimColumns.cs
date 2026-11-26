@@ -30,7 +30,7 @@ internal interface IClaimColumns
 
     int? FailureCount { get; }
 
-    Guid? JobRef { get; }
+    JobRef? JobRef { get; }
 
     int? TenantId { get; }
 

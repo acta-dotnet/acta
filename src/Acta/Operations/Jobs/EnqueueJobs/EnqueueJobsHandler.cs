@@ -63,7 +63,7 @@ internal sealed class EnqueueJobsHandler(
         var outcomes = new EnqueueJobResponse[rows.Length];
         foreach (var row in outcomeRows)
         {
-            outcomes[row.Ordinal] = new EnqueueJobResponse(row.JobId, new JobRef(row.JobRef), row.Action);
+            outcomes[row.Ordinal] = new EnqueueJobResponse(row.JobId, row.JobRef, row.Action);
         }
 
         if (command.Transaction is null)

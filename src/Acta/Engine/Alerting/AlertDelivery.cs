@@ -102,9 +102,9 @@ internal sealed class AlertDelivery(
     )
     {
         var notification = new AlertNotification(
-            new AlertRef(a.AlertRef),
+            a.AlertRef,
             ctx.JobNamespace,
-            a.JobRef is { } jobRef ? new JobRef(jobRef) : null,
+            a.JobRef,
             a.Severity,
             a.Kind,
             a.Title,
@@ -136,7 +136,7 @@ internal sealed class AlertDelivery(
         {
             if (_log.IsEnabled(LogLevel.Warning))
             {
-                ActaLog.AlertTransportThrew(_log, ex, channel.TransportKind, AlertsJob.RenderRef(a.AlertRef));
+                ActaLog.AlertTransportThrew(_log, ex, channel.TransportKind, a.AlertRef.ToString());
             }
 
             // The limit reaches the pass as the wait's timeout or as the send's own cancellation, whichever comes first.
@@ -185,15 +185,11 @@ internal sealed class AlertDelivery(
         }
         if (reason == AlertChannelVerdictReason.MissingChannel)
         {
-            ActaLog.AlertChannelNotConfigured(_log, alert.ChannelName, ctx.JobNamespace, AlertsJob.RenderRef(alert.AlertRef));
+            ActaLog.AlertChannelNotConfigured(_log, alert.ChannelName, ctx.JobNamespace, alert.AlertRef.ToString());
             return;
         }
 
-        ActaLog.AlertTransportMissing(
-            _log,
-            $"kind '{channel!.TransportKind}' on channel '{channel.Name}'",
-            AlertsJob.RenderRef(alert.AlertRef)
-        );
+        ActaLog.AlertTransportMissing(_log, $"kind '{channel!.TransportKind}' on channel '{channel.Name}'", alert.AlertRef.ToString());
     }
 
     private void LogSuppressedDecision(
@@ -207,7 +203,7 @@ internal sealed class AlertDelivery(
         {
             return;
         }
-        var alertRef = AlertsJob.RenderRef(alert.AlertRef);
+        var alertRef = alert.AlertRef.ToString();
         if (reason is AlertChannelVerdictReason.DisabledChannel)
         {
             var status = $"{channel.Name} is disabled";

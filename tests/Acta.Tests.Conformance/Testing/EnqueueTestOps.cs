@@ -33,13 +33,13 @@ internal static class EnqueueTestOps
         if (canonical.Length == 1)
         {
             var one = await services.GetRequiredService<EnqueueJobHandler>().InsertAsync(canonical[0], refs[0], null, null, ct);
-            return new EnqueueJobsResponse([new EnqueueJobResponse(one[0].JobId, new JobRef(one[0].JobRef), one[0].Action)]);
+            return new EnqueueJobsResponse([new EnqueueJobResponse(one[0].JobId, one[0].JobRef, one[0].Action)]);
         }
 
         var outcomes = new EnqueueJobResponse[canonical.Length];
         foreach (var row in await services.GetRequiredService<EnqueueJobsHandler>().InsertAsync(canonical, refs, null, ct))
         {
-            outcomes[row.Ordinal] = new EnqueueJobResponse(row.JobId, new JobRef(row.JobRef), row.Action);
+            outcomes[row.Ordinal] = new EnqueueJobResponse(row.JobId, row.JobRef, row.Action);
         }
 
         return new EnqueueJobsResponse(outcomes);

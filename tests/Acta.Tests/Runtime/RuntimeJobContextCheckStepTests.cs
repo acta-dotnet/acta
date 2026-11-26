@@ -30,7 +30,7 @@ public sealed class RuntimeJobContextCheckStepTests
         var ctx = new RuntimeJobContext(
             new ClaimedJob(
                 JobId: 42,
-                JobRef: Guid.CreateVersion7(),
+                JobRef: JobRef.New(),
                 DefinitionId: 1,
                 TenantId: null,
                 ExecutionNumber: 1,
