@@ -644,8 +644,9 @@ A ref is the prefix plus the UUIDv7's 32 lowercase hex digits, its `N` format:
 `job_01a14f4e954e7bf68ac609f3fcad8e3d`. It copies with a double-click and searches as one word, and it
 reads in creation order. **The prefix is exactly three letters plus an underscore** - `job_`, `alr_`,
 `wrk_` - so a pasted handle names its own entity and a ref for the wrong one fails to parse rather
-than resolving. Parsing takes the prefix exactly and the hex in any casing, and nothing else: no dashed
-or bare Guid. Emission is always lowercase. Refs
+than resolving. Parsing takes the prefix exactly and the hex in any casing, then for a job, worker, or alert
+ref an optional address, `@` and a ledger name as written, and nothing else: no dashed or bare Guid.
+Emission is always lowercase. Refs
 are minted in C# and passed into the write, never defaulted by the database, so a deduplicated repeat
 keeps the ref its first firing minted.
 

@@ -270,6 +270,30 @@ public class EntityRefTests
         Assert.Equal(new LedgerRef(GoldenGuid), JsonSerializer.Deserialize<LedgerRef>(json));
     }
 
+    /// <summary>
+    /// A worker's and an alert's ref take an address as a job's does, through the one codec, and keep it through JSON; a
+    /// ledger's own ref never carries one.
+    /// </summary>
+    [Fact]
+    public void Worker_and_alert_refs_carry_an_address_and_a_ledger_ref_does_not()
+    {
+        Assert.True(WorkerRef.TryParse($"{WorkerRef.Prefix}{GoldenPayload}@eu", out var worker));
+        Assert.Equal(new WorkerRef(GoldenGuid, "eu"), worker);
+        Assert.Equal(new WorkerRef(GoldenGuid), worker.Bare);
+        Assert.NotEqual(new WorkerRef(GoldenGuid), worker);
+        Assert.Equal(worker, JsonSerializer.Deserialize<WorkerRef>(JsonSerializer.Serialize(worker)));
+
+        Assert.True(AlertRef.TryParse($"{AlertRef.Prefix}{GoldenPayload}@eu", out var alert));
+        Assert.Equal($"{AlertRef.Prefix}{GoldenPayload}@eu", alert.ToString());
+        Assert.Equal(new AlertRef(GoldenGuid), alert.Bare);
+        Assert.Equal(alert, JsonSerializer.Deserialize<AlertRef>(JsonSerializer.Serialize(alert)));
+
+        Assert.False(WorkerRef.TryParse($"{WorkerRef.Prefix}{GoldenPayload}@EU", out _));
+        Assert.False(AlertRef.TryParse($"{AlertRef.Prefix}{GoldenPayload}@", out _));
+        Assert.Throws<ArgumentException>(() => new AlertRef(GoldenGuid, "EU"));
+        Assert.False(LedgerRef.TryParse($"{LedgerRef.Prefix}{GoldenPayload}@eu", out _));
+    }
+
     [Fact]
     public void Json_rejects_malformed_and_cross_type_refs()
     {

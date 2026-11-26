@@ -32,9 +32,7 @@ public sealed class GetJobIdByRefSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(EnqueueJobAction.Inserted, outcome.Action);
         Assert.NotEqual(Guid.Empty, outcome.JobRef.Value);
 
-        var resolved = await Services
-            .GetRequiredService<GetJobIdByRefHandler>()
-            .HandleAsync(new GetJobIdByRefQuery(outcome.JobRef.Value), ct);
+        var resolved = await Services.GetRequiredService<GetJobIdByRefHandler>().HandleAsync(new GetJobIdByRefQuery(outcome.JobRef), ct);
         Assert.Equal(outcome.JobId, resolved?.JobId);
 
         var snapshot = await Jobs.GetAsync(JobLookup.ByRef(outcome.JobRef), ct);
@@ -46,7 +44,7 @@ public sealed class GetJobIdByRefSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(EnqueueJobAction.Deduplicated, deduplicated.Action);
         Assert.Equal(outcome.JobRef, deduplicated.JobRef);
 
-        var missing = await Services.GetRequiredService<GetJobIdByRefHandler>().HandleAsync(new GetJobIdByRefQuery(Guid.NewGuid()), ct);
+        var missing = await Services.GetRequiredService<GetJobIdByRefHandler>().HandleAsync(new GetJobIdByRefQuery(JobRef.New()), ct);
         Assert.Null(missing);
     }
 }

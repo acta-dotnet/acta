@@ -14,7 +14,8 @@ internal sealed class ParkOutboxSignalHandler(
     IJobs jobs,
     IActaClock clock,
     IOptions<JobsOptions> options,
-    GetOutboxSignalHandler getSignal
+    GetOutboxSignalHandler getSignal,
+    GetLedgerHandler getLedger
 )
 {
     public Task<ParkOutboxSignalResponse> HandleAsync(ParkOutboxSignalCommand command, CancellationToken ct) =>
@@ -36,12 +37,12 @@ internal sealed class ParkOutboxSignalHandler(
     /// <summary>
     /// Parks one operator command under <paramref name="name"/> for the namespace's slot: Accepted when it is now the
     /// pending one, Rejected with the pending command's park instant while another is unapplied, NotFound when
-    /// the namespace has no slot.
+    /// the namespace has no slot. A ref addressed to another ledger refuses the whole command before the slot is read.
     /// </summary>
     public async ValueTask<(ControlAction Action, DateTime? PendingSinceUtc)> ParkAsync(
         string name,
         string jobNamespace,
-        IReadOnlyList<Guid>? jobRefs,
+        IReadOnlyList<JobRef>? jobRefs,
         string? reasonMessage,
         string? actor,
         CancellationToken ct
@@ -52,6 +53,11 @@ internal sealed class ParkOutboxSignalHandler(
         if (jobRefs is { Count: 0 })
         {
             throw new ArgumentException("JobRefs must be null (every quarantined row) or non-empty.", nameof(jobRefs));
+        }
+
+        foreach (var jobRef in jobRefs ?? [])
+        {
+            await getLedger.CheckAsync(jobRef, ct);
         }
 
         if (await OutboxSlot.FindAsync(getJobIdBySlot, jobs, jobNamespace, ct) is not { } slot)
@@ -67,7 +73,7 @@ internal sealed class ParkOutboxSignalHandler(
             Guid.NewGuid(),
             JobControlActor.Operator(actor),
             reasonMessage.Truncate(ActaTextLimits.EventMessage),
-            jobRefs
+            jobRefs?.Select(static jobRef => jobRef.Value).ToList()
         );
         var nowUtc = await clock.GetUtcNowAsync(ct);
         var admission = await AdmitAsync(

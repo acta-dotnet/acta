@@ -44,6 +44,7 @@ public abstract partial class JobContext
     {
         int? seconds = timeout is { } bound ? ToWaitTimeoutSeconds(bound) : null;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
+        await CheckChildLedgerCoreAsync(child, linked.Token);
         var latch = seconds is null
             ? await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef.Value), linked.Token)
             : await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef.Value), seconds, linked.Token);
@@ -66,7 +67,7 @@ public abstract partial class JobContext
         if (!latch.TimedOut)
         {
             var (status, executionNumber, failureMessage) = ChildOutcomeEnvelope.Parse(
-                latch.Value ?? throw new InvalidOperationException($"Child latch for job {child.JobRef} carries no envelope.")
+                latch.Value ?? throw new InvalidOperationException($"Child latch for job {child.JobRef.Bare} carries no envelope.")
             );
             return (JobOutcome.Landed(child.JobId, child.JobRef, status, failureMessage), executionNumber);
         }
@@ -95,6 +96,12 @@ public abstract partial class JobContext
     private protected virtual Task CancelTimedOutChildCoreAsync(EnqueueJobResponse child, CancellationToken ct) => Task.CompletedTask;
 
     /// <summary>
+    /// Subclass sink: refuse a child whose ref is addressed to another ledger, before any latch or deadline of its wait is
+    /// stored. The default checks nothing, so a <see cref="JobContext"/> subclass without a ledger keeps working.
+    /// </summary>
+    private protected virtual Task CheckChildLedgerCoreAsync(EnqueueJobResponse child, CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>
     /// The one home of the group deadline rule; every group API funnels through it, and a null timeout is unbounded.
     /// Every member's wait is bounded by the group's stored instant itself, so a member first reached after it times out
     /// in the same pass as the rest instead of suspending the parent once per member. The members are waited on in item
@@ -109,6 +116,11 @@ public abstract partial class JobContext
     )
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
+        foreach (var child in children)
+        {
+            await CheckChildLedgerCoreAsync(child, linked.Token);
+        }
+
         DateTime? deadlineAtUtc = null;
         if (timeout is { } bound)
         {

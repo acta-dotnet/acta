@@ -94,6 +94,12 @@ internal sealed class CliCommandHost(CliInvocation invocation, IServiceProvider 
         {
             return 130;
         }
+        catch (LedgerMismatchException ex)
+        {
+            // A target addressed to another ledger is the operator's input, refused as a malformed one is.
+            await error.WriteLineAsync(ex.Message);
+            return 64;
+        }
         catch (Exception ex) when (command.IsRead && services.GetService<ISqlDialect>()?.IsSchemaMissing(ex) == true)
         {
             await error.WriteLineAsync("not provisioned; run `<app> jobs migrate`");

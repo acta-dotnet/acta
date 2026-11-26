@@ -98,9 +98,12 @@ public readonly record struct JobLookup
     /// <summary>The message of a read that expects a job and finds none: what the lookup named, then the hint.</summary>
     internal string NoJobMessage() => NotFoundHint() is { } hint ? $"No job matches {Named()}. {hint}" : $"No job matches {Named()}.";
 
-    /// <summary>What the lookup names, for a message: its ref when it carries one, else its id or its idempotency key.</summary>
+    /// <summary>
+    /// What the lookup names, for a message: its ref when it carries one, else its id or its idempotency key. The ref is
+    /// printed bare, since a handler's failure message is stored and stored text holds no address.
+    /// </summary>
     internal string Named() =>
-        Kind == JobLookupKind.JobRef || JobRef != default ? JobRef.ToString()
+        Kind == JobLookupKind.JobRef || JobRef != default ? JobRef.Bare.ToString()
         : Kind == JobLookupKind.JobId ? $"job id {JobId}"
         : Kind == JobLookupKind.IdempotencyKey ? $"idempotency key '{IdempotencyKey}' in namespace '{JobNamespace}'"
         : "the lookup";

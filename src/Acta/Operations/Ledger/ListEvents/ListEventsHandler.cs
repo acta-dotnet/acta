@@ -26,17 +26,18 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
         QueryValidation.ValidatePositiveId((long?)query.TenantId, nameof(query.TenantId));
         var tenantName = QueryValidation.ValidateExtendedName(query.TenantName, nameof(query.TenantName));
 
-        // A job or worker that is not there has no events: answered before the cursor is read.
+        // A job or worker that is not there has no events: answered before the cursor is read. Every filter is resolved,
+        // not only the first that finds nothing, so a ref addressed to another ledger is refused wherever it sits.
         long? jobId = null;
         long? lineageRootJobId = null;
         int? workerId = null;
         if (
             (query.Job is { } job && (jobId = (await getJobId.HandleAsync(new GetJobIdQuery(job), ct))?.JobId) is null)
-            || (
+            | (
                 query.LineageRoot is { } root
                 && (lineageRootJobId = (await getJobId.HandleAsync(new GetJobIdQuery(root), ct))?.JobId) is null
             )
-            || (query.Worker is { } worker && (workerId = (await getWorker.HandleAsync(new GetWorkerQuery(worker), ct))?.WorkerId) is null)
+            | (query.Worker is { } worker && (workerId = (await getWorker.HandleAsync(new GetWorkerQuery(worker), ct))?.WorkerId) is null)
         )
         {
             return new ListEventsResponse(

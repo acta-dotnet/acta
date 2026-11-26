@@ -16,8 +16,8 @@ public sealed class JobFailedException : ActaException
     internal JobFailedException(long jobId, JobRef jobRef, JobStatusCode terminalStatus, string? failureMessage)
         : base(
             failureMessage is null
-                ? $"Job {jobRef} terminated as {terminalStatus}."
-                : $"Job {jobRef} terminated as {terminalStatus}: {failureMessage.TrimEnd('.')}."
+                ? $"Job {jobRef.Bare} terminated as {terminalStatus}."
+                : $"Job {jobRef.Bare} terminated as {terminalStatus}: {failureMessage.TrimEnd('.')}."
         )
     {
         JobId = jobId;

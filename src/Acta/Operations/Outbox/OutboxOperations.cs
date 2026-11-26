@@ -27,7 +27,7 @@ internal sealed class OutboxOperations(
         string? reasonMessage = null,
         string? actor = null,
         CancellationToken ct = default
-    ) => requeueOutbox.HandleAsync(new RequeueOutboxCommand(jobNamespace, Values(jobRefs), reasonMessage, actor), ct);
+    ) => requeueOutbox.HandleAsync(new RequeueOutboxCommand(jobNamespace, jobRefs, reasonMessage, actor), ct);
 
     public Task<DiscardOutboxResponse> DiscardAsync(
         string jobNamespace,
@@ -36,9 +36,7 @@ internal sealed class OutboxOperations(
         string? reasonMessage = null,
         string? actor = null,
         CancellationToken ct = default
-    ) => discardOutbox.HandleAsync(new DiscardOutboxCommand(jobNamespace, Values(jobRefs), all, reasonMessage, actor), ct);
-
-    private static List<Guid>? Values(IReadOnlyList<JobRef>? jobRefs) => jobRefs?.Select(static jobRef => jobRef.Value).ToList();
+    ) => discardOutbox.HandleAsync(new DiscardOutboxCommand(jobNamespace, jobRefs, all, reasonMessage, actor), ct);
 
     /// <summary>Reads the slot's pending command under <paramref name="name"/>, or null when the inbox holds none under that name.</summary>
     internal Task<GetOutboxSignalResponse?> GetOutboxSignalAsync(long slotJobId, string name, CancellationToken ct) =>

@@ -1,4 +1,4 @@
 namespace Acta;
 
 /// <summary>The public ref to resolve.</summary>
-internal sealed record GetJobIdByRefQuery(Guid JobRef);
+internal sealed record GetJobIdByRefQuery(JobRef JobRef);

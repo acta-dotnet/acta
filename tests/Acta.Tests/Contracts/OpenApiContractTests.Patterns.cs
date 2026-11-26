@@ -38,21 +38,21 @@ public sealed partial class OpenApiContractTests
                 ActaOpenApiDocument.JobRefPattern,
                 null,
                 value => JobRef.TryParse(value, out _),
-                [job, "job_" + job[4..].ToUpperInvariant()]
+                [job, "job_" + job[4..].ToUpperInvariant(), job + "@eu", job + "@abcdefgh", job + "@a1"]
             ),
             new(
                 "alert ref",
                 ActaOpenApiDocument.AlertRefPattern,
                 null,
                 value => AlertRef.TryParse(value, out _),
-                [FakeAlerts.KnownAlertRef.ToString()]
+                [FakeAlerts.KnownAlertRef.ToString(), FakeAlerts.KnownAlertRef + "@eu"]
             ),
             new(
                 "worker ref",
                 ActaOpenApiDocument.WorkerRefPattern,
                 null,
                 value => WorkerRef.TryParse(value, out _),
-                [FakeWorkers.KnownWorkerRef.ToString()]
+                [FakeWorkers.KnownWorkerRef.ToString(), FakeWorkers.KnownWorkerRef + "@eu"]
             ),
             // Every path key is a name some route canonicalizes, each with its own cap and reservation, so the path pattern
             // is the name rule with neither.
@@ -405,6 +405,73 @@ public sealed partial class OpenApiContractTests
         });
 
         Assert.True(compared > 60, $"only {compared} spellings compared; the walk is broken.");
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
+    /// <summary>
+    /// On a host whose ledger is named, every ref a route takes in its path or as a filter, the reads and the controls alike,
+    /// refuses an address to another ledger before it is used: the 400 whose reasonCode is ledger-mismatch.
+    /// </summary>
+    [Fact]
+    public async Task Every_ref_a_route_takes_refuses_an_address_to_another_ledger()
+    {
+        var operations = Operations(await ActaOpenApiDocument.GenerateAsync());
+        var wrong = new List<string>();
+        var sent = 0;
+        await WithSqliteHostAsync(
+            async client =>
+            {
+                var ct = TestContext.Current.CancellationToken;
+                var values = new Dictionary<string, string>(OpenApiExamples.RouteValues, StringComparer.Ordinal)
+                {
+                    ["jobNamespace"] = SqliteNamespace,
+                };
+                foreach (var (key, operation) in operations)
+                {
+                    var gap = key.IndexOf(' ', StringComparison.Ordinal);
+                    var (method, path) = (key[..gap], key[(gap + 1)..]);
+                    foreach (var parameter in Elements(operation["parameters"]))
+                    {
+                        var name = parameter!["name"]!.GetValue<string>();
+                        if (!name.EndsWith("Ref", StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
+                        sent++;
+                        var foreign = values[name.EndsWith("JobRef", StringComparison.Ordinal) ? "jobRef" : name] + "@zz";
+                        var inPath = parameter["in"]!.GetValue<string>() == "path";
+                        var url = PathPlaceholders(path)
+                            .Aggregate(path, (filled, placeholder) =>
+                                filled.Replace(
+                                    $"{{{placeholder}}}",
+                                    placeholder == name && inPath ? foreign : Uri.EscapeDataString(values[placeholder]),
+                                    StringComparison.Ordinal
+                                )
+                            );
+                        var body = OpenApiExamples.Requests.GetValueOrDefault($"{method} {path[3..]}");
+                        using var request = new HttpRequestMessage(
+                            new HttpMethod(method),
+                            "/acta/api" + url + (inPath ? "" : $"?{name}={Uri.EscapeDataString(foreign)}")
+                        )
+                        {
+                            Content = body is null ? null : new StringContent(body.Trim(), Encoding.UTF8, "application/json"),
+                        };
+                        request.Headers.Add("X-Acta-Control", "true");
+                        using var response = await client.SendAsync(request, ct);
+                        var text = await response.Content.ReadAsStringAsync(ct);
+                        var reason = text.Length == 0 ? null : JsonNode.Parse(text)?["reasonCode"]?.GetValue<string>();
+                        if (response.StatusCode != HttpStatusCode.BadRequest || reason != RouteTable.LedgerMismatchReasonCode)
+                        {
+                            wrong.Add($"{key} {name}: answered {(int)response.StatusCode} with reasonCode {reason ?? "(none)"}.");
+                        }
+                    }
+                }
+            },
+            ledgerName: "eu"
+        );
+
+        Assert.True(sent > 25, $"only {sent} refs sent; the walk is broken.");
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
     }
 

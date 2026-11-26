@@ -108,4 +108,80 @@ public class JobRefTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<JobRef>("\"job_nope\""));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<JobRef>("\"job_2n1t201rmv87aae5j4csam8000\""));
     }
+
+    /// <summary>An address is the ref, @, and a ledger name as written; it parses to the same Guid and renders back unchanged.</summary>
+    [Theory]
+    [InlineData("eu")]
+    [InlineData("a")]
+    [InlineData("abcdefgh")]
+    [InlineData("eu1")]
+    public void An_address_round_trips(string ledger)
+    {
+        Assert.True(JobRef.TryParse($"{GoldenRef}@{ledger}", out var jobRef));
+        Assert.Equal((GoldenGuid, ledger), (jobRef.Value, jobRef.Ledger));
+        Assert.Equal($"{GoldenRef}@{ledger}", jobRef.ToString());
+        Assert.Equal($"{GoldenRef}@{ledger}", new JobRef(GoldenGuid, ledger).ToString());
+        Assert.Equal($"{GoldenRef}@{ledger}", JobRef.Parse("job_01A14F4E954E7BF68AC609F3FCAD8E3D@" + ledger).ToString());
+    }
+
+    [Theory]
+    [InlineData(GoldenRef + "@")]
+    [InlineData(GoldenRef + "@Eu")]
+    [InlineData(GoldenRef + "@EU")]
+    [InlineData(GoldenRef + "@1eu")]
+    [InlineData(GoldenRef + "@abcdefghi")]
+    [InlineData(GoldenRef + "@eu@us")]
+    [InlineData(GoldenRef + "@eu ")]
+    [InlineData(GoldenRef + "@e-u")]
+    [InlineData(GoldenRef + "@e.u")]
+    [InlineData(GoldenRef + "@Ku")]
+    [InlineData(GoldenRef + "eu")]
+    [InlineData(GoldenRef + "#eu")]
+    [InlineData("@eu")]
+    [InlineData("job_@eu")]
+    public void Rejects_malformed_addresses(string value)
+    {
+        Assert.False(JobRef.TryParse(value, out _));
+        Assert.Throws<FormatException>(() => JobRef.Parse(value));
+    }
+
+    /// <summary>The constructor holds a ledger to the name rule as written, so no ref holds an address that does not parse.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("Eu")]
+    [InlineData("1eu")]
+    [InlineData("abcdefghi")]
+    [InlineData(" eu")]
+    [InlineData("e@u")]
+    public void The_constructor_refuses_a_ledger_that_is_not_a_ledger_name(string ledger)
+    {
+        Assert.Throws<ArgumentException>(() => new JobRef(GoldenGuid, ledger));
+    }
+
+    /// <summary>Equality is of addresses: a bare ref is not the addressed one, and equals its bare form.</summary>
+    [Fact]
+    public void A_bare_ref_equals_an_address_only_through_its_bare_form()
+    {
+        var bare = new JobRef(GoldenGuid);
+        var eu = new JobRef(GoldenGuid, "eu");
+
+        Assert.NotEqual(bare, eu);
+        Assert.NotEqual(eu, new JobRef(GoldenGuid, "us"));
+        Assert.Equal(eu, JobRef.Parse(GoldenRef + "@eu"));
+        Assert.Equal(bare, eu.Bare);
+        Assert.Null(eu.Bare.Ledger);
+        Assert.Equal(bare, bare.Bare);
+        Assert.Equal(GoldenGuid, (Guid)eu);
+    }
+
+    [Fact]
+    public void An_address_json_round_trips_and_a_malformed_one_is_refused()
+    {
+        var json = JsonSerializer.Serialize(new JobRef(GoldenGuid, "eu"));
+
+        Assert.Equal($"\"{GoldenRef}@eu\"", json);
+        Assert.Equal(new JobRef(GoldenGuid, "eu"), JsonSerializer.Deserialize<JobRef>(json));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<JobRef>($"\"{GoldenRef}@EU\""));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<JobRef>($"\"{GoldenRef}@\""));
+    }
 }

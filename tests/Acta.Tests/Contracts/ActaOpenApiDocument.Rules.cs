@@ -19,14 +19,17 @@ internal static partial class ActaOpenApiDocument
     private const string NameSegment = "[A-Za-z\\u212A](?:[-0-9A-Za-z\\u212A]*[0-9A-Za-z\\u212A])?";
     private const string NameCharacter = "[-.0-9A-Za-z\\u212A]";
 
-    /// <summary>A job ref as every job route reads it: job_, then 32 hex digits in either case.</summary>
-    public const string JobRefPattern = "^job_[0-9A-Fa-f]{32}$";
+    /// <summary>A job ref as every job route reads it: job_, then 32 hex digits in either case, then an address or nothing.</summary>
+    public const string JobRefPattern = "^job_[0-9A-Fa-f]{32}" + AddressPattern;
 
-    /// <summary>An alert ref: alr_, then 32 hex digits in either case.</summary>
-    public const string AlertRefPattern = "^alr_[0-9A-Fa-f]{32}$";
+    /// <summary>An alert ref: alr_, then 32 hex digits in either case, then an address or nothing.</summary>
+    public const string AlertRefPattern = "^alr_[0-9A-Fa-f]{32}" + AddressPattern;
 
-    /// <summary>A worker ref: wrk_, then 32 hex digits in either case.</summary>
-    public const string WorkerRefPattern = "^wrk_[0-9A-Fa-f]{32}$";
+    /// <summary>A worker ref: wrk_, then 32 hex digits in either case, then an address or nothing.</summary>
+    public const string WorkerRefPattern = "^wrk_[0-9A-Fa-f]{32}" + AddressPattern;
+
+    // A ref's optional address: @ and a ledger name as written, a lowercase letter and at most seven lowercase letters or digits.
+    private const string AddressPattern = "(?:@[a-z][a-z0-9]{0,7})?$";
 
     /// <summary>A 64-bit id the serializer writes as a string, as an event's ids are: decimal digits with no leading zero.</summary>
     private const string DigitsPattern = "^[1-9][0-9]*$";

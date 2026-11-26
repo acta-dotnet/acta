@@ -8,13 +8,13 @@ public sealed class ProjectionByNameTests
 {
     private static readonly string[] Columns = ["job_id", "job_name"];
 
-    private static readonly Func<DbDataReader, int[], (long JobId, string JobName)> Bind = (r, o) =>
+    private static readonly Func<DbDataReader, int[], string?, (long JobId, string JobName)> Bind = (r, o, _) =>
         (Convert.ToInt64(r.GetValue(o[0])), r.GetString(o[1]));
 
     [Fact]
     public void A_row_binds_by_column_name_whatever_the_order_or_case()
     {
-        var read = DbProjectionResolver.ByName("Row", Columns, Bind);
+        var read = DbProjectionResolver.ByName("Row", Columns, Bind, ledger: null);
         using var reader = Reader(("JOB_NAME", typeof(string)), ("job_id", typeof(long)), ("extra", typeof(int)))
             .Row("nightly", 7L, 1)
             .Row("hourly", 8L, 2)
@@ -29,7 +29,7 @@ public sealed class ProjectionByNameTests
     [Fact]
     public void A_new_reader_looks_its_columns_up_again()
     {
-        var read = DbProjectionResolver.ByName("Row", Columns, Bind);
+        var read = DbProjectionResolver.ByName("Row", Columns, Bind, ledger: null);
         using var first = Reader(("job_id", typeof(long)), ("job_name", typeof(string))).Row(1L, "a").CreateDataReader();
         using var second = Reader(("job_name", typeof(string)), ("job_id", typeof(long))).Row("b", 2L).CreateDataReader();
 
@@ -42,7 +42,7 @@ public sealed class ProjectionByNameTests
     [Fact]
     public void Missing_columns_are_named_with_the_result_they_were_looked_for_in()
     {
-        var read = DbProjectionResolver.ByName("Row", Columns, Bind);
+        var read = DbProjectionResolver.ByName("Row", Columns, Bind, ledger: null);
         using var reader = Reader(("id", typeof(long)), ("name", typeof(string))).Row(1L, "a").CreateDataReader();
         reader.Read();
 
@@ -53,7 +53,7 @@ public sealed class ProjectionByNameTests
     [Fact]
     public void A_column_the_result_holds_twice_is_refused()
     {
-        var read = DbProjectionResolver.ByName("Row", Columns, Bind);
+        var read = DbProjectionResolver.ByName("Row", Columns, Bind, ledger: null);
         var table = new DataTable { CaseSensitive = true };
         table.Columns.Add("job_id", typeof(long));
         table.Columns.Add("job_name", typeof(string));

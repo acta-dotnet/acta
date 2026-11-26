@@ -353,6 +353,10 @@ internal sealed partial class RuntimeJobContext(
         await FencedAsync(() => _jobOperations.CancelTreeAsync(child.JobId, input, Fence, ct));
     }
 
+    // The id lookup checks the ref's ledger and passes the id through without a read.
+    private protected override Task CheckChildLedgerCoreAsync(EnqueueJobResponse child, CancellationToken ct) =>
+        child.JobRef.Ledger is null ? Task.CompletedTask : _jobOperations.GetIdAsync(child, ct);
+
     private protected override T? DeserializeSignalPayload<T>(byte valueFormatId, byte[] value)
         where T : default
     {

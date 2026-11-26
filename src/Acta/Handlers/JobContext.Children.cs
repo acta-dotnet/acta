@@ -214,7 +214,7 @@ public abstract partial class JobContext
         var (success, jobName) = await ReadChildSuccessCoreAsync<TResult>(child, wait.ExecutionNumber, linked.Token);
         return success
             ?? throw new InvalidOperationException(
-                $"Child job {child.JobRef}{(jobName is null ? "" : $" ('{jobName}')")} no longer holds the success its latch "
+                $"Child job {child.JobRef.Bare}{(jobName is null ? "" : $" ('{jobName}')")} no longer holds the success its latch "
                     + "names: it was restarted or has run again since, which cleared its result. This job's retry reads the "
                     + "child's next landing."
             );

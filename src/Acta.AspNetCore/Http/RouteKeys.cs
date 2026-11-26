@@ -12,9 +12,11 @@ internal static class RouteKeys
     /// </summary>
     public static readonly FrozenDictionary<string, string> Descriptions = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["jobRef"] = "The job's ref, job_ followed by 32 hex digits.",
-        ["alertRef"] = "The alert's ref, alr_ followed by 32 hex digits.",
-        ["workerRef"] = "The worker's ref, wrk_ followed by 32 hex digits.",
+        ["jobRef"] = "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name." + Addressed,
+        ["alertRef"] =
+            "The alert's ref, alr_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name." + Addressed,
+        ["workerRef"] =
+            "The worker's ref, wrk_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name." + Addressed,
         ["jobNamespace"] =
             "The namespace's name: the namespace itself, or the one that holds the route's definition, schedule, calendar, or outbox.",
         ["jobName"] = "The job's name, which with jobNamespace names a definition.",
@@ -27,6 +29,8 @@ internal static class RouteKeys
         ["checkpointName"] =
             "The checkpoint's name exactly as the checkpoint list shows it, sys names included; it is not folded to lowercase.",
     }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    private const string Addressed = " A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.";
 
     public static string Value(HttpContext http, string name) => (string)http.Request.RouteValues[name]!;
 

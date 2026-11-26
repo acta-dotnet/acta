@@ -4,7 +4,7 @@ namespace Acta;
 /// Marks a result-row type whose <see cref="System.Data.Common.DbDataReader"/> binder the generator emits,
 /// binding by SELECT position unless <see cref="ByName"/> is set. A type the code only passes to
 /// <c>DbProjectionResolver.Resolve&lt;T&gt;()</c> needs no attribute and binds by name. A ref (<c>JobRef</c>,
-/// <c>AlertRef</c>, <c>WorkerRef</c>) builds from a Guid column.
+/// <c>AlertRef</c>, <c>WorkerRef</c>) builds from a Guid column and the ledger name the resolve is given, bare without one.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false)]
 internal sealed class DbProjectionAttribute : Attribute

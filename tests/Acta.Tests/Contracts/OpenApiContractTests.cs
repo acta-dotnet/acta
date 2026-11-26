@@ -1237,8 +1237,9 @@ public sealed partial class OpenApiContractTests
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
-    // A real Acta over a throwaway SQLite file, for what only an operation refuses: the fakes accept anything.
-    private static async Task WithSqliteHostAsync(Func<HttpClient, Task> act)
+    // A real Acta over a throwaway SQLite file, for what only an operation refuses: the fakes accept anything. Its first
+    // deploy gives the ledger the name given, or none.
+    private static async Task WithSqliteHostAsync(Func<HttpClient, Task> act, string? ledgerName = null)
     {
         var path = Path.Combine(Path.GetTempPath(), $"acta-openapi-{Guid.NewGuid():N}.db");
         var builder = WebApplication.CreateBuilder();
@@ -1250,6 +1251,7 @@ public sealed partial class OpenApiContractTests
             {
                 o.ConnectionString = new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString;
                 o.MigrateOnStartup = true;
+                o.LedgerName = ledgerName;
             });
             j.Run<TestJobs.TestJobsManifest>(SqliteNamespace, ownerTeam: "test");
         });

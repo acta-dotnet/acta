@@ -57,12 +57,16 @@ public static class NameSyntax
             : canonical;
     }
 
+    private static readonly System.Buffers.SearchValues<char> s_ledgerNameChars = System.Buffers.SearchValues.Create(
+        "abcdefghijklmnopqrstuvwxyz0123456789"
+    );
+
     /// <summary>
     /// Whether <paramref name="value"/> is a ledger name, <c>[a-z][a-z0-9]{0,7}</c>: a lowercase letter, then at most seven
     /// lowercase letters or digits.
     /// </summary>
     internal static bool IsLedgerName(string value) =>
-        value.Length is >= 1 and <= 8 && value[0] is >= 'a' and <= 'z' && value.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9'));
+        value.Length is >= 1 and <= 8 && value[0] is >= 'a' and <= 'z' && !value.AsSpan().ContainsAnyExcept(s_ledgerNameChars);
 
     private static string? Problem(string value, string canonical, int maxLength, bool reserveSystem) =>
         canonical.Length == 0 ? "Identifier must not be empty."

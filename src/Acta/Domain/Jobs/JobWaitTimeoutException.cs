@@ -5,7 +5,7 @@ namespace Acta;
 /// job did. After a caller's wait the job may still be running; after a child wait Acta has cancelled the child.
 /// Carries the <see cref="JobId"/> and the public <see cref="JobRef"/>.
 /// </summary>
-public sealed class JobWaitTimeoutException(long jobId, JobRef jobRef) : ActaException($"The wait for job {jobRef} timed out.")
+public sealed class JobWaitTimeoutException(long jobId, JobRef jobRef) : ActaException($"The wait for job {jobRef.Bare} timed out.")
 {
     public long JobId { get; } = jobId;
     public JobRef JobRef { get; } = jobRef;

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Acta.Tests.Cli;
@@ -240,6 +241,69 @@ public class CliRunnerClipboardTests
         Assert.Empty(jobs.Controls);
     }
 
+    /// <summary>An address is a ref target: the verb looks the job up by the addressed ref.</summary>
+    [Theory]
+    [InlineData("info")]
+    [InlineData("cancel")]
+    public async Task An_addressed_ref_is_a_ref_lookup(string verb)
+    {
+        var address = "job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d@eu";
+
+        var (exit, _, _, jobs) = await RunArgsAsync(verb, address);
+
+        Assert.Equal(2, exit);
+        Assert.Equal(JobLookup.ByRef(JobRef.Parse(address)), Assert.Single(jobs.Lookups));
+    }
+
+    /// <summary>
+    /// A ref followed by an @ and anything that is no ledger name is refused as malformed, while @ inside an idempotency key,
+    /// one whose start is no ref, stays a key.
+    /// </summary>
+    [Theory]
+    [InlineData("job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d@")]
+    [InlineData("job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d@EU")]
+    [InlineData("job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d@eu@us")]
+    [InlineData("job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d@abcdefghi")]
+    public async Task A_ref_with_a_malformed_address_is_a_usage_error(string target)
+    {
+        var (exit, _, error, jobs) = await RunArgsAsync("cancel", target, "--ns", "shop");
+
+        Assert.Equal(64, exit);
+        Assert.Contains("not a job address", error);
+        Assert.Empty(jobs.Lookups);
+    }
+
+    [Theory]
+    [InlineData("order@9")]
+    [InlineData("job_3f2b@eu")]
+    [InlineData("@job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d")]
+    public async Task An_at_sign_in_an_idempotency_key_stays_a_key(string target)
+    {
+        var (exit, _, _, jobs) = await RunArgsAsync("cancel", target, "--ns", "shop");
+
+        Assert.Equal(2, exit);
+        Assert.Equal(JobLookup.ByIdempotencyKey("shop", target), Assert.Single(jobs.Lookups));
+    }
+
+    /// <summary>A target addressed to another ledger is refused by the lookup; the host prints its message and exits 64.</summary>
+    [Fact]
+    public async Task A_target_addressed_to_another_ledger_prints_the_refusal_and_exits_64()
+    {
+        var jobs = new NothingJobs();
+        var invocation = new CliInvocation(["info", $"job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d@{NothingJobs.RefusedLedger}"], ["shop"]);
+        var services = new ServiceCollection().AddSingleton<IJobs>(jobs).AddSingleton<IActaOperations>(jobs).BuildServiceProvider();
+        var error = new StringWriter();
+
+        var exit = await new CliCommandHost(invocation, services).RunAsync(
+            new StringWriter(),
+            error,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(64, exit);
+        Assert.Equal($"refused: {NothingJobs.RefusedLedger}" + Environment.NewLine, error.ToString());
+    }
+
     [Fact]
     public async Task A_bare_integer_with_several_namespaces_needs_ns()
     {
@@ -451,6 +515,9 @@ public class CliRunnerClipboardTests
         /// <summary>The known job's idempotency key, an integer that is not its id.</summary>
         public const string KnownIdempotencyKey = "4711";
 
+        /// <summary>The ledger name a lookup is refused for, as a ledger that is another refuses it.</summary>
+        public const string RefusedLedger = "zz";
+
         /// <summary>Every lookup the runner resolved its target with.</summary>
         public List<JobLookup> Lookups { get; } = [];
 
@@ -481,6 +548,11 @@ public class CliRunnerClipboardTests
         public Task<GetJobResponse?> GetAsync(JobLookup job, CancellationToken ct = default)
         {
             Lookups.Add(job);
+            if (job.JobRef.Ledger == RefusedLedger)
+            {
+                throw new LedgerMismatchException($"refused: {RefusedLedger}");
+            }
+
             return Task.FromResult(
                 Resolves(job)
                     ? new GetJobResponse(

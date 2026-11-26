@@ -17,8 +17,8 @@ public sealed class JobResultMissingException : ActaException
     internal JobResultMissingException(long jobId, JobRef jobRef, string? jobName)
         : base(
             jobName is null
-                ? $"Job {jobRef} succeeded and stored no result. Read an optional result with TryGetValue."
-                : $"Job {jobRef} ('{jobName}') succeeded and stored no result. Read an optional result with TryGetValue."
+                ? $"Job {jobRef.Bare} succeeded and stored no result. Read an optional result with TryGetValue."
+                : $"Job {jobRef.Bare} ('{jobName}') succeeded and stored no result. Read an optional result with TryGetValue."
         )
     {
         JobId = jobId;

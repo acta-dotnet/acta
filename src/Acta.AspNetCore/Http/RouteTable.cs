@@ -338,6 +338,9 @@ internal static class RouteTable
     public static IResult BadRequest(string? detail) =>
         Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid request.", detail: detail);
 
+    /// <summary>The reasonCode of a ref addressed to another ledger, which <see cref="ApiFilters.ErrorBackstop"/> answers.</summary>
+    public const string LedgerMismatchReasonCode = "ledger-mismatch";
+
     /// <summary>
     /// The entity is named at every call site: one shared noun would answer every other route with the wrong one. A job
     /// route passes its lookup's <see cref="JobLookup.NotFoundHint"/> as the detail.

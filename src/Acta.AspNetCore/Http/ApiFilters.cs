@@ -41,6 +41,16 @@ internal static class ApiFilters
                 }
             );
         }
+        catch (LedgerMismatchException ex)
+        {
+            // Any route may take a ref, so the refusal is mapped here: the 400 of malformed input, with its reasonCode.
+            return Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid request.",
+                detail: ex.Message,
+                extensions: new Dictionary<string, object?> { ["reasonCode"] = RouteTable.LedgerMismatchReasonCode }
+            );
+        }
         catch (PayloadTooLargeException ex)
         {
             // The BoundedReadStream ceiling tripped mid-read (a chunked body that outran its

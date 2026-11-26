@@ -35,12 +35,7 @@ internal sealed class LedgerRegistry(SqlProviderOptions options)
     /// </summary>
     public void Check(GetLedgerResponse? ledger)
     {
-        if (
-            ConfiguredName is not { } configured
-            || ledger?.LedgerName is not { } name
-            || configured == name
-            || ledger.LedgerAliases.Contains(configured, StringComparer.Ordinal)
-        )
+        if (ConfiguredName is not { } configured || ledger?.LedgerName is not { } name || AnswersTo(ledger, configured))
         {
             return;
         }
@@ -51,6 +46,13 @@ internal sealed class LedgerRegistry(SqlProviderOptions options)
                 + "Point the host at its own database, or set SqlProviderOptions.LedgerName to a name this ledger answers to."
         );
     }
+
+    /// <summary>
+    /// Whether <paramref name="ledger"/> answers to <paramref name="name"/>: its name or one of its aliases. A ledger with
+    /// no name answers to none, since it cannot claim one.
+    /// </summary>
+    public static bool AnswersTo(GetLedgerResponse? ledger, string name) =>
+        ledger?.LedgerName is { } own && (own == name || ledger.LedgerAliases.Contains(name, StringComparer.Ordinal));
 
     /// <summary>A loaded ledger: the database's, or null when it had none.</summary>
     internal sealed record Loaded(GetLedgerResponse? Ledger);

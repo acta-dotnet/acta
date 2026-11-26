@@ -2,18 +2,26 @@ namespace Acta;
 
 /// <summary>
 /// <see cref="IJobs.GetIdAsync"/>: an id passes through without a round trip, and a ref or an idempotency key
-/// resolves (canonicalized first); no SQL of its own. Null when no job matches.
+/// resolves (canonicalized first); no SQL of its own. Null when no job matches. A lookup that carries a ref addressed to
+/// another ledger, one by id included, is refused before anything resolves.
 /// </summary>
-internal sealed class GetJobIdHandler(GetJobIdByRefHandler byRef, GetJobIdByIdempotencyKeyHandler byIdempotencyKey)
+internal sealed class GetJobIdHandler(
+    GetLedgerHandler getLedger,
+    GetJobIdByRefHandler byRef,
+    GetJobIdByIdempotencyKeyHandler byIdempotencyKey
+)
 {
-    public async Task<GetJobIdResponse?> HandleAsync(GetJobIdQuery query, CancellationToken ct) =>
-        await ResolveAsync(query.Job, ct) is { } jobId ? new GetJobIdResponse(jobId) : null;
+    public async Task<GetJobIdResponse?> HandleAsync(GetJobIdQuery query, CancellationToken ct)
+    {
+        await getLedger.CheckAsync(query.Job.JobRef, ct);
+        return await ResolveAsync(query.Job, ct) is { } jobId ? new GetJobIdResponse(jobId) : null;
+    }
 
     private async ValueTask<long?> ResolveAsync(JobLookup job, CancellationToken ct) =>
         job.Kind switch
         {
             JobLookupKind.JobId => job.JobId,
-            JobLookupKind.JobRef => (await byRef.HandleAsync(new GetJobIdByRefQuery(job.JobRef!.Value), ct))?.JobId,
+            JobLookupKind.JobRef => (await byRef.HandleAsync(new GetJobIdByRefQuery(job.JobRef), ct))?.JobId,
             JobLookupKind.IdempotencyKey => (
                 await byIdempotencyKey.HandleAsync(
                     new GetJobIdByIdempotencyKeyQuery(

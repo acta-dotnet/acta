@@ -621,7 +621,9 @@ internal static partial class ActaOpenApiDocument
             };
             problemProperties["reasonCode"] = new OpenApiSchemaReference(nameof(EnqueueRejectionReason))
             {
-                Description = "Why an enqueue was refused; only that answer carries it.",
+                Description =
+                    "Why the call was refused, on the two answers that carry it: a refused enqueue's 409 names its reason, and a 400 "
+                    + $"answers {RouteTable.LedgerMismatchReasonCode} for a ref addressed to another ledger.",
             };
             // Every problem Acta writes names its status; the other members depend on the status and the host.
             problemProperties["status"] = WithoutNull(problemProperties["status"]);

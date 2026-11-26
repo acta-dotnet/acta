@@ -227,12 +227,13 @@ public sealed class DbProjectionGenerator : IIncrementalGenerator
                 : ProjectionMemberKind.Unsupported;
         }
 
-        // A ref is a struct wrapping one Guid: JobRef, AlertRef, WorkerRef.
+        // A ref is a struct built from a Guid and the ledger it is addressed to: JobRef, AlertRef, WorkerRef.
         internal static bool IsRef(ITypeSymbol type) =>
             type is INamedTypeSymbol { TypeKind: TypeKind.Struct } named
             && named.InstanceConstructors.Any(static c =>
-                c.Parameters.Length == 1
+                c.Parameters.Length == 2
                 && c.Parameters[0].Type.ToDisplayString() == "System.Guid"
+                && c.Parameters[1].Type.SpecialType == SpecialType.System_String
                 && c.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal
             );
 

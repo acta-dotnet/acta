@@ -213,8 +213,9 @@ internal static class JobRunAndWait
     }
 
     /// <summary>
-    /// The wait on a job that should exist: a lookup by id costs no resolve, a resolve spends the budget like the wait
-    /// does, and the loop's first read is the existence check, so a job with no row throws without spending the rest.
+    /// The wait on a job that should exist: a lookup by id costs no resolve unless it carries an addressed ref, which the
+    /// resolve checks, a resolve spends the budget like the wait does, and the loop's first read is the existence check,
+    /// so a job with no row throws without spending the rest.
     /// </summary>
     private static async ValueTask<(GetJobResponse Snapshot, bool TimedOut)> AwaitExistingAsync(
         IJobs jobs,
@@ -232,7 +233,7 @@ internal static class JobRunAndWait
         }
 
         var started = Stopwatch.GetTimestamp();
-        var jobId = job.Kind == JobLookupKind.JobId ? job.JobId : (await jobs.GetIdAsync(job, ct))?.JobId;
+        var jobId = job is { Kind: JobLookupKind.JobId, JobRef.Ledger: null } ? job.JobId : (await jobs.GetIdAsync(job, ct))?.JobId;
         var remaining = budget - Stopwatch.GetElapsedTime(started);
         var (snapshot, timedOut) = jobId is { } id
             ? await AwaitAsync(jobs, wakeup, id, remaining, Defaults.PollInterval, ct, check)

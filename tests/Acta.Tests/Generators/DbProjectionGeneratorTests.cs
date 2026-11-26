@@ -51,7 +51,10 @@ public sealed class DbProjectionGeneratorTests
         AssertNoCompileErrors(compilation);
         var source = SingleGeneratedSource(result, "BindEnqueueOutcomeRow");
         Assert.Contains("internal static partial class DbProjectionBinder", source);
-        Assert.Contains("public static global::GenTests.EnqueueOutcomeRow BindEnqueueOutcomeRow(DbDataReader r, int[] o)", source);
+        Assert.Contains(
+            "public static global::GenTests.EnqueueOutcomeRow BindEnqueueOutcomeRow(DbDataReader r, int[] o, string? l)",
+            source
+        );
         Assert.Contains("Ordinal: Convert.ToInt32(r.GetValue(o[0]), CultureInfo.InvariantCulture)", source);
         Assert.Contains("JobId: Convert.ToInt64(r.GetValue(o[1]), CultureInfo.InvariantCulture)", source);
         Assert.Contains("JobRef: r.GetGuid(o[2])", source);
@@ -59,17 +62,17 @@ public sealed class DbProjectionGeneratorTests
             "Action: (global::GenTests.ProjectionAction)Convert.ToByte(r.GetValue(o[3]), CultureInfo.InvariantCulture)",
             source
         );
-        Assert.Contains("internal static void __ActaTryResolveDbProjection<T>(ref Func<DbDataReader, T>? read)", source);
+        Assert.Contains("internal static void __ActaTryResolveDbProjection<T>(ref Func<DbDataReader, T>? read, string? ledger)", source);
         Assert.Contains("if (typeof(T) == typeof(global::GenTests.EnqueueOutcomeRow))", source);
         Assert.Contains(
-            "read = (Func<DbDataReader, T>)(object)global::Acta.DbProjectionResolver.ByPosition<global::GenTests.EnqueueOutcomeRow>(EnqueueOutcomeRowColumns.Length, BindEnqueueOutcomeRow);",
+            "read = (Func<DbDataReader, T>)(object)global::Acta.DbProjectionResolver.ByPosition<global::GenTests.EnqueueOutcomeRow>(EnqueueOutcomeRowColumns.Length, BindEnqueueOutcomeRow, ledger);",
             source
         );
 
         var resolver = SingleGeneratedSource(result, "TryResolveGenerated");
         Assert.Contains("namespace Acta;", resolver);
-        Assert.Contains("public static Func<DbDataReader, T> Resolve<T>()", resolver);
-        Assert.Contains("global::GenTests.DbProjectionBinder.__ActaTryResolveDbProjection(ref read);", resolver);
+        Assert.Contains("public static Func<DbDataReader, T> Resolve<T>(string? ledger = null)", resolver);
+        Assert.Contains("global::GenTests.DbProjectionBinder.__ActaTryResolveDbProjection(ref read, ledger);", resolver);
     }
 
     [Fact]
@@ -165,7 +168,7 @@ public sealed class DbProjectionGeneratorTests
         AssertNoCompileErrors(compilation);
         var source = SingleGeneratedSource(result, "BindPositionalRow");
         Assert.Contains(
-            "DbProjectionResolver.ByPosition<global::GenTests.PositionalRow>(PositionalRowColumns.Length, BindPositionalRow);",
+            "DbProjectionResolver.ByPosition<global::GenTests.PositionalRow>(PositionalRowColumns.Length, BindPositionalRow, ledger);",
             source
         );
         Assert.DoesNotContain("DbProjectionResolver.ByName<global::GenTests.PositionalRow>", source);
@@ -237,19 +240,19 @@ public sealed class DbProjectionGeneratorTests
         var source = SingleGeneratedSource(result, "BindListRow");
         Assert.Contains("internal static readonly string[] ListRowColumns = [\"job_id\", \"job_namespace\", \"created_at_utc\"];", source);
         Assert.Contains(
-            "read = (Func<DbDataReader, T>)(object)global::Acta.DbProjectionResolver.ByName<global::GenTests.ListRow>(\"ListRow\", ListRowColumns, BindListRow);",
+            "read = (Func<DbDataReader, T>)(object)global::Acta.DbProjectionResolver.ByName<global::GenTests.ListRow>(\"ListRow\", ListRowColumns, BindListRow, ledger);",
             source
         );
     }
 
     [Fact]
-    public void Ref_members_build_from_their_guid_column()
+    public void Ref_members_build_from_their_guid_column_and_the_resolved_ledger()
     {
         var (result, compilation) = RunGenerator(
             """
             namespace Acta
             {
-                public readonly record struct JobRef(System.Guid Value);
+                public readonly record struct JobRef(System.Guid Value, string? Ledger = null);
             }
 
             namespace GenTests
@@ -257,16 +260,55 @@ public sealed class DbProjectionGeneratorTests
                 using Acta;
 
                 [DbProjection(ByName = true)]
-                internal sealed record DetailRow(JobRef JobRef, JobRef? ParentJobRef);
+                internal sealed record DetailRow(JobRef JobRef, JobRef? ParentJobRef, System.Guid JobKey);
             }
             """
         );
 
         AssertNoCompileErrors(compilation);
         var source = SingleGeneratedSource(result, "BindDetailRow");
-        Assert.Contains("DetailRowColumns = [\"job_ref\", \"parent_job_ref\"];", source);
-        Assert.Contains("JobRef: new global::Acta.JobRef(r.GetGuid(o[0]))", source);
-        Assert.Contains("ParentJobRef: r.IsDBNull(o[1]) ? null : new global::Acta.JobRef(r.GetGuid(o[1]))", source);
+        Assert.Contains("DetailRowColumns = [\"job_ref\", \"parent_job_ref\", \"job_key\"];", source);
+        Assert.Contains("BindDetailRow(DbDataReader r, int[] o, string? l)", source);
+        Assert.Contains("JobRef: new global::Acta.JobRef(r.GetGuid(o[0]), l)", source);
+        Assert.Contains("ParentJobRef: r.IsDBNull(o[1]) ? null : new global::Acta.JobRef(r.GetGuid(o[1]), l)", source);
+        Assert.Contains("JobKey: r.GetGuid(o[2])", source);
+    }
+
+    /// <summary>
+    /// A row Acta reads holds bare refs when its resolve names no ledger, and refs addressed to the one it names, by name
+    /// and by position alike.
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("eu")]
+    public void A_resolved_row_addresses_its_refs_to_the_ledger_it_was_resolved_with(string? ledger)
+    {
+        var value = Guid.CreateVersion7();
+
+        var byName = Read(
+            DbProjectionResolver.Resolve<ListChildJobsByNameItem>(ledger),
+            ("job_id", 7L),
+            ("job_ref", value),
+            ("idempotency_key", "a")
+        );
+        var byPosition = Read(DbProjectionResolver.Resolve<EnqueueJobRow>(ledger), ("o", 0), ("i", 7L), ("r", value), ("a", (byte)1));
+
+        Assert.Equal(new JobRef(value, ledger), byName.JobRef);
+        Assert.Equal(new JobRef(value, ledger), byPosition.JobRef);
+        Assert.Equal(ledger, byPosition.JobRef.Ledger);
+    }
+
+    private static T Read<T>(Func<System.Data.Common.DbDataReader, T> read, params (string Name, object Value)[] columns)
+    {
+        var table = new System.Data.DataTable();
+        foreach (var (name, value) in columns)
+        {
+            table.Columns.Add(name, value.GetType());
+        }
+        table.Rows.Add([.. columns.Select(column => column.Value)]);
+        using var reader = table.CreateDataReader();
+        reader.Read();
+        return read(reader);
     }
 
     [Fact]

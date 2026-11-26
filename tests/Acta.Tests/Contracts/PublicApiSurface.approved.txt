@@ -228,9 +228,11 @@ sealed class Acta.AlertProfileCodeJsonConverter : System.Text.Json.Serialization
     Acta.AlertProfileCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.AlertProfileCode value, System.Text.Json.JsonSerializerOptions options)
 record struct Acta.AlertRef
-    .ctor(System.Guid Value)
+    .ctor(System.Guid Value, System.String? Ledger = null)
+    Acta.AlertRef Bare { get; }
     System.Guid Value { get;init; }
     System.String ToString()
+    System.String? Ledger { get; }
     const System.String Prefix = "alr_"
     static Acta.AlertRef New()
     static Acta.AlertRef Parse(System.String value)
@@ -1632,9 +1634,11 @@ sealed class Acta.JobPriorityCodeJsonConverter : System.Text.Json.Serialization.
     Acta.JobPriorityCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.JobPriorityCode value, System.Text.Json.JsonSerializerOptions options)
 record struct Acta.JobRef
-    .ctor(System.Guid Value)
+    .ctor(System.Guid Value, System.String? Ledger = null)
+    Acta.JobRef Bare { get; }
     System.Guid Value { get;init; }
     System.String ToString()
+    System.String? Ledger { get; }
     const System.String Prefix = "job_"
     static Acta.JobRef New()
     static Acta.JobRef Parse(System.String value)
@@ -1741,6 +1745,8 @@ sealed class Acta.JsonJobPayloadSerializer : Acta.IJobPayloadSerializer
     static System.Text.Json.JsonSerializerOptions DefaultJsonOptions { get; }
 static class Acta.KeySyntax
     static System.String Canonicalize(System.String value, System.String paramName, System.Int32 maxLength = 128)
+sealed class Acta.LedgerMismatchException : Acta.ActaException
+    .ctor(System.String message)
 record struct Acta.LedgerRef
     .ctor(System.Guid Value)
     System.Guid Value { get;init; }
@@ -2794,9 +2800,11 @@ sealed record Acta.UpsertTagResponse : Acta.ITagMutationResponse
     .ctor(Acta.ControlAction Action)
     Acta.ControlAction Action { get;init; }
 record struct Acta.WorkerRef
-    .ctor(System.Guid Value)
+    .ctor(System.Guid Value, System.String? Ledger = null)
+    Acta.WorkerRef Bare { get; }
     System.Guid Value { get;init; }
     System.String ToString()
+    System.String? Ledger { get; }
     const System.String Prefix = "wrk_"
     static Acta.WorkerRef New()
     static Acta.WorkerRef Parse(System.String value)

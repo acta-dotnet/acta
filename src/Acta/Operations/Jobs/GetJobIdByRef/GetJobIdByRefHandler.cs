@@ -6,7 +6,7 @@ internal sealed class GetJobIdByRefHandler(IDbSession session, ISqlDialect diale
     public async ValueTask<GetJobIdByRefResponse?> HandleAsync(GetJobIdByRefQuery query, CancellationToken ct) =>
         await session.QueryAsync<GetJobIdByRefResponse?>(
             "GetJobIdByRef",
-            cmd => cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobRef, query.JobRef)),
+            cmd => cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobRef, query.JobRef.Value)),
             static async (reader, token) => await reader.ReadAsync(token) ? new GetJobIdByRefResponse(reader.GetInt64(0)) : null,
             ct
         );

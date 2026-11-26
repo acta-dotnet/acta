@@ -40,20 +40,20 @@ internal static class ProjectionSourceWriter
         sb.AppendLine();
         sb.AppendLine("internal static class DbProjectionResolver");
         sb.AppendLine("{");
-        sb.AppendLine("    public static Func<DbDataReader, T> Resolve<T>()");
+        sb.AppendLine("    public static Func<DbDataReader, T> Resolve<T>(string? ledger = null)");
         sb.AppendLine("    {");
         sb.AppendLine("        Func<DbDataReader, T>? read = null;");
-        sb.AppendLine("        TryResolveGenerated(ref read);");
+        sb.AppendLine("        TryResolveGenerated(ref read, ledger);");
         sb.AppendLine(
             "        return read ?? throw new InvalidOperationException($\"No provider projection binder for '{typeof(T).FullName ?? typeof(T).Name}'.\");"
         );
         sb.AppendLine("    }");
         sb.AppendLine();
-        sb.AppendLine("    private static void TryResolveGenerated<T>(ref Func<DbDataReader, T>? read)");
+        sb.AppendLine("    private static void TryResolveGenerated<T>(ref Func<DbDataReader, T>? read, string? ledger)");
         sb.AppendLine("    {");
         foreach (var target in targets)
         {
-            sb.Append("        ").Append(target).Append('.').Append(ResolverMethodName).AppendLine("(ref read);");
+            sb.Append("        ").Append(target).Append('.').Append(ResolverMethodName).AppendLine("(ref read, ledger);");
         }
         sb.AppendLine("    }");
         sb.AppendLine();
@@ -64,9 +64,10 @@ internal static class ProjectionSourceWriter
 
     // A [DbProjection(ByName = true)] row binds by column name: the ordinals are looked up on the first row a
     // reader hands over and reused for the rest of it, so each query resolves its own binder and never shares
-    // one across readers. Every other row binds by position, its columns in SELECT order.
+    // one across readers. Every other row binds by position, its columns in SELECT order. Either hands each row's
+    // refs the ledger name its query was resolved with.
     internal const string RowBindingSource = """
-            internal static Func<DbDataReader, T> ByPosition<T>(int columns, Func<DbDataReader, int[], T> bind)
+            internal static Func<DbDataReader, T> ByPosition<T>(int columns, Func<DbDataReader, int[], string?, T> bind, string? ledger)
             {
                 var ordinals = new int[columns];
                 for (var i = 0; i < columns; i++)
@@ -74,10 +75,10 @@ internal static class ProjectionSourceWriter
                     ordinals[i] = i;
                 }
 
-                return r => bind(r, ordinals);
+                return r => bind(r, ordinals, ledger);
             }
 
-            internal static Func<DbDataReader, T> ByName<T>(string projection, string[] columns, Func<DbDataReader, int[], T> bind)
+            internal static Func<DbDataReader, T> ByName<T>(string projection, string[] columns, Func<DbDataReader, int[], string?, T> bind, string? ledger)
             {
                 DbDataReader? reader = null;
                 var ordinals = Array.Empty<int>();
@@ -89,7 +90,7 @@ internal static class ProjectionSourceWriter
                         reader = r;
                     }
 
-                    return bind(r, ordinals);
+                    return bind(r, ordinals, ledger);
                 };
             }
 
@@ -174,7 +175,7 @@ internal static class ProjectionSourceWriter
             .Append(projection.TypeFqn)
             .Append(' ')
             .Append(projection.MethodName)
-            .AppendLine("(DbDataReader r, int[] o) =>");
+            .AppendLine("(DbDataReader r, int[] o, string? l) =>");
 
         if (projection.Members.Length == 0)
         {
@@ -196,7 +197,9 @@ internal static class ProjectionSourceWriter
 
     internal static void AppendResolverMethod(StringBuilder sb, ImmutableArray<ProjectionInfo> projections)
     {
-        sb.Append("    internal static void ").Append(ResolverMethodName).AppendLine("<T>(ref Func<DbDataReader, T>? read)");
+        sb.Append("    internal static void ")
+            .Append(ResolverMethodName)
+            .AppendLine("<T>(ref Func<DbDataReader, T>? read, string? ledger)");
         sb.AppendLine("    {");
         sb.AppendLine("        if (read is not null)");
         sb.AppendLine("        {");
@@ -215,7 +218,7 @@ internal static class ProjectionSourceWriter
                 .Append(projection.ColumnsName)
                 .Append(projection.ByName ? ", " : ".Length, ")
                 .Append(projection.MethodName)
-                .AppendLine(");");
+                .AppendLine(", ledger);");
             sb.AppendLine("            return;");
             sb.AppendLine("        }");
             sb.AppendLine();
@@ -242,7 +245,7 @@ internal static class ProjectionSourceWriter
             ProjectionMemberKind.Int32 => "Convert.ToInt32(r.GetValue(" + ord + "), CultureInfo.InvariantCulture)",
             ProjectionMemberKind.Int64 => "Convert.ToInt64(r.GetValue(" + ord + "), CultureInfo.InvariantCulture)",
             ProjectionMemberKind.Guid => "r.GetGuid(" + ord + ")",
-            ProjectionMemberKind.Ref => "new " + member.RefTypeFqn + "(r.GetGuid(" + ord + "))",
+            ProjectionMemberKind.Ref => "new " + member.RefTypeFqn + "(r.GetGuid(" + ord + "), l)",
             ProjectionMemberKind.UtcInstant => "r.GetDateTimeUtc(" + ord + ")",
             ProjectionMemberKind.String => "r.GetString(" + ord + ")",
             ProjectionMemberKind.Bytes => "(byte[])r.GetValue(" + ord + ")",

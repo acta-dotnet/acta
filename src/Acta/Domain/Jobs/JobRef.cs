@@ -3,14 +3,27 @@ using System.Text.Json.Serialization;
 namespace Acta;
 
 /// <summary>
-/// A job's public reference: job_ followed by the 32 lowercase hex digits of a UUID, such as job_01a14f4e954e7bf68ac609f3fcad8e3d. Every
-/// API addresses a job by it. It copies and searches as one word, and reads in creation order.
+/// A job's public reference: job_ followed by the 32 lowercase hex digits of a UUID, such as job_01a14f4e954e7bf68ac609f3fcad8e3d.
+/// A named ledger hands out its address, which adds @ and its name, such as @eu. Every API addresses a job by it and refuses one
+/// addressed to another ledger: over HTTP, a 400 with reasonCode ledger-mismatch. It copies and searches as one word, and reads
+/// in creation order.
 /// </summary>
 /// <remarks>The numeric job id stays the engine's internal identity.</remarks>
 [JsonConverter(typeof(JobRefJsonConverter))]
-public readonly record struct JobRef(Guid Value)
+public readonly record struct JobRef(Guid Value, string? Ledger = null) : IEntityRef
 {
     public const string Prefix = "job_";
+
+    /// <summary>
+    /// The name of the ledger the ref is addressed to, or null for a bare ref: a ledger name as written, lowercase, and the
+    /// constructor throws <see cref="ArgumentException"/> for any other text. A bare ref never equals an addressed one; it
+    /// equals that one's <see cref="Bare"/>. A lookup by a ref addressed to another ledger throws
+    /// <see cref="LedgerMismatchException"/>.
+    /// </summary>
+    public string? Ledger { get; } = EntityRefCodec.Ledger(Ledger);
+
+    /// <summary>The same job's ref with no address.</summary>
+    public JobRef Bare => new(Value);
 
     /// <summary>
     /// Allocate a fresh ref as a UUIDv7. The enqueue and permanent-job operations call this to mint
@@ -18,7 +31,7 @@ public readonly record struct JobRef(Guid Value)
     /// </summary>
     public static JobRef New() => new(Guid.CreateVersion7());
 
-    public override string ToString() => EntityRefCodec.Render(Prefix, Value);
+    public override string ToString() => EntityRefCodec.Render(Prefix, Value, Ledger);
 
     /// <summary>
     /// The ref as its Guid, for a column of your own, a message, or a call that cannot carry <see cref="JobRef"/>;
@@ -33,14 +46,14 @@ public readonly record struct JobRef(Guid Value)
         TryParse(value, out var jobRef) ? jobRef : throw new FormatException($"'{value}' is not a valid job ref.");
 
     /// <summary>
-    /// Parse a job ref: <c>job_</c> exactly, then 32 hex digits in any casing. Rejects every other value,
-    /// another entity's prefix, the dashed Guid, and the bare Guid included.
+    /// Parse a job ref: <c>job_</c> exactly, then 32 hex digits in any casing, then nothing or <c>@</c> and a ledger name.
+    /// Rejects every other value, another entity's prefix, the dashed Guid, and the bare Guid included.
     /// </summary>
     public static bool TryParse(string? value, out JobRef jobRef)
     {
-        if (EntityRefCodec.TryParse(Prefix, value, out var parsed))
+        if (EntityRefCodec.TryParse(Prefix, value, out var parsed, out var ledger))
         {
-            jobRef = new JobRef(parsed);
+            jobRef = new JobRef(parsed, ledger);
             return true;
         }
 

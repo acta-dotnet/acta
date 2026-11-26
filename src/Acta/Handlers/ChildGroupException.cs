@@ -21,7 +21,7 @@ public sealed class ChildGroupException(IReadOnlyList<JobOutcome> failed) : Acta
     private static string BuildMessage(IReadOnlyList<JobOutcome> failed)
     {
         ArgumentNullException.ThrowIfNull(failed);
-        var children = string.Join(", ", failed.Select(o => $"{o.JobRef}:{(o.TimedOut ? "TimedOut" : o.Status.ToString())}"));
+        var children = string.Join(", ", failed.Select(o => $"{o.JobRef.Bare}:{(o.TimedOut ? "TimedOut" : o.Status.ToString())}"));
         return $"{failed.Count} child job(s) did not succeed: {children}.";
     }
 }

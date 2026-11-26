@@ -100,9 +100,10 @@ internal sealed class CliCommandRunner(
     }
 
     /// <summary>
-    /// Resolves the target: a <c>job_...</c> target is a job ref, <c>id:&lt;n&gt;</c> the internal
+    /// Resolves the target: a <c>job_...</c> target is a job ref or its address, <c>id:&lt;n&gt;</c> the internal
     /// id, and anything else, a bare integer included, an idempotency key in the namespace. A control refuses an id,
     /// which names a job in any namespace and which a restored backup reissues, so a stale one acts on another job.
+    /// An idempotency key may hold an <c>@</c>, so only a ref followed by an <c>@</c> and no ledger name is refused.
     /// </summary>
     private bool TryBuildLookup(CliCommand command, bool read, out JobLookup job, out string? usageError)
     {
@@ -112,6 +113,14 @@ internal sealed class CliCommandRunner(
         {
             job = JobLookup.ByRef(jobRef);
             return true;
+        }
+
+        if (target.IndexOf('@', StringComparison.Ordinal) is > 0 and var at && JobRef.TryParse(target[..at], out _))
+        {
+            job = default;
+            usageError =
+                $"'{target}' is not a job address: after its @ comes a ledger name, a lowercase letter and at most seven lowercase letters or digits.";
+            return false;
         }
 
         if (target.StartsWith(IdPrefix, StringComparison.OrdinalIgnoreCase))

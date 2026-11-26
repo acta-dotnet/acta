@@ -27,6 +27,7 @@ internal sealed class NonRetryableExceptions(Type[] declared)
                 or JobResultMissingException
                 or ChildGroupException
                 or JobWaitTimeoutException
+                or LedgerMismatchException
                 or SignalWaitTimeoutException
                 or InvalidDurableNameException
                 or StepResultContractMismatchException

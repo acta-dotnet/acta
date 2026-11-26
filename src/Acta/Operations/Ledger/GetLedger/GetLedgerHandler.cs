@@ -27,6 +27,49 @@ internal sealed class GetLedgerHandler(IDbSession session, LedgerRegistry regist
     }
 
     /// <summary>
+    /// Refuses <paramref name="given"/> when it is addressed to another ledger, before its identity is used. A bare ref
+    /// passes with no read, and so does one addressed to the loaded ledger's name or one of its aliases. Any other
+    /// address reads the row once, replacing the host's copy, and is judged by the row as it now is: a host that loaded
+    /// before the ledger was named or renamed learns it here, and an address the row does not answer to throws
+    /// <see cref="LedgerMismatchException"/>.
+    /// </summary>
+    public ValueTask CheckAsync<TRef>(TRef given, CancellationToken ct)
+        where TRef : struct, IEntityRef
+    {
+        if (given.Ledger is not { } ledger)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        var seen = registry.Current;
+        return seen is not null && LedgerRegistry.AnswersTo(seen.Ledger, ledger)
+            ? ValueTask.CompletedTask
+            : RefuseAsync(given, ledger, seen, ct);
+    }
+
+    private async ValueTask RefuseAsync<TRef>(TRef given, string ledger, LedgerRegistry.Loaded? seen, CancellationToken ct)
+        where TRef : struct, IEntityRef
+    {
+        // Judged by the row this call read: another reader's older row may have won the swap.
+        var row = await session.QuerySingleAsync("GetLedger", static _ => { }, Read, ct);
+        registry.Replace(seen, row);
+        if (LedgerRegistry.AnswersTo(row, ledger))
+        {
+            return;
+        }
+
+        // The ref is printed bare and its ledger named in words: a handler's failure message is stored, and stored text
+        // holds no address.
+        var bare = given.ToString()!;
+        bare = bare[..bare.IndexOf('@', StringComparison.Ordinal)];
+        throw new LedgerMismatchException(
+            row?.LedgerName is { } name
+                ? $"{bare} is addressed to ledger '{ledger}', and this database is ledger '{name}'."
+                : $"{bare} is addressed to ledger '{ledger}', and this database's ledger has no name, so it answers to no address."
+        );
+    }
+
+    /// <summary>
     /// One row of the ledger's columns, in GetLedger's order. A stored name or alias that is not a ledger name throws, so
     /// a hand edit with a typo does not pass in silence.
     /// </summary>
