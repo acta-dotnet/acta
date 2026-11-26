@@ -101,6 +101,20 @@ public sealed partial class LogVocabularyTests
     }
 
     [Fact]
+    public void A_log_message_names_a_job_by_its_ref_and_leaves_its_id_to_the_scope()
+    {
+        var violations =
+            from type in LogClasses
+            from method in Methods(type)
+            where
+                method.GetCustomAttribute<LoggerMessageAttribute>() is { } message
+                && Placeholder().Matches(message.Message).Any(m => m.Groups[1].Value == "ActaJobId")
+            select ($"{type.Name}.{method.Name}", (string?)"{ActaJobId}");
+
+        ArchitectureAssert.NoViolations(violations, "Print {ActaJobRef}; the job scope carries ActaJobId for every line of an attempt.");
+    }
+
+    [Fact]
     public void No_other_shipped_type_declares_a_log_method()
     {
         var violations =

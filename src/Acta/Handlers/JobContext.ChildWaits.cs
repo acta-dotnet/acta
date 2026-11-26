@@ -71,7 +71,7 @@ public abstract partial class JobContext
             return (JobOutcome.Landed(child.JobId, child.JobRef, status, failureMessage), executionNumber);
         }
 
-        await CancelTimedOutChildCoreAsync(child.JobId, ct);
+        await CancelTimedOutChildCoreAsync(child, ct);
         return (JobOutcome.Expired(child.JobId, child.JobRef, JobStatusCode.Cancelled), null);
     }
 
@@ -86,13 +86,13 @@ public abstract partial class JobContext
     }
 
     /// <summary>
-    /// Subclass sink: cancel the timed-out <paramref name="childJobId"/> and its non-terminal
+    /// Subclass sink: cancel the timed-out <paramref name="child"/> and its non-terminal
     /// descendant subtree, so a wait the parent abandoned does not leave orphaned work running. Must be
     /// idempotent: a replayed handler re-enters the expired wait and calls this again, and a cancel of
     /// an already-terminal job is a no-op. The default does nothing, so a <see cref="JobContext"/>
     /// subclass that only records calls keeps working.
     /// </summary>
-    private protected virtual Task CancelTimedOutChildCoreAsync(long childJobId, CancellationToken ct) => Task.CompletedTask;
+    private protected virtual Task CancelTimedOutChildCoreAsync(EnqueueJobResponse child, CancellationToken ct) => Task.CompletedTask;
 
     /// <summary>
     /// The one home of the group deadline rule; every group API funnels through it, and a null timeout is unbounded.

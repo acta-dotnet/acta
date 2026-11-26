@@ -713,7 +713,7 @@ Every field Acta logs is a mapped field in an operator's index for as long as th
 
 | Field | Type | Why an operator wants it |
 |-------|------|--------------------------|
-| `ActaJobId` | long | one job's every line, across retries, reclaims and workers |
+| `ActaJobId` | long | one job's every line of an attempt, across retries, reclaims and workers; on the scope only, since a message names a job by `ActaJobRef` |
 | `ActaJobName` | string | every line of one job type |
 | `ActaNamespace` | string | everything in one namespace |
 | `ActaExecutionNumber` | long | tells one attempt from another |

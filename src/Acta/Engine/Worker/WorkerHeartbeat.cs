@@ -370,7 +370,10 @@ internal sealed class WorkerHeartbeat(
             if (locks.Any(token => !renewedHolds.Contains(token.HoldToken) && entry.Holds(token)))
             {
                 entry.Cancel();
-                ActaLog.HeldLockLost(_log, entry.Claim.JobId);
+                if (_log.IsEnabled(LogLevel.Warning))
+                {
+                    ActaLog.HeldLockLost(_log, entry.Claim.JobRef.ToString());
+                }
                 continue;
             }
 

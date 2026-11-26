@@ -71,7 +71,11 @@ internal sealed class HandlerInvocation(
                 // and write NOTHING - crash recovery reclaims it after the lease lapses, honoring the
                 // documented worker-shutdown -> retry/reclaim contract; completing here would finalize a
                 // never-failed attempt as terminal Failed.
-                ActaLog.JobInterruptedByShutdown(log, job.JobId);
+                if (log.IsEnabled(LogLevel.Information))
+                {
+                    var jobRef = job.JobRef.ToString();
+                    ActaLog.JobInterruptedByShutdown(log, jobRef);
+                }
                 return null;
             }
 
@@ -87,7 +91,11 @@ internal sealed class HandlerInvocation(
                 Reason = EventReason.AttemptAborted,
                 ReasonMessage = ownershipLost.Message.Truncate(ActaTextLimits.EventMessage),
             };
-            ActaLog.StepOwnershipLost(log, job.JobId, ownershipLost.StepName);
+            if (log.IsEnabled(LogLevel.Information))
+            {
+                var jobRef = job.JobRef.ToString();
+                ActaLog.StepOwnershipLost(log, jobRef, ownershipLost.StepName);
+            }
         }
         catch (StepInterruptedException interrupted)
         {
@@ -103,7 +111,10 @@ internal sealed class HandlerInvocation(
                 interrupted.Message,
                 JobStatusCode.Failed
             );
-            ActaLog.StepInterruptUnhandled(log, descriptor.JobName, job.JobId, interrupted.StepName);
+            if (log.IsEnabled(LogLevel.Warning))
+            {
+                ActaLog.StepInterruptUnhandled(log, descriptor.JobName, job.JobRef.ToString(), interrupted.StepName);
+            }
         }
         catch (Exception ex)
         {
@@ -131,7 +142,11 @@ internal sealed class HandlerInvocation(
     /// </summary>
     private ExecutionCompletion? FencedOut(ClaimedJob job, RuntimeJobContext jobContext)
     {
-        ActaLog.AttemptFenced(log, job.JobId, job.ExecutionNumber);
+        if (log.IsEnabled(LogLevel.Information))
+        {
+            var jobRef = job.JobRef.ToString();
+            ActaLog.AttemptFenced(log, jobRef, job.ExecutionNumber);
+        }
         metrics?.RecordFencedAttempt(jobContext.JobNamespace, jobContext.JobName);
         return null;
     }

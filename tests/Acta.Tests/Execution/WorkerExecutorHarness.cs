@@ -207,9 +207,11 @@ internal sealed class WorkerExecutorHarness(
     /// store is the same one, so a test reads the released claim off <see cref="Submitted"/> and the
     /// bounce off <see cref="Log"/>.
     /// </summary>
-    public Task<RunOnceStatus> RunWithNoDescriptorAsync() =>
-        Executor(descriptor: null, out _)
-            .RunInlineAsync(new InFlightJob(Job(), leaseRunway: null, CancellationToken.None), CancellationToken.None);
+    public Task<RunOnceStatus> RunWithNoDescriptorAsync()
+    {
+        _entry = new InFlightJob(Job(), leaseRunway: null, CancellationToken.None);
+        return Executor(descriptor: null, out _).RunInlineAsync(_entry, CancellationToken.None);
+    }
 
     /// <summary>
     /// Drives a claim whose lease runway was spent before an executor took it, as a claim that waited out a stalled

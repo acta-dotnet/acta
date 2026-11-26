@@ -125,7 +125,7 @@ internal sealed class WorkerExecutor(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !hostCt.IsCancellationRequested)
                 {
-                    ActaLog.ExecutorFaulted(_log, ex, entry.Claim.JobId);
+                    ActaLog.ExecutorFaulted(_log, ex, entry.Claim.JobRef.ToString());
                 }
             }
         }
@@ -171,15 +171,15 @@ internal sealed class WorkerExecutor(
             {
                 // One warning per definition, not per bounce: the exclusion makes the first bounce the whole
                 // story, and the rest of an already-claimed batch would otherwise repeat it once per row. The job
-                // name is not known - resolving it is what the missing descriptor would have done - so the ref is
-                // what an operator takes to `jobs explain`.
+                // name is not known - resolving it is what the missing descriptor would have done - so the line
+                // names the job by its ref, which an operator takes to `jobs explain`.
                 if (context.ExcludeDefinition(job.DefinitionId) && _log.IsEnabled(LogLevel.Warning))
                 {
                     ActaLog.NoHandlerDeployed(
                         _log,
                         namespaceName,
-                        job.JobId,
-                        $"ref {job.JobRef.Value}, definition_id {job.DefinitionId}",
+                        job.JobRef.ToString(),
+                        $"definition_id {job.DefinitionId}",
                         (long)_options.SafetyPollInterval.TotalMilliseconds
                     );
                 }
@@ -192,10 +192,11 @@ internal sealed class WorkerExecutor(
             // One scope per attempt carrying the job identity. Opened on the runtime logger, which shares
             // the factory's external scope provider, so the handler's own ILogger<T> lines inherit these
             // fields too. Covers the lock and the attempt.
+            var jobRef = job.JobRef.ToString();
             using var logScope = ActaLog.BeginJobScope(
                 _log,
                 job.JobId,
-                job.JobRef.ToString(),
+                jobRef,
                 descriptor.JobName,
                 namespaceName,
                 job.ExecutionNumber,
@@ -233,7 +234,7 @@ internal sealed class WorkerExecutor(
                 }
                 catch (Exception ex) when (!hostCt.IsCancellationRequested)
                 {
-                    ActaLog.AttemptSetupFailed(_log, ex, job.JobId);
+                    ActaLog.AttemptSetupFailed(_log, ex, jobRef);
                     return Finalizing(
                         entry,
                         HandBack($"Attempt setup failed before the handler ran ({ex.GetType().Name}); returned to Ready.")
@@ -265,7 +266,7 @@ internal sealed class WorkerExecutor(
             }
             finally
             {
-                await DisposeAttemptScopeAsync(attemptScope, job.JobId);
+                await DisposeAttemptScopeAsync(attemptScope, jobRef);
             }
         }
         finally
@@ -308,7 +309,7 @@ internal sealed class WorkerExecutor(
                 async token =>
                     (await _rootServices.GetRequiredService<TenantsOperations>().GetTenantNameAsync(jobTenantId, token))?.TenantName,
                 _log,
-                job.JobId,
+                job.JobRef,
                 ct,
                 metrics
             )
@@ -365,7 +366,7 @@ internal sealed class WorkerExecutor(
             ? await WorkerFinalizer.RepeatAsync(
                 async token => await _execution.GetScheduleFiringAsync(new ExecutionFence(job.JobId, job.ExecutionNumber, workerId), token),
                 _log,
-                job.JobId,
+                job.JobRef,
                 ct,
                 metrics
             )
@@ -373,7 +374,7 @@ internal sealed class WorkerExecutor(
 
     // The outcome is decided before the attempt's services are disposed, so a service that throws while disposing is
     // logged and the outcome stands: an escaping throw would leave the entry Finalizing, never written or released.
-    private async Task DisposeAttemptScopeAsync(AsyncServiceScope attemptScope, long jobId)
+    private async Task DisposeAttemptScopeAsync(AsyncServiceScope attemptScope, string jobRef)
     {
         try
         {
@@ -381,7 +382,7 @@ internal sealed class WorkerExecutor(
         }
         catch (Exception ex)
         {
-            ActaLog.AttemptServicesDisposeFailed(_log, ex, jobId);
+            ActaLog.AttemptServicesDisposeFailed(_log, ex, jobRef);
         }
     }
 

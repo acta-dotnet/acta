@@ -81,7 +81,11 @@ internal sealed class ExecutionAdmission(ILogger log, int concurrencyKeyBounceDe
 
     private ExecutionCompletion DeadlineExceeded(ClaimedJob job)
     {
-        ActaLog.JobOverdueAtAdmission(log, job.JobId);
+        if (log.IsEnabled(LogLevel.Information))
+        {
+            var jobRef = job.JobRef.ToString();
+            ActaLog.JobOverdueAtAdmission(log, jobRef);
+        }
         return ExecutionCompletion.Terminal(
             CompletionKind.Cancelled,
             EventReason.DeadlineExceeded,
@@ -126,7 +130,10 @@ internal sealed class ExecutionAdmission(ILogger log, int concurrencyKeyBounceDe
             // escaped exception would leave it to lapse and recovery would charge an attempt that
             // never ran. The attempt bounces instead. A lock slot the acquire may have committed without
             // answering is untracked and expires with its lease TTL.
-            ActaLog.ConcurrencyAdmissionFailed(log, ex, job.JobId, concurrencyKey, concurrencyKeyBounceDelaySeconds * 1000);
+            if (log.IsEnabled(LogLevel.Warning))
+            {
+                ActaLog.ConcurrencyAdmissionFailed(log, ex, job.JobRef.ToString(), concurrencyKey, concurrencyKeyBounceDelaySeconds * 1000);
+            }
             return Bounced(heldKey: null);
         }
 
@@ -157,7 +164,10 @@ internal sealed class ExecutionAdmission(ILogger log, int concurrencyKeyBounceDe
             // Same rule as the concurrency slot: the error becomes a bounce with the fixed delay. A reservation the
             // meter may have booked without answering is honoured when the job returns, so nothing is
             // double-counted.
-            ActaLog.RateAdmissionFailed(log, ex, job.JobId, rateName, concurrencyKeyBounceDelaySeconds * 1000);
+            if (log.IsEnabled(LogLevel.Warning))
+            {
+                ActaLog.RateAdmissionFailed(log, ex, job.JobRef.ToString(), rateName, concurrencyKeyBounceDelaySeconds * 1000);
+            }
             return Bounced(heldKey: null);
         }
 

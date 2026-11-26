@@ -47,7 +47,11 @@ public sealed class WorkerExecutorUnsupportedClaimTests
         // One warning per bounce, so an incapable worker cycling a job is visible in a log an operator
         // already reads rather than only in the event ledger.
         var warning = Assert.Single(harness.Log, entry => entry.Level == LogLevel.Warning);
-        Assert.Contains("no handler in this deployment", warning.Message, StringComparison.Ordinal);
-        Assert.Contains("definition_id 1", warning.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            $"job ({harness.JobRef}) (definition_id 1) claimed with no handler in this deployment",
+            warning.Message,
+            StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(harness.JobRef.Value.ToString(), warning.Message, StringComparison.Ordinal);
     }
 }

@@ -113,7 +113,7 @@ internal sealed partial class RuntimeJobContext
     {
         if (_log.IsEnabled(LogLevel.Warning))
         {
-            ActaLog.LockReleaseFailed(_log, exception, $"{lockKind} lock '{key}'", JobId);
+            ActaLog.LockReleaseFailed(_log, exception, $"{lockKind} lock '{key}'", JobRef.ToString());
         }
         _metrics?.RecordLockReleaseFailure(JobNamespace, JobName, lockKind, exception.GetType().Name);
     }

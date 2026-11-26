@@ -204,7 +204,7 @@ internal sealed partial class WorkerFinalizer(
                     answer = await RepeatAsync(
                         token => CompleteAsync(writes, token),
                         _log,
-                        writes[0].Row.JobId,
+                        writes[0].Entry.Claim.JobRef,
                         hostCt,
                         metrics,
                         RepeatFirstDelay,
@@ -275,7 +275,7 @@ internal sealed partial class WorkerFinalizer(
             }
             _apart[write.Entry] = RepeatApartAsync(write, hostCt);
         }
-        ActaLog.CompletionFailingAlone(_log, ex, write.Row.JobId);
+        ActaLog.CompletionFailingAlone(_log, ex, write.Entry.Claim.JobRef.ToString());
         return true;
     }
 
@@ -307,7 +307,7 @@ internal sealed partial class WorkerFinalizer(
         var answer = await RepeatAsync(
             token => CompleteAsync([write], token),
             _log,
-            write.Row.JobId,
+            write.Entry.Claim.JobRef,
             hostCt,
             metrics,
             RepeatFirstDelay,
@@ -471,7 +471,8 @@ internal sealed partial class WorkerFinalizer(
             if (_log.IsEnabled(LogLevel.Information))
             {
                 var action = complete.Action.ToString();
-                ActaLog.CompletionSkipped(_log, ns, job.JobId, action);
+                var jobRef = job.JobRef.ToString();
+                ActaLog.CompletionSkipped(_log, ns, jobRef, action);
             }
 
             // A retry never cancels a job: one cancelled meanwhile takes back the retry its failure line announced.
@@ -495,11 +496,11 @@ internal sealed partial class WorkerFinalizer(
                 {
                     if (apart)
                     {
-                        CancelDescendantsApart(job.JobId, hostCt);
+                        CancelDescendantsApart(job, hostCt);
                     }
                     else
                     {
-                        await WalkDescendantsAsync(job.JobId, hostCt);
+                        await WalkDescendantsAsync(job, hostCt);
                     }
                 }
 
@@ -511,7 +512,7 @@ internal sealed partial class WorkerFinalizer(
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !hostCt.IsCancellationRequested)
             {
-                ActaLog.FollowUpsFailed(_log, ex, job.JobId);
+                ActaLog.FollowUpsFailed(_log, ex, job.JobRef.ToString());
             }
         }
 
@@ -519,24 +520,24 @@ internal sealed partial class WorkerFinalizer(
     }
 
     /// <summary>
-    /// Cancels <paramref name="jobId"/>'s descendants off the loop, since a subtree is one transaction per descendant
+    /// Cancels <paramref name="job"/>'s descendants off the loop, since a subtree is one transaction per descendant
     /// and the completions behind it would wait; a drain waits for it.
     /// </summary>
-    private void CancelDescendantsApart(long jobId, CancellationToken hostCt)
+    private void CancelDescendantsApart(ClaimedJob job, CancellationToken hostCt)
     {
         lock (_cancels)
         {
             _cancels.RemoveAll(cancel => cancel.IsCompleted);
-            _cancels.Add(CancelDescendantsAsync(jobId, hostCt));
+            _cancels.Add(CancelDescendantsAsync(job, hostCt));
         }
     }
 
-    private async Task CancelDescendantsAsync(long jobId, CancellationToken hostCt)
+    private async Task CancelDescendantsAsync(ClaimedJob job, CancellationToken hostCt)
     {
         await Task.Yield();
         try
         {
-            await WalkDescendantsAsync(jobId, hostCt);
+            await WalkDescendantsAsync(job, hostCt);
         }
         catch (Exception) when (hostCt.IsCancellationRequested)
         {
@@ -546,18 +547,18 @@ internal sealed partial class WorkerFinalizer(
     }
 
     /// <summary>
-    /// Walks <paramref name="jobId"/>'s descendants, running a walk that fails again from the root until one finishes or
+    /// Walks <paramref name="job"/>'s descendants, running a walk that fails again from the root until one finishes or
     /// the worker stops: nothing else cancels the rest of a tree whose root its own handler cancelled.
     /// </summary>
-    private async Task WalkDescendantsAsync(long jobId, CancellationToken hostCt) =>
+    private async Task WalkDescendantsAsync(ClaimedJob job, CancellationToken hostCt) =>
         await RepeatAsync(
             async token =>
             {
-                await jobs.CancelDescendantsAsync(jobId, token);
+                await jobs.CancelDescendantsAsync(job.JobId, token);
                 return true;
             },
             _log,
-            jobId,
+            job.JobRef,
             hostCt,
             firstDelay: RepeatFirstDelay
         );
@@ -573,7 +574,7 @@ internal sealed partial class WorkerFinalizer(
     internal static async Task<T> RepeatAsync<T>(
         Func<CancellationToken, Task<T>> write,
         ILogger log,
-        long jobId,
+        JobRef jobRef,
         CancellationToken ct,
         ActaMetrics? metrics = null,
         TimeSpan? firstDelay = null,
@@ -612,7 +613,8 @@ internal sealed partial class WorkerFinalizer(
                     if (log.IsEnabled(level))
                     {
                         var detail = $"try {attempt}";
-                        ActaLog.DatabaseCallRetrying(log, level, ex, jobId, detail, (long)delay.TotalMilliseconds);
+                        var jobRefText = jobRef.ToString();
+                        ActaLog.DatabaseCallRetrying(log, level, ex, jobRefText, detail, (long)delay.TotalMilliseconds);
                     }
 
                     try

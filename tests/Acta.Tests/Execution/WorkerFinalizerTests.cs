@@ -28,7 +28,7 @@ public sealed class WorkerFinalizerTests
                 return calls < 3 ? throw new ProviderDown() : Task.FromResult("landed");
             },
             NullLogger.Instance,
-            jobId: 7,
+            jobRef: JobRef.New(),
             TestContext.Current.CancellationToken,
             firstDelay: TimeSpan.Zero
         );
@@ -50,7 +50,7 @@ public sealed class WorkerFinalizerTests
                 return calls < 50 ? throw new ProviderDown() : Task.FromResult("landed");
             },
             NullLogger.Instance,
-            jobId: 7,
+            jobRef: JobRef.New(),
             TestContext.Current.CancellationToken,
             firstDelay: TimeSpan.Zero
         );
@@ -70,7 +70,7 @@ public sealed class WorkerFinalizerTests
                 return calls < 4 ? throw new InvalidOperationException("a defect in the completion path") : Task.FromResult("landed");
             },
             NullLogger.Instance,
-            jobId: 7,
+            jobRef: JobRef.New(),
             TestContext.Current.CancellationToken,
             firstDelay: TimeSpan.Zero
         );
@@ -94,7 +94,7 @@ public sealed class WorkerFinalizerTests
                     return Task.FromResult(0);
                 },
                 NullLogger.Instance,
-                jobId: 7,
+                jobRef: JobRef.New(),
                 cts.Token,
                 firstDelay: TimeSpan.Zero
             )
@@ -120,7 +120,7 @@ public sealed class WorkerFinalizerTests
                     throw new ProviderDown();
                 },
                 NullLogger.Instance,
-                jobId: 7,
+                jobRef: JobRef.New(),
                 cts.Token,
                 firstDelay: TimeSpan.FromMinutes(1)
             )
@@ -141,7 +141,7 @@ public sealed class WorkerFinalizerTests
                 return calls < 2 ? throw new ProviderDown() : Task.FromResult("landed");
             },
             new ActaLog.NonThrowingLogger(new ThrowingLoggerProvider.ThrowingLogger()),
-            jobId: 7,
+            jobRef: JobRef.New(),
             TestContext.Current.CancellationToken,
             firstDelay: TimeSpan.Zero
         );

@@ -2,7 +2,6 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -327,23 +326,22 @@ internal sealed partial class RuntimeJobContext(
     /// repairs a walk a crash cut short, and a parent that lands terminal without replaying strands the rest
     /// (docs/known-limitations.md).
     /// </summary>
-    private protected override async Task CancelTimedOutChildCoreAsync(long childJobId, CancellationToken ct)
+    private protected override async Task CancelTimedOutChildCoreAsync(EnqueueJobResponse child, CancellationToken ct)
     {
         // Parentage is a safety rail, not an optimization. A wait on an id that is not this job's child
         // can only ever expire, because nothing will raise a latch nobody writes, so a handler bug or a
         // stale id reaches this method by construction, not by chance. Without the check it would cancel
         // an unrelated job, in another namespace or tenant, irreversibly and silently. The child's own row is read by
         // key, so a sibling another transaction is still enqueuing never holds the check up.
-        var child = await _jobOperations.GetAsync(JobLookup.ById(childJobId), ct);
-        if (child?.ParentJobId != JobId)
+        var stored = await _jobOperations.GetAsync(JobLookup.ById(child.JobId), ct);
+        if (stored?.ParentJobId != JobId)
         {
             // The awaiting job and its namespace are already on the log scope, so the detail names only the
-            // target, by its numeric id: resolving a ref would cost a store round trip on a path whose whole
-            // point is to be the cheap safety rail. One warning, not a throw: the wait did time out, and a
-            // handler bug should be loud in telemetry rather than destructive in the ledger.
+            // target. One warning, not a throw: the wait did time out, and a handler bug should be loud in
+            // telemetry rather than destructive in the ledger.
             if (_log.IsEnabled(LogLevel.Warning))
             {
-                ActaLog.ChildWaitCancelSkipped(_log, childJobId.ToString(CultureInfo.InvariantCulture));
+                ActaLog.ChildWaitCancelSkipped(_log, (stored?.JobRef ?? child.JobRef).ToString());
             }
             return;
         }
@@ -352,7 +350,7 @@ internal sealed partial class RuntimeJobContext(
 
         // The child's own latch on this job is Expired, so no raise is needed or possible here; the walk raises
         // each descendant's latch on its parent, which it has already made terminal.
-        await FencedAsync(() => _jobOperations.CancelTreeAsync(childJobId, input, Fence, ct));
+        await FencedAsync(() => _jobOperations.CancelTreeAsync(child.JobId, input, Fence, ct));
     }
 
     private protected override T? DeserializeSignalPayload<T>(byte valueFormatId, byte[] value)

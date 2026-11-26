@@ -658,7 +658,7 @@ internal static class CliOutput
         );
         writer.WriteLine("  --json           print the result as JSON");
         writer.WriteLine();
-        writer.WriteLine("A job_... target is a job ref, id:<n> the internal job id from a log line (reads only),");
+        writer.WriteLine("A job_... target is a job ref, id:<n> the internal job id (reads only),");
         writer.WriteLine("and any other target, a bare integer included, an idempotency key (see --ns).");
         writer.WriteLine("Omit a read's target to take it from the clipboard; a control always names its job.");
         writer.WriteLine();

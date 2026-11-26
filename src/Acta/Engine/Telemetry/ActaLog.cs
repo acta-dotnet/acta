@@ -95,9 +95,9 @@ internal static partial class ActaLog
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Failed to release the ({ActaDetail}) held for job {ActaJobId}; continuing because the lock TTL will clean it up."
+        Message = "Failed to release the ({ActaDetail}) held for job ({ActaJobRef}); continuing because the lock TTL will clean it up."
     )]
-    public static partial void LockReleaseFailed(ILogger log, Exception exception, string actaDetail, long actaJobId);
+    public static partial void LockReleaseFailed(ILogger log, Exception exception, string actaDetail, string actaJobRef);
 
     [LoggerMessage(
         Level = LogLevel.Warning,
@@ -119,57 +119,57 @@ internal static partial class ActaLog
 
     [LoggerMessage(
         Level = LogLevel.Information,
-        Message = "WorkerRuntime: job {ActaJobId} overdue at admission; cancelling without running the handler."
+        Message = "WorkerRuntime: job ({ActaJobRef}) overdue at admission; cancelling without running the handler."
     )]
-    public static partial void JobOverdueAtAdmission(ILogger log, long actaJobId);
+    public static partial void JobOverdueAtAdmission(ILogger log, string actaJobRef);
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "WorkerRuntime: concurrency admission bounced job {ActaJobId}; the lock slot acquire for concurrency key ({ActaDetail}) failed, so the job re-armed Ready in {ActaDurationMs}ms."
+        Message = "WorkerRuntime: concurrency admission bounced job ({ActaJobRef}); the lock slot acquire for concurrency key ({ActaDetail}) failed, so the job re-armed Ready in {ActaDurationMs}ms."
     )]
     public static partial void ConcurrencyAdmissionFailed(
         ILogger log,
         Exception exception,
-        long actaJobId,
+        string actaJobRef,
         string actaDetail,
         long actaDurationMs
     );
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "WorkerRuntime: rate admission bounced job {ActaJobId}; the reservation for rate name ({ActaDetail}) failed, so the job re-armed Ready in {ActaDurationMs}ms."
+        Message = "WorkerRuntime: rate admission bounced job ({ActaJobRef}); the reservation for rate name ({ActaDetail}) failed, so the job re-armed Ready in {ActaDurationMs}ms."
     )]
     public static partial void RateAdmissionFailed(
         ILogger log,
         Exception exception,
-        long actaJobId,
+        string actaJobRef,
         string actaDetail,
         long actaDurationMs
     );
 
     [LoggerMessage(
         Level = LogLevel.Information,
-        Message = "WorkerRuntime: job {ActaJobId} interrupted by worker shutdown; left Executing for recovery."
+        Message = "WorkerRuntime: job ({ActaJobRef}) interrupted by worker shutdown; left Executing for recovery."
     )]
-    public static partial void JobInterruptedByShutdown(ILogger log, long actaJobId);
+    public static partial void JobInterruptedByShutdown(ILogger log, string actaJobRef);
 
     [LoggerMessage(
         Level = LogLevel.Information,
-        Message = "WorkerRuntime: job {ActaJobId} changed its step ({ActaDetail}) before the step completed; the attempt fails as aborted."
+        Message = "WorkerRuntime: job ({ActaJobRef}) changed its step ({ActaDetail}) before the step completed; the attempt fails as aborted."
     )]
-    public static partial void StepOwnershipLost(ILogger log, long actaJobId, string actaDetail);
+    public static partial void StepOwnershipLost(ILogger log, string actaJobRef, string actaDetail);
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Handler for job ({ActaJobName}) id {ActaJobId} did not handle StepInterruptedException for step ({ActaDetail}); failing terminally."
+        Message = "Handler for job ({ActaJobName}) ({ActaJobRef}) did not handle StepInterruptedException for step ({ActaDetail}); failing terminally."
     )]
-    public static partial void StepInterruptUnhandled(ILogger log, string actaJobName, long actaJobId, string actaDetail);
+    public static partial void StepInterruptUnhandled(ILogger log, string actaJobName, string actaJobRef, string actaDetail);
 
     [LoggerMessage(
         Level = LogLevel.Information,
-        Message = "WorkerRuntime: job {ActaJobId} attempt {ActaExecutionNumber} lost the job to another execution; a write was fenced out and the attempt stopped without a completion."
+        Message = "WorkerRuntime: job ({ActaJobRef}) attempt {ActaExecutionNumber} lost the job to another execution; a write was fenced out and the attempt stopped without a completion."
     )]
-    public static partial void AttemptFenced(ILogger log, long actaJobId, long actaExecutionNumber);
+    public static partial void AttemptFenced(ILogger log, string actaJobRef, long actaExecutionNumber);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Handler for job ({ActaJobName}) ({ActaJobRef}) exceeded its execution timeout.")]
     public static partial void ExecutionTimedOut(ILogger log, string actaJobName, string actaJobRef);
@@ -245,26 +245,32 @@ internal static partial class ActaLog
     )]
     public static partial void InputDeserializationFailed(ILogger log, Exception exception, string actaJobName, string actaJobRef);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "WorkerRuntime: executor faulted on job {ActaJobId}.")]
-    public static partial void ExecutorFaulted(ILogger log, Exception exception, long actaJobId);
+    [LoggerMessage(Level = LogLevel.Error, Message = "WorkerRuntime: executor faulted on job ({ActaJobRef}).")]
+    public static partial void ExecutorFaulted(ILogger log, Exception exception, string actaJobRef);
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "WorkerRuntime: ({ActaNamespace}) job {ActaJobId} ({ActaDetail}) claimed with no handler in this deployment; returned to Ready in {ActaDurationMs}ms; excluded from this worker's claims until restart."
+        Message = "WorkerRuntime: ({ActaNamespace}) job ({ActaJobRef}) ({ActaDetail}) claimed with no handler in this deployment; returned to Ready in {ActaDurationMs}ms; excluded from this worker's claims until restart."
     )]
-    public static partial void NoHandlerDeployed(ILogger log, string actaNamespace, long actaJobId, string actaDetail, long actaDurationMs);
+    public static partial void NoHandlerDeployed(
+        ILogger log,
+        string actaNamespace,
+        string actaJobRef,
+        string actaDetail,
+        long actaDurationMs
+    );
 
     [LoggerMessage(
         Level = LogLevel.Error,
-        Message = "WorkerRuntime: attempt setup failed before the handler ran for job {ActaJobId}; returning it to Ready."
+        Message = "WorkerRuntime: attempt setup failed before the handler ran for job ({ActaJobRef}); returning it to Ready."
     )]
-    public static partial void AttemptSetupFailed(ILogger log, Exception exception, long actaJobId);
+    public static partial void AttemptSetupFailed(ILogger log, Exception exception, string actaJobRef);
 
     [LoggerMessage(
         Level = LogLevel.Error,
-        Message = "WorkerRuntime: disposing the attempt's services threw for job {ActaJobId}; its outcome stands."
+        Message = "WorkerRuntime: disposing the attempt's services threw for job ({ActaJobRef}); its outcome stands."
     )]
-    public static partial void AttemptServicesDisposeFailed(ILogger log, Exception exception, long actaJobId);
+    public static partial void AttemptServicesDisposeFailed(ILogger log, Exception exception, string actaJobRef);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "WorkerRuntime: finalizer faulted on ({ActaDetail}).")]
     public static partial void FinalizerFaulted(ILogger log, Exception exception, string actaDetail);
@@ -274,27 +280,30 @@ internal static partial class ActaLog
 
     [LoggerMessage(
         Level = LogLevel.Error,
-        Message = "WorkerRuntime: job {ActaJobId}'s completion keeps failing alone; it repeats apart from the others."
+        Message = "WorkerRuntime: the completion of job ({ActaJobRef}) keeps failing alone; it repeats apart from the others."
     )]
-    public static partial void CompletionFailingAlone(ILogger log, Exception exception, long actaJobId);
+    public static partial void CompletionFailingAlone(ILogger log, Exception exception, string actaJobRef);
 
     [LoggerMessage(
         Level = LogLevel.Information,
-        Message = "WorkerRuntime: ({ActaNamespace}) job {ActaJobId} completion skipped ({ActaDetail})."
+        Message = "WorkerRuntime: ({ActaNamespace}) job ({ActaJobRef}) completion skipped ({ActaDetail})."
     )]
-    public static partial void CompletionSkipped(ILogger log, string actaNamespace, long actaJobId, string actaDetail);
-
-    [LoggerMessage(Level = LogLevel.Error, Message = "WorkerRuntime: follow-ups for job {ActaJobId} failed after its completion landed.")]
-    public static partial void FollowUpsFailed(ILogger log, Exception exception, long actaJobId);
+    public static partial void CompletionSkipped(ILogger log, string actaNamespace, string actaJobRef, string actaDetail);
 
     [LoggerMessage(
-        Message = "WorkerRuntime: a database call for job {ActaJobId} failed ({ActaDetail}); retrying in {ActaDurationMs}ms until it lands or this worker stops."
+        Level = LogLevel.Error,
+        Message = "WorkerRuntime: follow-ups for job ({ActaJobRef}) failed after its completion landed."
+    )]
+    public static partial void FollowUpsFailed(ILogger log, Exception exception, string actaJobRef);
+
+    [LoggerMessage(
+        Message = "WorkerRuntime: a database call for job ({ActaJobRef}) failed ({ActaDetail}); retrying in {ActaDurationMs}ms until it lands or this worker stops."
     )]
     public static partial void DatabaseCallRetrying(
         ILogger log,
         LogLevel level,
         Exception exception,
-        long actaJobId,
+        string actaJobRef,
         string actaDetail,
         long actaDurationMs
     );
@@ -317,8 +326,8 @@ internal static partial class ActaLog
     )]
     public static partial void RecoveryPassFailed(ILogger log, Exception exception, string actaNamespace);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "WorkerRuntime: cancelling job {ActaJobId}; a held lock was lost.")]
-    public static partial void HeldLockLost(ILogger log, long actaJobId);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "WorkerRuntime: cancelling job ({ActaJobRef}); a held lock was lost.")]
+    public static partial void HeldLockLost(ILogger log, string actaJobRef);
 
     [LoggerMessage(
         Level = LogLevel.Error,

@@ -246,9 +246,9 @@ public sealed class JobContextWaitTimeoutTests
             return Task.FromResult(new SignalCheckpointState(0, null, TimedOut: true));
         }
 
-        private protected override Task CancelTimedOutChildCoreAsync(long childJobId, CancellationToken ct)
+        private protected override Task CancelTimedOutChildCoreAsync(EnqueueJobResponse child, CancellationToken ct)
         {
-            Events.Add($"cancel:{childJobId}");
+            Events.Add($"cancel:{child.JobId}");
             return Task.CompletedTask;
         }
 
