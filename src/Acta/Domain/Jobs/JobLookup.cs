@@ -96,15 +96,14 @@ public readonly record struct JobLookup
             : null;
 
     /// <summary>The message of a read that expects a job and finds none: what the lookup named, then the hint.</summary>
-    internal string NoJobMessage()
-    {
-        var named =
-            Kind == JobLookupKind.JobRef || JobRef != default ? JobRef.ToString()
-            : Kind == JobLookupKind.JobId ? $"job id {JobId}"
-            : Kind == JobLookupKind.IdempotencyKey ? $"idempotency key '{IdempotencyKey}' in namespace '{JobNamespace}'"
-            : "the lookup";
-        return NotFoundHint() is { } hint ? $"No job matches {named}. {hint}" : $"No job matches {named}.";
-    }
+    internal string NoJobMessage() => NotFoundHint() is { } hint ? $"No job matches {Named()}. {hint}" : $"No job matches {Named()}.";
+
+    /// <summary>What the lookup names, for a message: its ref when it carries one, else its id or its idempotency key.</summary>
+    internal string Named() =>
+        Kind == JobLookupKind.JobRef || JobRef != default ? JobRef.ToString()
+        : Kind == JobLookupKind.JobId ? $"job id {JobId}"
+        : Kind == JobLookupKind.IdempotencyKey ? $"idempotency key '{IdempotencyKey}' in namespace '{JobNamespace}'"
+        : "the lookup";
 
     /// <summary>
     /// The mint time of a version 7 Guid, or null for any other Guid and for a time no ref Acta minted can have: before

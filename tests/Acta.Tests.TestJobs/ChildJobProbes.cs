@@ -109,7 +109,7 @@ public static class ChildJobProbes
         var sum = 0;
         foreach (var outcome in joined.Children)
         {
-            sum += (await ctx.GetChildResultAsync<ChildEchoResult>(outcome.JobId, ct)).Doubled;
+            sum += (await ctx.GetChildResultAsync<ChildEchoResult>(outcome.JobRef, ct)).Doubled;
         }
         return new ChildEchoResult(sum);
     }

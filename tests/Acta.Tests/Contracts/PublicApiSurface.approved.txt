@@ -1395,14 +1395,14 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task<System.Boolean> ExistsVariableAsync(System.String name, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<System.Boolean> ResolveAlertAsync(System.String deduplicationKey, System.String? reasonMessage, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<System.Boolean> ResolveAlertAsync(System.String deduplicationKey, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<System.ValueTuple<System.Boolean Found, TResult? Value>> TryGetChildResultAsync<TResult>(System.Int64 childJobId, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<System.ValueTuple<System.Boolean Found, TResult? Value>> TryGetChildResultAsync<TResult>(Acta.JobLookup child, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<T> GetOrSetVariableAsync<T>(System.String name, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>> valueFactory, System.Threading.CancellationToken ct = default) where T : notnull
     System.Threading.Tasks.Task<T> GetOrSetVariableAsync<T>(System.String name, System.Func<T> valueFactory, System.Threading.CancellationToken ct = default) where T : notnull
     System.Threading.Tasks.Task<T> GetVariableAsync<T>(System.String name, System.Threading.CancellationToken ct = default) where T : notnull
     System.Threading.Tasks.Task<T> GetVariableOrDefaultAsync<T>(System.String name, T defaultValue, System.Threading.CancellationToken ct = default) where T : notnull
     System.Threading.Tasks.Task<T?> GetVariableOrDefaultAsync<T>(System.String name, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<T?> WaitSignalAsync<T>(System.String name, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<TResult> GetChildResultAsync<TResult>(System.Int64 childJobId, System.Threading.CancellationToken ct = default) where TResult : notnull
+    System.Threading.Tasks.Task<TResult> GetChildResultAsync<TResult>(Acta.JobLookup child, System.Threading.CancellationToken ct = default) where TResult : notnull
     System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.CancellationToken, System.Threading.Tasks.Task<TResult>> body, System.Action<Acta.StepOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.CancellationToken, System.Threading.Tasks.Task<TResult>> body, System.Threading.CancellationToken ct)
     System.Threading.Tasks.Task<TResult> RunStepWithCheckAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.CancellationToken, System.Threading.Tasks.Task<TResult>> body, System.Func<Acta.StepContext, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Nullable<TResult>>> check, System.Threading.CancellationToken ct = default) where TResult : struct

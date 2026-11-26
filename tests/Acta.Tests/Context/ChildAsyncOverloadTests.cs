@@ -91,12 +91,28 @@ public sealed class ChildAsyncOverloadTests
         var ct = TestContext.Current.CancellationToken;
         var stored = new RecordingJobContext { SeededChildResult = 0 };
         var none = new RecordingJobContext();
+        var child = await none.EnqueueChildAsync("child", new Probe(), ct);
 
         // A stored zero is a result; a child that stored none is told apart by the Try read and refused by the other.
-        Assert.Equal(0, await stored.GetChildResultAsync<int>(7, ct));
-        Assert.Equal((true, 0), await stored.TryGetChildResultAsync<int>(7, ct));
-        Assert.Equal((false, 0), await none.TryGetChildResultAsync<int>(7, ct));
-        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => none.GetChildResultAsync<int>(7, ct));
-        Assert.Contains("Child job 7 has no result", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(0, await stored.GetChildResultAsync<int>(child, ct));
+        Assert.Equal((true, 0), await stored.TryGetChildResultAsync<int>(child, ct));
+        Assert.Equal((false, 0), await none.TryGetChildResultAsync<int>(child, ct));
+
+        // The refusal names the child by its ref, given the enqueue's answer or the ref itself.
+        JobLookup[] lookups = [child, child.JobRef];
+        foreach (var lookup in lookups)
+        {
+            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => none.GetChildResultAsync<int>(lookup, ct));
+            Assert.Contains($"Child {child.JobRef} has no result", refused.Message, StringComparison.Ordinal);
+        }
+
+        // The enqueue's answer goes down as a lookup by id that carries the ref, so the read resolves nothing.
+        Assert.Equal([JobLookupKind.JobId, JobLookupKind.JobId, JobLookupKind.JobRef], none.ChildResultReads.Select(read => read.Kind));
+        Assert.All(none.ChildResultReads, read => Assert.Equal(child.JobRef, read.JobRef));
+        Assert.Equal(child.JobId, none.ChildResultReads[0].JobId);
+
+        var byKey = JobLookup.ByIdempotencyKey("billing", "order-7");
+        await Assert.ThrowsAsync<ArgumentException>(() => none.TryGetChildResultAsync<int>(byKey, ct));
+        await Assert.ThrowsAsync<ArgumentException>(() => none.GetChildResultAsync<int>(byKey, ct));
     }
 }

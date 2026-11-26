@@ -112,7 +112,7 @@ builder.Services.UseActa(j =&gt;
 <span class="hl">    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;billing declined ({outcome.Status}); see the child's job events for the reason&quot;</span>, ct);</span>
 <span class="hl">}</span>
 <span class="hl"> </span>
-<span class="hl"><span class="k">var</span> receipt = <span class="k">await</span> context.GetChildResultAsync&lt;PaymentReceipt&gt;(charge.JobId, ct);</span>
+<span class="hl"><span class="k">var</span> receipt = <span class="k">await</span> context.GetChildResultAsync&lt;PaymentReceipt&gt;(charge, ct);</span>
 <span class="k">return</span> <span class="k">new</span> OrderConfirmation(order.OrderId, receipt.TransactionId);</code></pre></figure>
 </section>
 <section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>

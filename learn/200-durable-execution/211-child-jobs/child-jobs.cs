@@ -178,9 +178,9 @@ namespace Acta.Learn.ChildJobs
             // learn: end
 
             // learn: 3. Read each child's result
-            var b = await context.GetChildResultAsync<Snowball>(bottom.JobId, ct);
-            var m = await context.GetChildResultAsync<Snowball>(middle.JobId, ct);
-            var h = await context.GetChildResultAsync<Snowball>(head.JobId, ct);
+            var b = await context.GetChildResultAsync<Snowball>(bottom, ct);
+            var m = await context.GetChildResultAsync<Snowball>(middle, ct);
+            var h = await context.GetChildResultAsync<Snowball>(head, ct);
             // learn: end
 
             var height = b.Diameter + m.Diameter + h.Diameter;

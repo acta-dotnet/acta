@@ -4,13 +4,11 @@ namespace Acta;
 internal sealed class GetJobResultHandler(GetJobIdHandler getJobId, IDbSession session, ISqlDialect dialect)
 {
     public async Task<GetJobResultResponse?> HandleAsync(GetJobResultQuery query, CancellationToken ct) =>
-        await ReadAsync(query.Job, ct) is { } row ? new GetJobResultResponse(row.Payload) : null;
+        await ReadAsync(query.Job, executionNumber: null, ct) is { } row ? new GetJobResultResponse(row.Payload) : null;
 
-    /// <summary>The latest stored result of the job the lookup names, or null when there is no job or no result.</summary>
-    internal async ValueTask<GetJobResultRow?> ReadAsync(JobLookup job, CancellationToken ct) =>
-        await getJobId.HandleAsync(new GetJobIdQuery(job), ct) is { JobId: var jobId }
-            ? await ReadAsync(jobId, executionNumber: null, ct)
-            : null;
+    /// <summary><see cref="ReadAsync(long, long?, CancellationToken)"/> for the job the lookup names; null when no job matches.</summary>
+    internal async ValueTask<GetJobResultRow?> ReadAsync(JobLookup job, long? executionNumber, CancellationToken ct) =>
+        await getJobId.HandleAsync(new GetJobIdQuery(job), ct) is { JobId: var jobId } ? await ReadAsync(jobId, executionNumber, ct) : null;
 
     /// <summary>
     /// The job's stored result, or null when there is none or <paramref name="executionNumber"/> did not store it. Every

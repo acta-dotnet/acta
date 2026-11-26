@@ -77,7 +77,7 @@ namespace Acta.Learn.CrossNamespaceChild
                 await context.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason", ct);
             }
 
-            var receipt = await context.GetChildResultAsync<PaymentReceipt>(charge.JobId, ct);
+            var receipt = await context.GetChildResultAsync<PaymentReceipt>(charge, ct);
             // learn: end
             return new OrderConfirmation(order.OrderId, receipt.TransactionId);
         }

@@ -31,6 +31,9 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
     /// <summary>Seeded value <see cref="ReadChildResultCoreAsync{TResult}"/> returns, when it matches <c>TResult</c>.</summary>
     public object? SeededChildResult { get; set; }
 
+    /// <summary>The lookup each child result read handed down, in order.</summary>
+    public List<JobLookup> ChildResultReads { get; } = [];
+
     public Exception? LockReleaseException { get; init; }
     public int LockReleaseCalls { get; private set; }
     public List<Exception> LockReleaseFailures { get; } = [];
@@ -156,11 +159,15 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
     }
 
     private protected override Task<(bool Stored, TResult? Value)> ReadChildResultCoreAsync<TResult>(
-        long childJobId,
+        JobLookup child,
         long? executionNumber,
         CancellationToken ct
     )
-        where TResult : default => Task.FromResult(SeededChildResult is TResult typed ? (true, typed) : (false, default(TResult)));
+        where TResult : default
+    {
+        ChildResultReads.Add(child);
+        return Task.FromResult(SeededChildResult is TResult typed ? (true, typed) : (false, default(TResult)));
+    }
 
     private protected override async Task RunStepCoreAsync(
         string name,

@@ -420,11 +420,11 @@ internal sealed partial class RuntimeJobContext(
             : new SignalSuspendSignal(latchName, $"Child {JobRef.Prefix}{latchName[RaiseChildLatch.NamePrefix.Length..]} pending.");
 
     private protected override Task<(bool Stored, TResult? Value)> ReadChildResultCoreAsync<TResult>(
-        long childJobId,
+        JobLookup child,
         long? executionNumber,
         CancellationToken ct
     )
-        where TResult : default => _jobOperations.ReadResultAsync<TResult>(childJobId, executionNumber, ct);
+        where TResult : default => _jobOperations.ReadResultAsync<TResult>(child, executionNumber, ct);
 
     private protected override async Task<(JobOutcome<TResult>? Success, string? JobName)> ReadChildSuccessCoreAsync<TResult>(
         EnqueueJobResponse child,

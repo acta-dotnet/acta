@@ -74,7 +74,7 @@ public class JobContextDeadlineTests
         ) => throw new NotSupportedException();
 
         private protected override Task<(bool Stored, TResult? Value)> ReadChildResultCoreAsync<TResult>(
-            long childJobId,
+            JobLookup child,
             long? executionNumber,
             CancellationToken ct
         )

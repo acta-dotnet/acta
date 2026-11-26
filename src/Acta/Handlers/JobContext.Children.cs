@@ -83,12 +83,12 @@ public abstract partial class JobContext
     /// after a wait answered the child Succeeded. Throws <see cref="InvalidOperationException"/> when the child has
     /// stored none; <see cref="TryGetChildResultAsync{TResult}"/> reads one that may not exist, and states the rest.
     /// </summary>
-    public async Task<TResult> GetChildResultAsync<TResult>(long childJobId, CancellationToken ct = default)
+    public async Task<TResult> GetChildResultAsync<TResult>(JobLookup child, CancellationToken ct = default)
         where TResult : notnull =>
-        await TryGetChildResultAsync<TResult>(childJobId, ct) is (true, var value)
+        await TryGetChildResultAsync<TResult>(child, ct) is (true, var value)
             ? value!
             : throw new InvalidOperationException(
-                $"Child job {childJobId} has no result: it has not succeeded, it stored none, or retention purged it. "
+                $"Child {child.Named()} has no result: it has not succeeded, it stored none, or retention purged it. "
                     + "TryGetChildResultAsync reads a result that may not exist."
             );
 
@@ -96,13 +96,21 @@ public abstract partial class JobContext
     /// Reads a child's stored result, deserialized to <typeparamref name="TResult"/>, and whether it has one:
     /// <c>Found</c> is false when the child stored none or was already purged by retention, which keeps a finished
     /// child until this job has finished and its own retention is due. Point-in-time and non-blocking; wait for the child
-    /// first when ordering matters.
+    /// first when ordering matters. Pass the <see cref="EnqueueJobResponse"/> the child's enqueue answered, read with no
+    /// lookup, or the child's ref.
     /// </summary>
-    public async Task<(bool Found, TResult? Value)> TryGetChildResultAsync<TResult>(long childJobId, CancellationToken ct = default)
+    public async Task<(bool Found, TResult? Value)> TryGetChildResultAsync<TResult>(JobLookup child, CancellationToken ct = default)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(childJobId);
+        if (child.Kind == JobLookupKind.IdempotencyKey)
+        {
+            throw new ArgumentException(
+                "A lookup by idempotency key finds root jobs only, so it cannot name a child; pass what the child's enqueue answered, or the child's ref.",
+                nameof(child)
+            );
+        }
+
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
-        return await ReadChildResultCoreAsync<TResult>(childJobId, executionNumber: null, linked.Token);
+        return await ReadChildResultCoreAsync<TResult>(child, executionNumber: null, linked.Token);
     }
 
     /// <summary>
@@ -275,10 +283,10 @@ public abstract partial class JobContext
 
     /// <summary>
     /// Subclass sink: read and deserialize the result <paramref name="executionNumber"/> of the child stored, or its
-    /// latest execution's when null. <c>Stored</c> is false when that execution has no result row.
+    /// latest execution's when null. <c>Stored</c> is false when no job matches or that execution has no result row.
     /// </summary>
     private protected abstract Task<(bool Stored, TResult? Value)> ReadChildResultCoreAsync<TResult>(
-        long childJobId,
+        JobLookup child,
         long? executionNumber,
         CancellationToken ct
     );
@@ -294,7 +302,7 @@ public abstract partial class JobContext
         CancellationToken ct
     )
         where TResult : notnull =>
-        await ReadChildResultCoreAsync<TResult>(child.JobId, executionNumber, ct) is (true, { } value)
+        await ReadChildResultCoreAsync<TResult>(child, executionNumber, ct) is (true, { } value)
             ? (JobOutcome<TResult>.Landed(child.JobId, child.JobRef, value), null)
             : (null, null);
 }

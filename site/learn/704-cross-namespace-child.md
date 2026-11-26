@@ -77,7 +77,7 @@ if (!outcome.Succeeded)
     await context.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason", ct);
 }
 
-var receipt = await context.GetChildResultAsync<PaymentReceipt>(charge.JobId, ct);
+var receipt = await context.GetChildResultAsync<PaymentReceipt>(charge, ct);
 ```
 
 In `cross-namespace-child.cs` (excerpt):
@@ -89,7 +89,7 @@ if (!outcome.Succeeded)
     await context.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason", ct);
 }
 
-var receipt = await context.GetChildResultAsync<PaymentReceipt>(charge.JobId, ct);
+var receipt = await context.GetChildResultAsync<PaymentReceipt>(charge, ct);
 return new OrderConfirmation(order.OrderId, receipt.TransactionId);
 ```
 

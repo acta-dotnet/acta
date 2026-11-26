@@ -150,11 +150,14 @@ internal sealed class JobsOperations(
         getJobResult.HandleAsync(new GetJobResultQuery(job), ct);
 
     public async Task<(bool Found, TResult? Value)> TryGetResultAsync<TResult>(JobLookup job, CancellationToken ct = default) =>
-        routing.TryDecodeResult<TResult>(await getJobResult.ReadAsync(job, ct));
+        routing.TryDecodeResult<TResult>(await getJobResult.ReadAsync(job, executionNumber: null, ct));
 
     /// <summary>The result <paramref name="executionNumber"/> stored, or the latest execution's when null, read as <typeparamref name="TResult"/>.</summary>
-    internal async Task<(bool Stored, TResult? Value)> ReadResultAsync<TResult>(long jobId, long? executionNumber, CancellationToken ct) =>
-        routing.TryDecodeResult<TResult>(await getJobResult.ReadAsync(jobId, executionNumber, ct));
+    internal async Task<(bool Stored, TResult? Value)> ReadResultAsync<TResult>(
+        JobLookup job,
+        long? executionNumber,
+        CancellationToken ct
+    ) => routing.TryDecodeResult<TResult>(await getJobResult.ReadAsync(job, executionNumber, ct));
 
     /// <summary>
     /// The success of the job's execution <paramref name="executionNumber"/>, or of its current one when null, with the

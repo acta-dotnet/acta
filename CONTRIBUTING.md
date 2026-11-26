@@ -669,8 +669,7 @@ The boundary has three sides, and only two of them are inside it:
   - **Write outcomes, failures, and their ids**: `EnqueueJobResponse`, `IJobControlResponse.JobId`, the other
     `Job*Outcome` records, `JobFailedException.JobId`,
     `DuplicateIdempotencyKeyInBatchException.ParentJobId` / its `ForChild` factory.
-  - **The child-job APIs**, which take or return a child's id: `GetChildResultAsync` and
-    `JobEnqueueOptionsBuilder.ParentJobId(long)`.
+  - **The child-job option** `JobEnqueueOptionsBuilder.ParentJobId(long)`, which takes the parent's id.
   - **The `int`/`long` filter members left on the `List*Query` records**, which the HTTP edge resolves refs
     into and never binds from the wire; a job or worker filter takes a `JobLookup` or a `WorkerRef` instead.
 - **The SQL operator views are outside.** `acta.jobs_view`, `acta.events_view`, `acta.workers_view`,

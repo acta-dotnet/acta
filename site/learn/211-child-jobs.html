@@ -96,9 +96,9 @@
 <span class="hl">    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;child {outcome.JobRef} ended {outcome.Status}; see its job events for the reason&quot;</span>, ct);</span>
 <span class="hl">}</span>
 
-<span class="k">var</span> b = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(bottom.JobId, ct);
-<span class="k">var</span> m = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(middle.JobId, ct);
-<span class="k">var</span> h = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(head.JobId, ct);</code></pre></figure>
+<span class="k">var</span> b = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(bottom, ct);
+<span class="k">var</span> m = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(middle, ct);
+<span class="k">var</span> h = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(head, ct);</code></pre></figure>
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>Read each child's result</h2>
 <figure class="listing"><figcaption><span class="file">child-jobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy child-jobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> joined = <span class="k">await</span> context.WaitChildrenAsync([bottom, middle, head], ct);
@@ -107,9 +107,9 @@
     <span class="k">await</span> context.FailAsync(<span class="s">$&quot;child {outcome.JobRef} ended {outcome.Status}; see its job events for the reason&quot;</span>, ct);
 }
 
-<span class="hl"><span class="k">var</span> b = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(bottom.JobId, ct);</span>
-<span class="hl"><span class="k">var</span> m = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(middle.JobId, ct);</span>
-<span class="hl"><span class="k">var</span> h = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(head.JobId, ct);</span>
+<span class="hl"><span class="k">var</span> b = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(bottom, ct);</span>
+<span class="hl"><span class="k">var</span> m = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(middle, ct);</span>
+<span class="hl"><span class="k">var</span> h = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(head, ct);</span>
 
 <span class="k">var</span> height = b.Diameter + m.Diameter + h.Diameter;
 Console.WriteLine(<span class="s">$&quot;[{input.Name}] stacked {b.Diameter} + {m.Diameter} + {h.Diameter} = {height}cm tall&quot;</span>);

@@ -55,9 +55,9 @@ foreach (var outcome in joined.Failed)
     await context.FailAsync($"child {outcome.JobRef} ended {outcome.Status}; see its job events for the reason", ct);
 }
 
-var b = await context.GetChildResultAsync<Snowball>(bottom.JobId, ct);
-var m = await context.GetChildResultAsync<Snowball>(middle.JobId, ct);
-var h = await context.GetChildResultAsync<Snowball>(head.JobId, ct);
+var b = await context.GetChildResultAsync<Snowball>(bottom, ct);
+var m = await context.GetChildResultAsync<Snowball>(middle, ct);
+var h = await context.GetChildResultAsync<Snowball>(head, ct);
 ```
 
 ## 3. Read each child's result
@@ -65,9 +65,9 @@ var h = await context.GetChildResultAsync<Snowball>(head.JobId, ct);
 The lines that matter:
 
 ```csharp
-var b = await context.GetChildResultAsync<Snowball>(bottom.JobId, ct);
-var m = await context.GetChildResultAsync<Snowball>(middle.JobId, ct);
-var h = await context.GetChildResultAsync<Snowball>(head.JobId, ct);
+var b = await context.GetChildResultAsync<Snowball>(bottom, ct);
+var m = await context.GetChildResultAsync<Snowball>(middle, ct);
+var h = await context.GetChildResultAsync<Snowball>(head, ct);
 ```
 
 In `child-jobs.cs` (excerpt):
@@ -79,9 +79,9 @@ foreach (var outcome in joined.Failed)
     await context.FailAsync($"child {outcome.JobRef} ended {outcome.Status}; see its job events for the reason", ct);
 }
 
-var b = await context.GetChildResultAsync<Snowball>(bottom.JobId, ct);
-var m = await context.GetChildResultAsync<Snowball>(middle.JobId, ct);
-var h = await context.GetChildResultAsync<Snowball>(head.JobId, ct);
+var b = await context.GetChildResultAsync<Snowball>(bottom, ct);
+var m = await context.GetChildResultAsync<Snowball>(middle, ct);
+var h = await context.GetChildResultAsync<Snowball>(head, ct);
 
 var height = b.Diameter + m.Diameter + h.Diameter;
 Console.WriteLine($"[{input.Name}] stacked {b.Diameter} + {m.Diameter} + {h.Diameter} = {height}cm tall");
