@@ -1631,7 +1631,7 @@ record struct Acta.JobRef
     static Acta.JobRef New()
     static Acta.JobRef Parse(System.String value)
     static System.Boolean TryParse(System.String? value, out Acta.JobRef jobRef)
-    static System.Guid op_Implicit(Acta.JobRef jobRef)
+    static System.Guid op_Explicit(Acta.JobRef jobRef)
 sealed class Acta.JobRefJsonConverter : System.Text.Json.Serialization.JsonConverter<Acta.JobRef>
     .ctor()
     Acta.JobRef Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)

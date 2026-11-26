@@ -40,7 +40,7 @@ public class JobLookupTests
     public void Guid_converts_implicitly_to_the_lookup_of_its_ref()
     {
         var jobRef = JobRef.New();
-        Guid carried = jobRef;
+        Guid carried = (Guid)jobRef;
         JobLookup job = carried;
 
         Assert.Equal(jobRef.Value, carried);

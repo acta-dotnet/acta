@@ -100,7 +100,7 @@ public sealed class ChildOutcomeOnFinishedParentSpec : ActaRuntimeTestBase<Confo
         // The walk passes through the finished job to cancel the live one below it, and leaves the cancel on the finished job.
         Assert.Equal(JobStatusCode.Succeeded, (await ReadJobAsync(finished.JobId, ct)).Status);
         Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(live.JobId, ct)).Status);
-        Assert.Equal((JobStatusCode.Cancelled, 0), await LatchAsync(finished.JobId, live.JobRef, ct));
+        Assert.Equal((JobStatusCode.Cancelled, 0), await LatchAsync(finished.JobId, live.JobRef.Value, ct));
     }
 
     /// <summary>A parent that waited for its child, read the child's failure, and finished.</summary>

@@ -125,7 +125,7 @@ namespace Acta.Learn.Wallets
         public async Task<Guid> TopUpAsync(string topUpId, decimal amount)
         {
             var job = await jobs.EnqueueAsync(new TopUpWallet(this.GetPrimaryKeyLong(), topUpId, amount), o => o.IdempotencyKey(topUpId));
-            return job.JobRef;
+            return job.JobRef.Value;
         }
 
         // learn: end

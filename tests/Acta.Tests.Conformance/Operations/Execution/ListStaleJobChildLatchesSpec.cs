@@ -78,7 +78,7 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
             await Db.ExecuteRawAsync(
                 "UPDATE {schema}.checkpoints SET checkpoint_name = @p_name WHERE job_id = @p_job AND checkpoint_kind_code = 50 /* CheckpointKindCode.Child */",
                 ct,
-                ("@p_name", RaiseChildLatch.Name(stranger.JobRef)),
+                ("@p_name", RaiseChildLatch.Name(stranger.JobRef.Value)),
                 ("@p_job", parent)
             )
         );

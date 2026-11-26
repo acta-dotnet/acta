@@ -106,11 +106,11 @@ public sealed class RaiseJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture,
                 new RaiseJobSignalCheckpoint(
                     parent.JobId,
                     CheckpointKindCode.Child,
-                    RaiseChildLatch.Name(missing),
+                    RaiseChildLatch.Name(missing.Value),
                     0,
                     null,
                     input,
-                    missing,
+                    missing.Value,
                     JobStatusCode.Failed
                 ),
                 ct

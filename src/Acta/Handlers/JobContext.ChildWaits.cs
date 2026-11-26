@@ -45,8 +45,8 @@ public abstract partial class JobContext
         int? seconds = timeout is { } bound ? ToWaitTimeoutSeconds(bound) : null;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, CancellationToken);
         var latch = seconds is null
-            ? await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef), linked.Token)
-            : await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef), seconds, linked.Token);
+            ? await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef.Value), linked.Token)
+            : await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef.Value), seconds, linked.Token);
         return await ResolveChildWaitAsync(child, latch, linked.Token);
     }
 
@@ -125,8 +125,8 @@ public abstract partial class JobContext
         for (var i = 0; i < children.Count; i++)
         {
             var latch = deadlineAtUtc is { } due
-                ? await WaitSignalUntilCoreAsync(RaiseChildLatch.Name(children[i].JobRef), due, linked.Token)
-                : await WaitSignalCoreAsync(RaiseChildLatch.Name(children[i].JobRef), linked.Token);
+                ? await WaitSignalUntilCoreAsync(RaiseChildLatch.Name(children[i].JobRef.Value), due, linked.Token)
+                : await WaitSignalCoreAsync(RaiseChildLatch.Name(children[i].JobRef.Value), linked.Token);
             outcomes[i] = await ResolveChildWaitAsync(children[i], latch, linked.Token);
         }
         return outcomes;

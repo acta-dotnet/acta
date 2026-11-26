@@ -395,7 +395,7 @@ internal sealed partial class RuntimeJobContext(
         var child = await enqueue;
         if (name is not null)
         {
-            _childNames[RaiseChildLatch.Name(child.JobRef)] = name;
+            _childNames[RaiseChildLatch.Name(child.JobRef.Value)] = name;
         }
         return child;
     }

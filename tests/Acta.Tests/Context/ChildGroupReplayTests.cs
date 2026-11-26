@@ -53,7 +53,7 @@ public sealed class ChildGroupReplayTests
 
         private protected override Task<SignalCheckpointState> WaitSignalCoreAsync(string name, CancellationToken ct)
         {
-            if (Existing.Values.FirstOrDefault(child => RaiseChildLatch.Name(child.JobRef) == name) is not { } existing)
+            if (Existing.Values.FirstOrDefault(child => RaiseChildLatch.Name(child.JobRef.Value) == name) is not { } existing)
             {
                 return base.WaitSignalCoreAsync(name, ct);
             }

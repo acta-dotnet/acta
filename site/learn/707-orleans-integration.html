@@ -100,7 +100,7 @@ builder.Logging.AddFilter(<span class="s">&quot;Orleans&quot;</span>, LogLevel.E
 <span class="hl">    <span class="k">public</span> <span class="k">async</span> Task&lt;Guid&gt; TopUpAsync(<span class="k">string</span> topUpId, <span class="k">decimal</span> amount)</span>
 <span class="hl">    {</span>
 <span class="hl">        <span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> TopUpWallet(<span class="k">this</span>.GetPrimaryKeyLong(), topUpId, amount), o =&gt; o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(topUpId)</span>);</span>
-<span class="hl">        <span class="k">return</span> job.JobRef;</span>
+<span class="hl">        <span class="k">return</span> job.JobRef.Value;</span>
 <span class="hl">    }</span>
 
     <span class="k">public</span> <span class="k">async</span> Task AddToBalanceAsync(<span class="k">string</span> topUpId, <span class="k">decimal</span> amount)
@@ -164,7 +164,7 @@ Console.WriteLine(<span class="s">$&quot;balance after the payment was confirmed
     <span class="k">public</span> <span class="k">async</span> Task&lt;Guid&gt; TopUpAsync(<span class="k">string</span> topUpId, <span class="k">decimal</span> amount)
     {
         <span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> TopUpWallet(<span class="k">this</span>.GetPrimaryKeyLong(), topUpId, amount), o =&gt; o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(topUpId)</span>);
-        <span class="k">return</span> job.JobRef;
+        <span class="k">return</span> job.JobRef.Value;
     }
 
 <span class="hl">    <span class="k">public</span> <span class="k">async</span> Task AddToBalanceAsync(<span class="k">string</span> topUpId, <span class="k">decimal</span> amount)</span>

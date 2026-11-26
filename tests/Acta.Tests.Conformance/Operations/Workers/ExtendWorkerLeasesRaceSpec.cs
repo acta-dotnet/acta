@@ -40,7 +40,7 @@ public sealed class ExtendWorkerLeasesRaceSpec : ActaRuntimeTestBase<Conformance
         var child = await Jobs.EnqueueAsync(Step("c") with { ParentJobId = parent.JobId }, ct);
         var (workerId, parentExecution, _) = await StartedAsync(parent, ct);
         var (_, childExecution, complete) = await StartedAsync(child, ct);
-        var latch = RaiseChildLatch.Name(child.JobRef);
+        var latch = RaiseChildLatch.Name(child.JobRef.Value);
         await Db.ExecuteRawAsync(
             "INSERT INTO {schema}.checkpoints (job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code)"
                 + " VALUES (@p_id, 50, @p_name, 10)",

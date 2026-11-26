@@ -68,7 +68,7 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
     private EnqueueJobResponse Start(string name)
     {
         var child = new EnqueueJobResponse(++_nextId, JobRef.New(), EnqueueJobAction.Inserted);
-        _latchToName[RaiseChildLatch.Name(child.JobRef)] = name;
+        _latchToName[RaiseChildLatch.Name(child.JobRef.Value)] = name;
         Events.Add($"start:{name}");
         return child;
     }

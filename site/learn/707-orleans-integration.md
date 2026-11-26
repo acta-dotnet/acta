@@ -54,7 +54,7 @@ The lines that matter:
 public async Task<Guid> TopUpAsync(string topUpId, decimal amount)
 {
     var job = await jobs.EnqueueAsync(new TopUpWallet(this.GetPrimaryKeyLong(), topUpId, amount), o => o.IdempotencyKey(topUpId));
-    return job.JobRef;
+    return job.JobRef.Value;
 }
 ```
 
@@ -66,7 +66,7 @@ public sealed class WalletGrain([PersistentState("wallet")] IPersistentState<Wal
     public async Task<Guid> TopUpAsync(string topUpId, decimal amount)
     {
         var job = await jobs.EnqueueAsync(new TopUpWallet(this.GetPrimaryKeyLong(), topUpId, amount), o => o.IdempotencyKey(topUpId));
-        return job.JobRef;
+        return job.JobRef.Value;
     }
 
     public async Task AddToBalanceAsync(string topUpId, decimal amount)
@@ -190,7 +190,7 @@ public sealed class WalletGrain([PersistentState("wallet")] IPersistentState<Wal
     public async Task<Guid> TopUpAsync(string topUpId, decimal amount)
     {
         var job = await jobs.EnqueueAsync(new TopUpWallet(this.GetPrimaryKeyLong(), topUpId, amount), o => o.IdempotencyKey(topUpId));
-        return job.JobRef;
+        return job.JobRef.Value;
     }
 
     public async Task AddToBalanceAsync(string topUpId, decimal amount)
