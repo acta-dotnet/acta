@@ -1228,6 +1228,12 @@
   - Second CompleteExecutions on a terminal job returns AlreadyTerminal with no additional attempt event
   - Stale CompleteExecutions by a displaced worker returns NotOwner and leaves job owned by the new claimant
 
+### What a body returned is recorded though its attempt was cancelled
+- **Contract:** A returned step body and a returned variable factory are recorded while the attempt holds the job, though it was cancelled meanwhile.
+- **Guarantees:**
+  - A step whose body returns after its attempt was cancelled is recorded as succeeded
+  - A variable whose factory returns after its attempt was cancelled is stored
+
 ### A claim with no handler is handed back, and its definition is not claimed again
 - **Contract:** A claimed job this worker has no descriptor for returns to Ready budget-neutral, and the worker stops claiming that definition.
 - **Guarantees:**

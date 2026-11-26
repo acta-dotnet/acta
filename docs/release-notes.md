@@ -58,6 +58,10 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze, 
 - The job page places each step under the execution that began it. It reads the step's started execution number where it compared timestamps, so a step interrupted by a killed worker reads right even when the two clocks disagree. A step that a later execution finished stays under the one that began it and says which execution recorded it, and a step's name opens its idempotency key with a copy control.
 - A how-to page ends with a link to its program's complete source on GitHub and says the program is verified with every release, where it embedded the whole program after explaining its excerpts. The reader switch, the section for coding agents and the files that published each program as Markdown are gone: the Learn section has one set of pages, and a page's Markdown twin stays as a projection of the same content. How-to 030 stages a job in an EF Core save, and how-to 225 sends a step's idempotency key to a payment provider.
 
+### Fixes
+
+- A step whose body returned, or a variable whose factory returned, is recorded even if a timeout or a shutdown cancelled its attempt meanwhile.
+
 ## 1.0.0-rc.15
 
 Tagged 2026-11-22. rc.15 answers an outside first-impression review before the 1.0.0 freeze, and re-cuts the baseline once more to do it. A finished handler's result is never thrown away, a step can ask the outside world before it repeats, a host declares the exceptions that are never retried, retention is one setting, a job's deduplication key is its idempotency key, SQLite's tables carry a prefix, and an execution records how long it waited to be claimed.

@@ -4,6 +4,7 @@ using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using TestJobs;
 using Xunit;
+using Attempt = Acta.Tests.Conformance.Testing.ClaimedAttempt;
 
 namespace Acta.Tests.Conformance.Engine.Worker;
 
@@ -417,14 +418,6 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(0, settled.FailureCount);
     }
 
-    /// <summary>One claimed execution: the context its handler would get, over an attempt entry the fence can cancel.</summary>
-    private sealed record Attempt(ClaimedJob Claim, int WorkerId, InFlightJob Entry, RuntimeJobContext Ctx) : IDisposable
-    {
-        public ExecutionFence Fence => new(Claim.JobId, Claim.ExecutionNumber, WorkerId);
-
-        public void Dispose() => Entry.Dispose();
-    }
-
     // Execution 1 is claimed and holds a context; beforeMove runs while it still holds the job. The job is then
     // cancelled, restarted, and claimed as execution 2 by another worker, or by the same one.
     private async Task<(Attempt Old, Attempt Current)> SupersedeAsync(
@@ -451,33 +444,8 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         return (old, current);
     }
 
-    private async Task<Attempt> ClaimAsync(EnqueueJobResponse job, int workerId, CancellationToken ct)
-    {
-        var claim = Assert.Single(
-            await Execution.ClaimJobAsync(Runtime.RegisteredNamespaceIds[TestNamespace], workerId, LeaseTtlSeconds, job, ct)
-        );
-        var entry = new InFlightJob(claim, leaseRunway: null, ct);
-        var ctx = new RuntimeJobContext(
-            claim,
-            jobName: "add-numbers",
-            namespaceName: TestNamespace,
-            namespaceId: Runtime.RegisteredNamespaceIds[TestNamespace],
-            leaseTtlSeconds: LeaseTtlSeconds,
-            jobOperations: Services.GetRequiredService<JobsOperations>(),
-            signals: Services.GetRequiredService<SignalsOperations>(),
-            alerts: Services.GetRequiredService<AlertsOperations>(),
-            executionStore: Execution,
-            serializers: Services.GetRequiredService<IJobPayloadSerializerRegistry>(),
-            locks: Services.GetRequiredService<LocksOperations>(),
-            firing: null,
-            deadlineAtUtc: null,
-            cancellationToken: entry.AttemptToken,
-            inFlightJob: entry,
-            workerId: workerId,
-            clock: Services.GetRequiredService<IActaClock>()
-        );
-        return new Attempt(claim, workerId, entry, ctx);
-    }
+    private Task<Attempt> ClaimAsync(EnqueueJobResponse job, int workerId, CancellationToken ct) =>
+        Attempt.ClaimAsync(Services, TestNamespace, Runtime.RegisteredNamespaceIds[TestNamespace], "add-numbers", job, workerId, ct);
 
     private async Task CancelAndRestartAsync(long jobId, CancellationToken ct)
     {

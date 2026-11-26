@@ -169,7 +169,9 @@ internal sealed partial class RuntimeJobContext
                 FailureMessage: null,
                 start.Version
             ),
-            ct
+            // The body has returned, so its effect is a fact: a cancel of the attempt that arrived meanwhile must not
+            // lose the record. The fence still refuses an attempt that no longer holds the job.
+            CancellationToken.None
         );
 
         if (success.Outcome == CompleteJobStepOutcomeCode.StaleVersion)

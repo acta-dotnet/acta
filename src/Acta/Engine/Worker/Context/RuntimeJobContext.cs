@@ -193,8 +193,10 @@ internal sealed partial class RuntimeJobContext(
         }
 
         EnsureInlineSize($"variable '{name}'", payload);
+        // The factory has returned, so its value is a fact, as a returned step body is: a cancel of the attempt that
+        // arrived meanwhile must not lose it. The fence still refuses an attempt that no longer holds the job.
         var stored = await FencedAsync(() =>
-            CheckpointAccess.GetOrSetAsync(_executionStore, Fence, CheckpointKindCode.Variable, name, payload, ct)
+            CheckpointAccess.GetOrSetAsync(_executionStore, Fence, CheckpointKindCode.Variable, name, payload, CancellationToken.None)
         );
         return Deserialize<T>(stored);
     }

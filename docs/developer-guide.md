@@ -703,7 +703,7 @@ A map's children are keyed deterministically: `{group}/{key}` when the key is lo
 
 ### CancellationToken semantics
 
-An attempt has one cancellation token, not a logical-job token: the handler's `ct`, also `ctx.CancellationToken`. It can cancel due to external cancellation, timeout, worker shutdown, a lost lease or lock, or a `ctx` write refused because another execution now holds the job. No call on `ctx` takes a token: each is cancelled with the attempt. A step body, a check, a lock action and a variable factory take none either and use `ct`. A body that needs a shorter limit links its own source from `ct`, and a wait that needs one takes its `timeout`.
+An attempt has one cancellation token, not a logical-job token: the handler's `ct`, also `ctx.CancellationToken`. It can cancel due to external cancellation, timeout, worker shutdown, a lost lease or lock, or a `ctx` write refused because another execution now holds the job. No call on `ctx` takes a token: each is cancelled with the attempt. A step body, a check, a lock action and a variable factory take none either and use `ct`. A body that needs a shorter limit links its own source from `ct`, and a wait that needs one takes its `timeout`. When a step body or a variable factory returns, Acta records its result even if the attempt was cancelled while it ran, as long as the attempt still holds the job, and a later replay reuses the recorded result.
 
 | Cancellation cause   | Final/retry behavior                 |
 | -------------------- | ------------------------------------ |
