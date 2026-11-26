@@ -104,8 +104,8 @@ internal static class AlertTestOps
     /// outside the calling fact is touched.
     /// </summary>
     /// <remarks>
-    /// The instant comes from <see cref="IClockOperations"/> - the database's own clock, which is what the
-    /// horizon predicate compares against - so the whole alert family rides on no assumption about this
+    /// The instant comes from <see cref="IActaClock"/> - the clock the pass reads: the database's own, or a spec's
+    /// fake one, which real time can overtake - so the whole alert family rides on no assumption about this
     /// host's clock agreeing with the database's. Only rows still inside the horizon move, and they land
     /// exactly on it: the projector's cursor instant sits at the horizon of the last pass, so a stamp any
     /// earlier could fall behind the cursor, and a stamp any later stays inside the horizon the next pass
@@ -132,13 +132,13 @@ internal static class AlertTestOps
     }
 
     /// <summary>
-    /// The safe horizon a pass starting now would compute, from the database's own clock and the
+    /// The safe horizon a pass starting now would compute, from the clock the pass reads and the
     /// container's command timeout through the projector's own arithmetic: the newest stamp such a
     /// pass would still read.
     /// </summary>
     public static async Task<DateTime> HorizonOfThisMomentAsync(IServiceProvider services, CancellationToken ct) =>
         AlertsJob.SafeHorizon(
-            await services.GetRequiredService<IClockOperations>().GetUtcNowAsync(ct),
+            await services.GetRequiredService<IActaClock>().GetUtcNowAsync(ct),
             services.GetRequiredService<AlertsOperations>().SafeHorizonLag
         );
 
