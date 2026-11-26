@@ -67,7 +67,7 @@ await lab.ShowAsync(
     new { jobNamespace }
 );
 await lab.ShowAsync(
-    "The ledger: two failed attempts, the second returning the job to Idle, and the pause the policy wrote with it",
+    "The events: two failed attempts, the second returning the job to Idle, and the pause the policy wrote with it",
     """
     SELECT definition_name, event, event_message, details_text
     FROM events_view

@@ -24,7 +24,7 @@ what the checkout is waiting for, or how an operator can prove what happened.
 ## Why this design
 
 Acta gives one checkout identity several explicit relational facts: completed step outcomes, a durable
-variable, a signal latch, a timer, a terminal result, and an append-only event ledger. The worker uses
+variable, a signal latch, a timer, a terminal result, and an append-only event history. The worker uses
 those same facts to execute the job, while operators use curated views to understand it.
 
 The job and job-state rows are deliberately split. Stable identity and input stay on `jobs`; frequently

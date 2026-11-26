@@ -167,7 +167,7 @@ export interface Paged<T> {
   totalCount: number | null;
 }
 
-// One ledger event, as every events read returns it (the /events feed, a job's timeline, a definition's
+// One event, as every events read returns it (the /events feed, a job's timeline, a definition's
 // trail). The subject is the kebab `entity` plus its internal `entityId`, and
 // `subject`, its public identity (a ref, a name, or a namespace/name path), null once the subject's row is gone.
 // Both ids are decimal strings, since a 64-bit id passes what a number holds exactly: order them with

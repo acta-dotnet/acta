@@ -202,7 +202,7 @@ static async Task ShowStateAsync(LearnLab lab, IJobs jobs, ISchedules schedules,
         new { slotId }
     );
     await lab.ShowAsync(
-        "The ledger: admissions, settlements, and a lost attempt reclaimed",
+        "The job's events: admissions, settlements, and a lost attempt reclaimed",
         """
         SELECT event_id, event, execution_number, event_message, details_text
         FROM events_view
@@ -239,6 +239,6 @@ static void PrintCommands()
     Console.WriteLine("  more [n] publish n more shop changes (default 60)");
     Console.WriteLine("  crash    arm a process crash after the next committed batch");
     Console.WriteLine("  outage   switch the shop feed off, or back on");
-    Console.WriteLine("  inspect  print the job, the cursor, the envelope, the watermark, and the ledger");
+    Console.WriteLine("  inspect  print the job, the cursor, the envelope, the watermark, and the job's events");
     Console.WriteLine("  reset    delete the lab's database and markers");
 }

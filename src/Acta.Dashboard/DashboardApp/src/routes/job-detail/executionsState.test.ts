@@ -134,7 +134,7 @@ test('executions sort newest-first', () => {
   assert.deepEqual(runs.map((run) => run.executionNumber), [3, 2, 1]);
 });
 
-test('the gap summary counts executions the ledger no longer shows', () => {
+test('the gap summary counts executions the events no longer show', () => {
   const runs = deriveExecutions([
     event({ executionNumber: 9, eventCode: 'job.execution-failed' }),
     event({ executionNumber: 10, eventCode: 'job.execution-succeeded' }),
@@ -144,7 +144,7 @@ test('the gap summary counts executions the ledger no longer shows', () => {
   assert.deepEqual(executionGapSummary(5, []), { shown: 0, total: 5, missing: 5 });
 });
 
-test('the gap total trusts the ledger when the event feed runs ahead of the snapshot', () => {
+test('the gap total trusts the event feed when it runs ahead of the snapshot', () => {
   const runs = deriveExecutions([
     event({ executionNumber: 11, eventCode: 'job.execution-succeeded' }),
   ]);
@@ -174,7 +174,7 @@ test('a first attempt in flight is shown, not counted missing', () => {
   assert.deepEqual(executionGapSummary(1, runs), { shown: 1, total: 1, missing: 0 });
 });
 
-test('the running attempt still counts earlier executions the ledger no longer shows', () => {
+test('the running attempt still counts earlier executions the events no longer show', () => {
   const runs = withRunningExecution([], { status: 'executing', executionNumber: 4, leasedByWorkerRef: 'wrk_9' });
   assert.deepEqual(executionGapSummary(4, runs), { shown: 1, total: 4, missing: 3 });
 });

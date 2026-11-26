@@ -1,5 +1,5 @@
 // How to read why a job did what it did
-// The append-only event ledger answers why a job did what it did. `ListEventsAsync` with `LineageRoot` reads the
+// The append-only event history answers why a job did what it did. `ListEventsAsync` with `LineageRoot` reads the
 // timeline of a job and of every child it started.
 using Acta;
 using Acta.Learn.ReadEventTimeline;

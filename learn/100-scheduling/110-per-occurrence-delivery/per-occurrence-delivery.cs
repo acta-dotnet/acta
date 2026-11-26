@@ -52,7 +52,7 @@ await ShowAsync(lab, "After the release");
 
 await host.StopAsync();
 
-// The occurrences the full schedule skipped, as the ledger audits them.
+// The occurrences the full schedule skipped, as the event history audits them.
 async Task<int> CapacitySkipsAsync()
 {
     var skips = await operations.Ledger.ListEventsAsync(

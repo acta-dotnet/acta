@@ -120,7 +120,7 @@ fired by [fast, faster]</code></pre></figure>
 <h3>Why this design</h3>
 <p>Acta stores one reusable job identity and one cursor per schedule. A due schedule admits a firing onto the same permanent job; schedules due together coalesce into one firing, whose <code>TriggeringSchedules</code> names what fired.</p>
 <h3>Trade-offs</h3>
-<p>Occurrence history lives in the event ledger rather than in a new job identity, as far as <code>EventRecording</code> keeps it; the job itself stores only its latest successful occurrence's result. Each schedule still needs its own cursor, and coalescing is intentionally not a record of every missed business event.</p>
+<p>Occurrence history lives in the job's events rather than in a new job identity, as far as <code>EventRecording</code> keeps it; the job itself stores only its latest successful occurrence's result. Each schedule still needs its own cursor, and coalescing is intentionally not a record of every missed business event.</p>
 <h3>Run the experiment</h3>
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/100-scheduling/103-multiple-schedules</code></pre></figure>
 <p>The twelve-second run lets the five- and ten-second cursors move before printing the proof.</p>

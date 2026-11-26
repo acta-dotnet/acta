@@ -15619,7 +15619,7 @@
         "tags": [
           "Definitions"
         ],
-        "summary": "List a definition's ledger events (its jobs' lineage, not just changes)",
+        "summary": "List a definition's events (its jobs' lineage, not just changes)",
         "description": "Takes no includeTotal: an event count is taken only for one job or one subject, since a wider count is unbounded work.\n\nNeeds the acta.read permission.",
         "operationId": "listDefinitionEvents",
         "parameters": [

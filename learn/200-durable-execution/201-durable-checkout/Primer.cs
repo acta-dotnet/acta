@@ -266,7 +266,7 @@ internal sealed class Primer(IJobs jobs, LearnLab lab, CheckoutLabScenario scena
 
     private Task ShowLedgerAsync(long jobId, CancellationToken ct) =>
         lab.ShowAsync(
-            "The append-only event ledger explains every transition",
+            "The append-only event history explains every transition",
             """
             SELECT event, execution_number, event_message, details_text
             FROM events_view

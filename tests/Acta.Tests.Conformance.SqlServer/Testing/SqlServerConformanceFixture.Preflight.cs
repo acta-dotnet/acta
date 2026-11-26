@@ -41,7 +41,7 @@ public sealed partial class SqlServerConformanceFixture
         await conn.OpenAsync();
         await using (var create = conn.CreateCommand())
         {
-            // The schema always exists; the ledger inside it does not, which is what separates a
+            // The schema always exists; the migrations table inside it does not, which is what separates a
             // never-provisioned database from one holding the wrong history. CREATE SCHEMA must be
             // the only statement in its batch, so it goes through EXEC.
             create.CommandText = $"EXEC (N'CREATE SCHEMA {schema}');";
@@ -50,7 +50,7 @@ public sealed partial class SqlServerConformanceFixture
 
         if (history is not null)
         {
-            // The provider's own ledger DDL, not a copy of it, so the probe cannot drift from the
+            // The provider's own migrations table DDL, not a copy of it, so the probe cannot drift from the
             // table the real migration runner creates.
             await using (var ledger = conn.CreateCommand())
             {

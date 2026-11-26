@@ -15,7 +15,7 @@ namespace Acta.Tests.Conformance.Schema;
 )]
 public sealed class BaselineInstallSpec : IntegrationSpec<ConformanceFixture>
 {
-    // The migration runner's own bookkeeping ledger (created by the runner's EnsureMigrations step)
+    // The migration runner's own history table (created by the runner's EnsureMigrations step)
     // is not an entity in the model, so it is the one base table permitted beyond the entity set.
     private const string MigrationHistoryTable = "migrations";
 

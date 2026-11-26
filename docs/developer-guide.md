@@ -36,7 +36,7 @@ see [architecture decisions](./architecture-decisions.md).
 ### One durable work unit
 
 A **Job** is the only independently claimable work unit: what a worker claims under a lease, retries
-under a budget, and the ledger audits. Its stored kind says only whether it is an ordinary job or a
+under a budget, and the event history audits. Its stored kind says only whether it is an ordinary job or a
 scheduled definition's permanent job; everything else about its shape comes from the descriptor and
 the row.
 
@@ -78,7 +78,7 @@ A tenant is not a security boundary. Acta does not authorize callers or isolate 
 
 ### Executions and attempts
 
-An **Execution** is one recorded run of the handler; at the default recording level the event ledger
+An **Execution** is one recorded run of the handler; at the default recording level the event history
 records one outcome event for every run. An **Attempt** is one try that counts against retry policy when it fails.
 A handler can be re-entered after a crash, retry, signal, or sleep; completed steps are not
 repeated.
@@ -838,7 +838,7 @@ alert settings, or lease/heartbeat relationships fail fast.
 | `HeartbeatInterval` | 45 seconds | coordination invariant | Worker heartbeat cadence, and the only timing value you set. Must be 6 hours or less. |
 | `LeaseTtl` | 180 (derived) | read-only | `HeartbeatInterval` x4. Lease window refreshed while handlers run. |
 | `WorkerDeadAfter` | 315 s (derived) | read-only | `HeartbeatInterval` x7. No-heartbeat window before crash recovery marks a worker Dead. |
-| `Retention` | 365 | cluster data | Acta keeps finished work and its history for a year; change it in one place, and a job that should go sooner or stay longer says so (`[Job(JobRetention = "7d")]`, or `"never"` for 2,147,483,647 seconds, about 68 years). It is the retention of every job that states none, written to its definition at deploy, and how long Acta keeps every event row, audit timeline and execution ledger alike, every alert row, settled or not, and every terminal worker row, `Stopped` and `Dead` alike. |
+| `Retention` | 365 | cluster data | Acta keeps finished work and its history for a year; change it in one place, and a job that should go sooner or stay longer says so (`[Job(JobRetention = "7d")]`, or `"never"` for 2,147,483,647 seconds, about 68 years). It is the retention of every job that states none, written to its definition at deploy, and how long Acta keeps every event row, audit timeline and execution events alike, every alert row, settled or not, and every terminal worker row, `Stopped` and `Dead` alike. |
 | `RunSystemJobs` | `true` | per process | Declares `sys.alerts` and `sys.retention` in the namespace and runs crash recovery. Deploy with the value the workers run with. **Off disables crash recovery**, so a dead worker's jobs stay `Executing`; the runtime warns. |
 | `MaxInlinePayloadBytes` | 1 MiB | cluster data | The cap on what a caller sends, for inline writes and the HTTP request body. A handler's or a step's result past it is stored with a warning, up to 16 MiB or this cap where it is set higher. |
 | `AlertFailureThreshold` | 3 | cluster data | Automatic failure count threshold for escalation. |

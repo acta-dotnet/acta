@@ -3,9 +3,9 @@ import { eventFacts } from '../../lib/eventFacts.ts';
 import type { JobDetail } from './types.ts';
 import type { ExecutionStep, TimelineTone } from '../../components/jobTimelineState.ts';
 
-// One row per execution whose outcome the ledger holds: the event that closed the attempt, which carries
+// One row per execution whose outcome the job's events hold: the event that closed the attempt, which carries
 // the worker and the handler's duration. The claim writes no event, so the execution in flight takes its
-// row from the job snapshot instead. The ledger can hold fewer executions than the claim counter: at
+// row from the job snapshot instead. The events can hold fewer executions than the claim counter: at
 // event recording Failures a success that answers no failure and every yield write nothing, and event
 // retention runs on its own clock.
 
@@ -140,8 +140,8 @@ export interface ExecutionGap {
 
 // snapshot.executionNumber (the jobs_state claim counter) is the only complete count of executions;
 // events can be thinner (event recording) or already purged (event retention runs on its own clock).
-// The event feed can also briefly run AHEAD of the snapshot poll, so the ledger's own highest
-// execution number participates in the total.
+// The event feed can also briefly run AHEAD of the snapshot poll, so the highest execution number in
+// the events participates in the total.
 export function executionGapSummary(snapshotExecutionNumber: number, derived: ExecutionSummary[]): ExecutionGap {
   const total = Math.max(snapshotExecutionNumber, derived[0]?.executionNumber ?? 0);
   return { shown: derived.length, total, missing: total - derived.length };

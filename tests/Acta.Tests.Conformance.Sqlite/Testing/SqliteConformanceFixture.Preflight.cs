@@ -37,7 +37,7 @@ public sealed partial class SqliteConformanceFixture
         await conn.OpenAsync();
         if (history is not null)
         {
-            // The provider's own ledger DDL, not a copy of it, so the probe cannot drift from the
+            // The provider's own migrations table DDL, not a copy of it, so the probe cannot drift from the
             // table the real migration runner creates.
             await using (var ledger = conn.CreateCommand())
             {

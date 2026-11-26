@@ -708,7 +708,7 @@ table.data th {
    panels. Tables sit in .table-wrap (overflow:auto), so wide content scrolls horizontally rather than
    wrapping a row taller. */
 table.data td { padding: 9px 10px; vertical-align: middle; height: var(--grid-row-height); min-height: var(--grid-row-height); white-space: nowrap; }
-/* A soft hairline under every row instead of zebra banding: rows read as ledger lines, and the
+/* A soft hairline under every row instead of zebra banding: rows read as ruled lines, and the
    separator is faded so the header rule and panel edges still dominate. Hover below marks a row. */
 table.data tbody td { border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 :root[data-text-size='small'] table.data td { padding-top: 7px; padding-bottom: 7px; }
@@ -875,7 +875,7 @@ main.fill-page { display: flex; flex-direction: column; }
 
 /* Shared four-column grid for the Overview panels: identity | status-or-detail | namespace |
    time. Every panel's columns then form continuous verticals down the page rather than each
-   table sizing itself, which is what makes the page read as one ledger instead of four widgets.
+   table sizing itself, which is what makes the page read as one table instead of four widgets.
    Container-scoped, not viewport-scoped, because the sidebar eats width the window cannot see;
    below the threshold each table sizes itself again rather than ellipsising a 32-char job id. */
 @container (min-width: 900px) {
@@ -1408,7 +1408,7 @@ button.value-detail:hover:not(:disabled) { color: var(--accent); background: non
 :root[data-theme='paper'] .metric-value { font-variant-numeric: lining-nums tabular-nums slashed-zero; }
 :root[data-theme='paper'] .perf-facts dd { font-variant-numeric: lining-nums slashed-zero; }
 
-/* A ledger's columns: a firmer rule under the heads, hairlines between rows. */
+/* A table's columns: a firmer rule under the heads, hairlines between rows. */
 :root[data-theme='paper'] table.data thead th { box-shadow: 0 1px 0 var(--line-strong); }
 :root[data-theme='paper'] table.data tbody tr:hover td { background: var(--panel-subtle); }
 

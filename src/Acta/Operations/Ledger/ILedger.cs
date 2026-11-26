@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary>
-/// Cross-resource reads over the work ledger: the job list, its audit trail, the aggregate health snapshot, and which
+/// Cross-resource reads over the ledger: the job list, its audit trail, the aggregate health snapshot, and which
 /// ledger the database is. Reached through <see cref="IActaOperations.Ledger"/>. Single-job reads stay on
 /// <see cref="IJobs"/> (lookup-addressed); per-resource lists stay on their own domains.
 /// </summary>

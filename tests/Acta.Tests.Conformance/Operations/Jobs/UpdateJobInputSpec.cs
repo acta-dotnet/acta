@@ -69,7 +69,7 @@ public sealed class UpdateJobInputSpec : ActaRuntimeTestBase<ConformanceFixture,
         var update = await Jobs.UpdateInputAsync(enqueued, JobPayload.Json(new PurgeProbe("clean")), "scrub", "spec-actor", ct: ct);
         Assert.Equal(ControlAction.Applied, update.Action);
 
-        // Sweep with the retention window wide open: the job row goes, the ledger stays.
+        // Sweep with the retention window wide open: the job row goes, its events stay.
         Task<JobEntity?> RowAsync() => Db.From<JobEntity>().Where(j => j.Id == enqueued.JobId).SingleOrDefaultAsync(ct);
         await RetentionTestOps.PurgeUntilAsync(Services, ns, NoPurgeDays, 1000, 50, async () => await RowAsync() is null, ct);
         Assert.Null(await RowAsync());

@@ -13,7 +13,7 @@ lives is in [source layout](../CONTRIBUTING.md#source-layout). Whether Acta fits
 
 Acta is SQL-native durable work for .NET. It records jobs, retries, schedules, checkpoints, events, workers, and operator controls in your database, so durable work lives in SQL and the runtime state is inspectable with ordinary queries.
 
-One work-unit shape for every kind of work, source-generated dispatch with zero runtime reflection on the hot path, one handler and one SQL file per dialect for every operation, durable coordination composed from ordinary jobs, and an append-only event ledger of every lifecycle transition and execution attempt.
+One work-unit shape for every kind of work, source-generated dispatch with zero runtime reflection on the hot path, one handler and one SQL file per dialect for every operation, durable coordination composed from ordinary jobs, and an append-only event history of every lifecycle transition and execution attempt.
 
 **Leaderless** means every worker is a peer, every claim is a competitive race, and there is no persistent leader role, election, or lock. Crash recovery rides every worker's heartbeat, and the other system maintenance runs as ordinary recurring `[Job]`s claimed via the same `Status: Ready -> Executing` discipline as user code; singleton-per-namespace comes from row-level claim mutual exclusion, not coordinated leadership.
 
@@ -35,10 +35,10 @@ Deliberate non-goals. Adding any of these is a category-reshaping change. Acta d
 
 ## The four claims
 
-1. **Acta observes work lifecycle, not message flow.** Every Job has a durable record, each attempt's outcome and each control is recorded in the event ledger, every job tree has lineage, all queryable in SQL. The event ledger persists past Job retention.
+1. **Acta observes work lifecycle, not message flow.** Every Job has a durable record, each attempt's outcome and each control is recorded in the event history, every job tree has lineage, all queryable in SQL. The event history persists past Job retention.
 2. **SQL is the operational interface; curated views are the supported query surface.** Acta's runtime queries the same database operators query. No proprietary query layer, no opaque storage format. Operators write ad-hoc queries against production data without coordinating with the framework; the curated views are the stable surface, storage tables are not a compatibility contract. From 1.0 a view column is renamed or removed only in a major release; any release may add one.
 3. **No control plane, no leader.** Every worker is a peer. System maintenance is recurring `[Job]`s claimed competitively per namespace, and crash recovery is a pass whichever heartbeat finds due takes, not leader-elected work. No `Supervisor`, no `ILeaderTask`, no auxiliary services. The worker process is the unit of operation.
-4. **Distributed correctness without distributed operations.** Maintenance scheduling, lease reclamation, RCSI-correct concurrency, rate limiting, transition event ledger, idempotency horizons, deadline-bound retries are done in code. The target is one operator on commodity SQL Server / Postgres with nothing else to run. Execution is at-least-once over SQL claims and leases; handlers own side-effect idempotency.
+4. **Distributed correctness without distributed operations.** Maintenance scheduling, lease reclamation, RCSI-correct concurrency, rate limiting, transition event history, idempotency horizons, deadline-bound retries are done in code. The target is one operator on commodity SQL Server / Postgres with nothing else to run. Execution is at-least-once over SQL claims and leases; handlers own side-effect idempotency.
 
 ## The core principle
 
@@ -68,7 +68,7 @@ Examples:
 - Lanes earned the `lanes` table. A laned enqueue needs a row to lock until it commits, so two producers cannot interleave out of order, and the lane name is stored once. A hash on `jobs_state` has no row to lock and can merge two lanes; `locks` rows are expiring leases, a different lifecycle.
 - The ledger earned the `ledgers` table. A ledger is one Acta database, and its identity is one row no namespace owns, read at every start, and a restored copy takes its own identity by adding a row, which the highest id selects.
 
-A worked example (see [the settled-decisions ledger below](#settled-decisions-ledger) § Substrate): the simple substrate is one merged `checkpoints` table discriminated by `Kind`, spending one table on five features; only `steps` earned its own table by carrying a genuinely different shape (status, stored results, an at-most-once step's failure).
+A worked example (see [the settled decisions below](#settled-decisions) § Substrate): the simple substrate is one merged `checkpoints` table discriminated by `Kind`, spending one table on five features; only `steps` earned its own table by carrying a genuinely different shape (status, stored results, an at-most-once step's failure).
 
 The principle extends to APIs: adding a method requires showing no existing surface can carry the use case via composition (`IJobs.GetIdAsync` + standard `JobId` lifecycle, vs proliferating `*ByName` overloads). API count is a budget, same as table count.
 
@@ -90,7 +90,7 @@ fact is the event code (with `details.reason` where one code spans causes), the 
 A **firing** is one scheduled occurrence of a recurring `[Schedule]`; the **execution** is the
 handler run that processes it (1:1 in steady state; misfire policy decides missed firings).
 
-## Settled decisions ledger
+## Settled decisions
 
 Every load-bearing decision, one line each, the call plus its reason. Vocabulary is defined in
 [concepts](./developer-guide.md#concepts-and-glossary); the rationale behind the model is the principles above.
@@ -109,7 +109,7 @@ Reopening an entry means writing a proposal, not editing this file.
 - **Installed routines carry the hot ledger mutations on PostgreSQL and SQL Server; every other operation is inline SQL.** Enqueue, claim, complete, the step writes, checkpoints, leases, meters, job signals and sleep timers, and recovery are routines; retention, registration, alerts, locks and lock slots, the outbox inbox, reads, control verbs, and the rest run as embedded SQL, and SQLite runs every mutation inline inside an owned transaction. `SqlCommandCatalogTests` pins the list, so adding a routine is a decision. See [SQL execution policy](./sql-internals.md). *Reason:* a routine buys one round trip and a server-side plan, and costs a DBA-run package revision on every edit; only the hot paths earn that. Recovery stays a routine although it is periodic; retention is inline, since a sweep is allowed to be slow and an inline change needs no migration.
 - **Source code is the source of truth.** Entity classes + XML docs are canonical; `data-model.md`, `code-families.md`, `operations.md`, `conformance-contracts.md`, the provisioning scripts, and each provider's baseline migration are emit-generated and CI drift-gated. *Reason:* one declaration site, no doc drift.
 - **Every operation is one handler over `IDbSession` and `ISqlDialect`, written once, with its SQL beside it per dialect.** Providers own executable SQL and dialect binds, not handlers. No production generic `InsertAsync`/`UpdateAsync`/`DeleteAsync`. *Reason:* SQL enforces atomicity while one shared C# implementation holds provider-independent policy.
-- **`JobEvent` is the execution ledger AND the audit timeline.** One outcome event per `(JobId, ExecutionNumber)` carries per-attempt history; no per-attempt table. Every event names its subject by the generic `(entity_code, entity_id)` pair, shared with tags. *Reason:* one append-only substrate, one retention sweep.
+- **`JobEvent` is the execution history AND the audit timeline.** One outcome event per `(JobId, ExecutionNumber)` carries per-attempt history; no per-attempt table. Every event names its subject by the generic `(entity_code, entity_id)` pair, shared with tags. *Reason:* one append-only substrate, one retention sweep.
 - **`JobEvent` carries an optional `details`/`details_format_id` payload pair**, paired by `ck_events_details_pair`; format `0` means no details, JSON is the default encoding, the same pair convention as `input`, `result`, and checkpoint `value`. Richer event-specific data still goes to OTel spans and logs; durable state lives on the entity row. *Reason:* keeps `JobEvent` frugal while still giving structured context beyond the event code and `event_message` a home.
 - **One merged `checkpoints` table; `steps` stays separate.** Variables, signals, timers, progress, and child latches share one `(job_id, checkpoint_kind_code, checkpoint_name)` table; steps keep their own (status, stored results, an at-most-once step's failure). *Reason:* one physical shape for every simple slot; only steps carry a genuinely different shape.
 - **Single-tier retention on `JobEvent`.** One knob (`Retention`, default 365 days) sweeps every row, and a namespace's events and finished jobs wait behind the alert floor (the instant the alerts projector has read to), so a transition an enabled alert still needs is never swept unprocessed. *Reason:* the two-tier variant added a knob nobody tuned; the floor is a correctness guard, not a tier, and one instant for the whole namespace keeps it one comparison, at the cost that a stuck projector delays every deletion of jobs and events in its namespace ([known limitations](./known-limitations.md#execution-model)).
@@ -122,7 +122,7 @@ Reopening an entry means writing a proposal, not editing this file.
 
 ### Boundaries
 
-- **Three-key job identity.** `JobId` internal (bigint), `JobRef` public (`job_` + the 32 hex digits of a C#-allocated UUIDv7, handed out on a named ledger as an address with `@` and its name, and stored bare), `IdempotencyKey` caller-defined; `alerts` denormalize `job_ref` at INSERT (low-volume retained incidents), while events carry only the numeric entity pair, and the event read joins the subject's row for its public identity, `subject`, null once the row is gone: an explicit purge leaves one `job.purged` tombstone whose details snapshot the ref and correlation once. Over HTTP an event's `eventId`, and its `entityId`, the one internal id the API carries because it still names a subject whose row is gone, are strings of digits. *Reason:* numeric ids leak ordering/volume and exceed JavaScript safe integers, so the two that cross the wire cross as text; a GUID on every execution event is width the ledger never reads back.
+- **Three-key job identity.** `JobId` internal (bigint), `JobRef` public (`job_` + the 32 hex digits of a C#-allocated UUIDv7, handed out on a named ledger as an address with `@` and its name, and stored bare), `IdempotencyKey` caller-defined; `alerts` denormalize `job_ref` at INSERT (low-volume retained incidents), while events carry only the numeric entity pair, and the event read joins the subject's row for its public identity, `subject`, null once the row is gone: an explicit purge leaves one `job.purged` tombstone whose details snapshot the ref and correlation once. Over HTTP an event's `eventId`, and its `entityId`, the one internal id the API carries because it still names a subject whose row is gone, are strings of digits. *Reason:* numeric ids leak ordering/volume and exceed JavaScript safe integers, so the two that cross the wire cross as text; a GUID on every execution event is width nothing reads back.
 - **A ref leaves the engine addressed to its ledger and is stored bare.** On a named ledger every job, worker, and alert ref Acta reads from the ledger and hands out carries `@` and the ledger's name, while no row, key, or text Acta itself builds holds it. Equality is of addresses: `==` compares the ledger's name with the identity, and an address the ledger does not answer to, by its name or an alias, is refused before its identity is used. *Reason:* a name that is only printed changes by one hand edit with no data fix, and an equality of addresses keeps a ref of one ledger from passing for the same job in a copy of it.
 - **`JobNamespace` is the service-owned execution boundary.** Each worker owns exactly one namespace; a host can run several workers, one per `Run(jobNamespace, ...)`, each on a distinct namespace, and the replicas of a service run the same namespace names. *Reason:* namespace identity = deployment unit, not tenant marker.
 - **Workers only claim within their own namespace.** *Reason:* blast-radius firewall, a bug cannot escape its namespace; cross-namespace enqueue allowed, cross-namespace claim impossible by index seek.
@@ -242,8 +242,8 @@ The terms for internal structure; where each piece lives is [source layout](../C
 
 ## Invariants
 
-1. The framework's identity does not change without an update to this ledger.
+1. The framework's identity does not change without an update to this document.
 2. The four claims are testable: every claim about Acta in any other doc is held by a conformance test, a generated diagnostic, or a CI gate.
 3. New tables and new methods carry a substrate-generality justification or are rejected.
 4. The vocabulary is enforced at the analyzer level for compile-time names; documentation reviewers enforce it for prose.
-5. Source code is the source of truth for everything mechanically derivable; this ledger captures only what isn't.
+5. Source code is the source of truth for everything mechanically derivable; this document captures only what isn't.

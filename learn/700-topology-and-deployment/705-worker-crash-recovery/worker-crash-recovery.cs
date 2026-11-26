@@ -167,7 +167,7 @@ static async Task ShowStateAsync(LearnLab lab, long jobId, string sessionId)
         }
     );
     await lab.ShowAsync(
-        "The event ledger retains claim loss and replay",
+        "The event history retains claim loss and replay",
         """
         SELECT event, execution_number, details_text, worker_id
         FROM events_view

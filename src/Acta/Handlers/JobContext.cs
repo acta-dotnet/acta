@@ -303,7 +303,7 @@ public abstract partial class JobContext
     /// each time this line runs, so one before a wait or a sleep is written again when the job resumes: put it in a
     /// step, or after the last wait. Notes ignore <c>EventRecording</c>, since dropping an explicit call would be data
     /// loss. Notes are the only event code an application can write and the runtime never emits, so an application can
-    /// annotate the ledger but never forge an attempt's outcome; do not widen this to a second code.
+    /// annotate the job's history but never forge an attempt's outcome; do not widen this to a second code.
     /// </summary>
     public async Task NoteAsync(string message, CancellationToken ct = default)
     {

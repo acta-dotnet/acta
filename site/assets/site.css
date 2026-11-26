@@ -169,7 +169,7 @@ pre code { font-size: inherit; color: inherit; }
   .chrome nav .gh { display: none; }
 }
 
-/* the record line: a ledger stamp that opens every section */
+/* the record line: a stamp that opens every section */
 .record {
   display: flex; align-items: center; gap: 1.1rem;
   font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--faint);

@@ -90,7 +90,7 @@ produced by the project, on the project's machine, and published in this reposit
 - The test suites: a fast unit gate and a conformance suite run against PostgreSQL, SQL Server, and
   SQLite on every change ([CONTRIBUTING.md](../CONTRIBUTING.md)).
 - The release validation: chaos runs that kill a worker every five seconds, then reconcile every job with
-  its expected outcome and judge the database's own ledger; each release's notes record the scale that ran
+  its expected outcome and judge the database's own events; each release's notes record the scale that ran
   and the verdicts
   ([release notes](./release-notes.md)).
 - The benchmark round: an [Acta Verify](../tools/Acta.Verify/README.md) run on one machine, the latest

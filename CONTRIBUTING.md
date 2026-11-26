@@ -497,8 +497,8 @@ Server scopes constraint names and PostgreSQL index names to the schema, not the
   worker holds; that layering is the rule.
 - **`run` is the verb, `execution` is the noun.** You run a step here (`RunStepAsync`,
   `RunWithLockAsync`, `builder.Run`); the ledger records an execution
-  (`ExecutionNumber`, the dashboard's Executions list), with `attempt` as the retry-ledger
-  synonym. "Run" never appears as a product noun. `NextRunAtUtc` stays: it is the verb phrase "next
+  (`ExecutionNumber`, the dashboard's Executions list), with `attempt` as its synonym where
+  it counts against the retry budget (`MaxAttempts`). "Run" never appears as a product noun. `NextRunAtUtc` stays: it is the verb phrase "next
   runs at". Anvil's certification "run" is internal-tool jargon, out of band.
 - **`call` sends a job and waits for its outcome; `enqueue` sends it without waiting.** A `JobCall`
   is either enqueued (`EnqueueAsync`, `ctx.EnqueueChildAsync`) or called (`CallAsync`,
@@ -526,6 +526,9 @@ Server scopes constraint names and PostgreSQL index names to the schema, not the
   `WorkerFinalizer`, `WorkerHeartbeat` (the established word, kept over an invented agent noun). A loop
   that serves a system job is named for its job's work (`OutboxRelay`). The channels between the
   worker's agents are `Claimed` and `Completed`.
+- **`ledger` is one Acta database**, identified by the newest row of `ledgers`. It never names the event
+  history, a job's history, or a list of decisions: "event history" names the record of what happened to
+  jobs, the `events` table as a whole, and "events" its rows.
 
 ### Identifier suffixes
 
@@ -638,7 +641,7 @@ feature; names and paths remain convenient lookups. A new declaration under a di
 the normal named-entity rule. Numeric ids remain internal, subject to the in-process and SQL exceptions
 below.
 
-Ledger positions and counters are not caught by this rule - `eventId`,
+Event positions and counters are not caught by this rule - `eventId`,
 `executionNumber`, `occurrenceCount`, `failureCount`, `version` are *values*, and a value is allowed to
 be a number, written as a string of digits on the wire when it can pass 2^53, as `eventId` can.
 

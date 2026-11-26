@@ -1506,7 +1506,7 @@ SELECT e.event_id, e.created_at_utc, e.event, e.execution_number, e.duration_ms,
  ORDER BY e.created_at_utc, e.event_id;
 ```
 
-`events_view` is a readable ledger, not a rollup. The `jobs_view` row tells you where work is now;
+`events_view` is a readable event history, not a rollup. The `jobs_view` row tells you where work is now;
 events tell you why it moved. `actor` names who performed an operator action, and is null on what the
 engine or a worker did. On the event a worker writes when an execution ends, `duration_ms` is how long its
 handler ran and `wait_ms` how long it sat due before the worker claimed it, from the instant that execution

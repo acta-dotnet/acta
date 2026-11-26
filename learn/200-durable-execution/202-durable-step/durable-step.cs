@@ -61,7 +61,7 @@ await lab.ShowAsync(
     new { jobId = enqueued.JobId }
 );
 await lab.ShowAsync(
-    "The event ledger keeps both executions",
+    "The event history keeps both executions",
     """
     SELECT event, execution_number, event_message, details_text
     FROM events_view

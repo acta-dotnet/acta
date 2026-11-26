@@ -120,7 +120,7 @@ while (
     await Task.Delay(100, completionTimeout.Token);
 }
 await lab.ShowAsync(
-    "The event ledger explains the budget-neutral admission bounce",
+    "The event history explains the budget-neutral admission bounce",
     """
     SELECT entity_id AS job_id, event, details_text, execution_number
     FROM events_view

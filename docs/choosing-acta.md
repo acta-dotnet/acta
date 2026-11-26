@@ -102,7 +102,7 @@ Ask these in order and stop at the first yes.
 
 If the tool already makes your background work boring, visible, and consistent, keep it.
 
-Cron, retries, dashboards, and SQL storage exist everywhere. What Acta offers is one durable work model: the timer, the queue, the retry loop, and the hand-maintained state table become one job with a schedule, a lease, a budget, and a ledger, and a parent, its children, and a long wait are jobs in the same model.
+Cron, retries, dashboards, and SQL storage exist everywhere. What Acta offers is one durable work model: the timer, the queue, the retry loop, and the hand-maintained state table become one job with a schedule, a lease, a budget, and a history, and a parent, its children, and a long wait are jobs in the same model.
 
 The tools fall into five groups. Each group opens with what Acta adds in that space, then says when to keep the tool and when to choose Acta.
 

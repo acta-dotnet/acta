@@ -177,7 +177,7 @@ namespace Acta.Learn.StepIdempotencyKey
     public sealed class PaymentProvider
     {
         private const int CardLimitCents = 500_00;
-        private static readonly string Ledger = Path.Combine(Path.GetTempPath(), "acta-step-idempotency-key-provider.log");
+        private static readonly string Charges = Path.Combine(Path.GetTempPath(), "acta-step-idempotency-key-provider.log");
         private readonly Lock _calls = new();
 
         public Task<Charge> ChargeAsync(string customer, int amountCents, string description, string idempotencyKey, CancellationToken ct)
@@ -204,7 +204,7 @@ namespace Acta.Learn.StepIdempotencyKey
 
                 var charge = new Charge($"ch_{Guid.NewGuid().ToString("N")[..12]}", idempotencyKey, customer, amountCents, description);
                 var outcome = amountCents <= CardLimitCents ? "charged" : "declined";
-                File.AppendAllLines(Ledger, [string.Join('|', outcome, charge.Id, idempotencyKey, customer, amountCents, description)]);
+                File.AppendAllLines(Charges, [string.Join('|', outcome, charge.Id, idempotencyKey, customer, amountCents, description)]);
                 Console.WriteLine(
                     string.Create(
                         CultureInfo.InvariantCulture,
@@ -223,8 +223,8 @@ namespace Acta.Learn.StepIdempotencyKey
             Kept().Count(kept => kept.Outcome == "charged" && kept.Charge.Key == idempotencyKey);
 
         private static IEnumerable<(string Outcome, Charge Charge)> Kept() =>
-            File.Exists(Ledger)
-                ? File.ReadLines(Ledger)
+            File.Exists(Charges)
+                ? File.ReadLines(Charges)
                     .Select(line => line.Split('|'))
                     .Select(f => (f[0], new Charge(f[1], f[2], f[3], int.Parse(f[4], CultureInfo.InvariantCulture), f[5])))
                 : [];

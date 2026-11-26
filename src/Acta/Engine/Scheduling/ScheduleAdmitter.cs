@@ -445,7 +445,7 @@ internal sealed class ScheduleAdmitter(
     private static string? ExpiredDetails(DueSchedule s, ScheduleEvaluation e) =>
         e.ExpiredFromUtc is { } from ? RangeDetails(s, from, e.ExpiredThroughUtc!.Value, "expired") : null;
 
-    /// <summary>A decided range as the ledger records it; the reason is left out when the misfire policy alone decided it.</summary>
+    /// <summary>A decided range as its event records it; the reason is left out when the misfire policy alone decided it.</summary>
     private static string RangeDetails(DueSchedule s, DateTime fromUtc, DateTime throughUtc, string? reason) =>
         EventDetails.Text(
             ("schedule", s.ScheduleName),

@@ -67,7 +67,7 @@
     <header class="wrap page-head">
       <p class="record">How Acta works</p>
       <h1>Everything is a job, and every job is a row.</h1>
-      <p class="lede">Acta is a library in your .NET process and tables in your database. Everything that has to outlive a request is a job: a row a worker claims under a lease, retries under a budget, and records in a ledger. Steps, waits, signals, and progress are durable state on that row. Children are more rows, with lineage. A schedule makes one row claimable again and again, or starts a fresh one for each occurrence. One model, one engine, one set of views, and nothing else to run.</p>
+      <p class="lede">Acta is a library in your .NET process and tables in your database. Everything that has to outlive a request is a job: a row a worker claims under a lease, retries under a budget, and records in an event history. Steps, waits, signals, and progress are durable state on that row. Children are more rows, with lineage. A schedule makes one row claimable again and again, or starts a fresh one for each occurrence. One model, one engine, one set of views, and nothing else to run.</p>
     </header>
 
     <section class="wrap" id="lifecycle">
@@ -185,7 +185,7 @@
         <div class="vs-row" id="job">
           <div class="who"><b>What is a job?</b><span>the unit</span></div>
           <div class="why">
-            <p>The only thing a worker claims. A job is a row with a name, an input, a status, a lease, a retry budget, and a ledger of events. A worker claims it under the lease, runs your handler, and writes what happened. Nothing else is claimed on its own.</p>
+            <p>The only thing a worker claims. A job is a row with a name, an input, a status, a lease, a retry budget, and a history of events. A worker claims it under the lease, runs your handler, and writes what happened. Nothing else is claimed on its own.</p>
             <div class="links"><a class="golink" href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md#one-durable-work-unit">One durable work unit</a></div>
           </div>
         </div>

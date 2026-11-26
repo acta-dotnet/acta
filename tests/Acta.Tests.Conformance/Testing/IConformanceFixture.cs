@@ -46,9 +46,9 @@ public interface IConformanceFixture
     ValueTask<IReadOnlyList<string>> ReadDeadlocksAsync(DateTime sinceUtc);
 
     /// <summary>
-    /// Allocate a throwaway location carrying only a migration-history ledger seeded with
+    /// Allocate a throwaway location carrying only a <c>migrations</c> table seeded with
     /// <paramref name="history"/> as migration-name rows, or - when <paramref name="history"/>
-    /// is <c>null</c> - no ledger at all, standing in for a database that was never provisioned.
+    /// is <c>null</c> - no table at all, standing in for a database that was never provisioned.
     /// </summary>
     ValueTask<IMigrationHistoryProbe> CreateHistoryProbeAsync(IReadOnlyList<string>? history);
 

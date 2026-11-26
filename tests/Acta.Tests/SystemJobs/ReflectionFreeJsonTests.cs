@@ -122,7 +122,7 @@ public sealed class ReflectionFreeJsonTests
         );
 
     /// <summary>
-    /// The sys.alerts slot's variables, the event ledger, and the raises behind one scripted session. The poison
+    /// The sys.alerts slot's variables, the event history, and the raises behind one scripted session. The poison
     /// job's event names a channel no canonicalization accepts, the malformed shape the projector records and replays.
     /// </summary>
     private sealed class AlertLedger(IEnumerable<AlertableEvent> events)

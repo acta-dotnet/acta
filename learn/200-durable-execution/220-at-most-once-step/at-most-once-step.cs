@@ -126,7 +126,7 @@ await lab.ShowAsync(
     new { jobId = crashed.JobId }
 );
 await lab.ShowAsync(
-    "Recovery and reconciliation remain in the event ledger",
+    "Recovery and reconciliation remain in the event history",
     """
     SELECT event, execution_number, event_message, details_text
     FROM events_view

@@ -29,7 +29,7 @@ internal sealed class AlertsOperations(
     internal Task<GetAlertFloorResponse> GetAlertFloorAsync(int namespaceId, CancellationToken ct) =>
         getAlertFloor.HandleAsync(new GetAlertFloorQuery(NamespaceId: namespaceId), ct);
 
-    /// <summary>The skipped events still on the ledger, each marked when a newer success of its job supersedes it.</summary>
+    /// <summary>The skipped events still in the event history, each marked when a newer success of its job supersedes it.</summary>
     internal Task<ListPoisonAlertEventsResponse> ListPoisonAlertEventsAsync(int namespaceId, string poisonJson, CancellationToken ct) =>
         listPoisonAlertEvents.HandleAsync(new ListPoisonAlertEventsQuery(namespaceId, poisonJson), ct);
 

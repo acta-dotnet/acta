@@ -163,7 +163,7 @@ feed head: change 120; local orders: 40 (newest change 120)
 `schedules_view` is Acta's progress, the cursor and when the engine looks again. `checkpoints_view`
 holds both the firing envelope under `sys.firing`, the schedule that admitted the firing, its
 occurrence, and the firing's settlement, and the handler's watermark under its own name, kind
-`variable`, written by `SetVariableAsync` and nowhere else. The ledger alternates an admission and a
+`variable`, written by `SetVariableAsync` and nowhere else. The job's events alternate an admission and a
 settlement per firing; an admission row carries the execution number the job had when it was
 admitted, so the one that opened execution 1 reads 0. The last line is the destination, the one
 table that is the application's.

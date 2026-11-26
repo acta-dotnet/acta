@@ -191,7 +191,7 @@ internal static class LedgerEndpoints
             .MapList(
                 "/definitions/{jobNamespace}/{jobName}/events",
                 new("listDefinitionEvents", ActaPermissions.Read),
-                "List a definition's ledger events (its jobs' lineage, not just changes)",
+                "List a definition's events (its jobs' lineage, not just changes)",
                 ActaApiJsonContext.Relaxed.ListEventsResponse,
                 static query =>
                     (

@@ -103,7 +103,7 @@ same permanent job; schedules due together coalesce into one firing, whose `Trig
 
 ### Trade-offs
 
-Occurrence history lives in the event ledger rather than in a new job identity, as far as `EventRecording`
+Occurrence history lives in the job's events rather than in a new job identity, as far as `EventRecording`
 keeps it; the job itself stores only its latest successful occurrence's result. Each schedule
 still needs its own cursor, and coalescing is intentionally not a record of every missed business event.
 

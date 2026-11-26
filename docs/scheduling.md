@@ -26,7 +26,7 @@ understandable in SQL and the dashboard.
 ## Declaring a schedule
 
 ```csharp
-[Job("reconcile-ledger")]
+[Job("reconcile-accounts")]
 [Schedule("nightly", "0 2 * * *", TimeZoneId = "Europe/Ljubljana")]
 [Schedule("every-5m", "5m", Environments = new[] { "production" })]
 public Task Reconcile(JobContext ctx, CancellationToken ct) => ...;
@@ -43,7 +43,7 @@ public Task Reconcile(JobContext ctx, CancellationToken ct) => ...;
 ## Normal recurring cursor
 
 Each `[Schedule]` has its own cursor (`next_occurrence_at_utc`), the next undecided occurrence; every
-earlier one was admitted, skipped, or coalesced, and the ledger's `schedule.admitted` and `schedule.skipped`
+earlier one was admitted, skipped, or coalesced, and the `schedule.admitted` and `schedule.skipped`
 events carry each decision's range. The admission engine evaluates a schedule when it is due, admits one
 firing per permanent job per pass, and moves the cursor at admission, not at completion. A firing is outstanding until its attempt settles: a schedule that comes due meanwhile
 waits for capacity and is woken by the settlement. One firing can carry several
@@ -301,7 +301,7 @@ reads the schedule a path names, in any status, with the members its `GET /sched
 answers 404 when the path names none (`ISchedules.GetAsync` in code).
 
 ```csharp
-var nightly = new ScheduleLookup("billing", "reconcile-ledger", "nightly");
+var nightly = new ScheduleLookup("billing", "reconcile-accounts", "nightly");
 
 await operations.Schedules.TriggerAsync(nightly, reasonMessage: "validate repaired upstream");
 await operations.Schedules.PauseAsync(nightly, untilUtc: maintenanceEndsUtc, reasonMessage: "maintenance");
