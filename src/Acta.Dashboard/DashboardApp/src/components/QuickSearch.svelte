@@ -46,8 +46,7 @@
     { chip: 'ns:', hint: 'switch namespace scope' },
     { chip: 'tag:', hint: 'find tagged items' },
     { chip: 'corr:', hint: 'jobs by correlation id' },
-    { chip: 'key:', hint: 'job by idempotency key' },
-    { chip: 'id:', hint: 'job by internal id' }
+    { chip: 'key:', hint: 'job by idempotency key' }
   ];
 
   let open = $state(false);
@@ -133,10 +132,6 @@
     }
     if (rec.kind === 'alertRef') {
       out.push({ id: 'jump:alert', group: 'Jump', icon: 'bell', label: 'Open alert ' + rec.ref, href: routes.alert(rec.ref, { namespace: ns }) });
-      return out;
-    }
-    if (rec.kind === 'jobId') {
-      out.push({ id: 'jump:id', group: 'Jump', icon: 'cube', label: 'Open job id ' + rec.id, hint: 'needs numeric-id lookup enabled on the host', href: routes.job('id:' + rec.id, { namespace: ns }) });
       return out;
     }
     if (rec.kind === 'correlation') {
@@ -433,7 +428,7 @@
         {/each}
         {#if rows.length === 0}
           <li class="palette-empty" role="presentation">
-            No matches. Try a name fragment, a job ref, id:123, ns:&lt;namespace&gt;, key:&lt;idempotency&gt;, corr:&lt;correlation&gt;, a name:value tag, or tag:&lt;name&gt;.
+            No matches. Try a name fragment, a job ref, ns:&lt;namespace&gt;, key:&lt;idempotency&gt;, corr:&lt;correlation&gt;, a name:value tag, or tag:&lt;name&gt;.
           </li>
         {/if}
       </ul>

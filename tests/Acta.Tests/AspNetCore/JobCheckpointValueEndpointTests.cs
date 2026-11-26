@@ -46,21 +46,6 @@ public sealed class JobCheckpointValueEndpointTests
         return fakes;
     }
 
-    [Fact]
-    public async Task A_numeric_job_handle_reads_the_value_where_the_host_allows_it()
-    {
-        var (app, client) = await TestDashboardHost.StartAsync(options => options.EnableNumericIdLookup = true, fakes: WithValues());
-        await using var host = app;
-        var ct = TestContext.Current.CancellationToken;
-
-        var known = await client.GetAsync("/acta/api/v1/jobs/id:42/checkpoints/variable/counter/value", ct);
-        var missing = await client.GetAsync("/acta/api/v1/jobs/id:99/checkpoints/variable/counter/value", ct);
-
-        Assert.Equal(HttpStatusCode.OK, known.StatusCode);
-        Assert.Equal("{\"count\":9007199254740993}", await known.Content.ReadAsStringAsync(ct));
-        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-    }
-
     [Theory]
     [InlineData("Counter")]
     [InlineData("counter_total")]

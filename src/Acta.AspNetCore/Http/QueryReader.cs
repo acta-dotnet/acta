@@ -29,16 +29,16 @@ internal sealed class QueryReader(HttpRequest request)
     public IReadOnlyList<TagFilter>? Tags() => QueryBinding.Tags(request.Query);
 
     /// <summary>A job-ref filter: absent is null, and one that does not parse is the 400 every ref-valued parameter gives.</summary>
-    public JobLookup? Job(string name, ActaEndpointOptions options)
+    public JobLookup? Job(string name)
     {
         if (Text(name) is not { } text)
         {
             return null;
         }
 
-        if (JobTargetBinding.TryParseTarget(text, options, out var job))
+        if (JobRef.TryParse(text, out var job))
         {
-            return job;
+            return JobLookup.ByRef(job);
         }
 
         _error ??= $"{name} is not a valid job ref.";

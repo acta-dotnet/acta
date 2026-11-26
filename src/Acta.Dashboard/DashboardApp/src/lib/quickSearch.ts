@@ -1,14 +1,13 @@
 import { navigationGroups, navigationHref } from '../routes.ts';
 
 // The palette's input parser. One free-text box accepts pasted identifiers and typed fragments;
-// the shape decides the action. Reserved prefixes (id:, corr:, key:) win over the generic tag
-// token so `id:42` never reads as a tag named "id".
+// the shape decides the action. Reserved prefixes (corr:, key:) win over the generic tag
+// token so `corr:ORD-1042` never reads as a tag named "corr".
 
 export type Recognition =
   | { kind: 'jobRef'; ref: string }
   | { kind: 'workerRef'; ref: string }
   | { kind: 'alertRef'; ref: string }
-  | { kind: 'jobId'; id: string }
   | { kind: 'correlation'; key: string }
   | { kind: 'idempotencyKey'; key: string }
   | { kind: 'scope'; name: string }
@@ -20,7 +19,6 @@ export type Recognition =
 const JOB_REF = /^job_[0-9a-fA-F]{32}$/;
 const WORKER_REF = /^wrk_[0-9a-fA-F]{32}$/;
 const ALERT_REF = /^alr_[0-9a-fA-F]{32}$/;
-const JOB_ID = /^(?:id:|#)(\d+)$/i;
 // One token, name:value, no whitespace; the server canonicalizes tag names.
 const TAG_TOKEN = /^[^\s:]+:[^\s:]+$/;
 
@@ -30,8 +28,6 @@ export function parseQuery(input: string): Recognition | null {
   if (JOB_REF.test(value)) return { kind: 'jobRef', ref: value.toLowerCase() };
   if (WORKER_REF.test(value)) return { kind: 'workerRef', ref: value.toLowerCase() };
   if (ALERT_REF.test(value)) return { kind: 'alertRef', ref: value.toLowerCase() };
-  const id = value.match(JOB_ID);
-  if (id) return { kind: 'jobId', id: id[1] };
   const lower = value.toLowerCase();
   if (lower.startsWith('corr:') && value.length > 5) return { kind: 'correlation', key: value.slice(5) };
   if (lower.startsWith('key:') && value.length > 4) return { kind: 'idempotencyKey', key: value.slice(4) };

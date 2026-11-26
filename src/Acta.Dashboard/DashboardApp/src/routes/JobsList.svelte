@@ -119,13 +119,6 @@
     if (!value) {
       return;
     }
-    // Explicit internal-id lookup: 'id:123' or '#123' (debug/admin). Only resolves when the host
-    // enabled numeric id lookup; otherwise the detail page reports the job as not found.
-    const idMatch = value.match(/^(?:id:|#)(\d+)$/i);
-    if (idMatch) {
-      location.hash = routes.job('id:' + idMatch[1], { namespace: get(scope) });
-      return;
-    }
     // Public job ref.
     if (value.startsWith('job_')) {
       location.hash = routes.job(value, { namespace: get(scope) });
@@ -198,7 +191,7 @@
       <label>
         Jump to
         <input
-          placeholder="job ref, idempotency key, or id:123"
+          placeholder="job ref or idempotency key"
           bind:value={jump}
           onkeydown={(e) => e.key === 'Enter' && quickJump()} />
       </label>

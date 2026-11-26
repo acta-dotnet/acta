@@ -66,14 +66,6 @@ public class ActaEndpointOptions
     public int MaxReasonMessageLength { get; set; } = 512;
 
     /// <summary>
-    /// Whether the job reads also accept an internal numeric id written as <c>id:&lt;n&gt;</c> (for example
-    /// <c>GET /jobs/id:12345</c>). Off by default: the public handle is the JobRef, and numeric ids stay an opt-in
-    /// debug/admin escape hatch rather than a second default identity. A control, a tag write included, takes the ref
-    /// alone. When off, or on a control, an <c>id:</c> target is the 400 any malformed ref answers.
-    /// </summary>
-    public bool EnableNumericIdLookup { get; set; }
-
-    /// <summary>
     /// Hook over the mapped route group; the place to call <c>RequireAuthorization</c>. On <c>MapActa</c> of Acta.Dashboard the group
     /// covers HTML, assets, queries, and controls together. With <see cref="LocalOnly"/> = false a hook lets mapping
     /// proceed, but an endpoint answers a remote request only when it requires authorization, from the hook or a parent

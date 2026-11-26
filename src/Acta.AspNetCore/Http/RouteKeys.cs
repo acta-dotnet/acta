@@ -36,11 +36,8 @@ internal static class RouteKeys
     public static AlertRef Alert(HttpContext http) =>
         AlertRef.TryParse(Value(http, "alertRef"), out var parsed) ? parsed : throw new MalformedRouteKeyException("alertRef", "alert");
 
-    /// <summary>A job by its ref, or by <c>id:&lt;n&gt;</c> when the host enabled numeric lookup.</summary>
-    public static JobLookup Job(HttpContext http, ActaEndpointOptions options) =>
-        JobTargetBinding.TryParseTarget(Value(http, "jobRef"), options, out var job)
-            ? job
-            : throw new MalformedRouteKeyException("jobRef", "job");
+    public static JobLookup Job(HttpContext http) =>
+        JobRef.TryParse(Value(http, "jobRef"), out var job) ? JobLookup.ByRef(job) : throw new MalformedRouteKeyException("jobRef", "job");
 
     /// <summary>
     /// A checkpoint kind by the kebab code the checkpoint list prints: variable, signal, timer, progress, or child. Any
@@ -83,8 +80,4 @@ internal static class RouteKeys
         && name.All(c => c is '-' or '.' or (>= '0' and <= '9') or (>= 'a' and <= 'z'))
             ? name
             : throw new MalformedRouteKeyException("checkpointName is not a valid checkpoint name.");
-
-    /// <summary>A job by its ref alone: a control verb never takes the <c>id:&lt;n&gt;</c> debug lookup.</summary>
-    public static JobLookup JobByRef(HttpContext http) =>
-        JobRef.TryParse(Value(http, "jobRef"), out var job) ? JobLookup.ByRef(job) : throw new MalformedRouteKeyException("jobRef", "job");
 }

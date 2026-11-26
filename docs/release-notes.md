@@ -24,6 +24,8 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze, 
 
 **Write `jobRef.Value` where a `JobRef` stood in for a `Guid`**: a `JobRef` no longer converts to a `Guid` implicitly, so `Guid carried = jobRef`, and a call that took a `Guid` and was handed a ref, stop compiling; `jobRef.Value` is the `Guid`. The conversions to a `JobLookup` stay, so a ref, a handle and a `Guid` still pass to every `IJobs` call. The compiler finds every use.
 
+**Delete `EnableNumericIdLookup` from your endpoint options**: the option is gone, and the HTTP API and the dashboard no longer take a job's numeric id, so `/jobs/id:{n}` is the 400 a malformed ref answers and the dashboard's quick search and Jump to field no longer take `id:` or `#`. The CLI keeps `id:<n>` on its reads.
+
 ### Additions
 
 - PostgreSQL 16 is supported. The conformance suite passes on 16, so the floor moves from 17 to 16, and CI runs it on 16, 17, 18 and 19; the release validation and the benchmark stay on 18. Nothing in Acta's SQL changed for it. Before 17 the claim's index scan applies the priority bands as a filter, so the claim-plan test holds the plan on 16 only to locking no more rows than it claims, and the plan of the schedule states read is asserted from 17.

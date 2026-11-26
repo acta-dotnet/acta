@@ -19,9 +19,9 @@ internal static class JobsEndpoints
             "Read one job",
             "Job",
             ActaApiJsonContext.Relaxed.GetJobResponse,
-            async (http, call) =>
+            static async (http, call) =>
             {
-                var job = RouteKeys.Job(http, options);
+                var job = RouteKeys.Job(http);
                 return await call.Jobs.GetAsync(job, call.Ct) ?? throw new TargetNotFoundException("Job", job.NotFoundHint());
             }
         );
@@ -58,22 +58,21 @@ internal static class JobsEndpoints
             "/jobs/{jobRef}/tags",
             "job",
             ActaPermissions.Control,
-            http => TagTarget.ForJob(RouteKeys.Job(http, options)),
-            async (http, call) => await call.Jobs.StoredJobIdAsync(RouteKeys.Job(http, options), call.Ct) is not null,
-            static http => TagTarget.ForJob(RouteKeys.JobByRef(http))
+            static http => TagTarget.ForJob(RouteKeys.Job(http)),
+            static async (http, call) => await call.Jobs.GetIdAsync(RouteKeys.Job(http), call.Ct) is not null
         );
-        GetJobInputEndpoint.Map(reads, options);
-        GetJobResultEndpoint.Map(reads, options);
-        GetJobDetailEndpoint.Map(reads, options);
+        GetJobInputEndpoint.Map(reads);
+        GetJobResultEndpoint.Map(reads);
+        GetJobDetailEndpoint.Map(reads);
         reads
             .MapList(
                 "/jobs/{jobRef}/checkpoints",
                 new("listJobCheckpoints", ActaPermissions.Read),
                 "List one job's checkpoints",
                 ActaApiJsonContext.Relaxed.ListJobCheckpointsResponse,
-                query =>
+                static query =>
                     (
-                        Job: RouteKeys.Job(query.Http, options),
+                        Job: RouteKeys.Job(query.Http),
                         PageSize: query.Int("pageSize"),
                         Cursor: query.Text("cursor"),
                         IncludeTotal: query.Bool("includeTotal") ?? false
@@ -82,7 +81,7 @@ internal static class JobsEndpoints
                     await call.Jobs.ListCheckpointsAsync(
                         new ListJobCheckpointsQuery(
                             JobLookup.ById(
-                                await call.Jobs.StoredJobIdAsync(bound.Job, call.Ct)
+                                (await call.Jobs.GetIdAsync(bound.Job, call.Ct))?.JobId
                                     ?? throw new TargetNotFoundException("Job", bound.Job.NotFoundHint())
                             ),
                             bound.PageSize,
@@ -94,16 +93,16 @@ internal static class JobsEndpoints
                 [.. QueryParameterDocExtensions.PagingCore, .. QueryParameterDocExtensions.IncludeTotal]
             )
             .ProducesProblem(StatusCodes.Status404NotFound);
-        GetJobCheckpointValueEndpoint.Map(reads, options);
+        GetJobCheckpointValueEndpoint.Map(reads);
         reads
             .MapList(
                 "/jobs/{jobRef}/steps",
                 new("listJobSteps", ActaPermissions.Read),
                 "List one job's steps, newest first",
                 ActaApiJsonContext.Relaxed.ListJobStepsResponse,
-                query =>
+                static query =>
                     (
-                        Job: RouteKeys.Job(query.Http, options),
+                        Job: RouteKeys.Job(query.Http),
                         PageSize: query.Int("pageSize"),
                         Cursor: query.Text("cursor"),
                         IncludeTotal: query.Bool("includeTotal") ?? false
@@ -112,7 +111,7 @@ internal static class JobsEndpoints
                     await call.Jobs.ListStepsAsync(
                         new ListJobStepsQuery(
                             JobLookup.ById(
-                                await call.Jobs.StoredJobIdAsync(bound.Job, call.Ct)
+                                (await call.Jobs.GetIdAsync(bound.Job, call.Ct))?.JobId
                                     ?? throw new TargetNotFoundException("Job", bound.Job.NotFoundHint())
                             ),
                             bound.PageSize,
@@ -131,7 +130,6 @@ internal static class JobsEndpoints
         ClearJobSignalEndpoint.Map(controls);
     }
 
-    // A verb addresses its job by ref only; the id:<n> debug lookup is for reads.
     private static void MapVerbs(RouteGroupBuilder controls, ActaEndpointOptions options)
     {
         controls.MapCommand(
@@ -142,7 +140,7 @@ internal static class JobsEndpoints
             ActaApiJsonContext.Relaxed.PauseJobRequest,
             "Invalid request.",
             ControlStatus.Job<PauseJobResponse>(),
-            RouteKeys.JobByRef,
+            RouteKeys.Job,
             static (call, job) => call.Jobs.PauseAsync(job, call.ReasonMessage, call.Actor, call.Body?.ExpectedVersion, call.Ct)
         );
         controls.MapCommand(
@@ -153,7 +151,7 @@ internal static class JobsEndpoints
             ActaApiJsonContext.Relaxed.ResumeJobRequest,
             "Invalid request.",
             ControlStatus.Job<ResumeJobResponse>(),
-            RouteKeys.JobByRef,
+            RouteKeys.Job,
             static (call, job) => call.Jobs.ResumeAsync(job, call.ReasonMessage, call.Actor, call.Body?.ExpectedVersion, call.Ct)
         );
         controls.MapCommand(
@@ -164,7 +162,7 @@ internal static class JobsEndpoints
             ActaApiJsonContext.Relaxed.RestartJobRequest,
             "Invalid request.",
             ControlStatus.Job<RestartJobResponse>(),
-            RouteKeys.JobByRef,
+            RouteKeys.Job,
             static (call, job) => call.Jobs.RestartAsync(job, call.ReasonMessage, call.Actor, call.Body?.ExpectedVersion, call.Ct)
         );
         controls.MapCommand(
@@ -175,7 +173,7 @@ internal static class JobsEndpoints
             ActaApiJsonContext.Relaxed.CancelJobRequest,
             "Invalid request.",
             ControlStatus.Job<CancelJobResponse>(),
-            RouteKeys.JobByRef,
+            RouteKeys.Job,
             static (call, job) => call.Jobs.CancelAsync(job, call.ReasonMessage, call.Actor, call.Body?.ExpectedVersion, call.Ct)
         );
         controls.MapCommand(
@@ -186,7 +184,7 @@ internal static class JobsEndpoints
             ActaApiJsonContext.Relaxed.PurgeJobRequest,
             "Invalid request.",
             ControlStatus.Job<PurgeJobResponse>(),
-            RouteKeys.JobByRef,
+            RouteKeys.Job,
             static (call, job) => call.Jobs.PurgeAsync(job, call.ReasonMessage, call.Actor, call.Ct)
         );
         controls.MapCommand(
@@ -197,7 +195,7 @@ internal static class JobsEndpoints
             ActaApiJsonContext.Relaxed.RescheduleJobRequest,
             "Invalid request.",
             ControlStatus.Job<RescheduleJobResponse>(),
-            RouteKeys.JobByRef,
+            RouteKeys.Job,
             static (call, job) =>
                 call.Jobs.RescheduleAsync(
                     job,
@@ -221,7 +219,7 @@ internal static class JobsEndpoints
             ActaApiJsonContext.Relaxed.ReprioritizeJobRequest,
             "Invalid request.",
             ControlStatus.Job<ReprioritizeJobResponse>(),
-            RouteKeys.JobByRef,
+            RouteKeys.Job,
             static (call, job) =>
                 call.Jobs.ReprioritizeAsync(job, call.Body!.Priority, call.ReasonMessage, call.Actor, call.Body.ExpectedVersion, call.Ct),
             bodyRequired: true

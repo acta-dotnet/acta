@@ -474,8 +474,7 @@ async function mockDashboard(
     // The aggregate the detail page actually reads (JobDetailView in api.ts). Without it the
     // page rendered its title and nothing else, so three tests failed at their first assertion
     // rather than on what they were written to check.
-    // The detail read also answers the job's numeric target, as a host with numeric lookup does.
-    if (path === `jobs/${jobRef}/detail` || path === 'jobs/id:4242/detail') {
+    if (path === `jobs/${jobRef}/detail`) {
       return json({
         job: { ...(options.jobRow ?? job), version: jobVersion() },
         checkpoints: {
@@ -1198,29 +1197,15 @@ test("a system job's signal carries no Clear action", async ({ page }) => {
   await expect(page.getByRole('button', { name: /^Clear signal/ })).toHaveCount(0);
 });
 
-test('a job opened by its numeric id sends every later call to its ref', async ({ page }) => {
-  const paths: string[] = [];
-  let restartRequests = 0;
-  await mockDashboard(page, { controls: true, onRestart: () => restartRequests++, onRequest: (path) => paths.push(path) });
-  await page.goto('/#/jobs/id:4242?ns=billing');
+test('a signal raised from the job page is posted to the job', async ({ page }) => {
+  await openJob(page);
 
-  await page.getByRole('button', { name: 'Run again' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel(/Reason \(required/).fill('Provider recovered; operator retry.');
-  await dialog.getByRole('button', { name: 'Run again' }).click();
-
-  await expect(page.getByText('Restart applied.')).toBeVisible();
-  expect(restartRequests).toBe(1);
-
-  await page.locator('.hero-attempt').click();
   await page.locator('.detail-actions > summary').click();
   await page.getByRole('button', { name: 'Raise signal' }).click();
   await page.getByLabel('Signal name').fill('approval');
   const signal = page.waitForRequest((request) => request.url().endsWith(`/jobs/${jobRef}/signals/approval`));
   await page.getByRole('button', { name: 'Send signal' }).click();
   await signal;
-
-  expect(paths.filter((path) => path.startsWith('jobs/id:') && path !== 'jobs/id:4242/detail')).toEqual([]);
 });
 
 test('a refused control reads the caller\'s permissions again', async ({ page }) => {

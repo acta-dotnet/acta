@@ -38,8 +38,6 @@
   import { detailRefetchInterval, livePaused } from '../polling.ts';
   import { jobControlState } from '../components/jobControlState.ts';
 
-  // The route's target: a ref, or id:<n> where the host allows numeric lookup. Only the detail read uses it; once the
-  // job loads, every call names it by its ref, since a control or a tag write takes a ref alone.
   let { jobRef }: { jobRef: string } = $props();
   let eventsPanel: { refresh(): void } | undefined = $state();
   let executionsPanel: { refresh(): void } | undefined = $state();

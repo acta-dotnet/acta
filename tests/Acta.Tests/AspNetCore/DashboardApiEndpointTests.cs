@@ -428,61 +428,6 @@ public sealed class DashboardApiEndpointTests
         Assert.Equal(HttpStatusCode.NoContent, result.StatusCode);
     }
 
-    // Off by default, an id: target is not a form this API addresses, so it is rejected as malformed
-    // rather than answered as a miss - the numeric id still never becomes a second identity, and now
-    // the refusal says so instead of impersonating an absent row.
-    [Fact]
-    public async Task Numeric_id_lookup_is_rejected_when_disabled_by_default()
-    {
-        var (app, client) = await TestDashboardHost.StartAsync();
-        await using var _ = app;
-
-        var byId = await client.GetAsync("/acta/api/v1/jobs/id:42", TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.BadRequest, byId.StatusCode);
-    }
-
-    /// <summary>A numeric id names a job only when its row exists: these lists answer 404 for one that does not, never an empty page.</summary>
-    [Theory]
-    [InlineData("checkpoints")]
-    [InlineData("steps")]
-    [InlineData("tags")]
-    public async Task An_unknown_numeric_id_is_a_404_on_a_jobs_lists(string list)
-    {
-        var (app, client) = await TestDashboardHost.StartAsync(options => options.EnableNumericIdLookup = true);
-        await using var _ = app;
-        var ct = TestContext.Current.CancellationToken;
-
-        var known = await client.GetAsync($"/acta/api/v1/jobs/id:42/{list}", ct);
-        var missing = await client.GetAsync($"/acta/api/v1/jobs/id:99/{list}", ct);
-
-        Assert.Equal(HttpStatusCode.OK, known.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-    }
-
-    [Fact]
-    public async Task Numeric_id_lookup_resolves_when_enabled()
-    {
-        var (app, client) = await TestDashboardHost.StartAsync(options => options.EnableNumericIdLookup = true);
-        await using var _ = app;
-        var ct = TestContext.Current.CancellationToken;
-
-        var known = await client.GetAsync("/acta/api/v1/jobs/id:42", ct);
-        var missing = await client.GetAsync("/acta/api/v1/jobs/id:99", ct);
-        var bare = await client.GetAsync("/acta/api/v1/jobs/42", ct);
-        var events = await client.GetAsync("/acta/api/v1/jobs/id:42/events", ct);
-
-        var body = await known.Content.ReadAsStringAsync(ct);
-        Assert.Equal(HttpStatusCode.OK, known.StatusCode);
-        Assert.Contains($"\"jobRef\":\"{Found}\"", body);
-        Assert.DoesNotContain("\"jobId\"", body);
-        // id:99 is a form this host addresses and names no row, so it is the miss; a bare integer is
-        // not a form it addresses at all, whatever the option says, so it stays malformed input.
-        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, bare.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, events.StatusCode);
-    }
-
     [Fact]
     public async Task All_list_endpoints_respond()
     {

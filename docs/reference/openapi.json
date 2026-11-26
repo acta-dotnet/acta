@@ -2181,10 +2181,10 @@
           {
             "name": "jobRef",
             "in": "path",
-            "description": "The job's ref, job_ followed by 32 hex digits; where the host enables numeric lookup, id: and the job's number read the job as well.",
+            "description": "The job's ref, job_ followed by 32 hex digits.",
             "required": true,
             "schema": {
-              "pattern": "^(?:job_[0-9A-Fa-f]{32}|[Ii][Dd]:[\\t-\\r ]*\\+?0*[1-9][0-9]*[\\t-\\r ]*\\u0000*)$",
+              "pattern": "^job_[0-9A-Fa-f]{32}$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -9044,10 +9044,10 @@
           {
             "name": "jobRef",
             "in": "path",
-            "description": "The job's ref, job_ followed by 32 hex digits; where the host enables numeric lookup, id: and the job's number read the job as well.",
+            "description": "The job's ref, job_ followed by 32 hex digits.",
             "required": true,
             "schema": {
-              "pattern": "^(?:job_[0-9A-Fa-f]{32}|[Ii][Dd]:[\\t-\\r ]*\\+?0*[1-9][0-9]*[\\t-\\r ]*\\u0000*)$",
+              "pattern": "^job_[0-9A-Fa-f]{32}$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -9396,10 +9396,10 @@
           {
             "name": "jobRef",
             "in": "path",
-            "description": "The job's ref, job_ followed by 32 hex digits; where the host enables numeric lookup, id: and the job's number read the job as well.",
+            "description": "The job's ref, job_ followed by 32 hex digits.",
             "required": true,
             "schema": {
-              "pattern": "^(?:job_[0-9A-Fa-f]{32}|[Ii][Dd]:[\\t-\\r ]*\\+?0*[1-9][0-9]*[\\t-\\r ]*\\u0000*)$",
+              "pattern": "^job_[0-9A-Fa-f]{32}$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -9577,10 +9577,10 @@
           {
             "name": "jobRef",
             "in": "path",
-            "description": "The job's ref, job_ followed by 32 hex digits; where the host enables numeric lookup, id: and the job's number read the job as well.",
+            "description": "The job's ref, job_ followed by 32 hex digits.",
             "required": true,
             "schema": {
-              "pattern": "^(?:job_[0-9A-Fa-f]{32}|[Ii][Dd]:[\\t-\\r ]*\\+?0*[1-9][0-9]*[\\t-\\r ]*\\u0000*)$",
+              "pattern": "^job_[0-9A-Fa-f]{32}$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -9734,10 +9734,10 @@
           {
             "name": "jobRef",
             "in": "path",
-            "description": "The job's ref, job_ followed by 32 hex digits; where the host enables numeric lookup, id: and the job's number read the job as well.",
+            "description": "The job's ref, job_ followed by 32 hex digits.",
             "required": true,
             "schema": {
-              "pattern": "^(?:job_[0-9A-Fa-f]{32}|[Ii][Dd]:[\\t-\\r ]*\\+?0*[1-9][0-9]*[\\t-\\r ]*\\u0000*)$",
+              "pattern": "^job_[0-9A-Fa-f]{32}$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -10048,10 +10048,10 @@
           {
             "name": "jobRef",
             "in": "path",
-            "description": "The job's ref, job_ followed by 32 hex digits; where the host enables numeric lookup, id: and the job's number read the job as well.",
+            "description": "The job's ref, job_ followed by 32 hex digits.",
             "required": true,
             "schema": {
-              "pattern": "^(?:job_[0-9A-Fa-f]{32}|[Ii][Dd]:[\\t-\\r ]*\\+?0*[1-9][0-9]*[\\t-\\r ]*\\u0000*)$",
+              "pattern": "^job_[0-9A-Fa-f]{32}$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -10236,10 +10236,10 @@
           {
             "name": "jobRef",
             "in": "path",
-            "description": "The job's ref, job_ followed by 32 hex digits; where the host enables numeric lookup, id: and the job's number read the job as well.",
+            "description": "The job's ref, job_ followed by 32 hex digits.",
             "required": true,
             "schema": {
-              "pattern": "^(?:job_[0-9A-Fa-f]{32}|[Ii][Dd]:[\\t-\\r ]*\\+?0*[1-9][0-9]*[\\t-\\r ]*\\u0000*)$",
+              "pattern": "^job_[0-9A-Fa-f]{32}$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -10415,10 +10415,10 @@
           {
             "name": "jobRef",
             "in": "path",
-            "description": "The job's ref, job_ followed by 32 hex digits; where the host enables numeric lookup, id: and the job's number read the job as well.",
+            "description": "The job's ref, job_ followed by 32 hex digits.",
             "required": true,
             "schema": {
-              "pattern": "^(?:job_[0-9A-Fa-f]{32}|[Ii][Dd]:[\\t-\\r ]*\\+?0*[1-9][0-9]*[\\t-\\r ]*\\u0000*)$",
+              "pattern": "^job_[0-9A-Fa-f]{32}$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -15421,10 +15421,10 @@
           {
             "name": "jobRef",
             "in": "path",
-            "description": "The job's ref, job_ followed by 32 hex digits; where the host enables numeric lookup, id: and the job's number read the job as well.",
+            "description": "The job's ref, job_ followed by 32 hex digits.",
             "required": true,
             "schema": {
-              "pattern": "^(?:job_[0-9A-Fa-f]{32}|[Ii][Dd]:[\\t-\\r ]*\\+?0*[1-9][0-9]*[\\t-\\r ]*\\u0000*)$",
+              "pattern": "^job_[0-9A-Fa-f]{32}$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"

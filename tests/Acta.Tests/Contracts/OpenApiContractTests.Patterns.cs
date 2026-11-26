@@ -2,7 +2,6 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using Acta.AspNetCore;
-using Acta.Tests.AspNetCore;
 using Acta.Tests.AspNetCore.Fakes;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Primitives;
@@ -20,19 +19,17 @@ public sealed partial class OpenApiContractTests
     }
 
     /// <summary>
-    /// Each pattern accepts what its server parser accepts and nothing else: the job, alert, and worker refs, the debug
-    /// lookup beside the job ref, the name every path key is, each query name filter run through the query binding and
-    /// the validator its list calls, and each request member's rule run against the validator its route calls. Each is
-    /// tried on its seeds and on every seed with a probe character inserted or substituted at its
-    /// start, middle, and end: all of ASCII, all white space and control characters, every character whose case maps into
-    /// ASCII, and a few lookalikes. A schema may take more than the server only where JSON Schema cannot say the rule: a
-    /// length the server counts in UTF-16 units, or a number past 64 bits.
+    /// Each pattern accepts what its server parser accepts and nothing else: the job, alert, and worker refs, the name every
+    /// path key is, each query name filter run through the query binding and the validator its list calls, and each
+    /// request member's rule run against the validator its route calls. Each is tried on its seeds and on every seed with a
+    /// probe character inserted or substituted at its start, middle, and end: all of ASCII, all white space and control
+    /// characters, every character whose case maps into ASCII, and a few lookalikes. A schema may take more than the server
+    /// only where JSON Schema cannot say the rule: a length the server counts in UTF-16 units.
     /// </summary>
     [Fact]
     public void Each_pattern_accepts_exactly_what_its_parser_accepts()
     {
         var job = FakeJobs.FoundJobRef.ToString();
-        var numeric = new ActaEndpointOptions { EnableNumericIdLookup = true };
         var astral = char.ConvertFromUtf32(0x1F600);
         PatternCase[] cases =
         [
@@ -43,16 +40,6 @@ public sealed partial class OpenApiContractTests
                 value => JobRef.TryParse(value, out _),
                 [job, "job_" + job[4..].ToUpperInvariant()]
             ),
-            new(
-                "job ref or id",
-                ActaOpenApiDocument.JobTargetPattern,
-                null,
-                value => JobTargetBinding.TryParseTarget(value, numeric, out _),
-                [job, "id:42", "ID: +0042 ", "id:9223372036854775807"]
-            )
-            {
-                Looser = value => value.StartsWith("id:", StringComparison.OrdinalIgnoreCase) && !long.TryParse(value[3..], out _),
-            },
             new(
                 "alert ref",
                 ActaOpenApiDocument.AlertRefPattern,
@@ -78,7 +65,7 @@ public sealed partial class OpenApiContractTests
             ),
             new(
                 "checkpoint kind",
-                ActaOpenApiDocument.PathPattern("checkpointKind", false),
+                ActaOpenApiDocument.PathPattern("checkpointKind"),
                 null,
                 value => Takes(() => RouteKeys.CheckpointKind(value)),
                 // Every code of the family, written out: firing and unspecified are codes no value is served under.
@@ -86,7 +73,7 @@ public sealed partial class OpenApiContractTests
             ),
             new(
                 "checkpoint name",
-                ActaOpenApiDocument.PathPattern("checkpointName", false),
+                ActaOpenApiDocument.PathPattern("checkpointName"),
                 null,
                 value => Takes(() => RouteKeys.CheckpointName(value)),
                 ["approval", "sys.child.019826f0000070008000000000000007", "-a.", new string('a', 127), new string('a', 128)]
@@ -299,19 +286,13 @@ public sealed partial class OpenApiContractTests
     private static string Escaped(string value) =>
         "\"" + string.Concat(value.Select(c => c is >= ' ' and <= '~' ? c.ToString() : $"\\u{(int)c:X4}")) + "\"";
 
-    /// <summary>
-    /// Every path parameter states its parser's pattern and an example that pattern and the parser both take, and a job
-    /// ref takes the debug lookup exactly where its route does: on a host with numeric lookup on, id: and the staged job's
-    /// number answer anything but a 400 on those routes and the 400 on every other, and on a host without it the 400
-    /// everywhere, as the parameter's description says.
-    /// </summary>
+    /// <summary>Every path parameter states its parser's pattern and an example that pattern and the parser both take.</summary>
     [Fact]
     public async Task Each_path_parameter_states_its_pattern_and_an_example_its_route_reads()
     {
         var operations = Operations(await ActaOpenApiDocument.GenerateAsync());
         var wrong = new List<string>();
         var parameters = 0;
-        var numericRoutes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (key, operation) in operations)
         {
             foreach (var parameter in Elements(operation["parameters"]).Where(p => p?["in"]?.GetValue<string>() == "path"))
@@ -320,61 +301,14 @@ public sealed partial class OpenApiContractTests
                 var name = parameter!["name"]!.GetValue<string>();
                 var pattern = parameter["schema"]?["pattern"]?.GetValue<string>() ?? "";
                 var example = parameter["example"]?.GetValue<string>() ?? "";
-                var numeric = pattern == ActaOpenApiDocument.JobTargetPattern;
-                if (numeric)
-                {
-                    numericRoutes.Add(key);
-                }
-                if (
-                    pattern != ActaOpenApiDocument.PathPattern(name, numeric)
-                    || !PatternMatches(pattern, example)
-                    || !PathParser(name)(example)
-                )
+                if (pattern != ActaOpenApiDocument.PathPattern(name) || !PatternMatches(pattern, example) || !PathParser(name)(example))
                 {
                     wrong.Add($"{key} {name}: pattern {pattern}, example '{example}'.");
-                }
-                if (numeric != parameter["description"]!.GetValue<string>().Contains("id:", StringComparison.Ordinal))
-                {
-                    wrong.Add($"{key} {name}: the description and the pattern disagree on the debug lookup.");
-                }
-            }
-        }
-
-        foreach (var lookup in new[] { true, false })
-        {
-            var (app, client) = await TestDashboardHost.StartAsync(
-                options =>
-                {
-                    options.EnableControls = true;
-                    options.EnableNumericIdLookup = lookup;
-                },
-                fakes: StagedFakes.Create()
-            );
-            await using var _ = app;
-            foreach (var (key, operation) in operations.Where(operation => operation.Key.Contains("{jobRef}", StringComparison.Ordinal)))
-            {
-                var space = key.IndexOf(' ', StringComparison.Ordinal);
-                var path = key[(space + 1)..];
-                var url =
-                    "/acta/api"
-                    + ReadUrl(path, operation)
-                        .Replace(Uri.EscapeDataString(FakeJobs.FoundJobRef.ToString()), "id:42", StringComparison.Ordinal);
-                var body = OpenApiExamples.Requests.GetValueOrDefault($"{key[..space]} {path[3..]}");
-                using var request = new HttpRequestMessage(new HttpMethod(key[..space]), url)
-                {
-                    Content = body is null ? null : new StringContent(body.Trim(), Encoding.UTF8, "application/json"),
-                };
-                request.Headers.Add("X-Acta-Control", "true");
-                using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
-                if ((response.StatusCode != HttpStatusCode.BadRequest) != (lookup && numericRoutes.Contains(key)))
-                {
-                    wrong.Add($"{key}: id:42 answered {(int)response.StatusCode} with numeric lookup {(lookup ? "on" : "off")}.");
                 }
             }
         }
 
         Assert.True(parameters > 80, $"only {parameters} path parameters; the walk is broken.");
-        Assert.True(numericRoutes.Count > 5, $"only {numericRoutes.Count} routes take the debug lookup; the walk is broken.");
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
     }
 

@@ -300,8 +300,7 @@ internal sealed class FakeJobs : IJobs
     Task<ClearJobSignalResponse> IJobs.ClearSignalAsync(JobLookup job, string name, string? actor, CancellationToken ct) =>
         ClearSignal(job, name, actor, ct);
 
-    Task<GetJobStatusResponse?> IJobs.GetStatusAsync(JobLookup job, CancellationToken ct) =>
-        Task.FromResult(Detail(job) is { } found ? new GetJobStatusResponse(found.Status) : null);
+    Task<GetJobStatusResponse?> IJobs.GetStatusAsync(JobLookup job, CancellationToken ct) => throw new NotSupportedException();
 
     Task<TInput> IJobs.GetInputAsync<TInput>(JobLookup job, CancellationToken ct) => throw new NotSupportedException();
 

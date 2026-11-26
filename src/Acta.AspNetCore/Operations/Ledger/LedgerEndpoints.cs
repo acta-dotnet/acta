@@ -10,22 +10,22 @@ namespace Acta.AspNetCore;
 /// </summary>
 internal static class LedgerEndpoints
 {
-    public static void Map(RouteGroupBuilder reads, ActaEndpointOptions options)
+    public static void Map(RouteGroupBuilder reads)
     {
-        MapJobs(reads, options);
-        MapEvents(reads, options);
-        MapHistories(reads, options);
+        MapJobs(reads);
+        MapEvents(reads);
+        MapHistories(reads);
         GetOverviewEndpoint.Map(reads);
     }
 
-    private static void MapJobs(RouteGroupBuilder reads, ActaEndpointOptions options) =>
+    private static void MapJobs(RouteGroupBuilder reads) =>
         reads
             .MapList(
                 "/jobs",
                 new("listJobs", ActaPermissions.Read),
                 "List jobs, newest first",
                 ActaApiJsonContext.Relaxed.ListJobsResponse,
-                query =>
+                static query =>
                     (
                         Query: new ListJobsQuery(
                             JobNamespace: query.Text("jobNamespace"),
@@ -41,7 +41,7 @@ internal static class LedgerEndpoints
                             Kind: query.Code("kind", JobKindCodeExtensions.FromCode),
                             Lane: query.Text("lane")
                         ),
-                        Parent: query.Job("parentJobRef", options)
+                        Parent: query.Job("parentJobRef")
                     ),
                 static async (call, bound) =>
                     await call.Operations.Ledger.ListJobsAsync(bound.Query with { Parent = await call.JobIdAsync(bound.Parent) }, call.Ct),
@@ -66,14 +66,14 @@ internal static class LedgerEndpoints
             )
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-    private static void MapEvents(RouteGroupBuilder reads, ActaEndpointOptions options) =>
+    private static void MapEvents(RouteGroupBuilder reads) =>
         reads
             .MapList(
                 "/events",
                 new("listEvents", ActaPermissions.Read),
                 "List events, newest first",
                 ActaApiJsonContext.Relaxed.ListEventsResponse,
-                query =>
+                static query =>
                     (
                         Query: new ListEventsQuery(
                             IncludeTotal: query.Bool("includeTotal") == true,
@@ -87,8 +87,8 @@ internal static class LedgerEndpoints
                             PageSize: query.Int("pageSize"),
                             Cursor: query.Text("cursor")
                         ),
-                        Job: query.Job("jobRef", options),
-                        Lineage: query.Job("lineageRootJobRef", options),
+                        Job: query.Job("jobRef"),
+                        Lineage: query.Job("lineageRootJobRef"),
                         Worker: query.Worker("workerRef")
                     ),
                 static async (call, bound) =>
@@ -141,7 +141,7 @@ internal static class LedgerEndpoints
             )
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-    private static void MapHistories(RouteGroupBuilder reads, ActaEndpointOptions options)
+    private static void MapHistories(RouteGroupBuilder reads)
     {
         reads
             .MapList(
@@ -149,9 +149,9 @@ internal static class LedgerEndpoints
                 new("listJobEvents", ActaPermissions.Read),
                 "List one job's event timeline",
                 ActaApiJsonContext.Relaxed.ListEventsResponse,
-                query =>
+                static query =>
                     (
-                        Job: RouteKeys.Job(query.Http, options),
+                        Job: RouteKeys.Job(query.Http),
                         Query: new ListEventsQuery(
                             EventCode: query.EventCode("eventCode"),
                             PageSize: query.Int("pageSize"),

@@ -46,7 +46,7 @@ public class CliClipboardTests
 }
 
 /// <summary>
-/// The runner resolves its target as the HTTP API does: a <c>job_...</c> target is a job ref, <c>id:&lt;n&gt;</c> the
+/// The runner resolves its target: a <c>job_...</c> target is a job ref, <c>id:&lt;n&gt;</c> the
 /// internal id on a read verb only, and anything else, a bare integer included, an idempotency key. It fills a read
 /// verb's missing target from the clipboard and names what it took, and refuses a control without one. The fake IJobs
 /// resolves exactly one job, by <see cref="NothingJobs.KnownJobId"/>, its ref, or <see cref="NothingJobs.KnownIdempotencyKey"/>

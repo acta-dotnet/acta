@@ -69,8 +69,7 @@ internal static class RouteTable
     /// A target's tags: the paged list, and the controls that upsert and remove one tag by its name. A
     /// target the resolver cannot build is caller input and answers 400; an addressable one that is not there answers 404,
     /// on the list when <paramref name="exists"/> finds no target through its facade, and on a mutation with the control
-    /// envelope. A mutation resolves through <paramref name="writeTarget"/> where one is given, as a control verb reads
-    /// its target. Each reads the database, so an unreachable one is the 503.
+    /// envelope. Each reads the database, so an unreachable one is the 503.
     /// </summary>
     public static void MapTags(
         this RouteGroupBuilder reads,
@@ -79,11 +78,9 @@ internal static class RouteTable
         string entity,
         string writePermission,
         Func<HttpContext, TagTarget> target,
-        Func<HttpContext, ReadCall, ValueTask<bool>> exists,
-        Func<HttpContext, TagTarget>? writeTarget = null
+        Func<HttpContext, ReadCall, ValueTask<bool>> exists
     )
     {
-        var write = writeTarget ?? target;
         // One operation serves the tags of several owners, so each id puts the owner before the subject.
         var owner = char.ToUpperInvariant(entity[0]) + entity[1..];
         reads
@@ -100,7 +97,7 @@ internal static class RouteTable
 
         controls
             .MapPut(pattern + "/{tagName}", (HttpContext http, IActaOperations operations, CancellationToken ct) =>
-                TagRoutes.UpsertAsync(http, operations, () => write(http), RouteKeys.Value(http, "tagName"), ct)
+                TagRoutes.UpsertAsync(http, operations, () => target(http), RouteKeys.Value(http, "tagName"), ct)
             )
             .WithMetadata(new ActaOperationAttribute($"upsert{owner}Tag", writePermission))
             .AcceptsJson<UpsertTagRequest>()
@@ -110,7 +107,7 @@ internal static class RouteTable
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         controls
             .MapDelete(pattern + "/{tagName}", (HttpContext http, IActaOperations operations, CancellationToken ct) =>
-                TagRoutes.RemoveAsync(operations, () => write(http), RouteKeys.Value(http, "tagName"), ct)
+                TagRoutes.RemoveAsync(operations, () => target(http), RouteKeys.Value(http, "tagName"), ct)
             )
             .WithMetadata(new ActaOperationAttribute($"remove{owner}Tag", writePermission))
             .WithSummary($"Remove one tag from the {entity}")
@@ -337,17 +334,6 @@ internal static class RouteTable
         job is { } lookup
             ? JobLookup.ById((await call.Jobs.GetIdAsync(lookup, call.Ct))?.JobId ?? throw new TargetNotFoundException("Job"))
             : (JobLookup?)null;
-
-    /// <summary>
-    /// The internal id of the job a route names, or null when no such job is stored. A numeric id is read first,
-    /// because <see cref="IJobs.GetIdAsync"/> hands one back without looking for its row.
-    /// </summary>
-    public static async ValueTask<long?> StoredJobIdAsync(this IJobs jobs, JobLookup job, CancellationToken ct) =>
-        job.Kind == JobLookupKind.JobId
-            ? await jobs.GetStatusAsync(job, ct) is null
-                ? null
-                : job.JobId
-            : (await jobs.GetIdAsync(job, ct))?.JobId;
 
     public static IResult BadRequest(string? detail) =>
         Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid request.", detail: detail);

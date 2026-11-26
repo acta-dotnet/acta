@@ -10,17 +10,17 @@ namespace Acta.AspNetCore;
 /// </summary>
 internal static class GetJobCheckpointValueEndpoint
 {
-    public static void Map(RouteGroupBuilder reads, ActaEndpointOptions options) =>
+    public static void Map(RouteGroupBuilder reads) =>
         reads
             .MapGet(
                 "/jobs/{jobRef}/checkpoints/{checkpointKind}/{checkpointName}/value",
                 (HttpContext http, IJobs jobs, CancellationToken ct) =>
                     RouteTable.Run(async () =>
                     {
-                        var job = RouteKeys.Job(http, options);
+                        var job = RouteKeys.Job(http);
                         var kind = RouteKeys.CheckpointKind(RouteKeys.Value(http, "checkpointKind"));
                         var name = RouteKeys.CheckpointName(RouteKeys.Value(http, "checkpointName"));
-                        return await jobs.StoredJobIdAsync(job, ct) is { } jobId
+                        return (await jobs.GetIdAsync(job, ct))?.JobId is { } jobId
                             ? RawPayload.Serve(http, (await jobs.GetCheckpointValueAsync(JobLookup.ById(jobId), kind, name, ct))?.Value)
                             : RouteTable.NotFound("Job", job.NotFoundHint());
                     })

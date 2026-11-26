@@ -17,7 +17,7 @@ internal static class AlertsEndpoints
                 new("listAlerts", ActaPermissions.Read),
                 "List alerts",
                 ActaApiJsonContext.Relaxed.ListAlertsResponse,
-                query =>
+                static query =>
                     (
                         Query: new ListAlertsQuery(
                             JobNamespace: query.Text("jobNamespace"),
@@ -29,7 +29,7 @@ internal static class AlertsEndpoints
                             Cursor: query.Text("cursor"),
                             IncludeTotal: query.Bool("includeTotal") ?? false
                         ),
-                        Job: query.Job("jobRef", options)
+                        Job: query.Job("jobRef")
                     ),
                 static async (call, bound) =>
                     await call.Operations.Alerts.ListAsync(bound.Query with { Job = await call.JobIdAsync(bound.Job) }, call.Ct),

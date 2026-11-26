@@ -26,9 +26,6 @@ internal static partial class OpenApiExamples
     /// <summary>The mount whose every route checks a permission the caller does not hold, so each answers its 403.</summary>
     public const string DeniedMount = "/probe-denied";
 
-    /// <summary>The mount that takes id: and a job's number wherever a job route takes the debug lookup.</summary>
-    public const string NumericMount = "/probe-numeric";
-
     /// <summary>The value no route key can name: a space is in no name, key, or ref.</summary>
     private const string Malformed = "bad key";
 
@@ -101,30 +98,6 @@ internal static partial class OpenApiExamples
             }
         }
         return unprovoked.Count == 0 ? errors : throw new InvalidOperationException(string.Join("\n", unprovoked));
-    }
-
-    /// <summary>
-    /// The operation ids of the job routes that take the debug lookup: each sent its example request on a host with
-    /// numeric lookup on, with id: and the staged job's number for its job ref, and answering anything but a 400.
-    /// </summary>
-    public static async Task<HashSet<string>> CaptureNumericJobRoutesAsync(WebApplication app, string apiRoot)
-    {
-        var root = apiRoot + ActaEndpointRouteBuilderExtensions.ApiVersionSegment;
-        var numericRoot = NumericMount + "/api" + ActaEndpointRouteBuilderExtensions.ApiVersionSegment;
-        var client = app.GetTestClient();
-        var routes = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (key, endpoint) in Routes(app, root).Where(route => route.Key.Contains("{jobRef}", StringComparison.Ordinal)))
-        {
-            var space = key.IndexOf(' ', StringComparison.Ordinal);
-            var values = new Dictionary<string, string>(StringComparer.Ordinal) { ["jobRef"] = "id:42" };
-            var url = numericRoot + Url(key[(space + 1)..], endpoint, values);
-            var body = Requests.TryGetValue(key, out var accepted) ? accepted.Trim() : null;
-            if ((await SendAsync(client, key[..space], url, body)).Status != HttpStatusCode.BadRequest)
-            {
-                routes.Add(endpoint.Metadata.GetMetadata<ActaOperationAttribute>()!.OperationId);
-            }
-        }
-        return routes;
     }
 
     /// <summary>

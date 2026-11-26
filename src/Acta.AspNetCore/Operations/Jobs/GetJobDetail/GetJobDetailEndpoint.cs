@@ -7,17 +7,18 @@ namespace Acta.AspNetCore;
 /// <summary>GET /jobs/{jobRef}/detail: the job screen in one request, composed by <see cref="GetJobDetailResponse"/>.</summary>
 internal static class GetJobDetailEndpoint
 {
-    public static void Map(RouteGroupBuilder reads, ActaEndpointOptions options) =>
+    public static void Map(RouteGroupBuilder reads) =>
         reads
             .MapGet(
                 "/jobs/{jobRef}/detail",
                 async Task<IResult> (string jobRef, IJobs jobs, IActaOperations operations, CancellationToken ct) =>
                 {
-                    if (!JobTargetBinding.TryParseTarget(jobRef, options, out var lookup))
+                    if (!JobRef.TryParse(jobRef, out var parsed))
                     {
                         return RefSegment.Malformed("jobRef", "job");
                     }
 
+                    var lookup = JobLookup.ByRef(parsed);
                     var snapshot = await jobs.GetAsync(lookup, ct);
                     if (snapshot is null)
                     {

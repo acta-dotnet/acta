@@ -42,13 +42,7 @@ test('worker and alert refs route to their own screens', () => {
   assert.deepEqual(parseQuery('alr_01a0083ad2c8768f88152ef8864d3a8c'), { kind: 'alertRef', ref: 'alr_01a0083ad2c8768f88152ef8864d3a8c' });
 });
 
-test('internal ids accept both spellings', () => {
-  assert.deepEqual(parseQuery('id:42'), { kind: 'jobId', id: '42' });
-  assert.deepEqual(parseQuery('#42'), { kind: 'jobId', id: '42' });
-});
-
 test('reserved prefixes beat the tag token', () => {
-  assert.equal(parseQuery('id:42')!.kind, 'jobId');
   assert.deepEqual(parseQuery('corr:ORD-1042'), { kind: 'correlation', key: 'ORD-1042' });
   assert.deepEqual(parseQuery('key:invoice-99'), { kind: 'idempotencyKey', key: 'invoice-99' });
 });

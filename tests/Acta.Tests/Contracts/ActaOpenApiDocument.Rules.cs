@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
-using Acta.AspNetCore;
 using Microsoft.OpenApi;
 
 namespace Acta.Tests.Contracts;
@@ -15,9 +14,6 @@ internal static partial class ActaOpenApiDocument
     /// <summary>The white space <c>string.Trim</c> removes: every character <c>char.IsWhiteSpace</c> answers true for.</summary>
     public const string TrimmedSpace = "[\\t-\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]";
 
-    /// <summary>The white space an integer's parse skips on either side of it.</summary>
-    private const string NumberSpace = "[\\t-\\r ]";
-
     // A name's characters before the fold to lowercase: ASCII letters in either case, digits, and the Kelvin sign, the one
     // other character whose lowercase is ASCII (k).
     private const string NameSegment = "[A-Za-z\\u212A](?:[-0-9A-Za-z\\u212A]*[0-9A-Za-z\\u212A])?";
@@ -25,14 +21,6 @@ internal static partial class ActaOpenApiDocument
 
     /// <summary>A job ref as every job route reads it: job_, then 32 hex digits in either case.</summary>
     public const string JobRefPattern = "^job_[0-9A-Fa-f]{32}$";
-
-    /// <summary>
-    /// A job ref, or the debug lookup a host with numeric lookup takes on its job reads: id: in either case, then a number
-    /// above 0 with optional white space around it, a + sign, leading zeros, and trailing NUL characters, as a 64-bit
-    /// integer parse takes them. A number past the 64-bit range matches and is refused.
-    /// </summary>
-    public const string JobTargetPattern =
-        "^(?:job_[0-9A-Fa-f]{32}|[Ii][Dd]:" + NumberSpace + "*\\+?0*[1-9][0-9]*" + NumberSpace + "*\\u0000*)$";
 
     /// <summary>An alert ref: alr_, then 32 hex digits in either case.</summary>
     public const string AlertRefPattern = "^alr_[0-9A-Fa-f]{32}$";
@@ -130,15 +118,15 @@ internal static partial class ActaOpenApiDocument
     ];
 
     /// <summary>
-    /// The pattern of a path parameter: a ref's for a ref, the debug lookup beside the job ref on a route that takes it, and
-    /// the name syntax for every name under its kind's cap, which every route holds it to: a namespace's 64 characters, and
-    /// 128 for every other name. A checkpoint's kind is one of the five the checkpoint list prints, and its name is read as
-    /// stored, unfolded. A key with no cap here fails the generation, so a new name states its own.
+    /// The pattern of a path parameter: a ref's for a ref, and the name syntax for every name under its kind's cap, which
+    /// every route holds it to: a namespace's 64 characters, and 128 for every other name. A checkpoint's kind is one of the
+    /// five the checkpoint list prints, and its name is read as stored, unfolded. A key with no cap here fails the
+    /// generation, so a new name states its own.
     /// </summary>
-    public static string PathPattern(string parameter, bool takesNumericJobId) =>
+    public static string PathPattern(string parameter) =>
         parameter switch
         {
-            "jobRef" => takesNumericJobId ? JobTargetPattern : JobRefPattern,
+            "jobRef" => JobRefPattern,
             "alertRef" => AlertRefPattern,
             "workerRef" => WorkerRefPattern,
             "jobNamespace" => NamePattern(NameSyntax.DefaultMaxLength),
@@ -178,24 +166,15 @@ internal static partial class ActaOpenApiDocument
     private static string FragmentPattern(int maxLength) =>
         "^" + TrimmedSpace + "*" + NameCharacter + "{0," + maxLength.ToString(CultureInfo.InvariantCulture) + "}" + TrimmedSpace + "*$";
 
-    /// <summary>The job ref's description on a route that also takes the debug lookup.</summary>
-    private static string NumericJobRefDescription =>
-        RouteKeys.Descriptions["jobRef"].TrimEnd('.')
-        + "; where the host enables numeric lookup, id: and the job's number read the job as well.";
-
     // Gives every path parameter its pattern and an example, the value the examples' requests send.
-    private static void DescribePathParameter(OpenApiParameter parameter, bool takesNumericJobId)
+    private static void DescribePathParameter(OpenApiParameter parameter)
     {
         if (parameter.Schema is not OpenApiSchema schema)
         {
             return;
         }
-        schema.Pattern = PathPattern(parameter.Name!, takesNumericJobId);
+        schema.Pattern = PathPattern(parameter.Name!);
         parameter.Example = JsonValue.Create(OpenApiExamples.RouteValues[parameter.Name!]);
-        if (takesNumericJobId && parameter.Name == "jobRef")
-        {
-            parameter.Description = NumericJobRefDescription;
-        }
     }
 
     // Writes each member rule into its schema.

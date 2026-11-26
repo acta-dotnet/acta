@@ -120,10 +120,9 @@ internal static partial class ActaOpenApiDocument
         // Filled once the host runs and before any document is read; the operations are the same under every mount.
         var examples = new Dictionary<string, OpenApiExamples.Example>(StringComparer.Ordinal);
         var errors = new Dictionary<(string Operation, string Status), JsonNode>();
-        var numericJobRoutes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var mount in mounts)
         {
-            builder.Services.AddOpenApi(mount.DocumentName, o => Configure(o, mount, examples, errors, numericJobRoutes));
+            builder.Services.AddOpenApi(mount.DocumentName, o => Configure(o, mount, examples, errors));
         }
 
         var app = builder.Build();
@@ -160,18 +159,12 @@ internal static partial class ActaOpenApiDocument
             });
         }
         // Mounts no document lists, for what the documented mounts cannot answer: the errors, provoked on routes without the
-        // generator's body declaration; a 403 from every route's permission check; and the debug lookup of a job by its
-        // number.
+        // generator's body declaration, and a 403 from every route's permission check.
         app.MapActaApi(OpenApiExamples.ErrorsMount + "/api", o => o.EnableControls = true);
         app.MapActaApi(OpenApiExamples.DeniedMount + "/api", o =>
         {
             o.EnableControls = true;
             o.RequirePermissions = true;
-        });
-        app.MapActaApi(OpenApiExamples.NumericMount + "/api", o =>
-        {
-            o.EnableControls = true;
-            o.EnableNumericIdLookup = true;
         });
         app.MapOpenApi();
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -185,7 +178,6 @@ internal static partial class ActaOpenApiDocument
         {
             errors[key] = example;
         }
-        numericJobRoutes.UnionWith(await OpenApiExamples.CaptureNumericJobRoutesAsync(app, apiRoot));
 
         var documents = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var mount in mounts)
@@ -210,8 +202,7 @@ internal static partial class ActaOpenApiDocument
         OpenApiOptions o,
         Mount mount,
         Dictionary<string, OpenApiExamples.Example> examples,
-        Dictionary<(string Operation, string Status), JsonNode> errors,
-        HashSet<string> numericJobRoutes
+        Dictionary<(string Operation, string Status), JsonNode> errors
     )
     {
         // A document describes one mount: the operations under its pattern, never a second mount's.
@@ -271,14 +262,12 @@ internal static partial class ActaOpenApiDocument
                         );
                     }
                 }
-                var takesNumericJobId =
-                    Metadata<ActaOperationAttribute>(context) is { } declared && numericJobRoutes.Contains(declared.OperationId);
                 foreach (
                     var parameter in (operation.Parameters ?? []).OfType<OpenApiParameter>().Where(p => p.In == ParameterLocation.Path)
                 )
                 {
                     parameter.Description ??= RouteKeys.Descriptions.GetValueOrDefault(parameter.Name!);
-                    DescribePathParameter(parameter, takesNumericJobId);
+                    DescribePathParameter(parameter);
                 }
                 return Task.CompletedTask;
             }

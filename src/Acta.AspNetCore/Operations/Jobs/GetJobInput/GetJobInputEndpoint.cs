@@ -10,12 +10,12 @@ namespace Acta.AspNetCore;
 /// </summary>
 internal static class GetJobInputEndpoint
 {
-    public static void Map(RouteGroupBuilder reads, ActaEndpointOptions options) =>
+    public static void Map(RouteGroupBuilder reads) =>
         reads
             .MapGet("/jobs/{jobRef}/input", (HttpContext http, IJobs jobs, CancellationToken ct) => RouteTable.Run(async () =>
                 {
-                    var job = RouteKeys.Job(http, options);
-                    return await jobs.StoredJobIdAsync(job, ct) is { } jobId
+                    var job = RouteKeys.Job(http);
+                    return (await jobs.GetIdAsync(job, ct))?.JobId is { } jobId
                         ? RawPayload.Serve(http, (await jobs.GetInputAsync(JobLookup.ById(jobId), ct))?.Input)
                         : RouteTable.NotFound("Job", job.NotFoundHint());
                 }))

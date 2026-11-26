@@ -7,7 +7,6 @@ class Acta.AspNetCore.ActaEndpointOptions
     .ctor()
     System.Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder>? ConfigureEndpoints { get;set; }
     System.Boolean EnableControls { get;set; }
-    System.Boolean EnableNumericIdLookup { get;set; }
     System.Boolean LocalOnly { get;set; }
     System.Boolean RequireControlConfirmation { get;set; }
     System.Boolean RequirePermissions { get;set; }
