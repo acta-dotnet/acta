@@ -13,6 +13,12 @@ internal interface IDbSession
 
     string Schema { get; }
 
+    /// <summary>
+    /// The name of the ledger this host holds, which every ref read through the session is addressed to: null when it
+    /// holds none, when the ledger has no name, and for a producer's outbox table, whose refs are in no ledger yet.
+    /// </summary>
+    string? LedgerName { get; }
+
     Task<DbConnection> OpenConnectionAsync(CancellationToken ct);
 
     /// <summary>Runs a read command loaded by SQL stem with no write transaction.</summary>

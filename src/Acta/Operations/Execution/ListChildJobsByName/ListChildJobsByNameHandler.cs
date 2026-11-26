@@ -15,7 +15,7 @@ internal sealed class ListChildJobsByNameHandler(IDbSession session, ISqlDialect
                     cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.ParentJobId, query.ParentJobId));
                     cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ChildNamesJson, DbParams.JsonStringArray(query.Names)));
                 },
-                DbProjectionResolver.Resolve<ListChildJobsByNameItem>(),
+                DbProjectionResolver.Resolve<ListChildJobsByNameItem>(session.LedgerName),
                 ct
             )
         );

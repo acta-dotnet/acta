@@ -82,7 +82,7 @@ internal sealed class TriggerScheduleHandler(
         );
         var read = AdmitScheduleFiringsValues.Check(0, target.ScheduleId, target.ScheduleName, target.StateVersion, target.Version);
         var outcome = await admitScheduleFirings.HandleAsync(new AdmitScheduleFiringsCommand(target.NamespaceId, [group], [read]), ct);
-        return outcome.Groups[0].Applied ? root : null;
+        return outcome.Groups[0].Applied ? new JobRef(root.Value, session.LedgerName) : null;
     }
 
     /// <summary>The key a manual root is inserted under: its firing's id as 32 lowercase hex, so no two firings share one.</summary>
@@ -111,7 +111,7 @@ internal sealed class TriggerScheduleHandler(
                     ScheduleControl.Details(name)
                 );
             },
-            DbProjectionResolver.Resolve<TriggerScheduleRow>(),
+            DbProjectionResolver.Resolve<TriggerScheduleRow>(session.LedgerName),
             ct
         );
         await JobControl.WakeWorkersIfAsync(wakeup, row.Action == ControlAction.Applied, ct);

@@ -23,7 +23,7 @@ internal sealed class GetScheduleHandler(IDbSession session, ISqlDialect dialect
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.JobNameFilter, jobName));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Schedule.ScheduleName, scheduleName));
             },
-            DbProjectionResolver.Resolve<GetScheduleResponse>(),
+            DbProjectionResolver.Resolve<GetScheduleResponse>(session.LedgerName),
             ct
         );
     }

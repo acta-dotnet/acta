@@ -15,6 +15,7 @@ internal sealed class InstrumentedSession(IDbSession inner, StoreInjection injec
     private int _repeated;
     public DbProvider Provider => inner.Provider;
     public string Schema => inner.Schema;
+    public string? LedgerName => inner.LedgerName;
 
     public Task<DbConnection> OpenConnectionAsync(CancellationToken ct) => inner.OpenConnectionAsync(ct);
 

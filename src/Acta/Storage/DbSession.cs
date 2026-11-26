@@ -17,11 +17,18 @@ internal sealed class DbSession : IDbSession
     private readonly int _commandTimeoutSeconds;
     private readonly int _retryAttempts;
     private readonly ActaLog.NonThrowingLogger _log;
+    private readonly LedgerRegistry? _ledgers;
 
     /// <summary>The queue this session's owned writes wait their turn on (<see cref="ISqlDialect.OwnedWriteQueue"/>), or null.</summary>
     private readonly SemaphoreSlim? _writeQueue;
 
-    public DbSession(SqlProviderOptions options, ISqlDialect dialect, SqlResourceCatalog sql, ILogger<DbSession>? log = null)
+    public DbSession(
+        SqlProviderOptions options,
+        ISqlDialect dialect,
+        SqlResourceCatalog sql,
+        ILogger<DbSession>? log = null,
+        LedgerRegistry? ledgers = null
+    )
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.ConnectionString);
@@ -38,11 +45,14 @@ internal sealed class DbSession : IDbSession
         _retryAttempts = Math.Max(1, options.DeadlockRetryAttempts);
         _log = new ActaLog.NonThrowingLogger(log ?? NullLogger<DbSession>.Instance);
         _writeQueue = dialect.OwnedWriteQueue(options.ConnectionString);
+        _ledgers = ledgers;
     }
 
     public DbProvider Provider { get; }
 
     public string Schema { get; }
+
+    public string? LedgerName => _ledgers?.Current?.Ledger?.LedgerName;
 
     public async Task<DbConnection> OpenConnectionAsync(CancellationToken ct)
     {

@@ -144,6 +144,44 @@ public sealed class CliRegistrationTests
         }
     }
 
+    // A verb the parser refuses and a control with no target are both settled before the ledger loads, so neither opens a
+    // database, here one that cannot be opened at all.
+    [Theory]
+    [InlineData("bogus")]
+    [InlineData("cancel")]
+    public async Task A_usage_error_exits_64_without_opening_the_database(string verb)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"acta-cli-usage-{Guid.NewGuid():N}", "acta.db");
+
+        var (exitCode, _, _) = await ReadAsync(path, [verb]);
+
+        Assert.Equal(64, exitCode);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(path)));
+    }
+
+    // A read and jobs debug alike load the ledger first and refuse a database the host is not configured for.
+    [Theory]
+    [InlineData("status")]
+    [InlineData("debug")]
+    public async Task A_verb_on_a_ledger_the_host_is_not_configured_for_is_refused(string verb)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"acta-cli-ledger-{Guid.NewGuid():N}.db");
+        try
+        {
+            Assert.Equal(0, (await MigrateAsync(path, ledgerName: "eu")).ExitCode);
+
+            var (exitCode, error, _) = await ReadAsync(path, [verb, JobRef.New().ToString()], ledgerName: "zz");
+
+            Assert.Equal(1, exitCode);
+            Assert.StartsWith("This host is configured for ledger 'zz', and its database is ledger 'eu'", error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            File.Delete(path);
+        }
+    }
+
     private static IServiceCollection BuildWith(string[]? cliArgs, Action<IActaBuilder>? useProvider = null)
     {
         var services = new ServiceCollection();
@@ -173,9 +211,9 @@ public sealed class CliRegistrationTests
     }
 
     /// <summary>Runs <c>jobs migrate</c> through the CLI host a SQLite container registers, as the process would.</summary>
-    private static async Task<(int ExitCode, string Output)> MigrateAsync(string databasePath)
+    private static async Task<(int ExitCode, string Output)> MigrateAsync(string databasePath, string? ledgerName = null)
     {
-        var services = BuildWith(["migrate"], j => j.UseSqlite(o => o.ConnectionString = $"Data Source={databasePath}"));
+        var services = BuildWith(["migrate"], j => UseSqlite(j, databasePath, ledgerName));
         services.Configure<JobsOptions>(o =>
         {
             o.DeploymentVersion = "1.4.0";
@@ -194,9 +232,13 @@ public sealed class CliRegistrationTests
     /// Runs a read verb through the CLI host a SQLite container registers, as the process would, with the open mode its
     /// session's connection string names.
     /// </summary>
-    private static async Task<(int ExitCode, string Error, SqliteOpenMode Mode)> ReadAsync(string databasePath, string[] cliArgs)
+    private static async Task<(int ExitCode, string Error, SqliteOpenMode Mode)> ReadAsync(
+        string databasePath,
+        string[] cliArgs,
+        string? ledgerName = null
+    )
     {
-        var services = BuildWith(cliArgs, j => j.UseSqlite(o => o.ConnectionString = $"Data Source={databasePath}"));
+        var services = BuildWith(cliArgs, j => UseSqlite(j, databasePath, ledgerName));
         await using var provider = services.AddLogging().BuildServiceProvider();
         var host = provider.GetServices<IHostedService>().OfType<CliCommandHost>().Single();
         var error = new StringWriter();
@@ -204,6 +246,13 @@ public sealed class CliRegistrationTests
         var mode = new SqliteConnectionStringBuilder(provider.GetRequiredService<SqlProviderOptions>().ConnectionString).Mode;
         return (exitCode, error.ToString(), mode);
     }
+
+    private static IActaBuilder UseSqlite(IActaBuilder j, string databasePath, string? ledgerName) =>
+        j.UseSqlite(o =>
+        {
+            o.ConnectionString = $"Data Source={databasePath}";
+            o.LedgerName = ledgerName;
+        });
 
     private static string[] Lines(string text) => text.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 

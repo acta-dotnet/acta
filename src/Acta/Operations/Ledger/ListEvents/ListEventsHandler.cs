@@ -71,7 +71,7 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
             ]
         );
 
-        var read = DbProjectionResolver.Resolve<ListEventsRow>();
+        var read = DbProjectionResolver.Resolve<ListEventsRow>(session.LedgerName);
         var (rows, total) = await session.QueryPageAsync(
             "ListEvents",
             cmd =>

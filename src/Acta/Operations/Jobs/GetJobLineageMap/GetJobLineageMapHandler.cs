@@ -39,12 +39,12 @@ internal sealed class GetJobLineageMapHandler(GetJobIdHandler getJobId, IDbSessi
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.StepFetchLimit, StepLimit + 1));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.AncestorFetchLimit, AncestorLimit + 1));
             },
-            static async (reader, token) =>
+            async (reader, token) =>
             {
-                var readJob = DbProjectionResolver.Resolve<GetJobLineageMapNode>();
+                var readJob = DbProjectionResolver.Resolve<GetJobLineageMapNode>(session.LedgerName);
                 var readStep = DbProjectionResolver.Resolve<GetJobLineageMapStepRow>();
-                var readCheckpoint = DbProjectionResolver.Resolve<GetJobLineageMapCheckpointRow>();
-                var readChild = DbProjectionResolver.Resolve<GetJobLineageMapChild>();
+                var readCheckpoint = DbProjectionResolver.Resolve<GetJobLineageMapCheckpointRow>(session.LedgerName);
+                var readChild = DbProjectionResolver.Resolve<GetJobLineageMapChild>(session.LedgerName);
 
                 GetJobLineageMapNode? focus = null;
                 while (await reader.ReadAsync(token))

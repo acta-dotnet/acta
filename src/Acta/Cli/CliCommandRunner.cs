@@ -14,7 +14,8 @@ internal sealed class CliCommandRunner(
     IReadOnlyList<string> namespaces,
     TextWriter output,
     TextWriter error,
-    Func<string?>? clipboard = null
+    Func<string?>? clipboard = null,
+    LedgerRegistry? ledgers = null
 )
 {
     private const int ExitOk = 0;
@@ -63,6 +64,10 @@ internal sealed class CliCommandRunner(
             await error.WriteLineAsync(usageError);
             return ExitUsage;
         }
+
+        // The ledger loads once the command is known to be well formed, so a usage error reads nothing; every ref the
+        // verb prints is then addressed to it, and a database the host is not configured for is refused.
+        ledgers?.Check(await operations.Ledger.GetAsync(ct));
 
         // One resolution up front, so every verb addresses the row by its already-resolved internal id
         // and prints the job's public ref - whichever of ref, idempotency key, or id the operator typed.

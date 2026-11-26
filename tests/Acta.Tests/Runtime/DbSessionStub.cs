@@ -12,6 +12,8 @@ internal class DbSessionStub : IDbSession
 
     public virtual string Schema => "main";
 
+    public virtual string? LedgerName => null;
+
     public virtual Task<DbConnection> OpenConnectionAsync(CancellationToken ct) => throw new NotSupportedException();
 
     public virtual Task<T> QueryAsync<T>(

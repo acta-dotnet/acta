@@ -141,6 +141,8 @@ internal sealed class FaultInjectingSession(IDbSession inner, ISqlDialect dialec
 
     public string Schema => inner.Schema;
 
+    public string? LedgerName => inner.LedgerName;
+
     public Task<DbConnection> OpenConnectionAsync(CancellationToken ct) => inner.OpenConnectionAsync(ct);
 
     public Task<T> QueryAsync<T>(

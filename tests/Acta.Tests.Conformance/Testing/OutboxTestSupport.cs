@@ -133,6 +133,8 @@ internal sealed class HookedSession(IDbSession inner, Func<string, Task> before)
 
     public string Schema => inner.Schema;
 
+    public string? LedgerName => inner.LedgerName;
+
     public Task<DbConnection> OpenConnectionAsync(CancellationToken ct) => inner.OpenConnectionAsync(ct);
 
     public async Task<T> QueryAsync<T>(

@@ -14,7 +14,7 @@ internal sealed class ListDeliverableAlertsHandler(IDbSession session, ISqlDiale
                     cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.AlertCursorUtc, query.Cursor.Utc));
                     cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorEventId, query.Cursor.EventId));
                 },
-                DbProjectionResolver.Resolve<DeliverableAlert>(),
+                DbProjectionResolver.Resolve<DeliverableAlert>(session.LedgerName),
                 ct
             )
         );

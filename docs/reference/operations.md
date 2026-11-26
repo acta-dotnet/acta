@@ -127,6 +127,8 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 
 `IJobs.CallAsync` runs `EnqueueJob`, `GetJob`, `GetJobResult`.
 
+`IJobs.GetHandleAsync` runs `GetJobId`.
+
 `IJobs.TryGetResultAsync` runs `GetJobResult`.
 
 `IJobs.WaitAsync` runs `GetJob`, `GetJobId`, `GetJobResult`.

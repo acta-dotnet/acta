@@ -9,7 +9,7 @@ internal sealed class GetAlertHandler(GetLedgerHandler getLedger, IDbSession ses
         return await session.QuerySingleAsync(
             "GetAlert",
             cmd => cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.AlertRef, query.AlertRef.Value)),
-            DbProjectionResolver.Resolve<GetAlertResponse>(),
+            DbProjectionResolver.Resolve<GetAlertResponse>(session.LedgerName),
             ct
         );
     }

@@ -57,7 +57,7 @@ internal sealed class ListAlertsHandler(GetJobIdHandler getJobId, IDbSession ses
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
             },
-            DbProjectionResolver.Resolve<ListAlertsItem>(),
+            DbProjectionResolver.Resolve<ListAlertsItem>(session.LedgerName),
             ct
         );
         var (items, nextCursor, hasMore, pageSize, totalCount) = paging.Page(rows, total, static item => [item.CreatedAtUtc, item.AlertId]);

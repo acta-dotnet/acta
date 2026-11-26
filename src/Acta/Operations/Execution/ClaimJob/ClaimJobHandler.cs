@@ -24,7 +24,7 @@ internal sealed class ClaimJobHandler(ClaimJobsHandler claimJobs, IDbSession ses
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
             },
-            DbProjectionResolver.Resolve<ClaimJobRow>(),
+            DbProjectionResolver.Resolve<ClaimJobRow>(session.LedgerName),
             ct
         );
         return rows.Count == 0 ? ClaimJobResponse.Empty : new ClaimJobResponse(rows.Select(ClaimedJob.From).ToList());

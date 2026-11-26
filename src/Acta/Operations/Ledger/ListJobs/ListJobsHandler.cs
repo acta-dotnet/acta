@@ -46,7 +46,7 @@ internal sealed class ListJobsHandler(GetJobIdHandler getJobId, IDbSession sessi
             ]
         );
 
-        var read = DbProjectionResolver.Resolve<ListJobsItem>();
+        var read = DbProjectionResolver.Resolve<ListJobsItem>(session.LedgerName);
         var (rows, total) = await session.QueryPageAsync(
             "ListJobs",
             cmd =>

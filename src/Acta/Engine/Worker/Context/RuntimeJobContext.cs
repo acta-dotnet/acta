@@ -190,7 +190,7 @@ internal sealed partial class RuntimeJobContext(
         if (payload.IsNone || payload.IsJsonNull)
         {
             throw new InvalidOperationException(
-                $"Job {JobRef} ('{JobName}'): the factory of variable '{name}' returned null, and null stores nothing. To "
+                $"Job {JobRef.Bare} ('{JobName}'): the factory of variable '{name}' returned null, and null stores nothing. To "
                     + "record that work ran and returned nothing, run it as a step: a step whose body returns null is "
                     + "recorded as done with no result."
             );
@@ -277,7 +277,7 @@ internal sealed partial class RuntimeJobContext(
                 throw Thrown(new SuspendSignal(name, decision.DueAtUtc!.Value, reason));
             default:
                 throw new InvalidOperationException(
-                    $"Job {JobRef} already has a pending sleep; only one concurrent sleep is allowed per job."
+                    $"Job {JobRef.Bare} already has a pending sleep; only one concurrent sleep is allowed per job."
                 );
         }
     }
@@ -314,7 +314,9 @@ internal sealed partial class RuntimeJobContext(
                 kind == CheckpointKindCode.Child ? ChildPending(name) : new SignalSuspendSignal(name)
             ),
             WaitJobSignalOutcomeCode.TimedOut => new SignalCheckpointState(0, null, TimedOut: true),
-            _ => throw new InvalidOperationException($"wait_job_signal returned an unknown outcome for job {JobRef}, signal '{name}'."),
+            _ => throw new InvalidOperationException(
+                $"wait_job_signal returned an unknown outcome for job {JobRef.Bare}, signal '{name}'."
+            ),
         };
     }
 
@@ -469,7 +471,8 @@ internal sealed partial class RuntimeJobContext(
                     RaiseAlertCommand.Manual(JobNamespace, JobId, severityCode, title, message, channelName, deduplicationKey),
                     ct
                 )
-            ).AlertRef
+            ).AlertRef,
+            JobRef.Ledger
         );
 
     // The job's own handler resolves it, so the job's ref is the actor, as for a reset of its state.
@@ -479,7 +482,7 @@ internal sealed partial class RuntimeJobContext(
         CancellationToken ct
     ) =>
         await _alerts.GetAlertRefByDeduplicationKeyAsync(NamespaceId, deduplicationKey, ct) is { } open
-        && (await _alerts.ResolveAsync(open, reasonMessage, JobRef.ToString(), ct)).Action == ControlAction.Applied;
+        && (await _alerts.ResolveAsync(open, reasonMessage, JobRef.Bare.ToString(), ct)).Action == ControlAction.Applied;
 
     /// <summary>
     /// A write the handler sends (a variable, progress, a note's detail) throws past the inline cap and never reaches

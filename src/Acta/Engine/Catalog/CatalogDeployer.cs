@@ -28,7 +28,7 @@ internal sealed class CatalogDeployer(
     /// deployed in a namespace before and is not its current one is an older build: it writes nothing there unless
     /// <paramref name="force"/> is set, which also deploys contract drift that <see cref="ContractDriftMode.Fail"/>
     /// refuses. A refused deploy, and a <paramref name="dryRun"/>, run whole and roll back every namespace together, so
-    /// their answer is the deploy's own beside the ledger as it was before. A host with no worker answers no ledger.
+    /// their answer is the deploy's own beside the ledger as it was before. A host with no worker answers the one it found.
     /// </summary>
     public Task<(GetLedgerResponse? Ledger, IReadOnlyList<NamespaceDeployment> Namespaces)> DeployAsync(
         bool force,
@@ -69,7 +69,10 @@ internal sealed class CatalogDeployer(
     {
         if (registrations.Count == 0)
         {
-            return (null, []);
+            // Nothing to deploy still answers for the database it was pointed at.
+            var held = await ledger.GetAsync(ct);
+            registry.Check(held);
+            return (held, []);
         }
 
         var version = WorkerRuntimeInitializer.DeploymentVersionOf(options.Value);

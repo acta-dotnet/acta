@@ -309,6 +309,8 @@ public sealed class ScheduleRetirementSpec : ActaRuntimeTestBase<ConformanceFixt
 
         public string Schema => inner.Schema;
 
+        public string? LedgerName => inner.LedgerName;
+
         public Task<DbConnection> OpenConnectionAsync(CancellationToken ct) => inner.OpenConnectionAsync(ct);
 
         public Task<T> QueryAsync<T>(

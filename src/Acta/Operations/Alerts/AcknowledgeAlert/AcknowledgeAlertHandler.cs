@@ -15,6 +15,6 @@ internal sealed class AcknowledgeAlertHandler(GetLedgerHandler getLedger, IDbSes
             DbProjectionResolver.Resolve<AcknowledgeAlertRow>(),
             ct
         );
-        return new AcknowledgeAlertResponse(command.AlertRef, row.Action, row.AcknowledgedAtUtc, row.ResolvedAtUtc);
+        return new(new AlertRef(command.AlertRef.Value, session.LedgerName), row.Action, row.AcknowledgedAtUtc, row.ResolvedAtUtc);
     }
 }

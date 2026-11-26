@@ -39,7 +39,7 @@ internal sealed class ListJobStepsHandler(GetJobIdHandler getJobId, IDbSession s
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
             },
-            DbProjectionResolver.Resolve<ListJobStepsRow>(),
+            DbProjectionResolver.Resolve<ListJobStepsRow>(session.LedgerName),
             ct
         );
         var (page, nextCursor, hasMore, pageSize, totalCount) = paging.Page(rows, total, static row => [row.CreatedAtUtc, row.Name]);

@@ -70,7 +70,7 @@ internal sealed partial class RuntimeJobContext
             case StartJobStepOutcomeCode.InvokeAgain:
                 break;
             default:
-                throw new InvalidOperationException($"start_job_step returned an unknown outcome for job {JobRef}, step '{name}'.");
+                throw new InvalidOperationException($"start_job_step returned an unknown outcome for job {JobRef.Bare}, step '{name}'.");
         }
 
         // The stored started number, so a step an earlier execution began keeps the key it was begun under.

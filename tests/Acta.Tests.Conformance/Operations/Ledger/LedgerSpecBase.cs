@@ -42,9 +42,9 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
         params string[] flags
     ) => RunVerbAsync(ns, ledgerName, wrap, ct, ["deploy", .. flags]);
 
-    /// <summary>The same process running <paramref name="args"/>, a verb and its flags.</summary>
+    /// <summary>The same process running <paramref name="args"/>, a verb and its flags, with no worker when <paramref name="ns"/> is null.</summary>
     private protected async Task<(int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger)> RunVerbAsync(
-        string ns,
+        string? ns,
         string? ledgerName,
         Func<IDbSession, IDbSession>? wrap,
         CancellationToken ct,
@@ -54,7 +54,11 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
         await using var provider = Build(
             j =>
             {
-                j.Run<DurableNamesFirstManifest>(ns);
+                if (ns is not null)
+                {
+                    j.Run<DurableNamesFirstManifest>(ns);
+                }
+
                 Name(j.Services, ledgerName);
                 if (wrap is not null)
                 {
@@ -130,6 +134,8 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
         public DbProvider Provider => inner.Provider;
 
         public string Schema => inner.Schema;
+
+        public string? LedgerName => inner.LedgerName;
 
         public Task<DbConnection> OpenConnectionAsync(CancellationToken ct) => inner.OpenConnectionAsync(ct);
 

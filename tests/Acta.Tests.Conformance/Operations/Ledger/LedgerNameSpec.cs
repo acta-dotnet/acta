@@ -200,6 +200,21 @@ public sealed class LedgerNameSpec : LedgerSpecBase
         Assert.Contains("'alpha'", thrown.Message, StringComparison.Ordinal);
     }
 
+    [Fact(DisplayName = "A deploy from a host with no worker prints the ledger, and is refused under a name the ledger does not answer to")]
+    public async Task A_deploy_with_no_worker_checks_the_name()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Assert.Equal(0, (await DeployAsync(Unique("alpha"), "alpha", ct)).ExitCode);
+
+        var idle = await RunVerbAsync(ns: null, "alpha", wrap: null, ct, "deploy");
+        var refused = await RunVerbAsync(ns: null, "beta", wrap: null, ct, "deploy");
+
+        Assert.True(idle.ExitCode == 0, idle.Error);
+        Assert.StartsWith("ledger alpha (ldg_", idle.Lines[0], StringComparison.Ordinal);
+        Assert.Equal(1, refused.ExitCode);
+        Assert.Contains("'beta'", refused.Error, StringComparison.Ordinal);
+    }
+
     [Fact(DisplayName = "After a hand rename that keeps the old name as an alias, a host with the old name starts and deploys")]
     public async Task A_renamed_ledger_still_answers_to_its_old_name()
     {

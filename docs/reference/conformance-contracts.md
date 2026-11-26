@@ -417,6 +417,7 @@
   - A migrate with a name the ledger does not answer to exits 1 after its schema report, which names no ledger
   - A deploy with one of the ledger's aliases passes, leaves its name, and prints the ledger with its aliases
   - A host with no worker and a name the ledger does not answer to does not start
+  - A deploy from a host with no worker prints the ledger, and is refused under a name the ledger does not answer to
   - After a hand rename that keeps the old name as an alias, a host with the old name starts and deploys
   - With no name configured nothing is checked: a named ledger takes any host and any deploy
 
@@ -2002,6 +2003,13 @@
   - An outbox requeue or discard naming one ref of another ledger is refused whole and parks nothing
   - A host that loaded the ledger before a hand rename meets the row as it is after one refused address
   - A host that loaded the ledger before a hand rename answers to the new name on the first call
+
+### A named ledger hands out addresses and stores bare refs
+- **Contract:** On a named ledger every ref the engine hands out carries the ledger's name, and no column of any table stores a ref with an address or the name as one.
+- **Guarantees:**
+  - A tree, its failures' alerts, a handler's alert, reset and child, an outbox relay, a purge, an acknowledge and a trigger hand out addresses and store no address anywhere
+  - On a named ledger a namespace's, tenant's, definition's and calendar's event subjects stay their names
+  - A ref a caller mints bare is not the address its enqueue answers, and is that address's bare ref
 
 ### ListAlerts filter-matrix selects exactly matching rows per dimension
 - **Contract:** ListAlerts filters partition the alert rows to exactly the matching ids and exclude all non-matching ids for each filter dimension.

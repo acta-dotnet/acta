@@ -34,7 +34,8 @@ internal sealed class JobsOperations(
     RaiseJobSignalHandler raiseJobSignal,
     ClearJobSignalHandler clearJobSignal,
     ResetJobStateHandler resetJobState,
-    ListJobsByRefHandler listJobsByRef
+    ListJobsByRefHandler listJobsByRef,
+    IDbSession session
 ) : IJobs
 {
     public Task<EnqueueJobResponse> EnqueueAsync(EnqueueJobRequest request, CancellationToken ct = default) =>
@@ -122,6 +123,12 @@ internal sealed class JobsOperations(
 
     public Task<GetJobIdResponse?> GetIdAsync(JobLookup job, CancellationToken ct = default) =>
         getJobId.HandleAsync(new GetJobIdQuery(job), ct);
+
+    /// <summary>Here rather than on <see cref="IJobs"/>, which cannot read the name of the ledger the handle's ref is addressed to.</summary>
+    public async Task<JobHandle?> GetHandleAsync(JobRef jobRef, CancellationToken ct = default) =>
+        await GetIdAsync(jobRef, ct) is { } resolved
+            ? new JobHandle(this, resolved.JobId, new JobRef(jobRef.Value, session.LedgerName), EnqueueJobAction.Deduplicated)
+            : null;
 
     public Task<GetJobResponse?> GetAsync(JobLookup job, CancellationToken ct = default) => getJob.HandleAsync(new GetJobQuery(job), ct);
 

@@ -45,7 +45,8 @@ internal static class ActaProviderRegistration
             sp.GetRequiredService<SqlProviderOptions>(),
             sp.GetRequiredService<ISqlDialect>(),
             sp.GetRequiredService<SqlResourceCatalog>(),
-            sp.GetService<ILogger<DbSession>>()
+            sp.GetService<ILogger<DbSession>>(),
+            sp.GetRequiredService<LedgerRegistry>()
         ));
         services.AddSingleton<IDbSession>(static sp => sp.GetRequiredService<DbSession>());
         // One instance behind both: the worker host runs it at startup, and jobs migrate applies through it.

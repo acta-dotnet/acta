@@ -96,7 +96,7 @@ public abstract partial class JobContext
         return found
             ? value!
             : throw new InvalidOperationException(
-                $"Job {JobRef} ('{JobName}') has no variable '{name}'. GetVariableOrDefaultAsync reads a variable that may not exist."
+                $"Job {JobRef.Bare} ('{JobName}') has no variable '{name}'. GetVariableOrDefaultAsync reads a variable that may not exist."
             );
     }
 

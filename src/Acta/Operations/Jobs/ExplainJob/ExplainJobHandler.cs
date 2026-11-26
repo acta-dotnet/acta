@@ -34,11 +34,11 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.StepFetchLimit, StepLimit + 1));
             },
-            static async (reader, token) =>
+            async (reader, token) =>
             {
-                var readHeader = DbProjectionResolver.Resolve<ExplainJobHeaderRow>();
+                var readHeader = DbProjectionResolver.Resolve<ExplainJobHeaderRow>(session.LedgerName);
                 var readStep = DbProjectionResolver.Resolve<ExplainJobStepRow>();
-                var readCheckpoint = DbProjectionResolver.Resolve<ExplainJobCheckpointRow>();
+                var readCheckpoint = DbProjectionResolver.Resolve<ExplainJobCheckpointRow>(session.LedgerName);
                 ExplainJobHeaderRow? header = null;
                 var steps = new List<ExplainJobStepRow>();
                 var checkpoints = new List<ExplainJobCheckpointRow>();
@@ -103,12 +103,15 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
                     {
                         // No raise-signal action: the sys.child latch is framework-owned and the raise
                         // verb rejects that name, so offering it would suggest a move that cannot work.
-                        var child = ChildLabel(wait);
+                        var childRef = wait.ChildJobRef ?? LatchedChild(wait.Name, h.JobRef.Ledger);
+                        var child = ChildLabel(wait, childRef);
                         headline = wait.DueAtUtc is { } childDue
                             ? $"Suspended, waiting for {child}; times out at {Instant(childDue)}."
                             : $"Suspended, waiting for {child}; no timeout, so it waits until the child completes.";
                         actions.Add(Move("none", $"no action needed - it resumes when {child} reaches a terminal status"));
-                        actions.Add(Move("inspect-timeline", $"inspect {child} with 'jobs explain{ChildLookup(wait)}'"));
+                        actions.Add(
+                            Move("inspect-timeline", $"inspect {child} with 'jobs explain{(childRef is null ? "" : $" {childRef}")}'")
+                        );
                         actions.Add(Move("cancel", "cancel the job if the wait is no longer needed"));
                         break;
                     }
@@ -311,24 +314,20 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
             : null;
 
     /// <summary>
-    /// The child by the name its parent gave it and its ref. Once the child is purged only the latch name is left: its
-    /// sys.child.{ref} key gives the ref, and a name that does not carry the prefix is shown verbatim rather than guessed at.
+    /// The child by the name its parent gave it and its ref: the row's, or once the child is purged the one its latch
+    /// name keys. A latch name that carries no ref is shown verbatim rather than guessed at.
     /// </summary>
-    private static string ChildLabel(ExplainJobWait wait) =>
-        wait.ChildJobRef is { } childRef
-            ? wait.ChildName is { } childName
-                ? $"child '{childName}' ({childRef})"
-                : $"child {childRef}"
-            : wait.Name.StartsWith(RaiseChildLatch.NamePrefix, StringComparison.Ordinal)
-                ? $"child {JobRef.Prefix}{wait.Name[RaiseChildLatch.NamePrefix.Length..]}"
-                : $"child \"{wait.Name}\"";
+    private static string ChildLabel(ExplainJobWait wait, JobRef? childRef) =>
+        childRef is not { } known ? $"child \"{wait.Name}\""
+        : wait.ChildName is { } childName ? $"child '{childName}' ({known})"
+        : $"child {known}";
 
-    /// <summary>The CLI's lookup for the child: its ref, from the row or from the latch name.</summary>
-    private static string ChildLookup(ExplainJobWait wait) =>
-        wait.ChildJobRef is { } childRef ? $" {childRef}"
-        : wait.Name.StartsWith(RaiseChildLatch.NamePrefix, StringComparison.Ordinal)
-            ? $" {JobRef.Prefix}{wait.Name[RaiseChildLatch.NamePrefix.Length..]}"
-        : "";
+    /// <summary>The child a sys.child.{ref} latch name keys, addressed to the parent's ledger.</summary>
+    private static JobRef? LatchedChild(string name, string? ledger) =>
+        name.StartsWith(RaiseChildLatch.NamePrefix, StringComparison.Ordinal)
+        && Guid.TryParseExact(name.AsSpan(RaiseChildLatch.NamePrefix.Length), "N", out var child)
+            ? new JobRef(child, ledger)
+            : null;
 
     private static ExplainJobLease? BuildLease(ExplainJobHeaderRow h, DateTime nowUtc, bool sqlite)
     {

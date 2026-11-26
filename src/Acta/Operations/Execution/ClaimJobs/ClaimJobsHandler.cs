@@ -22,7 +22,7 @@ internal sealed class ClaimJobsHandler(IDbSession session, ISqlDialect dialect)
                 dialect.BindExcludedDefinitionIds(cmd, options.ExcludedDefinitionIds);
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ClaimFromUtc, options.ClaimFromUtc));
             },
-            DbProjectionResolver.Resolve<ClaimJobsRow>(),
+            DbProjectionResolver.Resolve<ClaimJobsRow>(session.LedgerName),
             ct
         );
         return Map(rows);

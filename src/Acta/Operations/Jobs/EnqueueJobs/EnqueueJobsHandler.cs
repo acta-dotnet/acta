@@ -86,7 +86,7 @@ internal sealed class EnqueueJobsHandler(
     )
     {
         var command = new StoreCommand("EnqueueJobs");
-        var map = DbProjectionResolver.Resolve<EnqueueJobsRow>();
+        var map = DbProjectionResolver.Resolve<EnqueueJobsRow>(session.LedgerName);
         return transaction is null
             ? session.ExecuteAsync(command, Bind, map, ct)
             : session.ExecuteInTransactionAsync(transaction, command, Bind, map, ct);

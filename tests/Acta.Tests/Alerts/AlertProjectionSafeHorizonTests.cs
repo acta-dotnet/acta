@@ -74,6 +74,8 @@ public sealed class AlertProjectionSafeHorizonTests
 
         public string Schema => "main";
 
+        public string? LedgerName => null;
+
         public Task<T> QueryAsync<T>(
             string stem,
             Action<DbCommand> bind,

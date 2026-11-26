@@ -41,7 +41,7 @@ internal sealed class ListSchedulesHandler(IDbSession session, ISqlDialect diale
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
             },
-            DbProjectionResolver.Resolve<ListSchedulesItem>(),
+            DbProjectionResolver.Resolve<ListSchedulesItem>(session.LedgerName),
             ct
         );
 

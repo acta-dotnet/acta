@@ -87,7 +87,8 @@ public interface IJobs
     /// <summary>
     /// A <see cref="JobHandle"/> on <paramref name="jobRef"/>, for following in one request or process a job another
     /// enqueued, or null when no job matches. Resolves the id once, so each of the handle's calls is one round trip; its
-    /// <see cref="EnqueueJobResponse.Action"/> is <see cref="EnqueueJobAction.Deduplicated"/>, since the job already existed.
+    /// <see cref="EnqueueJobResponse.Action"/> is <see cref="EnqueueJobAction.Deduplicated"/>, since the job already existed,
+    /// and its ref is the job's as this ledger prints it, addressed on a named ledger whichever form was given.
     /// </summary>
     async Task<JobHandle?> GetHandleAsync(JobRef jobRef, CancellationToken ct = default) =>
         await GetIdAsync(jobRef, ct) is { } resolved ? new JobHandle(this, resolved.JobId, jobRef, EnqueueJobAction.Deduplicated) : null;
@@ -99,9 +100,7 @@ public interface IJobs
     /// </summary>
     async Task<JobHandle<TResult>?> GetHandleAsync<TResult>(JobRef jobRef, CancellationToken ct = default)
         where TResult : notnull =>
-        await GetIdAsync(jobRef, ct) is { } resolved
-            ? new JobHandle<TResult>(this, resolved.JobId, jobRef, EnqueueJobAction.Deduplicated)
-            : null;
+        await GetHandleAsync(jobRef, ct) is { } handle ? new JobHandle<TResult>(this, handle.JobId, handle.JobRef, handle.Action) : null;
 
     /// <summary>
     /// Enqueue-and-wait for a generated call; same waiting semantics as the typed
@@ -325,7 +324,7 @@ public interface IJobs
         // Read only to say why: the job's status, or that no job matches.
         throw new InvalidOperationException(
             await GetAsync(job, ct) is { } snapshot
-                ? $"Job {snapshot.JobRef} ('{snapshot.JobName}') is {snapshot.Status} and has no result. "
+                ? $"Job {snapshot.JobRef.Bare} ('{snapshot.JobName}') is {snapshot.Status} and has no result. "
                     + "TryGetResultAsync reads a result that may not exist."
                 : job.NoJobMessage()
         );

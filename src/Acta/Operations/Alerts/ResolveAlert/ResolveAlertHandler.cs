@@ -15,6 +15,6 @@ internal sealed class ResolveAlertHandler(GetLedgerHandler getLedger, IDbSession
             DbProjectionResolver.Resolve<ResolveAlertRow>(),
             ct
         );
-        return new ResolveAlertResponse(command.AlertRef, row.Action, row.AcknowledgedAtUtc, row.ResolvedAtUtc);
+        return new(new AlertRef(command.AlertRef.Value, session.LedgerName), row.Action, row.AcknowledgedAtUtc, row.ResolvedAtUtc);
     }
 }

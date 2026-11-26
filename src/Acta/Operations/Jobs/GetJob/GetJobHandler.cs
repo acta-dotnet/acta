@@ -9,7 +9,7 @@ internal sealed class GetJobHandler(GetJobIdHandler getJobId, IDbSession session
     /// <summary>The snapshot by id, or null when no row matches; the engine reads it this way too.</summary>
     internal async ValueTask<GetJobResponse?> ReadAsync(long jobId, CancellationToken ct)
     {
-        var read = DbProjectionResolver.Resolve<GetJobResponse>();
+        var read = DbProjectionResolver.Resolve<GetJobResponse>(session.LedgerName);
         return await session.QuerySingleAsync(
             "GetJob",
             cmd => cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId)),
