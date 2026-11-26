@@ -614,22 +614,25 @@ internal static partial class ActaOpenApiDocument
             && problem is OpenApiSchema { Properties: { } problemProperties } problemSchema
         )
         {
-            schemas[nameof(EnqueueRejectionReason)] = new OpenApiSchema
+            schemas["ProblemReasonCode"] = new OpenApiSchema
             {
                 Type = JsonSchemaType.String,
-                Description = "Why an enqueue was refused.",
+                Description =
+                    "Why a call was refused, on the answers that carry it: a refused enqueue's 409 names its reason, and a 400 "
+                    + $"answers {RouteTable.LedgerMismatchReasonCode} for a ref addressed to another ledger.",
                 Extensions = new Dictionary<string, IOpenApiExtension>(StringComparer.Ordinal)
                 {
                     [KnownValuesExtension] = new JsonNodeExtension(
-                        new JsonArray([.. Enum.GetValues<EnqueueRejectionReason>().Select(r => (JsonNode)ReasonCode(r))])
+                        new JsonArray([
+                            .. Enum.GetValues<EnqueueRejectionReason>().Select(r => (JsonNode)ReasonCode(r)),
+                            RouteTable.LedgerMismatchReasonCode,
+                        ])
                     ),
                 },
             };
-            problemProperties["reasonCode"] = new OpenApiSchemaReference(nameof(EnqueueRejectionReason))
+            problemProperties["reasonCode"] = new OpenApiSchemaReference("ProblemReasonCode")
             {
-                Description =
-                    "Why the call was refused, on the two answers that carry it: a refused enqueue's 409 names its reason, and a 400 "
-                    + $"answers {RouteTable.LedgerMismatchReasonCode} for a ref addressed to another ledger.",
+                Description = "Why the call was refused, on an answer that names a reason.",
             };
             // Every problem Acta writes names its status; the other members depend on the status and the host.
             problemProperties["status"] = WithoutNull(problemProperties["status"]);

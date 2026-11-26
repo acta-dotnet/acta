@@ -322,7 +322,12 @@ public sealed partial class OpenApiContractTests
             var declared = known.Select(v => v!.GetValue<string>()).ToList();
             if (EnumType(name) is not { } type)
             {
-                wrong.Add($"{name}: known values with no enum to check them against");
+                // A problem's reason is no one enum's: A_problem_writes_its_reason_as_the_document_spells_it holds its values to
+                // the server's answers.
+                if (name != "ProblemReasonCode")
+                {
+                    wrong.Add($"{name}: known values with no enum to check them against");
+                }
             }
             else if (!declared.SequenceEqual(Enum.GetNames(type).Select(n => Written(type, n))))
             {
@@ -346,7 +351,7 @@ public sealed partial class OpenApiContractTests
 
         Assert.Contains("JobStatusCode", open);
         Assert.Contains("ControlAction", open);
-        Assert.Contains("EnqueueRejectionReason", open);
+        Assert.Contains("ProblemReasonCode", open);
         Assert.Contains("DbProvider", open);
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
         Assert.Empty(closed);
@@ -422,12 +427,11 @@ public sealed partial class OpenApiContractTests
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
     }
 
-    // The refused enqueue's problem spells its reason itself and the capabilities read its provider; ActaApiJsonContext
-    // writes every other enum.
+    // The capabilities read their provider; ActaApiJsonContext writes every other enum.
     private static string Written(Type type, string member) =>
-        type == typeof(EnqueueRejectionReason) ? ActaOpenApiDocument.ReasonCode(Enum.Parse<EnqueueRejectionReason>(member))
-        : type == typeof(DbProvider) ? GetCapabilitiesEndpoint.ProviderCode(Enum.Parse<DbProvider>(member))
-        : ActaOpenApiDocument.WireName(type, member);
+        type == typeof(DbProvider)
+            ? GetCapabilitiesEndpoint.ProviderCode(Enum.Parse<DbProvider>(member))
+            : ActaOpenApiDocument.WireName(type, member);
 
     /// <summary>The capabilities' provider is an open code: a host on each provider answers one of its known values.</summary>
     [Fact]
@@ -456,17 +460,27 @@ public sealed partial class OpenApiContractTests
         Assert.All(answered, value => Assert.Contains(value, known));
     }
 
+    /// <summary>
+    /// A problem's reasonCode is a ProblemReasonCode, whose known values are exactly what the server answers: a refused
+    /// enqueue's 409 for each reason, then the 400 of a ref addressed to another ledger.
+    /// </summary>
     [Fact]
-    public async Task A_refused_enqueue_writes_its_reason_as_the_document_spells_it()
+    public async Task A_problem_writes_its_reason_as_the_document_spells_it()
     {
+        var schemas = JsonNode.Parse(await ActaOpenApiDocument.GenerateAsync())!["components"]!["schemas"]!;
         var fakes = new FakeOperations();
         var (app, client) = await TestDashboardHost.StartAsync(options => options.EnableControls = true, fakes: fakes);
         await using var _ = app;
         var ct = TestContext.Current.CancellationToken;
-
-        foreach (var reason in Enum.GetValues<EnqueueRejectionReason>())
+        var answered = new List<string>();
+        Exception[] refusals =
+        [
+            .. Enum.GetValues<EnqueueRejectionReason>().Select(reason => new EnqueueRejectedException(reason, "refused")),
+            new LedgerMismatchException("refused"),
+        ];
+        foreach (var refusal in refusals)
         {
-            fakes.Jobs.Enqueue = (_, _) => throw new EnqueueRejectedException(reason, "refused");
+            fakes.Jobs.Enqueue = (_, _) => throw refusal;
             using var request = new HttpRequestMessage(HttpMethod.Post, "/acta/api/v1/jobs")
             {
                 Content = new StringContent("""{"jobNamespace":"billing","jobName":"send-invoice"}""", Encoding.UTF8, "application/json"),
@@ -476,9 +490,18 @@ public sealed partial class OpenApiContractTests
             var response = await client.SendAsync(request, ct);
             var problem = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
 
-            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-            Assert.Equal(ActaOpenApiDocument.ReasonCode(reason), problem["reasonCode"]!.GetValue<string>());
+            Assert.Equal(refusal is LedgerMismatchException ? HttpStatusCode.BadRequest : HttpStatusCode.Conflict, response.StatusCode);
+            answered.Add(problem["reasonCode"]!.GetValue<string>());
         }
+
+        Assert.Equal(
+            "#/components/schemas/ProblemReasonCode",
+            schemas["ProblemDetails"]!["properties"]!["reasonCode"]!["$ref"]!.GetValue<string>()
+        );
+        Assert.Equal(
+            answered,
+            schemas["ProblemReasonCode"]![ActaOpenApiDocument.KnownValuesExtension]!.AsArray().Select(v => v!.GetValue<string>())
+        );
     }
 
     /// <summary>

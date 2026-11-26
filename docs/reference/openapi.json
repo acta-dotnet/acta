@@ -17150,26 +17150,6 @@
         },
         "description": "What an enqueue answers: the job's ref, and the action that tells a new job from a match on the idempotency key."
       },
-      "EnqueueRejectionReason": {
-        "examples": [
-          "namespace-suspended"
-        ],
-        "type": "string",
-        "description": "Why an enqueue was refused.\n\nKnown values: namespace-suspended, tenant-suspended, tenant-unknown, route-unknown, definition-retired, tenant-required, tenant-forbidden, tenant-mismatch, ancestor-lane, lane-isolation, parent-unavailable.\n\nOther values may appear: keep a value this client does not know as it is.",
-        "x-acta-known-values": [
-          "namespace-suspended",
-          "tenant-suspended",
-          "tenant-unknown",
-          "route-unknown",
-          "definition-retired",
-          "tenant-required",
-          "tenant-forbidden",
-          "tenant-mismatch",
-          "ancestor-lane",
-          "lane-isolation",
-          "parent-unavailable"
-        ]
-      },
       "EntityCode": {
         "examples": [
           "alert"
@@ -21755,11 +21735,32 @@
             "description": "A URI for this occurrence of the problem, when the server sets one."
           },
           "reasonCode": {
-            "description": "Why the call was refused, on the two answers that carry it: a refused enqueue's 409 names its reason, and a 400 answers ledger-mismatch for a ref addressed to another ledger.",
-            "$ref": "#/components/schemas/EnqueueRejectionReason"
+            "description": "Why the call was refused, on an answer that names a reason.",
+            "$ref": "#/components/schemas/ProblemReasonCode"
           }
         },
         "description": "Why a call failed, as an RFC 9457 problem document."
+      },
+      "ProblemReasonCode": {
+        "examples": [
+          "namespace-suspended"
+        ],
+        "type": "string",
+        "description": "Why a call was refused, on the answers that carry it: a refused enqueue's 409 names its reason, and a 400 answers ledger-mismatch for a ref addressed to another ledger.\n\nKnown values: namespace-suspended, tenant-suspended, tenant-unknown, route-unknown, definition-retired, tenant-required, tenant-forbidden, tenant-mismatch, ancestor-lane, lane-isolation, parent-unavailable, ledger-mismatch.\n\nOther values may appear: keep a value this client does not know as it is.",
+        "x-acta-known-values": [
+          "namespace-suspended",
+          "tenant-suspended",
+          "tenant-unknown",
+          "route-unknown",
+          "definition-retired",
+          "tenant-required",
+          "tenant-forbidden",
+          "tenant-mismatch",
+          "ancestor-lane",
+          "lane-isolation",
+          "parent-unavailable",
+          "ledger-mismatch"
+        ]
       },
       "PublishCalendarRequest": {
         "required": [
