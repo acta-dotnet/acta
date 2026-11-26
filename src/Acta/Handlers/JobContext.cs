@@ -44,8 +44,9 @@ public abstract partial class JobContext
     public abstract string JobName { get; }
 
     /// <summary>
-    /// The job's public stable reference. Default <c>default(JobRef)</c> for test contexts that do
-    /// not set it.
+    /// The job's public reference. On a named ledger it is the job's address, whose text changes when the ledger is named
+    /// or renamed, so a key built from it takes <see cref="Acta.JobRef.Bare"/>. Default <c>default(JobRef)</c> for test
+    /// contexts that do not set it.
     /// </summary>
     public virtual JobRef JobRef => default;
 

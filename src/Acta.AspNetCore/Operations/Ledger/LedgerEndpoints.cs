@@ -55,7 +55,11 @@ internal static class LedgerEndpoints
                         "True restricts to finished jobs (succeeded, failed, cancelled), false to unfinished ones."
                     ),
                     new QueryParameterDoc("kind", QueryParameterKind.String, "Exact job kind as a kebab code.", CodeKind: "job-kind"),
-                    new QueryParameterDoc("parentJobRef", QueryParameterKind.String, "Only direct children of this parent job ref."),
+                    new QueryParameterDoc(
+                        "parentJobRef",
+                        QueryParameterKind.String,
+                        "Only direct children of this parent job ref." + RouteKeys.Addressed
+                    ),
                     new QueryParameterDoc("correlationKey", QueryParameterKind.String, "Only jobs stamped with this correlation key."),
                     new QueryParameterDoc("tenantName", QueryParameterKind.String, "Only jobs admitted under this tenant name."),
                     new QueryParameterDoc("lane", QueryParameterKind.String, "Only jobs in this lane."),
@@ -107,8 +111,12 @@ internal static class LedgerEndpoints
                     ),
                 [
                     new QueryParameterDoc("jobNamespace", QueryParameterKind.String, "Only events recorded in this namespace."),
-                    new QueryParameterDoc("jobRef", QueryParameterKind.String, "Only events for this job ref."),
-                    new QueryParameterDoc("lineageRootJobRef", QueryParameterKind.String, "Only events in this lineage root's tree."),
+                    new QueryParameterDoc("jobRef", QueryParameterKind.String, "Only events for this job ref." + RouteKeys.Addressed),
+                    new QueryParameterDoc(
+                        "lineageRootJobRef",
+                        QueryParameterKind.String,
+                        "Only events in this lineage root's tree." + RouteKeys.Addressed
+                    ),
                     new QueryParameterDoc(
                         "eventCode",
                         QueryParameterKind.String,
@@ -127,7 +135,11 @@ internal static class LedgerEndpoints
                         "Only events about this subject id, the digits an event's entityId carries; requires entity."
                     ),
                     new QueryParameterDoc("tenantName", QueryParameterKind.String, "Only events stamped with this tenant name."),
-                    new QueryParameterDoc("workerRef", QueryParameterKind.String, "Only events recorded by this worker ref."),
+                    new QueryParameterDoc(
+                        "workerRef",
+                        QueryParameterKind.String,
+                        "Only events recorded by this worker ref." + RouteKeys.Addressed
+                    ),
                     new QueryParameterDoc("createdFromUtc", QueryParameterKind.Instant, "Inclusive lower bound on the event instant."),
                     new QueryParameterDoc("createdToUtc", QueryParameterKind.Instant, "Exclusive upper bound on the event instant."),
                     .. QueryParameterDocExtensions.PagingCore,

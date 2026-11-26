@@ -50,7 +50,7 @@ if (mode == "crash")
     var enqueued = await jobs.EnqueueAsync(new ChargeCard($"order-{runId}", 125_00), o =>
         o.IdempotencyKey(IdempotencyKey.ForDefinition("charge-card", $"charge-card-lab-{runId}")).Delayed(TimeSpan.FromSeconds(2))
     );
-    File.WriteAllText(currentJobFile, enqueued.JobRef.ToString());
+    File.WriteAllText(currentJobFile, enqueued.JobRef.Bare.ToString());
     Console.WriteLine($"Enqueued {enqueued.JobRef}. The process will terminate inside the at-most-once step.");
     Console.WriteLine("A non-zero exit is expected. Then run the recover command against the same database.");
     await host.WaitForShutdownAsync();
@@ -148,7 +148,7 @@ namespace Acta.Learn.AtMostOnceStep
     public static class ChargeCardJob
     {
         public static string SideEffectFile(JobRef jobRef) =>
-            Path.Combine(Path.GetTempPath(), $"acta-at-most-once-side-effects-{jobRef}.log");
+            Path.Combine(Path.GetTempPath(), $"acta-at-most-once-side-effects-{jobRef.Bare}.log");
 
         [Job("charge-card", MaxAttempts = 3, Backoff = "0s")]
         public static async Task Handle(ChargeCard input, JobContext context, CancellationToken ct)

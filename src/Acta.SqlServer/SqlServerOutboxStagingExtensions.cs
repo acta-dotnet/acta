@@ -16,7 +16,8 @@ public static class SqlServerOutboxStagingExtensions
 {
     /// <summary>
     /// Stages <paramref name="request"/> as one outbox row on this transaction, committed or rolled back with it, and
-    /// returns the ref of the job the relay enqueues for it. The request takes no parent. A
+    /// returns the bare ref of the job the relay enqueues for it: the row is in no ledger yet, so on a named ledger it
+    /// equals that job's ref only by <c>Bare</c>. The request takes no parent. A
     /// <see cref="EnqueueJobRequest.IdempotencyKey"/> is optional and works as on a direct enqueue: when another job
     /// holds the key, the record is deduplicated onto that job and the returned ref names no job.
     /// <paramref name="table"/> and <paramref name="schema"/> are the ones the relay's source reads.

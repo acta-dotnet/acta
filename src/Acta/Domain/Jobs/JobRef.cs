@@ -4,9 +4,9 @@ namespace Acta;
 
 /// <summary>
 /// A job's public reference: job_ followed by the 32 lowercase hex digits of a UUID, such as job_01a14f4e954e7bf68ac609f3fcad8e3d.
-/// A named ledger hands out its address, which adds @ and its name, such as @eu. Every API addresses a job by it and refuses one
-/// addressed to another ledger: over HTTP, a 400 with reasonCode ledger-mismatch. It copies and searches as one word, and reads
-/// in creation order.
+/// A named ledger hands out its address, which adds @ and its name (@eu). Every API addresses a job by it and refuses one
+/// addressed to another ledger: over HTTP, a 400 with reasonCode ledger-mismatch. A bare ref copies and searches as one word;
+/// refs read in creation order.
 /// </summary>
 /// <remarks>The numeric job id stays the engine's internal identity.</remarks>
 [JsonConverter(typeof(JobRefJsonConverter))]

@@ -8,7 +8,8 @@ public static class SqlServerMigrations
     /// <summary>
     /// Applies every Acta migration the database lacks into <paramref name="schema"/>, in one transaction under the schema
     /// lock, and returns their names in order; an empty list means the schema is up to date. The database must exist, and
-    /// only it is opened, never master. The code form of <c>&lt;app&gt; jobs migrate</c>, for a separate tool.
+    /// only it is opened, never master. The code form of the migrations <c>&lt;app&gt; jobs migrate</c> applies, for a
+    /// separate tool; it deploys nothing, so the database gets its ledger row at its first deploy.
     /// </summary>
     public static Task<IReadOnlyList<string>> ApplyAsync(
         string connectionString,

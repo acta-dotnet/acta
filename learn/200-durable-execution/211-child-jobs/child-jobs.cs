@@ -173,7 +173,7 @@ namespace Acta.Learn.ChildJobs
             var joined = await context.WaitChildrenAsync([bottom, middle, head], ct);
             foreach (var outcome in joined.Failed)
             {
-                await context.FailAsync($"child {outcome.JobRef} ended {outcome.Status}; see its job events for the reason", ct);
+                await context.FailAsync($"child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason", ct);
             }
             // learn: end
 

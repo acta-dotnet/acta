@@ -583,10 +583,10 @@ into a ledger that needs neither takes no lock.
 
 - SQL Server's applock waits up to 60 s, past the session's command timeout, so it runs under the installer's own
   timeout and a refusal fails with the statement's own message. PostgreSQL's advisory wait has no bound of its own.
-- The read is a plain committed read on every provider: no `NOLOCK`, which could answer a ref a rollback removed, and
-  no `READPAST`, which could answer an older row or none. With `READ_COMMITTED_SNAPSHOT` off it waits for a deploy that
-  holds the row, a second first deploy included, and that wait ends at the session's command timeout; the table has no
-  row an application writes.
+- The read, a deploy's and a host's load alike, is a plain committed read on every provider: no `NOLOCK`, which could
+  answer a ref a rollback removed, and no `READPAST`, which could answer an older row or none. With
+  `READ_COMMITTED_SNAPSHOT` off it waits for any transaction that holds the row, a second first deploy or an operator's
+  open hand edit included, and that wait ends at the session's command timeout; no application writes the table.
 
 ### Schedule lock
 

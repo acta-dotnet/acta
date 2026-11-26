@@ -6,7 +6,7 @@ namespace Acta;
 /// <param name="JobId">The job's internal id; the JSON omits it and carries jobRef.</param>
 /// <param name="ParentJobId">The parent job's internal id; the JSON omits it and carries parentJobRef.</param>
 /// <param name="LineageRootJobId">The lineage root job's internal id; the JSON omits it and carries lineageRootJobRef.</param>
-/// <param name="JobRef">The job's ref, job_ followed by 32 hex digits.</param>
+/// <param name="JobRef">The job's ref; on a named ledger, its address.</param>
 /// <param name="JobNamespace">The namespace of the job's definition.</param>
 /// <param name="JobName">The name of the job's definition.</param>
 /// <param name="Status">The job's status.</param>

@@ -30,7 +30,7 @@ public readonly record struct StepContext
     /// <summary>
     /// The key to send with the step's effect, such as Stripe's <c>RequestOptions.IdempotencyKey</c>, or to keep in a
     /// unique column of the step's own write: a UUID (version 8) in its dashed lowercase form, 36 characters, from the
-    /// job's ref, the step's name, and the execution that started the step's row. A key from the business operation is
+    /// job's UUID, the step's name, and the execution that started the step's row. A key from the business operation is
     /// the stronger choice where one exists, since two jobs for one order have two step keys.
     /// </summary>
     public string IdempotencyKey => Key(discriminator: null);

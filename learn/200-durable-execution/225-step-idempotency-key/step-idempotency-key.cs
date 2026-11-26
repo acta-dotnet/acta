@@ -162,7 +162,7 @@ namespace Acta.Learn.StepIdempotencyKey
         public Task<Charge> Handle(JobContext ctx, CancellationToken ct) =>
             ctx.RunStepAsync(
                 "charge-fee",
-                (step, ct) => payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef}", step.IdempotencyKey, ct),
+                (step, ct) => payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef.Bare}", step.IdempotencyKey, ct),
                 ct
             );
 

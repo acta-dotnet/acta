@@ -53,7 +53,7 @@ if (mode == "crash")
     // A fresh order key per run, so the experiment can be repeated against the same database and the same bank.
     var order = new ShipOrder($"order-{Guid.NewGuid().ToString("N")[..8]}", 125_00);
     var enqueued = await jobs.EnqueueAsync(order, o => o.Delayed(TimeSpan.FromSeconds(2)));
-    File.WriteAllLines(currentOrderFile, [enqueued.JobRef.ToString(), order.Key]);
+    File.WriteAllLines(currentOrderFile, [enqueued.JobRef.Bare.ToString(), order.Key]);
     Console.WriteLine("Enqueued the order. The process will stop right after the bank charges the card.");
     Console.WriteLine("A non-zero exit is expected. Then run the recover command against the same database.");
     await host.WaitForShutdownAsync();

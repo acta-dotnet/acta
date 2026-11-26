@@ -8,8 +8,9 @@ public static class SqliteMigrations
     /// <summary>
     /// Applies every Acta migration the database file lacks under <paramref name="schema"/>, the prefix of every name Acta
     /// creates in the file (<c>acta_jobs</c>), in one transaction, and returns their names in order; an empty list means it
-    /// is up to date. Opening the file creates it, as on every SQLite path, and puts it in WAL mode. The code form of
-    /// <c>&lt;app&gt; jobs migrate</c>, for a separate tool.
+    /// is up to date. Opening the file creates it, as on every SQLite path, and puts it in WAL mode. The code form of the
+    /// migrations <c>&lt;app&gt; jobs migrate</c> applies, for a separate tool; it deploys nothing, so the file gets its
+    /// ledger row at its first deploy.
     /// </summary>
     public static Task<IReadOnlyList<string>> ApplyAsync(
         string connectionString,

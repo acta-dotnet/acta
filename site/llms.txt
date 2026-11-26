@@ -142,7 +142,7 @@ public static class ShippingHandlers
 - The handle follows the job without another lookup: `await handle.WaitAsync()` answers its outcome, `await handle.GetResultAsync<ShipmentLabel>()` returns the stored result
   and throws when there is none, and `await handle.TryGetResultAsync<ShipmentLabel>()` answers `(Found, Value)` for a result that may not exist yet; on the `JobHandle<TResult>` a generated call answers, drop the type argument.
   From a ref the same reads are on `IJobs`: `jobs.GetResultAsync<ShipmentLabel>(jobRef)`. Neither read waits.
-- An `IJobs` call that addresses a job takes a `JobLookup`, and the handle an enqueue answered, a `JobRef`, and a ref's `Guid` (`jobRef.Value` gives one, for a column, a message or a call that cannot carry `JobRef`) each convert to one, so pass what you hold: `jobs.GetStatusAsync(jobRef)`. A ref is unique across namespaces, so it needs no namespace beside it. A ref that arrives as text, from a route or a column of your own, is `JobRef.Parse(text)` or `JobRef.TryParse`. `JobLookup.ByIdempotencyKey(jobNamespace, key)` finds the job a key made.
+- An `IJobs` call that addresses a job takes a `JobLookup`, and the handle an enqueue answered, a `JobRef`, and a ref's `Guid` (`jobRef.Value` gives one, for a column, a message or a call that cannot carry `JobRef`) each convert to one, so pass what you hold: `jobs.GetStatusAsync(jobRef)`. A ref is unique across namespaces, so it needs no namespace beside it. A ledger is one Acta database, and on a named one every ref Acta hands out is an address, the ref plus `@` and the ledger's name (`job_...@eu`); `==` compares the address too, so compare refs by `.Value` or `.Bare`, and store or send `jobRef.Bare`. A ref that arrives as text, from a route or a column of your own, is `JobRef.Parse(text)` or `JobRef.TryParse`. An address of another ledger parses, and the `IJobs` call throws `LedgerMismatchException`. `JobLookup.ByIdempotencyKey(jobNamespace, key)` finds the job a key made.
 - Handlers resolve through DI: an instance class's constructor dependencies must be registered. One DI cannot build fails its job on the first attempt with `HandlerActivationException`, never retried, and the message names the missing service.
 
 ## Wiring rules by situation
@@ -171,7 +171,7 @@ public static class ShippingHandlers
 - Rolling deploys are routine: run `<app> jobs migrate`, start the new build, stop the old one, with any overlap. Acta's migrations are forward-only and keep an old and a new build working on one schema; a worker hands back a job whose handler it lacks and stops claiming that definition; a deploy never retires a definition the new build omits, so a rollback keeps the queue. What the application keeps is its own, as in any rolling deploy: a queued input the new build still reads, and a step name a running job still finds. Retiring a dropped definition and cancelling its queue is an operator action on the definition.
 - Definitions and schedules are the current deployment's. An older build's workers write nothing, and its `jobs deploy` changes nothing unless run with `--force`, which is how a rollback restores the earlier definitions. A schedule a deploy drops is orphaned and loses its pause, so to hold a permanent job across a rollback, pause the job, not the schedule.
 - A deploy is contract-aware. The build reads the durable names each handler records (step, signal, timer, variable and child names, constants or interpolations, `{}` for a hole, and each step's guard), each definition stores them, and the deploy compares: it reports each name added and removed (a rename is both), each changed step guard, and each kind it could not read in full. A name built wholly at run time leaves its kind unknown, which is never compatible and never a proof, so it refuses nothing; names recorded through `IJobContextAccessor` or a pipeline behavior are not seen at all. Under `JobsOptions.ContractDriftMode = Fail` a removed name, like a changed input or result type or payload format, refuses the deploy: every namespace stays as it was and the verb exits 1. Under `Warn` (default) it deploys and logs a warning. Acta's `sys.` jobs are not compared.
-- `<app> jobs deploy --dry-run` runs the real deploy and rolls it back: the same report, no committed change, no drift warning, and the exit code the deploy would have (0, or 1 when refused), so a pipeline runs it as the check before the release. It needs the deploy's rights and holds the schedule lock as a deploy does. `--force` (on `deploy` and `migrate`) deploys an older build and the drift `Fail` refuses, for that run, so a rollback under `Fail` takes `--force` alone; `jobs migrate --dry-run` is a usage error (64), since its schema cannot be rolled back. `--json` adds `refused` (and `dryRun` on `deploy`), and per namespace `refused`, `payloadChanges` (`job`, `change`), `nameChanges` (`job`, `kind`, `name`, `change`: `added`, `removed`, `guard`) and `unknown` (`job`, `kinds`).
+- `<app> jobs deploy --dry-run` runs the real deploy and rolls it back: the same report, no committed change, no drift warning, and the exit code the deploy would have (0, or 1 when refused), so a pipeline runs it as the check before the release. It needs the deploy's rights and holds the schedule lock as a deploy does. `--force` (on `deploy` and `migrate`) deploys an older build and the drift `Fail` refuses, for that run, so a rollback under `Fail` takes `--force` alone; `jobs migrate --dry-run` is a usage error (64), since its schema cannot be rolled back. `--json` starts with `ledger`, the database's ledger or null while it has none, and adds `refused` (and `dryRun` on `deploy`), and per namespace `refused`, `payloadChanges` (`job`, `change`), `nameChanges` (`job`, `kind`, `name`, `change`: `added`, `removed`, `guard`) and `unknown` (`job`, `kinds`).
 
 ## Steps
 
@@ -305,6 +305,9 @@ would record success with the refusal in it, and a restart would never send agai
 | enqueuing children and looping until they are done | `await ctx.WaitChildrenAsync([audit, receipt], ct)` on the children you enqueued (a `TimeSpan` before the token sets a deadline), or `MapAsync` when the children come from a list | the parent parks instead of occupying a worker |
 | `jobs.CallAsync` or `handle.WaitAsync()` on an injected `IJobs` inside a handler | `await ctx.CallChildAsync("label", ShippingJobs.PrintLabel(input), ct)` (in these samples `print-label` returns a `ShipmentLabel`; in `docs/first-job.md` it returns nothing), or `EnqueueChildAsync` and a wait later | an `IJobs` wait holds the worker until the job ends or the wait times out, and each re-entry enqueues another job; a child call parks the job, and its name finds the same child |
 | `Task.WhenAll` over several `CallChildAsync` calls | `EnqueueChildAsync` each, then one `await ctx.WaitChildrenAsync([email, sms], ct)` | the group wait wakes the parent only when the child it waits on lands, where `Task.WhenAll` wakes it on every landing, and a timeout on it is one deadline for every child |
+| `==` between a ref you hold bare (outbox staging's answer, a ref read from your own column) and one Acta answered | `a.Bare == b.Bare`, or `a.Value == b.Value` | on a named ledger Acta answers addresses (`job_...@eu`), and `==` compares the address too |
+| storing or sending a ref as it prints (a variable, a result, a child's input, a column of your own) | `jobRef.Bare`, or `jobRef.Value` | a stored address names the ledger, so after a rename it opens only while the old name stays an alias |
+| `ctx.JobRef` as text in a name or a key (`$"lock-{ctx.JobRef}"`) | `ctx.JobRef.Value` behind a letter in a step, variable, signal, timer or child name (`$"audit.j{ctx.JobRef.Value:N}"`), `ctx.JobRef.Bare` in a lock or idempotency key | the name rule refuses `_` and `@`, and a key built from the address changes when the ledger is named or renamed, so a job in flight would replay under other keys |
 | `DateTime.Now` | `DateTime.UtcNow`, or a value from the input | the ledger is UTC throughout |
 
 ## Waiting for an outside event
@@ -518,8 +521,8 @@ must be refused, and give an enum a first value that grants nothing (`Unset`).
   a minute, so one appears up to about two minutes after the failure. A handler that wants one now
   writes it: `await ctx.AlertAsync("Stock low", "Bin 7 is empty", AlertSeverityCode.Warning, ct: ct)`.
   An alert raised that way stays open until something resolves it: `AlertAsync` answers its `AlertRef`, and
-  `acta.Alerts.ResolveAsync(alertRef)` resolves it from the step that fixed the cause (keep the ref in a variable
-  across waits). One raised with a
+  `acta.Alerts.ResolveAsync(alertRef)` resolves it from the step that fixed the cause (keep `alertRef.Bare` in a
+  variable across waits: a variable keeps a ref as it prints, and an address the ledger does not answer to after a rename fails the job). One raised with a
   `deduplicationKey` resolves by that key from any job of its namespace, the job that opened it or another:
   `await ctx.ResolveAlertAsync("stock-low-bin-7", ct)` answers true when it resolved an open one, and
   `ctx.ResolveAlertAsync("stock-low-bin-7", "restocked by Sara", ct)` puts the reason on its `alert.resolved` event. The row is written at once; its delivery to
@@ -578,7 +581,7 @@ argument `jobs` is reserved for it: a host started with `jobs` as its first argu
 switches such as `--environment Staging`, runs the verb as the host starts and exits, so an app's own launcher never
 passes `jobs` there. Code before `app.Run` still runs on that path; guard host-only startup work (seeding, your own
 files) with `if (!args.Contains("jobs"))`.
-Keep the job ref an enqueue returns (`job_...`); it is the job's public identity everywhere.
+Keep the job ref an enqueue returns (`job_...`); it is the job's public identity everywhere. On a named ledger it comes back as an address (`job_...@eu`), and what you store is its `Bare`.
 
 ```bash
 dotnet run --no-build -v q -- jobs status  <job-ref> --json   # {"jobRef":"job_...","status":"succeeded"}
@@ -607,7 +610,7 @@ dotnet run --no-build -v q -- jobs events  <job-ref> --json   # the timeline, ne
 - The verbs run beside the running app, on SQLite too: a read opens the file read-only, a control verb is one
   short write that waits its turn, and none of them starts a worker, migrates, or deploys (`migrate`, `deploy`
   and `debug` are the verbs that do).
-- Exit codes: 0 found, applied, or already in state, 1 rejected or failed, 2 job not found, 64 usage error, 130 cancelled.
+- Exit codes: 0 found, applied, or already in state, 1 rejected or failed, 2 job not found, 64 usage error or a ref addressed to another ledger, 130 cancelled.
 - On SQLite the reads open the file read-only: before `jobs migrate` has run they create nothing, print
   ``not provisioned; run `<app> jobs migrate` ``, and exit 1.
 - `status`, `info`, `result`, `explain`, and `events` read. `cancel`, `pause`, `resume`, `restart`,

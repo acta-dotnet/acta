@@ -35,7 +35,11 @@ internal static class AlertsEndpoints
                     await call.Operations.Alerts.ListAsync(bound.Query with { Job = await call.JobIdAsync(bound.Job) }, call.Ct),
                 [
                     new QueryParameterDoc("jobNamespace", QueryParameterKind.String, "Only alerts raised in this namespace."),
-                    new QueryParameterDoc("jobRef", QueryParameterKind.String, "Only alerts attached to this job ref."),
+                    new QueryParameterDoc(
+                        "jobRef",
+                        QueryParameterKind.String,
+                        "Only alerts attached to this job ref." + RouteKeys.Addressed
+                    ),
                     new QueryParameterDoc(
                         "severityAtLeast",
                         QueryParameterKind.String,

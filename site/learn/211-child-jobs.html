@@ -81,7 +81,7 @@
 <span class="k">var</span> joined = <span class="k">await</span> context.WaitChildrenAsync([bottom, middle, head], ct);
 <span class="k">foreach</span> (<span class="k">var</span> outcome <span class="k">in</span> joined.Failed)
 {
-    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;child {outcome.JobRef} ended {outcome.Status}; see its job events for the reason&quot;</span>, ct);
+    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason&quot;</span>, ct);
 }</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Wait for all of them, and decide what a failed child means</h2>
@@ -93,7 +93,7 @@
 <span class="hl"><span class="k">var</span> joined = <span class="k">await</span> context.WaitChildrenAsync([bottom, middle, head], ct);</span>
 <span class="hl"><span class="k">foreach</span> (<span class="k">var</span> outcome <span class="k">in</span> joined.Failed)</span>
 <span class="hl">{</span>
-<span class="hl">    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;child {outcome.JobRef} ended {outcome.Status}; see its job events for the reason&quot;</span>, ct);</span>
+<span class="hl">    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason&quot;</span>, ct);</span>
 <span class="hl">}</span>
 
 <span class="k">var</span> b = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(bottom, ct);
@@ -104,7 +104,7 @@
 <figure class="listing"><figcaption><span class="file">child-jobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy child-jobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> joined = <span class="k">await</span> context.WaitChildrenAsync([bottom, middle, head], ct);
 <span class="k">foreach</span> (<span class="k">var</span> outcome <span class="k">in</span> joined.Failed)
 {
-    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;child {outcome.JobRef} ended {outcome.Status}; see its job events for the reason&quot;</span>, ct);
+    <span class="k">await</span> context.FailAsync(<span class="s">$&quot;child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason&quot;</span>, ct);
 }
 
 <span class="hl"><span class="k">var</span> b = <span class="k">await</span> context.GetChildResultAsync&lt;Snowball&gt;(bottom, ct);</span>

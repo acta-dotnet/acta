@@ -30,8 +30,8 @@ namespace Acta;
 /// <param name="DurationMs">How long the recorded work took, in milliseconds, when the event measures it.</param>
 /// <param name="WaitMs">How long the execution sat due before a worker claimed it, in milliseconds, when the event measures it.</param>
 /// <param name="Message">The event's message, when it has one.</param>
-/// <param name="Actor">Who performed the action: the operator an operator verb was given, as text, or the job's own id on a state reset its
-/// handler asked for; null on an event the engine or a worker wrote, and when the operator was unknown.</param>
+/// <param name="Actor">Who performed the action: the operator an operator verb was given, as text, or the job's own bare ref when its
+/// handler reset its state or resolved an alert; null on an event the engine or a worker wrote, and when the operator was unknown.</param>
 /// <param name="DetailsText">The event's details as text, when it has any.</param>
 public sealed record ListEventsItem(
     [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)] long EventId,

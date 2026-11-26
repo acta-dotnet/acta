@@ -87,6 +87,14 @@ Execution is at-least-once, and a handler re-enters from the top with its comple
 - **A recurring firing still running when its definition is retired is cancelled** unless it succeeds or spends its failure budget, which return the permanent job to `Idle` as usual. A cancelled permanent job stays cancelled after a deploy reactivates the definition, so restart it. While the definition stays retired, retention removes the job once its retention runs out, and the next deploy that declares the definition writes a fresh permanent job.
 - **A worker learns of a retire on its next heartbeat**, so an attempt that starts in that gap still runs once. A job its handler paused stays Paused until it is resumed or cancelled.
 
+## Ledger identity
+
+A ledger is one Acta database, and its name is optional ([ledger identity](./operator-guide.md#ledger-identity)).
+
+- **A running host keeps the ledger it loaded.** It reads the `ledgers` row when it starts, after its own deploy commits, and before it refuses an address its copy does not answer to; nothing refreshes it on a timer. After a hand rename it prints the old name until one of those happens, so hosts print and accept different names until each has restarted, and a rename ends with restarting every host ([Rename Or Describe The Ledger](./operator-guide.md#rename-or-describe-the-ledger)).
+- **A service container nobody started hands out bare refs.** The ledger loads when the host starts, so code that resolves `IJobs` from a container it never starts gets bare refs on a named ledger until something reads the ledger, such as `operations.Ledger.GetAsync()`. A bare ref passes everywhere, and it equals the job's address only by `Bare`.
+- **A host that runs no worker neither creates nor names the ledger.** Only a deploy does, and such a host's `jobs deploy` and `jobs migrate` deploy nothing, so a database that only such hosts deploy to has no ledger and hands out bare refs. Its starts and verbs still refuse a configured name a named ledger does not answer to.
+
 ## Dashboard and API exposure
 
 Authentication is the host's: Acta ships none. The surface is local-only by default with controls off, and behind a reverse proxy on the same host `LocalOnly` protects nothing.
@@ -148,8 +156,9 @@ runs and is tested with READ_COMMITTED_SNAPSHOT on and off: no Acta statement wa
 application's open transaction, except the write-write waits RCSI has too (the same lane, parent
 row, or idempotency key), a lookup of the very job that transaction is still enqueuing, and a
 statement of that transaction that locks a whole page or table, which no read can skip. Without RCSI
-two things differ: a tree cancel waits for a transaction that is enqueuing a child into the tree, and
-Explain is not one snapshot. In both modes a dashboard page or count can briefly miss a row another
+these differ: a tree cancel waits for a transaction that is enqueuing a child into the tree, Explain is
+not one snapshot, and the read of the `ledgers` row that every deploy, host start and CLI verb makes waits
+for a transaction that holds the row, such as a hand edit left open, up to the command timeout. In both modes a dashboard page or count can briefly miss a row another
 transaction is changing, and a retire can leave a job another transaction holds at that instant
 unfinished under the retired definition. Acta turns READ_COMMITTED_SNAPSHOT on only in a database its
 development flag has just created, and leaves the setting as it is everywhere else.

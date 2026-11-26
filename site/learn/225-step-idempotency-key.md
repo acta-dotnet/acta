@@ -82,7 +82,7 @@ The lines that matter:
 public Task<Charge> Handle(JobContext ctx, CancellationToken ct) =>
     ctx.RunStepAsync(
         "charge-fee",
-        (step, ct) => payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef}", step.IdempotencyKey, ct),
+        (step, ct) => payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef.Bare}", step.IdempotencyKey, ct),
         ct
     );
 ```
@@ -97,7 +97,7 @@ public sealed class MonthlyFeeJob(PaymentProvider payments)
     public Task<Charge> Handle(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync(
             "charge-fee",
-            (step, ct) => payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef}", step.IdempotencyKey, ct),
+            (step, ct) => payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef.Bare}", step.IdempotencyKey, ct),
             ct
         );
 }
@@ -174,7 +174,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
    - a) A new key, since the retry is a later execution
    - b) The key the first run sent, and the provider answers with the charge it kept
    - c) Nothing, since the step is skipped
-   - Answer: b. The key is made from the job's ref, the step's name and the execution that started the step's row, and the retry runs the same row.
+   - Answer: b. The key is made from the job's UUID, the step's name and the execution that started the step's row, and the retry runs the same row.
 2. Two jobs are enqueued for one order, and each charges in a step named `"charge-card"`. How many charges can the provider take?
    - a) One, since the steps share a name
    - b) Two, since each job has its own ref and so each step has its own key

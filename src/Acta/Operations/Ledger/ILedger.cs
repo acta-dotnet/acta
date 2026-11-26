@@ -18,8 +18,8 @@ public interface ILedger
 
     /// <summary>
     /// Which ledger this database is, or null when it had none, as before its first deploy, when this process read it.
-    /// The process reads it once and answers the same after that; a deploy from this process replaces it once the deploy
-    /// commits.
+    /// The process reads it once and answers the same after that, until a deploy from this process commits or a ref
+    /// addressed to a name its copy does not answer to makes it read the row again.
     /// </summary>
     Task<GetLedgerResponse?> GetAsync(CancellationToken ct = default);
 }

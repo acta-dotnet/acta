@@ -530,8 +530,9 @@ Server scopes constraint names and PostgreSQL index names to the schema, not the
 ### Identifier suffixes
 
 - **`_ref`** is the uuid behind a public handle: the column stores the uuid, and the API renders it as a
-  prefix plus its 32 hex digits (`job_ref` is `job_...`, `worker_ref` is `wrk_...`). A uuid with no rendered
-  handle is never a `_ref`.
+  prefix plus its 32 hex digits and, for a job, worker or alert on a named ledger (a ledger is one Acta
+  database), `@` and the ledger's name; the column holds the bare uuid either way (`job_ref` is `job_...`,
+  `worker_ref` is `wrk_...`). A uuid with no rendered handle is never a `_ref`.
 - **`_id`** is a numeric identity, a uuid with no rendered handle, or a standard string identifier kept as its
   standard writes it (`time_zone_id`, an IANA tz id).
 - **`_name`** is a name: Acta's vocabulary, ASCII `dotted.kebab-case`, trimmed and lowercased on input, so it compares
@@ -623,8 +624,9 @@ Its integer stays behind the boundary; the entity's naming determines its public
 
 **Rule A: refs are for entities without a stable unique name.** Apply the same rule to every entity:
 
-- **Unnamed entities** use a public ref: Job, Alert, Worker. A job's definition name does not uniquely
-  name the job instance.
+- **Unnamed entities** use a public ref: Job, Alert, Worker, Ledger. A job's definition name does not
+  uniquely name the job instance, and a ledger's name is optional and an operator can change it, so a
+  ledger's handle is a ref too, which Acta only prints.
 - **Named entities** use their name or a composed path within the required scope: Definition,
   Namespace, Tenant, Lane, Schedule. A schedule uses `namespace/job/schedule-name`. Being a first-class
   entity does not itself require a ref.
@@ -636,24 +638,34 @@ feature; names and paths remain convenient lookups. A new declaration under a di
 the normal named-entity rule. Numeric ids remain internal, subject to the in-process and SQL exceptions
 below.
 
-Ledger positions and counters are not caught by this rule - `jobEventId`,
+Ledger positions and counters are not caught by this rule - `eventId`,
 `executionNumber`, `occurrenceCount`, `failureCount`, `version` are *values*, and a value is allowed to
-be a number.
+be a number, written as a string of digits on the wire when it can pass 2^53, as `eventId` can.
 
 A ref is the prefix plus the UUIDv7's 32 lowercase hex digits, its `N` format:
-`job_01a14f4e954e7bf68ac609f3fcad8e3d`. It copies with a double-click and searches as one word, and it
+`job_01a14f4e954e7bf68ac609f3fcad8e3d`. On a named ledger the ref Acta hands out is its address, with `@`
+and the ledger's name after it. The bare ref copies with a double-click and searches as one word, and it
 reads in creation order. **The prefix is exactly three letters plus an underscore** - `job_`, `alr_`,
-`wrk_` - so a pasted handle names its own entity and a ref for the wrong one fails to parse rather
-than resolving. Parsing takes the prefix exactly and the hex in any casing, then for a job, worker, or alert
+`wrk_`, and `ldg_` for a ledger's own ref, which carries no address - so a pasted handle names its own
+entity and a ref for the wrong one fails to parse rather than resolving. Parsing takes the prefix exactly and the hex in any casing, then for a job, worker, or alert
 ref an optional address, `@` and a ledger name as written, and nothing else: no dashed or bare Guid.
 Emission is always lowercase. Refs
 are minted in C# and passed into the write, never defaulted by the database, so a deduplicated repeat
 keeps the ref its first firing minted.
 
+A ref that leaves the engine is addressed to the session's ledger, and no ref Acta stores carries an
+address. A row's `JobRef`, `WorkerRef`, or `AlertRef` member, read by a generated projection, takes the
+session's ledger name, so the row resolves with `session.LedgerName`; a `Guid` member stays bare. A ref is
+built bare from a Guid only where it is stored or is in no ledger yet, as an outbox row's is.
+`RefAddressTests` holds the projection rule and the bare-ref rule, each with its list of the rows and files
+where bare is right and why, and `NamedLedgerStoresBareRefsSpec` scans every table for an address on a named
+ledger.
+
 The boundary has three sides, and only two of them are inside it:
 
 - **HTTP/JSON and the CLI are inside.** No integer identity appears in a payload, a route, a query
-  parameter, or a printed line. Named entities - definition, namespace, tenant, lane, schedule - use
+  parameter, or a printed line, except an event's `entityId`, a string of digits that still names a subject
+  whose row is gone. Named entities - definition, namespace, tenant, lane, schedule - use
   their natural name/path (`{jobNamespace}/{jobName}`, `{tenantName}`,
   `{jobNamespace}/{jobName}/{scheduleName}`) and carry no ref unless identity-preserving renames require
   one under Rule A.

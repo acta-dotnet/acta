@@ -24,7 +24,7 @@ var head = await context.EnqueueChildAsync("head", new RollSnowball("head", inpu
 var joined = await context.WaitChildrenAsync([bottom, middle, head], ct);
 foreach (var outcome in joined.Failed)
 {
-    await context.FailAsync($"child {outcome.JobRef} ended {outcome.Status}; see its job events for the reason", ct);
+    await context.FailAsync($"child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason", ct);
 }
 ```
 
@@ -38,7 +38,7 @@ The lines that matter:
 var joined = await context.WaitChildrenAsync([bottom, middle, head], ct);
 foreach (var outcome in joined.Failed)
 {
-    await context.FailAsync($"child {outcome.JobRef} ended {outcome.Status}; see its job events for the reason", ct);
+    await context.FailAsync($"child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason", ct);
 }
 ```
 
@@ -52,7 +52,7 @@ var head = await context.EnqueueChildAsync("head", new RollSnowball("head", inpu
 var joined = await context.WaitChildrenAsync([bottom, middle, head], ct);
 foreach (var outcome in joined.Failed)
 {
-    await context.FailAsync($"child {outcome.JobRef} ended {outcome.Status}; see its job events for the reason", ct);
+    await context.FailAsync($"child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason", ct);
 }
 
 var b = await context.GetChildResultAsync<Snowball>(bottom, ct);
@@ -76,7 +76,7 @@ In `child-jobs.cs` (excerpt):
 var joined = await context.WaitChildrenAsync([bottom, middle, head], ct);
 foreach (var outcome in joined.Failed)
 {
-    await context.FailAsync($"child {outcome.JobRef} ended {outcome.Status}; see its job events for the reason", ct);
+    await context.FailAsync($"child {outcome.JobRef.Bare} ended {outcome.Status}; see its job events for the reason", ct);
 }
 
 var b = await context.GetChildResultAsync<Snowball>(bottom, ct);

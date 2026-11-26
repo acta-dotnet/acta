@@ -89,7 +89,7 @@ job_ref                               definition_name  job_status  failure_count
 01a1b2dc-c4c3-7ba6-9225-fd934de999c0  sys.alerts       idle        0
 ```
 
-In SQL a ref is the UUID itself; the API, the CLI, and the dashboard write the same value as `job_` and its 32 hex digits. The other two rows are Acta's own retention and alert jobs, which run the same way yours do. Stop the app and start it again: the rows are there, and so is every event of each job in `events_view`.
+In SQL a ref is the UUID itself; the API, the CLI, and the dashboard write the same value as `job_` and its 32 hex digits, followed by `@` and the database's ledger name when it has one ([refs](./docs/developer-guide.md#three-identities)). The other two rows are Acta's own retention and alert jobs, which run the same way yours do. Stop the app and start it again: the rows are there, and so is every event of each job in `events_view`.
 
 The dashboard at `/acta` on the same port reads the same tables. Here it is on a larger system, mid-run:
 

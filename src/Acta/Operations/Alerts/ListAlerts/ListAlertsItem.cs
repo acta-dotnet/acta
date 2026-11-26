@@ -7,7 +7,7 @@ namespace Acta;
 /// </summary>
 /// <param name="AlertId">The alert's internal id; the JSON omits it and carries alertRef.</param>
 /// <param name="JobId">The internal id of the job the alert is about; the JSON omits it and carries jobRef.</param>
-/// <param name="AlertRef">The alert's ref, alr_ followed by 32 hex digits.</param>
+/// <param name="AlertRef">The alert's ref; on a named ledger, its address.</param>
 /// <param name="JobNamespace">The namespace the alert belongs to.</param>
 /// <param name="JobRef">The ref of the job the alert is about, when it is about a job.</param>
 /// <param name="Severity">The alert's severity.</param>

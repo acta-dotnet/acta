@@ -22,7 +22,13 @@ public class JobOutcome
     }
 
     public long JobId { get; }
+
+    /// <summary>
+    /// The job's ref: on a handler's wait for a child, the child's ref as the wait was given it; on a caller's wait, the
+    /// ref as the ledger prints it.
+    /// </summary>
     public JobRef JobRef { get; }
+
     public JobStatusCode Status { get; }
 
     /// <summary>

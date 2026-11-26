@@ -20,8 +20,9 @@ public sealed class SqlProviderOptions
 
     /// <summary>
     /// The name of the ledger this host's database is, <c>[a-z][a-z0-9]{0,7}</c>, trimmed and lowercased. Left out, nothing
-    /// is named and nothing is checked. Set, a deploy names an unnamed ledger with it, and a deploy or a host start is
-    /// refused when the database is a ledger that answers to other names.
+    /// is named and nothing is checked. Set, a deploy names an unnamed ledger with it, and a deploy, a host start, or a CLI
+    /// verb is refused when the database is a ledger that answers to other names. An empty or whitespace name is refused,
+    /// not read as unset.
     /// </summary>
     public string? LedgerName { get; set; }
 

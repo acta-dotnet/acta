@@ -2611,7 +2611,7 @@
           {
             "name": "parentJobRef",
             "in": "query",
-            "description": "Only direct children of this parent job ref.",
+            "description": "Only direct children of this parent job ref. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "schema": {
               "type": "string"
             }
@@ -11491,7 +11491,7 @@
           {
             "name": "jobRef",
             "in": "query",
-            "description": "Only alerts attached to this job ref.",
+            "description": "Only alerts attached to this job ref. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "schema": {
               "type": "string"
             }
@@ -15159,7 +15159,7 @@
           {
             "name": "jobRef",
             "in": "query",
-            "description": "Only events for this job ref.",
+            "description": "Only events for this job ref. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "schema": {
               "type": "string"
             }
@@ -15167,7 +15167,7 @@
           {
             "name": "lineageRootJobRef",
             "in": "query",
-            "description": "Only events in this lineage root's tree.",
+            "description": "Only events in this lineage root's tree. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "schema": {
               "type": "string"
             }
@@ -15209,7 +15209,7 @@
           {
             "name": "workerRef",
             "in": "query",
-            "description": "Only events recorded by this worker ref.",
+            "description": "Only events recorded by this worker ref. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "schema": {
               "type": "string"
             }
@@ -16086,7 +16086,7 @@
         "type": "object",
         "properties": {
           "alertRef": {
-            "description": "The alert's ref, alr_ followed by 32 hex digits.",
+            "description": "The alert's ref; on a named ledger, its address.",
             "$ref": "#/components/schemas/AlertRef"
           },
           "action": {
@@ -17347,7 +17347,7 @@
         "type": "object",
         "properties": {
           "jobRef": {
-            "description": "The job's ref, job_ followed by 32 hex digits.",
+            "description": "The job's ref; on a named ledger, its address.",
             "$ref": "#/components/schemas/JobRef"
           },
           "jobNamespace": {
@@ -17527,7 +17527,7 @@
         "type": "object",
         "properties": {
           "alertRef": {
-            "description": "The alert's ref, alr_ followed by 32 hex digits.",
+            "description": "The alert's ref; on a named ledger, its address.",
             "$ref": "#/components/schemas/AlertRef"
           },
           "jobNamespace": {
@@ -18371,7 +18371,7 @@
         "type": "object",
         "properties": {
           "jobRef": {
-            "description": "The job's ref, job_ followed by 32 hex digits.",
+            "description": "The job's ref; on a named ledger, its address.",
             "$ref": "#/components/schemas/JobRef"
           },
           "jobName": {
@@ -18416,7 +18416,7 @@
         "type": "object",
         "properties": {
           "jobRef": {
-            "description": "The job's ref, job_ followed by 32 hex digits.",
+            "description": "The job's ref; on a named ledger, its address.",
             "$ref": "#/components/schemas/JobRef"
           },
           "jobNamespace": {
@@ -18630,7 +18630,7 @@
         "type": "object",
         "properties": {
           "jobRef": {
-            "description": "The job's ref, job_ followed by 32 hex digits.",
+            "description": "The job's ref; on a named ledger, its address.",
             "$ref": "#/components/schemas/JobRef"
           },
           "kind": {
@@ -19191,7 +19191,7 @@
         "type": "object",
         "properties": {
           "workerRef": {
-            "description": "The worker's ref, wrk_ followed by 32 hex digits.",
+            "description": "The worker's ref; on a named ledger, its address.",
             "$ref": "#/components/schemas/WorkerRef"
           },
           "jobNamespace": {
@@ -19312,7 +19312,7 @@
       },
       "JobRef": {
         "type": "string",
-        "description": "A job's public reference: job_ followed by the 32 lowercase hex digits of a UUID, such as job_01a14f4e954e7bf68ac609f3fcad8e3d. A named ledger hands out its address, which adds @ and its name, such as @eu. Every API addresses a job by it and refuses one addressed to another ledger: over HTTP, a 400 with reasonCode ledger-mismatch. It copies and searches as one word, and reads in creation order."
+        "description": "A job's public reference: job_ followed by the 32 lowercase hex digits of a UUID, such as job_01a14f4e954e7bf68ac609f3fcad8e3d. A named ledger hands out its address, which adds @ and its name (@eu). Every API addresses a job by it and refuses one addressed to another ledger: over HTTP, a 400 with reasonCode ledger-mismatch. A bare ref copies and searches as one word; refs read in creation order."
       },
       "JobStatusCode": {
         "examples": [
@@ -19355,7 +19355,7 @@
         "type": "object",
         "properties": {
           "alertRef": {
-            "description": "The alert's ref, alr_ followed by 32 hex digits.",
+            "description": "The alert's ref; on a named ledger, its address.",
             "$ref": "#/components/schemas/AlertRef"
           },
           "jobNamespace": {
@@ -20081,7 +20081,7 @@
               "null",
               "string"
             ],
-            "description": "Who performed the action: the operator an operator verb was given, as text, or the job's own id on a state reset its handler asked for; null on an event the engine or a worker wrote, and when the operator was unknown."
+            "description": "Who performed the action: the operator an operator verb was given, as text, or the job's own bare ref when its handler reset its state or resolved an alert; null on an event the engine or a worker wrote, and when the operator was unknown."
           },
           "detailsText": {
             "type": [
@@ -20278,7 +20278,7 @@
         "type": "object",
         "properties": {
           "jobRef": {
-            "description": "The job's ref, job_ followed by 32 hex digits.",
+            "description": "The job's ref; on a named ledger, its address.",
             "$ref": "#/components/schemas/JobRef"
           },
           "jobNamespace": {
@@ -20725,7 +20725,7 @@
         "type": "object",
         "properties": {
           "jobRef": {
-            "description": "The ref of the job the row would enqueue.",
+            "description": "The bare ref of the job the row would enqueue: the row is in no ledger yet.",
             "$ref": "#/components/schemas/JobRef"
           },
           "jobNamespace": {
@@ -21224,7 +21224,7 @@
         "type": "object",
         "properties": {
           "workerRef": {
-            "description": "The worker's ref, wrk_ followed by 32 hex digits.",
+            "description": "The worker's ref; on a named ledger, its address.",
             "$ref": "#/components/schemas/WorkerRef"
           },
           "jobNamespace": {
@@ -22093,7 +22093,7 @@
         "type": "object",
         "properties": {
           "alertRef": {
-            "description": "The alert's ref, alr_ followed by 32 hex digits.",
+            "description": "The alert's ref; on a named ledger, its address.",
             "$ref": "#/components/schemas/AlertRef"
           },
           "action": {

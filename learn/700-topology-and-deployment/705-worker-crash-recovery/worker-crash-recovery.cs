@@ -86,7 +86,7 @@ if (mode == "enqueue")
     var enqueued = await jobs.EnqueueAsync(new CrashRecoveryProbe($"probe-{sessionId}", sessionId), o =>
         o.IdempotencyKey(IdempotencyKey.ForDefinition("crash-recovery-probe", $"crash-recovery-probe-{sessionId}"))
     );
-    File.WriteAllText(currentJobFile, enqueued.JobRef.ToString());
+    File.WriteAllText(currentJobFile, enqueued.JobRef.Bare.ToString());
     Console.WriteLine($"Enqueued {enqueued.JobRef}. Worker A should claim it and terminate at the marked failure point.");
     await host.StopAsync();
     return;

@@ -8,7 +8,7 @@ namespace Acta;
 /// whether that heartbeat is stale.
 /// </summary>
 /// <param name="WorkerId">The worker's internal id; the JSON omits it and carries workerRef.</param>
-/// <param name="WorkerRef">The worker's ref, wrk_ followed by 32 hex digits.</param>
+/// <param name="WorkerRef">The worker's ref; on a named ledger, its address.</param>
 /// <param name="JobNamespace">The namespace the worker runs jobs for.</param>
 /// <param name="Status">The worker's status.</param>
 /// <param name="HostName">The name of the machine the worker runs on.</param>

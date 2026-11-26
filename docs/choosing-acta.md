@@ -263,7 +263,7 @@ because Acta also schedules jobs.
 | Continuations / batches | Child jobs and fan-out / fan-in APIs |
 | Job parameters | The handler's parameters: one input record, or several parameters stored as one JSON record |
 | Job history / logs | Durable `events`, `jobs_view`, dashboard/API, CLI, and `events_view` SQL |
-| Application logs | Use normal app logging and correlate with `JobRef` / `JobId` when needed |
+| Application logs | Use normal app logging and correlate by `JobRef`, which Acta's own log lines carry as `ActaJobRef` |
 
 The event timeline is the durable job log: operators query `acta.events_view`, open the dashboard's
 Events page, drill into a job's timeline, or use the CLI.
@@ -340,7 +340,7 @@ control actions.
 - Convert recurring work to `[Job]` + `[Schedule]`.
 - Keep platform clocks only when the organization already standardizes on them.
 - Add idempotency keys to platform-triggered jobs and user-triggered duplicate-prone jobs.
-- Use `JobContext.JobRef` or `JobContext.JobId` in logger scopes for correlation.
+- Use `JobContext.JobRef` in logger scopes for correlation.
 - Wrap side effects in durable steps so a retry skips the ones that completed; a crash before a step records its outcome can still repeat it, so the side effect needs the provider's idempotency key, a check (`RunStepWithCheckAsync`), or `AtMostOnce()`.
 - Teach operators to start with `jobs_view`, `events_view`, the dashboard, and `jobs explain`.
 

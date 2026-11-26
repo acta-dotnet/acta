@@ -30,7 +30,7 @@ internal static class RouteKeys
             "The checkpoint's name exactly as the checkpoint list shows it, sys names included; it is not folded to lowercase.",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    private const string Addressed = " A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.";
+    internal const string Addressed = " A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.";
 
     public static string Value(HttpContext http, string name) => (string)http.Request.RouteValues[name]!;
 

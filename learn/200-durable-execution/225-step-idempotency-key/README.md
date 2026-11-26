@@ -24,7 +24,7 @@
 
 <details><summary>Answer</summary>
 
-The key the first run sent, and the provider answers with the charge it kept. The key is made from the job's ref, the step's name and the execution that started the step's row, and the retry runs the same row.
+The key the first run sent, and the provider answers with the charge it kept. The key is made from the job's UUID, the step's name and the execution that started the step's row, and the retry runs the same row.
 
 </details>
 

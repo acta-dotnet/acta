@@ -249,7 +249,8 @@ forms with a delay or an instant and answers the same handles.
 
 ### The ref is the job's identity
 
-`job.JobRef` is `job_` and 32 hex digits, minted at enqueue, stable for the job's life, and the one id
+`job.JobRef` is `job_` and 32 hex digits, followed by `@` and the database's ledger name when it has one
+([Three identities](./developer-guide.md#three-identities)), minted at enqueue, stable for the job's life, and the one id
 that leaves the process: it goes into your logs, your responses, and the dashboard's URL. An endpoint
 takes it as a `JobRef` route parameter, as the handlers above do, and every `IJobs` call accepts it as
 it is. `JobRef.TryParse` reads one from text, and `jobs.GetHandleAsync(jobRef)` gets a handle again. The

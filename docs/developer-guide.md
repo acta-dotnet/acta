@@ -55,11 +55,17 @@ permanent job through a real worker crash.
 
 ### Three identities
 
-- `JobId`: the internal numeric id, for joins, logs, and SQL debugging. A job's own JSON never carries it; an event names its subject by it (`entityId`, a string of digits in JSON, as the event's own `eventId` is) and by its ref (`Subject`, null once the job's row is gone).
-- `JobRef`: the public handle, `job_` plus the 32 hex digits of a UUID, such as `job_01a14f4e954e7bf68ac609f3fcad8e3d`, so a ref copies and searches as one word. A ref Acta creates is a UUIDv7, so those sort by creation time; a job enqueued from SQL with no ref gets a random one. Parsing takes exactly that form, with the hex in any casing; a dashed or bare Guid does not parse. Once retention removes a job's row, a lookup by its ref finds nothing: its alerts go with it, and its events carry the numeric `JobId` until their own retention runs out. An explicit purge removes the job's events and alerts with it and leaves one `job.purged` event whose details carry the ref.
+- `JobId`: the internal numeric id, for joins and SQL debugging. A job's own JSON never carries it; an event names its subject by it (`entityId`, a string of digits in JSON, as the event's own `eventId` is) and by its ref (`Subject`, null once the job's row is gone).
+- `JobRef`: the public handle, `job_` plus the 32 hex digits of a UUID, such as `job_01a14f4e954e7bf68ac609f3fcad8e3d`. A ledger is one Acta database, and it can have a name ([Ledger identity](./operator-guide.md#ledger-identity)). On a named ledger every ref Acta hands out is an address, the ref plus `@` and the ledger's name (`job_01a14f4e954e7bf68ac609f3fcad8e3d@eu`), and `Bare` is the same ref without it. A ref Acta creates is a UUIDv7, so those sort by creation time; a job enqueued from SQL with no ref gets a random one. Parsing takes the bare form or an address, with the hex in any casing; a dashed or bare Guid does not parse. Once retention removes a job's row, a lookup by its ref finds nothing: its alerts go with it, and its events carry the numeric `JobId` until their own retention runs out. An explicit purge removes the job's events and alerts with it and leaves one `job.purged` event whose details carry the ref.
 - `IdempotencyKey`: the caller's key for a root job, unique within the namespace while the job holding it exists; retention frees it.
 
 `JobRequestBuilder.IdempotencyKeyFor(businessKey)` composes `<job-name>:<business-key>`. The static `IdempotencyKey` helpers (`ForDefinition`, `PerHour`, `PerDay`, `PerTimeBucket`, `ForTenant`, `AcrossDefinitions`) compose a final key for `JobEnqueueOptionsBuilder.IdempotencyKey(key)`. Keys are case-exact, so `Order-1` and `order-1` are two keys, and namespace-scoped, never tenant-scoped: compose a tenant-relative key with `IdempotencyKey.ForTenant(tenantName, businessKey)`. A key shared across definitions returns the job that holds it, whatever its definition, and a typed wait on that job throws when its definition, as this process registers it, produces a different result type.
+
+A ref's equality includes its address: `==` compares the identity and the ledger's name, so a bare ref is not equal to the same job's address. Compare `.Value`, or `.Bare` on both sides. A ref Acta answers bare, such as the one outbox staging returns, equals the job's address, as `jobs.GetAsync` answers it, only by `Bare`.
+
+Store and send `Bare`, or `.Value`. A ref put in a variable, a result, a child's input, or a table of your own is kept as it prints, so an address stored before the ledger is renamed opens only while the old name stays one of the ledger's aliases. A key built from a ref takes `Bare` too, and a name takes `.Value` ([Renaming a step, variable, signal or timer](#renaming-a-step-variable-signal-or-timer)).
+
+Every call takes a bare ref, and an address when the ledger answers to its name: its current one or an alias. Any other address throws `LedgerMismatchException` before the ref is used, and a ledger with no name refuses every address. Thrown inside a handler, it fails the job at once, with no retry. Acta's HTTP API answers it 400 with the `reasonCode` `ledger-mismatch`; an endpoint of your own that passes a caller's ref to Acta maps it to a 400 itself, since unmapped it surfaces as a 500.
 
 ### Namespace vs tenant
 
@@ -218,7 +224,7 @@ A check usually prevents the repeat and can still let one through. An at-most-on
 
 #### The step's idempotency key
 
-Every step body and check is handed the step: `(step, ct) => ...`. `step.IdempotencyKey` is a key for the step's outside effect, and it stays the same for as long as the step's row does: across a retry, a crash, a reclaim, a restart, and a later firing of a permanent job that finishes a step an earlier firing began. It is new when the step's row is new in a later execution: after `ctx.ResetStateAsync` when the next firing runs, and after a failed at-most-once step is restarted. The key is a UUID (version 8) in its dashed lowercase form, 36 characters, derived from the job's ref, the step's name, and the execution that started the step's row, so it fits a provider that takes only a UUID or caps a key near 36 characters. `step.IdempotencyKeyFor("refund")` gives each of several effects in one body a key of its own, and `IJobs.ListStepsAsync` reads a step's key back as `IdempotencyKey`, to find its effect at the provider.
+Every step body and check is handed the step: `(step, ct) => ...`. `step.IdempotencyKey` is a key for the step's outside effect, and it stays the same for as long as the step's row does: across a retry, a crash, a reclaim, a restart, and a later firing of a permanent job that finishes a step an earlier firing began. It is new when the step's row is new in a later execution: after `ctx.ResetStateAsync` when the next firing runs, and after a failed at-most-once step is restarted. The key is a UUID (version 8) in its dashed lowercase form, 36 characters, derived from the job's UUID, the step's name, and the execution that started the step's row, so it fits a provider that takes only a UUID or caps a key near 36 characters. `step.IdempotencyKeyFor("refund")` gives each of several effects in one body a key of its own, and `IJobs.ListStepsAsync` reads a step's key back as `IdempotencyKey`, to find its effect at the provider.
 
 ```csharp
 var charge = await ctx.RunStepAsync(
@@ -964,7 +970,7 @@ await tx.CommitAsync(ct);
 
 With EF Core or another ORM, cast the unwrapped transaction (`(NpgsqlTransaction)efTx.GetDbTransaction()`).
 
-- Staging returns the `JobRef` of the job the relay enqueues for the row. The ref is minted when you stage, so you can store it beside your own rows in the same transaction; like them, it is provisional until you commit. A staged request must be a root job (`ParentJobId` null).
+- Staging returns the bare `JobRef` of the job the relay enqueues for the row, since the row is in no ledger yet ([Three identities](#three-identities)). The ref is minted when you stage, so you can store it beside your own rows in the same transaction; like them, it is provisional until you commit. A staged request must be a root job (`ParentJobId` null).
 - An `IdempotencyKey` is optional and works as on a direct enqueue: when a job, or an earlier row in the outbox, already holds the key, the row is deduplicated onto that job, and the ref staging returned names no job.
 - `DelaySeconds` counts from when the relay ingests the row.
 - Follow the job afterwards by its ref, `jobs.GetAsync(jobRef)`; null means not relayed yet, or, for a row with a key, deduplicated onto the job that holds the key.
@@ -1030,6 +1036,7 @@ Renaming migrates nothing: a renamed step runs again, a renamed signal or timer 
 - Introduce a new name only for new work, gated (for example on a `ContractVersion` field) so old jobs do not perform it.
 - Bridge a renamed variable by reading the new name, then the old, and writing the new; never do this for steps.
 - Drain the jobs waiting on a signal or timer before renaming it.
+- Build a name from a ref with `.Value` behind a letter, `$"audit.j{ctx.JobRef.Value:N}"`: a name never holds a ref's text, since the name rule refuses `_` and `@`. Build a lock key, an idempotency key, or an `IdempotencyKeyFor` discriminator from `ctx.JobRef.Bare`. On a named ledger `ctx.JobRef` prints the job's address, which naming or renaming the ledger changes, so a job already in flight would replay under other keys.
 
 ### What a deploy checks
 
@@ -1339,7 +1346,7 @@ public async Task Waits_for_the_approval_signal_then_completes()
 ```
 
 The same two-tick pattern covers every re-arming primitive: `ctx.SleepAsync` / `RescheduleAsync`
-(tick again once due), child jobs (`EnqueueChildAsync` + drive the child's id), and steps
+(tick again once due), child jobs (`EnqueueChildAsync`, then drive the child by its ref), and steps
 (`RunStepAsync` checkpoints replay across retry ticks).
 
 ### Asserting results
