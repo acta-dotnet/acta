@@ -305,8 +305,8 @@ would record success with the refusal in it, and a restart would never send agai
 | enqueuing children and looping until they are done | `await ctx.WaitChildrenAsync([audit, receipt], ct)` on the children you enqueued (a `TimeSpan` before the token sets a deadline), or `MapAsync` when the children come from a list | the parent parks instead of occupying a worker |
 | `jobs.CallAsync` or `handle.WaitAsync()` on an injected `IJobs` inside a handler | `await ctx.CallChildAsync("label", ShippingJobs.PrintLabel(input), ct)` (in these samples `print-label` returns a `ShipmentLabel`; in `docs/first-job.md` it returns nothing), or `EnqueueChildAsync` and a wait later | an `IJobs` wait holds the worker until the job ends or the wait times out, and each re-entry enqueues another job; a child call parks the job, and its name finds the same child |
 | `Task.WhenAll` over several `CallChildAsync` calls | `EnqueueChildAsync` each, then one `await ctx.WaitChildrenAsync([email, sms], ct)` | the group wait wakes the parent only when the child it waits on lands, where `Task.WhenAll` wakes it on every landing, and a timeout on it is one deadline for every child |
-| `==` between a ref you hold bare (outbox staging's answer, a ref read from your own column) and one Acta answered | `a.Bare == b.Bare`, or `a.Value == b.Value` | on a named ledger Acta answers addresses (`job_...@eu`), and `==` compares the address too |
-| storing or sending a ref as it prints (a variable, a result, a child's input, a column of your own) | `jobRef.Bare`, or `jobRef.Value` | a stored address names the ledger, so after a rename it opens only while the old name stays an alias |
+| `==` between a ref you hold bare (outbox staging's answer, a typed ref read back from a variable or a result, a ref read from your own column) and one Acta answered | `a.Bare == b.Bare`, or `a.Value == b.Value` | on a named ledger Acta answers addresses (`job_...@eu`) and stores a typed ref in a payload bare, and `==` compares the address too |
+| storing or sending a ref as text (a column of your own, a message, a string variable) | `jobRef.Bare`, or `jobRef.Value` | text keeps the address, so after a rename it opens only while the old name stays an alias |
 | `ctx.JobRef` as text in a name or a key (`$"lock-{ctx.JobRef}"`) | `ctx.JobRef.Value` behind a letter in a step, variable, signal, timer or child name (`$"audit.j{ctx.JobRef.Value:N}"`), `ctx.JobRef.Bare` in a lock or idempotency key | the name rule refuses `_` and `@`, and a key built from the address changes when the ledger is named or renamed, so a job in flight would replay under other keys |
 | `DateTime.Now` | `DateTime.UtcNow`, or a value from the input | the ledger is UTC throughout |
 
@@ -521,8 +521,8 @@ must be refused, and give an enum a first value that grants nothing (`Unset`).
   a minute, so one appears up to about two minutes after the failure. A handler that wants one now
   writes it: `await ctx.AlertAsync("Stock low", "Bin 7 is empty", AlertSeverityCode.Warning, ct: ct)`.
   An alert raised that way stays open until something resolves it: `AlertAsync` answers its `AlertRef`, and
-  `acta.Alerts.ResolveAsync(alertRef)` resolves it from the step that fixed the cause (keep `alertRef.Bare` in a
-  variable across waits: a variable keeps a ref as it prints, and an address the ledger does not answer to after a rename fails the job). One raised with a
+  `acta.Alerts.ResolveAsync(alertRef)` resolves it from the step that fixed the cause (keep the ref in a
+  variable across waits). One raised with a
   `deduplicationKey` resolves by that key from any job of its namespace, the job that opened it or another:
   `await ctx.ResolveAlertAsync("stock-low-bin-7", ct)` answers true when it resolved an open one, and
   `ctx.ResolveAlertAsync("stock-low-bin-7", "restocked by Sara", ct)` puts the reason on its `alert.resolved` event. The row is written at once; its delivery to

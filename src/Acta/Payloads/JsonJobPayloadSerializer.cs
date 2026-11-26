@@ -17,11 +17,11 @@ public sealed class JsonJobPayloadSerializer(JsonSerializerOptions options) : IJ
 {
     /// <summary>
     /// Framework defaults: the <see cref="JsonSerializerDefaults.Web"/> baseline (camelCase names plus
-    /// <see cref="JsonNumberHandling.AllowReadingFromString"/>); reads are case-insensitive for property names and
-    /// enum strings; enums emit as camelCase strings but tolerate numbers; input is strict JSON, the rule
-    /// <see cref="JobPayload.FromBytes"/> enforces. <see cref="JsonSerializerOptions.DefaultIgnoreCondition"/> is
-    /// pinned to <see cref="JsonIgnoreCondition.Never"/> so nulls and defaults round-trip, letting the receiver tell a
-    /// null field from an omitted one.
+    /// <see cref="JsonNumberHandling.AllowReadingFromString"/>); reads are case-insensitive for property names and enum strings; enums
+    /// emit as camelCase strings but tolerate numbers; input is strict JSON, the rule <see cref="JobPayload.FromBytes"/> enforces.
+    /// <see cref="JsonSerializerOptions.DefaultIgnoreCondition"/> is pinned to <see cref="JsonIgnoreCondition.Never"/> so nulls and
+    /// defaults round-trip, letting the receiver tell a null field from an omitted one. A <see cref="JobRef"/>, <see cref="WorkerRef"/>
+    /// or <see cref="AlertRef"/> is written bare and read in either form, so a typed ref in a stored payload carries no address.
     /// </summary>
     public static JsonSerializerOptions DefaultJsonOptions { get; } = BuildDefaults(resolver: null);
 
@@ -43,7 +43,8 @@ public sealed class JsonJobPayloadSerializer(JsonSerializerOptions options) : IJ
     /// Builds a serializer whose options resolve payload type metadata from <paramref name="resolver"/>
     /// (an app-supplied source-generated <c>JsonSerializerContext</c>), so payload (de)serialization needs
     /// no reflection under Native AOT. Wire it via <c>IActaBuilder.UseJsonPayloads(...)</c>. The framework
-    /// wire shape (camelCase, string enums) still applies; the resolver supplies only the type metadata.
+    /// wire shape (camelCase, string enums) still applies; the resolver supplies only the type metadata, which a
+    /// context generated for serialization alone lacks.
     /// </summary>
     public static JsonJobPayloadSerializer WithResolver(IJsonTypeInfoResolver resolver) =>
         new(BuildDefaults(resolver ?? throw new ArgumentNullException(nameof(resolver))));
@@ -66,14 +67,7 @@ public sealed class JsonJobPayloadSerializer(JsonSerializerOptions options) : IJ
     )]
     private static JsonSerializerOptions BuildDefaults(IJsonTypeInfoResolver? resolver)
     {
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
-        {
-            // Pinned (already set by Web defaults, kept explicit so a runtime-upgrade change to
-            // JsonSerializerDefaults can't silently flip our wire shape, and so consumers copying
-            // these options into a different baseline see what we depend on).
-            PropertyNameCaseInsensitive = true,
-            DefaultIgnoreCondition = JsonIgnoreCondition.Never,
-        };
+        var options = Shape();
         // Read the feature switch DIRECTLY in the condition (not via a local): the trim/AOT analyzers
         // only recognize the reflection branch as guarded - and so stay silent about the reflection-only
         // members inside it - when JsonSerializer.IsReflectionEnabledByDefault is the if-condition itself.
@@ -96,6 +90,26 @@ public sealed class JsonJobPayloadSerializer(JsonSerializerOptions options) : IJ
         options.MakeReadOnly();
         return options;
     }
+
+    /// <summary>
+    /// The options every mode starts from, before its resolver. A ref's converter here outranks the one its type names,
+    /// under a source-generated context too.
+    /// </summary>
+    internal static JsonSerializerOptions Shape() =>
+        new(JsonSerializerDefaults.Web)
+        {
+            // Pinned (already set by Web defaults, kept explicit so a runtime-upgrade change to
+            // JsonSerializerDefaults can't silently flip our wire shape, and so consumers copying
+            // these options into a different baseline see what we depend on).
+            PropertyNameCaseInsensitive = true,
+            DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+            Converters =
+            {
+                new BareRefJsonConverter<JobRef>(new JobRefJsonConverter(), r => r.Bare),
+                new BareRefJsonConverter<WorkerRef>(new WorkerRefJsonConverter(), r => r.Bare),
+                new BareRefJsonConverter<AlertRef>(new AlertRefJsonConverter(), r => r.Bare),
+            },
+        };
 
     /// <summary>
     /// The resolver a reflection-off (Native AOT) build reads metadata from: the app-supplied resolver first, then
@@ -135,10 +149,20 @@ public sealed class JsonJobPayloadSerializer(JsonSerializerOptions options) : IJ
     }
 }
 
+internal sealed class BareRefJsonConverter<TRef>(JsonConverter<TRef> printed, Func<TRef, TRef> bare) : JsonConverter<TRef>
+    where TRef : struct
+{
+    public override TRef Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        printed.Read(ref reader, typeToConvert, options);
+
+    public override void Write(Utf8JsonWriter writer, TRef value, JsonSerializerOptions options) =>
+        printed.Write(writer, bare(value), options);
+}
+
 /// <summary>
 /// Source-generated metadata for every value Acta persists itself through the job payload serializer (the
 /// <c>sys.alerts</c> cursor, its poison records, the <c>sys.retention</c> cursor, a bounded group wait's deadline)
-/// and for the standard scalars, so a reflection-off app needs no registration for a scalar input, result,
+/// and for the standard scalars and Acta's refs, so a reflection-off app needs no registration for a scalar input, result,
 /// variable, or schedule seed. A reflection-off build chains it after the app's resolver
 /// (<see cref="JsonJobPayloadSerializer.ReflectionFreeResolver"/>).
 /// </summary>
@@ -164,4 +188,7 @@ public sealed class JsonJobPayloadSerializer(JsonSerializerOptions options) : IJ
 [JsonSerializable(typeof(TimeOnly))]
 [JsonSerializable(typeof(TimeSpan))]
 [JsonSerializable(typeof(Guid))]
+[JsonSerializable(typeof(JobRef))]
+[JsonSerializable(typeof(WorkerRef))]
+[JsonSerializable(typeof(AlertRef))]
 internal sealed partial class ActaSystemJobJsonContext : JsonSerializerContext;

@@ -30,6 +30,7 @@ namespace Acta.Tests.Conformance.Scenarios;
     "job-parent-of-tree",
     "named-ledger-failed-call",
     "named-ledger-probe",
+    "named-ledger-ref-child",
     "named-ledger-scheduled",
     "named-ledger-writes"
 )]
@@ -117,7 +118,8 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(probe, ct));
         strays.AddRange(await StraysAsync("the probe", ct));
 
-        // A handler's ordinary writes, which stay: a step, a variable, progress and a note.
+        // A handler's ordinary writes, which stay, each holding its own addressed ref typed: a step's result, a variable,
+        // progress, a note's detail, a child's input and the job's result.
         var writes = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "named-ledger-writes", JobPayload.None), ct);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(writes, ct));
         strays.AddRange(await StraysAsync("the writes", ct));

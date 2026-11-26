@@ -3,9 +3,12 @@ using Acta;
 
 namespace TestJobs;
 
+/// <summary>A ref a handler hands Acta typed: a child's input, and a job's result.</summary>
+public sealed record OwnRef(JobRef JobRef);
+
 /// <summary>
-/// Handlers that make the engine store what it writes for them on a named ledger. None writes a ref of its own into
-/// anything it stores, so every ref a spec finds in a row is one the engine wrote.
+/// Handlers that make the engine store what it writes for them on a named ledger. A ref a handler stores is typed, in an
+/// Acta JSON payload, and never text, so every ref a spec finds in a row is one Acta wrote.
 /// </summary>
 public static class NamedLedgerProbes
 {
@@ -29,15 +32,24 @@ public static class NamedLedgerProbes
         await ctx.ResetStateAsync(ct);
     }
 
-    /// <summary>Leaves what a handler's ordinary writes store: a step, a variable, progress and a note.</summary>
+    /// <summary>
+    /// Leaves what a handler's ordinary writes store, each holding its own addressed ref: a step's result, a variable,
+    /// progress, a note's detail, a child's input and its own result.
+    /// </summary>
     [Job("named-ledger-writes")]
-    public static async Task Writes(JobContext ctx, CancellationToken ct)
+    public static async Task<OwnRef> Writes(JobContext ctx, CancellationToken ct)
     {
-        await ctx.RunStepAsync("charge", (_, _) => Task.CompletedTask, ct);
-        await ctx.SetVariableAsync("ran", true, ct);
-        await ctx.SetProgressAsync(true, ct);
-        await ctx.NoteAsync("wrote", ct);
+        await ctx.RunStepAsync("charge", (_, _) => Task.FromResult(ctx.JobRef), ct);
+        await ctx.SetVariableAsync("own", ctx.JobRef, ct);
+        await ctx.SetProgressAsync(ctx.JobRef, ct);
+        await ctx.NoteAsync("wrote", ctx.JobRef, ct);
+        await ctx.EnqueueChildAsync("child", new OwnRef(ctx.JobRef), ct);
+        return new OwnRef(ctx.JobRef);
     }
+
+    /// <summary>A child whose input holds its parent's ref.</summary>
+    [Job("named-ledger-ref-child")]
+    public static Task RefChild(OwnRef parent, CancellationToken ct) => Task.CompletedTask;
 
     /// <summary>Calls a child that fails for good, and fails with its outcome.</summary>
     [Job("named-ledger-failed-call", MaxAttempts = 1)]
