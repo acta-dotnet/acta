@@ -73,7 +73,7 @@ public sealed class RegisterLedgerSpec : LedgerSpecBase
             {
                 var holder = await locked.Task.WaitAsync(SpecWaits.Gate, ct);
                 secondRun = DeployAsync(Unique("second"), ledgerName: null, ct);
-                var statement = Db.Provider == DbProvider.SqlServer ? "sp_getapplock @p_key" : "pg_advisory_xact_lock(hashtext(";
+                var statement = Db.Provider == DbProvider.SqlServer ? "sp_getapplock @p_key" : "pg_advisory_xact_lock(CAST(";
                 await LockWaitProbe.WaitAsync(Db, statement, LockWait.ApplicationLock, secondRun, holder, ct);
             }
             finally

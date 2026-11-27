@@ -17,11 +17,11 @@ ON CONFLICT (namespace_name) DO NOTHING;
 DROP TABLE IF EXISTS pg_temp._deploy_lock;
 CREATE TEMP TABLE _deploy_lock ON COMMIT DROP AS
 SELECT 1 AS granted
-FROM (SELECT pg_advisory_xact_lock_shared(hashtext('{{schema}}.schedules'), 1 /* NameSyntax.SystemNamespaceId */)) s
+FROM (SELECT pg_advisory_xact_lock_shared({{schedules_lock_key}}, 1 /* NameSyntax.SystemNamespaceId */)) s
 UNION ALL
 SELECT 1
 FROM (
-    SELECT pg_advisory_xact_lock(hashtext('{{schema}}.schedules'), x.namespace_id)
+    SELECT pg_advisory_xact_lock({{schedules_lock_key}}, x.namespace_id)
     FROM (
         SELECT n.namespace_id
         FROM {{schema}}.namespaces n

@@ -50,6 +50,10 @@ internal sealed class SaveCalendarDraftHandler(IDbSession session, ISqlDialect d
             {
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
+                if (dialect.Provider == DbProvider.Postgres)
+                {
+                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CalendarLockKey, AdvisoryLockKey.Of(calendarName)));
+                }
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.CalendarRoleCode, command.Role));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ExpectedLatestVersion, DbParams.Int32Version(expected)));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.DefinitionFormatId, JobPayloadFormat.Json.Id));

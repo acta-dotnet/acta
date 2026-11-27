@@ -19,7 +19,7 @@ CREATE TEMP TABLE _pub_valid (ok INT4 NOT NULL) ON COMMIT DROP;
 INSERT INTO _pub_lock (granted)
 SELECT 1
 FROM (
-    SELECT pg_advisory_xact_lock(hashtext('{{schema}}.schedules'), x.namespace_id)
+    SELECT pg_advisory_xact_lock({{schedules_lock_key}}, x.namespace_id)
     FROM (
         SELECT @p_namespace_id AS namespace_id
         UNION

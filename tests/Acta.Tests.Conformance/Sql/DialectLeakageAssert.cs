@@ -29,6 +29,8 @@ public static partial class DialectLeakageAssert
         // Valid PostgreSQL, but another width on compatible servers (CONTRIBUTING.md, "SQL style").
         ("INTEGER (write INT4)", Word("INTEGER")),
         ("INT (write INT4)", Word("INT")),
+        // CockroachDB has none, and PostgreSQL promises no value: a lock key is numbered in C# (AdvisoryLockKey).
+        ("hashtext (number the lock key in C#)", Word("hashtext")),
     ];
 
     private static readonly (string Token, Regex Pattern)[] MssqlBanned =

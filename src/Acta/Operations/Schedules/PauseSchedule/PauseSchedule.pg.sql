@@ -11,7 +11,7 @@ CREATE TEMP TABLE _pause_schedule_target (schedule_id INT4 NOT NULL, unchanged B
 INSERT INTO _pause_schedule_lock (granted)
 SELECT 1
 FROM (
-    SELECT pg_advisory_xact_lock_shared(hashtext('{{schema}}.schedules'), js.namespace_id)
+    SELECT pg_advisory_xact_lock_shared({{schedules_lock_key}}, js.namespace_id)
     FROM {{schema}}.schedules js
     WHERE js.schedule_id = @p_schedule_id
 ) l;

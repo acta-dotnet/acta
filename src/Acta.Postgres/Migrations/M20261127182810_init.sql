@@ -904,7 +904,8 @@ CREATE OR REPLACE FUNCTION {{schema}}.complete_executions(
     p_final_job_status_codes SMALLINT[],
     p_job_next_run_at_utc TIMESTAMPTZ[],
     p_has_schedule BOOLEAN[],
-    p_plain BOOLEAN
+    p_plain BOOLEAN,
+    p_schedule_lock_key INT4
 )
 RETURNS TABLE (
     job_id BIGINT,
@@ -1034,7 +1035,7 @@ BEGIN
     -- Each fired slot's or charged root's namespace schedule lock, shared, before any other lock (docs/sql-internals.md,
     -- "Schedule lock").
     IF cardinality(array_remove(p_final_job_status_codes, NULL)) > 0 OR true = ANY (p_has_schedule) THEN
-        PERFORM pg_advisory_xact_lock_shared(hashtext('{{schema}}.schedules'), n.namespace_id)
+        PERFORM pg_advisory_xact_lock_shared(p_schedule_lock_key, n.namespace_id)
         FROM (
             SELECT DISTINCT r.namespace_id
             FROM unnest(p_job_ids, p_final_job_status_codes, p_has_schedule) AS c (job_id, final_job_status_code, has_schedule)
@@ -4325,5 +4326,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261126192306_init', {{content_hash}})
+VALUES ('M20261127182810_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

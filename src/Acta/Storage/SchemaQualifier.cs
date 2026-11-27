@@ -19,8 +19,9 @@ internal static class SchemaQualifier
 
     /// <summary>
     /// <paramref name="sql"/> with every token rendered: <c>{{schema}}.jobs</c> as <see cref="Qualify(string, string, string)"/>
-    /// names it, and a bare <c>{{schema}}</c> as the schema's name, which SQLite text writes before an underscore where its
-    /// grammar takes no qualifier: an index's table, a <c>REFERENCES</c> target, and a column's table.
+    /// names it, a bare <c>{{schema}}</c> as the schema's name, which SQLite text writes before an underscore where its
+    /// grammar takes no qualifier (an index's table, a <c>REFERENCES</c> target, and a column's table), and a lock-key token
+    /// as <see cref="AdvisoryLockKey.Render"/> numbers it for the schema.
     /// </summary>
     public static string Render(string sql, string dialectToken, string schema) =>
         Render(sql, string.Equals(dialectToken, "sqlite", StringComparison.Ordinal), schema);
@@ -29,7 +30,11 @@ internal static class SchemaQualifier
     public static string Render(string sql, DbProvider provider, string schema) => Render(sql, provider == DbProvider.Sqlite, schema);
 
     private static string Render(string sql, bool prefixed, string schema) =>
-        prefixed
-            ? sql.Replace(Token + ".", "main." + schema + "_", StringComparison.Ordinal).Replace(Token, schema, StringComparison.Ordinal)
-            : sql.Replace(Token, schema, StringComparison.Ordinal);
+        AdvisoryLockKey.Render(
+            prefixed
+                ? sql.Replace(Token + ".", "main." + schema + "_", StringComparison.Ordinal)
+                    .Replace(Token, schema, StringComparison.Ordinal)
+                : sql.Replace(Token, schema, StringComparison.Ordinal),
+            schema
+        );
 }

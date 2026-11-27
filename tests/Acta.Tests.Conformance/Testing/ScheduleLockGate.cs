@@ -53,9 +53,9 @@ internal static class ScheduleLockGate
         else
         {
             cmd.CommandText = exclusive
-                ? "SELECT pg_advisory_xact_lock(hashtext(@p_scope), @p_ns)"
-                : "SELECT pg_advisory_xact_lock_shared(hashtext(@p_scope), @p_ns)";
-            AddParameter(cmd, "@p_scope", $"{db.Schema}.schedules");
+                ? "SELECT pg_advisory_xact_lock(@p_scope, @p_ns)"
+                : "SELECT pg_advisory_xact_lock_shared(@p_scope, @p_ns)";
+            AddParameter(cmd, "@p_scope", AdvisoryLockKey.Schedules(db.Schema));
             AddParameter(cmd, "@p_ns", namespaceId);
         }
 

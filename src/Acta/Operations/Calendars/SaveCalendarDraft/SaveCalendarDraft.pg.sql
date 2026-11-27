@@ -18,7 +18,7 @@ WHERE n.namespace_name = @p_namespace_name;
 CREATE TEMP TABLE _save_calendar_draft_lock ON COMMIT DROP AS
 SELECT 1 AS granted
 FROM (
-    SELECT pg_advisory_xact_lock(hashtext('{{schema}}.schedules'), t.namespace_id)
+    SELECT pg_advisory_xact_lock({{schedules_lock_key}}, t.namespace_id)
     FROM _save_calendar_draft_namespace t
 ) l;
 
@@ -26,7 +26,7 @@ FROM (
 -- schedule locks, and each would miss the other's uncommitted row in the read below.
 CREATE TEMP TABLE _save_calendar_draft_name_lock ON COMMIT DROP AS
 SELECT 1 AS granted
-FROM (SELECT pg_advisory_xact_lock(hashtext('{{schema}}.calendars'), hashtext(@p_calendar_name))) l;
+FROM (SELECT pg_advisory_xact_lock({{calendars_lock_key}}, CAST(@p_calendar_lock_key AS INT4))) l;
 
 -- A name is one family: a namespace's calendar cannot take a shared calendar's name, and a shared one cannot take a
 -- name any namespace holds, so a schedule's plain name never resolves two ways.

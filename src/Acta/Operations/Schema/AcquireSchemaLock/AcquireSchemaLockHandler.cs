@@ -17,8 +17,9 @@ internal sealed class AcquireSchemaLockHandler(DbConnection connection, SqlResou
 
     /// <summary>
     /// The key every installer locks before it reads migration history: the bootstrap here, and the published provisioning
-    /// scripts, which name the same key. The schema is its only word, so a script relocated by replacing the schema name
-    /// throughout keeps naming the key its bootstrap takes.
+    /// scripts, which take the same key. The schema is its only word, so a SQL Server script relocated by replacing the
+    /// schema name throughout keeps naming the key its bootstrap takes. PostgreSQL's script takes the key's
+    /// <see cref="AdvisoryLockKey"/> number, which no such replacement moves.
     /// </summary>
     public static string LockKey(string schemaName) => $"{schemaName}-migrations";
 
@@ -33,7 +34,7 @@ internal sealed class AcquireSchemaLockHandler(DbConnection connection, SqlResou
         cmd.CommandText = sql.Load("AcquireSchemaLock");
         var key = cmd.CreateParameter();
         key.ParameterName = "@p_key";
-        key.Value = command.Key;
+        key.Value = sql.DialectToken == "pg" ? AdvisoryLockKey.Of(command.Key) : command.Key;
         cmd.Parameters.Add(key);
         await cmd.ExecuteNonQueryAsync(ct);
     }

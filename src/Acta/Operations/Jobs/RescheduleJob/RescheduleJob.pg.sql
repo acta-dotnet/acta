@@ -24,7 +24,7 @@ CREATE TEMP TABLE _reschedule_job (
 INSERT INTO _reschedule_job_lock (granted)
 SELECT 1
 FROM (
-    SELECT pg_advisory_xact_lock_shared(hashtext('{{schema}}.schedules'), j.namespace_id)
+    SELECT pg_advisory_xact_lock_shared({{schedules_lock_key}}, j.namespace_id)
     FROM {{schema}}.jobs j
     WHERE j.job_id = @p_job_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */
 ) l;

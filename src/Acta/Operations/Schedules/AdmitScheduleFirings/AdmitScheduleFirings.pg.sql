@@ -31,7 +31,7 @@ CREATE TEMP TABLE _adm_valid (ordinal INT4 NOT NULL) ON COMMIT DROP;
 CREATE TEMP TABLE _adm_lock (granted INT4 NOT NULL) ON COMMIT DROP;
 
 INSERT INTO _adm_lock (granted)
-SELECT 1 FROM (SELECT pg_advisory_xact_lock_shared(hashtext('{{schema}}.schedules'), @p_namespace_id)) AS l;
+SELECT 1 FROM (SELECT pg_advisory_xact_lock_shared({{schedules_lock_key}}, @p_namespace_id)) AS l;
 
 -- An admitting slot group needs the slot Idle at the version it read; a cursor-only group needs only the version.
 INSERT INTO _adm_slots (job_id, valid)

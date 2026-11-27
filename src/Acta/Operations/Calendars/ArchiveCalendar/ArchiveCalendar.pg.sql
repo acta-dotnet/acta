@@ -12,7 +12,7 @@ WHERE n.namespace_name = @p_namespace_name;
 CREATE TEMP TABLE _archive_calendar_lock ON COMMIT DROP AS
 SELECT 1 AS granted
 FROM (
-    SELECT pg_advisory_xact_lock(hashtext('{{schema}}.schedules'), t.namespace_id)
+    SELECT pg_advisory_xact_lock({{schedules_lock_key}}, t.namespace_id)
     FROM _archive_calendar_namespace t
 ) l;
 

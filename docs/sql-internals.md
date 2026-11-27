@@ -576,10 +576,10 @@ state row and waiting for `jobs`, that is a deadlock. Each of those reads theref
 
 A deploy's first statement reads the newest `ledgers` row on its own transaction. A deploy that finds no row takes the
 installer lock on `{schema}-ledger` (`AcquireSchemaLock`: `sp_getapplock`, exclusive and owned by the transaction, on SQL
-Server; `pg_advisory_xact_lock(hashtext(...))` on PostgreSQL) and then inserts only where the table is still empty, so
-two first deploys add one row and the second reads the first one's. A deploy that names an unnamed row updates it only
-while its name is null, so of two deploys naming it at once the second waits on the row and updates nothing. A deploy
-into a ledger that needs neither takes no lock.
+Server; `pg_advisory_xact_lock` on the key's number on PostgreSQL, [PostgreSQL lock keys](#postgresql-lock-keys)) and
+then inserts only where the table is still empty, so two first deploys add one row and the second reads the first one's.
+A deploy that names an unnamed row updates it only while its name is null, so of two deploys naming it at once the
+second waits on the row and updates nothing. A deploy into a ledger that needs neither takes no lock.
 
 - SQL Server's applock waits up to 60 s, past the session's command timeout, so it runs under the installer's own
   timeout and a refusal fails with the statement's own message. PostgreSQL's advisory wait has no bound of its own.
@@ -592,7 +592,8 @@ into a ledger that needs neither takes no lock.
 
 Each namespace has one schedule lock, held until its transaction ends: `sp_getapplock` on
 `{schema}.schedules.{namespace_id}` with a `Transaction` owner on SQL Server, and
-`pg_advisory_xact_lock(hashtext('{schema}.schedules'), namespace_id)` or its `_shared` form on PostgreSQL.
+`pg_advisory_xact_lock(<number of '{schema}.schedules'>, namespace_id)` or its `_shared` form on PostgreSQL
+([PostgreSQL lock keys](#postgresql-lock-keys)).
 
 - `register_schedules`, `RetireDefinition`, `UpdateDefinitionOverrides`, and `SuspendNamespace` take it exclusive, and on
   SQL Server so does `RegisterDefinitions`, whose update and insert lock definition rows in different orders. A
@@ -616,7 +617,7 @@ Each namespace has one schedule lock, held until its transaction ends: `sp_getap
     SQL Server the application lock `{schema}.namespaces.<name>`, on PostgreSQL the unique index entry the insert
     holds, which a second insert of the name waits on.
   - The calendar name is a draft's, held while it checks the other scope for the name: `{schema}.calendars.<name>` on
-    SQL Server, `pg_advisory_xact_lock(hashtext('{schema}.calendars'), hashtext(<name>))` on PostgreSQL.
+    SQL Server, `pg_advisory_xact_lock(<number of '{schema}.calendars'>, <number of the name>)` on PostgreSQL.
   - The schedule lock comes before any other row lock: a shared holder that took a row first could wait on a
     registration that waits on that row.
 - A statement that starts after the grant reads committed schedule config, because a read-committed-snapshot statement
@@ -642,6 +643,18 @@ Each namespace has one schedule lock, held until its transaction ends: `sp_getap
 - A worker start runs no `register_schedules` and takes none of these locks; a deploy does both, once per run.
 - A calendar publication takes, exclusive and in id order, the lock of the family's namespace and of every namespace whose schedules it retimes; for a shared family that is the `sys` namespace's. A deploy takes the `sys` namespace's lock shared before its own, so a deploy that binds a shared family reads the version a concurrent publication leaves, and the publication, which rejects and plans again when a schedule naming the family is not in its plan, sees the schedules the deploy wrote.
 - SQLite runs one writer at a time and takes none of these locks.
+
+### PostgreSQL lock keys
+
+A PostgreSQL advisory lock takes numbers, and Acta computes each one from its key in C#, never on the server
+(`AdvisoryLockKey`: 32-bit FNV-1a over the key's UTF-8 bytes, read as a signed INT4), so every process and every
+PostgreSQL-compatible server takes the same lock.
+
+- A key the schema decides, `{schema}.schedules` or `{schema}.calendars`, is written into a statement where `{{schema}}`
+  is rendered, as `CAST(<n> AS INT4)`: the two-key lock takes two INT4, and a bare literal is 64 bits on CockroachDB.
+- A key that arrives as a value, a calendar name or an installer key, is bound as its number.
+- `complete_executions` takes the schedules key as its last argument, not as a number in its body, so a published script
+  relocated to another schema installs a routine that locks what its callers lock.
 
 ## Provisioning, compatibility, and SQL access
 

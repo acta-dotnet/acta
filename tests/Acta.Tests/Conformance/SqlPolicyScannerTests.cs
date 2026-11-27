@@ -31,6 +31,10 @@ public sealed class DialectLeakageAssertTests
         Assert.NotEmpty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", "SELECT count(*)::int FROM x;"));
         Assert.Empty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", "SELECT count(*)::INT4, NULL::INT4[] FROM x;"));
     }
+
+    [Fact]
+    public void Pg_lock_key_hashed_by_the_server_fails() =>
+        Assert.NotEmpty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", "SELECT pg_advisory_xact_lock(hashtext('x'));"));
 }
 
 public sealed class SqlStyleAssertTests

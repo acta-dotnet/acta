@@ -7,7 +7,7 @@ DROP TABLE IF EXISTS pg_temp._update_definition_overrides_lock;
 CREATE TEMP TABLE _update_definition_overrides_lock ON COMMIT DROP AS
 SELECT 1 AS granted
 FROM (
-    SELECT pg_advisory_xact_lock(hashtext('{{schema}}.schedules'), jd.namespace_id)
+    SELECT pg_advisory_xact_lock({{schedules_lock_key}}, jd.namespace_id)
     FROM {{schema}}.definitions jd
     WHERE jd.definition_id = @p_definition_id
 ) AS l;

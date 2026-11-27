@@ -7,7 +7,7 @@ CREATE TEMP TABLE _suspend_namespace_lock (namespace_id INT4 NOT NULL) ON COMMIT
 INSERT INTO _suspend_namespace_lock (namespace_id)
 SELECT l.namespace_id
 FROM (
-    SELECT n.namespace_id, pg_advisory_xact_lock(hashtext('{{schema}}.schedules'), n.namespace_id)
+    SELECT n.namespace_id, pg_advisory_xact_lock({{schedules_lock_key}}, n.namespace_id)
     FROM {{schema}}.namespaces n
     WHERE n.namespace_name = @p_namespace_name
 ) l;

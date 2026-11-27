@@ -17,7 +17,7 @@ CREATE TEMP TABLE _trigger_schedule_action (action SMALLINT NOT NULL) ON COMMIT 
 INSERT INTO _trigger_schedule_lock (granted)
 SELECT 1
 FROM (
-    SELECT pg_advisory_xact_lock_shared(hashtext('{{schema}}.schedules'), j.namespace_id)
+    SELECT pg_advisory_xact_lock_shared({{schedules_lock_key}}, j.namespace_id)
     FROM {{schema}}.jobs j
     WHERE j.job_id = @p_job_id
 ) l;

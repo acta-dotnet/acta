@@ -10,7 +10,7 @@ CREATE TEMP TABLE IF NOT EXISTS _retire_lock (granted INT4 NOT NULL) ON COMMIT D
 INSERT INTO _retire_lock (granted)
 SELECT 1
 FROM (
-    SELECT pg_advisory_xact_lock(hashtext('{{schema}}.schedules'), jd.namespace_id)
+    SELECT pg_advisory_xact_lock({{schedules_lock_key}}, jd.namespace_id)
     FROM {{schema}}.definitions jd
     WHERE jd.definition_id = @p_definition_id
 ) l;

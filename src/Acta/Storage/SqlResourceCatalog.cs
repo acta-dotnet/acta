@@ -8,8 +8,8 @@ namespace Acta;
 /// by file stem, unique per dialect, so a caller names <c>GetOverview</c> and never its folder. Ordered DDL migrations are not
 /// catalog resources and stay in the provider under <c>Migrations/</c>; routine and operator-view sources are not either,
 /// because their bodies reach a database only inside a migration. Lookups never fall back across dialects; loading a stem with
-/// no file throws. Rendered text substitutes <c>{{schema}}</c>, <c>{{now}}</c> (the SQLite epoch-milliseconds instant; only
-/// SQLite bodies carry it), and <c>{{decode:...}}</c> tokens, cached per resource for the process lifetime.
+/// no file throws. Rendered text substitutes <c>{{schema}}</c> and its lock keys (<see cref="SchemaQualifier"/>), <c>{{now}}</c>
+/// (SQLite's epoch-milliseconds instant), and <c>{{decode:...}}</c> tokens, cached per resource for the process lifetime.
 /// </summary>
 internal sealed class SqlResourceCatalog
 {
@@ -43,6 +43,9 @@ internal sealed class SqlResourceCatalog
             }
         }
     }
+
+    /// <summary>The dialect whose files this catalog loads: <c>pg</c>, <c>mssql</c>, or <c>sqlite</c>.</summary>
+    public string DialectToken => _dialect;
 
     /// <summary>Rendered SQL for a stem such as <c>GetOverview</c>.</summary>
     public string Load(string stem) => _rendered.GetOrAdd(stem, Render);
