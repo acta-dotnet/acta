@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The PostgreSQL conformance suite on the compose service `cockroach`: CONTRIBUTING.md, "Other PostgreSQL servers". -->
+<RunSettings>
+  <RunConfiguration>
+    <EnvironmentVariables>
+      <ACTA_TEST_PG>Host=127.0.0.1;Port=26257;Database=acta-test;Username=root;Options=-c default_transaction_isolation=read\ committed</ACTA_TEST_PG>
+    </EnvironmentVariables>
+  </RunConfiguration>
+</RunSettings>

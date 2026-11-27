@@ -19,7 +19,9 @@ public sealed partial class PgConformanceFixture : IConformanceFixture
     /// <summary>
     /// The test database's deadlocks, read through <c>postgres</c> since the run starts before the test database exists
     /// (none yet reads as zero). A backend flushes its counters as it exits, so the pools are cleared and the read waits, up
-    /// to ten seconds, until no client backend is connected to the test database.
+    /// to ten seconds, until no client backend is connected to the test database. CockroachDB counts the cluster's
+    /// deadlocks instead, and YugabyteDB answers null: its <c>pg_stat_database.deadlocks</c> stays at zero after a
+    /// deadlock it broke.
     /// </summary>
     public async ValueTask<long?> ReadDeadlockCountAsync()
     {
@@ -29,6 +31,17 @@ public sealed partial class PgConformanceFixture : IConformanceFixture
             new NpgsqlConnectionStringBuilder(test.ConnectionString) { Database = "postgres" }.ConnectionString
         );
         await conn.OpenAsync();
+        var server = await IntegrationConfig.ReadPostgresServerAsync(conn);
+        if (server == PgServer.YugabyteDb)
+        {
+            return null;
+        }
+
+        if (server == PgServer.CockroachDb)
+        {
+            return await ReadCockroachDeadlockCountAsync(conn);
+        }
+
         var deadline = DateTime.UtcNow.AddSeconds(10);
         while (
             DateTime.UtcNow < deadline
@@ -46,12 +59,40 @@ public sealed partial class PgConformanceFixture : IConformanceFixture
     }
 
     /// <summary>
-    /// PostgreSQL keeps no deadlock graph a query can read: each deadlock's processes and statements go to the server log,
-    /// which CI prints into the job summary.
+    /// The deadlocks every store of the cluster has broken. Each node records its stores' counts every ten seconds, so the
+    /// read waits, up to <see cref="SpecWaits.Gate"/>, for a recording newer than itself.
+    /// </summary>
+    private static async Task<long> ReadCockroachDeadlockCountAsync(NpgsqlConnection conn)
+    {
+        await using var cmd = new NpgsqlCommand("SET allow_unsafe_internals = true", conn);
+        await cmd.ExecuteNonQueryAsync();
+        cmd.CommandText = "SELECT now()::TIMESTAMP";
+        cmd.Parameters.AddWithValue("since", (DateTime)(await cmd.ExecuteScalarAsync())!);
+        cmd.CommandText = "SELECT count(*) FROM crdb_internal.kv_node_status WHERE updated_at <= @since";
+        var deadline = DateTime.UtcNow + SpecWaits.Gate;
+        while (Convert.ToInt64(await cmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture) > 0)
+        {
+            if (DateTime.UtcNow >= deadline)
+            {
+                throw new TimeoutException("A CockroachDB node recorded no status in time, so its deadlock count is stale.");
+            }
+
+            await Task.Delay(500);
+        }
+
+        cmd.CommandText = "SELECT coalesce(sum((metrics->>'txnwaitqueue.deadlocks_total')::BIGINT), 0) FROM crdb_internal.kv_store_status";
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Neither server keeps a deadlock graph a query can read. PostgreSQL logs each deadlock's processes and statements,
+    /// which CI prints into the job summary; CockroachDB only aborts one transaction of each.
     /// </summary>
     public ValueTask<IReadOnlyList<string>> ReadDeadlocksAsync(DateTime sinceUtc) =>
         ValueTask.FromResult<IReadOnlyList<string>>([
-            "PostgreSQL logs each deadlock's processes and statements as 'deadlock detected' in the server log (CI: the job summary).",
+            IntegrationConfig.PostgresServer == PgServer.CockroachDb
+                ? "CockroachDB aborts one transaction of each deadlock with 40001 ABORT_REASON_PUSHER_ABORTED and does not log it."
+                : "PostgreSQL logs each deadlock's processes and statements as 'deadlock detected' in the server log (CI: the job summary).",
         ]);
 
     private static async Task<long> ScalarAsync(NpgsqlConnection conn, string sql, string database)
@@ -249,13 +290,17 @@ public sealed partial class PgConformanceFixture : IConformanceFixture
         // Don't set SearchPath here - MSSQL has no analogue, and tests always qualify identifiers
         // with the schema. Quiet divergence trap if one provider auto-resolves unqualified names.
 
-        // A test never retries a deadlock: the census fails the run on any, and the lock order is fixed instead. A
-        // statement waits behind the suite's first wave as an open does, so the same gate bounds it.
+        // A test on PostgreSQL never retries a deadlock: the census fails the run on any, and the lock order is fixed
+        // instead. CockroachDB and YugabyteDB keep the product's retry, since a conflict only a retry clears is part of
+        // their normal running. A statement waits behind the suite's first wave as an open does, so the same gate bounds it.
         builder.UsePostgres(opts =>
         {
             opts.ConnectionString = sb.ConnectionString;
             opts.Schema = schemaName;
-            opts.DeadlockRetryAttempts = 1;
+            if (IntegrationConfig.PostgresServer == PgServer.PostgreSql)
+            {
+                opts.DeadlockRetryAttempts = 1;
+            }
             opts.CommandTimeout = SpecWaits.Gate;
         });
     }

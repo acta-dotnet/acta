@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Acta.Tests.Conformance.Operations.Execution;
 using Acta.Tests.Conformance.Postgres.Testing;
+using Acta.Tests.Conformance.Testing;
 using Npgsql;
 using Xunit;
 
@@ -18,6 +19,10 @@ public sealed class PgClaimPlanTests : ClaimSkewTestBase
     )]
     public async Task Claim_seeks_each_band_and_the_horizon_reads_each_band_head()
     {
+        Assert.SkipWhen(
+            IntegrationConfig.PostgresServer != PgServer.PostgreSql,
+            "Capturing the plans needs PostgreSQL's auto_explain module."
+        );
         var ct = TestContext.Current.CancellationToken;
         var (ns, workerId) = await ClaimantAsync(ct);
         await SeedSkewAsync(ct);

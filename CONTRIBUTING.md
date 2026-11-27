@@ -168,6 +168,33 @@ time](#tests-and-time)). `dotnet test Acta.slnx` runs its test projects at once,
 `Acta.Tests.Conformance.SqlServer` and `Acta.Tests.EntityFrameworkCore` use SQL Server, so the solution-wide run
 filters the EF Core tests out and they run on their own after it, in CI as here.
 
+### Other PostgreSQL servers
+
+CockroachDB and YugabyteDB speak PostgreSQL's protocol, so the PostgreSQL conformance project runs against them too.
+`docker-compose.yml` starts each only when named, and a settings file beside `tests/Acta.runsettings` carries only the
+`ACTA_TEST_PG` that reaches it, so such a run touches no other container:
+
+| Server | Start | Settings |
+|---|---|---|
+| CockroachDB, one node | `docker compose up -d --wait cockroach` | `tests/Acta.cockroach.runsettings` |
+| YugabyteDB, one node | `docker compose up -d --wait yugabyte` | `tests/Acta.yugabyte.runsettings` |
+| CockroachDB, three nodes | `docker compose up -d --wait cockroach-n1 cockroach-n2 cockroach-n3` | `tests/Acta.cockroach-cluster.runsettings` |
+| YugabyteDB, three nodes | `docker compose up -d --wait yugabyte-n1 yugabyte-n2 yugabyte-n3` | `tests/Acta.yugabyte-cluster.runsettings` |
+
+```bash
+dotnet test tests/Acta.Tests.Conformance.Postgres -c Release --settings tests/Acta.cockroach.runsettings
+```
+
+- Naming services starts only those; `--profile cockroach` (or `yugabyte`, `cockroach-cluster`, `yugabyte-cluster`)
+  starts a profile's services with the default ones. `docker compose rm -sfv <services>` removes them and their data.
+- CockroachDB's default isolation is SERIALIZABLE, so its settings file makes READ COMMITTED the session default.
+  YugabyteDB runs READ COMMITTED by default.
+- A cluster's settings file names its three nodes and spreads the sessions over them.
+- A spec asks `IntegrationConfig.PostgresServer` which server it runs on. A spec that captures plans through
+  PostgreSQL's `auto_explain` skips on the other two, and the fixture keeps the product's retry there
+  ([Tests and time](#tests-and-time)). On a YugabyteDB cluster `LockWaitProbe` sees only the waiters on its own node.
+- `.env.example` lists the host port variables.
+
 See [Testing custom jobs](./docs/developer-guide.md#testing-custom-jobs) for the test taxonomy and
 [Schema migrations](#schema-migrations) for the migration workflow.
 
@@ -183,7 +210,7 @@ A test passes or fails on what the code did, never on how fast the machine ran i
 - A schedule admission runs on a `FakeClock` (`FakeClock.AtRealMinute()`) or on parked slots, never on the real clock, where a five-minute boundary can fall inside the test.
 - A spec synchronizes on signals (a `TaskCompletionSource`, a probe gate, `LockWaitProbe`), never on a sleep followed by an assumption.
 - A catch names the errors the step expects and repeats transient ones (`IConformanceFixture.IsTransient`); a catch-all reads a deadlock victim as an outcome.
-- A test never repeats a deadlock: the server fixtures run with `DeadlockRetryAttempts = 1`, and `DeadlockCensusSpec` fails the run when the server's deadlock counter moved. Fix the lock order; schema work in a test goes through `TestDdl`, one batch at a time. On SQL Server the counter is instance-wide, so run one SQL Server suite per instance at a time.
+- On PostgreSQL and SQL Server a test never repeats a deadlock: their fixtures run with `DeadlockRetryAttempts = 1`, and `DeadlockCensusSpec` fails the run when the server's deadlock counter moved. Fix the lock order; schema work in a test goes through `TestDdl`, one batch at a time. On SQL Server the counter is instance-wide, so run one SQL Server suite per instance at a time. On CockroachDB and YugabyteDB a conflict that only a retry clears is part of normal running, so the fixture keeps the product's retry there. The census still fails a CockroachDB run on any deadlock the cluster counted, so one suite runs per cluster at a time there too, and it skips on YugabyteDB, whose counters record none of the deadlocks it breaks.
 - A real timer is armed after the setup it would race, not before, and a probe that holds a handler while the fact acts keeps the framework's five-minute timeout (`chaos-holding`).
 
 To check a change against a starved runner, pin the full suite's commands in [Test matrix](#test-matrix) to two cores and run them several times: prefix each with `taskset -c 0,1` on Linux, or with `start "" /affinity 3 /wait /b` from `cmd` on Windows.

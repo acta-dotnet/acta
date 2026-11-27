@@ -4,9 +4,9 @@ using Xunit;
 namespace Acta.Tests.Conformance.Testing;
 
 /// <summary>
-/// The race specs, which exist to catch a deadlock on the servers, where every fixture already runs with deadlock retry
-/// off. SQLite runs one writer at a time, so no deadlock can form there, and its conformance tests share one database
-/// file.
+/// The race specs, which exist to catch a deadlock on the servers, where the PostgreSQL and SQL Server fixtures already
+/// run with deadlock retry off. SQLite runs one writer at a time, so no deadlock can form there, and its conformance tests
+/// share one database file.
 /// </summary>
 internal static class DeadlockRetryOff
 {

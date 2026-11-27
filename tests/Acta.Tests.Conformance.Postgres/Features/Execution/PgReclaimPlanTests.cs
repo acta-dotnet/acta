@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Acta.Tests.Conformance.Operations.Execution;
 using Acta.Tests.Conformance.Postgres.Testing;
+using Acta.Tests.Conformance.Testing;
 using Npgsql;
 using Xunit;
 
@@ -17,6 +18,10 @@ public sealed class PgReclaimPlanTests : ClaimSkewTestBase
     [Fact(DisplayName = "reclaim_stuck_jobs reads the stuck in-flight rows through ix_jobs_state_worker_inflight")]
     public async Task Reclaim_reads_in_flight_rows_through_the_in_flight_index()
     {
+        Assert.SkipWhen(
+            IntegrationConfig.PostgresServer != PgServer.PostgreSql,
+            "Capturing the plans needs PostgreSQL's auto_explain module."
+        );
         var ct = TestContext.Current.CancellationToken;
         var (ns, _) = await ClaimantAsync(ct);
 

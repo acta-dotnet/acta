@@ -89,6 +89,7 @@ public sealed class PgIntegrationSchema : IIntegrationSchema
         await using (var conn = new NpgsqlConnection(adminBuilder.ConnectionString))
         {
             await conn.OpenAsync();
+            await IntegrationConfig.ReadPostgresServerAsync(conn);
 
             // Read the namespace id headroom before adding this run's own row, so a bootstrap that
             // is about to fail the check doesn't spend one more id on its way out.

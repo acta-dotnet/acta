@@ -4,12 +4,33 @@
 #   docker compose up -d                   # all three, loopback-only
 #   docker compose up -d postgres redis    # subset - skip services you already run locally
 #   docker compose ps                      # health (SQL Server needs ~20-30s to become healthy)
+#   docker compose up -d --wait cockroach  # or yugabyte: never started by default, see below
 # Already running your own Postgres/SQL Server/Redis? Point ACTA_TEST_PG / ACTA_TEST_MSSQL /
 # ACTA_TEST_REDIS at it instead. Default host ports taken? Override ACTA_PG_PORT / ACTA_MSSQL_PORT /
 # ACTA_REDIS_PORT (and passwords via ACTA_POSTGRES_PASSWORD / ACTA_MSSQL_SA_PASSWORD) in .env, then
 # adjust the connection strings to match. acta-dev is the everyday database (tests create acta-test);
 # Postgres and SQL Server both use password auth (parity with production).
 name: acta-dev
+
+# CockroachDB and YugabyteDB speak PostgreSQL's protocol, and the PostgreSQL conformance suite runs against them too
+# (CONTRIBUTING.md, "Other PostgreSQL servers"). Each runs as one node (profiles cockroach, yugabyte) or as a three-node
+# cluster (cockroach-cluster, yugabyte-cluster), and starts only when named.
+x-cockroach: &cockroach
+  image: cockroachdb/cockroach:v26.4.1
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://localhost:8080/health?ready=1"]
+    interval: 5s
+    timeout: 3s
+    retries: 30
+
+x-yugabyte: &yugabyte
+  image: yugabytedb/yugabyte:2026.1.3.1-b6
+  healthcheck:
+    # YSQL listens on the container's own address only, never on localhost.
+    test: ["CMD-SHELL", "PGCONNECT_TIMEOUT=2 bin/ysqlsh -h $$(hostname) -U yugabyte -tAc 'SELECT 1'"]
+    interval: 5s
+    timeout: 3s
+    retries: 30
 
 services:
   postgres:
@@ -74,6 +95,82 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # A test server: insecure, so root connects without a password.
+  cockroach:
+    <<: *cockroach
+    profiles: [cockroach]
+    command: start-single-node --insecure
+    ports:
+      - "127.0.0.1:${ACTA_CRDB_PORT:-26257}:26257"
+
+  # The three nodes join one another and stay unready until the cluster is initialized, which the first node's health
+  # check does: an init sent to an initialized cluster is refused and changes nothing.
+  cockroach-n1:
+    <<: *cockroach
+    profiles: [cockroach-cluster]
+    command: start --insecure --advertise-addr=cockroach-n1 --join=cockroach-n1,cockroach-n2,cockroach-n3
+    ports:
+      - "127.0.0.1:${ACTA_CRDB_PORT_1:-26261}:26257"
+    healthcheck:
+      test: ["CMD-SHELL", "./cockroach init --insecure --host=localhost:26257 2>/dev/null; curl -fsS http://localhost:8080/health?ready=1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  cockroach-n2:
+    <<: *cockroach
+    profiles: [cockroach-cluster]
+    command: start --insecure --advertise-addr=cockroach-n2 --join=cockroach-n1,cockroach-n2,cockroach-n3
+    ports:
+      - "127.0.0.1:${ACTA_CRDB_PORT_2:-26262}:26257"
+
+  cockroach-n3:
+    <<: *cockroach
+    profiles: [cockroach-cluster]
+    command: start --insecure --advertise-addr=cockroach-n3 --join=cockroach-n1,cockroach-n2,cockroach-n3
+    ports:
+      - "127.0.0.1:${ACTA_CRDB_PORT_3:-26263}:26257"
+
+  # ysql_max_connections matches the postgres service's max_connections; every other flag keeps yugabyted's default,
+  # which runs READ COMMITTED as such.
+  yugabyte:
+    <<: *yugabyte
+    profiles: [yugabyte]
+    command: bin/yugabyted start --background=false --tserver_flags=ysql_max_connections=500
+    ports:
+      - "127.0.0.1:${ACTA_YB_PORT:-5433}:5433"
+
+  yugabyte-n1:
+    <<: *yugabyte
+    profiles: [yugabyte-cluster]
+    hostname: yugabyte-n1
+    command: bin/yugabyted start --background=false --tserver_flags=ysql_max_connections=500
+    ports:
+      - "127.0.0.1:${ACTA_YB_PORT_1:-5441}:5433"
+
+  yugabyte-n2:
+    <<: *yugabyte
+    profiles: [yugabyte-cluster]
+    hostname: yugabyte-n2
+    command: bin/yugabyted start --background=false --join=yugabyte-n1 --tserver_flags=ysql_max_connections=500
+    ports:
+      - "127.0.0.1:${ACTA_YB_PORT_2:-5442}:5433"
+    depends_on:
+      yugabyte-n1:
+        condition: service_healthy
+
+  yugabyte-n3:
+    <<: *yugabyte
+    profiles: [yugabyte-cluster]
+    hostname: yugabyte-n3
+    command: bin/yugabyted start --background=false --join=yugabyte-n1 --tserver_flags=ysql_max_connections=500
+    ports:
+      - "127.0.0.1:${ACTA_YB_PORT_3:-5443}:5433"
+    # One node joins at a time: a join while another adds its master is refused, and that node exits.
+    depends_on:
+      yugabyte-n2:
+        condition: service_healthy
 
 volumes:
   acta-pg-data:

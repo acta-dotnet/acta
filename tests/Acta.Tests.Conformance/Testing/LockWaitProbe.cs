@@ -105,6 +105,41 @@ internal static class LockWaitProbe
                 + (blockerSession is null ? "" : " AND r.blocking_session_id = @p_blocker");
             AddParameter(cmd, "@p_resource", kind == LockWait.ApplicationLock ? "APPLICATION%" : "KEY%");
         }
+        else if (IntegrationConfig.PostgresServer == PgServer.CockroachDb)
+        {
+            // CockroachDB leaves pg_stat_activity empty. A waiter is a lock-table entry not granted to a running query's
+            // transaction, its blocker the entry granted on the same key, and an advisory lock a key of system.advisory_locks.
+            cmd.CommandText =
+                "SELECT count(DISTINCT q.session_id) FROM crdb_internal.cluster_queries q "
+                + "JOIN crdb_internal.cluster_locks w ON w.txn_id = q.txn_id AND NOT w.granted "
+                + (
+                    blockerSession is null
+                        ? ""
+                        : "JOIN crdb_internal.cluster_locks h ON h.lock_key = w.lock_key AND h.granted "
+                            + "JOIN crdb_internal.cluster_sessions s ON s.kv_txn = h.txn_id::STRING AND s.pg_backend_pid = @p_blocker "
+                )
+                + "WHERE q.query LIKE @p_sql AND "
+                + (kind == LockWait.ApplicationLock ? "" : "NOT ")
+                + "(w.database_name = 'system' AND w.table_name = 'advisory_locks')";
+        }
+        else if (IntegrationConfig.PostgresServer == PgServer.YugabyteDb)
+        {
+            // YugabyteDB reports every lock wait as an RPC wait and leaves pg_blocking_pids empty. pg_locks names a waiting
+            // transaction and the transactions blocking it, and pg_stat_activity names each session's transaction. That view
+            // is node-local, so on a cluster the probe sees only the waiters on its own node. By default pg_locks leaves out
+            // a transaction younger than a second and lists at most 16, which hides a waiter behind busier neighbours.
+            cmd.CommandText =
+                "SET yb_locks_min_txn_age = 0; SET yb_locks_max_transactions = 2147483647; "
+                + "SELECT count(DISTINCT a.pid) FROM pg_stat_activity a "
+                + "JOIN pg_locks l ON NOT l.granted AND l.ybdetails->>'transactionid' = a.yb_backend_xid::text "
+                + "WHERE a.datname = current_database() AND a.pid <> pg_backend_pid() AND a.query LIKE @p_sql AND "
+                + (kind == LockWait.ApplicationLock ? "l.locktype = 'advisory'" : "l.locktype <> 'advisory'")
+                + (
+                    blockerSession is null
+                        ? ""
+                        : " AND l.ybdetails->'blocked_by' ? (SELECT b.yb_backend_xid::text FROM pg_stat_activity b WHERE b.pid = @p_blocker)"
+                );
+        }
         else
         {
             // An advisory lock waits as 'advisory', a row lock on the holder's transaction id or the tuple.

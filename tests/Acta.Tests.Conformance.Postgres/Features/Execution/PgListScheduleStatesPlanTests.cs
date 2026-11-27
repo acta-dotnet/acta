@@ -19,6 +19,10 @@ public sealed class PgListScheduleStatesPlanTests : ActaStorageTestBase<PgConfor
     [Fact(DisplayName = "The schedule states read reaches schedules through the namespace's definitions")]
     public async Task The_read_seeks_schedules_through_the_namespaces_definitions()
     {
+        Assert.SkipWhen(
+            IntegrationConfig.PostgresServer != PgServer.PostgreSql,
+            "Capturing the plan needs PostgreSQL's auto_explain module."
+        );
         var ct = TestContext.Current.CancellationToken;
         await using var conn = new NpgsqlConnection(Schema.ConnectionString);
         await conn.OpenAsync(ct);

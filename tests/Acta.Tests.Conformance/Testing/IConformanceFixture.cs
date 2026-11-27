@@ -34,7 +34,7 @@ public interface IConformanceFixture
 
     /// <summary>
     /// The server's cumulative deadlock count, read for the deadlock census; null on SQLite, where one writer forms no
-    /// deadlock.
+    /// deadlock, and on YugabyteDB, which records none it breaks.
     /// </summary>
     ValueTask<long?> ReadDeadlockCountAsync();
 

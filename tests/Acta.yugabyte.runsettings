@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The PostgreSQL conformance suite on the compose service `yugabyte`: CONTRIBUTING.md, "Other PostgreSQL servers". -->
+<RunSettings>
+  <RunConfiguration>
+    <EnvironmentVariables>
+      <ACTA_TEST_PG>Host=127.0.0.1;Port=5433;Database=acta-test;Username=yugabyte;Password=yugabyte</ACTA_TEST_PG>
+    </EnvironmentVariables>
+  </RunConfiguration>
+</RunSettings>

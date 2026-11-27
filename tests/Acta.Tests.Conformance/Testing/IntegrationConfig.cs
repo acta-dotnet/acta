@@ -1,8 +1,8 @@
 namespace Acta.Tests.Conformance.Testing;
 
 /// <summary>
-/// Reads integration-test connection strings from the environment and exposes the shared schema
-/// name used by all conformance tests in this assembly.
+/// Reads integration-test connection strings from the environment, names the server the PostgreSQL one reaches, and
+/// exposes the shared schema name used by all conformance tests in this assembly.
 /// </summary>
 /// <remarks>
 /// <c>ACTA_TEST_MSSQL</c> and <c>ACTA_TEST_PG</c> carry the SQL Server and Postgres connection
@@ -16,6 +16,8 @@ public static class IntegrationConfig
     /// providers.
     /// </summary>
     public const string TestSchemaName = "acta_test";
+
+    private static PgServer? s_postgresServer;
 
     /// <summary>
     /// SQL Server connection string, or <c>null</c> if the env var is unset. With <see cref="SqlServerRcsiOff"/> its
@@ -53,6 +55,30 @@ public static class IntegrationConfig
     /// PostgreSQL connection string, or <c>null</c> if neither env var is set.
     /// </summary>
     public static string? PostgresConnectionString => Environment.GetEnvironmentVariable("ACTA_TEST_PG");
+
+    /// <summary>
+    /// The server <see cref="PostgresConnectionString"/> names. The PostgreSQL bootstrap reads it before any spec builds a
+    /// host, so a spec, a probe, or the fixture asks here.
+    /// </summary>
+    internal static PgServer PostgresServer =>
+        s_postgresServer ?? throw new InvalidOperationException("No connection has read the PostgreSQL server yet.");
+
+    /// <summary>Reads the server from <c>version()</c> on the run's first call, and answers every later call from that read.</summary>
+    internal static async ValueTask<PgServer> ReadPostgresServerAsync(System.Data.Common.DbConnection connection)
+    {
+        if (s_postgresServer is null)
+        {
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandText = "SELECT version()";
+            var version = Convert.ToString(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture) ?? "";
+            s_postgresServer =
+                version.StartsWith("CockroachDB", StringComparison.Ordinal) ? PgServer.CockroachDb
+                : version.Contains("-YB-", StringComparison.Ordinal) ? PgServer.YugabyteDb
+                : PgServer.PostgreSql;
+        }
+
+        return s_postgresServer.Value;
+    }
 
     /// <summary>
     /// Locate the repo root by walking upward from the test binary until <c>Acta.slnx</c> is

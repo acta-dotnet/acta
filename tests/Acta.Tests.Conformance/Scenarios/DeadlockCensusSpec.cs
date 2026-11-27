@@ -30,8 +30,8 @@ public sealed class DeadlockCensusLast
 }
 
 /// <summary>
-/// A test never retries a deadlock, and one inside the engine's own loops is absorbed without failing any test, so the
-/// run counts them on the server: it passes only while the counter it found at the start has not moved.
+/// A deadlock the engine's own loops absorb, or one a fixture's retry clears, fails no test, so the run counts them on the
+/// server: it passes only while the counter it found at the start has not moved.
 /// </summary>
 [ConformanceSpec(
     "suite.no-deadlocks",
@@ -45,7 +45,10 @@ public sealed class DeadlockCensusSpec(DeadlockCensusStart start)
     [Fact(DisplayName = "The server records no deadlock during the run")]
     public async Task The_run_records_no_deadlock()
     {
-        Assert.SkipWhen(start.Count is null, "SQLite runs one writer at a time, so no deadlock can form.");
+        Assert.SkipWhen(
+            start.Count is null,
+            "The server keeps no deadlock count: SQLite runs one writer at a time, so none can form, and YugabyteDB records none it breaks."
+        );
         var fixture = new ConformanceFixture();
         var end = await fixture.ReadDeadlockCountAsync();
         if (end == start.Count)
