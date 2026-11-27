@@ -35,10 +35,10 @@ public sealed class SqlProviderOptions
     public TimeSpan CommandTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// Maximum attempts for a store operation the database aborted as a deadlock victim, counting the
-    /// first try. The rolled-back operation re-runs on a fresh connection with a small randomized
-    /// backoff between attempts. Default 5; set to 1 to disable retry. Startup validation rejects a
-    /// value outside 1..<see cref="MaxDeadlockRetryAttempts"/>.
+    /// Maximum attempts for a store operation the database aborted as a deadlock victim or with a
+    /// serialization failure, counting the first try. The rolled-back operation re-runs on a fresh
+    /// connection with a small randomized backoff between attempts. Default 5; set to 1 to disable retry.
+    /// Startup validation rejects a value outside 1..<see cref="MaxDeadlockRetryAttempts"/>.
     /// </summary>
     public int DeadlockRetryAttempts { get; set; } = 5;
 

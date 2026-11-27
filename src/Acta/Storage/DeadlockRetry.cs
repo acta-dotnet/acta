@@ -1,10 +1,10 @@
 namespace Acta;
 
 /// <summary>
-/// Bounded retry for a store operation that the database aborted as a deadlock victim. The aborted
-/// transaction is fully rolled back, so re-running the whole operation on a fresh connection is safe;
-/// only a dialect-classified transient conflict retries, and a small randomized backoff staggers the
-/// contenders so the retry does not immediately re-collide.
+/// Bounded retry for a store operation that the database aborted as a deadlock victim or with a serialization
+/// failure. The aborted transaction is fully rolled back, so re-running the whole operation on a fresh connection is
+/// safe; only a dialect-classified transient conflict retries, and a small randomized backoff staggers the contenders so
+/// the retry does not immediately re-collide.
 /// </summary>
 internal static class DeadlockRetry
 {

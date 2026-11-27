@@ -818,7 +818,7 @@ SQL Server, Postgres, and SQLite all take the one `SqlProviderOptions` type, and
 | `ConnectionString` | empty | Provider connection string. Required unless a local helper supplies one. |
 | `Schema` | `acta` | Schema/container for Acta tables, views, indexes, routines, and migration history; on SQLite the prefix of their names. |
 | `CommandTimeout` | 30 seconds | Runtime operation timeout applied by the store. |
-| `DeadlockRetryAttempts` | 5 | Store-level retry count for database deadlock victims. Set `1` to disable retry. |
+| `DeadlockRetryAttempts` | 5 | Store-level retry count for database deadlock victims and serialization failures. Set `1` to disable retry. |
 | `MigrateOnStartup` | `false` | Development only: startup creates the database if it is missing and applies. Production runs `<app> jobs migrate` from its deploy step ([Migration ownership](operator-guide.md#migration-ownership)). Either way, startup verifies the migration history and refuses an unprovisioned or mismatched database. |
 
 Local how-tos, demos, and Anvil use `UseLocalDatabase(...)`, which selects a provider from explicit

@@ -17,8 +17,9 @@ internal sealed class PostgresDialect : ISqlDialect
 
     public string DialectToken => "pg";
 
+    /// <summary>YugabyteDB and CockroachDB answer a serialization failure in normal running, also under READ COMMITTED.</summary>
     public bool IsTransientConflict(Exception exception) =>
-        exception is PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected };
+        exception is PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure };
 
     public DbConnection CreateConnection(string connectionString) => new NpgsqlConnection(connectionString);
 

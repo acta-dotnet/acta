@@ -37,16 +37,26 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
 
     /// <summary>
     /// The deploy step's apply: opens the database the connection string names, never the maintenance database, and applies
-    /// what it lacks. Behind <c>PostgresMigrations.ApplyAsync</c> and <c>jobs migrate</c>.
+    /// what it lacks. Behind <c>PostgresMigrations.ApplyAsync</c> and <c>jobs migrate</c>. An apply aborted over a transient
+    /// conflict runs again whole, within the default retry budget: where DDL is not transactional the failed attempt's
+    /// objects stay and its history row does not, so each guard skips what exists.
     /// </summary>
     internal static async Task<IReadOnlyList<string>> ApplyToDatabaseAsync(string connectionString, string schema, CancellationToken ct)
     {
         RequireDatabase(connectionString);
         SqlIdentifierSyntax.ValidateBareIdentifier(schema, nameof(schema));
 
-        await using var conn = new NpgsqlConnection(connectionString);
-        await conn.OpenAsync(ct);
-        return await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, ct);
+        return await DeadlockRetry.RunAsync(
+            async token =>
+            {
+                await using var conn = new NpgsqlConnection(connectionString);
+                await conn.OpenAsync(token);
+                return await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, token);
+            },
+            new PostgresDialect().IsTransientConflict,
+            new SqlProviderOptions().DeadlockRetryAttempts,
+            ct
+        );
     }
 
     /// <summary>The database the connection string names, refused before anything opens when it names none.</summary>
