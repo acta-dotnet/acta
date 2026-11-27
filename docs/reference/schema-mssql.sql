@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261128060844_init has no upgrade path: provision a new one.
+-- init migration other than M20261128063752_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261128060844_init')
+    WHERE name NOT IN ('M20261128063752_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261128060844_init =====
+-- ===== BEGIN M20261128063752_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -308,8 +308,10 @@ CREATE TABLE acta.lanes (
     lane_id bigint IDENTITY(1,1) NOT NULL,
     namespace_id int NOT NULL,
     lane_name varchar(128) NOT NULL,
+    last_position bigint DEFAULT 0 NOT NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
     , CONSTRAINT pk_lanes PRIMARY KEY (lane_id)
+    , CONSTRAINT ck_lanes_last_position CHECK (last_position >= 0)
 );
 CREATE INDEX ix_lanes_namespace ON acta.lanes (namespace_id, lane_id);
 CREATE UNIQUE INDEX ux_lanes_namespace_name ON acta.lanes (namespace_id, lane_name);
@@ -323,6 +325,7 @@ CREATE TABLE acta.jobs_state (
     job_id bigint NOT NULL,
     namespace_id int NOT NULL,
     lane_id bigint NULL,
+    lane_position bigint NULL,
     job_status_code tinyint NOT NULL,
     job_priority_code tinyint NOT NULL,
     next_run_at_utc datetime2(3) NULL,
@@ -337,6 +340,7 @@ CREATE TABLE acta.jobs_state (
     version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_jobs_state PRIMARY KEY (job_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF)
     , CONSTRAINT ck_jobs_state_blocked_lane CHECK (job_status_code <> 15 OR lane_id IS NOT NULL)
+    , CONSTRAINT ck_jobs_state_lane_position_pair CHECK ((lane_id IS NULL AND lane_position IS NULL) OR (lane_id IS NOT NULL AND lane_position IS NOT NULL))
     , CONSTRAINT ck_jobs_state_lease_consistency CHECK ((leased_by_worker_id IS NULL AND lease_expires_at_utc IS NULL) OR (leased_by_worker_id IS NOT NULL AND lease_expires_at_utc IS NOT NULL))
     , CONSTRAINT ck_jobs_state_counters CHECK (execution_number >= 0 AND failure_count >= 0)
     , CONSTRAINT ck_jobs_state_status_lease CHECK (job_status_code = 50 OR leased_by_worker_id IS NULL)
@@ -350,7 +354,7 @@ CREATE TABLE acta.jobs_state (
 CREATE INDEX ix_jobs_state_claim_ready ON acta.jobs_state (namespace_id, job_priority_code DESC, next_run_at_utc, job_id, job_status_code) WHERE job_status_code IN (10, 20) AND next_run_at_utc IS NOT NULL WITH (ALLOW_PAGE_LOCKS = OFF);
 CREATE INDEX ix_jobs_state_retention ON acta.jobs_state (namespace_id, retention_until_utc, job_id) WHERE retention_until_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 CREATE INDEX ix_jobs_state_worker_inflight ON acta.jobs_state (leased_by_worker_id, job_id) WHERE leased_by_worker_id IS NOT NULL AND job_status_code = 50 WITH (ALLOW_PAGE_LOCKS = OFF);
-CREATE INDEX ix_jobs_state_lane ON acta.jobs_state (lane_id, job_id) WHERE lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50) WITH (ALLOW_PAGE_LOCKS = OFF);
+CREATE INDEX ix_jobs_state_lane ON acta.jobs_state (lane_id, lane_position) WHERE lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50) WITH (ALLOW_PAGE_LOCKS = OFF);
 CREATE INDEX ix_jobs_state_failed ON acta.jobs_state (namespace_id, job_id DESC) WHERE job_status_code = 200 WITH (ALLOW_PAGE_LOCKS = OFF);
 CREATE INDEX ix_jobs_state_lane_member ON acta.jobs_state (lane_id) WHERE lane_id IS NOT NULL WITH (ALLOW_PAGE_LOCKS = OFF);
 END
@@ -1971,8 +1975,8 @@ BEGIN
                         AND p.latch_state = 10 /* CheckpointStatusCode.Pending */;
                 END
 
-            /* A laned job that finished, or that its handler paused, leaves the lane with no runner: the lowest-id
-               unfinished member becomes Ready at its own due instant or now when it is Blocked, and any other head keeps
+            /* A laned job that finished, or that its handler paused, leaves the lane with no runner: the first unfinished
+               member by position becomes Ready at its own due instant or now when it is Blocked, and any other head keeps
                the lane. The lane lock taken above makes the read and the write one step. */
             IF @lanes = 1
                 BEGIN
@@ -2005,7 +2009,7 @@ BEGIN
                                 10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                                 30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                             )
-                        ORDER BY h.job_id
+                        ORDER BY h.lane_position
                     ) head
                     INNER JOIN acta.jobs_state m WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON m.job_id = head.job_id
                     WHERE head.job_status_code = 15 /* JobStatusCode.Blocked */ AND m.job_status_code = 15 /* JobStatusCode.Blocked */;
@@ -2157,7 +2161,7 @@ BEGIN
         DECLARE @def_event_recording TINYINT, @def_status TINYINT, @def_tenant_req TINYINT;
         DECLARE @tenant_id INT, @tenant_status TINYINT, @lineage BIGINT, @parent_corr VARCHAR(64), @parent_tenant INT;
         DECLARE @existing_id BIGINT, @existing_ref UNIQUEIDENTIFIER, @existing_tenant INT, @job_id BIGINT;
-        DECLARE @lane VARCHAR(128), @lane_id BIGINT, @ancestor_lane_hits INT;
+        DECLARE @lane VARCHAR(128), @lane_id BIGINT, @lane_position BIGINT, @ancestor_lane_hits INT;
 
         -- Own a local transaction only when invoked outside one. Inside a caller's transaction (direct
         -- transactional enqueue) the entry count is > 0: run the work but neither commit nor roll back it;
@@ -2237,9 +2241,9 @@ BEGIN
                 THROW 50008, 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: the job definition forbids a tenant and the row names one.', 1;
             END;
 
-        -- The lane row is the lane's mutex, held to commit (docs/sql-internals.md, "Lane
-        -- lock order"). The name only resolves the id; the lock is taken by id, on the clustered key.
-        -- Ready versus Blocked is read after the lane lock, which a SNAPSHOT transaction (level 5) never sees.
+        -- The lane row is the lane's mutex, held to commit (docs/sql-internals.md, "Lane lock order"). The name only
+        -- resolves the id; the update that takes the job's position locks the row by id, on the clustered key. Ready
+        -- versus Blocked is read after the lane lock, which a SNAPSHOT transaction (level 5) never sees.
         IF @lane IS NOT NULL
             AND (SELECT s.transaction_isolation_level FROM sys.dm_exec_sessions s WHERE s.session_id = @@SPID) = 5
             THROW 50011, 'ACTA:ENQ_LANE_ISOLATION:Enqueue rejected: a laned enqueue cannot run in a SNAPSHOT caller transaction.', 1;
@@ -2255,9 +2259,11 @@ BEGIN
                     AND l.lane_name = @lane;
 
                 IF @lane_found IS NOT NULL
-                    SELECT @lane_id = l.lane_id
-                    FROM acta.lanes l WITH (UPDLOCK, ROWLOCK)
-                    WHERE l.lane_id = @lane_found;
+                    UPDATE acta.lanes WITH (ROWLOCK)
+                    SET
+                        @lane_id = lane_id,
+                        @lane_position = last_position = last_position + 1
+                    WHERE lane_id = @lane_found;
 
                 IF @lane_found IS NULL
                     BEGIN
@@ -2451,12 +2457,12 @@ BEGIN
                     SET @status = 15 /* JobStatusCode.Blocked */;
 
                 INSERT INTO acta.jobs_state (
-                    job_id, namespace_id, lane_id, job_status_code, job_priority_code, next_run_at_utc,
+                    job_id, namespace_id, lane_id, lane_position, job_status_code, job_priority_code, next_run_at_utc,
                     execution_number, failure_count, retention_until_utc,
                     modified_at_utc, version
                 )
                 VALUES (
-                    @job_id, @ns_id, @lane_id, @status,
+                    @job_id, @ns_id, @lane_id, @lane_position, @status,
                     COALESCE(@p_job_priority_code_override, @def_priority),
                     COALESCE(@p_next_run_at_utc, DATEADD(SECOND, COALESCE(@p_delay_seconds, 0), @now)),
                     0, 0, NULL,
@@ -2527,6 +2533,7 @@ BEGIN
             tenant_id INT NULL,
             lane VARCHAR(128) NULL,
             lane_id BIGINT NULL,
+            lane_position BIGINT NULL,
             lane_head BIT NOT NULL DEFAULT 0
         );
 
@@ -3012,25 +3019,54 @@ BEGIN
                 LEFT JOIN @parents p ON p.ordinal = b.ordinal
                 LEFT JOIN @existing e ON e.ordinal = b.ordinal
                 WHERE e.ordinal IS NULL
-                -- Identity values follow this order, so job-id order equals the caller's batch order, which
-                -- is the order a lane runs in.
+                -- Identity values follow this order, so job-id order equals the caller's batch order.
                 ORDER BY b.ordinal;
 
-                -- A lane's head is its first inserted row, the lowest ordinal the dedup probe kept, and only
-                -- when no unfinished member is already there; every other laned row waits as Blocked. The
-                -- probe runs under the lane locks, before this batch has any jobs_state row.
-                UPDATE r
-                SET lane_head = 1
-                FROM @resolved r
+                -- Each locked lane hands the batch one range of positions, one for every row the dedup probe kept, and
+                -- the lane's rows take the top of it in ordinal order.
+                DECLARE @lane_ranges TABLE (lane_id BIGINT PRIMARY KEY, last_position BIGINT NOT NULL);
+                UPDATE l
+                SET last_position = l.last_position + w.row_count
+                OUTPUT INSERTED.lane_id, INSERTED.last_position INTO @lane_ranges (lane_id, last_position)
+                FROM acta.lanes l WITH (FORCESEEK, ROWLOCK)
                 INNER JOIN (
-                    SELECT MIN(h.ordinal) AS ordinal
+                    SELECT h.lane_id, COUNT(*) AS row_count
                     FROM @resolved h
                     LEFT JOIN @existing x ON x.ordinal = h.ordinal
                     WHERE
                         h.lane_id IS NOT NULL
                         AND x.ordinal IS NULL
                     GROUP BY h.lane_id
-                ) f ON f.ordinal = r.ordinal
+                ) w ON w.lane_id = l.lane_id;
+
+                UPDATE r
+                SET lane_position = n.taken_position
+                FROM @resolved r
+                INNER JOIN (
+                    SELECT
+                        h.ordinal,
+                        g.last_position + 1 - ROW_NUMBER() OVER (PARTITION BY h.lane_id ORDER BY h.ordinal DESC) AS taken_position
+                    FROM @resolved h
+                    INNER JOIN @lane_ranges g ON g.lane_id = h.lane_id
+                    LEFT JOIN @existing x ON x.ordinal = h.ordinal
+                    WHERE x.ordinal IS NULL
+                ) n ON n.ordinal = r.ordinal;
+
+                -- A lane's head is its first inserted row by position, and only when no unfinished member is
+                -- already there; every other laned row waits as Blocked. The probe runs under the lane locks,
+                -- before this batch has any jobs_state row.
+                UPDATE r
+                SET lane_head = 1
+                FROM @resolved r
+                INNER JOIN (
+                    SELECT h.lane_id, MIN(h.lane_position) AS lane_position
+                    FROM @resolved h
+                    WHERE h.lane_position IS NOT NULL
+                    GROUP BY h.lane_id
+                ) f
+                    ON
+                        f.lane_id = r.lane_id
+                        AND f.lane_position = r.lane_position
                 WHERE NOT EXISTS (
                     SELECT 1
                     FROM acta.jobs_state x WITH (FORCESEEK)
@@ -3044,7 +3080,7 @@ BEGIN
                 );
 
                 INSERT INTO acta.jobs_state (
-                    job_id, namespace_id, lane_id, job_status_code, job_priority_code, next_run_at_utc,
+                    job_id, namespace_id, lane_id, lane_position, job_status_code, job_priority_code, next_run_at_utc,
                     execution_number, failure_count, retention_until_utc,
                     modified_at_utc, version
                 )
@@ -3052,6 +3088,7 @@ BEGIN
                     m.job_id,
                     r.ns_id,
                     r.lane_id,
+                    r.lane_position,
                     CASE
                         WHEN r.lane_id IS NULL OR r.lane_head = 1 THEN 10 /* JobStatusCode.Ready */
                         ELSE 15 /* JobStatusCode.Blocked */
@@ -3608,7 +3645,7 @@ BEGIN
                             10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                             30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                         )
-                    ORDER BY m.job_id
+                    ORDER BY m.lane_position
                 ) h
                 WHERE
                     h.job_status_code = 15 /* JobStatusCode.Blocked */
@@ -3710,7 +3747,7 @@ BEGIN
                     10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                     30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                 )
-            ORDER BY m.job_id
+            ORDER BY m.lane_position
         ) h
         INNER JOIN acta.jobs_state r WITH (FORCESEEK) ON r.job_id = h.job_id
         WHERE
@@ -4000,7 +4037,7 @@ BEGIN
                     10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                     30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                 )
-            ORDER BY m.job_id
+            ORDER BY m.lane_position
         ) h
         INNER JOIN acta.jobs_state r WITH (FORCESEEK) ON r.job_id = h.job_id
         WHERE
@@ -4758,6 +4795,7 @@ SELECT
     j.correlation_key,
     j.concurrency_key,
     lane.lane_name,
+    r.lane_position,
     j.parent_job_id,
     COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
     j.schedule_id,
@@ -4919,11 +4957,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261128060844_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261128063752_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261128060844_init', NULL);
+VALUES ('M20261128063752_init', NULL);
 GO
--- ===== END M20261128060844_init =====
+-- ===== END M20261128063752_init =====
 GO
 COMMIT TRANSACTION;
 GO

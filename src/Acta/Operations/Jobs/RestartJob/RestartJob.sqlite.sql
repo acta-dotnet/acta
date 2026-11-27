@@ -52,7 +52,7 @@ SELECT
                             r.job_status_code NOT IN (
                                 10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */
                             )
-                            AND o.job_id < r.job_id
+                            AND o.lane_position < r.lane_position
                         )
                     )
             )

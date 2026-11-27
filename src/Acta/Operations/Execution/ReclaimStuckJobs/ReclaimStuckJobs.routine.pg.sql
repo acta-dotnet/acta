@@ -20,7 +20,7 @@ DECLARE
 BEGIN
     -- A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head
     -- through ix_jobs_state_lane, and repairs at most 100 stranded ones in visiting order; a stranded lane's
-    -- lowest-id unfinished member is Blocked. Every lane is visited eventually.
+    -- first unfinished member by position is Blocked. Every lane is visited eventually.
     SELECT min(l.lane_id), max(l.lane_id) INTO v_min_lane, v_max_lane FROM {{schema}}.lanes l;
     IF v_max_lane IS NOT NULL THEN
         v_start_lane := v_min_lane + floor(random() * (v_max_lane - v_min_lane + 1)::FLOAT8)::BIGINT;
@@ -51,7 +51,7 @@ BEGIN
                         10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                         30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                     )
-                ORDER BY m.job_id
+                ORDER BY m.lane_position
                 LIMIT 1
             ) h
             WHERE
@@ -120,7 +120,7 @@ BEGIN
     WHERE w.worker_id = k.worker_id;
 
     -- The walk read without locks, so each stranded lane is re-read under its lock and repaired only
-    -- when its lowest-id unfinished member is still Blocked and no member runs.
+    -- when its first unfinished member by position is still Blocked and no member runs.
     FOR v_i IN 1 .. cardinality(v_stranded)
     LOOP
         v_lane_id := v_stranded[v_i];
@@ -137,7 +137,7 @@ BEGIN
                     10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                     30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                 )
-            ORDER BY m.job_id
+            ORDER BY m.lane_position
             LIMIT 1;
 
             EXIT WHEN v_head_status IS DISTINCT FROM 15 /* JobStatusCode.Blocked */;
@@ -438,7 +438,7 @@ BEGIN
                     10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                     30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                 )
-            ORDER BY m.job_id
+            ORDER BY m.lane_position
             LIMIT 1;
 
             EXIT WHEN v_head_status IS DISTINCT FROM 15 /* JobStatusCode.Blocked */;

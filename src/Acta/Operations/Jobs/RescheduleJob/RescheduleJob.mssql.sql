@@ -11,12 +11,12 @@ BEGIN TRY
         @from_status TINYINT, @namespace_id INT,
         @lineage_root_job_id BIGINT, @definition_id INT, @tenant_id INT, @execution_number BIGINT,
         @version BIGINT, @kind TINYINT;
-    DECLARE @lane_id BIGINT, @to_status TINYINT = 10 /* JobStatusCode.Ready */, @fires BIT = 0;
+    DECLARE @lane_id BIGINT, @lane_position BIGINT, @to_status TINYINT = 10 /* JobStatusCode.Ready */, @fires BIT = 0;
     DECLARE @lock_result INT, @lock_resource NVARCHAR(255);
 
     /* Lock order: a slot's schedule lock, the lane, then the job's rows (docs/sql-internals.md, "Schedule lock" and
-       "Lane lock order"): a slot's manual firing is an admission. Kind, namespace and lane_id never change, so the
-       unlocked reads that find them are safe. */
+       "Lane lock order"): a slot's manual firing is an admission. Kind, namespace, lane_id and lane_position never
+       change, so the unlocked reads that find them are safe. */
     SELECT @lock_resource = N'{{schema}}.schedules.' + CAST(j.namespace_id AS NVARCHAR(12))
     FROM {{schema}}.jobs j
     WHERE j.job_id = @p_job_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */;
@@ -28,7 +28,7 @@ BEGIN TRY
                 THROW 51205, 'ACTA:SCHEDULE_LOCK:The namespace schedule lock was not granted (deadlock victim or cancelled).', 1;
         END
 
-    SELECT @lane_id = r.lane_id
+    SELECT @lane_id = r.lane_id, @lane_position = r.lane_position
     FROM {{schema}}.jobs_state r
     WHERE r.job_id = @p_job_id;
 
@@ -160,7 +160,7 @@ BEGIN TRY
                         @from_status NOT IN (
                             10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */
                         )
-                        AND o.job_id < @p_job_id
+                        AND o.lane_position < @lane_position
                     )
                 )
         )

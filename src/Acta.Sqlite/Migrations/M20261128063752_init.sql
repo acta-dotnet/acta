@@ -207,7 +207,9 @@ CREATE TABLE IF NOT EXISTS {{schema}}.lanes (
     lane_id integer PRIMARY KEY AUTOINCREMENT,
     namespace_id integer NOT NULL,
     lane_name text NOT NULL,
+    last_position integer DEFAULT 0 NOT NULL,
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL
+    , CONSTRAINT ck_lanes_last_position CHECK (last_position >= 0)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_lanes_namespace ON {{schema}}_lanes (namespace_id, lane_id);
 CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_lanes_namespace_name ON {{schema}}_lanes (namespace_id, lane_name);
@@ -217,6 +219,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.jobs_state (
     job_id integer NOT NULL,
     namespace_id integer NOT NULL,
     lane_id integer NULL,
+    lane_position integer NULL,
     job_status_code integer NOT NULL,
     job_priority_code integer NOT NULL,
     next_run_at_utc integer NULL,
@@ -231,6 +234,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.jobs_state (
     version integer DEFAULT 0 NOT NULL
     , CONSTRAINT pk_jobs_state PRIMARY KEY (job_id)
     , CONSTRAINT ck_jobs_state_blocked_lane CHECK (job_status_code <> 15 OR lane_id IS NOT NULL)
+    , CONSTRAINT ck_jobs_state_lane_position_pair CHECK ((lane_id IS NULL AND lane_position IS NULL) OR (lane_id IS NOT NULL AND lane_position IS NOT NULL))
     , CONSTRAINT ck_jobs_state_lease_consistency CHECK ((leased_by_worker_id IS NULL AND lease_expires_at_utc IS NULL) OR (leased_by_worker_id IS NOT NULL AND lease_expires_at_utc IS NOT NULL))
     , CONSTRAINT ck_jobs_state_counters CHECK (execution_number >= 0 AND failure_count >= 0)
     , CONSTRAINT ck_jobs_state_status_lease CHECK (job_status_code = 50 OR leased_by_worker_id IS NULL)
@@ -245,7 +249,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.jobs_state (
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_state_claim_ready ON {{schema}}_jobs_state (namespace_id, job_priority_code DESC, next_run_at_utc, job_id, job_status_code) WHERE job_status_code IN (10, 20) AND next_run_at_utc IS NOT NULL;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_state_retention ON {{schema}}_jobs_state (namespace_id, retention_until_utc, job_id) WHERE retention_until_utc IS NOT NULL;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_state_worker_inflight ON {{schema}}_jobs_state (leased_by_worker_id, job_id) WHERE leased_by_worker_id IS NOT NULL AND job_status_code = 50;
-CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_state_lane ON {{schema}}_jobs_state (lane_id, job_id) WHERE lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50);
+CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_state_lane ON {{schema}}_jobs_state (lane_id, lane_position) WHERE lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50);
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_state_failed ON {{schema}}_jobs_state (namespace_id, job_id DESC) WHERE job_status_code = 200;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_state_lane_member ON {{schema}}_jobs_state (lane_id) WHERE lane_id IS NOT NULL;
 
@@ -648,6 +652,7 @@ SELECT
     j.correlation_key,
     j.concurrency_key,
     lane.lane_name,
+    r.lane_position,
     j.parent_job_id,
     COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
     j.schedule_id,
@@ -797,5 +802,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261128060844_init', {{content_hash}})
+VALUES ('M20261128063752_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

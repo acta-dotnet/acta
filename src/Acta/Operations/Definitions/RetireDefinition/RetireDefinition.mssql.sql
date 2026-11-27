@@ -289,8 +289,8 @@ BEGIN TRY
             @p_details_format_id,
             @p_details);
 
-        -- Once every parked member is cancelled, each locked lane hands on to its lowest-id unfinished
-        -- member if that member is Blocked and no member still runs, so no retired member is promoted.
+        -- Once every parked member is cancelled, each locked lane hands on to its first unfinished member by
+        -- position if that member is Blocked and no member still runs, so no retired member is promoted.
         INSERT INTO @heads (job_id)
         SELECT h.job_id
         FROM @lanes l
@@ -304,7 +304,7 @@ BEGIN TRY
                     10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                     30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                 )
-            ORDER BY m.job_id
+            ORDER BY m.lane_position
         ) h
         WHERE
             h.job_status_code = 15 /* JobStatusCode.Blocked */

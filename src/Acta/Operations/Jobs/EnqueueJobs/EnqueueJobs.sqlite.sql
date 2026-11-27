@@ -124,14 +124,16 @@ WHERE EXISTS (
 );
 
 -- The immediate transaction is the lanes' mutex on SQLite: it serializes this batch against every
--- settle and enqueue, so Ready versus Blocked below is decided on a stable member set.
-INSERT INTO {{schema}}.lanes (namespace_id, lane_name)
-SELECT DISTINCT ns.namespace_id, COALESCE(JSON_EXTRACT(r.value, '$.lane_name'), jd.lane_name)
+-- settle and enqueue, so Ready versus Blocked below is decided on a stable member set. The upsert hands
+-- the batch one range of positions per lane, one for every row naming it.
+INSERT INTO {{schema}}.lanes (namespace_id, lane_name, last_position)
+SELECT ns.namespace_id, COALESCE(JSON_EXTRACT(r.value, '$.lane_name'), jd.lane_name), COUNT(*)
 FROM JSON_EACH(@p_rows) r
 JOIN {{schema}}.namespaces ns ON ns.namespace_name = JSON_EXTRACT(r.value, '$.namespace_name')
 JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = JSON_EXTRACT(r.value, '$.job_name')
 WHERE COALESCE(JSON_EXTRACT(r.value, '$.lane_name'), jd.lane_name) IS NOT NULL
-ON CONFLICT (namespace_id, lane_name) DO NOTHING;
+GROUP BY ns.namespace_id, COALESCE(JSON_EXTRACT(r.value, '$.lane_name'), jd.lane_name)
+ON CONFLICT (namespace_id, lane_name) DO UPDATE SET last_position = last_position + excluded.last_position;
 
 SELECT
     ACTA_ERROR(
@@ -165,9 +167,8 @@ WHERE EXISTS (
         )
 );
 
--- One ordered insert for roots and children alike, so job-id order equals the caller's batch order,
--- which is the order a lane runs in. The untargeted DO NOTHING skips a row that repeats a
--- idempotency key under either unique index.
+-- One ordered insert for roots and children alike, so job-id order equals the caller's batch order.
+-- The untargeted DO NOTHING skips a row that repeats a idempotency key under either unique index.
 INSERT INTO {{schema}}.jobs (
     job_kind_code, job_ref, lineage_root_job_id, parent_job_id, idempotency_key, correlation_key,
     namespace_id, definition_id, tenant_id,
@@ -262,13 +263,14 @@ LEFT JOIN {{schema}}.jobs exc
         AND exc.idempotency_key = JSON_EXTRACT(r.value, '$.idempotency_key')
 ORDER BY JSON_EXTRACT(r.value, '$.ordinal');
 
--- A laned row enters Ready only as the first inserted row of its lane with no unfinished member
--- already there; every later one waits as Blocked. The existence probe reads the table before this
--- statement's own rows land, so the batch's rows are ranked by the window instead.
+-- A lane's inserted rows take the top of the range the upsert moved its counter past, in ordinal order, and only
+-- the first enters Ready, when no unfinished member is already there. The existence probe reads the table before
+-- this statement's own rows land, so the batch's rows are ranked by the window instead.
 INSERT INTO {{schema}}.jobs_state (
     job_id,
     namespace_id,
     lane_id,
+    lane_position,
     job_status_code,
     job_priority_code,
     next_run_at_utc,
@@ -282,11 +284,12 @@ SELECT
     j.job_id,
     j.namespace_id,
     l.lane_id,
+    l.last_position + 1 - ROW_NUMBER() OVER (PARTITION BY l.lane_id ORDER BY JSON_EXTRACT(r.value, '$.ordinal') DESC),
     CASE
         WHEN
             l.lane_id IS NOT NULL
             AND (
-                ROW_NUMBER() OVER (PARTITION BY l.lane_id ORDER BY j.job_id) > 1
+                ROW_NUMBER() OVER (PARTITION BY l.lane_id ORDER BY JSON_EXTRACT(r.value, '$.ordinal')) > 1
                 OR EXISTS (
                     SELECT 1
                     FROM {{schema}}.jobs_state m

@@ -46,6 +46,7 @@ DECLARE
     v_held_tenant INT4;
     v_lane VARCHAR;
     v_lane_id BIGINT;
+    v_lane_position BIGINT;
 BEGIN
     -- The claim reads band by band, so a priority between two bands would be stored and never claimed.
     IF p_job_priority_code_override NOT IN (10 /* JobPriorityCode.Bulk */, 50 /* JobPriorityCode.Normal */, 70 /* JobPriorityCode.High */, 90 /* JobPriorityCode.Critical */, 100 /* JobPriorityCode.Realtime */) THEN
@@ -111,9 +112,9 @@ BEGIN
             USING ERRCODE = 'P0001';
     END IF;
 
-    -- The lane row is the lane's mutex: held to commit, it serializes this enqueue against every settle
-    -- and enqueue in the lane, so Ready versus Blocked below is decided on a stable member set. A lane
-    -- that retention deletes before the lock finds no row here, and the loop inserts it again.
+    -- The lane row is the lane's mutex: the update that takes the job's position holds it to commit against every
+    -- settle and enqueue in the lane, so Ready versus Blocked below is decided on a stable member set. A lane that
+    -- retention deletes before the lock finds no row here, and the loop inserts it again.
     IF v_lane IS NOT NULL THEN
         -- Ready versus Blocked is read after the lane lock, which only a per-statement snapshot sees.
         IF current_setting('transaction_isolation') <> 'read committed' THEN
@@ -122,10 +123,10 @@ BEGIN
         END IF;
 
         LOOP
-            SELECT l.lane_id INTO v_lane_id
-            FROM {{schema}}.lanes l
+            UPDATE {{schema}}.lanes l
+            SET last_position = l.last_position + 1
             WHERE l.namespace_id = v_ns_id AND l.lane_name = v_lane
-            FOR UPDATE;
+            RETURNING l.lane_id AS locked_lane_id, l.last_position AS taken_position INTO v_lane_id, v_lane_position;
             EXIT WHEN v_lane_id IS NOT NULL;
 
             INSERT INTO {{schema}}.lanes (namespace_id, lane_name, created_at_utc)
@@ -296,6 +297,7 @@ BEGIN
             job_id,
             namespace_id,
             lane_id,
+            lane_position,
             job_status_code,
             job_priority_code,
             next_run_at_utc,
@@ -308,6 +310,7 @@ BEGIN
             v_job_id,
             v_ns_id,
             v_lane_id,
+            v_lane_position,
             CASE
                 WHEN v_lane_id IS NOT NULL AND EXISTS (
                     SELECT 1

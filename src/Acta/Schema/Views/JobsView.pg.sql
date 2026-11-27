@@ -11,6 +11,7 @@ SELECT
     j.correlation_key,
     j.concurrency_key,
     lane.lane_name,
+    r.lane_position,
     j.parent_job_id,
     COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id,
     j.schedule_id,

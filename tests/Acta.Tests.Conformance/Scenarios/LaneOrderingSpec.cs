@@ -8,7 +8,7 @@ using Xunit;
 namespace Acta.Tests.Conformance.Scenarios;
 
 /// <summary>
-/// Lane ordering through the runtime: the jobs of one lane run one at a time in job-id order, a laned
+/// Lane ordering through the runtime: the jobs of one lane run one at a time in position order, a laned
 /// job waits as Blocked until every older member of its lane has finished, and each settle promotes
 /// the next member. Each test owns a private namespace with system jobs off, so only its own rows are
 /// ever claimable, and ticks run one claim at a time.
@@ -17,7 +17,7 @@ namespace Acta.Tests.Conformance.Scenarios;
     "lanes.ordering",
     "A lane runs its jobs one at a time in enqueue order",
     Area = "Lanes",
-    Contract = "Jobs of one lane run one at a time in job-id order, each settle promoting the next unfinished member, and no retry, delay, or priority reorders them."
+    Contract = "Jobs of one lane run one at a time in position order, each settle promoting the next unfinished member, and no retry, delay, or priority reorders them."
 )]
 [Deploys("lane-defined", "lane-doomed", "lane-flaky", "lane-step")]
 public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<LaneOrderingSpec>>
@@ -179,8 +179,8 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(JobStatusCode.Blocked, await StatusAsync(outcomes[2], ct));
     }
 
-    [Fact(DisplayName = "Concurrent producers into one lane: the lane runs in job-id order")]
-    public async Task Concurrent_producers_run_in_job_id_order()
+    [Fact(DisplayName = "Concurrent producers into one lane: the lane runs in position order")]
+    public async Task Concurrent_producers_run_in_position_order()
     {
         var ct = TestContext.Current.CancellationToken;
         const int producers = 8;
@@ -192,13 +192,18 @@ public sealed class LaneOrderingSpec : ActaRuntimeTestBase<ConformanceFixture, J
         );
 
         var statuses = await StatusesAsync(outcomes, ct);
+        var positions = new List<long?>();
+        foreach (var outcome in outcomes)
+        {
+            positions.Add((await ReadJobAsync(outcome.JobId, ct)).JobState.LanePosition);
+        }
         Assert.Single(statuses, s => s == JobStatusCode.Ready);
-        Assert.Equal(outcomes.MinBy(o => o.JobId)!.JobId, outcomes[statuses.IndexOf(JobStatusCode.Ready)].JobId);
+        Assert.Equal(positions.Min(), positions[statuses.IndexOf(JobStatusCode.Ready)]);
 
         await DrainAsync(outcomes, ct);
 
-        var byId = outcomes.Select((o, i) => (o.JobId, Label: $"p{i}")).OrderBy(x => x.JobId).Select(x => x.Label);
-        Assert.Equal(byId, LaneProbes.Ran(TestNamespace));
+        var byPosition = positions.Select((p, i) => (Position: p, Label: $"p{i}")).OrderBy(x => x.Position).Select(x => x.Label);
+        Assert.Equal(byPosition, LaneProbes.Ran(TestNamespace));
         Assert.Equal(1, LaneProbes.MaxConcurrent(TestNamespace));
     }
 

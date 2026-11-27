@@ -1438,7 +1438,7 @@
   - A batch keeps the lanes it locked when a definition's lane changes before its rows land
 
 ### A lane runs its jobs one at a time in enqueue order
-- **Contract:** Jobs of one lane run one at a time in job-id order, each settle promoting the next unfinished member, and no retry, delay, or priority reorders them.
+- **Contract:** Jobs of one lane run one at a time in position order, each settle promoting the next unfinished member, and no retry, delay, or priority reorders them.
 - **Guarantees:**
   - A lane runs its jobs in enqueue order, one at a time, whatever their priority
   - A retrying head holds its lane until it succeeds
@@ -1447,16 +1447,17 @@
   - A delayed head blocks newer members, which stay out of the claim and its horizon
   - A batch lands its lane members in batch order
   - A batch whose first lane row is a dedup hit on a finished job lands its next row Ready
-  - Concurrent producers into one lane: the lane runs in job-id order
+  - Concurrent producers into one lane: the lane runs in position order
   - A lane is a name: lanes that differ only in case are one lane
   - A lane that is not a dotted kebab name is refused at enqueue
   - A definition lane orders its jobs, and an enqueue lane overrides it
 
 ### Job reads name the lane and the member a Blocked job waits behind
-- **Contract:** A job read carries its lane and, while Blocked, the lane's lowest-id unfinished member, and the jobs list filters by lane.
+- **Contract:** A job read carries its lane and, while Blocked, the lane's first unfinished member, and the jobs list filters by lane.
 - **Guarantees:**
   - A Blocked follower reads its lane and the head it waits behind
   - The jobs list filters by lane, folding the filter's case
+  - An enqueue still open in a lane holds up no read of the lane's committed head
 
 ### Restarting a finished laned job reactivates it in place
 - **Contract:** A restart of a finished laned job reactivates the same row, Blocked while another member runs and Ready otherwise, and it runs next.
@@ -1483,6 +1484,24 @@
 - **Guarantees:**
   - A retire whose caller is cancelled after the commit still leaves no live laned job of the definition
   - A running laned head of the retired definition lands Cancelled instead of retrying and hands its lane on
+
+### A lane runs its members in enqueue order
+- **Contract:** A laned job takes its lane's next position at enqueue, and every promotion, verb, repair, and read orders a lane's members by position, never by job id.
+- **Guarantees:**
+  - Of two sessions enqueueing into one lane, the one that commits later takes the higher position and runs second
+  - An open enqueue holds its lane against the head's completion, which then promotes the new member
+  - A completion holding its lane holds an enqueue into it, which then lands Ready
+  - A batch's rows of a lane take the positions after the lane's members, in batch order
+  - A completing head hands its lane to the first follower by position
+  - A cancelled head hands its lane to the first follower by position
+  - A paused head hands its lane to a member older by position that waits Blocked below it
+  - The recovery pass repairs a lane whose first member by position is Blocked, past a paused younger one
+  - A head reclaimed to Failed hands its lane to the first follower by position
+  - Retiring the head's definition hands its lane to the first follower by position
+  - A resumed follower runs when no member older by position is unfinished
+  - A restarted member keeps its place: it runs ahead of a younger member by position
+  - A rescheduled follower runs when no member older by position is unfinished
+  - A Blocked follower names the member older by position that it waits behind
 
 ### Every settle of a lane head promotes the next member
 - **Contract:** A laned head settled by reclaim, retire, or completion hands its lane to the next member, and a promoting completion wakes the namespace.
@@ -3092,10 +3111,9 @@
   - A mapper failure cannot replay a server commit; SQLite rolls back its owned transaction
   - A mutation joins the caller's transaction without finalizing it
 
-### Job ids follow a lane's commits and event ids a job's writes
-- **Contract:** A lane's job ids rise in the order its enqueues commit, and a job's event ids in the order its events were written.
+### Event ids follow a job's writes
+- **Contract:** A job's event ids rise in the order its events were written.
 - **Guarantees:**
-  - Of two sessions enqueueing into one lane, the one that commits later takes the higher id and runs second
   - A job's events take ids in the order they were written, so a success after a failure closes its alert
 
 ## Tags

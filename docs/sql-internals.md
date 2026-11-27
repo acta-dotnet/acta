@@ -293,7 +293,10 @@ so three rules decide every read on SQL Server:
    calendar's plan read, which its publication's check re-reads under the sys schedule lock.
 3. The overview's counts, the lineage map and a definition's performance read dirty with `NOLOCK`:
    they are for display, so they take no lock and never wait, and they can include a row a
-   transaction has not committed yet.
+   transaction has not committed yet. A job's lane name in GetJob and the job lists is read the same way:
+   an enqueue holds its lane's row exclusive while it takes a position, and a lane's id and name never
+   change after the row is inserted, so the dirty read returns the committed name. The lists' lane filter
+   reads only `ux_lanes_namespace_name`, which that update does not lock, so it neither waits nor skips.
 
 A skipped row is one an application has not committed, which read-committed snapshot hides too, or one
 Acta itself is changing at that instant: a page or count can briefly miss it, in both modes.
@@ -506,7 +509,7 @@ so no alert outlives its job.
 Every routine that touches a laned job locks the `lanes` rows it needs first, in ascending `lanes.lane_id`,
 and only then locks `jobs`, `checkpoints`, or `jobs_state` rows, CAS updates included. `jobs_state.lane_id`
 never changes after insert, so a routine may read it unlocked to learn which lane to lock. The lane
-lock is what serializes a lane: enqueue decides Ready or Blocked under it, every settle to Succeeded,
+lock is what serializes a lane: enqueue takes the job's position and decides Ready or Blocked under it, every settle to Succeeded,
 Failed, or Cancelled promotes the next member under it, and retention deletes a lane that no `jobs_state`
 row references under it, skipping a lane another transaction holds and re-checking the reference under
 the lock.
@@ -524,13 +527,14 @@ the lock.
   `jobs_state` rows in parent id order, and promotes each settled lane once.
 - The upsert retries when retention deleted the lane between the lookup and the lock: the lock finds
   no row, and the next pass inserts the lane again.
-- On SQL Server every lane lock is an `UPDLOCK` seek by `lane_id` on the clustered key. A lookup by name
+- On SQL Server every lane lock is a seek by `lane_id` on the clustered key: an `UPDLOCK` read, or the enqueue's update
+  of `last_position`. A lookup by name
   and a walk of a namespace's lanes resolve the ids first without a lock, because `ux_lanes_namespace_name`
   and `ix_lanes_namespace` cover `lane_id`, so a lock taken through either would land on that index's key
   alone and never meet a lock taken by id.
 - A lane runs at most one member at a time: Ready, Suspended, and Executing are the running statuses. A restarted member is older than the members already waiting, so it can wait Blocked below
   the running one.
-- Promotion re-reads under the lock: it takes the lowest-id unfinished member of the lane, promotes it
+- Promotion re-reads under the lock: it takes the first unfinished member of the lane by position, promotes it
   when it is Blocked and no member runs, and otherwise leaves it as the head. A single settle ends the
   one running member, so its promotion never meets another; a batch settle also reaches lanes through
   rows it did not settle, so it checks for a running member like every verb. Pausing the running
@@ -548,7 +552,7 @@ the lock.
   while an unfinished ancestor or descendant sits in the same lane: the restarted job would run ahead
   of a descendant its handler may wait for, the cycle the enqueue ancestor guard refuses. Both walks
   run under the lane lock, which every enqueue into that lane also takes.
-- `reclaim_stuck_jobs` also repairs stranded lanes, whose lowest-id unfinished member is Blocked while
+- `reclaim_stuck_jobs` also repairs stranded lanes, whose first unfinished member by position is Blocked while
   no member runs.
   Each pass visits at most 1,000 of its namespace's lanes, starting at a random lane id and wrapping,
   seeks each one's head through `ix_jobs_state_lane`, and repairs at most 100 of the stranded lanes it

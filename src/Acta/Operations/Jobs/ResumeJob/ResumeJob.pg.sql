@@ -8,6 +8,7 @@ CREATE TEMP TABLE _resume_job (
     from_status SMALLINT NOT NULL,
     from_version BIGINT NOT NULL,
     lane_id BIGINT,
+    lane_position BIGINT,
     namespace_id INT4 NOT NULL,
     lineage_root_job_id BIGINT,
     definition_id INT4 NOT NULL,
@@ -23,10 +24,11 @@ WHERE l.lane_id = (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id 
 FOR UPDATE;
 
 INSERT INTO _resume_job (
-    from_status, from_version, lane_id, namespace_id, lineage_root_job_id, definition_id, tenant_id, execution_number,
+    from_status, from_version, lane_id, lane_position, namespace_id, lineage_root_job_id, definition_id, tenant_id, execution_number,
     to_status)
 SELECT
-    r.job_status_code, r.version, r.lane_id, j.namespace_id, j.lineage_root_job_id, j.definition_id, j.tenant_id, r.execution_number,
+    r.job_status_code, r.version, r.lane_id, r.lane_position, j.namespace_id, j.lineage_root_job_id, j.definition_id, j.tenant_id,
+    r.execution_number,
     -- A slot with no firing outstanding resumes Idle, for admission to find; one paused mid-firing resumes Ready to
     -- run it.
     CASE
@@ -64,7 +66,7 @@ WHERE
                     10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
                     50 /* JobStatusCode.Executing */
                 )
-                OR o.job_id < @p_job_id
+                OR o.lane_position < s.lane_position
             )
     );
 

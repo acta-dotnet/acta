@@ -35,7 +35,7 @@ BEGIN
         DECLARE @def_event_recording TINYINT, @def_status TINYINT, @def_tenant_req TINYINT;
         DECLARE @tenant_id INT, @tenant_status TINYINT, @lineage BIGINT, @parent_corr VARCHAR(64), @parent_tenant INT;
         DECLARE @existing_id BIGINT, @existing_ref UNIQUEIDENTIFIER, @existing_tenant INT, @job_id BIGINT;
-        DECLARE @lane VARCHAR(128), @lane_id BIGINT, @ancestor_lane_hits INT;
+        DECLARE @lane VARCHAR(128), @lane_id BIGINT, @lane_position BIGINT, @ancestor_lane_hits INT;
 
         -- Own a local transaction only when invoked outside one. Inside a caller's transaction (direct
         -- transactional enqueue) the entry count is > 0: run the work but neither commit nor roll back it;
@@ -115,9 +115,9 @@ BEGIN
                 THROW 50008, 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: the job definition forbids a tenant and the row names one.', 1;
             END;
 
-        -- The lane row is the lane's mutex, held to commit (docs/sql-internals.md, "Lane
-        -- lock order"). The name only resolves the id; the lock is taken by id, on the clustered key.
-        -- Ready versus Blocked is read after the lane lock, which a SNAPSHOT transaction (level 5) never sees.
+        -- The lane row is the lane's mutex, held to commit (docs/sql-internals.md, "Lane lock order"). The name only
+        -- resolves the id; the update that takes the job's position locks the row by id, on the clustered key. Ready
+        -- versus Blocked is read after the lane lock, which a SNAPSHOT transaction (level 5) never sees.
         IF @lane IS NOT NULL
             AND (SELECT s.transaction_isolation_level FROM sys.dm_exec_sessions s WHERE s.session_id = @@SPID) = 5
             THROW 50011, 'ACTA:ENQ_LANE_ISOLATION:Enqueue rejected: a laned enqueue cannot run in a SNAPSHOT caller transaction.', 1;
@@ -133,9 +133,11 @@ BEGIN
                     AND l.lane_name = @lane;
 
                 IF @lane_found IS NOT NULL
-                    SELECT @lane_id = l.lane_id
-                    FROM {{schema}}.lanes l WITH (UPDLOCK, ROWLOCK)
-                    WHERE l.lane_id = @lane_found;
+                    UPDATE {{schema}}.lanes WITH (ROWLOCK)
+                    SET
+                        @lane_id = lane_id,
+                        @lane_position = last_position = last_position + 1
+                    WHERE lane_id = @lane_found;
 
                 IF @lane_found IS NULL
                     BEGIN
@@ -329,12 +331,12 @@ BEGIN
                     SET @status = 15 /* JobStatusCode.Blocked */;
 
                 INSERT INTO {{schema}}.jobs_state (
-                    job_id, namespace_id, lane_id, job_status_code, job_priority_code, next_run_at_utc,
+                    job_id, namespace_id, lane_id, lane_position, job_status_code, job_priority_code, next_run_at_utc,
                     execution_number, failure_count, retention_until_utc,
                     modified_at_utc, version
                 )
                 VALUES (
-                    @job_id, @ns_id, @lane_id, @status,
+                    @job_id, @ns_id, @lane_id, @lane_position, @status,
                     COALESCE(@p_job_priority_code_override, @def_priority),
                     COALESCE(@p_next_run_at_utc, DATEADD(SECOND, COALESCE(@p_delay_seconds, 0), @now)),
                     0, 0, NULL,

@@ -716,8 +716,8 @@ BEGIN
         WHERE s.parent_status = 20 /* JobStatusCode.Suspended */ AND s.latch_pending;
     END IF;
 
-    /* A laned job that finished, or that its handler paused, leaves the lane with no runner: the lowest-id
-       unfinished member becomes Ready at its own due instant or now when it is Blocked, and any other head keeps
+    /* A laned job that finished, or that its handler paused, leaves the lane with no runner: the first unfinished
+       member by position becomes Ready at its own due instant or now when it is Blocked, and any other head keeps
        the lane. The lane lock taken above makes the read and the write one step. */
     IF v_laned IS NOT NULL THEN
         WITH promoted AS (
@@ -746,7 +746,7 @@ BEGIN
                         10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                         30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                     )
-                ORDER BY h.job_id
+                ORDER BY h.lane_position
                 LIMIT 1
             ) head
             WHERE m.job_id = head.job_id AND head.job_status_code = 15 /* JobStatusCode.Blocked */ AND m.job_status_code = 15 /* JobStatusCode.Blocked */

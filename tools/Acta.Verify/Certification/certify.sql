@@ -339,7 +339,7 @@ WHERE  e.entity_code = 4 /* EntityCode.Job */ AND e.event_code = 15 /* EventCode
 -- all while a later one started is a violation too.
 SELECT 'lane-order' AS check_name, p.lane_id, p.job_id AS earlier_job, p.next_job_id AS later_job
 FROM   (SELECT r.lane_id, r.job_id,
-               LEAD(r.job_id) OVER (PARTITION BY r.lane_id ORDER BY r.job_id) AS next_job_id
+               LEAD(r.job_id) OVER (PARTITION BY r.lane_id ORDER BY r.lane_position) AS next_job_id
         FROM   {s}jobs_state r
         WHERE  r.lane_id IS NOT NULL) p
 JOIN   (SELECT entity_id, MIN(event_id) AS first_start

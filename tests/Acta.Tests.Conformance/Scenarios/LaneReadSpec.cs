@@ -13,7 +13,7 @@ namespace Acta.Tests.Conformance.Scenarios;
     "lanes.read",
     "Job reads name the lane and the member a Blocked job waits behind",
     Area = "Lanes",
-    Contract = "A job read carries its lane and, while Blocked, the lane's lowest-id unfinished member, and the jobs list filters by lane."
+    Contract = "A job read carries its lane and, while Blocked, the lane's first unfinished member, and the jobs list filters by lane."
 )]
 [Deploys("lane-step")]
 public sealed class LaneReadSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<LaneReadSpec>>
@@ -53,6 +53,35 @@ public sealed class LaneReadSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
 
         Assert.Equal([follower.JobRef, head.JobRef], page.Items.Select(i => i.JobRef));
         Assert.All(page.Items, i => Assert.Equal("orders", i.Lane));
+    }
+
+    // An enqueue holds its lane's row while it takes a position; a read of the lane's committed members neither
+    // waits for it nor passes over the lane.
+    [Fact(DisplayName = "An enqueue still open in a lane holds up no read of the lane's committed head")]
+    public async Task An_open_enqueue_holds_up_no_read_of_its_lane()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var lane = Unique("orders");
+        var head = await StepAsync(lane, "a", ct);
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var open = await connection.BeginTransactionAsync(ct);
+        await Jobs.EnqueueAsync(
+            open,
+            new EnqueueJobRequest(TestNamespace, "lane-step", JobPayload.Json(new LaneStep(lane, "b")), Lane: lane),
+            ct
+        );
+
+        var byLane = Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, Lane: lane), ct);
+        var all = Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace), ct);
+        var read = Jobs.GetAsync(head, ct);
+        var reads = Task.WhenAll(byLane, all, read);
+        var answered = await Task.WhenAny(reads, Task.Delay(SpecWaits.Gate, ct)) == reads;
+        await open.RollbackAsync(ct);
+
+        Assert.True(answered, "A read of the lane waited for the open enqueue.");
+        Assert.Contains(head.JobRef, (await byLane).Items.Select(i => i.JobRef));
+        Assert.Contains(head.JobRef, (await all).Items.Select(i => i.JobRef));
+        Assert.Equal(lane, (await read)!.Lane, ignoreCase: true);
     }
 
     private async Task<EnqueueJobResponse> StepAsync(string lane, string label, CancellationToken ct) =>

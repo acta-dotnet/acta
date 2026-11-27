@@ -10,6 +10,7 @@ CREATE TEMP TABLE _restart_job (
     from_status SMALLINT NOT NULL,
     from_version BIGINT NOT NULL,
     lane_id BIGINT,
+    lane_position BIGINT,
     parent_job_id BIGINT,
     latch_name VARCHAR(128) NOT NULL,
     namespace_id INT4 NOT NULL,
@@ -30,10 +31,11 @@ WHERE l.lane_id = (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id 
 FOR UPDATE;
 
 INSERT INTO _restart_job (
-    from_status, from_version, lane_id, parent_job_id, namespace_id, lineage_root_job_id, definition_id, tenant_id,
+    from_status, from_version, lane_id, lane_position, parent_job_id, namespace_id, lineage_root_job_id, definition_id, tenant_id,
     latch_name, execution_number, schedule_id, recharge, action, to_status)
 SELECT
-    r.job_status_code, r.version, r.lane_id, j.parent_job_id, j.namespace_id, j.lineage_root_job_id, j.definition_id, j.tenant_id,
+    r.job_status_code, r.version, r.lane_id, r.lane_position, j.parent_job_id, j.namespace_id, j.lineage_root_job_id, j.definition_id,
+    j.tenant_id,
     'sys.child.' || replace(j.job_ref::text, '-', ''),
     r.execution_number,
     j.schedule_id,
@@ -133,7 +135,7 @@ WHERE
                 )
                 OR (
                     s.from_status NOT IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
-                    AND o.job_id < @p_job_id
+                    AND o.lane_position < s.lane_position
                 )
             )
     );

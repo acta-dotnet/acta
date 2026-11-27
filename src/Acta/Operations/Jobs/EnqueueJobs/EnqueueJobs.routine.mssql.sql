@@ -31,6 +31,7 @@ BEGIN
             tenant_id INT NULL,
             lane VARCHAR(128) NULL,
             lane_id BIGINT NULL,
+            lane_position BIGINT NULL,
             lane_head BIT NOT NULL DEFAULT 0
         );
 
@@ -516,25 +517,54 @@ BEGIN
                 LEFT JOIN @parents p ON p.ordinal = b.ordinal
                 LEFT JOIN @existing e ON e.ordinal = b.ordinal
                 WHERE e.ordinal IS NULL
-                -- Identity values follow this order, so job-id order equals the caller's batch order, which
-                -- is the order a lane runs in.
+                -- Identity values follow this order, so job-id order equals the caller's batch order.
                 ORDER BY b.ordinal;
 
-                -- A lane's head is its first inserted row, the lowest ordinal the dedup probe kept, and only
-                -- when no unfinished member is already there; every other laned row waits as Blocked. The
-                -- probe runs under the lane locks, before this batch has any jobs_state row.
-                UPDATE r
-                SET lane_head = 1
-                FROM @resolved r
+                -- Each locked lane hands the batch one range of positions, one for every row the dedup probe kept, and
+                -- the lane's rows take the top of it in ordinal order.
+                DECLARE @lane_ranges TABLE (lane_id BIGINT PRIMARY KEY, last_position BIGINT NOT NULL);
+                UPDATE l
+                SET last_position = l.last_position + w.row_count
+                OUTPUT INSERTED.lane_id, INSERTED.last_position INTO @lane_ranges (lane_id, last_position)
+                FROM {{schema}}.lanes l WITH (FORCESEEK, ROWLOCK)
                 INNER JOIN (
-                    SELECT MIN(h.ordinal) AS ordinal
+                    SELECT h.lane_id, COUNT(*) AS row_count
                     FROM @resolved h
                     LEFT JOIN @existing x ON x.ordinal = h.ordinal
                     WHERE
                         h.lane_id IS NOT NULL
                         AND x.ordinal IS NULL
                     GROUP BY h.lane_id
-                ) f ON f.ordinal = r.ordinal
+                ) w ON w.lane_id = l.lane_id;
+
+                UPDATE r
+                SET lane_position = n.taken_position
+                FROM @resolved r
+                INNER JOIN (
+                    SELECT
+                        h.ordinal,
+                        g.last_position + 1 - ROW_NUMBER() OVER (PARTITION BY h.lane_id ORDER BY h.ordinal DESC) AS taken_position
+                    FROM @resolved h
+                    INNER JOIN @lane_ranges g ON g.lane_id = h.lane_id
+                    LEFT JOIN @existing x ON x.ordinal = h.ordinal
+                    WHERE x.ordinal IS NULL
+                ) n ON n.ordinal = r.ordinal;
+
+                -- A lane's head is its first inserted row by position, and only when no unfinished member is
+                -- already there; every other laned row waits as Blocked. The probe runs under the lane locks,
+                -- before this batch has any jobs_state row.
+                UPDATE r
+                SET lane_head = 1
+                FROM @resolved r
+                INNER JOIN (
+                    SELECT h.lane_id, MIN(h.lane_position) AS lane_position
+                    FROM @resolved h
+                    WHERE h.lane_position IS NOT NULL
+                    GROUP BY h.lane_id
+                ) f
+                    ON
+                        f.lane_id = r.lane_id
+                        AND f.lane_position = r.lane_position
                 WHERE NOT EXISTS (
                     SELECT 1
                     FROM {{schema}}.jobs_state x WITH (FORCESEEK)
@@ -548,7 +578,7 @@ BEGIN
                 );
 
                 INSERT INTO {{schema}}.jobs_state (
-                    job_id, namespace_id, lane_id, job_status_code, job_priority_code, next_run_at_utc,
+                    job_id, namespace_id, lane_id, lane_position, job_status_code, job_priority_code, next_run_at_utc,
                     execution_number, failure_count, retention_until_utc,
                     modified_at_utc, version
                 )
@@ -556,6 +586,7 @@ BEGIN
                     m.job_id,
                     r.ns_id,
                     r.lane_id,
+                    r.lane_position,
                     CASE
                         WHEN r.lane_id IS NULL OR r.lane_head = 1 THEN 10 /* JobStatusCode.Ready */
                         ELSE 15 /* JobStatusCode.Blocked */

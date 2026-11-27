@@ -10,6 +10,7 @@ CREATE TEMP TABLE _reschedule_job (
     from_status SMALLINT NOT NULL,
     from_version BIGINT NOT NULL,
     lane_id BIGINT,
+    lane_position BIGINT,
     namespace_id INT4 NOT NULL,
     lineage_root_job_id BIGINT,
     definition_id INT4 NOT NULL,
@@ -38,10 +39,11 @@ FOR UPDATE;
 -- An Idle or Paused permanent slot with no firing outstanding takes a manual firing at the instant; a slot mid-firing
 -- moves its instant like any waiting job. Idle applies to a slot alone.
 INSERT INTO _reschedule_job (
-    from_status, from_version, lane_id, namespace_id, lineage_root_job_id, definition_id, tenant_id, execution_number,
+    from_status, from_version, lane_id, lane_position, namespace_id, lineage_root_job_id, definition_id, tenant_id, execution_number,
     to_status, fires, applies)
 SELECT
-    r.job_status_code, r.version, r.lane_id, j.namespace_id, j.lineage_root_job_id, j.definition_id, j.tenant_id, r.execution_number,
+    r.job_status_code, r.version, r.lane_id, r.lane_position, j.namespace_id, j.lineage_root_job_id, j.definition_id, j.tenant_id,
+    r.execution_number,
     10 /* JobStatusCode.Ready */,
     j.job_kind_code = 20 /* JobKindCode.Permanent */
         AND r.job_status_code IN (40 /* JobStatusCode.Idle */, 30 /* JobStatusCode.Paused */)
@@ -92,7 +94,7 @@ WHERE
                 )
                 OR (
                     s.from_status NOT IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */)
-                    AND o.job_id < @p_job_id
+                    AND o.lane_position < s.lane_position
                 )
             )
     );

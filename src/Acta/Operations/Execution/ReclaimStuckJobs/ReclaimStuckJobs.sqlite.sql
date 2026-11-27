@@ -3,8 +3,8 @@ DROP TABLE IF EXISTS temp._repair_window;
 DROP TABLE IF EXISTS temp._repair_lanes;
 
 /* A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head, and
-   repairs at most 100 stranded ones in visiting order; a stranded lane's lowest-id unfinished member is
-   Blocked. The immediate transaction is the lanes' mutex on SQLite. */
+   repairs at most 100 stranded ones in visiting order; a stranded lane's first unfinished member by position
+   is Blocked. The immediate transaction is the lanes' mutex on SQLite. */
 CREATE TEMP TABLE _repair_start AS
 SELECT b.lo + ABS(RANDOM()) % (b.hi - b.lo + 1) AS start_id
 FROM (
@@ -48,7 +48,7 @@ FROM (
                     10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                     30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                 )
-            ORDER BY m.job_id
+            ORDER BY m.lane_position
             LIMIT 1
         ) AS job_id
     FROM temp._repair_window w
@@ -352,7 +352,7 @@ SELECT
     1 /* JobPayloadFormat.Json */, CAST('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}' AS BLOB)
 FROM temp._reclaim_policy_paused p;
 
--- A head reclaimed to Failed hands its lane to the lowest-id unfinished member when that member is
+-- A head reclaimed to Failed hands its lane to the first unfinished member by position when that member is
 -- Blocked and no member runs; a head re-armed Ready keeps its lane.
 UPDATE {{schema}}.jobs_state
 SET
@@ -384,7 +384,7 @@ WHERE
                     10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                     30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                 )
-            ORDER BY m.job_id
+            ORDER BY m.lane_position
             LIMIT 1
         )
         FROM {{schema}}.jobs_state f

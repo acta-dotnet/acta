@@ -41,8 +41,6 @@ internal sealed class JobEntity : IEntity<long>
     /// public handle is <see cref="JobRef"/>. Provider-native IDENTITY: the database assigns the id
     /// at INSERT, and <c>enqueue_jobs</c> correlates the <c>RETURNING</c>/<c>OUTPUT</c> rows back to
     /// their input via the caller-supplied <see cref="JobRef"/> (insertion order is not guaranteed).
-    /// A lane's ids rise in the order its enqueues commit, since each is taken under the lane's lock,
-    /// and the lane runs its members in that order.
     /// </summary>
     [DbColumn("job_id", DbKind.Int64)]
     public long Id { get; init; }

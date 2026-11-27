@@ -46,6 +46,7 @@ DECLARE
     v_locked_ns_name VARCHAR [];
     v_locked_name VARCHAR [];
     v_locked_busy BOOLEAN [];
+    v_locked_last BIGINT [];
     -- The staged batch: element i of every array is one row, in job id order.
     s_job_id BIGINT [];
     s_ordinal INT4 [];
@@ -64,6 +65,7 @@ DECLARE
     s_job_priority_code SMALLINT [];
     s_next_run_at_utc TIMESTAMPTZ [];
     s_lane_id BIGINT [];
+    s_lane_position BIGINT [];
     s_lane_busy BOOLEAN [];
     s_inserted BOOLEAN [];
     s_held_id BIGINT [];
@@ -190,6 +192,24 @@ BEGIN
             ORDER BY e.lane_id)
         INTO v_locked_busy
         FROM unnest(v_locked_id) AS e(lane_id);
+
+        -- Each locked lane hands the batch one range of positions, one for every row naming it.
+        WITH moved AS (
+            UPDATE {{schema}}.lanes l
+            SET last_position = l.last_position + w.row_count
+            FROM (
+                SELECT e.lane_id, COUNT(*) AS row_count
+                FROM unnest(p_b_namespace_name, v_lane) AS b(namespace_name, lane)
+                INNER JOIN unnest(v_locked_ns_name, v_locked_name, v_locked_id) AS e(namespace_name, lane_name, lane_id)
+                    ON e.namespace_name = b.namespace_name AND e.lane_name = b.lane
+                GROUP BY e.lane_id
+            ) w
+            WHERE l.lane_id = w.lane_id
+            RETURNING l.lane_id, l.last_position
+        )
+        SELECT array_agg(m.last_position ORDER BY m.lane_id)
+        INTO v_locked_last
+        FROM moved m;
     END IF;
 
     SELECT COUNT(*) INTO parent_count
@@ -285,7 +305,7 @@ BEGIN
     END IF;
 
     -- Ids are drawn first and handed out by rank, so job-id order equals ordinal order however the
-    -- sequence calls interleave: a lane runs in job-id order, which must be the caller's batch order.
+    -- sequence calls interleave.
     WITH drawn AS (
         SELECT nextval(pg_get_serial_sequence('{{schema}}.jobs', 'job_id')) AS job_id
         FROM generate_series(1, batch_count)
@@ -299,6 +319,8 @@ BEGIN
             b.*,
             el.lane_id,
             el.busy AS lane_busy,
+            -- A lane's rows take the top of the range its counter moved past, in ordinal order.
+            el.last_position + 1 - row_number() OVER (PARTITION BY el.lane_id ORDER BY b.ordinal DESC) AS lane_position,
             row_number() OVER (ORDER BY b.ordinal) AS rn
         FROM unnest(
             p_b_ordinal, p_b_job_ref, p_b_namespace_name, p_b_job_name,
@@ -311,7 +333,8 @@ BEGIN
             delay_seconds, parent_job_id, tenant_name, lane)
         -- The locked lanes join the batch here, by namespace name, before any catalog join: a generic plan sizes the two
         -- arrays alike and hashes one, where after the catalog joins it can rescan the lane array once per row.
-        LEFT JOIN unnest(v_locked_ns_name, v_locked_name, v_locked_id, v_locked_busy) AS el(namespace_name, lane_name, lane_id, busy)
+        LEFT JOIN unnest(v_locked_ns_name, v_locked_name, v_locked_id, v_locked_busy, v_locked_last)
+            AS el(namespace_name, lane_name, lane_id, busy, last_position)
             ON el.namespace_name = b.namespace_name AND el.lane_name = b.lane
     ),
     staged AS (
@@ -338,6 +361,7 @@ BEGIN
             COALESCE(b.priority_override, jd.job_priority_code_effective) AS job_priority_code,
             COALESCE(b.next_run_at_utc, now() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second') AS next_run_at_utc,
             b.lane_id,
+            b.lane_position,
             b.lane_busy
         FROM batch_rows b
         INNER JOIN ranked_ids ri ON ri.rn = b.rn
@@ -366,11 +390,12 @@ BEGIN
         array_agg(s.job_priority_code ORDER BY s.job_id),
         array_agg(s.next_run_at_utc ORDER BY s.job_id),
         array_agg(s.lane_id ORDER BY s.job_id),
+        array_agg(s.lane_position ORDER BY s.job_id),
         array_agg(s.lane_busy ORDER BY s.job_id)
     INTO
         s_job_id, s_ordinal, s_job_ref, s_parent_job_id, s_lineage_root_job_id, s_idempotency_key, s_correlation_key,
         s_namespace_id, s_definition_id, s_tenant_id, s_input_format_id, s_input, s_concurrency_key,
-        s_event_recording_code, s_job_priority_code, s_next_run_at_utc, s_lane_id, s_lane_busy
+        s_event_recording_code, s_job_priority_code, s_next_run_at_utc, s_lane_id, s_lane_position, s_lane_busy
     FROM staged s;
 
     -- A child may not wait behind an unfinished ancestor in its own lane: the ancestor waits for it.
@@ -498,8 +523,8 @@ BEGIN
     ),
     staged AS (
         SELECT *
-        FROM unnest(s_job_id, s_ordinal, s_namespace_id, s_job_priority_code, s_next_run_at_utc, s_lane_id, s_lane_busy)
-            AS e(job_id, ordinal, namespace_id, job_priority_code, next_run_at_utc, lane_id, lane_busy)
+        FROM unnest(s_job_id, s_ordinal, s_namespace_id, s_job_priority_code, s_next_run_at_utc, s_lane_id, s_lane_position, s_lane_busy)
+            AS e(job_id, ordinal, namespace_id, job_priority_code, next_run_at_utc, lane_id, lane_position, lane_busy)
     ),
     inserted AS (
         SELECT r.job_id FROM unnest(COALESCE(v_root_ids, ARRAY[]::BIGINT [])) AS r(job_id)
@@ -514,6 +539,7 @@ BEGIN
             job_id,
             namespace_id,
             lane_id,
+            lane_position,
             job_status_code,
             job_priority_code,
             next_run_at_utc,
@@ -526,9 +552,10 @@ BEGIN
             e.job_id,
             e.namespace_id,
             e.lane_id,
+            e.lane_position,
             CASE
                 WHEN e.lane_id IS NOT NULL AND (
-                    row_number() OVER (PARTITION BY e.lane_id ORDER BY e.job_id) > 1
+                    row_number() OVER (PARTITION BY e.lane_id ORDER BY e.lane_position) > 1
                     OR e.lane_busy
                 )
                     THEN 15 /* JobStatusCode.Blocked */

@@ -138,12 +138,16 @@ public sealed class LaneLockOrderSpec : ActaRuntimeTestBase<ConformanceFixture, 
             await Task.WhenAll([.. batches, completion]);
 
             Assert.Equal(CompleteExecutionsAction.Completed, (await completion).Action);
+            var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
+            var positions = (
+                await Db.From<JobStateEntity>().Where(r => r.NamespaceId == ns && r.LaneId != null).ToListAsync(ct)
+            ).ToDictionary(r => r.Id, r => r.LanePosition);
             foreach (var lane in lanes)
             {
                 var page = await Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, Lane: lane), ct);
                 var unfinished = page
                     .Items.Where(i => i.Status is JobStatusCode.Ready or JobStatusCode.Blocked)
-                    .OrderBy(i => i.JobId)
+                    .OrderBy(i => positions[i.JobId])
                     .ToList();
                 Assert.Equal(JobStatusCode.Ready, unfinished[0].Status);
                 Assert.All(unfinished.Skip(1), i => Assert.Equal(JobStatusCode.Blocked, i.Status));

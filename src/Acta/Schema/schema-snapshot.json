@@ -838,6 +838,10 @@
           "Signature": "Int64|0|0|0|True|None||coded=False|codeKind=|caseExact=False"
         },
         {
+          "Name": "lane_position",
+          "Signature": "Int64|0|0|0|True|None||coded=False|codeKind=|caseExact=False"
+        },
+        {
           "Name": "job_status_code",
           "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=job-status|caseExact=False"
         },
@@ -897,7 +901,7 @@
         },
         {
           "Name": "ix_jobs_state_lane",
-          "Signature": "I|cols=lane_id,job_id|inc=|desc=|filter=lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50)|seq=False"
+          "Signature": "I|cols=lane_id,lane_position|inc=|desc=|filter=lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50)|seq=False"
         },
         {
           "Name": "ix_jobs_state_lane_member",
@@ -928,6 +932,10 @@
         {
           "Name": "ck_jobs_state_inflight_leased",
           "Sql": "job_status_code \u003C\u003E 50 OR leased_by_worker_id IS NOT NULL"
+        },
+        {
+          "Name": "ck_jobs_state_lane_position_pair",
+          "Sql": "(lane_id IS NULL AND lane_position IS NULL) OR (lane_id IS NOT NULL AND lane_position IS NOT NULL)"
         },
         {
           "Name": "ck_jobs_state_lease_consistency",
@@ -975,6 +983,10 @@
           "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=False"
         },
         {
+          "Name": "last_position",
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
+        },
+        {
           "Name": "created_at_utc",
           "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False"
         }
@@ -989,7 +1001,12 @@
           "Signature": "U|cols=namespace_id,lane_name|inc=|desc=|filter=|seq=False"
         }
       ],
-      "Checks": [],
+      "Checks": [
+        {
+          "Name": "ck_lanes_last_position",
+          "Sql": "last_position \u003E= 0"
+        }
+      ],
       "ForeignKeys": []
     },
     {
@@ -1573,17 +1590,17 @@
       "calendars_view": "a1f62b56585559bf5582ff1f1770ecad2b7187d652c72d7aa43e1139502ed662",
       "checkpoints_view": "b7c07b1d3393ce11faccb3d43e24ccfa6bf53c5c49563ed455037c8984291f78",
       "claim_jobs": "45f1239e9479d340270e3f6e568298e32f86697e9b03eccea4a1ad35ed4028c2",
-      "complete_executions": "a60b9dbb13b778481a4144178d848f64b2a16f20af48f67f0591cc7fafe67f8d",
+      "complete_executions": "7ed6819821fbd276870c0c0aee522dd9aeda172b69dd39d34de996f85d3c25bc",
       "complete_job_step": "de1e660180326bbcdeeaede49ee830b32e6176dd88771569b19769ae98b6c6ac",
       "definitions_view": "8a12c6bc7f04f3cd2cf9f3491c5a213f291af908306c111ac749c28040838962",
       "deployments_view": "96fc0284fb1f47ce344419e633b8f89ade24ded7c4a118d0a514015548affa63",
-      "enqueue_job": "479777aadba1341089b8cf21d9a61eee08b6c4d15863958ee8d9eb14c0fe89a8",
-      "enqueue_jobs": "9908c782b301d0281c5274f1eb5c7be8ac816ce441eefce60a6a86b9054d4b3e",
+      "enqueue_job": "b9e6ef3927a6b78f5e0b571dfdf66e30b93fa849aef6bd76923742a20fc6e7d3",
+      "enqueue_jobs": "0387b70f1a3244cae9bc424a505098fdc56a3732f33a4a8785d69cfeedec1273",
       "events_view": "1f5b84928ba7717f591b8cc68897d9b501ad310fdefeb09c2b08f49c1cb00044",
       "extend_worker_leases": "88a34cc95086b2f28397610d1191d6eebe4fb4139c2f90cfe43628a7dd0f215d",
-      "jobs_view": "5f0d9f643f013cafd4e6eb1f54f1ef3e1cce81a1f5ae902247a0b5476f199701",
+      "jobs_view": "907ce0905bbbe57f7826584137d09d6c43a49f122ad51eda98e4d702ae164b7c",
       "raise_job_signal": "c1d01fb1c0244b773d47b0a24df8c4b96311ebeb1daf27cfd58de26a035bf649",
-      "reclaim_stuck_jobs": "e80ce5d4660cd24ea449947809a6206355fa9e48bfd880c0017dc8a8c83153a6",
+      "reclaim_stuck_jobs": "3cfe971f0f8144603d0be907eb02b8107d9fcfcb1d412e9396a5093a2811c5ca",
       "reserve_rate": "6c670647c61105bf54f710e21222010bc21c5fb74db62825cce3495dd902fa22",
       "schedules_view": "a32ed7adc8365e3d6395495235485328ed6cf6467b970fa61c4d68081b40c052",
       "start_job_step": "7ef083e4b8402574458281e7c05a27dd03c6c5ad01c4d0c8e562c91486a3d5cd",
@@ -1599,17 +1616,17 @@
       "calendars_view": "eae2e12ba7e89f4c7ba5a09bf557615df477081f93a215a53860fb0fb1428073",
       "checkpoints_view": "1000d74ab7b72a90b3f973358f45b43d67548832ed0d4b1759f4952cb894e76c",
       "claim_jobs": "836339dd22b580ea99bfffaa41203775c1735e5115178c5f7809115522844ce5",
-      "complete_executions": "a8578f8538135204e138ba0f542e0e91d1b3c004048775e71daa183e88689304",
+      "complete_executions": "2d27298a83cd83a2aae21f7ebb91b2c1e5564dc53fd02937f408b1b52c793048",
       "complete_job_step": "6eb96e75857c19ae0ade9893a364c3bba9f2de32c8c0cbd4f32c77ddf449162c",
       "definitions_view": "2afc369093cc7c7a09144b9173cb91fc9640fd4556e596c479ee4e90e0e48afe",
       "deployments_view": "6c8ab23e15969f1ec2d9116019d27f88d713c0b218d13ddd68390e04d74c513a",
-      "enqueue_job": "bf92aa89fb11f26dd93551d44fe0af73aa289617827571a79e5ba324f60ffdd1",
-      "enqueue_jobs": "6cb04d731a1c4692930891e831c0f1921131e5ec51d641b8fffd70c9312b309b",
+      "enqueue_job": "d9fa03a25227951998d8a237d80bf0e124d481eaa6a4de6ca4e97640d65282dd",
+      "enqueue_jobs": "2658a6650466bfca116ea887880ec879a367a2f6dd80e8346a2a4992cb68bec0",
       "events_view": "87e415fa0938799b8c47cae100af41523af8b9e42290e419c14a3afd9c91e0bd",
       "extend_worker_leases": "1d8ec155d5fe0621aff05dd0cfe7b47aaff61d8b49f92ce177e03850b7941b88",
-      "jobs_view": "c5e3ddd78d9c7165c28b551694f195fe1befa3c6a853b4dac2a6d3e61b6f8fdd",
+      "jobs_view": "f3bd9eebdcf1c7f37e605ebc94caebf81019dd86881e3d8e17848f6375cde7fd",
       "raise_job_signal": "210d30db2f6153ea2f3cb3efc0d4f88ba9086a084630f7f1df19dddd7e54985b",
-      "reclaim_stuck_jobs": "289a20432badb8127ae1c1096e3ac8c07891bd049c0c15ec9c82fcf47676b968",
+      "reclaim_stuck_jobs": "2ae823a41c48ae42b212341e09bb74ae52acc7d2d0bcf413ceb522e42bbfe2b3",
       "reserve_rate": "49fd7e4cb381203257a525d1a9ba2705d549b82f3e046d7b40fcbff4114a3eff",
       "schedules_view": "579688689cbaaf2d410ba8db12a0bdcfb1c36e8cf1468a53e54a081da4928386",
       "start_job_step": "01115fd5919d308112982ab223a2780c21346f2f81babcf064fad3275ccef855",
@@ -1625,7 +1642,7 @@
       "definitions_view": "35b3bb4f1e67bbc0efbfa1ab27b261e516ef2e2c74f91ad6c8cafa3a44fde559",
       "deployments_view": "0dedc9b2b0447dacab93f35b0cd4ab2341d51288d237257af8ba54b03b682ec1",
       "events_view": "b16b66e05a6a4f3a201841afd1c8042cdd8d671e9a9f0a0058f6558140d7faa6",
-      "jobs_view": "3afcbc0e0614a51fcedfd0522f31a72361d2cdd08b6dc89061d671c8c2d4b5bd",
+      "jobs_view": "457e9a0251a30b2de2279f082bbe9ce11aac39e5aa6fabe7bee5ebd2b327a67a",
       "schedules_view": "156ce16cbd3fe2ba06011263454b9e51ea7aea52420cf9c2f990f2fe1afa06ed",
       "steps_view": "41ea62145b3dabc3a6a8f38c0958c89c07e553695ecdd46faec09dd56adea20d",
       "tags_view": "fd4caf91cd40af9d5c9400ce976831a86cb18745e4b666af6f21d412f0861328",

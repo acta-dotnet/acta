@@ -1,10 +1,10 @@
 namespace Acta;
 
 /// <summary>
-/// One lane in one namespace: the Jobs that reference it run one at a time, in job-id order. Enqueue
-/// upserts the row by <c>(namespace_id, lane_name)</c> and holds its row lock until the enqueuing
-/// transaction commits, so laned job ids are allocated in commit order. Every settle of a laned Job
-/// takes the same lock before it promotes the next Blocked member, and retention takes it before it
+/// One lane in one namespace: the Jobs that reference it run one at a time, in position order. Enqueue
+/// upserts the row by <c>(namespace_id, lane_name)</c>, takes the next position from <see cref="LastPosition"/>,
+/// and holds the row lock until the enqueuing transaction commits, so positions follow commit order. Every settle
+/// of a laned Job takes the same lock before it promotes the next Blocked member, and retention takes it before it
 /// deletes a lane no job state references.
 /// </summary>
 [DbTable("lanes")]
@@ -12,6 +12,7 @@ namespace Acta;
 [DbUniqueIndex(Name = "ux_lanes_namespace_name", Columns = ["namespace_id", "lane_name"], Usage = "uniqueness")]
 // A namespace's lanes in id order: recovery's lane repair walks them from a random id.
 [DbIndex(Name = "ix_lanes_namespace", Columns = ["namespace_id", "lane_id"], Usage = "maintenance")]
+[DbCheck(Name = "ck_lanes_last_position", Sql = "last_position >= 0")]
 internal sealed class LaneEntity : IEntity<long>
 {
     /// <summary>
@@ -32,6 +33,13 @@ internal sealed class LaneEntity : IEntity<long>
     /// </summary>
     [DbColumn("lane_name", DbKind.AsciiString, Size = 128)]
     public string LaneName { get; init; } = default!;
+
+    /// <summary>
+    /// The last position an enqueue took in this lane; the next laned job takes the one above it. A lane retention
+    /// deletes holds no member, so one created again starts at 0 with nothing to compare against.
+    /// </summary>
+    [DbColumn("last_position", DbKind.Int64, Default = DbDefault.Zero)]
+    public long LastPosition { get; set; }
 
     /// <summary>When the lane was first used. Set server-side.</summary>
     [DbColumn("created_at_utc", DbKind.UtcInstant, Default = DbDefault.UtcNow)]

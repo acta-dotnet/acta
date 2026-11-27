@@ -33,7 +33,7 @@ SELECT
                             10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
                             50 /* JobStatusCode.Executing */
                         )
-                        OR o.job_id < r.job_id
+                        OR o.lane_position < r.lane_position
                     )
             )
             THEN 15 /* JobStatusCode.Blocked */

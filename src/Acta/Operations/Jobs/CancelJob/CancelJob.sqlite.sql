@@ -204,7 +204,7 @@ WHERE
                 10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                 30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
             )
-        ORDER BY m.job_id
+        ORDER BY m.lane_position
         LIMIT 1
     );
 

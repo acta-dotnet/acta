@@ -45,9 +45,9 @@ LEFT JOIN {{schema}}.jobs pjob ON pjob.job_id = j.parent_job_id
 LEFT JOIN {{schema}}.jobs lroot ON lroot.job_id = j.lineage_root_job_id
 LEFT JOIN {{schema}}.tenants t ON t.tenant_id = j.tenant_id
 LEFT JOIN {{schema}}.workers lw ON lw.worker_id = r.leased_by_worker_id
-LEFT JOIN {{schema}}.lanes lane ON lane.lane_id = r.lane_id
--- A Blocked job waits behind its lane's running member, else behind its lowest-id older unfinished
--- member. The head is applied as a value and then joined, so every read seeks: a join on the expression
+LEFT JOIN {{schema}}.lanes lane WITH (NOLOCK) ON lane.lane_id = r.lane_id
+-- A Blocked job waits behind its lane's running member, else behind its first older unfinished member by
+-- position. The head is applied as a value and then joined, so every read seeks: a join on the expression
 -- itself scans jobs (docs/sql-internals.md for the lane hint).
 OUTER APPLY (
     SELECT COALESCE(
@@ -61,7 +61,7 @@ OUTER APPLY (
                     10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
                     50 /* JobStatusCode.Executing */
                 )
-            ORDER BY m.job_id
+            ORDER BY m.lane_position
         ),
         (
             SELECT TOP (1) m.job_id
@@ -73,8 +73,8 @@ OUTER APPLY (
                     10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                     30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                 )
-                AND m.job_id < r.job_id
-            ORDER BY m.job_id
+                AND m.lane_position < r.lane_position
+            ORDER BY m.lane_position
         )
     ) AS job_id
     WHERE r.job_status_code = 15 /* JobStatusCode.Blocked */

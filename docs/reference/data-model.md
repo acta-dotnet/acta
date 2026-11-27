@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **18 entities**, **259 columns**, **42 indexes**, **37 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **18 entities**, **261 columns**, **42 indexes**, **39 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -16,7 +16,7 @@ Structural reference for the Acta persistence model: **18 entities**, **259 colu
 | [`acta.events`](#entity-acta-events) | The append-only event history: what happened to an entity, named by `EventCode` and the `EntityCode`/`EntityId` subject pair, with a human `EventMessage` and a small encoded `Details` payload for the facts the code does not imply. | [`EntityCode`](./code-families.md#code-family-entitycode), [`EventCode`](./code-families.md#code-family-eventcode), [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) |
 | [`acta.jobs`](#entity-acta-jobs) | One row in `acta.jobs`, Acta's only work unit: the append-mostly identity/input record. | [`JobKindCode`](./code-families.md#code-family-jobkindcode), [`EventRecordingCode`](./code-families.md#code-family-eventrecordingcode), [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) |
 | [`acta.jobs_state`](#entity-acta-jobs-state) | The hot, mutable state of one job, one row per `jobs` row, split out so claim and complete churn never rewrites the identity and input row. | [`JobStatusCode`](./code-families.md#code-family-jobstatuscode), [`JobPriorityCode`](./code-families.md#code-family-jobprioritycode), [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) |
-| [`acta.lanes`](#entity-acta-lanes) | One lane in one namespace: the Jobs that reference it run one at a time, in job-id order. | · |
+| [`acta.lanes`](#entity-acta-lanes) | One lane in one namespace: the Jobs that reference it run one at a time, in position order. | · |
 | [`acta.ledgers`](#entity-acta-ledgers) | Which ledger this database is: the table's one row, whose `Id` is always 1. | · |
 | [`acta.locks`](#entity-acta-locks) | One named lock: the handler's `RunWithLockAsync` rows, the runner's concurrency slots (`{key}.0` to `{key}.{N-1}`), and the rate meter's bucket and reservation rows, which are never held. | · |
 | [`acta.namespaces`](#entity-acta-namespaces) | Service-owned execution boundary. | [`NamespaceStatusCode`](./code-families.md#code-family-namespacestatuscode) |
@@ -335,7 +335,7 @@ One row in `acta.jobs`, Acta's only work unit: the append-mostly identity/input 
 
 | Column | Kind | Size | Nullable | Default | Codes | Description |
 |---|---|---|---|---|---|---|
-| `job_id`<a id="column-acta-jobs--job-id"></a> | `Int64` | · | no | `Identity` | PK | Primary key and internal engine identity, used by every join, claim, event, and lock; the public handle is `JobRef`. Provider-native IDENTITY: the database assigns the id at INSERT, and `enqueue_jobs` correlates the `RETURNING`/`OUTPUT` rows back to their input via the caller-supplied `JobRef` (insertion order is not guaranteed). A lane's ids rise in the order its enqueues commit, since each is taken under the lane's lock, and the lane runs its members in that order. |
+| `job_id`<a id="column-acta-jobs--job-id"></a> | `Int64` | · | no | `Identity` | PK | Primary key and internal engine identity, used by every join, claim, event, and lock; the public handle is `JobRef`. Provider-native IDENTITY: the database assigns the id at INSERT, and `enqueue_jobs` correlates the `RETURNING`/`OUTPUT` rows back to their input via the caller-supplied `JobRef` (insertion order is not guaranteed). |
 | `job_ref`<a id="column-acta-jobs--job-ref"></a> | `Guid` | · | no | · | · | The public reference clients see in place of the numeric id ("job_" plus the Guid's 32 hex digits), minted in C# as a UUIDv7 (`New`); the enqueue routines default a missing one, which no C# path relies on. It is copied onto alerts, and a purge leaves it in the job.purged event's details; it is never used for joins, claim order, or keyset paging. |
 | `job_kind_code`<a id="column-acta-jobs--job-kind-code"></a> | `Byte` | · | no | · | [`JobKindCode`](./code-families.md#code-family-jobkindcode) (`job-kind`) | Ordinary, or the permanent job of a scheduled definition (`ux_jobs_slot` allows one per definition). Written at insert, never mutated: what the row is does not depend on the schedules it owns or on its key. |
 | `namespace_id`<a id="column-acta-jobs--namespace-id"></a> | `Int32` | · | no | · | · | Service-owned execution boundary and the hot-path claim filter. FK semantics enforced by SP, not DB. |
@@ -384,6 +384,7 @@ The hot, mutable state of one job, one row per `jobs` row, split out so claim an
 | `job_id`<a id="column-acta-jobs-state--job-id"></a> | `Int64` | · | no | · | PK | Owning Job; primary key, 1:1 with `jobs` and written in the same enqueue transaction. No foreign key (see the entity summary): purge and retention delete this row with the job. Supplied by enqueue, never DB-assigned. |
 | `namespace_id`<a id="column-acta-jobs-state--namespace-id"></a> | `Int32` | · | no | · | · | Immutable copy of the owning Job's namespace, denormalized so the hot claim and the reclaim filter and seek without joining `jobs` (`ix_jobs_state_claim_ready` leads with it). Written once at insert, never updated. |
 | `lane_id`<a id="column-acta-jobs-state--lane-id"></a> | `Int64` | · | yes | · | · | The owning Job's lane, NULL for an unlaned Job. Written once at insert, never updated. A laned Job enters Ready only while no older member of its lane is unfinished; otherwise it enters `Blocked` and the settle of the member ahead of it promotes it. |
+| `lane_position`<a id="column-acta-jobs-state--lane-position"></a> | `Int64` | · | yes | · | · | The Job's place in its lane, taken from `lanes.last_position` under the lane lock at enqueue, NULL for an unlaned Job. A lane runs its members in position order, and an older member is one with a lower position. Written once at insert, never updated, so a restarted Job keeps its place. |
 | `job_status_code`<a id="column-acta-jobs-state--job-status-code"></a> | `Byte` | · | no | · | [`JobStatusCode`](./code-families.md#code-family-jobstatuscode) (`job-status`) | Durable lifecycle of the Job (Ready / Blocked / Suspended / Paused / Idle / Executing / Succeeded / Failed / Cancelled); only a permanent job is ever Idle, between firings. |
 | `job_priority_code`<a id="column-acta-jobs-state--job-priority-code"></a> | `Byte` | · | no | · | [`JobPriorityCode`](./code-families.md#code-family-jobprioritycode) (`job-priority`) | Claim-order key set from the definition policy, definition override, or per-enqueue override. |
 | `next_run_at_utc`<a id="column-acta-jobs-state--next-run-at-utc"></a> | `UtcInstant` | · | yes | · | · | Next claim instant; the hot-path claim filter compares against this. A `Ready` row always carries it, enforced by `ck_jobs_state_ready_due`. On a `Suspended` row it carries the awaited checkpoint's expiration, or NULL for an unbounded wait, which is what keeps an unbounded wait unclaimable while a bounded one wakes at its deadline. |
@@ -404,7 +405,7 @@ The hot, mutable state of one job, one row per `jobs` row, split out so claim an
 | `ix_jobs_state_claim_ready` | `namespace_id`, `job_priority_code` DESC, `next_run_at_utc`, `job_id`, `job_status_code` | not unique | `job_status_code IN (10, 20) AND next_run_at_utc IS NOT NULL` | `claim_hot_path` |
 | `ix_jobs_state_retention` | `namespace_id`, `retention_until_utc`, `job_id` | not unique | `retention_until_utc IS NOT NULL` | `maintenance` |
 | `ix_jobs_state_worker_inflight` | `leased_by_worker_id`, `job_id` | not unique | `leased_by_worker_id IS NOT NULL AND job_status_code = 50` | `heartbeat` |
-| `ix_jobs_state_lane` | `lane_id`, `job_id` | not unique | `lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50)` | `lane` |
+| `ix_jobs_state_lane` | `lane_id`, `lane_position` | not unique | `lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50)` | `lane` |
 | `ix_jobs_state_failed` | `namespace_id`, `job_id` DESC | not unique | `job_status_code = 200` | `dashboard` |
 | `ix_jobs_state_lane_member` | `lane_id` | not unique | `lane_id IS NOT NULL` | `maintenance` |
 
@@ -413,6 +414,7 @@ The hot, mutable state of one job, one row per `jobs` row, split out so claim an
 | Name | SQL expression |
 |---|---|
 | `ck_jobs_state_blocked_lane` | `job_status_code <> 15 OR lane_id IS NOT NULL` |
+| `ck_jobs_state_lane_position_pair` | `(lane_id IS NULL AND lane_position IS NULL) OR (lane_id IS NOT NULL AND lane_position IS NOT NULL)` |
 | `ck_jobs_state_lease_consistency` | `(leased_by_worker_id IS NULL AND lease_expires_at_utc IS NULL) OR (leased_by_worker_id IS NOT NULL AND lease_expires_at_utc IS NOT NULL)` |
 | `ck_jobs_state_counters` | `execution_number >= 0 AND failure_count >= 0` |
 | `ck_jobs_state_status_lease` | `job_status_code = 50 OR leased_by_worker_id IS NULL` |
@@ -432,7 +434,7 @@ The hot, mutable state of one job, one row per `jobs` row, split out so claim an
 
 ### `acta.lanes` <a id="entity-acta-lanes"></a>
 
-One lane in one namespace: the Jobs that reference it run one at a time, in job-id order. Enqueue upserts the row by `(namespace_id, lane_name)` and holds its row lock until the enqueuing transaction commits, so laned job ids are allocated in commit order. Every settle of a laned Job takes the same lock before it promotes the next Blocked member, and retention takes it before it deletes a lane no job state references.
+One lane in one namespace: the Jobs that reference it run one at a time, in position order. Enqueue upserts the row by `(namespace_id, lane_name)`, takes the next position from `LastPosition`, and holds the row lock until the enqueuing transaction commits, so positions follow commit order. Every settle of a laned Job takes the same lock before it promotes the next Blocked member, and retention takes it before it deletes a lane no job state references.
 
 **CLR type** `Acta.LaneEntity` · **Primary key** `pk_lanes` (`lane_id`)
 
@@ -443,6 +445,7 @@ One lane in one namespace: the Jobs that reference it run one at a time, in job-
 | `lane_id`<a id="column-acta-lanes--lane-id"></a> | `Int64` | · | no | `Identity` | PK | DB-assigned identity, referenced by `jobs_state.lane_id`. |
 | `namespace_id`<a id="column-acta-lanes--namespace-id"></a> | `Int32` | · | no | · | · | Owning namespace; logical FK to `namespaces.namespace_id` (no enforced FK, SP-side validation). |
 | `lane_name`<a id="column-acta-lanes--lane-name"></a> | `AsciiString` | 128 | no | · | · | Caller-supplied lane, a name: trimmed, lowercased, dotted kebab of 1 to 128 characters. The C# layer canonicalizes it before any write. |
+| `last_position`<a id="column-acta-lanes--last-position"></a> | `Int64` | · | no | `0` | · | The last position an enqueue took in this lane; the next laned job takes the one above it. A lane retention deletes holds no member, so one created again starts at 0 with nothing to compare against. |
 | `created_at_utc`<a id="column-acta-lanes--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the lane was first used. Set server-side. |
 
 **Indexes**
@@ -451,6 +454,12 @@ One lane in one namespace: the Jobs that reference it run one at a time, in job-
 |---|---|---|---|---|
 | `ix_lanes_namespace` | `namespace_id`, `lane_id` | not unique | none | `maintenance` |
 | `ux_lanes_namespace_name` | `namespace_id`, `lane_name` | unique | none | `uniqueness` |
+
+**Check constraints**
+
+| Name | SQL expression |
+|---|---|
+| `ck_lanes_last_position` | `last_position >= 0` |
 
 ---
 

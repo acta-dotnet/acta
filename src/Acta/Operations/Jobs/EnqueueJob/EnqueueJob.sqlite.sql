@@ -132,15 +132,16 @@ WHERE
     );
 
 -- The immediate transaction is the lane's mutex on SQLite: it serializes this enqueue against every
--- settle and enqueue, so Ready versus Blocked below is decided on a stable member set.
-INSERT INTO {{schema}}.lanes (namespace_id, lane_name)
-SELECT ns.namespace_id, COALESCE(@p_lane_name, jd.lane_name)
+-- settle and enqueue, so Ready versus Blocked below is decided on a stable member set. The upsert takes
+-- the job's position, which the state insert reads back from the lane row.
+INSERT INTO {{schema}}.lanes (namespace_id, lane_name, last_position)
+SELECT ns.namespace_id, COALESCE(@p_lane_name, jd.lane_name), 1
 FROM {{schema}}.namespaces ns
 JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = @p_job_name
 WHERE
     ns.namespace_name = @p_namespace_name
     AND COALESCE(@p_lane_name, jd.lane_name) IS NOT NULL
-ON CONFLICT (namespace_id, lane_name) DO NOTHING;
+ON CONFLICT (namespace_id, lane_name) DO UPDATE SET last_position = last_position + 1;
 
 -- begin child-only: SqliteDialect.BindEnqueueJob drops this statement for a job with no parent, whose
 -- ancestor walk would find nothing, because parsing it is a quarter of an enqueue's cost.
@@ -296,6 +297,7 @@ INSERT INTO {{schema}}.jobs_state (
     job_id,
     namespace_id,
     lane_id,
+    lane_position,
     job_status_code,
     job_priority_code,
     next_run_at_utc,
@@ -309,6 +311,7 @@ SELECT
     j.job_id,
     j.namespace_id,
     l.lane_id,
+    l.last_position,
     CASE
         WHEN
             l.lane_id IS NOT NULL

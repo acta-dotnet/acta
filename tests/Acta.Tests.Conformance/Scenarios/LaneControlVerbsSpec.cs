@@ -7,7 +7,7 @@ namespace Acta.Tests.Conformance.Scenarios;
 
 /// <summary>
 /// Operator verbs keep a lane's order: a verb that would make a laned job runnable makes it Ready only
-/// when it is the lane's lowest-id unfinished member and Blocked otherwise, and a paused member keeps
+/// when it is the lane's first unfinished member and Blocked otherwise, and a paused member keeps
 /// its place, so the lane waits for it rather than skipping ahead.
 /// </summary>
 [ConformanceSpec(

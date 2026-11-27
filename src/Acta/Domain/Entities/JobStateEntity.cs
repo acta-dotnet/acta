@@ -52,13 +52,13 @@ namespace Acta;
     Filter = "leased_by_worker_id IS NOT NULL AND job_status_code = 50",
     Usage = "heartbeat"
 )]
-// A lane's unfinished members, in job-id order: enqueue asks whether the lane has one, and a settle
-// finds the lowest-id Blocked member to promote. The filter lists the unfinished statuses positively,
+// A lane's unfinished members, in position order: enqueue asks whether the lane has one, and a settle
+// finds the first one to promote. The filter lists the unfinished statuses positively,
 // because a SQL Server filtered index accepts IN but not NOT IN, and every query that must use the
 // index restates it.
 [DbIndex(
     Name = "ix_jobs_state_lane",
-    Columns = ["lane_id", "job_id"],
+    Columns = ["lane_id", "lane_position"],
     Filter = "lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50)",
     Usage = "lane"
 )]
@@ -77,6 +77,10 @@ namespace Acta;
 [DbIndex(Name = "ix_jobs_state_lane_member", Columns = ["lane_id"], Filter = "lane_id IS NOT NULL", Usage = "maintenance")]
 // Only a laned Job can wait behind its lane.
 [DbCheck(Name = "ck_jobs_state_blocked_lane", Sql = "job_status_code <> 15 OR lane_id IS NOT NULL")]
+[DbCheck(
+    Name = "ck_jobs_state_lane_position_pair",
+    Sql = "(lane_id IS NULL AND lane_position IS NULL) OR (lane_id IS NOT NULL AND lane_position IS NOT NULL)"
+)]
 [DbCheck(
     Name = "ck_jobs_state_lease_consistency",
     Sql = "(leased_by_worker_id IS NULL AND lease_expires_at_utc IS NULL) OR (leased_by_worker_id IS NOT NULL AND lease_expires_at_utc IS NOT NULL)"
@@ -127,6 +131,14 @@ internal sealed class JobStateEntity : IEntity<long>
     /// </summary>
     [DbColumn("lane_id", DbKind.Int64)]
     public long? LaneId { get; init; }
+
+    /// <summary>
+    /// The Job's place in its lane, taken from <c>lanes.last_position</c> under the lane lock at enqueue, NULL for an
+    /// unlaned Job. A lane runs its members in position order, and an older member is one with a lower position.
+    /// Written once at insert, never updated, so a restarted Job keeps its place.
+    /// </summary>
+    [DbColumn("lane_position", DbKind.Int64)]
+    public long? LanePosition { get; init; }
 
     /// <summary>
     /// Durable lifecycle of the Job (Ready / Blocked / Suspended / Paused / Idle / Executing / Succeeded / Failed /

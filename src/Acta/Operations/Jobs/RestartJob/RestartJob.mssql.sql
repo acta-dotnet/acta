@@ -11,11 +11,11 @@ BEGIN TRY
         @from_status TINYINT, @namespace_id INT,
         @lineage_root_job_id BIGINT, @definition_id INT, @tenant_id INT, @execution_number BIGINT,
         @version BIGINT, @parent_job_id BIGINT, @schedule_id INT, @recharged INT;
-    DECLARE @lane_id BIGINT, @to_status TINYINT = 10 /* JobStatusCode.Ready */;
+    DECLARE @lane_id BIGINT, @lane_position BIGINT, @to_status TINYINT = 10 /* JobStatusCode.Ready */;
 
     /* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock
-       order"). lane_id never changes, so the unlocked read is safe. */
-    SELECT @lane_id = r.lane_id
+       order"). lane_id and lane_position never change, so the unlocked read is safe. */
+    SELECT @lane_id = r.lane_id, @lane_position = r.lane_position
     FROM {{schema}}.jobs_state r
     WHERE r.job_id = @p_job_id;
 
@@ -221,7 +221,7 @@ BEGIN TRY
                         @from_status NOT IN (
                             10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */
                         )
-                        AND o.job_id < @p_job_id
+                        AND o.lane_position < @lane_position
                     )
                 )
         )

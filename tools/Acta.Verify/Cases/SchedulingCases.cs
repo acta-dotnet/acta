@@ -98,7 +98,8 @@ internal static class SchedulingCases
                 .ToDictionary(g => g.Key, g => g.Max(n => n.EventId));
             foreach (var lane in admitted.GroupBy(a => a.Lane, StringComparer.Ordinal))
             {
-                var members = lane.Select(a => a.Job.JobId).Order().ToArray();
+                // In enqueue order, the order the lane runs them: a lane's job ids promise none.
+                var members = lane.Select(a => a.Job.JobId).ToArray();
                 checks.Add(
                     new(
                         "lane-order",

@@ -677,8 +677,8 @@ BEGIN
                         AND p.latch_state = 10 /* CheckpointStatusCode.Pending */;
                 END
 
-            /* A laned job that finished, or that its handler paused, leaves the lane with no runner: the lowest-id
-               unfinished member becomes Ready at its own due instant or now when it is Blocked, and any other head keeps
+            /* A laned job that finished, or that its handler paused, leaves the lane with no runner: the first unfinished
+               member by position becomes Ready at its own due instant or now when it is Blocked, and any other head keeps
                the lane. The lane lock taken above makes the read and the write one step. */
             IF @lanes = 1
                 BEGIN
@@ -711,7 +711,7 @@ BEGIN
                                 10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                                 30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                             )
-                        ORDER BY h.job_id
+                        ORDER BY h.lane_position
                     ) head
                     INNER JOIN {{schema}}.jobs_state m WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON m.job_id = head.job_id
                     WHERE head.job_status_code = 15 /* JobStatusCode.Blocked */ AND m.job_status_code = 15 /* JobStatusCode.Blocked */;

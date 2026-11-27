@@ -37,7 +37,7 @@ JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
 LEFT JOIN {{schema}}.jobs pjob ON pjob.job_id = j.parent_job_id
 LEFT JOIN {{schema}}.jobs rjob ON rjob.job_id = j.lineage_root_job_id
 LEFT JOIN {{schema}}.tenants t ON t.tenant_id = j.tenant_id
-LEFT JOIN {{schema}}.lanes lane WITH (FORCESEEK) ON lane.lane_id = r.lane_id
+LEFT JOIN {{schema}}.lanes lane WITH (FORCESEEK, NOLOCK) ON lane.lane_id = r.lane_id
 WHERE
     (@p_namespace_name IS NULL OR j.namespace_id = @ns_id)
     AND (@p_job_status_code IS NULL OR r.job_status_code = @p_job_status_code)
@@ -66,7 +66,7 @@ WHERE
         OR (@p_finished = 1 AND r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
         OR (@p_finished = 0 AND r.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
     )
-    AND (@p_lane_filter IS NULL OR r.lane_id IN (SELECT l.lane_id FROM {{schema}}.lanes l WITH (READCOMMITTEDLOCK, READPAST, ROWLOCK) WHERE l.lane_name = @p_lane_filter))
+    AND (@p_lane_filter IS NULL OR r.lane_id IN (SELECT l.lane_id FROM {{schema}}.lanes l WITH (INDEX (ux_lanes_namespace_name), READCOMMITTEDLOCK, READPAST, ROWLOCK) WHERE l.lane_name = @p_lane_filter))
     AND (@p_job_kind_code IS NULL OR j.job_kind_code = @p_job_kind_code)
     AND (
         @p_cursor_created_at_utc IS NULL
@@ -117,7 +117,7 @@ SELECT
                 OR (@p_finished = 1 AND r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
                 OR (@p_finished = 0 AND r.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
             )
-            AND (@p_lane_filter IS NULL OR r.lane_id IN (SELECT l.lane_id FROM {{schema}}.lanes l WITH (READCOMMITTEDLOCK, READPAST, ROWLOCK) WHERE l.lane_name = @p_lane_filter))
+            AND (@p_lane_filter IS NULL OR r.lane_id IN (SELECT l.lane_id FROM {{schema}}.lanes l WITH (INDEX (ux_lanes_namespace_name), READCOMMITTEDLOCK, READPAST, ROWLOCK) WHERE l.lane_name = @p_lane_filter))
             AND (@p_job_kind_code IS NULL OR j.job_kind_code = @p_job_kind_code)
     ) END
 OPTION (RECOMPILE);

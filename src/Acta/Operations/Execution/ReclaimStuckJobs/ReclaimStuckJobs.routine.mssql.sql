@@ -67,7 +67,7 @@ BEGIN
                             10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                             30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                         )
-                    ORDER BY m.job_id
+                    ORDER BY m.lane_position
                 ) h
                 WHERE
                     h.job_status_code = 15 /* JobStatusCode.Blocked */
@@ -169,7 +169,7 @@ BEGIN
                     10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                     30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                 )
-            ORDER BY m.job_id
+            ORDER BY m.lane_position
         ) h
         INNER JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = h.job_id
         WHERE
@@ -459,7 +459,7 @@ BEGIN
                     10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                     30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                 )
-            ORDER BY m.job_id
+            ORDER BY m.lane_position
         ) h
         INNER JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = h.job_id
         WHERE

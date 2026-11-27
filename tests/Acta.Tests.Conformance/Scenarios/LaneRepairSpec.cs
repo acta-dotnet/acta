@@ -7,7 +7,7 @@ using Xunit;
 namespace Acta.Tests.Conformance.Scenarios;
 
 /// <summary>
-/// The recovery pass repairs a stranded lane, one whose lowest-id unfinished member is Blocked, so
+/// The recovery pass repairs a stranded lane, one whose first unfinished member is Blocked, so
 /// nothing ahead of it will ever settle and promote it. A lane whose head is live, even when that head
 /// is held Paused or Suspended, is left alone.
 /// </summary>

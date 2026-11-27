@@ -44,8 +44,8 @@ LEFT JOIN {{schema}}.jobs lroot ON lroot.job_id = j.lineage_root_job_id
 LEFT JOIN {{schema}}.tenants t ON t.tenant_id = j.tenant_id
 LEFT JOIN {{schema}}.workers lw ON lw.worker_id = r.leased_by_worker_id
 LEFT JOIN {{schema}}.lanes lane ON lane.lane_id = r.lane_id
--- A Blocked job waits behind its lane's running member, else behind its lowest-id older unfinished
--- member, read through ix_jobs_state_lane.
+-- A Blocked job waits behind its lane's running member, else behind its first older unfinished member by
+-- position, read through ix_jobs_state_lane.
 LEFT JOIN {{schema}}.jobs hjob ON hjob.job_id = COALESCE(
     (
         SELECT m.job_id
@@ -58,7 +58,7 @@ LEFT JOIN {{schema}}.jobs hjob ON hjob.job_id = COALESCE(
                 10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
                 50 /* JobStatusCode.Executing */
             )
-        ORDER BY m.job_id
+        ORDER BY m.lane_position
         LIMIT 1
     ),
     (
@@ -72,8 +72,8 @@ LEFT JOIN {{schema}}.jobs hjob ON hjob.job_id = COALESCE(
                 10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                 30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
             )
-            AND m.job_id < r.job_id
-        ORDER BY m.job_id
+            AND m.lane_position < r.lane_position
+        ORDER BY m.lane_position
         LIMIT 1
     )
 )

@@ -214,8 +214,8 @@ SELECT
 FROM temp._retire_definition s
 WHERE s.version = @p_version AND s.definition_status_code <> 240 /* DefinitionStatusCode.Retired */;
 
--- Once every parked member is cancelled, each of their lanes hands on to its lowest-id unfinished
--- member if that member is Blocked and no member still runs. The immediate transaction is the lanes'
+-- Once every parked member is cancelled, each of their lanes hands on to its first unfinished member by
+-- position if that member is Blocked and no member still runs. The immediate transaction is the lanes'
 -- mutex on SQLite, and this is the last write, so the final SELECT's changes() counts its promotions.
 UPDATE {{schema}}.jobs_state
 SET
@@ -247,7 +247,7 @@ WHERE
                     10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                     30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                 )
-            ORDER BY m.job_id
+            ORDER BY m.lane_position
             LIMIT 1
         )
         FROM (SELECT DISTINCT p.lane_id FROM temp._retire_parked_jobs p WHERE p.lane_id IS NOT NULL) l

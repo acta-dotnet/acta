@@ -487,8 +487,8 @@ WHERE
 -- end children
 
 -- begin lanes
-/* A laned job that finished, or that its handler paused, leaves the lane with no runner: the lowest-id unfinished
-   member becomes Ready at its own due instant or now when it is Blocked, and any other head keeps the lane. */
+/* A laned job that finished, or that its handler paused, leaves the lane with no runner: the first unfinished member
+   by position becomes Ready at its own due instant or now when it is Blocked, and any other head keeps the lane. */
 UPDATE temp._ces_done
 SET head_id = (
     SELECT CASE WHEN h.job_status_code = 15 /* JobStatusCode.Blocked */ THEN h.job_id END
@@ -503,7 +503,7 @@ SET head_id = (
                     10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                     30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                 )
-            ORDER BY m.job_id
+            ORDER BY m.lane_position
             LIMIT 1
         )
 )

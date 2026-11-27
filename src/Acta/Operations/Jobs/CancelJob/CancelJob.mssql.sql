@@ -202,7 +202,7 @@ BEGIN TRY
                     10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
                     30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                 )
-            ORDER BY m.job_id;
+            ORDER BY m.lane_position;
 
             IF @head_status IS NULL OR @head_status <> 15 /* JobStatusCode.Blocked */
                 BREAK;
