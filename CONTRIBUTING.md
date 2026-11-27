@@ -194,6 +194,9 @@ dotnet test tests/Acta.Tests.Conformance.Postgres -c Release --settings tests/Ac
 - A spec asks `IntegrationConfig.PostgresServer` which server it runs on. A spec that captures plans through
   PostgreSQL's `auto_explain` skips on the other two, and the fixture keeps the product's retry there
   ([Tests and time](#tests-and-time)). On a YugabyteDB cluster `LockWaitProbe` sees only the waiters on its own node.
+- `tests/Acta.countdown.runsettings` runs the suite on PostgreSQL in the database `acta-countdown` with
+  `ACTA_TEST_PG_IDS=countdown`: every schema the fixture installs hands out `jobs`, `events` and `alerts` ids counting
+  down, as a server whose ids follow no commit order may, so a rule that reads id order as write order fails there.
 - `.env.example` lists the host port variables.
 
 See [Testing custom jobs](./docs/developer-guide.md#testing-custom-jobs) for the test taxonomy and

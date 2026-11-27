@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The PostgreSQL conformance suite with jobs, events and alerts ids counting down: CONTRIBUTING.md, "Other PostgreSQL servers". -->
+<RunSettings>
+  <RunConfiguration>
+    <EnvironmentVariables>
+      <ACTA_TEST_PG>Host=127.0.0.1;Port=5432;Database=acta-countdown;Username=postgres;Password=AbitMOREsecure_PASSWORD</ACTA_TEST_PG>
+      <ACTA_TEST_PG_IDS>countdown</ACTA_TEST_PG_IDS>
+    </EnvironmentVariables>
+  </RunConfiguration>
+</RunSettings>

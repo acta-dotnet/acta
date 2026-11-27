@@ -85,6 +85,11 @@ public sealed class PgIntegrationSchema : IIntegrationSchema
             IntegrationConfig.TestSchemaName,
             CancellationToken.None
         );
+        await PgConformanceFixture.CountDownIdsAsync(
+            adminBuilder.ConnectionString,
+            IntegrationConfig.TestSchemaName,
+            CancellationToken.None
+        );
 
         await using (var conn = new NpgsqlConnection(adminBuilder.ConnectionString))
         {

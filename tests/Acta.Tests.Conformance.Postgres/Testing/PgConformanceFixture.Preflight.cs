@@ -23,8 +23,42 @@ public sealed partial class PgConformanceFixture
         return connection;
     }
 
-    public Task ApplyMigrationsAsync(string connectionString, string schemaName, CancellationToken ct) =>
-        PostgresMigrations.ApplyAsync(connectionString, schemaName, ct);
+    public async Task ApplyMigrationsAsync(string connectionString, string schemaName, CancellationToken ct)
+    {
+        await PostgresMigrations.ApplyAsync(connectionString, schemaName, ct);
+        await CountDownIdsAsync(connectionString, schemaName, ct);
+    }
+
+    /// <summary>
+    /// With <c>ACTA_TEST_PG_IDS=countdown</c>, the ids of <c>jobs</c>, <c>events</c> and <c>alerts</c> in a schema the fixture
+    /// installs count down from 4,000,000,000,000,000, so a rule that reads id order as write order fails. The start is above
+    /// any id an ascending install handed out, far from the floor of 1, and below 2^53, where a JSON number stays exact. A
+    /// schema that counts down already is left as it is: a second restart would hand out its ids again.
+    /// </summary>
+    internal static async Task CountDownIdsAsync(string connectionString, string schemaName, CancellationToken ct)
+    {
+        if (!string.Equals(Environment.GetEnvironmentVariable("ACTA_TEST_PG_IDS"), "countdown", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText =
+            $"SELECT seqincrement FROM pg_sequence WHERE seqrelid = pg_get_serial_sequence('{schemaName}.jobs', 'job_id')::regclass";
+        if ((long)(await cmd.ExecuteScalarAsync(ct))! < 0)
+        {
+            return;
+        }
+
+        cmd.CommandText = $"""
+            ALTER TABLE {schemaName}.jobs ALTER COLUMN job_id SET INCREMENT BY -1 SET MINVALUE 1 RESTART WITH 4000000000000000;
+            ALTER TABLE {schemaName}.events ALTER COLUMN event_id SET INCREMENT BY -1 SET MINVALUE 1 RESTART WITH 4000000000000000;
+            ALTER TABLE {schemaName}.alerts ALTER COLUMN alert_id SET INCREMENT BY -1 SET MINVALUE 1 RESTART WITH 4000000000000000;
+            """;
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
 
     public async ValueTask<IMigrationHistoryProbe> CreateHistoryProbeAsync(IReadOnlyList<string>? history)
     {
