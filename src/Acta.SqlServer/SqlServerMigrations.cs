@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.Data.SqlClient;
 
 namespace Acta.SqlServer;
@@ -39,6 +40,7 @@ public static class SqlServerMigrations
             table,
             schema,
             script,
+            IsolationLevel.Unspecified,
             cancellationToken
         );
     }

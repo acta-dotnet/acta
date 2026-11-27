@@ -41,6 +41,7 @@ public static class PostgresMigrations
             table,
             schema,
             script,
+            await PostgresSchemaMigrator.PrepareInstallAsync(connection, cancellationToken),
             cancellationToken
         );
     }

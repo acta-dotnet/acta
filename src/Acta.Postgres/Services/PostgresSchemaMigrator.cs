@@ -51,13 +51,42 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
             {
                 await using var conn = new NpgsqlConnection(connectionString);
                 await conn.OpenAsync(token);
-                return await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, token);
+                var isolation = await PrepareInstallAsync(conn, token);
+                return await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, isolation, token);
             },
             new PostgresDialect().IsTransientConflict,
             new SqlProviderOptions().DeadlockRetryAttempts,
             ct
         );
     }
+
+    /// <summary>
+    /// Readies the install's own <paramref name="connection"/> for its one transaction and answers the level that
+    /// transaction begins at: Unspecified, which Npgsql begins as READ COMMITTED, on every server but CockroachDB.
+    /// </summary>
+    internal static async Task<IsolationLevel> PrepareInstallAsync(NpgsqlConnection connection, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("SELECT version()", connection);
+        if (ServerOf((string)(await cmd.ExecuteScalarAsync(ct))!) != PostgresServer.CockroachDb)
+        {
+            return IsolationLevel.Unspecified;
+        }
+
+        // CockroachDB commits an open transaction before each schema change while autocommit_before_ddl is on, which ends
+        // the installer lock mid-install. With it off, a READ COMMITTED transaction answers DDL after any other statement
+        // with "0A000: to use multi-statement transactions involving a schema change under weak isolation levels, enable
+        // the autocommit_before_ddl setting" and turns SERIALIZABLE when DDL comes first, so the install runs SERIALIZABLE
+        // there. The setting is the session's; Npgsql's reset on return to the pool clears it unless No Reset On Close is set.
+        cmd.CommandText = "SET autocommit_before_ddl = off";
+        await cmd.ExecuteNonQueryAsync(ct);
+        return IsolationLevel.Serializable;
+    }
+
+    /// <summary>The server that answers <paramref name="version"/> to <c>SELECT version()</c>.</summary>
+    internal static PostgresServer ServerOf(string version) =>
+        version.StartsWith("CockroachDB", StringComparison.Ordinal) ? PostgresServer.CockroachDb
+        : version.Contains("-YB-", StringComparison.Ordinal) ? PostgresServer.YugabyteDb
+        : PostgresServer.PostgreSql;
 
     /// <summary>The database the connection string names, refused before anything opens when it names none.</summary>
     internal static string RequireDatabase(string connectionString)
@@ -159,4 +188,12 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
 
         await SchemaMigrations.DropSchemaAsync(connection, schemaName, DialectToken, ct);
     }
+}
+
+/// <summary>A server that speaks PostgreSQL's protocol, as its <c>version()</c> names it.</summary>
+internal enum PostgresServer
+{
+    PostgreSql,
+    CockroachDb,
+    YugabyteDb,
 }

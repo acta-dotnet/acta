@@ -21,6 +21,7 @@ public sealed class SchemaMigrationChainTests
             "acta",
             "sqlite",
             typeof(SchemaMigrationChainTests).Assembly,
+            System.Data.IsolationLevel.Unspecified,
             TestContext.Current.CancellationToken
         );
 

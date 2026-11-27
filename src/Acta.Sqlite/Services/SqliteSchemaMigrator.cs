@@ -68,7 +68,7 @@ internal sealed class SqliteSchemaMigrator(SqlProviderOptions options, ILogger<S
 
         EnsureSupportedEngine(await ReadEngineVersionAsync(connection, ct));
         await RefuseEarlierCandidateAsync(connection, schemaName, ct);
-        return await SchemaMigrations.ApplyAsync(connection, schemaName, DialectToken, ProviderAssembly, ct);
+        return await SchemaMigrations.ApplyAsync(connection, schemaName, DialectToken, ProviderAssembly, IsolationLevel.Unspecified, ct);
     }
 
     /// <summary>

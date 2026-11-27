@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.Data.Sqlite;
 
 namespace Acta.Sqlite;
@@ -38,6 +39,7 @@ public static class SqliteMigrations
             table,
             schema: null,
             script,
+            IsolationLevel.Unspecified,
             cancellationToken
         );
     }

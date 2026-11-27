@@ -147,7 +147,7 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
             await guard.ExecuteNonQueryAsync(ct);
         }
 
-        return await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, ct);
+        return await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, IsolationLevel.Unspecified, ct);
     }
 
     /// <summary>
