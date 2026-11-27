@@ -12,6 +12,11 @@ RETURNS TABLE (found INT4, value_format_id SMALLINT, value BYTEA, version BIGINT
 LANGUAGE plpgsql
 AS $$
 DECLARE
+    v_executing INT4;
+    v_stored INT4;
+    v_value_format_id SMALLINT;
+    v_value BYTEA;
+    v_version BIGINT;
     v_deleted INT4;
 BEGIN
     IF p_action IN (10 /* AccessJobCheckpointAction.Set */, 30 /* AccessJobCheckpointAction.GetOrSet */)
@@ -22,7 +27,7 @@ BEGIN
     -- A write lands only while this attempt holds the job's row, which stays share-locked to commit
     -- (docs/sql-internals.md, "Execution fence"). Reads take no lock.
     IF p_action IN (10 /* AccessJobCheckpointAction.Set */, 30 /* AccessJobCheckpointAction.GetOrSet */, 50 /* AccessJobCheckpointAction.Delete */) THEN
-        PERFORM 1
+        SELECT 1 INTO v_executing
         FROM {{schema}}.jobs_state r
         WHERE
             r.job_id = p_job_id
@@ -31,7 +36,7 @@ BEGIN
             AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
         FOR SHARE;
 
-        IF NOT FOUND THEN
+        IF v_executing IS NULL THEN
             RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:access_job_checkpoint: job % is no longer executing attempt %.', p_job_id, p_execution_number
                 USING ERRCODE = 'P0001';
         END IF;
@@ -65,34 +70,29 @@ BEGIN
             modified_at_utc = now(),
             version = {{schema}}.checkpoints.version + 1;
 
-        RETURN QUERY SELECT 1, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
+        RETURN QUERY SELECT 1::INT4, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
     ELSIF p_action = 20 /* AccessJobCheckpointAction.Get */ THEN
-        RETURN QUERY
-        SELECT 1, jv.value_format_id, jv.value, jv.version
+        SELECT 1, jv.value_format_id AS stored_value_format_id, jv.value AS stored_value, jv.version AS stored_version
+        INTO v_stored, v_value_format_id, v_value, v_version
         FROM {{schema}}.checkpoints AS jv
         WHERE
             jv.job_id = p_job_id
             AND jv.checkpoint_kind_code = p_checkpoint_kind_code
             AND jv.checkpoint_name = p_checkpoint_name;
 
-        IF NOT FOUND THEN
-            RETURN QUERY SELECT 0, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
-        END IF;
+        RETURN QUERY SELECT CASE WHEN v_stored IS NULL THEN 0 ELSE 1 END::INT4, v_value_format_id, v_value, v_version;
     ELSIF p_action = 30 /* AccessJobCheckpointAction.GetOrSet */ THEN
         LOOP
-            RETURN QUERY
-            SELECT 1, jv.value_format_id, jv.value, jv.version
+            SELECT 1, jv.value_format_id AS stored_value_format_id, jv.value AS stored_value, jv.version AS stored_version
+            INTO v_stored, v_value_format_id, v_value, v_version
             FROM {{schema}}.checkpoints AS jv
             WHERE
                 jv.job_id = p_job_id
                 AND jv.checkpoint_kind_code = p_checkpoint_kind_code
                 AND jv.checkpoint_name = p_checkpoint_name;
 
-            IF FOUND THEN
-                RETURN;
-            END IF;
+            EXIT WHEN v_stored IS NOT NULL;
 
-            RETURN QUERY
             INSERT INTO {{schema}}.checkpoints AS inserted (
                 job_id,
                 checkpoint_kind_code,
@@ -114,12 +114,13 @@ BEGIN
                 now(),
                 0)
             ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO NOTHING
-            RETURNING 1, inserted.value_format_id, inserted.value, inserted.version;
+            RETURNING 1, inserted.value_format_id AS stored_value_format_id, inserted.value AS stored_value, inserted.version AS stored_version
+            INTO v_stored, v_value_format_id, v_value, v_version;
 
-            IF FOUND THEN
-                RETURN;
-            END IF;
+            EXIT WHEN v_stored IS NOT NULL;
         END LOOP;
+
+        RETURN QUERY SELECT 1::INT4, v_value_format_id, v_value, v_version;
     ELSIF p_action = 40 /* AccessJobCheckpointAction.Exists */ THEN
         RETURN QUERY
         SELECT CASE WHEN EXISTS (
@@ -129,16 +130,16 @@ BEGIN
                 jv.job_id = p_job_id
                 AND jv.checkpoint_kind_code = p_checkpoint_kind_code
                 AND jv.checkpoint_name = p_checkpoint_name
-        ) THEN 1 ELSE 0 END, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
+        ) THEN 1 ELSE 0 END::INT4, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
     ELSIF p_action = 50 /* AccessJobCheckpointAction.Delete */ THEN
         DELETE FROM {{schema}}.checkpoints AS jv
         WHERE
             jv.job_id = p_job_id
             AND jv.checkpoint_kind_code = p_checkpoint_kind_code
-            AND jv.checkpoint_name = p_checkpoint_name;
+            AND jv.checkpoint_name = p_checkpoint_name
+        RETURNING 1 INTO v_deleted;
 
-        GET DIAGNOSTICS v_deleted = ROW_COUNT;
-        RETURN QUERY SELECT CASE WHEN v_deleted > 0 THEN 1 ELSE 0 END, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
+        RETURN QUERY SELECT CASE WHEN v_deleted IS NULL THEN 0 ELSE 1 END::INT4, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
     ELSE
         RAISE EXCEPTION 'access_job_checkpoint received an unknown action.';
     END IF;

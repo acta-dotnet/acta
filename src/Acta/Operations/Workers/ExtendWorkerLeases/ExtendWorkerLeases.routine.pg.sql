@@ -22,7 +22,7 @@ DECLARE
     v_new_expiry TIMESTAMPTZ := now() + (p_lease_ttl_seconds * INTERVAL '1 second');
     v_namespace_id INT4;
     v_was_dead BOOLEAN;
-    v_recovery_claimed BOOLEAN := FALSE;
+    v_recovery_claimed BOOLEAN;
 BEGIN
     -- The status the heartbeat replaces, read under the row's lock so a mark-dead that landed first is seen.
     SELECT w.namespace_id, w.worker_status_code = 200 /* WorkerStatusCode.Dead */
@@ -115,13 +115,13 @@ BEGIN
             FROM {{schema}}.namespaces n0
             WHERE n0.namespace_id = v_namespace_id AND (n0.recovery_due_at_utc IS NULL OR n0.recovery_due_at_utc <= now())
             FOR UPDATE SKIP LOCKED
-        );
-        v_recovery_claimed := FOUND;
+        )
+        RETURNING TRUE INTO v_recovery_claimed;
     END IF;
 
     -- The namespace's newest definition change: the worker re-reads its catalog only when it moves.
     RETURN QUERY
-    SELECT NULL::BIGINT, NULL::BIGINT, NULL::UUID, FALSE, MAX(d.modified_at_utc), v_recovery_claimed
+    SELECT NULL::BIGINT, NULL::BIGINT, NULL::UUID, FALSE, MAX(d.modified_at_utc), COALESCE(v_recovery_claimed, FALSE)
     FROM {{schema}}.definitions d
     WHERE d.namespace_id = v_namespace_id;
 END;

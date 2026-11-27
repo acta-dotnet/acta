@@ -460,6 +460,11 @@ RETURNS TABLE (found INT4, value_format_id SMALLINT, value BYTEA, version BIGINT
 LANGUAGE plpgsql
 AS $$
 DECLARE
+    v_executing INT4;
+    v_stored INT4;
+    v_value_format_id SMALLINT;
+    v_value BYTEA;
+    v_version BIGINT;
     v_deleted INT4;
 BEGIN
     IF p_action IN (10 /* AccessJobCheckpointAction.Set */, 30 /* AccessJobCheckpointAction.GetOrSet */)
@@ -470,7 +475,7 @@ BEGIN
     -- A write lands only while this attempt holds the job's row, which stays share-locked to commit
     -- (docs/sql-internals.md, "Execution fence"). Reads take no lock.
     IF p_action IN (10 /* AccessJobCheckpointAction.Set */, 30 /* AccessJobCheckpointAction.GetOrSet */, 50 /* AccessJobCheckpointAction.Delete */) THEN
-        PERFORM 1
+        SELECT 1 INTO v_executing
         FROM {{schema}}.jobs_state r
         WHERE
             r.job_id = p_job_id
@@ -479,7 +484,7 @@ BEGIN
             AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
         FOR SHARE;
 
-        IF NOT FOUND THEN
+        IF v_executing IS NULL THEN
             RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:access_job_checkpoint: job % is no longer executing attempt %.', p_job_id, p_execution_number
                 USING ERRCODE = 'P0001';
         END IF;
@@ -513,34 +518,29 @@ BEGIN
             modified_at_utc = now(),
             version = {{schema}}.checkpoints.version + 1;
 
-        RETURN QUERY SELECT 1, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
+        RETURN QUERY SELECT 1::INT4, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
     ELSIF p_action = 20 /* AccessJobCheckpointAction.Get */ THEN
-        RETURN QUERY
-        SELECT 1, jv.value_format_id, jv.value, jv.version
+        SELECT 1, jv.value_format_id AS stored_value_format_id, jv.value AS stored_value, jv.version AS stored_version
+        INTO v_stored, v_value_format_id, v_value, v_version
         FROM {{schema}}.checkpoints AS jv
         WHERE
             jv.job_id = p_job_id
             AND jv.checkpoint_kind_code = p_checkpoint_kind_code
             AND jv.checkpoint_name = p_checkpoint_name;
 
-        IF NOT FOUND THEN
-            RETURN QUERY SELECT 0, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
-        END IF;
+        RETURN QUERY SELECT CASE WHEN v_stored IS NULL THEN 0 ELSE 1 END::INT4, v_value_format_id, v_value, v_version;
     ELSIF p_action = 30 /* AccessJobCheckpointAction.GetOrSet */ THEN
         LOOP
-            RETURN QUERY
-            SELECT 1, jv.value_format_id, jv.value, jv.version
+            SELECT 1, jv.value_format_id AS stored_value_format_id, jv.value AS stored_value, jv.version AS stored_version
+            INTO v_stored, v_value_format_id, v_value, v_version
             FROM {{schema}}.checkpoints AS jv
             WHERE
                 jv.job_id = p_job_id
                 AND jv.checkpoint_kind_code = p_checkpoint_kind_code
                 AND jv.checkpoint_name = p_checkpoint_name;
 
-            IF FOUND THEN
-                RETURN;
-            END IF;
+            EXIT WHEN v_stored IS NOT NULL;
 
-            RETURN QUERY
             INSERT INTO {{schema}}.checkpoints AS inserted (
                 job_id,
                 checkpoint_kind_code,
@@ -562,12 +562,13 @@ BEGIN
                 now(),
                 0)
             ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO NOTHING
-            RETURNING 1, inserted.value_format_id, inserted.value, inserted.version;
+            RETURNING 1, inserted.value_format_id AS stored_value_format_id, inserted.value AS stored_value, inserted.version AS stored_version
+            INTO v_stored, v_value_format_id, v_value, v_version;
 
-            IF FOUND THEN
-                RETURN;
-            END IF;
+            EXIT WHEN v_stored IS NOT NULL;
         END LOOP;
+
+        RETURN QUERY SELECT 1::INT4, v_value_format_id, v_value, v_version;
     ELSIF p_action = 40 /* AccessJobCheckpointAction.Exists */ THEN
         RETURN QUERY
         SELECT CASE WHEN EXISTS (
@@ -577,16 +578,16 @@ BEGIN
                 jv.job_id = p_job_id
                 AND jv.checkpoint_kind_code = p_checkpoint_kind_code
                 AND jv.checkpoint_name = p_checkpoint_name
-        ) THEN 1 ELSE 0 END, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
+        ) THEN 1 ELSE 0 END::INT4, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
     ELSIF p_action = 50 /* AccessJobCheckpointAction.Delete */ THEN
         DELETE FROM {{schema}}.checkpoints AS jv
         WHERE
             jv.job_id = p_job_id
             AND jv.checkpoint_kind_code = p_checkpoint_kind_code
-            AND jv.checkpoint_name = p_checkpoint_name;
+            AND jv.checkpoint_name = p_checkpoint_name
+        RETURNING 1 INTO v_deleted;
 
-        GET DIAGNOSTICS v_deleted = ROW_COUNT;
-        RETURN QUERY SELECT CASE WHEN v_deleted > 0 THEN 1 ELSE 0 END, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
+        RETURN QUERY SELECT CASE WHEN v_deleted IS NULL THEN 0 ELSE 1 END::INT4, NULL::SMALLINT, NULL::BYTEA, NULL::BIGINT;
     ELSE
         RAISE EXCEPTION 'access_job_checkpoint received an unknown action.';
     END IF;
@@ -610,12 +611,13 @@ AS $$
 DECLARE
     v_now TIMESTAMPTZ := now();
     v_due TIMESTAMPTZ := COALESCE(p_resume_at_utc, now() + p_delay_seconds * INTERVAL '1 second');
+    v_executing INT4;
     v_state SMALLINT;
     v_existing_due TIMESTAMPTZ;
 BEGIN
     -- The job's row is the timer's job-level mutex, and the execution fence: the timer changes only while this attempt
     -- holds it (docs/sql-internals.md, "Execution fence").
-    PERFORM 1
+    SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r0
     WHERE
         r0.job_id = p_job_id
@@ -624,12 +626,12 @@ BEGIN
         AND r0.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
     FOR UPDATE;
 
-    IF NOT FOUND THEN
+    IF v_executing IS NULL THEN
         RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:arm_or_consume_job_sleep_timer: job % is no longer executing attempt %.', p_job_id, p_execution_number
             USING ERRCODE = 'P0001';
     END IF;
 
-    SELECT jt.checkpoint_status_code, jt.due_at_utc INTO v_state, v_existing_due
+    SELECT jt.checkpoint_status_code, jt.due_at_utc AS existing_due_at_utc INTO v_state, v_existing_due
     FROM {{schema}}.checkpoints jt
     WHERE
         jt.job_id = p_job_id
@@ -919,8 +921,8 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 AS $$
-#variable_conflict use_column
 DECLARE
+    v_locked_count BIGINT;
     v_done BIGINT[];
     v_children BIGINT[];
     v_laned BIGINT[];
@@ -1007,6 +1009,7 @@ BEGIN
                     AND d.event_code = 11 /* EventCode.JobExecutionSucceeded */
                     AND d.execution_number > 1
                 )
+            RETURNING 1
         )
         -- jobs_state reads as it stood before the update, so a row this call completed takes its state from done.
         SELECT
@@ -1035,34 +1038,43 @@ BEGIN
     -- Each fired slot's or charged root's namespace schedule lock, shared, before any other lock (docs/sql-internals.md,
     -- "Schedule lock").
     IF cardinality(array_remove(p_final_job_status_codes, NULL)) > 0 OR true = ANY (p_has_schedule) THEN
-        PERFORM pg_advisory_xact_lock_shared(p_schedule_lock_key, n.namespace_id)
+        SELECT count(locked_rows.locked) INTO v_locked_count
         FROM (
-            SELECT DISTINCT r.namespace_id
-            FROM unnest(p_job_ids, p_final_job_status_codes, p_has_schedule) AS c (job_id, final_job_status_code, has_schedule)
-            INNER JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id
-            WHERE c.final_job_status_code IS NOT NULL OR c.has_schedule
-            ORDER BY r.namespace_id
-        ) n;
+            SELECT pg_advisory_xact_lock_shared(p_schedule_lock_key, n.namespace_id) AS locked
+            FROM (
+                SELECT DISTINCT r.namespace_id
+                FROM unnest(p_job_ids, p_final_job_status_codes, p_has_schedule) AS c (job_id, final_job_status_code, has_schedule)
+                INNER JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id
+                WHERE c.final_job_status_code IS NOT NULL OR c.has_schedule
+                ORDER BY r.namespace_id
+            ) n
+        ) locked_rows;
     END IF;
 
     /* Every completion takes the same steps, each skipped when no row needs it. Locks are then taken lanes first, then
        awaited signal checkpoints, own jobs_state rows, schedules, parent latches, and parent jobs_state rows, each in key order
        (same policy, "Lane lock order"). lane_id and parent_job_id never change. */
-    PERFORM 1
-    FROM {{schema}}.lanes l
-    WHERE l.lane_id IN (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = ANY (p_job_ids))
-    ORDER BY l.lane_id
-    FOR UPDATE OF l;
+    SELECT count(*) INTO v_locked_count
+    FROM (
+        SELECT 1
+        FROM {{schema}}.lanes l
+        WHERE l.lane_id IN (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = ANY (p_job_ids))
+        ORDER BY l.lane_id
+        FOR UPDATE OF l
+    ) locked_rows;
 
     -- The awaited checkpoint is the only place a wait's deadline lives; the lock lets a raise that won the race land the job Ready.
     IF cardinality(array_remove(p_wait_signal_names, NULL)) > 0 THEN
-        PERFORM 1
-        FROM {{schema}}.checkpoints s
-        INNER JOIN unnest(p_job_ids, p_wait_signal_names) AS w (job_id, wait_signal_name)
-            ON s.job_id = w.job_id AND s.checkpoint_name = w.wait_signal_name
-        WHERE s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
-        ORDER BY s.job_id
-        FOR UPDATE OF s;
+        SELECT count(*) INTO v_locked_count
+        FROM (
+            SELECT 1
+            FROM {{schema}}.checkpoints s
+            INNER JOIN unnest(p_job_ids, p_wait_signal_names) AS w (job_id, wait_signal_name)
+                ON s.job_id = w.job_id AND s.checkpoint_name = w.wait_signal_name
+            WHERE s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
+            ORDER BY s.job_id
+            FOR UPDATE OF s
+        ) locked_rows;
     END IF;
 
     WITH completions AS (
@@ -1267,6 +1279,7 @@ BEGIN
             SET next_evaluation_at_utc = NULL, modified_at_utc = now(), version = st.version + 1
             FROM paused p
             WHERE st.schedule_id = p.schedule_id
+            RETURNING 1
         )
         INSERT INTO {{schema}}.events (
             event_code, created_at_utc, namespace_id, entity_code, entity_id,
@@ -1407,18 +1420,25 @@ BEGIN
     -- A child that landed terminal sets its latch on the parent and wakes a Suspended parent that waits on it: only a
     -- latch that was Pending releases, so another child landing costs the parent no execution.
     IF v_children IS NOT NULL THEN
-        PERFORM 1
-        FROM {{schema}}.checkpoints s
-        INNER JOIN {{schema}}.jobs j ON s.job_id = j.parent_job_id AND s.checkpoint_name = 'sys.child.' || replace(j.job_ref::text, '-', '')
-        WHERE j.job_id = ANY (v_children) AND s.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-        ORDER BY s.job_id, s.checkpoint_name
-        FOR UPDATE OF s;
+        SELECT count(*) INTO v_locked_count
+        FROM (
+            SELECT 1
+            FROM {{schema}}.checkpoints s
+            INNER JOIN {{schema}}.jobs j
+                ON s.job_id = j.parent_job_id AND s.checkpoint_name = 'sys.child.' || replace(j.job_ref::text, '-', '')
+            WHERE j.job_id = ANY (v_children) AND s.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+            ORDER BY s.job_id, s.checkpoint_name
+            FOR UPDATE OF s
+        ) locked_rows;
 
-        PERFORM 1
-        FROM {{schema}}.jobs_state pr
-        WHERE pr.job_id IN (SELECT j.parent_job_id FROM {{schema}}.jobs j WHERE j.job_id = ANY (v_children))
-        ORDER BY pr.job_id
-        FOR UPDATE OF pr;
+        SELECT count(*) INTO v_locked_count
+        FROM (
+            SELECT 1
+            FROM {{schema}}.jobs_state pr
+            WHERE pr.job_id IN (SELECT j.parent_job_id FROM {{schema}}.jobs j WHERE j.job_id = ANY (v_children))
+            ORDER BY pr.job_id
+            FOR UPDATE OF pr
+        ) locked_rows;
 
         /* No revival: an Expired latch already resolved the parent's wait TimedOut under this same checkpoint lock, so a
            child landing afterwards writes no latch and releases no parent. The audit event still records that it
@@ -1501,6 +1521,7 @@ BEGIN
                 execution_number = NULL,
                 modified_at_utc = now(),
                 version = {{schema}}.checkpoints.version + 1
+            RETURNING 1
         ),
         -- The child's reason and message ride the parent's event, the message capped because it can already sit at the column width.
         raised AS (
@@ -1538,6 +1559,7 @@ BEGIN
             FROM settled s
             WHERE s.event_recording_code = 20 /* EventRecordingCode.Audit */
             ORDER BY s.parent_job_id, s.child_job_id
+            RETURNING 1
         ),
         woken AS (
             UPDATE {{schema}}.jobs_state pr
@@ -1573,6 +1595,7 @@ BEGIN
                     AND s.latch_pending
                     AND s.event_recording_code = 20 /* EventRecordingCode.Audit */
             ) w
+            RETURNING 1
         )
         SELECT array_agg(s.child_job_id) INTO v_released
         FROM settled s
@@ -1659,11 +1682,12 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     v_now TIMESTAMPTZ := now();
-    v_rows INT4;
+    v_executing INT4;
+    v_updated INT4;
 BEGIN
     -- The step changes only while this attempt holds the job's row, share-locked to commit before the step row
     -- (docs/sql-internals.md, "Execution fence").
-    PERFORM 1
+    SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r
     WHERE
         r.job_id = p_job_id
@@ -1672,7 +1696,7 @@ BEGIN
         AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
     FOR SHARE;
 
-    IF NOT FOUND THEN
+    IF v_executing IS NULL THEN
         RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:complete_job_step: job % is no longer executing attempt %.', p_job_id, p_execution_number
             USING ERRCODE = 'P0001';
     END IF;
@@ -1687,11 +1711,11 @@ BEGIN
         recorded_execution_number = p_execution_number,
         modified_at_utc = v_now,
         version = a.version + 1
-    WHERE a.job_id = p_job_id AND a.step_name = p_step_name AND a.version = p_version;
-    GET DIAGNOSTICS v_rows = ROW_COUNT;
+    WHERE a.job_id = p_job_id AND a.step_name = p_step_name AND a.version = p_version
+    RETURNING 1 INTO v_updated;
 
     RETURN QUERY SELECT CASE
-        WHEN v_rows = 0 THEN 4 /* CompleteJobStepOutcomeCode.StaleVersion */
+        WHEN v_updated IS NULL THEN 4 /* CompleteJobStepOutcomeCode.StaleVersion */
         WHEN p_succeeded THEN 1 /* CompleteJobStepOutcomeCode.Succeeded */
         ELSE 3 /* CompleteJobStepOutcomeCode.Failed */
     END::SMALLINT;
@@ -1739,6 +1763,7 @@ DECLARE
     v_lineage BIGINT;
     v_parent_corr VARCHAR;
     v_parent_tenant INT4;
+    v_parent_live INT4;
     v_job_id BIGINT;
     v_held_id BIGINT;
     v_held_ref UUID;
@@ -1846,7 +1871,7 @@ BEGIN
         -- A child its parent's handler starts lands only while that attempt holds the parent's row, share-locked to
         -- commit after the parent's jobs row (docs/sql-internals.md, "Execution fence").
         IF p_parent_execution_number IS NOT NULL THEN
-            PERFORM 1
+            SELECT 1 INTO v_parent_live
             FROM {{schema}}.jobs_state pr
             WHERE
                 pr.job_id = p_parent_job_id
@@ -1855,7 +1880,7 @@ BEGIN
                 AND pr.leased_by_worker_id IS NOT DISTINCT FROM p_parent_worker_id
             FOR SHARE;
 
-            IF NOT FOUND THEN
+            IF v_parent_live IS NULL THEN
                 RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:enqueue_job: parent job % is no longer executing attempt %.',
                     p_parent_job_id, p_parent_execution_number
                     USING ERRCODE = 'P0001';
@@ -1863,11 +1888,11 @@ BEGIN
         ELSIF v_lineage IS NOT NULL THEN
             -- The read above answered from a snapshot older than a cancel it waited for, so the status is read again
             -- now that the parent's row is held (docs/sql-internals.md, "A read after a lock"). The fence is that read.
-            PERFORM 1
+            SELECT 1 INTO v_parent_live
             FROM {{schema}}.jobs_state pr
             WHERE pr.job_id = p_parent_job_id AND pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
 
-            IF NOT FOUND THEN
+            IF v_parent_live IS NULL THEN
                 v_lineage := NULL;
             END IF;
         END IF;
@@ -1945,7 +1970,7 @@ BEGIN
         ON CONFLICT (parent_job_id, idempotency_key)
             WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL
             DO NOTHING
-        RETURNING jobs.job_id INTO v_job_id;
+        RETURNING jobs.job_id AS inserted_job_id INTO v_job_id;
     ELSE
         IF v_def_tenant_req = 20 /* TenantRequirementCode.Required */ AND v_tenant_id IS NULL THEN
             RAISE EXCEPTION 'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: the job definition requires a tenant and the row carries none.'
@@ -1985,7 +2010,7 @@ BEGIN
         ON CONFLICT (namespace_id, idempotency_key)
             WHERE idempotency_key IS NOT NULL AND parent_job_id IS NULL
             DO NOTHING
-        RETURNING jobs.job_id INTO v_job_id;
+        RETURNING jobs.job_id AS inserted_job_id INTO v_job_id;
     END IF;
 
     IF v_job_id IS NOT NULL THEN
@@ -2032,12 +2057,16 @@ BEGIN
 
         INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
         SELECT 4 /* EntityCode.Job */, v_job_id, t.tag_name, t.tag_value, t.tag_value_search
-        FROM unnest(p_tag_name, p_tag_value, p_tag_value_search) AS t(tag_name, tag_value, tag_value_search);
+        FROM unnest(
+            COALESCE(p_tag_name, ARRAY[]::VARCHAR []),
+            COALESCE(p_tag_value, ARRAY[]::VARCHAR []),
+            COALESCE(p_tag_value_search, ARRAY[]::VARCHAR [])
+        ) AS t(tag_name, tag_value, tag_value_search);
 
-        RETURN QUERY SELECT 0, v_job_id, p_job_ref, 1 /* EnqueueJobAction.Inserted */;
+        RETURN QUERY SELECT 0::INT4, v_job_id, p_job_ref, 1 /* EnqueueJobAction.Inserted */::INT4;
     ELSE
         -- One read both checks and answers the held job, so a purge and a new holder between two reads cannot swap it.
-        SELECT j.job_id, j.job_ref, j.tenant_id INTO v_held_id, v_held_ref, v_held_tenant
+        SELECT j.job_id AS held_job_id, j.job_ref AS held_job_ref, j.tenant_id INTO v_held_id, v_held_ref, v_held_tenant
         FROM {{schema}}.jobs j
         WHERE
             (p_parent_job_id IS NULL
@@ -2055,7 +2084,7 @@ BEGIN
         END IF;
 
         IF v_held_id IS NOT NULL THEN
-            RETURN QUERY SELECT 0, v_held_id, v_held_ref, 2 /* EnqueueJobAction.Deduplicated */;
+            RETURN QUERY SELECT 0::INT4, v_held_id, v_held_ref, 2 /* EnqueueJobAction.Deduplicated */::INT4;
         END IF;
     END IF;
 END;
@@ -2096,6 +2125,7 @@ DECLARE
     ns_active_count INT4;
     parent_count INT4;
     parent_live INT4;
+    parent_locked INT4;
     lane_count INT4;
     locked_count INT4;
     locked_lane RECORD;
@@ -2229,13 +2259,16 @@ BEGIN
     WHERE b.parent_job_id IS NOT NULL;
 
     IF parent_count > 0 THEN
-        PERFORM j.job_id
-        FROM {{schema}}.jobs j
-        WHERE j.job_id IN (
-            SELECT DISTINCT b.parent_job_id FROM unnest(p_b_parent_job_id) AS b(parent_job_id) WHERE b.parent_job_id IS NOT NULL
-        )
-        ORDER BY j.job_id DESC
-        FOR UPDATE;
+        SELECT COUNT(*) INTO parent_locked
+        FROM (
+            SELECT j.job_id
+            FROM {{schema}}.jobs j
+            WHERE j.job_id IN (
+                SELECT DISTINCT b.parent_job_id FROM unnest(p_b_parent_job_id) AS b(parent_job_id) WHERE b.parent_job_id IS NOT NULL
+            )
+            ORDER BY j.job_id DESC
+            FOR UPDATE
+        ) locked_rows;
     END IF;
 
     SELECT COUNT(*) INTO parent_live
@@ -2668,7 +2701,7 @@ DECLARE
     v_new_expiry TIMESTAMPTZ := now() + (p_lease_ttl_seconds * INTERVAL '1 second');
     v_namespace_id INT4;
     v_was_dead BOOLEAN;
-    v_recovery_claimed BOOLEAN := FALSE;
+    v_recovery_claimed BOOLEAN;
 BEGIN
     -- The status the heartbeat replaces, read under the row's lock so a mark-dead that landed first is seen.
     SELECT w.namespace_id, w.worker_status_code = 200 /* WorkerStatusCode.Dead */
@@ -2761,13 +2794,13 @@ BEGIN
             FROM {{schema}}.namespaces n0
             WHERE n0.namespace_id = v_namespace_id AND (n0.recovery_due_at_utc IS NULL OR n0.recovery_due_at_utc <= now())
             FOR UPDATE SKIP LOCKED
-        );
-        v_recovery_claimed := FOUND;
+        )
+        RETURNING TRUE INTO v_recovery_claimed;
     END IF;
 
     -- The namespace's newest definition change: the worker re-reads its catalog only when it moves.
     RETURN QUERY
-    SELECT NULL::BIGINT, NULL::BIGINT, NULL::UUID, FALSE, MAX(d.modified_at_utc), v_recovery_claimed
+    SELECT NULL::BIGINT, NULL::BIGINT, NULL::UUID, FALSE, MAX(d.modified_at_utc), COALESCE(v_recovery_claimed, FALSE)
     FROM {{schema}}.definitions d
     WHERE d.namespace_id = v_namespace_id;
 END;
@@ -3068,13 +3101,14 @@ DECLARE
     v_lane_id BIGINT;
     v_head_id BIGINT;
     v_head_status SMALLINT;
+    v_promoted_id BIGINT;
 BEGIN
     -- A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head
     -- through ix_jobs_state_lane, and repairs at most 100 stranded ones in visiting order; a stranded lane's
     -- lowest-id unfinished member is Blocked. Every lane is visited eventually.
     SELECT min(l.lane_id), max(l.lane_id) INTO v_min_lane, v_max_lane FROM {{schema}}.lanes l;
     IF v_max_lane IS NOT NULL THEN
-        v_start_lane := v_min_lane + floor(random() * (v_max_lane - v_min_lane + 1))::BIGINT;
+        v_start_lane := v_min_lane + floor(random() * (v_max_lane - v_min_lane + 1)::FLOAT8)::BIGINT;
         v_window := ARRAY(
             SELECT l.lane_id
             FROM {{schema}}.lanes l
@@ -3136,15 +3170,14 @@ BEGIN
             AND r.lease_expires_at_utc < now()
             AND r.namespace_id = p_namespace_id
     ), NULL); -- NULL lanes drop here, not in the scan, so ix_jobs_state_lane_member cannot tie with the in-flight index.
-    FOR v_lane_id IN
+    SELECT COALESCE(array_agg(k.lane_id ORDER BY k.lane_id), ARRAY[]::BIGINT []) INTO v_lanes
+    FROM (
         SELECT l.lane_id
         FROM {{schema}}.lanes l
         WHERE l.lane_id = ANY (v_candidates)
         ORDER BY l.lane_id
         FOR UPDATE SKIP LOCKED
-    LOOP
-        v_lanes := v_lanes || v_lane_id;
-    END LOOP;
+    ) k;
     v_stranded := ARRAY(SELECT s.lane_id FROM unnest(v_stranded) AS s (lane_id) WHERE s.lane_id = ANY (v_lanes));
 
     -- Each worker a stuck row names is stamped at the instant of the Orphaned event below, so the purge keeps it while
@@ -3173,13 +3206,14 @@ BEGIN
 
     -- The walk read without locks, so each stranded lane is re-read under its lock and repaired only
     -- when its lowest-id unfinished member is still Blocked and no member runs.
-    FOREACH v_lane_id IN ARRAY v_stranded
+    FOR v_i IN 1 .. cardinality(v_stranded)
     LOOP
+        v_lane_id := v_stranded[v_i];
         LOOP
             v_head_id := NULL;
             v_head_status := NULL;
 
-            SELECT m.job_id, m.job_status_code INTO v_head_id, v_head_status
+            SELECT m.job_id AS head_job_id, m.job_status_code INTO v_head_id, v_head_status
             FROM {{schema}}.jobs_state m
             WHERE
                 m.lane_id = v_lane_id
@@ -3212,9 +3246,10 @@ BEGIN
                 version = pr.version + 1
             WHERE
                 pr.job_id = v_head_id
-                AND pr.job_status_code = 15 /* JobStatusCode.Blocked */;
+                AND pr.job_status_code = 15 /* JobStatusCode.Blocked */
+            RETURNING pr.job_id AS promoted_job_id INTO v_promoted_id;
 
-            IF FOUND THEN
+            IF v_promoted_id IS NOT NULL THEN
                 v_repaired := v_repaired || v_head_id;
                 EXIT;
             END IF;
@@ -3369,6 +3404,7 @@ BEGIN
                 'UTF8'
             )
         FROM reclaimed r
+        RETURNING 1
     ),
     -- A lost attempt that spent the budget settles the firing Failed: a slot's, which wakes the members parked on the
     -- slot, or a charged root's, which releases its schedule's capacity.
@@ -3453,6 +3489,7 @@ BEGIN
                 OR k.paused
                 OR st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */)
             )
+        RETURNING 1
     ),
     policy_events AS (
         INSERT INTO {{schema}}.events (
@@ -3463,19 +3500,21 @@ BEGIN
             p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
             1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}', 'UTF8')
         FROM policy_paused p
+        RETURNING 1
     )
     SELECT r.job_id, r.new_status, r.parent_job_id, r.job_ref, 0::SMALLINT
     FROM reclaimed r;
 
     -- A head reclaimed to Failed hands its lane on; a head re-armed Ready keeps it. Promotion runs under
     -- the lane lock and re-reads rather than trusting an update that matched nothing.
-    FOREACH v_lane_id IN ARRAY v_lanes
+    FOR v_i IN 1 .. cardinality(v_lanes)
     LOOP
+        v_lane_id := v_lanes[v_i];
         LOOP
             v_head_id := NULL;
             v_head_status := NULL;
 
-            SELECT m.job_id, m.job_status_code INTO v_head_id, v_head_status
+            SELECT m.job_id AS head_job_id, m.job_status_code INTO v_head_id, v_head_status
             FROM {{schema}}.jobs_state m
             WHERE
                 m.lane_id = v_lane_id
@@ -3508,9 +3547,10 @@ BEGIN
                 version = pr.version + 1
             WHERE
                 pr.job_id = v_head_id
-                AND pr.job_status_code = 15 /* JobStatusCode.Blocked */;
+                AND pr.job_status_code = 15 /* JobStatusCode.Blocked */
+            RETURNING pr.job_id AS promoted_job_id INTO v_promoted_id;
 
-            EXIT WHEN FOUND;
+            EXIT WHEN v_promoted_id IS NOT NULL;
         END LOOP;
     END LOOP;
 
@@ -3557,6 +3597,7 @@ DECLARE
     v_stored TIMESTAMPTZ;
     v_due TIMESTAMPTZ;
     v_turn TIMESTAMPTZ;
+    v_charged INT4;
 BEGIN
     -- The bucket stores the arrival time plus the lookback, so the row expires exactly when an idle
     -- meter stops saying anything a missing one would not. A missing meter starts at now.
@@ -3608,11 +3649,12 @@ BEGIN
         job_id = p_job_id,
         expires_at_utc = v_stored + v_interval,
         hold_token = p_hold_token
-    WHERE lock_key = p_lock_key;
+    WHERE lock_key = p_lock_key
+    RETURNING 1 INTO v_charged;
 
     -- The row lock has been held since the create-or-lock statement above, so this can never miss;
     -- if it ever did, admitting without a persisted charge would be worse than failing the call.
-    IF NOT FOUND THEN
+    IF v_charged IS NULL THEN
         RAISE EXCEPTION 'reserve_rate: bucket % vanished while its row lock was held', p_lock_key;
     END IF;
 
@@ -3651,6 +3693,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     v_now TIMESTAMPTZ := now();
+    v_executing INT4;
     v_state SMALLINT;
     v_version BIGINT;
     v_rfid SMALLINT;
@@ -3660,7 +3703,7 @@ DECLARE
 BEGIN
     -- The step changes only while this attempt holds the job's row, share-locked to commit before the step row
     -- (docs/sql-internals.md, "Execution fence").
-    PERFORM 1
+    SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r
     WHERE
         r.job_id = p_job_id
@@ -3669,18 +3712,18 @@ BEGIN
         AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
     FOR SHARE;
 
-    IF NOT FOUND THEN
+    IF v_executing IS NULL THEN
         RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:start_job_step: job % is no longer executing attempt %.', p_job_id, p_execution_number
             USING ERRCODE = 'P0001';
     END IF;
 
     SELECT
         a.step_status_code,
-        a.version,
-        a.result_format_id,
-        a.result,
-        a.failure_message,
-        a.started_execution_number
+        a.version AS step_version,
+        a.result_format_id AS step_result_format_id,
+        a.result AS step_result,
+        a.failure_message AS step_failure_message,
+        a.started_execution_number AS step_started_execution_number
     INTO v_state, v_version, v_rfid, v_result, v_rmsg, v_started
     FROM {{schema}}.steps a
     WHERE
@@ -3688,7 +3731,7 @@ BEGIN
         AND a.step_name = p_step_name
     FOR UPDATE;
 
-    IF NOT FOUND THEN
+    IF v_state IS NULL THEN
         INSERT INTO {{schema}}.steps (
             job_id,
             step_name,
@@ -3710,10 +3753,10 @@ BEGIN
             v_now,
             0)
         ON CONFLICT (job_id, step_name) DO NOTHING
-        RETURNING steps.version
+        RETURNING steps.version AS inserted_step_version
         INTO v_version;
 
-        IF FOUND THEN
+        IF v_version IS NOT NULL THEN
             RETURN QUERY SELECT 1 /* StartJobStepOutcomeCode.Invoke */::SMALLINT, v_version,
                 0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, p_execution_number;
             RETURN;
@@ -3723,11 +3766,11 @@ BEGIN
         -- queues this caller behind that insert.
         SELECT
             a.step_status_code,
-            a.version,
-            a.result_format_id,
-            a.result,
-            a.failure_message,
-            a.started_execution_number
+            a.version AS step_version,
+            a.result_format_id AS step_result_format_id,
+            a.result AS step_result,
+            a.failure_message AS step_failure_message,
+            a.started_execution_number AS step_started_execution_number
         INTO v_state, v_version, v_rfid, v_result, v_rmsg, v_started
         FROM {{schema}}.steps a
         WHERE
@@ -3762,7 +3805,7 @@ BEGIN
         WHERE
             a.job_id = p_job_id
             AND a.step_name = p_step_name
-        RETURNING a.version INTO v_version;
+        RETURNING a.version AS interrupted_step_version INTO v_version;
 
         RETURN QUERY SELECT 5 /* StartJobStepOutcomeCode.Interrupted */::SMALLINT, v_version,
             0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, v_started;
@@ -3802,6 +3845,7 @@ DECLARE
     v_now TIMESTAMPTZ := now();
     v_arm_due TIMESTAMPTZ := COALESCE(p_due_at_utc, now() + p_timeout_seconds * INTERVAL '1 second');
     v_arm_state SMALLINT;
+    v_executing INT4;
     v_state SMALLINT;
     v_fmt SMALLINT;
     v_val BYTEA;
@@ -3815,7 +3859,7 @@ BEGIN
        positive, so a wait armed with one suspends once before it can expire. */
     v_arm_state := CASE WHEN v_arm_due <= v_now THEN 150 /* CheckpointStatusCode.Expired */ ELSE 10 /* CheckpointStatusCode.Pending */ END;
 
-    SELECT js.checkpoint_status_code, js.value_format_id, js.value, js.due_at_utc
+    SELECT js.checkpoint_status_code, js.value_format_id AS signal_value_format_id, js.value AS signal_value, js.due_at_utc
     INTO v_state, v_fmt, v_val, v_due
     FROM {{schema}}.checkpoints js
     WHERE js.job_id = p_job_id AND js.checkpoint_kind_code = p_checkpoint_kind_code AND js.checkpoint_name = p_checkpoint_name
@@ -3824,7 +3868,7 @@ BEGIN
     /* The wait changes the checkpoint only while this attempt holds the job's row, share-locked to commit after a stored
        checkpoint's row lock and before an absent one's insert, the order raise_job_signal and a child's landing take them in
        (docs/sql-internals.md, "Execution fence"). */
-    PERFORM 1
+    SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r
     WHERE
         r.job_id = p_job_id
@@ -3833,7 +3877,7 @@ BEGIN
         AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
     FOR SHARE;
 
-    IF NOT FOUND THEN
+    IF v_executing IS NULL THEN
         RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:wait_job_signal: job % is no longer executing attempt %.', p_job_id, p_execution_number
             USING ERRCODE = 'P0001';
     END IF;
@@ -3863,14 +3907,14 @@ BEGIN
             v_now,
             v_now,
             0)
-        ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO NOTHING;
-        GET DIAGNOSTICS v_armed = ROW_COUNT;
+        ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO NOTHING
+        RETURNING 1 INTO v_armed;
 
         /* Lost the race, so DO NOTHING waited the winner out and its row is committed. The re-read
            sees it because this runs at READ COMMITTED - the repo sets no isolation level - where each
            statement takes a fresh snapshot; under Serializable it would abort, which is also correct. */
-        IF v_armed = 0 THEN
-            SELECT js.checkpoint_status_code, js.value_format_id, js.value, js.due_at_utc
+        IF v_armed IS NULL THEN
+            SELECT js.checkpoint_status_code, js.value_format_id AS signal_value_format_id, js.value AS signal_value, js.due_at_utc
             INTO v_state, v_fmt, v_val, v_due
             FROM {{schema}}.checkpoints js
             WHERE js.job_id = p_job_id AND js.checkpoint_kind_code = p_checkpoint_kind_code AND js.checkpoint_name = p_checkpoint_name
@@ -4326,5 +4370,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261127182810_init', {{content_hash}})
+VALUES ('M20261127215520_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

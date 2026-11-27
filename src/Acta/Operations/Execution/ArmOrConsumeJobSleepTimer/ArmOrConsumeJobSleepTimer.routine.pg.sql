@@ -15,12 +15,13 @@ AS $$
 DECLARE
     v_now TIMESTAMPTZ := now();
     v_due TIMESTAMPTZ := COALESCE(p_resume_at_utc, now() + p_delay_seconds * INTERVAL '1 second');
+    v_executing INT4;
     v_state SMALLINT;
     v_existing_due TIMESTAMPTZ;
 BEGIN
     -- The job's row is the timer's job-level mutex, and the execution fence: the timer changes only while this attempt
     -- holds it (docs/sql-internals.md, "Execution fence").
-    PERFORM 1
+    SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r0
     WHERE
         r0.job_id = p_job_id
@@ -29,12 +30,12 @@ BEGIN
         AND r0.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
     FOR UPDATE;
 
-    IF NOT FOUND THEN
+    IF v_executing IS NULL THEN
         RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:arm_or_consume_job_sleep_timer: job % is no longer executing attempt %.', p_job_id, p_execution_number
             USING ERRCODE = 'P0001';
     END IF;
 
-    SELECT jt.checkpoint_status_code, jt.due_at_utc INTO v_state, v_existing_due
+    SELECT jt.checkpoint_status_code, jt.due_at_utc AS existing_due_at_utc INTO v_state, v_existing_due
     FROM {{schema}}.checkpoints jt
     WHERE
         jt.job_id = p_job_id

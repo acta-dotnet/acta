@@ -33,6 +33,7 @@ DECLARE
     ns_active_count INT4;
     parent_count INT4;
     parent_live INT4;
+    parent_locked INT4;
     lane_count INT4;
     locked_count INT4;
     locked_lane RECORD;
@@ -166,13 +167,16 @@ BEGIN
     WHERE b.parent_job_id IS NOT NULL;
 
     IF parent_count > 0 THEN
-        PERFORM j.job_id
-        FROM {{schema}}.jobs j
-        WHERE j.job_id IN (
-            SELECT DISTINCT b.parent_job_id FROM unnest(p_b_parent_job_id) AS b(parent_job_id) WHERE b.parent_job_id IS NOT NULL
-        )
-        ORDER BY j.job_id DESC
-        FOR UPDATE;
+        SELECT COUNT(*) INTO parent_locked
+        FROM (
+            SELECT j.job_id
+            FROM {{schema}}.jobs j
+            WHERE j.job_id IN (
+                SELECT DISTINCT b.parent_job_id FROM unnest(p_b_parent_job_id) AS b(parent_job_id) WHERE b.parent_job_id IS NOT NULL
+            )
+            ORDER BY j.job_id DESC
+            FOR UPDATE
+        ) locked_rows;
     END IF;
 
     SELECT COUNT(*) INTO parent_live

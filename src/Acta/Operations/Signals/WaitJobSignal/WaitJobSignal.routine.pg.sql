@@ -26,6 +26,7 @@ DECLARE
     v_now TIMESTAMPTZ := now();
     v_arm_due TIMESTAMPTZ := COALESCE(p_due_at_utc, now() + p_timeout_seconds * INTERVAL '1 second');
     v_arm_state SMALLINT;
+    v_executing INT4;
     v_state SMALLINT;
     v_fmt SMALLINT;
     v_val BYTEA;
@@ -39,7 +40,7 @@ BEGIN
        positive, so a wait armed with one suspends once before it can expire. */
     v_arm_state := CASE WHEN v_arm_due <= v_now THEN 150 /* CheckpointStatusCode.Expired */ ELSE 10 /* CheckpointStatusCode.Pending */ END;
 
-    SELECT js.checkpoint_status_code, js.value_format_id, js.value, js.due_at_utc
+    SELECT js.checkpoint_status_code, js.value_format_id AS signal_value_format_id, js.value AS signal_value, js.due_at_utc
     INTO v_state, v_fmt, v_val, v_due
     FROM {{schema}}.checkpoints js
     WHERE js.job_id = p_job_id AND js.checkpoint_kind_code = p_checkpoint_kind_code AND js.checkpoint_name = p_checkpoint_name
@@ -48,7 +49,7 @@ BEGIN
     /* The wait changes the checkpoint only while this attempt holds the job's row, share-locked to commit after a stored
        checkpoint's row lock and before an absent one's insert, the order raise_job_signal and a child's landing take them in
        (docs/sql-internals.md, "Execution fence"). */
-    PERFORM 1
+    SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r
     WHERE
         r.job_id = p_job_id
@@ -57,7 +58,7 @@ BEGIN
         AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
     FOR SHARE;
 
-    IF NOT FOUND THEN
+    IF v_executing IS NULL THEN
         RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:wait_job_signal: job % is no longer executing attempt %.', p_job_id, p_execution_number
             USING ERRCODE = 'P0001';
     END IF;
@@ -87,14 +88,14 @@ BEGIN
             v_now,
             v_now,
             0)
-        ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO NOTHING;
-        GET DIAGNOSTICS v_armed = ROW_COUNT;
+        ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO NOTHING
+        RETURNING 1 INTO v_armed;
 
         /* Lost the race, so DO NOTHING waited the winner out and its row is committed. The re-read
            sees it because this runs at READ COMMITTED - the repo sets no isolation level - where each
            statement takes a fresh snapshot; under Serializable it would abort, which is also correct. */
-        IF v_armed = 0 THEN
-            SELECT js.checkpoint_status_code, js.value_format_id, js.value, js.due_at_utc
+        IF v_armed IS NULL THEN
+            SELECT js.checkpoint_status_code, js.value_format_id AS signal_value_format_id, js.value AS signal_value, js.due_at_utc
             INTO v_state, v_fmt, v_val, v_due
             FROM {{schema}}.checkpoints js
             WHERE js.job_id = p_job_id AND js.checkpoint_kind_code = p_checkpoint_kind_code AND js.checkpoint_name = p_checkpoint_name

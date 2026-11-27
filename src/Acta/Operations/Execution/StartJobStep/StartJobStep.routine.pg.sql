@@ -17,6 +17,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     v_now TIMESTAMPTZ := now();
+    v_executing INT4;
     v_state SMALLINT;
     v_version BIGINT;
     v_rfid SMALLINT;
@@ -26,7 +27,7 @@ DECLARE
 BEGIN
     -- The step changes only while this attempt holds the job's row, share-locked to commit before the step row
     -- (docs/sql-internals.md, "Execution fence").
-    PERFORM 1
+    SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r
     WHERE
         r.job_id = p_job_id
@@ -35,18 +36,18 @@ BEGIN
         AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
     FOR SHARE;
 
-    IF NOT FOUND THEN
+    IF v_executing IS NULL THEN
         RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:start_job_step: job % is no longer executing attempt %.', p_job_id, p_execution_number
             USING ERRCODE = 'P0001';
     END IF;
 
     SELECT
         a.step_status_code,
-        a.version,
-        a.result_format_id,
-        a.result,
-        a.failure_message,
-        a.started_execution_number
+        a.version AS step_version,
+        a.result_format_id AS step_result_format_id,
+        a.result AS step_result,
+        a.failure_message AS step_failure_message,
+        a.started_execution_number AS step_started_execution_number
     INTO v_state, v_version, v_rfid, v_result, v_rmsg, v_started
     FROM {{schema}}.steps a
     WHERE
@@ -54,7 +55,7 @@ BEGIN
         AND a.step_name = p_step_name
     FOR UPDATE;
 
-    IF NOT FOUND THEN
+    IF v_state IS NULL THEN
         INSERT INTO {{schema}}.steps (
             job_id,
             step_name,
@@ -76,10 +77,10 @@ BEGIN
             v_now,
             0)
         ON CONFLICT (job_id, step_name) DO NOTHING
-        RETURNING steps.version
+        RETURNING steps.version AS inserted_step_version
         INTO v_version;
 
-        IF FOUND THEN
+        IF v_version IS NOT NULL THEN
             RETURN QUERY SELECT 1 /* StartJobStepOutcomeCode.Invoke */::SMALLINT, v_version,
                 0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, p_execution_number;
             RETURN;
@@ -89,11 +90,11 @@ BEGIN
         -- queues this caller behind that insert.
         SELECT
             a.step_status_code,
-            a.version,
-            a.result_format_id,
-            a.result,
-            a.failure_message,
-            a.started_execution_number
+            a.version AS step_version,
+            a.result_format_id AS step_result_format_id,
+            a.result AS step_result,
+            a.failure_message AS step_failure_message,
+            a.started_execution_number AS step_started_execution_number
         INTO v_state, v_version, v_rfid, v_result, v_rmsg, v_started
         FROM {{schema}}.steps a
         WHERE
@@ -128,7 +129,7 @@ BEGIN
         WHERE
             a.job_id = p_job_id
             AND a.step_name = p_step_name
-        RETURNING a.version INTO v_version;
+        RETURNING a.version AS interrupted_step_version INTO v_version;
 
         RETURN QUERY SELECT 5 /* StartJobStepOutcomeCode.Interrupted */::SMALLINT, v_version,
             0 /* JobPayloadFormat.None */::SMALLINT, NULL::BYTEA, NULL::VARCHAR, v_started;

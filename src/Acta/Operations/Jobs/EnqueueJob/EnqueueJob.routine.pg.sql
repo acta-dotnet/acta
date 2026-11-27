@@ -39,6 +39,7 @@ DECLARE
     v_lineage BIGINT;
     v_parent_corr VARCHAR;
     v_parent_tenant INT4;
+    v_parent_live INT4;
     v_job_id BIGINT;
     v_held_id BIGINT;
     v_held_ref UUID;
@@ -146,7 +147,7 @@ BEGIN
         -- A child its parent's handler starts lands only while that attempt holds the parent's row, share-locked to
         -- commit after the parent's jobs row (docs/sql-internals.md, "Execution fence").
         IF p_parent_execution_number IS NOT NULL THEN
-            PERFORM 1
+            SELECT 1 INTO v_parent_live
             FROM {{schema}}.jobs_state pr
             WHERE
                 pr.job_id = p_parent_job_id
@@ -155,7 +156,7 @@ BEGIN
                 AND pr.leased_by_worker_id IS NOT DISTINCT FROM p_parent_worker_id
             FOR SHARE;
 
-            IF NOT FOUND THEN
+            IF v_parent_live IS NULL THEN
                 RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:enqueue_job: parent job % is no longer executing attempt %.',
                     p_parent_job_id, p_parent_execution_number
                     USING ERRCODE = 'P0001';
@@ -163,11 +164,11 @@ BEGIN
         ELSIF v_lineage IS NOT NULL THEN
             -- The read above answered from a snapshot older than a cancel it waited for, so the status is read again
             -- now that the parent's row is held (docs/sql-internals.md, "A read after a lock"). The fence is that read.
-            PERFORM 1
+            SELECT 1 INTO v_parent_live
             FROM {{schema}}.jobs_state pr
             WHERE pr.job_id = p_parent_job_id AND pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
 
-            IF NOT FOUND THEN
+            IF v_parent_live IS NULL THEN
                 v_lineage := NULL;
             END IF;
         END IF;
@@ -245,7 +246,7 @@ BEGIN
         ON CONFLICT (parent_job_id, idempotency_key)
             WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL
             DO NOTHING
-        RETURNING jobs.job_id INTO v_job_id;
+        RETURNING jobs.job_id AS inserted_job_id INTO v_job_id;
     ELSE
         IF v_def_tenant_req = 20 /* TenantRequirementCode.Required */ AND v_tenant_id IS NULL THEN
             RAISE EXCEPTION 'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: the job definition requires a tenant and the row carries none.'
@@ -285,7 +286,7 @@ BEGIN
         ON CONFLICT (namespace_id, idempotency_key)
             WHERE idempotency_key IS NOT NULL AND parent_job_id IS NULL
             DO NOTHING
-        RETURNING jobs.job_id INTO v_job_id;
+        RETURNING jobs.job_id AS inserted_job_id INTO v_job_id;
     END IF;
 
     IF v_job_id IS NOT NULL THEN
@@ -332,12 +333,16 @@ BEGIN
 
         INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
         SELECT 4 /* EntityCode.Job */, v_job_id, t.tag_name, t.tag_value, t.tag_value_search
-        FROM unnest(p_tag_name, p_tag_value, p_tag_value_search) AS t(tag_name, tag_value, tag_value_search);
+        FROM unnest(
+            COALESCE(p_tag_name, ARRAY[]::VARCHAR []),
+            COALESCE(p_tag_value, ARRAY[]::VARCHAR []),
+            COALESCE(p_tag_value_search, ARRAY[]::VARCHAR [])
+        ) AS t(tag_name, tag_value, tag_value_search);
 
-        RETURN QUERY SELECT 0, v_job_id, p_job_ref, 1 /* EnqueueJobAction.Inserted */;
+        RETURN QUERY SELECT 0::INT4, v_job_id, p_job_ref, 1 /* EnqueueJobAction.Inserted */::INT4;
     ELSE
         -- One read both checks and answers the held job, so a purge and a new holder between two reads cannot swap it.
-        SELECT j.job_id, j.job_ref, j.tenant_id INTO v_held_id, v_held_ref, v_held_tenant
+        SELECT j.job_id AS held_job_id, j.job_ref AS held_job_ref, j.tenant_id INTO v_held_id, v_held_ref, v_held_tenant
         FROM {{schema}}.jobs j
         WHERE
             (p_parent_job_id IS NULL
@@ -355,7 +360,7 @@ BEGIN
         END IF;
 
         IF v_held_id IS NOT NULL THEN
-            RETURN QUERY SELECT 0, v_held_id, v_held_ref, 2 /* EnqueueJobAction.Deduplicated */;
+            RETURN QUERY SELECT 0::INT4, v_held_id, v_held_ref, 2 /* EnqueueJobAction.Deduplicated */::INT4;
         END IF;
     END IF;
 END;

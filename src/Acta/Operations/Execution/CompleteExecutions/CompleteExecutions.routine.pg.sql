@@ -35,8 +35,8 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 AS $$
-#variable_conflict use_column
 DECLARE
+    v_locked_count BIGINT;
     v_done BIGINT[];
     v_children BIGINT[];
     v_laned BIGINT[];
@@ -123,6 +123,7 @@ BEGIN
                     AND d.event_code = 11 /* EventCode.JobExecutionSucceeded */
                     AND d.execution_number > 1
                 )
+            RETURNING 1
         )
         -- jobs_state reads as it stood before the update, so a row this call completed takes its state from done.
         SELECT
@@ -151,34 +152,43 @@ BEGIN
     -- Each fired slot's or charged root's namespace schedule lock, shared, before any other lock (docs/sql-internals.md,
     -- "Schedule lock").
     IF cardinality(array_remove(p_final_job_status_codes, NULL)) > 0 OR true = ANY (p_has_schedule) THEN
-        PERFORM pg_advisory_xact_lock_shared(p_schedule_lock_key, n.namespace_id)
+        SELECT count(locked_rows.locked) INTO v_locked_count
         FROM (
-            SELECT DISTINCT r.namespace_id
-            FROM unnest(p_job_ids, p_final_job_status_codes, p_has_schedule) AS c (job_id, final_job_status_code, has_schedule)
-            INNER JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id
-            WHERE c.final_job_status_code IS NOT NULL OR c.has_schedule
-            ORDER BY r.namespace_id
-        ) n;
+            SELECT pg_advisory_xact_lock_shared(p_schedule_lock_key, n.namespace_id) AS locked
+            FROM (
+                SELECT DISTINCT r.namespace_id
+                FROM unnest(p_job_ids, p_final_job_status_codes, p_has_schedule) AS c (job_id, final_job_status_code, has_schedule)
+                INNER JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id
+                WHERE c.final_job_status_code IS NOT NULL OR c.has_schedule
+                ORDER BY r.namespace_id
+            ) n
+        ) locked_rows;
     END IF;
 
     /* Every completion takes the same steps, each skipped when no row needs it. Locks are then taken lanes first, then
        awaited signal checkpoints, own jobs_state rows, schedules, parent latches, and parent jobs_state rows, each in key order
        (same policy, "Lane lock order"). lane_id and parent_job_id never change. */
-    PERFORM 1
-    FROM {{schema}}.lanes l
-    WHERE l.lane_id IN (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = ANY (p_job_ids))
-    ORDER BY l.lane_id
-    FOR UPDATE OF l;
+    SELECT count(*) INTO v_locked_count
+    FROM (
+        SELECT 1
+        FROM {{schema}}.lanes l
+        WHERE l.lane_id IN (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = ANY (p_job_ids))
+        ORDER BY l.lane_id
+        FOR UPDATE OF l
+    ) locked_rows;
 
     -- The awaited checkpoint is the only place a wait's deadline lives; the lock lets a raise that won the race land the job Ready.
     IF cardinality(array_remove(p_wait_signal_names, NULL)) > 0 THEN
-        PERFORM 1
-        FROM {{schema}}.checkpoints s
-        INNER JOIN unnest(p_job_ids, p_wait_signal_names) AS w (job_id, wait_signal_name)
-            ON s.job_id = w.job_id AND s.checkpoint_name = w.wait_signal_name
-        WHERE s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
-        ORDER BY s.job_id
-        FOR UPDATE OF s;
+        SELECT count(*) INTO v_locked_count
+        FROM (
+            SELECT 1
+            FROM {{schema}}.checkpoints s
+            INNER JOIN unnest(p_job_ids, p_wait_signal_names) AS w (job_id, wait_signal_name)
+                ON s.job_id = w.job_id AND s.checkpoint_name = w.wait_signal_name
+            WHERE s.checkpoint_kind_code IN (20 /* CheckpointKindCode.Signal */, 50 /* CheckpointKindCode.Child */)
+            ORDER BY s.job_id
+            FOR UPDATE OF s
+        ) locked_rows;
     END IF;
 
     WITH completions AS (
@@ -383,6 +393,7 @@ BEGIN
             SET next_evaluation_at_utc = NULL, modified_at_utc = now(), version = st.version + 1
             FROM paused p
             WHERE st.schedule_id = p.schedule_id
+            RETURNING 1
         )
         INSERT INTO {{schema}}.events (
             event_code, created_at_utc, namespace_id, entity_code, entity_id,
@@ -523,18 +534,25 @@ BEGIN
     -- A child that landed terminal sets its latch on the parent and wakes a Suspended parent that waits on it: only a
     -- latch that was Pending releases, so another child landing costs the parent no execution.
     IF v_children IS NOT NULL THEN
-        PERFORM 1
-        FROM {{schema}}.checkpoints s
-        INNER JOIN {{schema}}.jobs j ON s.job_id = j.parent_job_id AND s.checkpoint_name = 'sys.child.' || replace(j.job_ref::text, '-', '')
-        WHERE j.job_id = ANY (v_children) AND s.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
-        ORDER BY s.job_id, s.checkpoint_name
-        FOR UPDATE OF s;
+        SELECT count(*) INTO v_locked_count
+        FROM (
+            SELECT 1
+            FROM {{schema}}.checkpoints s
+            INNER JOIN {{schema}}.jobs j
+                ON s.job_id = j.parent_job_id AND s.checkpoint_name = 'sys.child.' || replace(j.job_ref::text, '-', '')
+            WHERE j.job_id = ANY (v_children) AND s.checkpoint_kind_code = 50 /* CheckpointKindCode.Child */
+            ORDER BY s.job_id, s.checkpoint_name
+            FOR UPDATE OF s
+        ) locked_rows;
 
-        PERFORM 1
-        FROM {{schema}}.jobs_state pr
-        WHERE pr.job_id IN (SELECT j.parent_job_id FROM {{schema}}.jobs j WHERE j.job_id = ANY (v_children))
-        ORDER BY pr.job_id
-        FOR UPDATE OF pr;
+        SELECT count(*) INTO v_locked_count
+        FROM (
+            SELECT 1
+            FROM {{schema}}.jobs_state pr
+            WHERE pr.job_id IN (SELECT j.parent_job_id FROM {{schema}}.jobs j WHERE j.job_id = ANY (v_children))
+            ORDER BY pr.job_id
+            FOR UPDATE OF pr
+        ) locked_rows;
 
         /* No revival: an Expired latch already resolved the parent's wait TimedOut under this same checkpoint lock, so a
            child landing afterwards writes no latch and releases no parent. The audit event still records that it
@@ -617,6 +635,7 @@ BEGIN
                 execution_number = NULL,
                 modified_at_utc = now(),
                 version = {{schema}}.checkpoints.version + 1
+            RETURNING 1
         ),
         -- The child's reason and message ride the parent's event, the message capped because it can already sit at the column width.
         raised AS (
@@ -654,6 +673,7 @@ BEGIN
             FROM settled s
             WHERE s.event_recording_code = 20 /* EventRecordingCode.Audit */
             ORDER BY s.parent_job_id, s.child_job_id
+            RETURNING 1
         ),
         woken AS (
             UPDATE {{schema}}.jobs_state pr
@@ -689,6 +709,7 @@ BEGIN
                     AND s.latch_pending
                     AND s.event_recording_code = 20 /* EventRecordingCode.Audit */
             ) w
+            RETURNING 1
         )
         SELECT array_agg(s.child_job_id) INTO v_released
         FROM settled s

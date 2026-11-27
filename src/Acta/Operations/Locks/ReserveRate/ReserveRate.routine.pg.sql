@@ -35,6 +35,7 @@ DECLARE
     v_stored TIMESTAMPTZ;
     v_due TIMESTAMPTZ;
     v_turn TIMESTAMPTZ;
+    v_charged INT4;
 BEGIN
     -- The bucket stores the arrival time plus the lookback, so the row expires exactly when an idle
     -- meter stops saying anything a missing one would not. A missing meter starts at now.
@@ -86,11 +87,12 @@ BEGIN
         job_id = p_job_id,
         expires_at_utc = v_stored + v_interval,
         hold_token = p_hold_token
-    WHERE lock_key = p_lock_key;
+    WHERE lock_key = p_lock_key
+    RETURNING 1 INTO v_charged;
 
     -- The row lock has been held since the create-or-lock statement above, so this can never miss;
     -- if it ever did, admitting without a persisted charge would be worse than failing the call.
-    IF NOT FOUND THEN
+    IF v_charged IS NULL THEN
         RAISE EXCEPTION 'reserve_rate: bucket % vanished while its row lock was held', p_lock_key;
     END IF;
 

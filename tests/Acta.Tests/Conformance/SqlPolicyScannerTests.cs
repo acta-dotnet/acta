@@ -35,6 +35,50 @@ public sealed class DialectLeakageAssertTests
     [Fact]
     public void Pg_lock_key_hashed_by_the_server_fails() =>
         Assert.NotEmpty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", "SELECT pg_advisory_xact_lock(hashtext('x'));"));
+
+    [Theory]
+    [InlineData("SELECT [order] FROM x;")]
+    [InlineData("SELECT 1 FROM x ORDER BY [Group];")]
+    [InlineData("SELECT 1 FROM dbo.[jobs];")]
+    [InlineData("SELECT 1 FROM [a].[b];")]
+    [InlineData("SELECT 1 FROM a.[b];")]
+    [InlineData("SELECT ( [x] );")]
+    public void Pg_bracket_quoted_name_fails(string sql) =>
+        Assert.Contains("[bracket-quoted identifier]", Assert.Single(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", sql)));
+
+    [Theory]
+    [InlineData("v := v_lanes[v_i];")]
+    [InlineData("v := p_job_ids[v_i];")]
+    [InlineData("v := (SELECT a)[1];")]
+    [InlineData("v := (f())[v_i];")]
+    [InlineData("v := arr[1][v_j];")]
+    [InlineData("v := NULL::VARCHAR[];")]
+    [InlineData("v := ARRAY[]::INT4[];")]
+    public void Pg_array_subscript_and_array_type_pass(string sql) =>
+        Assert.Empty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", sql));
+
+    // A body CockroachDB's PL/pgSQL refuses, then the same body in the form every server runs; the header names a column found.
+    [Theory]
+    [InlineData("BEGIN PERFORM 1 FROM x FOR SHARE; END;", "DECLARE v INT4; BEGIN SELECT 1 INTO v FROM x FOR SHARE; END;")]
+    [InlineData(
+        "DECLARE v INT4; BEGIN DELETE FROM x WHERE a = 1; GET DIAGNOSTICS v = ROW_COUNT; END;",
+        "DECLARE v INT4; BEGIN DELETE FROM x WHERE a = 1 RETURNING 1 INTO v; END;"
+    )]
+    [InlineData(
+        "#variable_conflict use_column\nBEGIN RETURN QUERY SELECT x.found FROM x; END;",
+        "BEGIN RETURN QUERY SELECT x.found FROM x; END;"
+    )]
+    [InlineData(
+        "BEGIN DELETE FROM x WHERE a = 1; IF NOT found THEN RETURN; END IF; END;",
+        "DECLARE v INT4; BEGIN DELETE FROM x WHERE a = 1 RETURNING 1 INTO v; IF v IS NULL THEN RETURN; END IF; END;"
+    )]
+    public void Pg_plpgsql_cockroachdb_refuses_fails_and_its_common_form_passes(string refused, string common)
+    {
+        Assert.NotEmpty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", Routine(refused)));
+        Assert.Empty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", Routine(common)));
+    }
+
+    private static string Routine(string body) => $"CREATE FUNCTION f() RETURNS TABLE (found INT4) LANGUAGE plpgsql AS $$\n{body}\n$$;";
 }
 
 public sealed class SqlStyleAssertTests

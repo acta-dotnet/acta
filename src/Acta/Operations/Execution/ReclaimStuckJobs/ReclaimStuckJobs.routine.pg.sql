@@ -16,13 +16,14 @@ DECLARE
     v_lane_id BIGINT;
     v_head_id BIGINT;
     v_head_status SMALLINT;
+    v_promoted_id BIGINT;
 BEGIN
     -- A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head
     -- through ix_jobs_state_lane, and repairs at most 100 stranded ones in visiting order; a stranded lane's
     -- lowest-id unfinished member is Blocked. Every lane is visited eventually.
     SELECT min(l.lane_id), max(l.lane_id) INTO v_min_lane, v_max_lane FROM {{schema}}.lanes l;
     IF v_max_lane IS NOT NULL THEN
-        v_start_lane := v_min_lane + floor(random() * (v_max_lane - v_min_lane + 1))::BIGINT;
+        v_start_lane := v_min_lane + floor(random() * (v_max_lane - v_min_lane + 1)::FLOAT8)::BIGINT;
         v_window := ARRAY(
             SELECT l.lane_id
             FROM {{schema}}.lanes l
@@ -84,15 +85,14 @@ BEGIN
             AND r.lease_expires_at_utc < now()
             AND r.namespace_id = p_namespace_id
     ), NULL); -- NULL lanes drop here, not in the scan, so ix_jobs_state_lane_member cannot tie with the in-flight index.
-    FOR v_lane_id IN
+    SELECT COALESCE(array_agg(k.lane_id ORDER BY k.lane_id), ARRAY[]::BIGINT []) INTO v_lanes
+    FROM (
         SELECT l.lane_id
         FROM {{schema}}.lanes l
         WHERE l.lane_id = ANY (v_candidates)
         ORDER BY l.lane_id
         FOR UPDATE SKIP LOCKED
-    LOOP
-        v_lanes := v_lanes || v_lane_id;
-    END LOOP;
+    ) k;
     v_stranded := ARRAY(SELECT s.lane_id FROM unnest(v_stranded) AS s (lane_id) WHERE s.lane_id = ANY (v_lanes));
 
     -- Each worker a stuck row names is stamped at the instant of the Orphaned event below, so the purge keeps it while
@@ -121,13 +121,14 @@ BEGIN
 
     -- The walk read without locks, so each stranded lane is re-read under its lock and repaired only
     -- when its lowest-id unfinished member is still Blocked and no member runs.
-    FOREACH v_lane_id IN ARRAY v_stranded
+    FOR v_i IN 1 .. cardinality(v_stranded)
     LOOP
+        v_lane_id := v_stranded[v_i];
         LOOP
             v_head_id := NULL;
             v_head_status := NULL;
 
-            SELECT m.job_id, m.job_status_code INTO v_head_id, v_head_status
+            SELECT m.job_id AS head_job_id, m.job_status_code INTO v_head_id, v_head_status
             FROM {{schema}}.jobs_state m
             WHERE
                 m.lane_id = v_lane_id
@@ -160,9 +161,10 @@ BEGIN
                 version = pr.version + 1
             WHERE
                 pr.job_id = v_head_id
-                AND pr.job_status_code = 15 /* JobStatusCode.Blocked */;
+                AND pr.job_status_code = 15 /* JobStatusCode.Blocked */
+            RETURNING pr.job_id AS promoted_job_id INTO v_promoted_id;
 
-            IF FOUND THEN
+            IF v_promoted_id IS NOT NULL THEN
                 v_repaired := v_repaired || v_head_id;
                 EXIT;
             END IF;
@@ -317,6 +319,7 @@ BEGIN
                 'UTF8'
             )
         FROM reclaimed r
+        RETURNING 1
     ),
     -- A lost attempt that spent the budget settles the firing Failed: a slot's, which wakes the members parked on the
     -- slot, or a charged root's, which releases its schedule's capacity.
@@ -401,6 +404,7 @@ BEGIN
                 OR k.paused
                 OR st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */)
             )
+        RETURNING 1
     ),
     policy_events AS (
         INSERT INTO {{schema}}.events (
@@ -411,19 +415,21 @@ BEGIN
             p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
             1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}', 'UTF8')
         FROM policy_paused p
+        RETURNING 1
     )
     SELECT r.job_id, r.new_status, r.parent_job_id, r.job_ref, 0::SMALLINT
     FROM reclaimed r;
 
     -- A head reclaimed to Failed hands its lane on; a head re-armed Ready keeps it. Promotion runs under
     -- the lane lock and re-reads rather than trusting an update that matched nothing.
-    FOREACH v_lane_id IN ARRAY v_lanes
+    FOR v_i IN 1 .. cardinality(v_lanes)
     LOOP
+        v_lane_id := v_lanes[v_i];
         LOOP
             v_head_id := NULL;
             v_head_status := NULL;
 
-            SELECT m.job_id, m.job_status_code INTO v_head_id, v_head_status
+            SELECT m.job_id AS head_job_id, m.job_status_code INTO v_head_id, v_head_status
             FROM {{schema}}.jobs_state m
             WHERE
                 m.lane_id = v_lane_id
@@ -456,9 +462,10 @@ BEGIN
                 version = pr.version + 1
             WHERE
                 pr.job_id = v_head_id
-                AND pr.job_status_code = 15 /* JobStatusCode.Blocked */;
+                AND pr.job_status_code = 15 /* JobStatusCode.Blocked */
+            RETURNING pr.job_id AS promoted_job_id INTO v_promoted_id;
 
-            EXIT WHEN FOUND;
+            EXIT WHEN v_promoted_id IS NOT NULL;
         END LOOP;
     END LOOP;
 

@@ -16,11 +16,12 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     v_now TIMESTAMPTZ := now();
-    v_rows INT4;
+    v_executing INT4;
+    v_updated INT4;
 BEGIN
     -- The step changes only while this attempt holds the job's row, share-locked to commit before the step row
     -- (docs/sql-internals.md, "Execution fence").
-    PERFORM 1
+    SELECT 1 INTO v_executing
     FROM {{schema}}.jobs_state r
     WHERE
         r.job_id = p_job_id
@@ -29,7 +30,7 @@ BEGIN
         AND r.leased_by_worker_id IS NOT DISTINCT FROM p_leased_by_worker_id
     FOR SHARE;
 
-    IF NOT FOUND THEN
+    IF v_executing IS NULL THEN
         RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:complete_job_step: job % is no longer executing attempt %.', p_job_id, p_execution_number
             USING ERRCODE = 'P0001';
     END IF;
@@ -44,11 +45,11 @@ BEGIN
         recorded_execution_number = p_execution_number,
         modified_at_utc = v_now,
         version = a.version + 1
-    WHERE a.job_id = p_job_id AND a.step_name = p_step_name AND a.version = p_version;
-    GET DIAGNOSTICS v_rows = ROW_COUNT;
+    WHERE a.job_id = p_job_id AND a.step_name = p_step_name AND a.version = p_version
+    RETURNING 1 INTO v_updated;
 
     RETURN QUERY SELECT CASE
-        WHEN v_rows = 0 THEN 4 /* CompleteJobStepOutcomeCode.StaleVersion */
+        WHEN v_updated IS NULL THEN 4 /* CompleteJobStepOutcomeCode.StaleVersion */
         WHEN p_succeeded THEN 1 /* CompleteJobStepOutcomeCode.Succeeded */
         ELSE 3 /* CompleteJobStepOutcomeCode.Failed */
     END::SMALLINT;

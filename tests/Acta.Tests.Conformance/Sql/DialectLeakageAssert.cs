@@ -31,6 +31,11 @@ public static partial class DialectLeakageAssert
         ("INT (write INT4)", Word("INT")),
         // CockroachDB has none, and PostgreSQL promises no value: a lock key is numbered in C# (AdvisoryLockKey).
         ("hashtext (number the lock key in C#)", Word("hashtext")),
+        // CockroachDB's PL/pgSQL has none of these (CONTRIBUTING.md, "SQL style").
+        ("PERFORM (SELECT ... INTO, or count a locking subquery)", Word("PERFORM")),
+        ("GET DIAGNOSTICS (RETURNING ... INTO)", new(@"\bGET\s+DIAGNOSTICS\b", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
+        ("#variable_conflict (qualify the column)", new(@"#variable_conflict\b", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
+        ("FOUND (test the INTO target)", BodyWord("FOUND")),
     ];
 
     private static readonly (string Token, Regex Pattern)[] MssqlBanned =
@@ -119,13 +124,20 @@ public static partial class DialectLeakageAssert
 
     private static Regex Word(string keyword) => new($@"\b{Regex.Escape(keyword)}\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    // The word between two $$ quotes, a routine's body, where an unqualified name can be a PL/pgSQL variable. The
+    // header before them may declare a result column of that name.
+    private static Regex BodyWord(string word) =>
+        new(
+            $@"(?<!\.)\b{Regex.Escape(word)}\b(?<=\$\$(?:(?!\$\$).)*)(?=(?:(?!\$\$).)*\$\$)",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Singleline
+        );
+
     // TOP\s+\d | TOP\s*\( per the plan's forbidden-token table.
     private static Regex Top() => new(@"\bTOP\s*(\(|\d)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    // A bracketed single identifier with nothing else inside ([order], [Group]) is T-SQL bracket-quoting.
-    // pg's own array syntax (VARCHAR[], ARRAY[]::INT4[]) always leaves the brackets empty or numeric, so
-    // it never matches this shape.
-    private static Regex BracketIdentifier() => new(@"\[[A-Za-z_][A-Za-z0-9_]*\]", RegexOptions.Compiled);
+    // A bracketed name ([order], dbo.[jobs], [a].[b]) is T-SQL quoting and never belongs in pg SQL. An array subscript
+    // (lanes[v_i], arr[1][v_j]) follows a name, ")" or "]" with no space, as a T-SQL name never does; VARCHAR[] is empty.
+    private static Regex BracketIdentifier() => new(@"(?<![A-Za-z0-9_)\]])\[[A-Za-z_][A-Za-z0-9_]*\]", RegexOptions.Compiled);
 
     [GeneratedRegex(@"\{\{[^}]*\}\}", RegexOptions.Compiled)]
     private static partial Regex MyRegex();

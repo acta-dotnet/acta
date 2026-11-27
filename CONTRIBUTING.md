@@ -454,6 +454,9 @@ LIMIT 1;
   idiom).
 - PostgreSQL SQL spells a 32-bit integer `INT4`, never `INTEGER` or `INT`, because other
   PostgreSQL-compatible databases read those words as another width.
+- A PostgreSQL routine uses no `PERFORM`, `FOUND`, `GET DIAGNOSTICS` or `#variable_conflict`, which CockroachDB's
+  PL/pgSQL lacks, and names no output of a `SELECT ... INTO` or `RETURNING ... INTO` like a parameter, result column
+  or local, because CockroachDB also assigns the output to that variable.
 - Target line length 140, matching `.csharpierrc.json`.
 
 ## C# comment style
