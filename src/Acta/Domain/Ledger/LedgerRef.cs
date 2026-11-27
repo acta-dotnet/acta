@@ -6,7 +6,7 @@ namespace Acta;
 /// A ledger's public reference: ldg_ followed by the 32 lowercase hex digits of a UUID, such as ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01.
 /// A database's first deploy gives it one, and it keeps it.
 /// </summary>
-/// <remarks>The numeric ledger id stays the engine's internal identity; the highest one is the database's ledger.</remarks>
+/// <remarks>The numeric ledger id is internal: it keys the database's one <c>ledgers</c> row, and is always 1.</remarks>
 [JsonConverter(typeof(LedgerRefJsonConverter))]
 public readonly record struct LedgerRef(Guid Value)
 {

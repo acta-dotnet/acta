@@ -545,7 +545,7 @@ In production a deploy step applies Acta's migrations, never application startup
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu (ldg_01a1eb6c4f2a7d3e9b815c0f2e7a4d96)
-applied M20261127232605_init to schema acta
+applied M20261128053828_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -630,7 +630,7 @@ Running `jobs deploy`, or `jobs migrate` under the deploy login, as a step befor
 
 #### Ledger identity
 
-A ledger is one Acta database. Its identity is the newest row of the database's `ledgers` table, the one with the highest `ledger_id`: a ref, `ldg_` and 32 hex digits, which Acta only prints; a name; and the aliases, display name and description an operator sets by hand ([Rename Or Describe The Ledger](#rename-or-describe-the-ledger)). `operations.Ledger.GetAsync()` reads it. A host holds the copy it loaded or its own deploy committed, which `operations.Ledger.Current` and the `ledger` of `GET /capabilities` answer without a read, null while it holds none.
+A ledger is one Acta database. Its identity is the one row of the database's `ledgers` table: a ref, `ldg_` and 32 hex digits, which Acta only prints; a name; and the aliases, display name and description an operator sets by hand ([Rename Or Describe The Ledger](#rename-or-describe-the-ledger)). The table refuses a second row, since its key, `ledger_id`, is always 1. `operations.Ledger.GetAsync()` reads it. A host holds the copy it loaded or its own deploy committed, which `operations.Ledger.Current` and the `ledger` of `GET /capabilities` answer without a read, null while it holds none.
 
 - The database's first committed deploy from a host that runs a worker adds the row and mints its ref: `jobs deploy`, `jobs migrate`, or a start under `MigrateOnStartup`. A dry run and a refused deploy add none, and the schema script and `{Provider}Migrations.ApplyAsync`, which deploy nothing, leave the table empty, so two databases provisioned from one migrated copy get two refs.
 - A name is optional: a lowercase letter, then at most seven lowercase letters or digits, such as `eu`. There is no default name and no reserved one, and a ledger with no name prints every ref bare.
@@ -910,32 +910,6 @@ staging restore drill before relying on it operationally.
 Avoid partial restores of only some Acta tables. Every table in the Acta schema, migration history
 included, is one durable system.
 
-A restored copy that runs beside its original, such as a staging clone, is the same ledger: it keeps the
-ledger's ref and name, so an address handed out by one opens in the other ([Ledger identity](#ledger-identity)).
-Make the copy its own ledger by adding a `ledgers` row with a fresh UUID in `ledger_ref`, since the newest row is
-the ledger, then restart the copy's hosts. Give the row a name of its own and configure the copy's hosts with it,
-or with none: a host still configured with the original's name is refused by a copy named otherwise, and names
-an unnamed copy after the original at its next deploy. A copy made before the database's first deploy has no
-ledger yet, and its own first deploy gives it one.
-
-**PostgreSQL**:
-
-```sql
-INSERT INTO acta.ledgers (ledger_ref, ledger_name) VALUES (gen_random_uuid(), 'staging');
-```
-
-**SQL Server**:
-
-```sql
-INSERT INTO acta.ledgers (ledger_ref, ledger_name) VALUES (NEWID(), 'staging');
-```
-
-**SQLite**, with a UUID you generate, written in lowercase with its dashes:
-
-```sql
-INSERT INTO acta_ledgers (ledger_ref, ledger_name) VALUES ('5d1f3a9c-2b7e-4c80-9a46-e3f0b8d17c25', 'staging');
-```
-
 ## Alerting
 
 `sys.alerts` runs every minute in each worker namespace. It turns failure events into alert rows, then delivers due alerts to channels, so an alert appears up to about two minutes after the failure. Falling behind during a burst is lag, not loss.
@@ -1152,9 +1126,7 @@ resolve means the incident is considered settled. Neither action changes the und
 Acta state rewinds to the backup point; external systems do not. Work that completed after the backup
 can appear runnable again, and signals or operator actions after the backup can disappear. Run a
 reconciliation before releasing workers, using stable external idempotency keys and the restored
-timeline as evidence, not as proof that external effects did or did not happen. A restored copy that runs
-beside its original is the same ledger until it is given its own
-([Backup and restore expectations](#backup-and-restore-expectations)).
+timeline as evidence, not as proof that external effects did or did not happen.
 
 ## Troubleshooting
 
@@ -1757,7 +1729,7 @@ scoping to Quarantined makes the intent explicit and the statement idempotent.
 ### Rename Or Describe The Ledger
 
 Acta never renames a ledger, and never writes its aliases, display name or description: an operator sets them
-with one UPDATE of the newest `ledgers` row, keeping its `ledger_ref` ([Ledger identity](#ledger-identity)). No
+with one UPDATE of the `ledgers` row, keeping its `ledger_ref` ([Ledger identity](#ledger-identity)). No
 other row changes, since every ref Acta stores is bare.
 
 - Keep the old name in `ledger_aliases`, comma-separated, while addresses under it must still open and while
@@ -1773,16 +1745,14 @@ other row changes, since every ref Acta stores is bare.
 
 ```sql
 UPDATE acta.ledgers
-   SET ledger_name = 'emea', ledger_aliases = 'eu'
- WHERE ledger_id = (SELECT MAX(ledger_id) FROM acta.ledgers);
+   SET ledger_name = 'emea', ledger_aliases = 'eu';
 ```
 
 **SQLite**:
 
 ```sql
 UPDATE acta_ledgers
-   SET ledger_name = 'emea', ledger_aliases = 'eu'
- WHERE ledger_id = (SELECT MAX(ledger_id) FROM acta_ledgers);
+   SET ledger_name = 'emea', ledger_aliases = 'eu';
 ```
 
 `display_name` and `description` are display text, set the same way (on SQL Server, write `N'...'` for text
@@ -1791,8 +1761,7 @@ prints and the `ledger` of `GET /capabilities`, and compares neither:
 
 ```sql
 UPDATE acta.ledgers
-   SET display_name = 'EMEA production', description = 'Billing for the EMEA entities.'
- WHERE ledger_id = (SELECT MAX(ledger_id) FROM acta.ledgers);
+   SET display_name = 'EMEA production', description = 'Billing for the EMEA entities.';
 ```
 
 ### Identifier Casing In Raw SQL

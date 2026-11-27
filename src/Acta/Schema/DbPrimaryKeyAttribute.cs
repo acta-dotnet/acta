@@ -20,7 +20,7 @@ internal sealed class DbPrimaryKeyAttribute : Attribute
 
     /// <summary>
     /// Suppress provider-native identity emission on an otherwise-eligible single-column integer PK;
-    /// the caller supplies the id at INSERT.
+    /// the caller supplies the id at INSERT, or the column's default does.
     /// </summary>
     public bool Manual { get; init; }
 

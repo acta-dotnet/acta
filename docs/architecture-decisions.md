@@ -66,7 +66,7 @@ Examples:
 - System jobs (`sys.alerts`, `sys.retention`, and `sys.outbox` where a relay is registered) are ordinary `Job` rows in the target's own `JobNamespace`, not a global namespace.
 - Per-attempt history is one outcome event per `(JobId, ExecutionNumber)` (succeeded, failed, orphaned, yielded, or terminally failed), carrying the worker and the handler's duration: no separate execution table. An attempt in flight is its `jobs_state` row.
 - Lanes earned the `lanes` table. A laned enqueue needs a row to lock until it commits, so two producers cannot interleave out of order, and the lane name is stored once. A hash on `jobs_state` has no row to lock and can merge two lanes; `locks` rows are expiring leases, a different lifecycle.
-- The ledger earned the `ledgers` table. A ledger is one Acta database, and its identity is one row no namespace owns, read at every start, and a restored copy takes its own identity by adding a row, which the highest id selects.
+- The ledger earned the `ledgers` table. A ledger is one Acta database, and its identity is the table's one row, which no namespace owns, read at every start.
 
 A worked example (see [the settled decisions below](#settled-decisions) § Substrate): the simple substrate is one merged `checkpoints` table discriminated by `Kind`, spending one table on five features; only `steps` earned its own table by carrying a genuinely different shape (status, stored results, an at-most-once step's failure).
 
@@ -213,7 +213,7 @@ The terms for internal structure; where each piece lives is [source layout](../C
 - **No production raw-session API crosses into feature behavior.** `Acta.Testing` owns the test query DSL and raw ADO helpers. *Reason:* ad-hoc product writes would bypass operation-owned invariants.
 - **A lane's job ids rise in the order its enqueues commit.** Each enqueue takes its job id under the lane's lock and holds the lock to commit: PostgreSQL and SQL Server lock the lane's row before the insert, and SQLite's one writer keeps every enqueue apart. A second session's enqueue into the lane therefore waits for the first to commit and takes a higher id. A provider whose allocator does not promise this raises the id under the lane lock it already holds; no ordering column is added. Pinned by `IdAllocatorSpec`. *Reason:* a lane runs its members in job-id order, and promotion takes its lowest unfinished id.
 - **A job's events take ids in the order they were written.** Pinned by `IdAllocatorSpec`. *Reason:* the alert projector reads the events of one stamp in id order, so a success after a failure closes the failure's alert and never comes before it.
-- **A 32-bit id is a catalog row's.** `namespaces`, `definitions`, `schedules`, `calendars`, `tenants`, `workers`, and `ledgers` take their ids from a plain sequence that promises no order. *Reason:* catalog rows are few, and no rule reads the order their ids were given in. `ledgers` is the one stated exception: its highest id is the database's ledger. Its rows are added by a deploy or by hand, days apart, so no two of them race for an id.
+- **A 32-bit id is a catalog row's.** `namespaces`, `definitions`, `schedules`, `calendars`, `tenants`, and `workers` take their ids from a plain sequence that promises no order, and `ledgers` holds one row, whose id is always 1. *Reason:* catalog rows are few, and no rule reads the order their ids were given in.
 
 ### Handler contract
 

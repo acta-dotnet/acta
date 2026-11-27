@@ -565,7 +565,7 @@ Server scopes constraint names and PostgreSQL index names to the schema, not the
   `WorkerFinalizer`, `WorkerHeartbeat` (the established word, kept over an invented agent noun). A loop
   that serves a system job is named for its job's work (`OutboxRelay`). The channels between the
   worker's agents are `Claimed` and `Completed`.
-- **`ledger` is one Acta database**, identified by the newest row of `ledgers`. It never names the event
+- **`ledger` is one Acta database**, identified by the one row of `ledgers`. It never names the event
   history, a job's history, or a list of decisions: "event history" names the record of what happened to
   jobs, the `events` table as a whole, and "events" its rows.
 

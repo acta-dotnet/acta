@@ -64,6 +64,7 @@ internal sealed class SqliteDdlDialect : SqlDdlDialect
             DbDefault.None => "",
             DbDefault.UtcNow => $" DEFAULT ({NowExpression})",
             DbDefault.Zero => " DEFAULT 0",
+            DbDefault.One => " DEFAULT 1",
             _ => throw new InvalidOperationException(
                 $"Unhandled DbDefault {d} on {c.Property.DeclaringType?.Name}.{c.Property.Name} for SQLite"
             ),

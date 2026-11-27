@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Engine.Catalog;
 using Acta.Tests.Conformance.Testing;
@@ -7,12 +8,12 @@ using Xunit;
 
 namespace Acta.Tests.Conformance.Operations.Ledger;
 
-/// <summary>The database's ledger is its newest <c>ledgers</c> row, read as a host loads it.</summary>
+/// <summary>The database's ledger is its one <c>ledgers</c> row, read as a host loads it.</summary>
 [ConformanceSpec(
-    "get-ledger.newest-row",
-    "The database's ledger is its newest ledgers row",
+    "get-ledger.one-row",
+    "The database's ledger is its one ledgers row",
     Area = "Reads",
-    Contract = "ILedger.GetAsync answers the ledgers row with the highest id or null, its aliases as names, and fails naming a stored value that breaks the name rule."
+    Contract = "ILedger.GetAsync answers the ledgers row or null, its aliases as names, and fails naming a stored value that breaks the name rule, and a second row is refused."
 )]
 public sealed class GetLedgerSpec : LedgerSpecBase
 {
@@ -38,19 +39,23 @@ public sealed class GetLedgerSpec : LedgerSpecBase
         Assert.Null(await Services.GetRequiredService<ILedger>().GetAsync(ct));
     }
 
-    [Fact(DisplayName = "A row added by hand with a new ref is the ledger a fresh host loads")]
-    public async Task A_newer_row_added_by_hand_is_the_ledger()
+    [Fact(DisplayName = "A second ledger row added by hand is refused, whether it leaves ledger_id to its default or names another id")]
+    public async Task A_second_row_added_by_hand_is_refused()
     {
         var ct = TestContext.Current.CancellationToken;
-        var deployed = await DeployAsync(Unique("first"), ledgerName: null, ct);
-        Assert.True(deployed.ExitCode == 0, deployed.Error);
-        var added = Guid.CreateVersion7();
-        await InsertAsync(new LedgerEntity { LedgerRef = added }, ct);
+        var first = Guid.CreateVersion7();
+        await InsertAsync(new LedgerEntity { LedgerRef = first }, ct);
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var named = connection.CreateCommand();
+        named.CommandText =
+            $"INSERT INTO {SchemaQualifier.Qualify(Fixture.DialectToken, Schema.SchemaName, "ledgers")} (ledger_id, ledger_ref) VALUES (2, '{Guid.CreateVersion7()}')";
 
-        var ledger = await FreshHostLedgerAsync(ct);
+        // PostgreSQL and SQL Server give the first the default, 1, which the key refuses; SQLite gives it the next rowid, 2,
+        // which the check refuses, as it refuses the second everywhere.
+        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync(new LedgerEntity { LedgerRef = Guid.CreateVersion7() }, ct));
+        await Assert.ThrowsAnyAsync<DbException>(() => named.ExecuteNonQueryAsync(ct));
 
-        Assert.NotEqual(deployed.Ledger?.LedgerRef, ledger?.LedgerRef);
-        Assert.Equal(new LedgerRef(added), ledger?.LedgerRef);
+        Assert.Equal(first, Assert.Single(await ReadLedgersAsync(ct)).LedgerRef);
     }
 
     [Fact(DisplayName = "Aliases come back as the names they list, trimmed")]

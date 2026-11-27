@@ -578,7 +578,7 @@ state row and waiting for `jobs`, that is a deadlock. Each of those reads theref
 
 ### Ledger lock
 
-A deploy's first statement reads the newest `ledgers` row on its own transaction. A deploy that finds no row takes the
+A deploy's first statement reads the `ledgers` row on its own transaction. A deploy that finds no row takes the
 installer lock on `{schema}-ledger` (`AcquireSchemaLock`: `sp_getapplock`, exclusive and owned by the transaction, on SQL
 Server; `pg_advisory_xact_lock` on the key's number on PostgreSQL, [PostgreSQL lock keys](#postgresql-lock-keys)) and
 then inserts only where the table is still empty, so two first deploys add one row and the second reads the first one's.
@@ -588,7 +588,7 @@ second waits on the row and updates nothing. A deploy into a ledger that needs n
 - SQL Server's applock waits up to 60 s, past the session's command timeout, so it runs under the installer's own
   timeout and a refusal fails with the statement's own message. PostgreSQL's advisory wait has no bound of its own.
 - The read, a deploy's and a host's load alike, is a plain committed read on every provider: no `NOLOCK`, which could
-  answer a ref a rollback removed, and no `READPAST`, which could answer an older row or none. With
+  answer a ref a rollback removed, and no `READPAST`, which could skip the row and answer none. With
   `READ_COMMITTED_SNAPSHOT` off it waits for any transaction that holds the row, a second first deploy or an operator's
   open hand edit included, and that wait ends at the session's command timeout; no application writes the table.
 

@@ -18863,7 +18863,7 @@
             "format": "date-time"
           }
         },
-        "description": "Which ledger this database is: the newest row of its ledgers table."
+        "description": "Which ledger this database is: the one row of its ledgers table."
       },
       "GetNamespaceResponse": {
         "required": [

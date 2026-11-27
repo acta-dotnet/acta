@@ -44,20 +44,18 @@ public sealed class LedgerNameSpec : LedgerSpecBase
         Assert.Equal((unnamed.Id, unnamed.LedgerRef, "prod"), (row.Id, row.LedgerRef, row.LedgerName));
     }
 
-    [Fact(DisplayName = "A deploy with a name names the newest of two unnamed rows and leaves the older one")]
-    public async Task A_deploy_names_only_the_newest_row()
+    [Fact(DisplayName = "A deploy with a name names an unnamed row added by hand, and keeps its id and ref")]
+    public async Task A_deploy_names_a_row_added_by_hand()
     {
         var ct = TestContext.Current.CancellationToken;
-        var older = await Db.From<LedgerEntity>().InsertAsync<int>(new LedgerEntity { LedgerRef = Guid.CreateVersion7() }, ct);
-        var newer = await Db.From<LedgerEntity>().InsertAsync<int>(new LedgerEntity { LedgerRef = Guid.CreateVersion7() }, ct);
+        var added = Guid.CreateVersion7();
+        await Db.From<LedgerEntity>().InsertAsync<int>(new LedgerEntity { LedgerRef = added }, ct);
 
         var deployed = await DeployAsync(Unique("named"), "prod", ct);
 
         Assert.True(deployed.ExitCode == 0, deployed.Error);
-        Assert.Equal(
-            new (int, string?)[] { (older, null), (newer, "prod") },
-            (await ReadLedgersAsync(ct)).Select(l => (l.Id, l.LedgerName))
-        );
+        var row = Assert.Single(await ReadLedgersAsync(ct));
+        Assert.Equal((1, added, "prod"), (row.Id, row.LedgerRef, row.LedgerName));
     }
 
     [Fact(DisplayName = "Two deploys naming an unnamed ledger differently at once end with one name and one refusal")]

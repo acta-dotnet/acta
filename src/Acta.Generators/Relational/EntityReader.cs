@@ -488,7 +488,7 @@ internal static class EntityChecks
         var compatible = defaultName switch
         {
             "UtcNow" => kindName == "UtcInstant",
-            "Zero" => kindName is "Byte" or "Int16" or "Int32" or "Int64",
+            "Zero" or "One" => kindName is "Byte" or "Int16" or "Int32" or "Int64",
             _ => true,
         };
         if (!compatible)

@@ -411,7 +411,7 @@
 - **Guarantees:**
   - A first deploy with a name gives the new ledger that name and prints it first
   - A later deploy with a name names an unnamed ledger once, and keeps its row and ref
-  - A deploy with a name names the newest of two unnamed rows and leaves the older one
+  - A deploy with a name names an unnamed row added by hand, and keeps its id and ref
   - Two deploys naming an unnamed ledger differently at once end with one name and one refusal
   - A deploy with a name the ledger does not answer to exits 1, prints nothing, changes no row, and writes no namespace
   - A migrate with a name the ledger does not answer to exits 1 after its schema report, which names no ledger
@@ -453,9 +453,9 @@
   - A changed input type against the stored definition is contract drift that Fail refuses
 
 ### The first deploy gives a database its ledger, and only a commit keeps it
-- **Contract:** A database's first committed deploy adds its one ledgers row, later deploys add none, and a refused deploy or a dry run leaves no row.
+- **Contract:** A database's first committed deploy adds its one ledgers row, ledger_id 1, later deploys add none, and a refused deploy or a dry run leaves no row.
 - **Guarantees:**
-  - The first deploy adds one ledger row, a later one adds none, and both know its ref and print it first
+  - The first deploy adds the one ledger row with id 1, a later one changes nothing in it, and both know its ref and print it first
   - Two first deploys at once add one ledger row: the second waits on the ledger lock and finds the first one's
   - A deploy refused for contract drift and a dry run leave no ledger row, and neither prints nor answers one
   - A deploy into a ledger that exists does not wait on the ledger lock
@@ -1935,12 +1935,12 @@
   - A size counts stored bytes: a format with no bytes is 0, and multi-byte UTF-8 counts every byte
   - An executing job past its lease reads LeaseLapsed, and one inside its lease does not
 
-### The database's ledger is its newest ledgers row
-- **Contract:** ILedger.GetAsync answers the ledgers row with the highest id or null, its aliases as names, and fails naming a stored value that breaks the name rule.
+### The database's ledger is its one ledgers row
+- **Contract:** ILedger.GetAsync answers the ledgers row or null, its aliases as names, and fails naming a stored value that breaks the name rule, and a second row is refused.
 - **Guarantees:**
   - Applying the migrations alone leaves the ledgers table empty
   - A database with no ledger row answers null
-  - A row added by hand with a new ref is the ledger a fresh host loads
+  - A second ledger row added by hand is refused, whether it leaves ledger_id to its default or names another id
   - Aliases come back as the names they list, trimmed
   - A display name and a description set by hand come back as written
   - A stored name that is not a ledger name fails the read and names the value

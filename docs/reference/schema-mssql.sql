@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261127232605_init has no upgrade path: provision a new one.
+-- init migration other than M20261128053828_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261127232605_init')
+    WHERE name NOT IN ('M20261128053828_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261127232605_init =====
+-- ===== BEGIN M20261128053828_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -360,7 +360,7 @@ GO
 IF OBJECT_ID(N'acta.ledgers', N'U') IS NULL
 BEGIN
 CREATE TABLE acta.ledgers (
-    ledger_id int IDENTITY(1,1) NOT NULL,
+    ledger_id int DEFAULT 1 NOT NULL,
     ledger_ref uniqueidentifier NOT NULL,
     ledger_name varchar(16) NULL,
     ledger_aliases varchar(256) NULL,
@@ -368,6 +368,7 @@ CREATE TABLE acta.ledgers (
     description nvarchar(512) NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
     , CONSTRAINT pk_ledgers PRIMARY KEY (ledger_id)
+    , CONSTRAINT ck_ledgers_single CHECK (ledger_id = 1)
 );
 CREATE UNIQUE INDEX ux_ledgers_ref ON acta.ledgers (ledger_ref);
 END
@@ -4918,11 +4919,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261127232605_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261128053828_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261127232605_init', NULL);
+VALUES ('M20261128053828_init', NULL);
 GO
--- ===== END M20261127232605_init =====
+-- ===== END M20261128053828_init =====
 GO
 COMMIT TRANSACTION;
 GO

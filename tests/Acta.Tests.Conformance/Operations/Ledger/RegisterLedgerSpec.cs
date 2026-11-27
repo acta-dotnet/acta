@@ -12,21 +12,29 @@ namespace Acta.Tests.Conformance.Operations.Ledger;
     "register-ledger.first-deploy",
     "The first deploy gives a database its ledger, and only a commit keeps it",
     Area = "Catalog",
-    Contract = "A database's first committed deploy adds its one ledgers row, later deploys add none, and a refused deploy or a dry run leaves no row."
+    Contract = "A database's first committed deploy adds its one ledgers row, ledger_id 1, later deploys add none, and a refused deploy or a dry run leaves no row."
 )]
 public sealed class RegisterLedgerSpec : LedgerSpecBase
 {
-    [Fact(DisplayName = "The first deploy adds one ledger row, a later one adds none, and both know its ref and print it first")]
+    [Fact(
+        DisplayName = "The first deploy adds the one ledger row with id 1, a later one changes nothing in it, and both know its ref and print it first"
+    )]
     public async Task The_first_deploy_adds_one_row_and_a_later_one_none()
     {
         var ct = TestContext.Current.CancellationToken;
 
         var first = await DeployAsync(Unique("first"), ledgerName: null, ct);
+        Assert.True(first.ExitCode == 0, first.Error);
+        var added = Assert.Single(await ReadLedgersAsync(ct));
         var second = await DeployAsync(Unique("second"), ledgerName: null, ct);
 
-        Assert.True(first.ExitCode == 0, first.Error);
         Assert.True(second.ExitCode == 0, second.Error);
         var row = Assert.Single(await ReadLedgersAsync(ct));
+        Assert.Equal(1, row.Id);
+        Assert.Equal(
+            (added.Id, added.LedgerRef, added.LedgerName, added.Aliases, added.DisplayName, added.Description, added.CreatedAtUtc),
+            (row.Id, row.LedgerRef, row.LedgerName, row.Aliases, row.DisplayName, row.Description, row.CreatedAtUtc)
+        );
         Assert.Null(row.LedgerName);
         Assert.Equal(new LedgerRef(row.LedgerRef), first.Ledger?.LedgerRef);
         Assert.Equal(new LedgerRef(row.LedgerRef), second.Ledger?.LedgerRef);

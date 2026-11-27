@@ -3,7 +3,7 @@ using System.Data.Common;
 namespace Acta;
 
 /// <summary>
-/// <see cref="ILedger.GetAsync"/>: the newest <c>ledgers</c> row. Without a transaction it answers the registry's copy,
+/// <see cref="ILedger.GetAsync"/>: the <c>ledgers</c> row. Without a transaction it answers the registry's copy,
 /// and reads and stores one when the registry was never loaded; on a transaction it reads the row and stores nothing,
 /// since the transaction may roll back.
 /// </summary>

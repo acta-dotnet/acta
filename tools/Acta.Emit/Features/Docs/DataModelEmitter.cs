@@ -224,6 +224,7 @@ internal static class DataModelEmitter
             {
                 DbDefault.UtcNow => "`UtcNow`",
                 DbDefault.Zero => "`0`",
+                DbDefault.One => "`1`",
                 _ => "·",
             };
     }

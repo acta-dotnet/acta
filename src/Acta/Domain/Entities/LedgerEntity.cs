@@ -1,15 +1,16 @@
 namespace Acta;
 
 /// <summary>
-/// Which ledger this database is: the row with the highest <see cref="Id"/>. A first deploy inserts one; an operator may
-/// insert a newer one by hand, or set the aliases and the display text, which Acta never writes.
+/// Which ledger this database is: the table's one row, whose <see cref="Id"/> is always 1. A first deploy inserts it; an
+/// operator may set the aliases and the display text, which Acta never writes.
 /// </summary>
 [DbTable("ledgers")]
-[DbPrimaryKey(Name = "pk_ledgers", Columns = ["ledger_id"])]
+[DbPrimaryKey(Name = "pk_ledgers", Columns = ["ledger_id"], Manual = true)]
 [DbUniqueIndex(Name = "ux_ledgers_ref", Columns = ["ledger_ref"], Usage = "uniqueness")]
+[DbCheck(Name = "ck_ledgers_single", Sql = "ledger_id = 1")]
 internal sealed class LedgerEntity : IEntity<int>
 {
-    [DbColumn("ledger_id", DbKind.Int32)]
+    [DbColumn("ledger_id", DbKind.Int32, Default = DbDefault.One)]
     public int Id { get; init; }
 
     /// <summary>The ledger's public reference, rendered "ldg_" plus 32 hex digits; minted in C# by the first deploy.</summary>

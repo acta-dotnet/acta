@@ -289,7 +289,7 @@ GO
 IF OBJECT_ID(N'{{schema}}.ledgers', N'U') IS NULL
 BEGIN
 CREATE TABLE {{schema}}.ledgers (
-    ledger_id int IDENTITY(1,1) NOT NULL,
+    ledger_id int DEFAULT 1 NOT NULL,
     ledger_ref uniqueidentifier NOT NULL,
     ledger_name varchar(16) NULL,
     ledger_aliases varchar(256) NULL,
@@ -297,6 +297,7 @@ CREATE TABLE {{schema}}.ledgers (
     description nvarchar(512) NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
     , CONSTRAINT pk_ledgers PRIMARY KEY (ledger_id)
+    , CONSTRAINT ck_ledgers_single CHECK (ledger_id = 1)
 );
 CREATE UNIQUE INDEX ux_ledgers_ref ON {{schema}}.ledgers (ledger_ref);
 END
@@ -4847,7 +4848,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261127232605_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261128053828_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261127232605_init', {{content_hash}});
+VALUES ('M20261128053828_init', {{content_hash}});
 GO

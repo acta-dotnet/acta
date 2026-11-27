@@ -5,6 +5,4 @@ SELECT
     l.display_name,
     l.description,
     l.created_at_utc
-FROM {{schema}}.ledgers l
-ORDER BY l.ledger_id DESC
-LIMIT 1;
+FROM {{schema}}.ledgers l;

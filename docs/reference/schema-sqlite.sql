@@ -19,7 +19,7 @@
 -- before changing anything, in a client that halts on an error (sqlite3 -bail). A later 1.x
 -- release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261127232605_init has no upgrade path: provision a new one.
+-- init migration other than M20261128053828_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlite3 -bail. A client that runs on past a failed statement would reach the history
@@ -73,11 +73,11 @@ CREATE TEMP TABLE release_guard (
 INSERT INTO release_guard
 SELECT EXISTS (
     SELECT 1 FROM main.acta_migrations
-    WHERE name NOT IN ('M20261127232605_init')
+    WHERE name NOT IN ('M20261128053828_init')
 );
 DROP TABLE release_guard;
 
--- ===== BEGIN M20261127232605_init =====
+-- ===== BEGIN M20261128053828_init =====
 CREATE TABLE IF NOT EXISTS main.acta_alerts (
     alert_id integer PRIMARY KEY AUTOINCREMENT,
     alert_ref text NOT NULL,
@@ -328,13 +328,15 @@ CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_state_lane_member ON acta_jobs_stat
 
 -- ledgers
 CREATE TABLE IF NOT EXISTS main.acta_ledgers (
-    ledger_id integer PRIMARY KEY AUTOINCREMENT,
+    ledger_id integer DEFAULT 1 NOT NULL,
     ledger_ref text NOT NULL,
     ledger_name text NULL,
     ledger_aliases text NULL,
     display_name text NULL,
     description text NULL,
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL
+    , CONSTRAINT pk_ledgers PRIMARY KEY (ledger_id)
+    , CONSTRAINT ck_ledgers_single CHECK (ledger_id = 1)
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_ledgers_ref ON acta_ledgers (ledger_ref);
 
@@ -872,10 +874,10 @@ JOIN main.acta_namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO main.acta_migrations (name, content_hash)
-VALUES ('M20261127232605_init', NULL)
+VALUES ('M20261128053828_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261127232605_init =====
+-- ===== END M20261128053828_init =====
 
 COMMIT;
 

@@ -994,11 +994,11 @@
     },
     {
       "Table": "ledgers",
-      "PrimaryKey": "pk_ledgers(ledger_id)|manual=False|seq=False",
+      "PrimaryKey": "pk_ledgers(ledger_id)|manual=True|seq=False",
       "Columns": [
         {
           "Name": "ledger_id",
-          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False"
+          "Signature": "Int32|0|0|0|False|One||coded=False|codeKind=|caseExact=False"
         },
         {
           "Name": "ledger_ref",
@@ -1031,7 +1031,12 @@
           "Signature": "U|cols=ledger_ref|inc=|desc=|filter=|seq=False"
         }
       ],
-      "Checks": [],
+      "Checks": [
+        {
+          "Name": "ck_ledgers_single",
+          "Sql": "ledger_id = 1"
+        }
+      ],
       "ForeignKeys": []
     },
     {
