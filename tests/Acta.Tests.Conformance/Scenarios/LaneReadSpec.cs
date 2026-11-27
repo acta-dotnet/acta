@@ -74,7 +74,8 @@ public sealed class LaneReadSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var byLane = Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, Lane: lane), ct);
         var all = Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace), ct);
         var read = Jobs.GetAsync(head, ct);
-        var reads = Task.WhenAll(byLane, all, read);
+        var viewed = ViewLaneAsync(head.JobId, ct);
+        var reads = Task.WhenAll(byLane, all, read, viewed);
         var answered = await Task.WhenAny(reads, Task.Delay(SpecWaits.Gate, ct)) == reads;
         await open.RollbackAsync(ct);
 
@@ -82,6 +83,15 @@ public sealed class LaneReadSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.Contains(head.JobRef, (await byLane).Items.Select(i => i.JobRef));
         Assert.Contains(head.JobRef, (await all).Items.Select(i => i.JobRef));
         Assert.Equal(lane, (await read)!.Lane, ignoreCase: true);
+        Assert.Equal(lane, await viewed, ignoreCase: true);
+    }
+
+    private async Task<string?> ViewLaneAsync(long jobId, CancellationToken ct)
+    {
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT lane_name FROM {Db.Qualify("jobs_view")} WHERE job_id = {jobId}";
+        return (string?)await command.ExecuteScalarAsync(ct);
     }
 
     private async Task<EnqueueJobResponse> StepAsync(string lane, string label, CancellationToken ct) =>

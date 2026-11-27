@@ -293,7 +293,7 @@ so three rules decide every read on SQL Server:
    calendar's plan read, which its publication's check re-reads under the sys schedule lock.
 3. The overview's counts, the lineage map and a definition's performance read dirty with `NOLOCK`:
    they are for display, so they take no lock and never wait, and they can include a row a
-   transaction has not committed yet. A job's lane name in GetJob and the job lists is read the same way:
+   transaction has not committed yet. A job's lane name in GetJob, the job lists and `jobs_view` is read the same way:
    an enqueue holds its lane's row exclusive while it takes a position, and a lane's id and name never
    change after the row is inserted, so the dirty read returns the committed name. The lists' lane filter
    reads only `ux_lanes_namespace_name`, which that update does not lock, so it neither waits nor skips.

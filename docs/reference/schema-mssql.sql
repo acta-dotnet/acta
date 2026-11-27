@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261128063752_init has no upgrade path: provision a new one.
+-- init migration other than M20261128065413_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261128063752_init')
+    WHERE name NOT IN ('M20261128065413_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261128063752_init =====
+-- ===== BEGIN M20261128065413_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -4843,7 +4843,7 @@ JOIN acta.definitions AS d ON d.definition_id = j.definition_id
 LEFT JOIN acta.jobs AS root ON root.job_id = COALESCE(j.lineage_root_job_id, j.job_id)
 LEFT JOIN acta.tenants AS t ON t.tenant_id = j.tenant_id
 LEFT JOIN acta.workers AS w ON w.worker_id = r.leased_by_worker_id
-LEFT JOIN acta.lanes AS lane ON lane.lane_id = r.lane_id
+LEFT JOIN acta.lanes AS lane WITH (NOLOCK) ON lane.lane_id = r.lane_id
 GO
 
 CREATE OR ALTER VIEW acta.schedules_view AS
@@ -4957,11 +4957,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261128063752_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261128065413_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261128063752_init', NULL);
+VALUES ('M20261128065413_init', NULL);
 GO
--- ===== END M20261128063752_init =====
+-- ===== END M20261128065413_init =====
 GO
 COMMIT TRANSACTION;
 GO

@@ -59,4 +59,4 @@ JOIN {{schema}}.definitions AS d ON d.definition_id = j.definition_id
 LEFT JOIN {{schema}}.jobs AS root ON root.job_id = COALESCE(j.lineage_root_job_id, j.job_id)
 LEFT JOIN {{schema}}.tenants AS t ON t.tenant_id = j.tenant_id
 LEFT JOIN {{schema}}.workers AS w ON w.worker_id = r.leased_by_worker_id
-LEFT JOIN {{schema}}.lanes AS lane ON lane.lane_id = r.lane_id
+LEFT JOIN {{schema}}.lanes AS lane WITH (NOLOCK) ON lane.lane_id = r.lane_id
