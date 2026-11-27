@@ -7,6 +7,7 @@ SELECT
     jd.alert_profile_code_effective AS alert_profile,
     jd.alert_channel_name_effective AS alert_channel_name,
     e.event_code,
+    e.execution_number,
     e.event_message,
     e.details_format_id,
     e.details,

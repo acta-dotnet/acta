@@ -200,7 +200,7 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         var nsId = Runtime.RegisteredNamespaceIds[TestNamespace];
         await Services
             .GetRequiredService<AlertsOperations>()
-            .ResolveAlertsAsync(nsId, resolveJobId, await NextEventIdAsync(resolveJobId, ct), ct);
+            .ResolveAlertsAsync(nsId, resolveJobId, await NextExecutionNumberAsync(resolveJobId, ct), ct);
 
         // unresolvedOnly=true: only B
         var unresolvedPage = await queries.Alerts.ListAsync(

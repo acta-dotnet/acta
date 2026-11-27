@@ -36,7 +36,7 @@ public sealed class SqlServerRaiseAlertLockTests : ActaStorageTestBase<SqlServer
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.ChannelName, held.ChannelName));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.DeliveryStatusCode, (short)held.DeliveryStatus));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.DeduplicationKey, held.DeduplicationKey));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.SourceEventId, held.SourceEventId));
+                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.SourceExecutionNumber, held.SourceExecutionNumber));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.AlertRef, held.AlertRef));
             },
             static _ => 0,
@@ -64,6 +64,6 @@ public sealed class SqlServerRaiseAlertLockTests : ActaStorageTestBase<SqlServer
             "default",
             AlertDeliveryStatusCode.Pending,
             key,
-            sourceEventId: null
+            sourceExecutionNumber: null
         );
 }

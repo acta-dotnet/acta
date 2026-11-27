@@ -122,11 +122,11 @@ public sealed class AlertProfileMatrixSpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Null(seeded.ResolvedAtUtc);
         Assert.NotNull(seeded.DeduplicationKey);
 
-        // Resolve it, standing in for the success event that would close it: an id past every failure
-        // event the projector already stamped on the row.
+        // Resolve it, standing in for the success that would close it: an attempt past every failure
+        // the projector already stamped on the row.
         await Services
             .GetRequiredService<AlertsOperations>()
-            .ResolveAlertsAsync(NamespaceId, job.JobId, await NextEventIdAsync(job.JobId, ct), ct);
+            .ResolveAlertsAsync(NamespaceId, job.JobId, await NextExecutionNumberAsync(job.JobId, ct), ct);
         var afterResolve = await ReadAlertsAsync(NamespaceId, ct);
         var resolved = Assert.Single(afterResolve, a => a.Kind == AlertKindCode.FinalFailure);
         Assert.NotNull(resolved.ResolvedAtUtc);

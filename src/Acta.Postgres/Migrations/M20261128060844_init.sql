@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.alerts (
     channel_name varchar(128) NOT NULL,
     deduplication_key varchar(128) NULL,
     occurrence_count int4 NOT NULL,
-    last_projected_event_id bigint NULL,
+    last_projected_execution_number bigint NULL,
     resolved_at_utc timestamptz NULL,
     acknowledged_at_utc timestamptz NULL,
     delivery_status_code smallint NOT NULL,
@@ -4397,5 +4397,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261128053828_init', {{content_hash}})
+VALUES ('M20261128060844_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

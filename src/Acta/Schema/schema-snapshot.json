@@ -53,7 +53,7 @@
           "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False"
         },
         {
-          "Name": "last_projected_event_id",
+          "Name": "last_projected_execution_number",
           "Signature": "Int64|0|0|0|True|None||coded=False|codeKind=|caseExact=False"
         },
         {

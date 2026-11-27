@@ -153,6 +153,59 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(0, rows[1].RetryCount);
     }
 
+    [Fact(DisplayName = "A held raise answers its identity's open row, not a resolved one of the same stamp under a higher id")]
+    public async Task Held_raise_answers_the_open_row_over_a_resolved_one_of_its_stamp()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var store = Services.GetRequiredService<AlertsOperations>();
+        await store.RaiseAlertAsync(Projected(sourceExecutionNumber: 1), ct);
+        var first = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
+        Assert.Equal(
+            1,
+            await Db.From<AlertEntity>()
+                .Where(a => a.Id == first.Id)
+                .UpdateOnlyAsync(() => new AlertEntity { ResolvedAtUtc = DateTime.UtcNow }, ct)
+        );
+        await store.RaiseAlertAsync(Projected(sourceExecutionNumber: 2), ct);
+
+        // Two incidents of one identity at one stamp, the open one under the lower id: the order a server whose ids
+        // follow no commit order may give them. The resolved row is closed first, so one row stays open throughout.
+        var rows = await ReadAlertsAsync(TestNamespaceId, ct);
+        var (low, high) = (rows.Min(a => a.Id), rows.Max(a => a.Id));
+        var (stamp, resolvedAt) = (DateTime.SpecifyKind(rows[0].CreatedAtUtc, DateTimeKind.Utc), DateTime.UtcNow);
+        await Db.From<AlertEntity>()
+            .Where(a => a.Id == high)
+            .UpdateOnlyAsync(
+                () =>
+                    new AlertEntity
+                    {
+                        ResolvedAtUtc = resolvedAt,
+                        LastProjectedExecutionNumber = 2,
+                        CreatedAtUtc = stamp,
+                    },
+                ct
+            );
+        await Db.From<AlertEntity>()
+            .Where(a => a.Id == low)
+            .UpdateOnlyAsync(
+                () =>
+                    new AlertEntity
+                    {
+                        ResolvedAtUtc = null,
+                        LastProjectedExecutionNumber = 1,
+                        CreatedAtUtc = stamp,
+                    },
+                ct
+            );
+
+        // A replay of the open row's own attempt writes nothing, so the raise reads its answer back.
+        var held = await store.RaiseAlertAsync(Projected(sourceExecutionNumber: 1), ct);
+
+        var open = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct), a => a.ResolvedAtUtc is null);
+        Assert.Equal(low, open.Id);
+        Assert.Equal((open.OccurrenceCount, 1L, open.AlertRef), (held.OccurrenceCount, held.LastProjectedExecutionNumber, held.AlertRef));
+    }
+
     [Fact(DisplayName = "Bounded prose truncates to column width")]
     public async Task Bounded_prose_is_truncated_to_column_width()
     {
@@ -196,7 +249,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
 
         // No projected event behind an in-handler raise, so the row carries no projection mark and the
         // replay guard has nothing to hold back.
-        Assert.Null(row.LastProjectedEventId);
+        Assert.Null(row.LastProjectedExecutionNumber);
 
         // A repeat of the key collapses onto the open row and answers its ref.
         Assert.Equal(
@@ -321,6 +374,21 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
             deadlineAtUtc: null
         );
     }
+
+    /// <summary>A raise of one keyed identity that projects the job's attempt <paramref name="sourceExecutionNumber"/>, as the projector raises.</summary>
+    private RaiseAlertCommand Projected(long sourceExecutionNumber) =>
+        RaiseAlertCommand.Create(
+            TestNamespace,
+            JobIdValue,
+            AlertSeverityCode.Warning,
+            AlertKindCode.FirstFailure,
+            "attempt failed",
+            "message",
+            "ops",
+            AlertDeliveryStatusCode.Pending,
+            "projected-key",
+            sourceExecutionNumber
+        );
 
     private Task RunAsync(IDbSession db, string? deduplicationKey, string title, CancellationToken ct) =>
         AlertTestOps.RaiseAsync(

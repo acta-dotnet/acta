@@ -198,7 +198,7 @@ public sealed class AlertsJobDrainTests
                         call.Get(ActaSchema.Sql.AlertBatchSize),
                         call.Get(ActaSchema.Sql.AlertHorizonUtc)
                     ),
-                    "RaiseAlert" => new RaiseAlertResponse(++Raises, call.Get(ActaSchema.Sql.SourceEventId), Guid.Empty),
+                    "RaiseAlert" => new RaiseAlertResponse(++Raises, call.Get(ActaSchema.Sql.SourceExecutionNumber), Guid.Empty),
                     "ResolveAlerts" => null,
                     "ListDeliverableAlerts" => Array.Empty<DeliverableAlert>(),
                     _ => throw new NotSupportedException(call.Stem),
@@ -238,6 +238,7 @@ public sealed class AlertsJobDrainTests
                 AlertProfile: AlertProfileCode.OnFinalFailure,
                 AlertChannelName: null,
                 EventCode: EventCode.JobFailed,
+                ExecutionNumber: eventId,
                 EventMessage: "boom",
                 DetailsFormatId: JobPayloadFormat.Json.Id,
                 Details: EventDetails.Write(("reason", EventReason.UnhandledException)),

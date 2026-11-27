@@ -105,7 +105,7 @@ public sealed class MessageTruncatorTests
             channelName: "default",
             AlertDeliveryStatusCode.Pending,
             deduplicationKey: null,
-            sourceEventId: 1
+            sourceExecutionNumber: 1
         );
 
         AssertWellFormedUtf16(command.Message);

@@ -132,7 +132,7 @@ internal sealed class AlertsJob(
     /// <summary>
     /// One bounded drain per invocation, until the backlog, the batch cap, or the budget runs out. The cursor is
     /// written after every batch, so whatever ends the pass keeps every batch already projected, and re-offering the
-    /// batch in flight is safe because raise and resolve refuse to move an incident an equal-or-newer event marked.
+    /// batch in flight is safe because raise and resolve refuse to move an incident an equal-or-later attempt marked.
     /// The cursor is the (stamp, id) pair of the last row read, never an id alone, since the two orders can invert;
     /// the read is bounded by the safe horizon, behind which every alertable row has committed, so a short batch
     /// advances the cursor's instant to it and nothing is rescanned; any other event source reopens that.
@@ -241,7 +241,7 @@ internal sealed class AlertsJob(
     }
 
     /// <summary>
-    /// Replays the poison events this projector skipped, behind the cursor or not. One a newer success of its job
+    /// Replays the poison events this projector skipped, behind the cursor or not. One a later attempt's success of its job
     /// supersedes is dispositioned without a raise, since the incident it would open has closed, and one the ledger no
     /// longer holds, or whose job is gone, has nothing left to replay; either way its record is deleted, as it is once a
     /// replay projects. One still malformed keeps its record until it projects or its definition disables alerts.
@@ -360,10 +360,10 @@ internal sealed class AlertsJob(
             // on EVERY success (no per-pass dedup): within one batch a job can go fail -> success -> fail
             // -> success, where the second failure opened a SECOND incident on the same key; only
             // resolving each success keeps it from lingering unresolved. The op is idempotent and a
-            // success with nothing open closes nothing, so the repeat costs a no-op. The success event's
-            // own id rides along: the resolve closes only alerts an OLDER event moved, so replaying this
-            // success behind a newer failure leaves the alert that failure opened open.
-            await _alerts.ResolveAlertsAsync(ctx.NamespaceId, e.JobId, e.EventId, ct);
+            // success with nothing open closes nothing, so the repeat costs a no-op. The success's
+            // execution number rides along: the resolve closes only alerts an EARLIER attempt moved, so
+            // replaying this success behind a later failure leaves the alert that failure opened open.
+            await _alerts.ResolveAlertsAsync(ctx.NamespaceId, e.JobId, e.ExecutionNumber, ct);
             return;
         }
 
@@ -374,8 +374,8 @@ internal sealed class AlertsJob(
                 : (profile == AlertProfileCode.Info ? AlertSeverityCode.Info : AlertSeverityCode.Error);
             await EmitAsync(ctx, e, channel, AlertKindCode.FinalFailure, severity, ct);
             // The job failed for good, so the incidents that say it is still retrying are superseded. The resolve
-            // closes only alerts an older event moved, so the final-failure alert this event just raised stays open.
-            await _alerts.ResolveAlertsAsync(ctx.NamespaceId, e.JobId, e.EventId, ct);
+            // closes only alerts an earlier attempt moved, so the final-failure alert this event just raised stays open.
+            await _alerts.ResolveAlertsAsync(ctx.NamespaceId, e.JobId, e.ExecutionNumber, ct);
             return;
         }
 
@@ -395,13 +395,13 @@ internal sealed class AlertsJob(
         var firstSeverity = system ? AlertSeverityCode.Critical : AlertSeverityCode.Warning;
         var raise = await EmitAsync(ctx, e, channel, AlertKindCode.FirstFailure, firstSeverity, ct);
         // Escalate only when THIS event is the one the row just absorbed. An applied raise stamps the
-        // incoming id as the row's mark, so on a first pass the extra condition changes nothing. A
+        // incoming execution number as the row's mark, so on a first pass the extra condition changes nothing. A
         // replay-held raise returns the STORED count - already at the threshold - with a newer mark;
         // without the mark check every replayed event under that count re-fired ThresholdReached,
         // blaming the wrong events and inflating the row. The true crossing event still matches the
         // mark on replay, and the ThresholdReached row's own high-water guard makes that re-emit a
         // no-op when the pre-crash emit landed - or a correct single-source recovery when it did not.
-        if (raise.OccurrenceCount == _failureThreshold && raise.LastProjectedEventId == e.EventId)
+        if (raise.OccurrenceCount == _failureThreshold && raise.LastProjectedExecutionNumber == e.ExecutionNumber)
         {
             await EmitAsync(
                 ctx,
@@ -445,10 +445,10 @@ internal sealed class AlertsJob(
                 channel,
                 AlertDeliveryStatusCode.Pending,
                 deduplicationKey,
-                // The projecting event's id: the raise increments and re-stamps only when it is newer
-                // than the row's mark, and refuses to open an incident behind a mark this identity
-                // already carries, so re-projecting a batch after a crash changes nothing.
-                e.EventId
+                // The projecting event's execution number: the raise increments and re-stamps only for a
+                // later attempt than the row's mark, and refuses to open an incident behind a mark this
+                // identity already carries, so re-projecting a batch after a crash changes nothing.
+                e.ExecutionNumber
             );
         }
         catch (ArgumentException ex)

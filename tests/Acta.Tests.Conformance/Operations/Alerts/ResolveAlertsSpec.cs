@@ -10,7 +10,7 @@ namespace Acta.Tests.Conformance.Operations.Alerts;
     "resolve-job-alerts.on-success",
     "A success resolves its job's open automatic failure alerts once",
     Area = "Alerts",
-    Contract = "ResolveAlerts closes one job's open automatic failure alerts marked before the success event and stamps that event as the mark."
+    Contract = "ResolveAlerts closes one job's open automatic failure alerts marked before the success's execution and stamps that execution number as the mark."
 )]
 public sealed class ResolveAlertsSpec : ActaStorageTestBase<ConformanceFixture>
 {
@@ -34,10 +34,10 @@ public sealed class ResolveAlertsSpec : ActaStorageTestBase<ConformanceFixture>
         var (otherJobId, _) = await Seeder.SeedJobAsync(TestNamespaceId, DefId, ct: ct);
         foreach (var kind in new[] { AlertKindCode.FirstFailure, AlertKindCode.ThresholdReached, AlertKindCode.FinalFailure })
         {
-            await RaiseAsync(JobIdValue, kind, sourceEventId: null, ct);
+            await RaiseAsync(JobIdValue, kind, sourceExecutionNumber: null, ct);
         }
-        await RaiseAsync(JobIdValue, AlertKindCode.Manual, sourceEventId: null, ct);
-        await RaiseAsync(otherJobId, AlertKindCode.FinalFailure, sourceEventId: null, ct);
+        await RaiseAsync(JobIdValue, AlertKindCode.Manual, sourceExecutionNumber: null, ct);
+        await RaiseAsync(otherJobId, AlertKindCode.FinalFailure, sourceExecutionNumber: null, ct);
         var before = (await ReadAlertsAsync(TestNamespaceId, ct)).ToDictionary(a => a.Id);
 
         Assert.Equal(3, await ResolveAsync(TestNamespaceId, JobIdValue, 500, ct));
@@ -47,7 +47,7 @@ public sealed class ResolveAlertsSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(3, closed.Count);
         Assert.All(closed, a => Assert.Equal(JobIdValue, a.JobId));
         Assert.All(closed, a => Assert.NotEqual(AlertKindCode.Manual, a.Kind));
-        Assert.All(closed, a => Assert.Equal(500L, a.LastProjectedEventId));
+        Assert.All(closed, a => Assert.Equal(500L, a.LastProjectedExecutionNumber));
         Assert.All(closed, a => Assert.Equal(before[a.Id].Version + 1, a.Version));
 
         var open = after.Where(a => a.ResolvedAtUtc is null).ToList();
@@ -60,7 +60,7 @@ public sealed class ResolveAlertsSpec : ActaStorageTestBase<ConformanceFixture>
     public async Task Success_at_or_before_the_mark_closes_nothing()
     {
         var ct = TestContext.Current.CancellationToken;
-        await RaiseAsync(JobIdValue, AlertKindCode.FirstFailure, sourceEventId: 200, ct);
+        await RaiseAsync(JobIdValue, AlertKindCode.FirstFailure, sourceExecutionNumber: 200, ct);
         var raised = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
 
         // A replayed success sitting behind the failure that raised the row, and one at the mark itself.
@@ -68,20 +68,20 @@ public sealed class ResolveAlertsSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(0, await ResolveAsync(TestNamespaceId, JobIdValue, 200, ct));
         var held = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
         Assert.Null(held.ResolvedAtUtc);
-        Assert.Equal(200L, held.LastProjectedEventId);
+        Assert.Equal(200L, held.LastProjectedExecutionNumber);
         Assert.Equal(raised.Version, held.Version);
 
         Assert.Equal(1, await ResolveAsync(TestNamespaceId, JobIdValue, 201, ct));
         var resolved = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
         Assert.NotNull(resolved.ResolvedAtUtc);
-        Assert.Equal(201L, resolved.LastProjectedEventId);
+        Assert.Equal(201L, resolved.LastProjectedExecutionNumber);
     }
 
     [Fact(DisplayName = "A second success closes nothing and leaves the first resolution exactly as it was")]
     public async Task Second_success_closes_nothing()
     {
         var ct = TestContext.Current.CancellationToken;
-        await RaiseAsync(JobIdValue, AlertKindCode.FinalFailure, sourceEventId: null, ct);
+        await RaiseAsync(JobIdValue, AlertKindCode.FinalFailure, sourceExecutionNumber: null, ct);
         Assert.Equal(1, await ResolveAsync(TestNamespaceId, JobIdValue, 300, ct));
         var first = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
 
@@ -89,7 +89,7 @@ public sealed class ResolveAlertsSpec : ActaStorageTestBase<ConformanceFixture>
 
         var after = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
         Assert.Equal(first.ResolvedAtUtc, after.ResolvedAtUtc);
-        Assert.Equal(300L, after.LastProjectedEventId);
+        Assert.Equal(300L, after.LastProjectedExecutionNumber);
         Assert.Equal(first.Version, after.Version);
     }
 
@@ -99,7 +99,7 @@ public sealed class ResolveAlertsSpec : ActaStorageTestBase<ConformanceFixture>
         var ct = TestContext.Current.CancellationToken;
         var otherNamespaceId = await Seeder.SeedJobNamespaceAsync(Unique("other-ns"), ct: ct);
         var (quietJobId, _) = await Seeder.SeedJobAsync(TestNamespaceId, DefId, ct: ct);
-        await RaiseAsync(JobIdValue, AlertKindCode.FinalFailure, sourceEventId: null, ct);
+        await RaiseAsync(JobIdValue, AlertKindCode.FinalFailure, sourceExecutionNumber: null, ct);
         var raised = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct));
 
         Assert.Equal(0, await ResolveAsync(otherNamespaceId, JobIdValue, 500, ct));
@@ -111,10 +111,10 @@ public sealed class ResolveAlertsSpec : ActaStorageTestBase<ConformanceFixture>
     }
 
     // How many of the job's open alerts the resolve closed, read from the rows.
-    private async Task<int> ResolveAsync(int namespaceId, long jobId, long sourceEventId, CancellationToken ct)
+    private async Task<int> ResolveAsync(int namespaceId, long jobId, long sourceExecutionNumber, CancellationToken ct)
     {
         var open = await OpenAlertCountAsync(jobId, ct);
-        await Services.GetRequiredService<AlertsOperations>().ResolveAlertsAsync(namespaceId, jobId, sourceEventId, ct);
+        await Services.GetRequiredService<AlertsOperations>().ResolveAlertsAsync(namespaceId, jobId, sourceExecutionNumber, ct);
         return open - await OpenAlertCountAsync(jobId, ct);
     }
 
@@ -122,10 +122,10 @@ public sealed class ResolveAlertsSpec : ActaStorageTestBase<ConformanceFixture>
         Db.From<AlertEntity>().Where(a => a.JobId == jobId && a.ResolvedAtUtc == null).CountAsync(ct);
 
     /// <summary>
-    /// A keyless raise, so every call is its own row. The source event id stands in for the failure event the
+    /// A keyless raise, so every call is its own row. The source execution number stands in for the failure the
     /// projector would pass: a mark compared by value, not a reference to an events row.
     /// </summary>
-    private Task<RaiseAlertResponse> RaiseAsync(long jobId, AlertKindCode kind, long? sourceEventId, CancellationToken ct) =>
+    private Task<RaiseAlertResponse> RaiseAsync(long jobId, AlertKindCode kind, long? sourceExecutionNumber, CancellationToken ct) =>
         Services
             .GetRequiredService<AlertsOperations>()
             .RaiseAlertAsync(
@@ -139,7 +139,7 @@ public sealed class ResolveAlertsSpec : ActaStorageTestBase<ConformanceFixture>
                     channelName: "ops",
                     AlertDeliveryStatusCode.Pending,
                     deduplicationKey: null,
-                    sourceEventId
+                    sourceExecutionNumber
                 ),
                 ct
             );

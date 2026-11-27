@@ -53,7 +53,10 @@ export function nextFiring(
 
 function newestFirst(events: readonly EventItem[]): EventItem[] {
   return [...events].sort(
-    (a, b) => new Date(b.createdAtUtc).getTime() - new Date(a.createdAtUtc).getTime() || compareEventIds(b.eventId, a.eventId)
+    (a, b) =>
+      new Date(b.createdAtUtc).getTime() - new Date(a.createdAtUtc).getTime() ||
+      (b.executionNumber ?? 0) - (a.executionNumber ?? 0) ||
+      compareEventIds(b.eventId, a.eventId)
   );
 }
 

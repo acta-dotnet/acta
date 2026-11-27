@@ -2,10 +2,10 @@ namespace Acta;
 
 /// <summary>
 /// One alert raise's outcome: the row's post-raise <c>occurrence_count</c> and
-/// <c>last_projected_event_id</c>, and its <c>alert_ref</c>: the row the raise opened, or the open row a repeated key
-/// collapsed onto. When the raise applied, the mark equals the command's <c>SourceEventId</c> by definition; when the
-/// replay guard held the write back, all three are the stored ones - which is how the projector tells the true
+/// <c>last_projected_execution_number</c>, and its <c>alert_ref</c>: the row the raise opened, or the open row a repeated
+/// key collapsed onto. When the raise applied, the mark equals the command's <c>SourceExecutionNumber</c> by definition;
+/// when the replay guard held the write back, all three are the stored ones - which is how the projector tells the true
 /// threshold-crossing event (the mark still names it) apart from a replayed neighbour whose raise the row had already
 /// absorbed.
 /// </summary>
-internal sealed record RaiseAlertResponse(int OccurrenceCount, long? LastProjectedEventId, Guid AlertRef);
+internal sealed record RaiseAlertResponse(int OccurrenceCount, long? LastProjectedExecutionNumber, Guid AlertRef);

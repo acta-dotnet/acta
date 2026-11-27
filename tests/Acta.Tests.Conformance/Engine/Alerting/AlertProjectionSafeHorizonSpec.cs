@@ -170,6 +170,26 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
         Assert.Equal(AlertDeliveryStatusCode.Suppressed, resolved.DeliveryStatusCode);
     }
 
+    [Fact(DisplayName = "A recovery inside the horizon under a lower id than its failure still holds the failure's alert unsent")]
+    public async Task Recovery_under_a_lower_id_still_holds_the_alert()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var subject = await SeedAlertingJobAsync(ct, AlertProfileCode.OnFailure);
+        var failed = await StageFailureEventAsync(subject, executionNumber: 1, ct, EventCode.JobExecutionFailed);
+        var recovered = await StageRecoveryEventAsync(subject, executionNumber: 2, ct);
+        var written = (await Db.From<EventEntity>().Where(e => e.WorkerId == 0 && (e.Id == failed || e.Id == recovered)).ToListAsync(ct))
+            .OrderBy(e => e.ExecutionNumber)
+            .ToList();
+        var horizon = await AlertTestOps.HorizonOfThisMomentAsync(Services, ct);
+        await StagedEvents.ReverseIdsAsync(Db, written, [horizon, written[1].CreatedAtUtc], ct);
+
+        await RunAlertsWithoutAgingAsync(subject.JobId, ct);
+
+        var raised = Assert.Single(await ReadAlertsAsync(NamespaceId, ct));
+        Assert.Equal(AlertDeliveryStatusCode.Pending, raised.DeliveryStatusCode);
+        Assert.Null(raised.ResolvedAtUtc);
+    }
+
     /// <summary>
     /// One definition carrying the <c>OnFinalFailure</c> profile, unless a fact names another, and one job
     /// under it - the quietest alerting shape there is, so a single terminal-failure event means exactly

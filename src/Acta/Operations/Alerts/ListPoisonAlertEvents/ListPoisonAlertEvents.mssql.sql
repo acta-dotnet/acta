@@ -1,5 +1,6 @@
 /* Each skip names its job, so the event is sought through ix_events_entity_timeline rather than by id, which no index
-   leads with. A newer success of the same job supersedes the skipped event: the incident it would open has closed. */
+   leads with. A success of a later attempt of the same job supersedes the skipped event: the incident it would open has
+   closed. */
 SELECT
     e.event_id,
     e.created_at_utc,
@@ -9,6 +10,7 @@ SELECT
     jd.alert_profile_code_effective AS alert_profile,
     jd.alert_channel_name_effective AS alert_channel_name,
     e.event_code,
+    e.execution_number,
     e.event_message,
     e.details_format_id,
     e.details,
@@ -21,7 +23,7 @@ SELECT
                     s.entity_code = 4 /* EntityCode.Job */
                     AND s.entity_id = e.entity_id
                     AND s.event_code = 11 /* EventCode.JobExecutionSucceeded */
-                    AND (s.created_at_utc > e.created_at_utc OR (s.created_at_utc = e.created_at_utc AND s.event_id > e.event_id))
+                    AND s.execution_number > e.execution_number
             )
                 THEN 1
             ELSE 0

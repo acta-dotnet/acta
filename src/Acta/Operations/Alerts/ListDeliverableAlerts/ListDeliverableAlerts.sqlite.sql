@@ -38,7 +38,7 @@ WHERE
         )
     )
     /* A recovery past the projector's cursor holds the automatic alert it will resolve: the job's retry success, read
-       as the projector reads it, under a newer id than the alert's mark. The projection lags by its horizon, so without
+       as the projector reads it, of a later attempt than the alert's mark. The projection lags by its horizon, so without
        this a failure that healed inside that lag is sent before the pass that reaches its recovery closes it. */
     AND NOT EXISTS (
         SELECT 1
@@ -53,7 +53,7 @@ WHERE
             AND (s.created_at_utc > @p_cursor_utc OR s.event_id > @p_cursor_event_id)
             AND s.event_code = 11 /* EventCode.JobExecutionSucceeded */
             AND s.execution_number > 1
-            AND s.event_id > a.last_projected_event_id
+            AND s.execution_number > a.last_projected_execution_number
     )
 ORDER BY a.alert_id
 LIMIT @p_alert_batch_size;

@@ -5,12 +5,12 @@ using Xunit;
 
 namespace Acta.Tests.Conformance.Operations.Alerts;
 
-/// <summary>Conformance for the <c>sys.alerts</c> replay read: the skipped events it reads back, and when a newer success supersedes one.</summary>
+/// <summary>Conformance for the <c>sys.alerts</c> replay read: the skipped events it reads back, and when a later attempt's success supersedes one.</summary>
 [ConformanceSpec(
     "list-poison-alert-events.replay-read",
     "The replay read returns skipped events, marking those a newer success supersedes",
     Area = "Alerts",
-    Contract = "ListPoisonAlertEvents reads the named (event, job) pairs of one namespace with their alert context, superseded when a newer success of the same job exists."
+    Contract = "ListPoisonAlertEvents reads the named (event, job) pairs of one namespace with their alert context, superseded when a later attempt of the same job succeeded."
 )]
 public sealed class ListPoisonAlertEventsSpec : ActaStorageTestBase<ConformanceFixture>
 {
@@ -45,7 +45,8 @@ public sealed class ListPoisonAlertEventsSpec : ActaStorageTestBase<ConformanceF
         Assert.Equal(EventReason.UnhandledException, row.Reason());
         Assert.False(row.Superseded);
 
-        await StageAsync(JobIdValue, EventCode.JobExecutionSucceeded, T0.AddSeconds(2), ct);
+        // The attempt decides, not the stamp: a later attempt's success stamped before the failure still supersedes it.
+        await StageAsync(JobIdValue, EventCode.JobExecutionSucceeded, T0.AddSeconds(-1), ct, executionNumber: 2);
         Assert.True(Assert.Single(await ReadAsync(TestNamespaceId, (failure, JobIdValue), ct)).Superseded);
     }
 
@@ -72,7 +73,7 @@ public sealed class ListPoisonAlertEventsSpec : ActaStorageTestBase<ConformanceF
     }
 
     /// <summary>One attempt event of <paramref name="jobId"/> at <paramref name="stampUtc"/>; a failure carries its reason.</summary>
-    private Task<long> StageAsync(long jobId, EventCode code, DateTime stampUtc, CancellationToken ct) =>
+    private Task<long> StageAsync(long jobId, EventCode code, DateTime stampUtc, CancellationToken ct, long executionNumber = 1) =>
         StagedEvents.InsertAsync(
             Db,
             new EventEntity
@@ -82,7 +83,7 @@ public sealed class ListPoisonAlertEventsSpec : ActaStorageTestBase<ConformanceF
                 EntityCode = EntityCode.Job,
                 EntityId = jobId,
                 DefinitionId = DefId,
-                ExecutionNumber = 1,
+                ExecutionNumber = executionNumber,
                 EventMessage = "staged",
             },
             code == EventCode.JobExecutionSucceeded ? null : EventDetails.Write(("reason", EventReason.UnhandledException)),

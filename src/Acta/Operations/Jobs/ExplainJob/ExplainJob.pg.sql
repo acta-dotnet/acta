@@ -96,8 +96,8 @@ FROM (
             AND e.entity_code = 4 /* EntityCode.Job */
             AND e.entity_id = j.job_id
             AND e.event_code IN (9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */)
-            AND e.event_id > COALESCE((
-                SELECT max(rs.event_id)
+            AND e.execution_number > COALESCE((
+                SELECT max(rs.execution_number)
                 FROM {{schema}}.events rs
                 WHERE rs.entity_code = 4 /* EntityCode.Job */ AND rs.entity_id = j.job_id AND rs.event_code = 20 /* EventCode.JobRestarted */
             ), 0)

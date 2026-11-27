@@ -16,7 +16,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261128053828_init has no upgrade path: provision a new one.
+-- init migration other than M20261128060844_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: psql -v ON_ERROR_STOP=1. A client that runs on past a failed statement would reach the
@@ -47,14 +47,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261128053828_init')
+        WHERE name NOT IN ('M20261128060844_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261128053828_init =====
+-- ===== BEGIN M20261128060844_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS acta.alerts (
     channel_name varchar(128) NOT NULL,
     deduplication_key varchar(128) NULL,
     occurrence_count int4 NOT NULL,
-    last_projected_event_id bigint NULL,
+    last_projected_execution_number bigint NULL,
     resolved_at_utc timestamptz NULL,
     acknowledged_at_utc timestamptz NULL,
     delivery_status_code smallint NOT NULL,
@@ -4454,10 +4454,10 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261128053828_init', NULL)
+VALUES ('M20261128060844_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261128053828_init =====
+-- ===== END M20261128060844_init =====
 
 COMMIT;
 

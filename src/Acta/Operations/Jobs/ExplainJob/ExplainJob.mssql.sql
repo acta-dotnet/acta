@@ -87,8 +87,8 @@ FROM (
     ) lx
     LEFT JOIN {{schema}}.workers lxw ON lxw.worker_id = lx.worker_id
     -- The attempts this run lost since its last restart: failed ones and ones crash recovery reclaimed. Only a Succeeded
-    -- headline reads them, so any other status skips both reads and answers null. Both seek the job's timeline: a range
-    -- on event_id would read, and without row versioning wait on, every later event of every namespace.
+    -- headline reads them, so any other status skips both reads and answers null. Both seek the job's timeline: any
+    -- other path reads, and without row versioning waits on, the events of every namespace.
     OUTER APPLY (
         SELECT
             SUM(CASE WHEN e.event_code = 9 /* EventCode.JobExecutionFailed */ THEN 1 ELSE 0 END) AS failed_executions,
@@ -99,8 +99,8 @@ FROM (
             AND e.entity_code = 4 /* EntityCode.Job */
             AND e.entity_id = @p_job_id
             AND e.event_code IN (9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */)
-            AND e.event_id > COALESCE((
-                SELECT MAX(rs.event_id)
+            AND e.execution_number > COALESCE((
+                SELECT MAX(rs.execution_number)
                 FROM {{schema}}.events rs WITH (FORCESEEK (ix_events_entity_timeline (entity_code, entity_id)))
                 WHERE rs.entity_code = 4 /* EntityCode.Job */ AND rs.entity_id = @p_job_id AND rs.event_code = 20 /* EventCode.JobRestarted */
             ), 0)

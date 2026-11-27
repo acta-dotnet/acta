@@ -29,7 +29,7 @@ internal sealed class AlertsOperations(
     internal Task<GetAlertFloorResponse> GetAlertFloorAsync(int namespaceId, CancellationToken ct) =>
         getAlertFloor.HandleAsync(new GetAlertFloorQuery(NamespaceId: namespaceId), ct);
 
-    /// <summary>The skipped events still in the event history, each marked when a newer success of its job supersedes it.</summary>
+    /// <summary>The skipped events still in the event history, each marked when a later attempt's success of its job supersedes it.</summary>
     internal Task<ListPoisonAlertEventsResponse> ListPoisonAlertEventsAsync(int namespaceId, string poisonJson, CancellationToken ct) =>
         listPoisonAlertEvents.HandleAsync(new ListPoisonAlertEventsQuery(namespaceId, poisonJson), ct);
 
@@ -56,7 +56,7 @@ internal sealed class AlertsOperations(
     /// Persists one alert and returns its post-raise occurrence. A null deduplication key always inserts; a
     /// key names an incident holding at most one open row, which a repeat increments while it is open and a
     /// resolution closes, so the next raise opens a fresh row with a fresh ref. A raise never undoes a
-    /// resolution, and a replayed <c>SourceEventId</c> neither inflates a count nor reopens an incident. An
+    /// resolution, and a replayed <c>SourceExecutionNumber</c> neither inflates a count nor reopens an incident. An
     /// unknown job id throws <see cref="ArgumentException"/>.
     /// </summary>
     internal Task<RaiseAlertResponse> RaiseAlertAsync(RaiseAlertCommand command, CancellationToken ct) =>
@@ -116,11 +116,11 @@ internal sealed class AlertsOperations(
 
     /// <summary>
     /// Resolves one job's open automatic failure alerts whose projection mark precedes
-    /// <paramref name="sourceEventId"/>, the success or final failure driving it; a replay behind a newer failure, or a
-    /// second success, closes nothing. Closing settles delivery: Pending and Retrying become Suppressed and
-    /// <c>retry_after_utc</c> is cleared, while a Delivered, Failed, or Suppressed row keeps the status that
+    /// <paramref name="sourceExecutionNumber"/>, the attempt of the success or final failure driving it; a replay behind a
+    /// later failure, or a second success, closes nothing. Closing settles delivery: Pending and Retrying become Suppressed
+    /// and <c>retry_after_utc</c> is cleared, while a Delivered, Failed, or Suppressed row keeps the status that
     /// records what happened.
     /// </summary>
-    internal Task ResolveAlertsAsync(int namespaceId, long jobId, long sourceEventId, CancellationToken ct) =>
-        resolveAlerts.HandleAsync(new ResolveAlertsCommand(namespaceId, jobId, sourceEventId), ct);
+    internal Task ResolveAlertsAsync(int namespaceId, long jobId, long sourceExecutionNumber, CancellationToken ct) =>
+        resolveAlerts.HandleAsync(new ResolveAlertsCommand(namespaceId, jobId, sourceExecutionNumber), ct);
 }

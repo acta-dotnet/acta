@@ -176,14 +176,14 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
         await OrphanWithoutTerminalizingAsync(slotId, ct);
         await OrphanWithoutTerminalizingAsync(slotId, ct);
         await OrphanWithoutTerminalizingAsync(slotId, ct);
-        var crossingEventId = (await ReadLatestEventAsync(slotId, EventCode.JobExecutionOrphaned, ct)).Id;
+        var crossingExecution = (await ReadLatestEventAsync(slotId, EventCode.JobExecutionOrphaned, ct)).ExecutionNumber;
 
         await RunAlertsPinnedAsync(slotId, alertFailureThreshold: 3, ct);
         var alerts = await ReadAlertsAsync(NamespaceId, ct);
         Assert.Equal(3, Assert.Single(alerts, a => a.Kind == AlertKindCode.FirstFailure).OccurrenceCount);
         var threshold = Assert.Single(alerts, a => a.Kind == AlertKindCode.ThresholdReached);
         Assert.Equal(1, threshold.OccurrenceCount);
-        Assert.Equal(crossingEventId, threshold.LastProjectedEventId);
+        Assert.Equal(crossingExecution, threshold.LastProjectedExecutionNumber);
 
         // The staged crash: the pass emitted the crossing event's FirstFailure but died before its
         // ThresholdReached landed. Both emits above DID land, so deleting the ThresholdReached row and
@@ -199,7 +199,7 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
         // the row blaming the wrong event, and the other two inflated it to 3.
         var recovered = Assert.Single(await ReadAlertsAsync(NamespaceId, ct), a => a.Kind == AlertKindCode.ThresholdReached);
         Assert.Equal(1, recovered.OccurrenceCount);
-        Assert.Equal(crossingEventId, recovered.LastProjectedEventId);
+        Assert.Equal(crossingExecution, recovered.LastProjectedExecutionNumber);
 
         // A second replay leaves the recovered row untouched: the crossing event's re-fire now finds the
         // escalation's own identity already marked at that event, and the unchanged version proves it
@@ -210,7 +210,7 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
         var settled = Assert.Single(afterSecondReplay, a => a.Kind == AlertKindCode.ThresholdReached);
         Assert.Equal(recovered.Id, settled.Id);
         Assert.Equal(1, settled.OccurrenceCount);
-        Assert.Equal(crossingEventId, settled.LastProjectedEventId);
+        Assert.Equal(crossingExecution, settled.LastProjectedExecutionNumber);
         Assert.Equal(recovered.Version, settled.Version);
 
         // The FirstFailure row rode through both replays untouched as well.

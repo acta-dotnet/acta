@@ -43,7 +43,7 @@ internal static class AlertTestOps
                     channelName,
                     deliveryStatus,
                     deduplicationKey,
-                    sourceEventId: null
+                    sourceExecutionNumber: null
                 ),
                 ct
             );

@@ -382,3 +382,16 @@ FROM   {s}events e
 JOIN   {s}definitions d ON d.definition_id = e.definition_id
 WHERE  e.event_code = 10 /* EventCode.JobExecutionOrphaned */
 HAVING COUNT(*) >= 0;
+
+-- ---------------------------------------------------------------------------------------------
+-- 18. every alertable event names its attempt            [any time]
+-- ---------------------------------------------------------------------------------------------
+-- An alert's mark is the execution number of the event that last moved it, so every event the
+-- alert projector reads carries one; check 2 holds the other half, at most one ending per attempt.
+SELECT 'alertable-execution' AS check_name, e.entity_id AS job_id, e.event_id, e.event_code
+FROM   {s}events e
+WHERE  e.entity_code = 4 /* EntityCode.Job */
+  AND  e.event_code IN (
+           9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 11 /* EventCode.JobExecutionSucceeded */,
+           13 /* EventCode.JobFailed */)
+  AND  e.execution_number IS NULL;

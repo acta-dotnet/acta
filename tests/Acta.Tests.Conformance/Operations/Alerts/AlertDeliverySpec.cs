@@ -313,7 +313,7 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
         var open = await OpenAlertCountAsync(jobId, ct);
         await Services
             .GetRequiredService<AlertsOperations>()
-            .ResolveAlertsAsync(TestNamespaceId, jobId, await NextEventIdAsync(jobId, ct), ct);
+            .ResolveAlertsAsync(TestNamespaceId, jobId, await NextExecutionNumberAsync(jobId, ct), ct);
         return open - await OpenAlertCountAsync(jobId, ct);
     }
 

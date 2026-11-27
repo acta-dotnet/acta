@@ -9,7 +9,7 @@ WHERE
 INSERT INTO {{schema}}.alerts (
     namespace_id, alert_ref, job_id, job_ref,
     alert_severity_code, alert_kind_code, title, alert_message, channel_name,
-    deduplication_key, occurrence_count, last_projected_event_id,
+    deduplication_key, occurrence_count, last_projected_execution_number,
     delivery_status_code, retry_count
 )
 SELECT
@@ -24,7 +24,7 @@ SELECT
     @p_channel_name,
     @p_deduplication_key,
     1,
-    @p_source_event_id,
+    @p_source_execution_number,
     @p_delivery_status_code,
     0
 FROM {{schema}}.namespaces ns
@@ -40,7 +40,7 @@ WHERE
         WHERE
             g.namespace_id = ns.namespace_id
             AND g.deduplication_key = @p_deduplication_key
-            AND g.last_projected_event_id >= @p_source_event_id
+            AND g.last_projected_execution_number >= @p_source_execution_number
     )
 -- One OPEN row per (namespace_id, deduplication_key) - the incident. The conflict target is the filtered
 -- unique index, so a resolved row is invisible to it and the next failure opens a fresh incident
@@ -55,31 +55,36 @@ DO UPDATE SET
     alert_message = excluded.alert_message,
     channel_name = excluded.channel_name,
     occurrence_count = {{schema}}.alerts.occurrence_count + 1,
-    last_projected_event_id = COALESCE(excluded.last_projected_event_id, {{schema}}.alerts.last_projected_event_id),
+    last_projected_execution_number = COALESCE(
+        excluded.last_projected_execution_number,
+        {{schema}}.alerts.last_projected_execution_number
+    ),
     modified_at_utc = {{now}},
     version = {{schema}}.alerts.version + 1
 WHERE
-    @p_source_event_id IS NULL
-    OR {{schema}}.alerts.last_projected_event_id IS NULL
-    OR @p_source_event_id > {{schema}}.alerts.last_projected_event_id;
+    @p_source_execution_number IS NULL
+    OR {{schema}}.alerts.last_projected_execution_number IS NULL
+    OR @p_source_execution_number > {{schema}}.alerts.last_projected_execution_number;
 
 -- Read back rather than RETURNed, and unconditionally: SQLite has no procedural branch and the caller
 -- takes this file's LAST result set, so a read producing rows only when the write was held back would
 -- leave the applied path with nothing to return. The two arms below are mutually exclusive.
-SELECT a.occurrence_count, a.last_projected_event_id, a.alert_ref
+SELECT a.occurrence_count, a.last_projected_execution_number, a.alert_ref
 FROM {{schema}}.alerts a
 WHERE
     (@p_deduplication_key IS NULL AND a.alert_ref = @p_alert_ref) -- keyless: the row just minted
     OR (
         @p_deduplication_key IS NOT NULL
-        -- MAX(alert_id), not ORDER BY alert_id DESC LIMIT 1: both name the identity's newest row - the open
-        -- incident, or the last-resolved one when a guard held the write back - but a top-level OR is
-        -- served by a multi-index union that cannot also satisfy an ORDER BY, so sorting cost a b-tree.
+        -- The identity's open row, else its newest by stamp: the incident the raise wrote or the one a guard held the
+        -- write back on. The order sits inside the subquery, which seeks one identity's few rows, because a top-level
+        -- OR is served by a multi-index union that cannot also satisfy an ORDER BY.
         AND a.alert_id = (
-            SELECT MAX(b.alert_id)
+            SELECT b.alert_id
             FROM {{schema}}.alerts b
             WHERE
                 b.namespace_id = (SELECT ns.namespace_id FROM {{schema}}.namespaces ns WHERE ns.namespace_name = @p_namespace_name)
                 AND b.deduplication_key = @p_deduplication_key
+            ORDER BY (b.resolved_at_utc IS NULL) DESC, b.created_at_utc DESC, b.alert_id DESC
+            LIMIT 1
         )
     );

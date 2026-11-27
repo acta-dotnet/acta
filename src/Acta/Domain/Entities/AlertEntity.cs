@@ -17,12 +17,12 @@ namespace Acta;
 )]
 // ux_alerts_deduplication_key covers only the OPEN row of an identity, but the raise also has to see the closed
 // ones: its ghost guard asks whether ANY row of the identity already carries a mark at or past the
-// incoming event, and its held-write fallback reads the identity's newest row whatever its resolution.
+// incoming event, and its held-write fallback reads the identity's open row, else its newest, whatever its resolution.
 // Neither can use the resolved_at_utc arm of that filter, so without this they degrade to a
 // namespace-wide scan on every raise that opens an incident or is blocked from opening one. The
 // deduplication_key arm is kept: an equality on the column implies it, so all three planners still seek, and
 // keyless rows - which no raise ever looks up this way - stay out. Two columns is enough: one identity
-// holds a handful of incidents, so the ORDER BY alert_id the fallback adds sorts almost nothing.
+// holds a handful of incidents, so the ORDER BY the fallback adds sorts almost nothing.
 [DbIndex(
     Name = "ix_alerts_deduplication_key_identity",
     Columns = ["namespace_id", "deduplication_key"],
@@ -147,13 +147,14 @@ internal sealed class AlertEntity : IEntity<long>
     public int OccurrenceCount { get; set; }
 
     /// <summary>
-    /// The id of the <c>events</c> row that last moved this alert automatically (the failure that raised it or the
-    /// success that resolved it); null until a projected event touches it, sorting before every id. Every automatic
-    /// transition requires a newer event id, so a projector crash that replays a batch changes nothing, and the mark
-    /// outlives resolution so a replayed failure cannot reopen a closed incident. Manual raises and resolves leave it.
+    /// The execution number of the job's event that last moved this alert automatically (the failure that raised it or
+    /// the success that resolved it); null until a projected event touches it. A job writes at most one alertable event
+    /// per execution, and a later attempt's number is higher, so every automatic transition requires a later attempt:
+    /// a projector crash that replays a batch changes nothing, and the mark outlives resolution so a replayed failure
+    /// cannot reopen a closed incident. Manual raises and resolves leave it.
     /// </summary>
-    [DbColumn("last_projected_event_id", DbKind.Int64)]
-    public long? LastProjectedEventId { get; set; }
+    [DbColumn("last_projected_execution_number", DbKind.Int64)]
+    public long? LastProjectedExecutionNumber { get; set; }
 
     /// <summary>
     /// When the underlying condition cleared (recovery instant). NULL means the alert is still unresolved

@@ -30,6 +30,7 @@ public sealed class AlertMessageTests
             AlertProfile: AlertProfileCode.OnFailure,
             AlertChannelName: null,
             EventCode: EventCode.JobFailed,
+            ExecutionNumber: 1,
             EventMessage: failureMessage,
             DetailsFormatId: 0,
             Details: null,

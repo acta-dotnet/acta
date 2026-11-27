@@ -115,6 +115,7 @@ public sealed class ReflectionFreeJsonTests
             AlertProfile: AlertProfileCode.OnFinalFailure,
             AlertChannelName: null,
             EventCode: EventCode.JobFailed,
+            ExecutionNumber: eventId,
             EventMessage: "boom",
             DetailsFormatId: JobPayloadFormat.Json.Id,
             Details: EventDetails.Write(("reason", EventReason.UnhandledException)),
@@ -141,7 +142,7 @@ public sealed class ReflectionFreeJsonTests
                     "GetAlertFloor" => _variables.Select(v => new GetAlertFloorRow(v.Key, JobPayloadFormat.Json.Id, v.Value)).ToArray(),
                     "ListPoisonAlertEvents" => Events.Where(e => _variables.ContainsKey(Skip(e).VariableName)).ToArray(),
                     "ListAlertableEvents" => Events.Where(e => e.EventId > call.Get(ActaSchema.Sql.CursorEventId)).ToArray(),
-                    "RaiseAlert" => Raise(call.Get(ActaSchema.Alert.JobId), call.Get(ActaSchema.Sql.SourceEventId)),
+                    "RaiseAlert" => Raise(call.Get(ActaSchema.Alert.JobId), call.Get(ActaSchema.Sql.SourceExecutionNumber)),
                     "ResolveAlerts" => null,
                     "ListDeliverableAlerts" => Array.Empty<DeliverableAlert>(),
                     _ => throw new NotSupportedException(call.Stem),
@@ -165,10 +166,10 @@ public sealed class ReflectionFreeJsonTests
             }
         }
 
-        private RaiseAlertResponse Raise(long? jobId, long? sourceEventId)
+        private RaiseAlertResponse Raise(long? jobId, long? sourceExecutionNumber)
         {
-            Raised.Add(sourceEventId!.Value);
-            return new RaiseAlertResponse(1, sourceEventId, Guid.Empty);
+            Raised.Add(sourceExecutionNumber!.Value);
+            return new RaiseAlertResponse(1, sourceExecutionNumber, Guid.Empty);
         }
 
         private static PoisonAlertEvent Skip(AlertableEvent e) => new(e.EventId, e.JobId, e.CreatedAtUtc.Ticks);

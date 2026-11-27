@@ -187,6 +187,7 @@
   - Worker config provides the default channel
   - Default channel job alert is delivered
   - Success resolves the open failure and writes no new alert
+  - A job's later attempts count on, resolve and reopen its incident whatever their event ids
   - A None alert-profile job projects no alerts
 
 ### The alerts projector drains a backlog in bounded batches within one invocation
@@ -227,6 +228,7 @@
   - An event aged past the horizon projects on the next pass
   - A pass projects the aged event and stops its cursor below the one still inside the horizon
   - A recovery still inside the horizon holds its failure's alert unsent until the pass that resolves it
+  - A recovery inside the horizon under a lower id than its failure still holds the failure's alert unsent
 
 ### Alert writers race job purges without a deadlock or an orphaned alert
 - **Contract:** Raising, resolving, and sweeping alerts while their jobs are purged never deadlocks and never leaves an alert on a purged job.
@@ -268,7 +270,7 @@
   - An unset retry instant is due at once for an unsettled row and never for a settled one
 
 ### The replay read returns skipped events, marking those a newer success supersedes
-- **Contract:** ListPoisonAlertEvents reads the named (event, job) pairs of one namespace with their alert context, superseded when a newer success of the same job exists.
+- **Contract:** ListPoisonAlertEvents reads the named (event, job) pairs of one namespace with their alert context, superseded when a later attempt of the same job succeeded.
 - **Guarantees:**
   - A skipped failure reads back with its job's alert context until a newer success of that job supersedes it
   - A skip whose event is gone, names another job, or belongs to another namespace reads nothing
@@ -280,6 +282,7 @@
   - Repeated null deduplication keys always insert fresh rows
   - A non-null key collapses repeats onto its one open row and bumps occurrence_count, leaving delivery and resolution untouched
   - A raise after the incident resolved opens a fresh row with fresh delivery, leaving the resolved row resolved
+  - A held raise answers its identity's open row, not a resolved one of the same stamp under a higher id
   - Bounded prose truncates to column width
   - AlertAsync stamps the Manual kind and carries the caller's deduplication key
   - ResolveAlertAsync resolves the open incident by its key, with the job's ref as actor, and then finds none open
@@ -288,7 +291,7 @@
   - Raising with a null jobId still inserts a job-less alert
 
 ### A success resolves its job's open automatic failure alerts once
-- **Contract:** ResolveAlerts closes one job's open automatic failure alerts marked before the success event and stamps that event as the mark.
+- **Contract:** ResolveAlerts closes one job's open automatic failure alerts marked before the success's execution and stamps that execution number as the mark.
 - **Guarantees:**
   - Every open automatic failure kind on the job closes, manual alerts and other jobs stay open, and the count says how many
   - A success no newer than the alert's projection mark closes nothing, and the next newer one does
@@ -1852,6 +1855,7 @@
   - Past the step limit the read keeps the newest steps and the explanation says older ones exist
   - A step and a checkpoint changed in one transaction are never read half-changed
   - An unknown job id returns null
+  - A succeeded job counts the attempts it lost after its last restart by execution, whatever its event ids
 
 ### Explain reports live Suspended and Succeeded states through the facade
 - **Contract:** ExplainAsync reports a suspended job as awaiting its signal or its child, and a finished job as Succeeded.

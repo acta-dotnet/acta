@@ -10,7 +10,7 @@ internal sealed class ResolveAlertsHandler(IDbSession session, ISqlDialect diale
             {
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.NamespaceId, command.NamespaceId));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.JobId, command.JobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.SourceEventId, command.SourceEventId));
+                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.SourceExecutionNumber, command.SourceExecutionNumber));
             },
             ct
         );

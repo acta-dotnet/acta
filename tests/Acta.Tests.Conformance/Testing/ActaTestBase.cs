@@ -219,15 +219,15 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
     }
 
     /// <summary>
-    /// One past the newest event id recorded against <paramref name="jobId"/>: the id the next event
-    /// written for that job would take. Specs standing in for a projected recovery pass it where the
-    /// real <c>sys.alerts</c> projector passes the success event's id, so the alert store's
-    /// projected-event high-water guard sees an id newer than anything the row has absorbed.
+    /// One past the latest execution number recorded against <paramref name="jobId"/>: the attempt the job's next
+    /// execution would be. Specs standing in for a projected recovery pass it where the real <c>sys.alerts</c>
+    /// projector passes the success's execution number, so the alert store's projection mark guard sees a later
+    /// attempt than anything the row has absorbed.
     /// </summary>
-    private protected async Task<long> NextEventIdAsync(long jobId, CancellationToken ct)
+    private protected async Task<long> NextExecutionNumberAsync(long jobId, CancellationToken ct)
     {
         var events = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId).ToListAsync(ct);
-        return events.Count == 0 ? 1L : events.Max(e => e.Id) + 1L;
+        return (events.Max(e => e.ExecutionNumber) ?? 0) + 1L;
     }
 }
 

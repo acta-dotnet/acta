@@ -143,7 +143,10 @@ public sealed class AlertCaptureReplaySpec : ActaRuntimeTestBase<ConformanceFixt
         await AlertCaptureOps.ProjectAsync(Services, TestNamespace, NamespaceId, ct);
         Assert.Empty((await alerts.GetAlertFloorAsync(NamespaceId, ct)).Poison);
         var projected = await Db.From<AlertEntity>().Where(a => a.NamespaceId == NamespaceId).ToListAsync(ct);
-        Assert.Equal(ordered, projected.OrderBy(a => a.Id).Select(a => a.LastProjectedEventId!.Value));
+        Assert.Equal(
+            skipped.OrderBy(s => s.Stamp).ThenBy(s => s.EventId).Select(s => s.Job.JobId),
+            projected.OrderBy(a => a.Id).Select(a => a.JobId!.Value)
+        );
     }
 
     [Fact(DisplayName = "Disabling alerts disposes of a skip without decoding its details and releases retention")]

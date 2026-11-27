@@ -21,7 +21,7 @@ CREATE TABLE {{schema}}.alerts (
     channel_name varchar(128) NOT NULL,
     deduplication_key varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     occurrence_count int NOT NULL,
-    last_projected_event_id bigint NULL,
+    last_projected_execution_number bigint NULL,
     resolved_at_utc datetime2(3) NULL,
     acknowledged_at_utc datetime2(3) NULL,
     delivery_status_code tinyint NOT NULL,
@@ -4848,7 +4848,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261128053828_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261128060844_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261128053828_init', {{content_hash}});
+VALUES ('M20261128060844_init', {{content_hash}});
 GO

@@ -17,7 +17,7 @@ namespace Acta.Tests.Conformance.Operations.Jobs;
     Area = "Reads",
     Contract = "ExplainJob returns the header, the newest steps up to its fetch limit, and the checkpoints of a matching job id from one snapshot, or null when none matches."
 )]
-[Deploys("add-numbers")]
+[Deploys("add-numbers", "flaky-recover")]
 public sealed class ExplainJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<ExplainJobSpec>>
 {
     [Fact(DisplayName = "A known job id returns a populated header (Ready) with no steps or checkpoints")]
@@ -170,5 +170,27 @@ public sealed class ExplainJobSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var data = await Services.GetRequiredService<ExplainJobHandler>().ReadAsync(long.MaxValue, ct);
 
         Assert.Null(data);
+    }
+
+    [Fact(DisplayName = "A succeeded job counts the attempts it lost after its last restart by execution, whatever its event ids")]
+    public async Task Lost_attempts_count_from_the_last_restart_by_execution()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        FlakyRecoverProbe.Reset(TestNamespace, failingAttempts: 3);
+        var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "flaky-recover", JobPayload.None), ct);
+        await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => FlakyRecoverProbe.Attempts(TestNamespace), 3, ct);
+        Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(job, ct: ct)).Action);
+        FlakyRecoverProbe.Reset(TestNamespace);
+        await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => FlakyRecoverProbe.Attempts(TestNamespace), 2, ct);
+
+        // The restart takes a lower id than the first failure, so a count by id would take in the failures before it.
+        var events = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == job.JobId).ToListAsync(ct);
+        var first = Assert.Single(events, e => e.EventCode == EventCode.JobExecutionFailed && e.ExecutionNumber == 1);
+        var restart = Assert.Single(events, e => e.EventCode == EventCode.JobRestarted);
+        await StagedEvents.ReverseIdsAsync(Db, [first, restart], [first.CreatedAtUtc, restart.CreatedAtUtc], ct);
+
+        var header = (await Services.GetRequiredService<ExplainJobHandler>().ReadAsync(job.JobId, ct))!.Header;
+        Assert.Equal(JobStatusCode.Succeeded, header.Status);
+        Assert.Equal(1, header.FailedExecutions);
     }
 }

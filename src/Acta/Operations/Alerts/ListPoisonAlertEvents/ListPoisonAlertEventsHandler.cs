@@ -2,7 +2,7 @@ namespace Acta;
 
 /// <summary>
 /// <see cref="AlertsOperations.ListPoisonAlertEventsAsync"/>: each skipped event still in the event history, sought through its
-/// job's timeline, with whether a newer success of that job supersedes it.
+/// job's timeline, with whether a later attempt's success of that job supersedes it.
 /// </summary>
 internal sealed class ListPoisonAlertEventsHandler(IDbSession session, ISqlDialect dialect)
 {

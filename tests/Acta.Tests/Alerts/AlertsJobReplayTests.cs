@@ -93,7 +93,7 @@ public sealed class AlertsJobReplayTests
                 case "ListDeliverableAlerts":
                     return Array.Empty<DeliverableAlert>();
                 case "RaiseAlert":
-                    var id = call.Get(ActaSchema.Sql.SourceEventId);
+                    var id = call.Get(ActaSchema.Sql.SourceExecutionNumber);
                     attempts.Add(id!.Value);
                     return new RaiseAlertResponse(1, id, Guid.Empty);
                 case "ResolveAlerts":
@@ -115,6 +115,7 @@ public sealed class AlertsJobReplayTests
             profile,
             null,
             EventCode.JobFailed,
+            id,
             "boom",
             JobPayloadFormat.Json.Id,
             EventDetails.Write(("reason", EventReason.UnhandledException)),

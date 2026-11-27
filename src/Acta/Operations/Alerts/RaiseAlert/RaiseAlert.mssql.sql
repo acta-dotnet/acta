@@ -31,18 +31,18 @@ BEGIN TRY
             INSERT INTO {{schema}}.alerts (
                 namespace_id, alert_ref, job_id, job_ref,
                 alert_severity_code, alert_kind_code, title, alert_message, channel_name,
-                deduplication_key, occurrence_count, last_projected_event_id,
+                deduplication_key, occurrence_count, last_projected_execution_number,
                 delivery_status_code, retry_count,
                 created_at_utc, modified_at_utc, version
             )
             VALUES (
                 @v_ns, @p_alert_ref, @p_job_id, @v_job_ref,
                 @p_alert_severity_code, @p_alert_kind_code, @p_title, @p_alert_message, @p_channel_name,
-                NULL, 1, @p_source_event_id,
+                NULL, 1, @p_source_execution_number,
                 @p_delivery_status_code, 0,
                 @now, @now, 0
             );
-            SELECT 1, @p_source_event_id, @p_alert_ref;
+            SELECT 1, @p_source_execution_number, @p_alert_ref;
             GOTO Finish;
         END
 
@@ -55,7 +55,9 @@ BEGIN TRY
     IF @alert_lock_result < 0
         THROW 51205, 'ACTA:ALERT_LOCK:The alert identity lock was not granted (deadlock victim or cancelled).', 1;
 
-    DECLARE @updated TABLE (occurrence_count INT NOT NULL, last_projected_event_id BIGINT NULL, alert_ref UNIQUEIDENTIFIER NOT NULL);
+    DECLARE @updated TABLE (
+        occurrence_count INT NOT NULL, last_projected_execution_number BIGINT NULL, alert_ref UNIQUEIDENTIFIER NOT NULL
+    );
 
     -- The identity's one OPEN row absorbs the repeat and a resolved one is left for the insert arm below. The seek is
     -- pinned to the index every alert deleter locks first (docs/sql-internals.md, "Alert lock order").
@@ -69,19 +71,19 @@ BEGIN TRY
         alert_message = @p_alert_message,
         channel_name = @p_channel_name,
         occurrence_count = ja.occurrence_count + 1,
-        last_projected_event_id = COALESCE(@p_source_event_id, ja.last_projected_event_id),
+        last_projected_execution_number = COALESCE(@p_source_execution_number, ja.last_projected_execution_number),
         modified_at_utc = @now,
         version = ja.version + 1
-    OUTPUT INSERTED.occurrence_count, INSERTED.last_projected_event_id, INSERTED.alert_ref INTO @updated
+    OUTPUT INSERTED.occurrence_count, INSERTED.last_projected_execution_number, INSERTED.alert_ref INTO @updated
     FROM {{schema}}.alerts AS ja WITH (UPDLOCK, FORCESEEK (ix_alerts_deduplication_key_identity (namespace_id, deduplication_key)))
     WHERE
         ja.namespace_id = @v_ns
         AND ja.deduplication_key = @p_deduplication_key
         AND ja.resolved_at_utc IS NULL
         AND (
-            @p_source_event_id IS NULL
-            OR ja.last_projected_event_id IS NULL
-            OR @p_source_event_id > ja.last_projected_event_id
+            @p_source_execution_number IS NULL
+            OR ja.last_projected_execution_number IS NULL
+            OR @p_source_execution_number > ja.last_projected_execution_number
         );
 
     IF NOT EXISTS (SELECT 1 FROM @updated)
@@ -92,15 +94,15 @@ BEGIN TRY
             INSERT INTO {{schema}}.alerts (
                 namespace_id, alert_ref, job_id, job_ref,
                 alert_severity_code, alert_kind_code, title, alert_message, channel_name,
-                deduplication_key, occurrence_count, last_projected_event_id,
+                deduplication_key, occurrence_count, last_projected_execution_number,
                 delivery_status_code, retry_count,
                 created_at_utc, modified_at_utc, version
             )
-            OUTPUT INSERTED.occurrence_count, INSERTED.last_projected_event_id, INSERTED.alert_ref INTO @updated
+            OUTPUT INSERTED.occurrence_count, INSERTED.last_projected_execution_number, INSERTED.alert_ref INTO @updated
             SELECT
                 @v_ns, @p_alert_ref, @p_job_id, @v_job_ref,
                 @p_alert_severity_code, @p_alert_kind_code, @p_title, @p_alert_message, @p_channel_name,
-                @p_deduplication_key, 1, @p_source_event_id,
+                @p_deduplication_key, 1, @p_source_execution_number,
                 @p_delivery_status_code, 0,
                 @now, @now, 0
             -- Reads the whole identity, resolved rows included, through the same index: unpinned, a locking read can
@@ -112,25 +114,25 @@ BEGIN TRY
                 WHERE
                     g.namespace_id = @v_ns
                     AND g.deduplication_key = @p_deduplication_key
-                    AND (g.resolved_at_utc IS NULL OR g.last_projected_event_id >= @p_source_event_id)
+                    AND (g.resolved_at_utc IS NULL OR g.last_projected_execution_number >= @p_source_execution_number)
             );
 
             IF NOT EXISTS (SELECT 1 FROM @updated)
                 BEGIN
-                    -- Nothing written: a replay-held update or a ghost-blocked insert. The newest
-                    -- row has already absorbed this event or a newer one, so its count and mark
+                    -- Nothing written: a replay-held update or a ghost-blocked insert. The open row, else the
+                    -- newest by stamp, has already absorbed this event or a newer one, so its count and mark
                     -- re-assert only this event's own escalation, never a neighbour's.
-                    INSERT INTO @updated (occurrence_count, last_projected_event_id, alert_ref)
-                    SELECT TOP (1) ja.occurrence_count, ja.last_projected_event_id, ja.alert_ref
+                    INSERT INTO @updated (occurrence_count, last_projected_execution_number, alert_ref)
+                    SELECT TOP (1) ja.occurrence_count, ja.last_projected_execution_number, ja.alert_ref
                     FROM {{schema}}.alerts AS ja WITH (FORCESEEK (ix_alerts_deduplication_key_identity (namespace_id, deduplication_key)))
                     WHERE
                         ja.namespace_id = @v_ns
                         AND ja.deduplication_key = @p_deduplication_key
-                    ORDER BY ja.alert_id DESC;
+                    ORDER BY CASE WHEN ja.resolved_at_utc IS NULL THEN 0 ELSE 1 END, ja.created_at_utc DESC, ja.alert_id DESC;
                 END
         END
 
-    SELECT TOP (1) occurrence_count, last_projected_event_id, alert_ref FROM @updated;
+    SELECT TOP (1) occurrence_count, last_projected_execution_number, alert_ref FROM @updated;
 
 Finish:
 

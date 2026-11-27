@@ -163,11 +163,11 @@ internal static partial class ActaSchema
         public static readonly DbValueSpec<DateTime> AlertCursorUtc = new("p_cursor_utc", DbKind.UtcInstant);
 
         /// <summary>
-        /// sys.alerts projection source: the id of the events row being projected into an alert. Null for a
-        /// manual raise, which has no event behind it. The raise and auto-resolve compare it against the
-        /// alert's stored last_projected_event_id so a replayed event changes nothing.
+        /// sys.alerts projection source: the execution number of the events row being projected into an alert. Null
+        /// for a manual raise, which has no event behind it. The raise and auto-resolve compare it against the
+        /// alert's stored last_projected_execution_number so a replayed event changes nothing.
         /// </summary>
-        public static readonly DbValueSpec<long?> SourceEventId = new("p_source_event_id", DbKind.Int64);
+        public static readonly DbValueSpec<long?> SourceExecutionNumber = new("p_source_execution_number", DbKind.Int64);
 
         /// <summary>
         /// sys.alerts safe horizon: the instant the projection read stops at, computed once per pass

@@ -143,6 +143,34 @@ public sealed class AlertsProjectionSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.NotNull(stillOnlyRow.ResolvedAtUtc);
     }
 
+    [Fact(DisplayName = "A job's later attempts count on, resolve and reopen its incident whatever their event ids")]
+    public async Task Later_attempts_move_the_incident_whatever_their_event_ids()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        FlakyRecoverProbe.Reset(TestNamespace, failingAttempts: 2);
+        var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "flaky-recover", JobPayload.None), ct);
+        await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => FlakyRecoverProbe.Attempts(TestNamespace), 3, ct);
+        Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(job, ct: ct)).Action);
+        FlakyRecoverProbe.Reset(TestNamespace);
+        await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => FlakyRecoverProbe.Attempts(TestNamespace), 1, ct);
+
+        // Two failures, the success, and the failure after the restart, a second apart behind the horizon and each
+        // under a lower id than the one before it.
+        var written = (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == job.JobId).ToListAsync(ct))
+            .Where(e => e.EventCode is EventCode.JobExecutionFailed or EventCode.JobExecutionSucceeded)
+            .OrderBy(e => e.ExecutionNumber)
+            .ToList();
+        Assert.Equal([1L, 2L, 3L, 4L], written.Select(e => e.ExecutionNumber!.Value));
+        var horizon = await AlertTestOps.HorizonOfThisMomentAsync(Services, ct);
+        await StagedEvents.ReverseIdsAsync(Db, written, [.. written.Select((_, i) => horizon.AddSeconds(i - written.Count))], ct);
+
+        await RunAlertsAsync(job.JobId, ct);
+
+        var incidents = (await ReadAlertsAsync(NamespaceId, ct)).Where(a => a.Kind == AlertKindCode.FirstFailure).ToList();
+        Assert.Equal(2, Assert.Single(incidents, a => a.ResolvedAtUtc is not null).OccurrenceCount);
+        Assert.Equal(1, Assert.Single(incidents, a => a.ResolvedAtUtc is null).OccurrenceCount);
+    }
+
     [Fact(DisplayName = "A None alert-profile job projects no alerts")]
     public async Task None_profile_job_projects_no_alerts()
     {

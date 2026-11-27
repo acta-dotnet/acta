@@ -6,7 +6,7 @@ SELECT FROM (SELECT j.job_id FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id F
 UPDATE {{schema}}.alerts a
 SET
     resolved_at_utc = now(),
-    last_projected_event_id = @p_source_event_id,
+    last_projected_execution_number = @p_source_execution_number,
     /* Closing the incident settles its delivery too: a notification queued for a condition that has
        cleared is cancelled rather than sent, which is what Suppressed already means. An already-settled
        row keeps its status: it records what actually happened to the send, and a resolve does not edit it. */
@@ -25,4 +25,4 @@ WHERE
         10 /* AlertKindCode.FirstFailure */, 20 /* AlertKindCode.ThresholdReached */, 30 /* AlertKindCode.FinalFailure */
     )
     AND a.resolved_at_utc IS NULL
-    AND (a.last_projected_event_id IS NULL OR a.last_projected_event_id < @p_source_event_id);
+    AND (a.last_projected_execution_number IS NULL OR a.last_projected_execution_number < @p_source_execution_number);

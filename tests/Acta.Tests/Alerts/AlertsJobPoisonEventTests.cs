@@ -141,7 +141,7 @@ public sealed class AlertsJobPoisonEventTests
                         .Where(e => e.EventId > call.Get(ActaSchema.Sql.CursorEventId))
                         .Take(call.Get(ActaSchema.Sql.AlertBatchSize))
                         .ToArray(),
-                    "RaiseAlert" => Raise(call.Get(ActaSchema.Alert.JobId), call.Get(ActaSchema.Sql.SourceEventId)),
+                    "RaiseAlert" => Raise(call.Get(ActaSchema.Alert.JobId), call.Get(ActaSchema.Sql.SourceExecutionNumber)),
                     "ResolveAlerts" => null,
                     "ListDeliverableAlerts" => Array.Empty<DeliverableAlert>(),
                     _ => throw new NotSupportedException(call.Stem),
@@ -150,12 +150,12 @@ public sealed class AlertsJobPoisonEventTests
 
         // A deterministic failure is the provider's unknown-job error, which the raise handler maps to the
         // ArgumentException the projection skips.
-        private RaiseAlertResponse Raise(long? jobId, long? sourceEventId)
+        private RaiseAlertResponse Raise(long? jobId, long? sourceExecutionNumber)
         {
             RaiseAttempts.Add(jobId == 101 ? 11L : 12L);
             return jobId == 101
                 ? throw failure ?? (deterministicFailure ? new UnknownJob() : new TimeoutException("provider timeout"))
-                : new RaiseAlertResponse(1, sourceEventId, Guid.Empty);
+                : new RaiseAlertResponse(1, sourceExecutionNumber, Guid.Empty);
         }
 
         private static AlertableEvent Event(long eventId, long jobId) =>
@@ -168,6 +168,7 @@ public sealed class AlertsJobPoisonEventTests
                 AlertProfile: AlertProfileCode.OnFinalFailure,
                 AlertChannelName: null,
                 EventCode: EventCode.JobFailed,
+                ExecutionNumber: 1,
                 EventMessage: "boom",
                 DetailsFormatId: JobPayloadFormat.Json.Id,
                 Details: EventDetails.Write(("reason", EventReason.UnhandledException)),

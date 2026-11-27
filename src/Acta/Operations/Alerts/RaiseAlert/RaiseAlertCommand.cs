@@ -14,7 +14,7 @@ internal sealed record RaiseAlertCommand(
     string ChannelName,
     AlertDeliveryStatusCode DeliveryStatus,
     string? DeduplicationKey,
-    long? SourceEventId,
+    long? SourceExecutionNumber,
     Guid AlertRef
 )
 {
@@ -28,7 +28,7 @@ internal sealed record RaiseAlertCommand(
         string channelName,
         AlertDeliveryStatusCode deliveryStatus,
         string? deduplicationKey,
-        long? sourceEventId
+        long? sourceExecutionNumber
     )
     {
         channelName = NameSyntax.Canonicalize(channelName, nameof(channelName), maxLength: ActaTextLimits.AlertChannelName);
@@ -47,7 +47,7 @@ internal sealed record RaiseAlertCommand(
             channelName,
             deliveryStatus,
             deduplicationKey.Truncate(ActaTextLimits.AlertDeduplicationKey),
-            sourceEventId,
+            sourceExecutionNumber,
             // The candidate public ref is minted here so every caller carries one; the raise consumes it
             // only when the upsert actually inserts, so one incident keeps one ref across every repeat it
             // absorbs and the next incident on the same key gets a new one.
@@ -80,6 +80,6 @@ internal sealed record RaiseAlertCommand(
             channelName ?? "default",
             AlertDeliveryStatusCode.Pending,
             deduplicationKey,
-            sourceEventId: null
+            sourceExecutionNumber: null
         );
 }
