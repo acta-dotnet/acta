@@ -3,7 +3,7 @@
 <RunSettings>
   <RunConfiguration>
     <EnvironmentVariables>
-      <ACTA_TEST_PG>Host=127.0.0.1:5441,127.0.0.1:5442,127.0.0.1:5443;Load Balance Hosts=true;Database=acta-test;Username=yugabyte;Password=yugabyte</ACTA_TEST_PG>
+      <ACTA_TEST_PG>Host=127.0.0.1:5441,127.0.0.1:5442,127.0.0.1:5443;Load Balance Hosts=true;Host Recheck Seconds=0;Database=acta-test;Username=yugabyte;Password=yugabyte</ACTA_TEST_PG>
     </EnvironmentVariables>
   </RunConfiguration>
 </RunSettings>

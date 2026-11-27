@@ -1,35 +1,44 @@
--- One batch, one implicit transaction; only the final SELECT returns rows. The target row is locked first,
--- so tag writes on one target run one at a time.
-DROP TABLE IF EXISTS pg_temp._remove_tag_target;
-CREATE TEMP TABLE _remove_tag_target (entity_id BIGINT NOT NULL) ON COMMIT DROP;
-
-INSERT INTO _remove_tag_target (entity_id)
-SELECT t.tenant_id
-FROM {{schema}}.tenants t
-WHERE @p_entity_code = 6 /* EntityCode.Tenant */ AND t.tenant_name = @p_lookup_name
-FOR UPDATE;
-
-INSERT INTO _remove_tag_target (entity_id)
-SELECT n.namespace_id
-FROM {{schema}}.namespaces n
-WHERE @p_entity_code = 5 /* EntityCode.Namespace */ AND n.namespace_name = @p_lookup_name
-FOR UPDATE;
-
-INSERT INTO _remove_tag_target (entity_id)
-SELECT d.definition_id
-FROM {{schema}}.definitions d
-WHERE @p_entity_code = 3 /* EntityCode.Definition */ AND d.definition_id = @p_lookup_id
-FOR UPDATE;
-
-INSERT INTO _remove_tag_target (entity_id)
-SELECT j.job_id
-FROM {{schema}}.jobs j
-WHERE @p_entity_code = 4 /* EntityCode.Job */ AND j.job_id = @p_lookup_id
-FOR UPDATE;
+-- One batch, one transaction; only the final SELECT selects a column. The target row is locked first, so tag writes
+-- on one target run one at a time. The lock hands the target's id on rather than a later statement reading it again,
+-- since a tenant or namespace the lock did not find may be created in between.
+SELECT FROM set_config(
+    'acta.remove_tag_target',
+    (
+        ARRAY(
+            SELECT remove_tag_lock.tenant_id::BIGINT
+            FROM {{schema}}.tenants remove_tag_lock
+            WHERE @p_entity_code = 6 /* EntityCode.Tenant */ AND remove_tag_lock.tenant_name = @p_lookup_name
+            FOR UPDATE
+        )
+        || ARRAY(
+            SELECT remove_tag_lock.namespace_id::BIGINT
+            FROM {{schema}}.namespaces remove_tag_lock
+            WHERE @p_entity_code = 5 /* EntityCode.Namespace */ AND remove_tag_lock.namespace_name = @p_lookup_name
+            FOR UPDATE
+        )
+        || ARRAY(
+            SELECT remove_tag_lock.definition_id::BIGINT
+            FROM {{schema}}.definitions remove_tag_lock
+            WHERE @p_entity_code = 3 /* EntityCode.Definition */ AND remove_tag_lock.definition_id = @p_lookup_id
+            FOR UPDATE
+        )
+        || ARRAY(
+            SELECT remove_tag_lock.job_id
+            FROM {{schema}}.jobs remove_tag_lock
+            WHERE @p_entity_code = 4 /* EntityCode.Job */ AND remove_tag_lock.job_id = @p_lookup_id
+            FOR UPDATE
+        )
+    )::TEXT,
+    true
+);
 
 DELETE FROM {{schema}}.tags t
-USING _remove_tag_target x CROSS JOIN jsonb_array_elements(@p_items_json::JSONB) item
+USING unnest(current_setting('acta.remove_tag_target')::BIGINT[]) AS x (entity_id)
+CROSS JOIN jsonb_array_elements(@p_items_json::JSONB) item
 WHERE t.entity_code = @p_entity_code AND t.entity_id = x.entity_id AND t.tag_name = item->>'tag_name';
 
 SELECT
-    CASE WHEN EXISTS (SELECT 1 FROM _remove_tag_target) THEN 1 /* ControlAction.Applied */ ELSE 2 /* ControlAction.NotFound */ END::SMALLINT AS action;
+    CASE
+        WHEN cardinality(current_setting('acta.remove_tag_target')::BIGINT[]) > 0 THEN 1 /* ControlAction.Applied */
+        ELSE 2 /* ControlAction.NotFound */
+    END::SMALLINT AS action;

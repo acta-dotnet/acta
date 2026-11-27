@@ -189,7 +189,8 @@ dotnet test tests/Acta.Tests.Conformance.Postgres -c Release --settings tests/Ac
   starts a profile's services with the default ones. `docker compose rm -sfv <services>` removes them and their data.
 - CockroachDB's default isolation is SERIALIZABLE, so its settings file makes READ COMMITTED the session default.
   YugabyteDB runs READ COMMITTED by default.
-- A cluster's settings file names its three nodes and spreads the sessions over them.
+- A cluster's settings file names its three nodes and spreads the sessions over them. It sets `Host Recheck Seconds=0`,
+  because Npgsql otherwise answers "No suitable host was found" for ten seconds after one host fails.
 - A spec asks `IntegrationConfig.PostgresServer` which server it runs on. A spec that captures plans through
   PostgreSQL's `auto_explain` skips on the other two, and the fixture keeps the product's retry there
   ([Tests and time](#tests-and-time)). On a YugabyteDB cluster `LockWaitProbe` sees only the waiters on its own node.
@@ -454,9 +455,14 @@ LIMIT 1;
   idiom).
 - PostgreSQL SQL spells a 32-bit integer `INT4`, never `INTEGER` or `INT`, because other
   PostgreSQL-compatible databases read those words as another width.
-- A PostgreSQL routine uses no `PERFORM`, `FOUND`, `GET DIAGNOSTICS` or `#variable_conflict`, which CockroachDB's
-  PL/pgSQL lacks, and names no output of a `SELECT ... INTO` or `RETURNING ... INTO` like a parameter, result column
-  or local, because CockroachDB also assigns the output to that variable.
+- A PostgreSQL routine uses no `PERFORM`, `FOUND`, `GET DIAGNOSTICS`, `#variable_conflict`, temp table, `TRUNCATE`,
+  `ANALYZE` or `FOR` loop over a query, which CockroachDB's PL/pgSQL lacks or refuses, and names no output of a
+  `SELECT ... INTO` or `RETURNING ... INTO` like a parameter, result column or local, because CockroachDB also assigns
+  the output to that variable.
+- A writing CTE in PostgreSQL SQL returns a column, `RETURNING 1` where nothing reads it, because CockroachDB refuses
+  one that returns none.
+- A PostgreSQL statement that only takes a lock selects no column, and the relation that takes the lock is aliased
+  `<stem>_lock`, the file's stem in snake case (`start_deployment_lock`), so a spec finds the statement by that name.
 - Target line length 140, matching `.csharpierrc.json`.
 
 ## C# comment style

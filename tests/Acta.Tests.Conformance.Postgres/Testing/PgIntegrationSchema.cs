@@ -107,10 +107,10 @@ public sealed class PgIntegrationSchema : IIntegrationSchema
         // "namespaces_id_seq", which would silently stop tracking consumption if the column's default
         // were ever redefined. pg_sequence_last_value returns NULL - not 1 - for a sequence that has
         // never been advanced (is_called = false), which is exactly the "zero consumed" reading a
-        // brand-new acta_test schema needs.
+        // brand-new acta_test schema needs. CockroachDB has no text overload of it, hence the cast.
         await using var cmd = conn.CreateCommand();
         cmd.CommandText =
-            $"SELECT pg_sequence_last_value(pg_get_serial_sequence('{IntegrationConfig.TestSchemaName}.namespaces', 'namespace_id'));";
+            $"SELECT pg_sequence_last_value(pg_get_serial_sequence('{IntegrationConfig.TestSchemaName}.namespaces', 'namespace_id')::regclass);";
         var result = await cmd.ExecuteScalarAsync();
         var consumedIds = result is null or DBNull ? 0L : (long)result;
         NamespaceIdBudget.ThrowIfExhausted("PostgreSQL", consumedIds);

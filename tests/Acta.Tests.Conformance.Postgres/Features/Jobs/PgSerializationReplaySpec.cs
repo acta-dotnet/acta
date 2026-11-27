@@ -94,7 +94,7 @@ public sealed class PgSerializationReplaySpec : ActaRuntimeTestBase<PgConformanc
         }
 
         var reprioritized = host.GetRequiredService<IJobs>().ReprioritizeAsync(job, JobPriorityCode.Critical, ct: ct);
-        await LockWaitProbe.WaitAsync(Db, "INSERT INTO _reprioritize_job (", LockWait.Row, reprioritized, write, ct);
+        await LockWaitProbe.WaitAsync(Db, "reprioritize_job_lock", LockWait.Row, reprioritized, write, ct);
         await write.CommitAsync(ct);
         return await reprioritized;
     }

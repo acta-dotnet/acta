@@ -21,9 +21,8 @@ because an installed routine is a compatibility obligation and every edit to one
 `SqlResourceCatalog` resolves at most one file for each stem and dialect. Two files with one stem fail when the catalog is built; a stem with no file is a routine, and `SqlCommandCatalogTests` pins which stems those are, so a typo cannot pass as one. `DbSession` uses that kind to configure the command. There is no provider-wide routine switch.
 
 A handler reads through the session's query methods and mutates through its execute methods, and an
-inline mutation on PostgreSQL or SQL Server runs inside a transaction the session opens and commits
-around the one command, so it is as atomic as a routine. A handler never decides transaction
-ownership from the number of SQL statements. Parameter binding stays provider-specific, including
+inline mutation on PostgreSQL or SQL Server runs as one command in one transaction, so it is as
+atomic as a routine. A handler never decides transaction ownership from the number of SQL statements. Parameter binding stays provider-specific, including
 PostgreSQL arrays and SQL Server TVPs.
 
 **Every mutation operation is atomic.** The database changes and their audit evidence commit or roll
@@ -36,7 +35,7 @@ separate calls one transaction.
 | --- | --- |
 | Owned PostgreSQL ledger call | One function invocation, atomic in the database statement transaction. |
 | Owned SQL Server ledger call | One procedure invocation; the procedure begins and commits its transaction inside the call. |
-| Owned inline mutation | `DbSession` starts a transaction (immediate on SQLite), executes and reads the file, then commits. |
+| Owned inline mutation | On SQLite `DbSession` starts an immediate transaction, executes and reads the file, then commits. On SQL Server and PostgreSQL the batch is one transaction in the database. On CockroachDB, which keeps a transaction-local setting only in a transaction block, `DbSession` opens a block around the batch. |
 | Caller-transaction enqueue | All three providers join the supplied transaction. Acta never commits, disposes, or retries it. |
 | Ordinary read | No additional write transaction. |
 
@@ -55,20 +54,25 @@ begin and commit only if they own the transaction, and roll back an owned active
 rethrowing errors. An outer transaction remains the owner's responsibility. SQL Server does not
 provide independent nested commits: a database error can invalidate or abort the caller's transaction.
 
-Normal server mutations require one operation command, with no separate C# begin/commit calls.
+Normal server mutations require one operation command, with no separate C# begin/commit calls; a
+statement batch on CockroachDB adds the begin and commit of its block.
 Do not equate ADO.NET method counts with measured network round trips; driver batching and protocol
 behavior matter. SQLite's immediate transaction is an in-process database operation.
 
 The session consumes the intended business result and drains the reader, including trailing errors,
-before reporting success. A C# mapping failure cannot promise rollback of an already committed server
-operation. SQLite can roll back mapping failures while its owned transaction remains uncommitted.
+before reporting success. A statement that selects no column, as a batch's lock statement does, answers
+nothing, and the session passes over it to the business result. A C# mapping failure cannot promise
+rollback of an already committed server operation. SQLite, and a CockroachDB statement batch's block,
+roll back a mapping failure while the transaction remains uncommitted.
 
 Owned execution retries only confirmed aborted conflicts: PostgreSQL deadlock `40P01` and serialization
 failure `40001`, SQL Server deadlock victim `1205` and `2801` (an installed routine changed under a
 concurrent bootstrap), and SQLite busy/locked conflicts after cleanup. Failed attempts release their
 resources before another attempt opens. Binding, mapping, and disposal failures are not database-abort
 evidence and never trigger replay. Connection failures or uncertain commit outcomes are not automatically
-replayed. Session-owned commit and final teardown remain outside the retry region.
+replayed. SQLite's session-owned commit and final teardown remain outside the retry region. The commit of a
+CockroachDB statement batch's block is inside it, as the server's commit of a batch's implicit transaction
+is: a conflict there aborted the batch, which then runs again.
 
 ## Explicit exceptions and maintenance
 

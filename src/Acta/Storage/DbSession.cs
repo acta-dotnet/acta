@@ -224,7 +224,8 @@ internal sealed class DbSession : IDbSession
 
     /// <summary>
     /// Retries database-aborted attempts after cleanup. SQLite keeps its transaction open until
-    /// reading succeeds, then commits outside retry. Server calls commit inside the command.
+    /// reading succeeds, then commits outside retry. Server calls commit inside the command, and a statement
+    /// batch's transaction block, where the dialect opens one, commits inside the retry as that command would.
     /// Binding, mapping, and resource-disposal failures are excluded from conflict classification.
     /// </summary>
     private async Task<T> ExecuteThenCommitCoreAsync<T>(
@@ -243,8 +244,18 @@ internal sealed class DbSession : IDbSession
                 try
                 {
                     tx = _dialect.BeginOwnedWriteTransaction(conn);
+                    var block = tx is null && kind == StoreExecutionKind.Inline ? _dialect.BeginInlineWriteTransaction(conn) : null;
+                    tx ??= block;
                     var cmd = CreateBoundWriteCommand(conn, tx, command, kind, bind);
-                    return new ExecutedBatch<T>(conn, tx, await UseWriteResourceAsync(cmd, c => execute(c, kind, token)));
+                    var value = await UseWriteResourceAsync(cmd, c => execute(c, kind, token));
+                    if (block is not null)
+                    {
+                        // A conflict at this commit aborted the batch, so the batch runs again. A lost connection is
+                        // no conflict: whether the commit landed is unknown, and it is never replayed.
+                        await block.CommitAsync(token);
+                    }
+
+                    return new ExecutedBatch<T>(conn, tx, Committed: block is not null, value);
                 }
                 catch
                 {
@@ -268,7 +279,7 @@ internal sealed class DbSession : IDbSession
                 await using (executed.Connection)
                 await using (executed.Transaction)
                 {
-                    if (executed.Transaction is not null)
+                    if (executed.Transaction is not null && !executed.Committed)
                     {
                         await executed.Transaction.CommitAsync(token);
                     }
@@ -318,10 +329,10 @@ internal sealed class DbSession : IDbSession
     }
 
     /// <summary>
-    /// Carries the still-open connection and uncommitted transaction of a batch that executed cleanly
-    /// out of the retried region, so the commit can happen outside it.
+    /// Carries the still-open connection and transaction of a batch that executed cleanly out of the retried
+    /// region, so a transaction it did not commit commits outside it.
     /// </summary>
-    private readonly record struct ExecutedBatch<T>(DbConnection Connection, DbTransaction? Transaction, T Value);
+    private readonly record struct ExecutedBatch<T>(DbConnection Connection, DbTransaction? Transaction, bool Committed, T Value);
 
     /// <summary>
     /// Binds parameters before configuring the routine: the Postgres routine command text is built
@@ -372,8 +383,8 @@ internal sealed class DbSession : IDbSession
     }
 
     /// <summary>
-    /// Server commands expose one business result set. SQLite and outbox inline batches select the
-    /// final result set. Drain completely before reporting success or committing a session-owned transaction.
+    /// Server commands expose one business result set, after any that select no column. SQLite and outbox inline batches
+    /// select the final result set. Drain completely before reporting success or committing a session-owned transaction.
     /// </summary>
     private async Task<IReadOnlyList<T>> ReadPrimaryRowsAsync<T>(
         DbCommand cmd,
@@ -403,6 +414,8 @@ internal sealed class DbSession : IDbSession
             }
             else
             {
+                while (reader.FieldCount == 0 && await reader.NextResultAsync(ct)) { }
+
                 while (await NextRowAsync(reader))
                 {
                     rows.Add(MapRow(reader, mapRow));

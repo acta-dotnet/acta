@@ -72,11 +72,55 @@ public sealed class DialectLeakageAssertTests
         "BEGIN DELETE FROM x WHERE a = 1; IF NOT found THEN RETURN; END IF; END;",
         "DECLARE v INT4; BEGIN DELETE FROM x WHERE a = 1 RETURNING 1 INTO v; IF v IS NULL THEN RETURN; END IF; END;"
     )]
+    [InlineData(
+        "BEGIN CREATE TEMP TABLE IF NOT EXISTS s (a INT4) ON COMMIT DROP; INSERT INTO s SELECT x.a FROM x; END;",
+        "DECLARE v INT4 []; BEGIN SELECT array_agg(x.a) INTO v FROM x; END;"
+    )]
+    [InlineData(
+        "BEGIN CREATE LOCAL TEMPORARY TABLE s ON COMMIT DROP AS SELECT x.a FROM x; END;",
+        "DECLARE v INT4 []; BEGIN SELECT array_agg(x.a) INTO v FROM x; END;"
+    )]
+    [InlineData("BEGIN TRUNCATE s; END;", "DECLARE v INT4 []; BEGIN v := ARRAY[]::INT4 []; END;")]
+    [InlineData("BEGIN ANALYZE s; END;", "DECLARE v INT4 []; BEGIN SELECT array_agg(x.a) INTO v FROM x; END;")]
+    [InlineData(
+        "DECLARE r RECORD; BEGIN FOR r IN SELECT x.a FROM x ORDER BY x.a FOR UPDATE LOOP UPDATE y SET b = r.a WHERE y.a = r.a; END LOOP; END;",
+        "DECLARE v INT4; BEGIN SELECT COUNT(*) INTO v FROM (SELECT x.a FROM x ORDER BY x.a FOR UPDATE) k; END;"
+    )]
+    [InlineData(
+        "DECLARE r RECORD; BEGIN FOR r IN (WITH w AS (SELECT 1 AS a) SELECT w.a FROM w) LOOP RETURN; END LOOP; END;",
+        "DECLARE v INT4 []; BEGIN WITH w AS (SELECT 1 AS a) SELECT array_agg(w.a) INTO v FROM w; END;"
+    )]
+    [InlineData(
+        "DECLARE r RECORD; BEGIN FOR r IN EXECUTE 'SELECT 1' LOOP RETURN; END LOOP; END;",
+        "DECLARE v INT4 []; BEGIN SELECT array_agg(x.a) INTO v FROM x; END;"
+    )]
+    [InlineData(
+        "DECLARE r RECORD; BEGIN FOR r IN DELETE FROM x RETURNING x.a LOOP RETURN; END LOOP; END;",
+        "DECLARE v INT4 []; BEGIN WITH d AS (DELETE FROM x RETURNING x.a) SELECT array_agg(d.a) INTO v FROM d; END;"
+    )]
     public void Pg_plpgsql_cockroachdb_refuses_fails_and_its_common_form_passes(string refused, string common)
     {
         Assert.NotEmpty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", Routine(refused)));
         Assert.Empty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", Routine(common)));
     }
+
+    // Row locks and an integer loop are not the refused forms.
+    [Theory]
+    [InlineData("DECLARE v INT4; BEGIN SELECT 1 INTO v FROM x FOR NO KEY UPDATE; SELECT 1 INTO v FROM x FOR KEY SHARE; END;")]
+    [InlineData("DECLARE v INT4; BEGIN FOR i IN 1..3 LOOP v := i; END LOOP; END;")]
+    public void Pg_forms_beside_the_refused_ones_pass(string body) =>
+        Assert.Empty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", Routine(body)));
+
+    // The routine-body rules leave a statement batch's own temp tables to it.
+    [Fact]
+    public void Pg_temp_table_in_a_statement_batch_passes() =>
+        Assert.Empty(
+            DialectLeakageAssert.ScanContent(
+                "pg",
+                "Fake/Fake.sql",
+                "CREATE TEMP TABLE _s (a INT4) ON COMMIT DROP;\nTRUNCATE _s;\nANALYZE _s;"
+            )
+        );
 
     private static string Routine(string body) => $"CREATE FUNCTION f() RETURNS TABLE (found INT4) LANGUAGE plpgsql AS $$\n{body}\n$$;";
 }

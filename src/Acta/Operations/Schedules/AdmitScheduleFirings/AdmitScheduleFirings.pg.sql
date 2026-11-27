@@ -1,107 +1,98 @@
--- One batch, one owned transaction; only the final SELECT returns rows. The namespace's schedule lock, shared, comes
+-- One batch, one owned transaction; only the final SELECT selects a column. The namespace's schedule lock, shared, comes
 -- before any row lock (docs/sql-internals.md, "Schedule lock"), then the slots' jobs_state rows in id order, then the
 -- schedules' state rows in id order, then the roots and the envelopes: the order a settlement takes them in.
-DROP TABLE IF EXISTS pg_temp._adm_groups;
-DROP TABLE IF EXISTS pg_temp._adm_rows;
-DROP TABLE IF EXISTS pg_temp._adm_slots;
-DROP TABLE IF EXISTS pg_temp._adm_states;
-DROP TABLE IF EXISTS pg_temp._adm_valid;
-DROP TABLE IF EXISTS pg_temp._adm_lock;
-CREATE TEMP TABLE _adm_groups ON COMMIT DROP AS
+SELECT FROM pg_advisory_xact_lock_shared({{schedules_lock_key}}, @p_namespace_id) AS admit_schedule_firings_lock;
+
 SELECT
-    g.ordinal, g.job_id, g.expected_job_version, g.schedule_id, g.expected_state_version, g.admit, g.envelope,
-    g.job_ref, g.idempotency_key, g.trigger_message, g.trigger_actor, g.trigger_details
-FROM json_to_recordset(@p_groups::json) AS g (
-    ordinal INT4, job_id BIGINT, expected_job_version BIGINT, schedule_id INT4, expected_state_version BIGINT, admit BOOLEAN,
-    envelope TEXT, job_ref UUID, idempotency_key VARCHAR, trigger_message VARCHAR, trigger_actor VARCHAR, trigger_details TEXT);
-CREATE TEMP TABLE _adm_rows ON COMMIT DROP AS
+FROM (
+    SELECT r.job_id
+    FROM json_to_recordset(@p_groups::json) AS g (job_id BIGINT)
+    INNER JOIN {{schema}}.jobs_state r ON r.job_id = g.job_id
+    WHERE g.job_id IS NOT NULL
+    ORDER BY r.job_id
+    FOR UPDATE OF r
+) admit_schedule_firings_lock;
+
+-- Every schedule state the plan touches whose declaration exists, a member's or a per-occurrence group's own, in id order.
 SELECT
-    a.group_ordinal, a.schedule_id, a.schedule_name, a.expected_version, a.expected_schedule_version,
-    a.next_occurrence_at_utc, a.next_evaluation_at_utc, a.evaluation_status_code,
-    a.pause_ended, a.admitted_details, a.skipped_details, a.expired_details, a.evaluation_error,
-    a.expire_paused, a.check_only
-FROM json_to_recordset(@p_rows::json) AS a (
-    group_ordinal INT4, schedule_id INT4, schedule_name VARCHAR, expected_version BIGINT, expected_schedule_version BIGINT,
-    next_occurrence_at_utc TIMESTAMPTZ, next_evaluation_at_utc TIMESTAMPTZ,
-    evaluation_status_code SMALLINT, pause_ended BOOLEAN, admitted_details TEXT, skipped_details TEXT,
-    expired_details TEXT, evaluation_error VARCHAR, expire_paused BOOLEAN, check_only BOOLEAN);
-CREATE TEMP TABLE _adm_slots (job_id BIGINT NOT NULL, valid BOOLEAN NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _adm_states (schedule_id INT4 NOT NULL, version BIGINT NOT NULL, schedule_version BIGINT NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _adm_valid (ordinal INT4 NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _adm_lock (granted INT4 NOT NULL) ON COMMIT DROP;
-
-INSERT INTO _adm_lock (granted)
-SELECT 1 FROM (SELECT pg_advisory_xact_lock_shared({{schedules_lock_key}}, @p_namespace_id)) AS l;
-
--- An admitting slot group needs the slot Idle at the version it read; a cursor-only group needs only the version.
-INSERT INTO _adm_slots (job_id, valid)
-SELECT g.job_id, r.version = g.expected_job_version AND (NOT g.admit OR r.job_status_code = 40 /* JobStatusCode.Idle */)
-FROM _adm_groups g
-INNER JOIN {{schema}}.jobs_state r ON r.job_id = g.job_id
-WHERE g.job_id IS NOT NULL
-ORDER BY r.job_id
-FOR UPDATE OF r;
-
--- Every schedule state the plan touches, a member's or a per-occurrence group's own, in id order, with its
--- declaration's version; every writer of a declaration holds the schedule lock exclusive, so it reads settled.
-INSERT INTO _adm_states (schedule_id, version, schedule_version)
-SELECT st.schedule_id, st.version, s.version
-FROM {{schema}}.schedules_state st
-INNER JOIN {{schema}}.schedules s ON s.schedule_id = st.schedule_id
-WHERE st.schedule_id IN (
-    SELECT a.schedule_id FROM _adm_rows a
-    UNION
-    SELECT g.schedule_id FROM _adm_groups g WHERE g.schedule_id IS NOT NULL
-)
-ORDER BY st.schedule_id
-FOR UPDATE OF st;
+FROM (
+    SELECT st.schedule_id
+    FROM {{schema}}.schedules_state st
+    INNER JOIN {{schema}}.schedules s ON s.schedule_id = st.schedule_id
+    WHERE st.schedule_id IN (
+        SELECT a.schedule_id FROM json_to_recordset(@p_rows::json) AS a (schedule_id INT4)
+        UNION
+        SELECT g.schedule_id FROM json_to_recordset(@p_groups::json) AS g (schedule_id INT4) WHERE g.schedule_id IS NOT NULL
+    )
+    ORDER BY st.schedule_id
+    FOR UPDATE OF st
+) admit_schedule_firings_lock;
 
 -- A group applies whole or not at all: a slot, a member, or a per-occurrence schedule's own state another writer
 -- moved since the plan read it replans; the state version is what every settlement bumps, and the declaration's is
 -- what a capacity or policy change bumps, so what the plan applied still holds.
-INSERT INTO _adm_valid (ordinal)
-SELECT g.ordinal
-FROM _adm_groups g
-LEFT JOIN _adm_slots s ON s.job_id = g.job_id
-LEFT JOIN _adm_states gs ON gs.schedule_id = g.schedule_id
-WHERE
-    CASE WHEN g.job_id IS NOT NULL THEN s.valid ELSE gs.version = g.expected_state_version END
-    AND NOT EXISTS (
-        SELECT 1
-        FROM _adm_rows a
-        INNER JOIN _adm_states x ON x.schedule_id = a.schedule_id
-        WHERE
-            a.group_ordinal = g.ordinal
-            AND (x.version <> a.expected_version OR x.schedule_version <> a.expected_schedule_version)
+WITH slots AS (
+    -- An admitting slot group needs the slot Idle at the version it read; a cursor-only group needs only the version.
+    SELECT g.job_id, r.version = g.expected_job_version AND (NOT g.admit OR r.job_status_code = 40 /* JobStatusCode.Idle */) AS valid
+    FROM json_to_recordset(@p_groups::json) AS g (job_id BIGINT, expected_job_version BIGINT, admit BOOLEAN)
+    INNER JOIN {{schema}}.jobs_state r ON r.job_id = g.job_id
+    WHERE g.job_id IS NOT NULL
+),
+states AS (
+    -- Every writer of a declaration holds the schedule lock exclusive, so its version reads settled.
+    SELECT st.schedule_id, st.version, s.version AS schedule_version
+    FROM {{schema}}.schedules_state st
+    INNER JOIN {{schema}}.schedules s ON s.schedule_id = st.schedule_id
+    WHERE st.schedule_id IN (
+        SELECT a.schedule_id FROM json_to_recordset(@p_rows::json) AS a (schedule_id INT4)
+        UNION
+        SELECT g.schedule_id FROM json_to_recordset(@p_groups::json) AS g (schedule_id INT4) WHERE g.schedule_id IS NOT NULL
     )
-    -- A suspended namespace admits nothing: a suspension holds the lock exclusive, so it committed before this
-    -- statement read the status, or waits for this transaction.
-    AND EXISTS (
-        SELECT 1 FROM {{schema}}.namespaces n
-        WHERE n.namespace_id = @p_namespace_id AND n.namespace_status_code = 10 /* NamespaceStatusCode.Active */
-    );
+)
+SELECT
+FROM set_config('acta.admit_schedule_firings_valid', ARRAY(
+    SELECT g.ordinal
+    FROM json_to_recordset(@p_groups::json) AS g (ordinal INT4, job_id BIGINT, schedule_id INT4, expected_state_version BIGINT)
+    LEFT JOIN slots s ON s.job_id = g.job_id
+    LEFT JOIN states gs ON gs.schedule_id = g.schedule_id
+    WHERE
+        CASE WHEN g.job_id IS NOT NULL THEN s.valid ELSE gs.version = g.expected_state_version END
+        AND NOT EXISTS (
+            SELECT 1
+            FROM json_to_recordset(@p_rows::json)
+                AS a (group_ordinal INT4, schedule_id INT4, expected_version BIGINT, expected_schedule_version BIGINT)
+            INNER JOIN states x ON x.schedule_id = a.schedule_id
+            WHERE
+                a.group_ordinal = g.ordinal
+                AND (x.version <> a.expected_version OR x.schedule_version <> a.expected_schedule_version)
+        )
+        -- A suspended namespace admits nothing: a suspension holds the lock exclusive, so it committed before this
+        -- statement read the status, or waits for this transaction.
+        AND EXISTS (
+            SELECT 1 FROM {{schema}}.namespaces n
+            WHERE n.namespace_id = @p_namespace_id AND n.namespace_status_code = 10 /* NamespaceStatusCode.Active */
+        )
+)::TEXT, true);
 
 -- An occurrence whose root already exists is not admitted again: its group still moves the cursor past it, and writes
 -- no root, state row, envelope, charge, or admission event. Every admission of the schedule holds its state row, so
 -- no other root under that key can land before this transaction ends.
-UPDATE _adm_groups g
-SET admit = FALSE
-WHERE
-    g.admit
-    AND g.job_id IS NULL
-    AND EXISTS (
-        SELECT 1
-        FROM {{schema}}.jobs d
-        WHERE
-            d.namespace_id = @p_namespace_id
-            AND d.idempotency_key = g.idempotency_key
-            AND d.parent_job_id IS NULL
-    );
-
-UPDATE _adm_rows a
-SET admitted_details = NULL
-FROM _adm_groups g
-WHERE g.ordinal = a.group_ordinal AND g.job_id IS NULL AND NOT g.admit;
+SELECT
+FROM set_config('acta.admit_schedule_firings_rooted', ARRAY(
+    SELECT g.ordinal
+    FROM json_to_recordset(@p_groups::json) AS g (ordinal INT4, job_id BIGINT, admit BOOLEAN, idempotency_key VARCHAR)
+    WHERE
+        g.admit
+        AND g.job_id IS NULL
+        AND EXISTS (
+            SELECT 1
+            FROM {{schema}}.jobs d
+            WHERE
+                d.namespace_id = @p_namespace_id
+                AND d.idempotency_key = g.idempotency_key
+                AND d.parent_job_id IS NULL
+        )
+)::TEXT, true);
 
 UPDATE {{schema}}.jobs_state r
 SET
@@ -110,8 +101,8 @@ SET
     failure_count = 0,
     modified_at_utc = now(),
     version = r.version + 1
-FROM _adm_groups g
-INNER JOIN _adm_valid v ON v.ordinal = g.ordinal
+FROM json_to_recordset(@p_groups::json) AS g (ordinal INT4, job_id BIGINT, admit BOOLEAN)
+INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = g.ordinal
 WHERE r.job_id = g.job_id AND g.admit;
 
 -- A per-occurrence firing is a fresh root: the definition's stored default input, priority, and audit level, the
@@ -122,11 +113,15 @@ INSERT INTO {{schema}}.jobs (
 SELECT
     10 /* JobKindCode.Ordinary */, g.job_ref, g.idempotency_key, @p_namespace_id, js.definition_id, g.schedule_id,
     jd.default_input_format_id, jd.default_input, jd.event_recording_code_effective, now()
-FROM _adm_groups g
-INNER JOIN _adm_valid v ON v.ordinal = g.ordinal
+FROM json_to_recordset(@p_groups::json)
+    AS g (ordinal INT4, job_id BIGINT, schedule_id INT4, admit BOOLEAN, job_ref UUID, idempotency_key VARCHAR)
+INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = g.ordinal
 INNER JOIN {{schema}}.schedules js ON js.schedule_id = g.schedule_id
 INNER JOIN {{schema}}.definitions jd ON jd.definition_id = js.definition_id
-WHERE g.admit AND g.job_id IS NULL
+WHERE
+    g.admit
+    AND g.job_id IS NULL
+    AND g.ordinal <> ALL (current_setting('acta.admit_schedule_firings_rooted')::INT4[])
 ORDER BY g.ordinal;
 
 INSERT INTO {{schema}}.jobs_state (
@@ -135,11 +130,14 @@ INSERT INTO {{schema}}.jobs_state (
 SELECT
     j.job_id, j.namespace_id, NULL, 10 /* JobStatusCode.Ready */, jd.job_priority_code_effective, now(),
     0, 0, NULL, now(), 0
-FROM _adm_groups g
-INNER JOIN _adm_valid v ON v.ordinal = g.ordinal
+FROM json_to_recordset(@p_groups::json) AS g (ordinal INT4, job_id BIGINT, admit BOOLEAN, job_ref UUID)
+INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = g.ordinal
 INNER JOIN {{schema}}.jobs j ON j.job_ref = g.job_ref
 INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
-WHERE g.admit AND g.job_id IS NULL;
+WHERE
+    g.admit
+    AND g.job_id IS NULL
+    AND g.ordinal <> ALL (current_setting('acta.admit_schedule_firings_rooted')::INT4[]);
 
 -- The envelope: on a slot it replaces the settled one of the previous firing, since a Pending one never exists on an
 -- Idle slot; on a root it is the first.
@@ -149,10 +147,10 @@ INSERT INTO {{schema}}.checkpoints (
 SELECT
     COALESCE(g.job_id, root.job_id), 60 /* CheckpointKindCode.Firing */, 'sys.firing', 10 /* CheckpointStatusCode.Pending */,
     1 /* JobPayloadFormat.Json */, convert_to(g.envelope, 'UTF8'), NULL, now(), now(), 0
-FROM _adm_groups g
-INNER JOIN _adm_valid v ON v.ordinal = g.ordinal
+FROM json_to_recordset(@p_groups::json) AS g (ordinal INT4, job_id BIGINT, admit BOOLEAN, envelope TEXT, job_ref UUID)
+INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = g.ordinal
 LEFT JOIN {{schema}}.jobs root ON root.job_ref = g.job_ref
-WHERE g.admit
+WHERE g.admit AND g.ordinal <> ALL (current_setting('acta.admit_schedule_firings_rooted')::INT4[])
 ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
     checkpoint_status_code = EXCLUDED.checkpoint_status_code,
     value_format_id = EXCLUDED.value_format_id,
@@ -167,12 +165,18 @@ SET
     next_occurrence_at_utc = a.next_occurrence_at_utc,
     next_evaluation_at_utc = a.next_evaluation_at_utc,
     evaluation_status_code = a.evaluation_status_code,
-    outstanding_count = st.outstanding_count + CASE WHEN g.admit AND g.job_id IS NULL THEN 1 ELSE 0 END,
+    outstanding_count = st.outstanding_count + CASE
+        WHEN g.admit AND g.job_id IS NULL AND g.ordinal <> ALL (current_setting('acta.admit_schedule_firings_rooted')::INT4[])
+            THEN 1
+        ELSE 0
+    END,
     modified_at_utc = now(),
     version = st.version + 1
-FROM _adm_rows a
-INNER JOIN _adm_valid v ON v.ordinal = a.group_ordinal
-INNER JOIN _adm_groups g ON g.ordinal = a.group_ordinal
+FROM json_to_recordset(@p_rows::json) AS a (
+    group_ordinal INT4, schedule_id INT4, next_occurrence_at_utc TIMESTAMPTZ, next_evaluation_at_utc TIMESTAMPTZ,
+    evaluation_status_code SMALLINT, check_only BOOLEAN)
+INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = a.group_ordinal
+INNER JOIN json_to_recordset(@p_groups::json) AS g (ordinal INT4, job_id BIGINT, admit BOOLEAN) ON g.ordinal = a.group_ordinal
 WHERE st.schedule_id = a.schedule_id AND NOT a.check_only;
 
 -- A manual root moves no cursor; it is charged on its own.
@@ -181,13 +185,18 @@ SET
     outstanding_count = st.outstanding_count + 1,
     modified_at_utc = now(),
     version = st.version + 1
-FROM _adm_groups g
-INNER JOIN _adm_valid v ON v.ordinal = g.ordinal
+FROM json_to_recordset(@p_groups::json) AS g (ordinal INT4, job_id BIGINT, schedule_id INT4, admit BOOLEAN)
+INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = g.ordinal
 WHERE
     st.schedule_id = g.schedule_id
     AND g.admit
     AND g.job_id IS NULL
-    AND NOT EXISTS (SELECT 1 FROM _adm_rows a WHERE a.group_ordinal = g.ordinal AND NOT a.check_only);
+    AND g.ordinal <> ALL (current_setting('acta.admit_schedule_firings_rooted')::INT4[])
+    AND NOT EXISTS (
+        SELECT 1
+        FROM json_to_recordset(@p_rows::json) AS a (group_ordinal INT4, check_only BOOLEAN)
+        WHERE a.group_ordinal = g.ordinal AND NOT a.check_only
+    );
 
 -- An elapsed timed pause ends here, the one place the admitter touches the schedules row.
 UPDATE {{schema}}.schedules js
@@ -197,8 +206,8 @@ SET
     pause_message = NULL,
     modified_at_utc = now(),
     version = js.version + 1
-FROM _adm_rows a
-INNER JOIN _adm_valid v ON v.ordinal = a.group_ordinal
+FROM json_to_recordset(@p_rows::json) AS a (group_ordinal INT4, schedule_id INT4, pause_ended BOOLEAN)
+INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = a.group_ordinal
 WHERE js.schedule_id = a.schedule_id AND a.pause_ended AND js.schedule_status_code = 30 /* ScheduleStatusCode.Paused */;
 
 -- An occurrence that expired unadmitted under the Pause action stops the schedule for an operator.
@@ -209,13 +218,28 @@ SET
     pause_message = 'Paused by the expiration policy: an occurrence expired unadmitted.',
     modified_at_utc = now(),
     version = js.version + 1
-FROM _adm_rows a
-INNER JOIN _adm_valid v ON v.ordinal = a.group_ordinal
+FROM json_to_recordset(@p_rows::json) AS a (group_ordinal INT4, schedule_id INT4, expire_paused BOOLEAN)
+INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = a.group_ordinal
 WHERE js.schedule_id = a.schedule_id AND a.expire_paused AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */;
 
 -- Decision evidence: an expired or skipped range and an admission at Audit, and from ordinal 4 on, at every level, a
 -- pause that ends, an expiry pause, a manual trigger, a failing evaluation. A slot's decisions hang on the slot, a
 -- per-occurrence admission or trigger on its root, the rest on the definition. A schedule name is dotted kebab ASCII.
+WITH plan_rows AS (
+    SELECT *
+    FROM json_to_recordset(@p_rows::json) AS a (
+        group_ordinal INT4, schedule_id INT4, schedule_name VARCHAR, pause_ended BOOLEAN, admitted_details TEXT,
+        skipped_details TEXT, expired_details TEXT, evaluation_error VARCHAR, expire_paused BOOLEAN)
+),
+plan_groups AS (
+    SELECT
+        g.ordinal, g.job_id, g.schedule_id,
+        g.admit AND g.ordinal <> ALL (current_setting('acta.admit_schedule_firings_rooted')::INT4[]) AS admit,
+        g.job_ref, g.trigger_message, g.trigger_actor, g.trigger_details
+    FROM json_to_recordset(@p_groups::json) AS g (
+        ordinal INT4, job_id BIGINT, schedule_id INT4, admit BOOLEAN, job_ref UUID, trigger_message VARCHAR,
+        trigger_actor VARCHAR, trigger_details TEXT)
+)
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
     entity_code, entity_id,
@@ -241,32 +265,35 @@ FROM (
         COALESCE(j.event_recording_code, jd.event_recording_code_effective) AS event_recording_code
     FROM (
         SELECT a.group_ordinal, a.schedule_id, 1 AS ord, 41 /* EventCode.ScheduleSkipped */ AS event_code, a.expired_details AS details, NULL::VARCHAR AS event_message
-        FROM _adm_rows a
+        FROM plan_rows a
         UNION ALL
         SELECT a.group_ordinal, a.schedule_id, 2, 41 /* EventCode.ScheduleSkipped */, a.skipped_details, NULL
-        FROM _adm_rows a
+        FROM plan_rows a
         UNION ALL
+        -- A per-occurrence group that admits nothing records no admission.
         SELECT a.group_ordinal, a.schedule_id, 3, 34 /* EventCode.ScheduleAdmitted */, a.admitted_details, NULL
-        FROM _adm_rows a
+        FROM plan_rows a
+        INNER JOIN plan_groups g ON g.ordinal = a.group_ordinal
+        WHERE g.job_id IS NOT NULL OR g.admit
         UNION ALL
         SELECT a.group_ordinal, a.schedule_id, 4, 37 /* EventCode.SchedulePauseExpired */, '{"schedule":"' || a.schedule_name || '"}', NULL
-        FROM _adm_rows a
+        FROM plan_rows a
         WHERE a.pause_ended
         UNION ALL
         SELECT a.group_ordinal, a.schedule_id, 5, 38 /* EventCode.SchedulePaused */, '{"schedule":"' || a.schedule_name || '","reason":"expired"}', NULL
-        FROM _adm_rows a
+        FROM plan_rows a
         WHERE a.expire_paused
         UNION ALL
         SELECT g.ordinal, g.schedule_id, 6, 42 /* EventCode.ScheduleTriggered */, g.trigger_details, g.trigger_message
-        FROM _adm_groups g
+        FROM plan_groups g
         WHERE g.job_id IS NULL AND g.admit AND g.trigger_details IS NOT NULL
         UNION ALL
         SELECT a.group_ordinal, a.schedule_id, 7, 35 /* EventCode.ScheduleEvaluationFailed */, '{"schedule":"' || a.schedule_name || '"}', a.evaluation_error
-        FROM _adm_rows a
+        FROM plan_rows a
         WHERE a.evaluation_error IS NOT NULL
     ) x
-    INNER JOIN _adm_valid v ON v.ordinal = x.group_ordinal
-    INNER JOIN _adm_groups g ON g.ordinal = x.group_ordinal
+    INNER JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = x.group_ordinal
+    INNER JOIN plan_groups g ON g.ordinal = x.group_ordinal
     INNER JOIN {{schema}}.schedules js ON js.schedule_id = x.schedule_id
     INNER JOIN {{schema}}.definitions jd ON jd.definition_id = js.definition_id
     LEFT JOIN {{schema}}.jobs j ON j.job_id = g.job_id
@@ -277,5 +304,5 @@ WHERE (k.event_recording_code = 20 /* EventRecordingCode.Audit */ OR k.ord >= 4)
 ORDER BY k.schedule_id, k.ord;
 
 SELECT g.ordinal, (v.ordinal IS NOT NULL) AS applied
-FROM _adm_groups g
-LEFT JOIN _adm_valid v ON v.ordinal = g.ordinal;
+FROM json_to_recordset(@p_groups::json) AS g (ordinal INT4)
+LEFT JOIN unnest(current_setting('acta.admit_schedule_firings_valid')::INT4[]) AS v (ordinal) ON v.ordinal = g.ordinal;

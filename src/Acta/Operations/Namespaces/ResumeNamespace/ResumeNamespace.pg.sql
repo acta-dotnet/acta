@@ -23,6 +23,7 @@ audit AS (
         5 /* EntityCode.Namespace */, r.namespace_id,
         @p_event_message, @p_actor, @p_details_format_id, @p_details
     FROM resumed r
+    RETURNING 1
 )
 SELECT 1 /* ControlAction.Applied */::SMALLINT AS action, r.version AS version
 FROM resumed r

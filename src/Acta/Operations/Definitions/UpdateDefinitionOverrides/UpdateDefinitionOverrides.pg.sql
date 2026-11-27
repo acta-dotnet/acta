@@ -1,32 +1,30 @@
--- One batch, one implicit transaction; only the final SELECT returns rows. The definition row is locked and
+-- One batch, one transaction; only the final SELECT selects a column. The definition row is locked and
 -- updated only at the expected version; its meter key comes from base columns the update leaves alone.
 
 -- The namespace's schedule lock, exclusive, before any row lock (docs/sql-internals.md, "Schedule lock"): the
 -- definition row and then its slot lock below, and registration writes the slot before its schedules check the row.
-DROP TABLE IF EXISTS pg_temp._update_definition_overrides_lock;
-CREATE TEMP TABLE _update_definition_overrides_lock ON COMMIT DROP AS
-SELECT 1 AS granted
+SELECT
+FROM {{schema}}.definitions jd, pg_advisory_xact_lock({{schedules_lock_key}}, jd.namespace_id) AS update_definition_overrides_lock
+WHERE jd.definition_id = @p_definition_id;
+
+SELECT
 FROM (
-    SELECT pg_advisory_xact_lock({{schedules_lock_key}}, jd.namespace_id)
+    SELECT jd.definition_id
     FROM {{schema}}.definitions jd
     WHERE jd.definition_id = @p_definition_id
-) AS l;
+    FOR UPDATE
+) update_definition_overrides_lock;
 
-DROP TABLE IF EXISTS pg_temp._update_definition_overrides;
-CREATE TEMP TABLE _update_definition_overrides (
-    namespace_id INT4 NOT NULL,
-    version BIGINT NOT NULL,
-    meter VARCHAR NOT NULL,
-    stamp TIMESTAMPTZ NOT NULL
-) ON COMMIT DROP;
-
--- The definitions stamp, taken after the lock (docs/sql-internals.md, "Schedule lock").
-INSERT INTO _update_definition_overrides (namespace_id, version, meter, stamp)
-SELECT jd.namespace_id, jd.version, lower(COALESCE(jd.rate_name, jd.definition_name)),
-    GREATEST(statement_timestamp(), (SELECT MAX(d.modified_at_utc) FROM {{schema}}.definitions d WHERE d.namespace_id = jd.namespace_id) + interval '1 microsecond')
-FROM {{schema}}.definitions jd
-WHERE jd.definition_id = @p_definition_id
-FOR UPDATE;
+-- The locked row before the update, and the definitions stamp, taken after the lock (docs/sql-internals.md, "Schedule lock").
+SELECT FROM set_config('acta.update_definition_overrides_target', COALESCE((
+    SELECT json_agg(t)::text
+    FROM (
+        SELECT jd.namespace_id, jd.version, lower(COALESCE(jd.rate_name, jd.definition_name)) AS meter,
+            GREATEST(statement_timestamp(), (SELECT MAX(d.modified_at_utc) FROM {{schema}}.definitions d WHERE d.namespace_id = jd.namespace_id) + interval '1 microsecond') AS stamp
+        FROM {{schema}}.definitions jd
+        WHERE jd.definition_id = @p_definition_id
+    ) t
+), '[]'), true);
 
 UPDATE {{schema}}.definitions
 SET
@@ -45,7 +43,9 @@ SET
     runbook_url_override = @p_runbook_url_override,
     display_name_override = @p_display_name_override,
     description_override = @p_description_override,
-    modified_at_utc = (SELECT t.stamp FROM _update_definition_overrides t),
+    modified_at_utc = (
+        SELECT t.stamp FROM json_to_recordset(current_setting('acta.update_definition_overrides_target')::json) AS t (stamp TIMESTAMPTZ)
+    ),
     version = version + 1
 WHERE definition_id = @p_definition_id AND version = @p_version;
 
@@ -56,7 +56,8 @@ SET
     rate_limit_override = @p_rate_limit_override,
     modified_at_utc = t.stamp,
     version = sib.version + 1
-FROM _update_definition_overrides t
+FROM json_to_recordset(current_setting('acta.update_definition_overrides_target')::json)
+    AS t (namespace_id INT4, version BIGINT, meter VARCHAR, stamp TIMESTAMPTZ)
 WHERE
     t.version = @p_version
     AND sib.namespace_id = t.namespace_id
@@ -69,7 +70,8 @@ WHERE
 UPDATE {{schema}}.jobs j
 SET event_recording_code = jd.event_recording_code_effective
 FROM {{schema}}.definitions jd
-INNER JOIN _update_definition_overrides t ON t.version = @p_version
+INNER JOIN json_to_recordset(current_setting('acta.update_definition_overrides_target')::json) AS t (version BIGINT)
+    ON t.version = @p_version
 WHERE
     jd.definition_id = @p_definition_id
     AND j.definition_id = jd.definition_id
@@ -84,7 +86,8 @@ SET
     modified_at_utc = now(),
     version = js.version + 1
 FROM {{schema}}.definitions jd
-INNER JOIN _update_definition_overrides t ON t.version = @p_version
+INNER JOIN json_to_recordset(current_setting('acta.update_definition_overrides_target')::json) AS t (version BIGINT)
+    ON t.version = @p_version
 INNER JOIN {{schema}}.jobs j ON j.definition_id = jd.definition_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */
 WHERE
     jd.definition_id = @p_definition_id
@@ -103,7 +106,7 @@ SELECT
     3 /* EntityCode.Definition */, @p_definition_id,
     @p_definition_id,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
-FROM _update_definition_overrides t
+FROM json_to_recordset(current_setting('acta.update_definition_overrides_target')::json) AS t (namespace_id INT4, version BIGINT)
 WHERE t.version = @p_version;
 
 SELECT
@@ -114,4 +117,5 @@ SELECT
     END::SMALLINT AS action,
     CASE WHEN t.version = @p_version THEN t.version + 1 ELSE t.version END AS version
 FROM (SELECT 1) one
-LEFT JOIN _update_definition_overrides t ON true;
+LEFT JOIN json_to_recordset(current_setting('acta.update_definition_overrides_target')::json) AS t (namespace_id INT4, version BIGINT)
+    ON true;

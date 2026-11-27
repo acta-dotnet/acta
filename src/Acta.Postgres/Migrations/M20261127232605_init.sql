@@ -2092,6 +2092,7 @@ $$;
 
 -- Lock order: the batch's lanes in id order, then the parent rows (docs/sql-internals.md,
 -- "Lane lock order").
+-- The arrays are the binder's, one element per row of the batch, and are not validated.
 CREATE OR REPLACE FUNCTION {{schema}}.enqueue_jobs(
     p_b_ordinal INT4 [],
     p_b_job_ref UUID [],
@@ -2119,7 +2120,6 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     batch_count INT4;
-    inserted_count INT4;
     resolved_count INT4;
     laned_count INT4;
     ns_active_count INT4;
@@ -2128,8 +2128,39 @@ DECLARE
     parent_locked INT4;
     lane_count INT4;
     locked_count INT4;
-    locked_lane RECORD;
+    held_by_other_tenant BOOLEAN;
     v_lane VARCHAR [];
+    -- The batch's lanes in namespace and name order, and the ones the last lock statement held, in id order.
+    v_lane_ns INT4 [];
+    v_lane_ns_name VARCHAR [];
+    v_lane_name VARCHAR [];
+    v_locked_id BIGINT [];
+    v_locked_ns_name VARCHAR [];
+    v_locked_name VARCHAR [];
+    v_locked_busy BOOLEAN [];
+    -- The staged batch: element i of every array is one row, in job id order.
+    s_job_id BIGINT [];
+    s_ordinal INT4 [];
+    s_job_ref UUID [];
+    s_parent_job_id BIGINT [];
+    s_lineage_root_job_id BIGINT [];
+    s_idempotency_key VARCHAR [];
+    s_correlation_key VARCHAR [];
+    s_namespace_id INT4 [];
+    s_definition_id INT4 [];
+    s_tenant_id INT4 [];
+    s_input_format_id SMALLINT [];
+    s_input BYTEA [];
+    s_concurrency_key VARCHAR [];
+    s_event_recording_code SMALLINT [];
+    s_job_priority_code SMALLINT [];
+    s_next_run_at_utc TIMESTAMPTZ [];
+    s_lane_id BIGINT [];
+    s_lane_busy BOOLEAN [];
+    s_inserted BOOLEAN [];
+    s_held_id BIGINT [];
+    s_held_ref UUID [];
+    v_root_ids BIGINT [];
 BEGIN
 
     batch_count := COALESCE(array_length(p_b_ordinal, 1), 0);
@@ -2141,7 +2172,8 @@ BEGIN
         COUNT(*) FILTER (WHERE COALESCE(b.lane, jd.lane_name) IS NOT NULL),
         array_agg(COALESCE(b.lane, jd.lane_name) ORDER BY b.ord)
     INTO resolved_count, laned_count, v_lane
-    FROM unnest(p_b_namespace_name, p_b_job_name, p_b_lane_name) WITH ORDINALITY AS b(namespace_name, job_name, lane, ord)
+    FROM unnest(p_b_namespace_name, p_b_job_name, COALESCE(p_b_lane_name, ARRAY[]::VARCHAR []))
+        WITH ORDINALITY AS b(namespace_name, job_name, lane, ord)
     INNER JOIN {{schema}}.namespaces ns ON ns.namespace_name = b.namespace_name
     INNER JOIN {{schema}}.definitions jd
         ON jd.namespace_id = ns.namespace_id
@@ -2180,26 +2212,21 @@ BEGIN
     END IF;
 
     -- Missing lanes are inserted in namespace and name order, then the whole set is locked in id order
-    -- (docs/sql-internals.md, "Lane lock order"). An unlaned batch skips all of it, the
-    -- lane table's per-call temp-table create included.
+    -- (docs/sql-internals.md, "Lane lock order"). An unlaned batch skips all of it.
     lane_count := 0;
     IF laned_count > 0 THEN
-        CREATE TEMP TABLE IF NOT EXISTS _enq_lanes (
-            namespace_id INT4 NOT NULL,
-            lane_name VARCHAR NOT NULL,
-            lane_id BIGINT,
-            busy BOOLEAN,
-            PRIMARY KEY (namespace_id, lane_name)
-        ) ON COMMIT DROP;
-        TRUNCATE _enq_lanes;
-
-        INSERT INTO _enq_lanes (namespace_id, lane_name)
-        SELECT DISTINCT ns.namespace_id, b.lane
-        FROM unnest(p_b_namespace_name, v_lane) AS b(namespace_name, lane)
-        INNER JOIN {{schema}}.namespaces ns ON ns.namespace_name = b.namespace_name
-        WHERE b.lane IS NOT NULL;
-
-        SELECT COUNT(*) INTO lane_count FROM _enq_lanes;
+        SELECT
+            array_agg(d.namespace_id ORDER BY d.namespace_id, d.lane_name),
+            array_agg(d.namespace_name ORDER BY d.namespace_id, d.lane_name),
+            array_agg(d.lane_name ORDER BY d.namespace_id, d.lane_name),
+            COUNT(*)
+        INTO v_lane_ns, v_lane_ns_name, v_lane_name, lane_count
+        FROM (
+            SELECT DISTINCT ns.namespace_id, ns.namespace_name, b.lane AS lane_name
+            FROM unnest(p_b_namespace_name, v_lane) AS b(namespace_name, lane)
+            INNER JOIN {{schema}}.namespaces ns ON ns.namespace_name = b.namespace_name
+            WHERE b.lane IS NOT NULL
+        ) d;
 
         -- Ready versus Blocked is read after the lane locks, which only a per-statement snapshot sees.
         IF current_setting('transaction_isolation') <> 'read committed' THEN
@@ -2210,7 +2237,7 @@ BEGIN
         LOOP
             INSERT INTO {{schema}}.lanes (namespace_id, lane_name, created_at_utc)
             SELECT e.namespace_id, e.lane_name, now()
-            FROM _enq_lanes e
+            FROM unnest(v_lane_ns, v_lane_name) AS e(namespace_id, lane_name)
             WHERE NOT EXISTS (
                 SELECT 1
                 FROM {{schema}}.lanes l
@@ -2219,39 +2246,42 @@ BEGIN
             ORDER BY e.namespace_id, e.lane_name
             ON CONFLICT (namespace_id, lane_name) DO NOTHING;
 
-            -- Only a row this loop locked records its id, so a lane that another transaction creates
-            -- after the lock statement cannot pass for a locked one.
-            UPDATE _enq_lanes SET lane_id = NULL WHERE lane_id IS NOT NULL;
-            FOR locked_lane IN
-                SELECT l.lane_id, l.namespace_id, l.lane_name
+            -- Only a row this statement locked is held, so a lane that another transaction creates after it
+            -- cannot pass for a locked one.
+            SELECT
+                array_agg(k.lane_id ORDER BY k.lane_id),
+                array_agg(k.namespace_name ORDER BY k.lane_id),
+                array_agg(k.lane_name ORDER BY k.lane_id),
+                COUNT(*)
+            INTO v_locked_id, v_locked_ns_name, v_locked_name, locked_count
+            FROM (
+                SELECT l.lane_id, e.namespace_name, l.lane_name
                 FROM {{schema}}.lanes l
-                INNER JOIN _enq_lanes e ON e.namespace_id = l.namespace_id AND e.lane_name = l.lane_name
+                INNER JOIN unnest(v_lane_ns, v_lane_ns_name, v_lane_name) AS e(namespace_id, namespace_name, lane_name)
+                    ON e.namespace_id = l.namespace_id AND e.lane_name = l.lane_name
                 ORDER BY l.lane_id
                 FOR UPDATE OF l
-            LOOP
-                UPDATE _enq_lanes e
-                SET lane_id = locked_lane.lane_id
-                WHERE e.namespace_id = locked_lane.namespace_id AND e.lane_name = locked_lane.lane_name;
-            END LOOP;
+            ) k;
 
-            SELECT COUNT(*) INTO locked_count FROM _enq_lanes e WHERE e.lane_id IS NOT NULL;
             EXIT WHEN locked_count = lane_count;
         END LOOP;
 
         -- Under the lane locks, one probe per lane records whether an unfinished member is already there.
-        UPDATE _enq_lanes e
-        SET busy = EXISTS (
-            SELECT 1
-            FROM {{schema}}.jobs_state m
-            WHERE
-                m.lane_id = e.lane_id
-                AND m.lane_id IS NOT NULL
-                AND m.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
-                )
-        )
-        WHERE e.lane_id IS NOT NULL;
+        SELECT array_agg(
+            EXISTS (
+                SELECT 1
+                FROM {{schema}}.jobs_state m
+                WHERE
+                    m.lane_id = e.lane_id
+                    AND m.lane_id IS NOT NULL
+                    AND m.job_status_code IN (
+                        10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
+                        30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                    )
+            )
+            ORDER BY e.lane_id)
+        INTO v_locked_busy
+        FROM unnest(v_locked_id) AS e(lane_id);
     END IF;
 
     SELECT COUNT(*) INTO parent_count
@@ -2346,38 +2376,6 @@ BEGIN
             USING ERRCODE = 'P0001';
     END IF;
 
-    -- Resolve catalog + pre-allocate the job id ONCE into a temp table keyed by that id, so the inserts
-    -- below read a staged, ANALYZEd set instead of re-joining a catalog CTE the planner sizes at ~1 row
-    -- (which forces batch-rescanning Nested Loops once the job state sits in its own table).
-
-    -- An open transaction keeps the temp table an older routine made across a migration, so new columns take a new name.
-    CREATE TEMP TABLE IF NOT EXISTS _enq_rows (
-        job_id BIGINT PRIMARY KEY,
-        ordinal INT4 NOT NULL,
-        job_ref UUID NOT NULL,
-        parent_job_id BIGINT,
-        lineage_root_job_id BIGINT,
-        idempotency_key VARCHAR,
-        correlation_key VARCHAR,
-        namespace_id INT4 NOT NULL,
-        definition_id INT4 NOT NULL,
-        tenant_id INT4,
-        input_format_id SMALLINT NOT NULL,
-        input BYTEA,
-        concurrency_key VARCHAR,
-        event_recording_code SMALLINT NOT NULL,
-        job_priority_code SMALLINT NOT NULL,
-        next_run_at_utc TIMESTAMPTZ NOT NULL,
-        is_child BOOLEAN NOT NULL,
-        lane VARCHAR,
-        lane_id BIGINT,
-        lane_busy BOOLEAN,
-        held_id BIGINT,
-        held_ref UUID,
-        held_tenant INT4
-    ) ON COMMIT DROP;
-    TRUNCATE _enq_rows;
-
     -- Ids are drawn first and handed out by rank, so job-id order equals ordinal order however the
     -- sequence calls interleave: a lane runs in job-id order, which must be the caller's batch order.
     WITH drawn AS (
@@ -2391,6 +2389,8 @@ BEGIN
     batch_rows AS (
         SELECT
             b.*,
+            el.lane_id,
+            el.busy AS lane_busy,
             row_number() OVER (ORDER BY b.ordinal) AS rn
         FROM unnest(
             p_b_ordinal, p_b_job_ref, p_b_namespace_name, p_b_job_name,
@@ -2401,100 +2401,101 @@ BEGIN
             idempotency_key, correlation_key, priority_override,
             input_format_id, input, concurrency_key, next_run_at_utc,
             delay_seconds, parent_job_id, tenant_name, lane)
+        -- The locked lanes join the batch here, by namespace name, before any catalog join: a generic plan sizes the two
+        -- arrays alike and hashes one, where after the catalog joins it can rescan the lane array once per row.
+        LEFT JOIN unnest(v_locked_ns_name, v_locked_name, v_locked_id, v_locked_busy) AS el(namespace_name, lane_name, lane_id, busy)
+            ON el.namespace_name = b.namespace_name AND el.lane_name = b.lane
+    ),
+    staged AS (
+        SELECT
+            ri.job_id,
+            b.ordinal,
+            b.job_ref,
+            b.parent_job_id,
+            CASE WHEN b.parent_job_id IS NOT NULL THEN COALESCE(pj.lineage_root_job_id, pj.job_id) END AS lineage_root_job_id,
+            b.idempotency_key,
+            COALESCE(b.correlation_key, pj.correlation_key) AS correlation_key,
+            ns.namespace_id,
+            jd.definition_id,
+            -- A named tenant passed the Forbidden check above; a definition that turned Forbidden since must not drop it.
+            CASE
+                WHEN b.tenant_name IS NOT NULL THEN t.tenant_id
+                WHEN jd.tenant_requirement_code = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
+                ELSE pj.tenant_id
+            END AS tenant_id,
+            b.input_format_id,
+            b.input,
+            b.concurrency_key,
+            jd.event_recording_code_effective AS event_recording_code,
+            COALESCE(b.priority_override, jd.job_priority_code_effective) AS job_priority_code,
+            COALESCE(b.next_run_at_utc, now() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second') AS next_run_at_utc,
+            b.lane_id,
+            b.lane_busy
+        FROM batch_rows b
+        INNER JOIN ranked_ids ri ON ri.rn = b.rn
+        -- By name alone, every status judged above: a status filter here would drop the row of a namespace suspended
+        -- while the batch waited, committing the rest, or store a named tenant's job without its tenant.
+        INNER JOIN {{schema}}.namespaces ns ON ns.namespace_name = b.namespace_name
+        INNER JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = b.job_name
+        LEFT JOIN {{schema}}.tenants t ON t.tenant_name = b.tenant_name
+        LEFT JOIN {{schema}}.jobs pj ON pj.job_id = b.parent_job_id
     )
-    INSERT INTO _enq_rows (
-        job_id,
-        ordinal,
-        job_ref,
-        parent_job_id,
-        lineage_root_job_id,
-        idempotency_key,
-        correlation_key,
-        namespace_id,
-        definition_id,
-        tenant_id,
-        input_format_id,
-        input,
-        concurrency_key,
-        event_recording_code,
-        job_priority_code,
-        next_run_at_utc,
-        is_child,
-        lane)
     SELECT
-        ri.job_id,
-        b.ordinal,
-        b.job_ref,
-        b.parent_job_id,
-        CASE WHEN b.parent_job_id IS NOT NULL THEN COALESCE(pj.lineage_root_job_id, pj.job_id) END,
-        b.idempotency_key,
-        COALESCE(b.correlation_key, pj.correlation_key),
-        ns.namespace_id,
-        jd.definition_id,
-        -- A named tenant passed the Forbidden check above; a definition that turned Forbidden since must not drop it.
-        CASE
-            WHEN b.tenant_name IS NOT NULL THEN t.tenant_id
-            WHEN jd.tenant_requirement_code = 30 /* TenantRequirementCode.Forbidden */ THEN NULL
-            ELSE pj.tenant_id
-        END,
-        b.input_format_id,
-        b.input,
-        b.concurrency_key,
-        jd.event_recording_code_effective,
-        COALESCE(b.priority_override, jd.job_priority_code_effective),
-        COALESCE(b.next_run_at_utc, now() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second'),
-        (b.parent_job_id IS NOT NULL),
-        b.lane
-    FROM batch_rows b
-    INNER JOIN ranked_ids ri ON ri.rn = b.rn
-    -- By name alone, every status judged above: a status filter here would drop the row of a namespace suspended
-    -- while the batch waited, committing the rest, or store a named tenant's job without its tenant.
-    INNER JOIN {{schema}}.namespaces ns ON ns.namespace_name = b.namespace_name
-    INNER JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = b.job_name
-    LEFT JOIN {{schema}}.tenants t ON t.tenant_name = b.tenant_name
-    LEFT JOIN {{schema}}.jobs pj ON pj.job_id = b.parent_job_id;
+        array_agg(s.job_id ORDER BY s.job_id),
+        array_agg(s.ordinal ORDER BY s.job_id),
+        array_agg(s.job_ref ORDER BY s.job_id),
+        array_agg(s.parent_job_id ORDER BY s.job_id),
+        array_agg(s.lineage_root_job_id ORDER BY s.job_id),
+        array_agg(s.idempotency_key ORDER BY s.job_id),
+        array_agg(s.correlation_key ORDER BY s.job_id),
+        array_agg(s.namespace_id ORDER BY s.job_id),
+        array_agg(s.definition_id ORDER BY s.job_id),
+        array_agg(s.tenant_id ORDER BY s.job_id),
+        array_agg(s.input_format_id ORDER BY s.job_id),
+        array_agg(s.input ORDER BY s.job_id),
+        array_agg(s.concurrency_key ORDER BY s.job_id),
+        array_agg(s.event_recording_code ORDER BY s.job_id),
+        array_agg(s.job_priority_code ORDER BY s.job_id),
+        array_agg(s.next_run_at_utc ORDER BY s.job_id),
+        array_agg(s.lane_id ORDER BY s.job_id),
+        array_agg(s.lane_busy ORDER BY s.job_id)
+    INTO
+        s_job_id, s_ordinal, s_job_ref, s_parent_job_id, s_lineage_root_job_id, s_idempotency_key, s_correlation_key,
+        s_namespace_id, s_definition_id, s_tenant_id, s_input_format_id, s_input, s_concurrency_key,
+        s_event_recording_code, s_job_priority_code, s_next_run_at_utc, s_lane_id, s_lane_busy
+    FROM staged s;
 
-    IF lane_count > 0 THEN
-        UPDATE _enq_rows e
-        SET lane_id = el.lane_id, lane_busy = el.busy
-        FROM _enq_lanes el
-        WHERE el.namespace_id = e.namespace_id AND el.lane_name = e.lane;
-
-        -- A child may not wait behind an unfinished ancestor in its own lane: the ancestor waits for it.
-        IF parent_count > 0 THEN
-            IF EXISTS (
-                WITH RECURSIVE ancestors AS (
-                    SELECT e.lane_id, a.job_id, a.parent_job_id
-                    FROM _enq_rows e
-                    INNER JOIN {{schema}}.jobs a ON a.job_id = e.parent_job_id
-                    WHERE e.lane_id IS NOT NULL
-                    UNION ALL
-                    SELECT c.lane_id, a.job_id, a.parent_job_id
-                    FROM {{schema}}.jobs a
-                    INNER JOIN ancestors c ON a.job_id = c.parent_job_id
+    -- A child may not wait behind an unfinished ancestor in its own lane: the ancestor waits for it.
+    IF lane_count > 0 AND parent_count > 0 THEN
+        IF EXISTS (
+            WITH RECURSIVE ancestors AS (
+                SELECT e.lane_id, a.job_id, a.parent_job_id
+                FROM unnest(s_lane_id, s_parent_job_id) AS e(lane_id, parent_job_id)
+                INNER JOIN {{schema}}.jobs a ON a.job_id = e.parent_job_id
+                WHERE e.lane_id IS NOT NULL
+                UNION ALL
+                SELECT c.lane_id, a.job_id, a.parent_job_id
+                FROM {{schema}}.jobs a
+                INNER JOIN ancestors c ON a.job_id = c.parent_job_id
+            )
+            SELECT 1
+            FROM ancestors c
+            INNER JOIN {{schema}}.jobs_state ar ON ar.job_id = c.job_id
+            WHERE
+                ar.lane_id = c.lane_id
+                AND ar.job_status_code IN (
+                    10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
+                    30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
                 )
-                SELECT 1
-                FROM ancestors c
-                INNER JOIN {{schema}}.jobs_state ar ON ar.job_id = c.job_id
-                WHERE
-                    ar.lane_id = c.lane_id
-                    AND ar.job_status_code IN (
-                        10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                        30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
-                    )
-            ) THEN
-                RAISE EXCEPTION 'ACTA:ENQ_ANCESTOR_LANE:Enqueue rejected: one or more child rows name the lane of an unfinished ancestor, so they would wait behind the ancestor that waits for them.'
-                    USING ERRCODE = 'P0001';
-            END IF;
+        ) THEN
+            RAISE EXCEPTION 'ACTA:ENQ_ANCESTOR_LANE:Enqueue rejected: one or more child rows name the lane of an unfinished ancestor, so they would wait behind the ancestor that waits for them.'
+                USING ERRCODE = 'P0001';
         END IF;
     END IF;
 
-    -- Give the planner real row counts for the staged set so the inserts below stay hash/index joins.
-    ANALYZE _enq_rows;
-
-    -- The inserts run as one statement and the outcomes are read by the next: a row skipped because a
-    -- concurrent producer committed its key while this one waited is invisible to this statement's snapshot,
-    -- and only a later statement's sees it to return its id (the register_tenant pattern).
+    -- The roots, then the children with the state and tag rows of both, since CockroachDB writes a table once a
+    -- statement. A later statement reads the outcomes: a row skipped because a concurrent producer committed its key
+    -- while this one waited is invisible to the inserting statement's snapshot (the register_tenant pattern).
     WITH inserted_root AS (
         INSERT INTO {{schema}}.jobs (
             job_kind_code,
@@ -2529,14 +2530,20 @@ BEGIN
             e.concurrency_key,
             e.event_recording_code,
             now()
-        FROM _enq_rows e
-        WHERE NOT e.is_child
+        FROM unnest(
+            s_job_id, s_job_ref, s_parent_job_id, s_idempotency_key, s_correlation_key, s_namespace_id,
+            s_definition_id, s_tenant_id, s_input_format_id, s_input, s_concurrency_key, s_event_recording_code
+        ) AS e(job_id, job_ref, parent_job_id, idempotency_key, correlation_key, namespace_id,
+            definition_id, tenant_id, input_format_id, input, concurrency_key, event_recording_code)
+        WHERE e.parent_job_id IS NULL
         ON CONFLICT (namespace_id, idempotency_key)
             WHERE idempotency_key IS NOT NULL AND parent_job_id IS NULL
             DO NOTHING
         RETURNING jobs.job_id
-    ),
-    inserted_child AS (
+    )
+    SELECT array_agg(r.job_id) INTO v_root_ids FROM inserted_root r;
+
+    WITH inserted_child AS (
         INSERT INTO {{schema}}.jobs (
             job_kind_code,
             job_id,
@@ -2570,21 +2577,30 @@ BEGIN
             e.concurrency_key,
             e.event_recording_code,
             now()
-        FROM _enq_rows e
-        WHERE e.is_child
+        FROM unnest(
+            s_job_id, s_job_ref, s_lineage_root_job_id, s_parent_job_id, s_idempotency_key, s_correlation_key,
+            s_namespace_id, s_definition_id, s_tenant_id, s_input_format_id, s_input, s_concurrency_key, s_event_recording_code
+        ) AS e(job_id, job_ref, lineage_root_job_id, parent_job_id, idempotency_key, correlation_key,
+            namespace_id, definition_id, tenant_id, input_format_id, input, concurrency_key, event_recording_code)
+        WHERE e.parent_job_id IS NOT NULL
         ON CONFLICT (parent_job_id, idempotency_key)
             WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL
             DO NOTHING
         RETURNING jobs.job_id
     ),
+    staged AS (
+        SELECT *
+        FROM unnest(s_job_id, s_ordinal, s_namespace_id, s_job_priority_code, s_next_run_at_utc, s_lane_id, s_lane_busy)
+            AS e(job_id, ordinal, namespace_id, job_priority_code, next_run_at_utc, lane_id, lane_busy)
+    ),
     inserted AS (
-        SELECT r.job_id FROM inserted_root r
+        SELECT r.job_id FROM unnest(COALESCE(v_root_ids, ARRAY[]::BIGINT [])) AS r(job_id)
         UNION ALL
         SELECT c.job_id FROM inserted_child c
     ),
     -- A laned row enters Ready only as the first inserted row of its lane with no unfinished member
     -- already there; every later one waits as Blocked. The window ranks inserted rows only, because a
-    -- deduplicated row is decided in this statement and lands no jobs_state row.
+    -- deduplicated row is decided in this call and lands no jobs_state row.
     state_insert AS (
         INSERT INTO {{schema}}.jobs_state (
             job_id,
@@ -2618,43 +2634,53 @@ BEGIN
             now(),
             0
         FROM inserted i
-        INNER JOIN _enq_rows e ON e.job_id = i.job_id
+        INNER JOIN staged e ON e.job_id = i.job_id
         RETURNING 1
     ),
     tag_insert AS (
         INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
         SELECT 4 /* EntityCode.Job */, e.job_id, t.tag_name, t.tag_value, t.tag_value_search
         FROM unnest(p_tag_ordinal, p_tag_name, p_tag_value, p_tag_value_search) AS t(ordinal, tag_name, tag_value, tag_value_search)
-        INNER JOIN _enq_rows e ON e.ordinal = t.ordinal
+        INNER JOIN staged e ON e.ordinal = t.ordinal
         INNER JOIN inserted i ON i.job_id = e.job_id
         RETURNING 1
     )
-    SELECT count(*) INTO inserted_count FROM inserted;
+    SELECT array_agg((i.job_id IS NOT NULL) ORDER BY e.job_id)
+    INTO s_inserted
+    FROM staged e
+    LEFT JOIN inserted i ON i.job_id = e.job_id;
 
-    -- One read both checks and answers each held job, so a purge and a new holder between two reads cannot swap it. A root
-    -- key and a child key each probe their own unique index, so the two arms are two statements.
-    UPDATE _enq_rows e
-    SET held_id = h.job_id, held_ref = h.job_ref, held_tenant = h.tenant_id
-    FROM {{schema}}.jobs h
-    WHERE
-        NOT e.is_child
-        AND NOT EXISTS (SELECT 1 FROM {{schema}}.jobs mine WHERE mine.job_id = e.job_id)
-        AND h.namespace_id = e.namespace_id
-        AND h.idempotency_key = e.idempotency_key
-        AND h.idempotency_key IS NOT NULL
-        AND h.parent_job_id IS NULL;
-    UPDATE _enq_rows e
-    SET held_id = h.job_id, held_ref = h.job_ref, held_tenant = h.tenant_id
-    FROM {{schema}}.jobs h
-    WHERE
-        e.is_child
-        AND NOT EXISTS (SELECT 1 FROM {{schema}}.jobs mine WHERE mine.job_id = e.job_id)
-        AND h.parent_job_id = e.parent_job_id
-        AND h.idempotency_key = e.idempotency_key
-        AND h.idempotency_key IS NOT NULL;
+    -- One read both checks and answers each held job, so a purge and a new holder between two reads cannot swap it. A child
+    -- key takes the first of its parent's keys from its own up, which ux_jobs_idempotency_key_child holds in order: with "="
+    -- on both columns a generic plan can walk ix_jobs_parent through every child of the parent once per row.
+    SELECT
+        array_agg(COALESCE(hr.job_id, hc.job_id) ORDER BY e.job_id),
+        array_agg(COALESCE(hr.job_ref, hc.job_ref) ORDER BY e.job_id),
+        bool_or(hr.tenant_id <> e.tenant_id)
+    INTO s_held_id, s_held_ref, held_by_other_tenant
+    FROM unnest(s_job_id, s_inserted, s_namespace_id, s_tenant_id, s_parent_job_id, s_idempotency_key)
+        AS e(job_id, inserted, namespace_id, tenant_id, parent_job_id, idempotency_key)
+    LEFT JOIN {{schema}}.jobs hr
+        ON NOT e.inserted
+        AND e.parent_job_id IS NULL
+        AND hr.namespace_id = e.namespace_id
+        AND hr.idempotency_key = e.idempotency_key
+        AND hr.idempotency_key IS NOT NULL
+        AND hr.parent_job_id IS NULL
+    LEFT JOIN LATERAL (
+        SELECT h.job_id, h.job_ref, h.idempotency_key
+        FROM {{schema}}.jobs h
+        WHERE
+            NOT e.inserted
+            AND e.parent_job_id IS NOT NULL
+            AND h.parent_job_id = e.parent_job_id
+            AND h.idempotency_key >= e.idempotency_key
+        ORDER BY h.idempotency_key
+        LIMIT 1
+    ) hc ON hc.idempotency_key = e.idempotency_key;
 
     -- A key another tenant's job holds refuses the whole batch, naming neither: the caller learns only that it is taken.
-    IF EXISTS (SELECT 1 FROM _enq_rows e WHERE NOT e.is_child AND e.held_tenant <> e.tenant_id) THEN
+    IF held_by_other_tenant THEN
         RAISE EXCEPTION 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: one or more rows name an idempotency key another tenant''s job holds.'
             USING ERRCODE = 'P0001';
     END IF;
@@ -2662,13 +2688,13 @@ BEGIN
     RETURN QUERY
     SELECT
         e.ordinal,
-        COALESCE(mine.job_id, e.held_id) AS job_id,
-        COALESCE(mine.job_ref, e.held_ref) AS job_ref,
-        CASE WHEN mine.job_id IS NOT NULL
-            THEN 1 /* EnqueueJobAction.Inserted */
-            ELSE 2 /* EnqueueJobAction.Deduplicated */ END AS action
-    FROM _enq_rows e
-    LEFT JOIN {{schema}}.jobs mine ON mine.job_id = e.job_id
+        CASE WHEN e.inserted THEN e.job_id ELSE e.held_id END,
+        CASE WHEN e.inserted THEN e.job_ref ELSE e.held_ref END,
+        CASE WHEN e.inserted
+            THEN 1 /* EnqueueJobAction.Inserted */::INT4
+            ELSE 2 /* EnqueueJobAction.Deduplicated */::INT4 END
+    FROM unnest(s_ordinal, s_job_id, s_job_ref, s_inserted, s_held_id, s_held_ref)
+        AS e(ordinal, job_id, job_ref, inserted, held_id, held_ref)
     ORDER BY e.ordinal;
 END;
 $$;
@@ -4370,5 +4396,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261127215520_init', {{content_hash}})
+VALUES ('M20261127232605_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

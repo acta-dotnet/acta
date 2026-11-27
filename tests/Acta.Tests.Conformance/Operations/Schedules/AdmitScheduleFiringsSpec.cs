@@ -217,7 +217,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
             admitters = [Task.Run(() => Admit(plan, ct), ct), Task.Run(() => Admit(plan, ct), ct)];
             if (Db.Provider != DbProvider.Sqlite)
             {
-                var admissionSql = Db.Provider == DbProvider.SqlServer ? "@p_groups" : "_adm_lock";
+                var admissionSql = Db.Provider == DbProvider.SqlServer ? "@p_groups" : "admit_schedule_firings_lock";
                 await LockWaitProbe.WaitAsync(Db, admissionSql, LockWait.ApplicationLock, 2, Task.WhenAny(admitters), ct);
             }
         }

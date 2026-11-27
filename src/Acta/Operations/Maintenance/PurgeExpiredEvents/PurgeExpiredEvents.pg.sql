@@ -17,6 +17,7 @@ deleted AS (
     DELETE FROM {{schema}}.events e
     USING event_del d
     WHERE e.worker_id = d.worker_id AND e.event_id = d.event_id
+    RETURNING 1
 )
 SELECT
     (SELECT count(*)::INT4 FROM event_del) AS deleted_count,

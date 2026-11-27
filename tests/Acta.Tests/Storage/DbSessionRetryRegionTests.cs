@@ -12,12 +12,15 @@ namespace Acta.Tests.Storage;
 /// Unit tests for the boundary of <c>DbSession</c>'s transient-retry region. The retry covers open,
 /// begin, bind, and execute; commit and teardown sit outside it. A transient raised once the batch has
 /// landed must therefore surface rather than replay the batch against rows it already changed - the
-/// shape that turned a committed <c>complete_job_step</c> into a spurious lost CAS. Driven through fake
-/// ADO.NET objects because no real provider lets a commit be made to fail on demand.
+/// shape that turned a committed <c>complete_job_step</c> into a spurious lost CAS. A statement batch's
+/// transaction block commits inside the retry instead, as the server's own commit of the batch does.
+/// Driven through fake ADO.NET objects because no real provider lets a commit be made to fail on demand.
 /// </summary>
 public class DbSessionRetryRegionTests
 {
     private sealed class TransientException : Exception { }
+
+    private sealed class LostConnectionException : Exception { }
 
     private static readonly StoreCommand Command = new("CompleteJobStep");
     private static readonly StoreCommand InlineCommand = new("ClaimOutbox");
@@ -121,7 +124,7 @@ public class DbSessionRetryRegionTests
     public async Task Inline_execution_retries_but_commit_does_not(bool failCommit)
     {
         var log = new List<string>();
-        var dialect = new FakeDialect(log) { FailExecuteWhile = attempt => !failCommit && attempt == 1, FailCommit = failCommit };
+        var dialect = new FakeDialect(log) { FailExecuteWhile = attempt => !failCommit && attempt == 1, FailCommitWhile = _ => failCommit };
         var work = NewSession(dialect).ExecuteAsync(InlineCommand, static _ => { }, TestContext.Current.CancellationToken);
         if (failCommit)
         {
@@ -164,7 +167,7 @@ public class DbSessionRetryRegionTests
     public async Task Caller_owned_inline_failure_does_not_retry_or_finalize_the_transaction()
     {
         var log = new List<string>();
-        var dialect = new FakeDialect(log) { FailTrailingWhile = static _ => true };
+        var dialect = new FakeDialect(log) { FailTrailingWhile = static _ => true, OpensInlineTransaction = true };
         var session = NewSession(dialect);
         var ct = TestContext.Current.CancellationToken;
         await using var connection = await session.OpenConnectionAsync(ct);
@@ -215,7 +218,7 @@ public class DbSessionRetryRegionTests
     public async Task Transient_during_commit_surfaces_without_replaying_the_batch()
     {
         var log = new List<string>();
-        var dialect = new FakeDialect(log) { FailCommit = true };
+        var dialect = new FakeDialect(log) { FailCommitWhile = static _ => true };
         var ct = TestContext.Current.CancellationToken;
 
         await Assert.ThrowsAsync<TransientException>(() => NewSession(dialect).ExecuteAsync(Command, static _ => { }, ct));
@@ -317,6 +320,98 @@ public class DbSessionRetryRegionTests
         Assert.Equal(2, log.Count(entry => entry == "conn-dispose"));
     }
 
+    [Fact]
+    public async Task Statements_that_select_no_column_are_passed_over_to_the_answer()
+    {
+        var dialect = new FakeDialect([]) { OwnsWriteTransaction = false, LockStatements = 3 };
+        var rows = await NewSession(dialect)
+            .ExecuteAsync(InlineCommand, static _ => { }, static r => r.GetInt32(0), TestContext.Current.CancellationToken);
+
+        Assert.Equal(new[] { 7 }, rows);
+        Assert.Equal(1, dialect.Executions);
+    }
+
+    [Fact]
+    public async Task An_empty_answer_after_a_lock_stays_empty_rather_than_taking_the_trailing_result()
+    {
+        var log = new List<string>();
+        var dialect = new FakeDialect(log)
+        {
+            OwnsWriteTransaction = false,
+            LockStatements = 1,
+            EmptyAnswer = true,
+        };
+        var rows = await NewSession(dialect)
+            .ExecuteAsync(InlineCommand, static _ => { }, static r => r.GetInt32(0), TestContext.Current.CancellationToken);
+        Assert.Empty(rows);
+    }
+
+    [Fact]
+    public async Task A_conflict_at_the_commit_of_a_statement_batch_block_runs_the_batch_again()
+    {
+        var log = new List<string>();
+        var dialect = new FakeDialect(log)
+        {
+            OwnsWriteTransaction = false,
+            OpensInlineTransaction = true,
+            FailCommitWhile = static commit => commit == 1,
+        };
+        var rows = await NewSession(dialect)
+            .ExecuteAsync(InlineCommand, static _ => { }, static r => r.GetInt32(0), TestContext.Current.CancellationToken);
+
+        Assert.Equal(new[] { 7 }, rows);
+        Assert.Equal(
+            new[]
+            {
+                "open",
+                "begin-block",
+                "execute",
+                "reader-drained",
+                "commit-failed",
+                "tx-dispose",
+                "conn-dispose",
+                "open",
+                "begin-block",
+                "execute",
+                "reader-drained",
+                "commit",
+                "tx-dispose",
+                "conn-dispose",
+            },
+            log
+        );
+    }
+
+    [Fact]
+    public async Task A_connection_lost_at_the_commit_of_a_statement_batch_block_is_never_replayed()
+    {
+        var log = new List<string>();
+        var dialect = new FakeDialect(log)
+        {
+            OwnsWriteTransaction = false,
+            OpensInlineTransaction = true,
+            LoseConnectionAtCommit = true,
+        };
+        await Assert.ThrowsAsync<LostConnectionException>(() =>
+            NewSession(dialect).ExecuteAsync(InlineCommand, static _ => { }, TestContext.Current.CancellationToken)
+        );
+        Assert.Equal(new[] { "open", "begin-block", "execute", "commit-failed", "tx-dispose", "conn-dispose" }, log);
+    }
+
+    [Fact]
+    public async Task A_routine_call_and_a_session_write_transaction_open_no_statement_batch_block()
+    {
+        var log = new List<string>();
+        var ct = TestContext.Current.CancellationToken;
+        await NewSession(new FakeDialect(log) { OwnsWriteTransaction = false, OpensInlineTransaction = true })
+            .ExecuteAsync(Command, static _ => { }, ct);
+        Assert.Equal(new[] { "open", "execute", "conn-dispose" }, log);
+
+        log.Clear();
+        await NewSession(new FakeDialect(log) { OpensInlineTransaction = true }).ExecuteAsync(InlineCommand, static _ => { }, ct);
+        Assert.Equal(new[] { "open", "begin", "execute", "commit", "tx-dispose", "conn-dispose" }, log);
+    }
+
     // The provider catalog selects the command form. This fake records execution boundaries and
     // injects failures at points that are difficult to trigger deterministically with real drivers.
     private sealed class FakeDialect(List<string> log) : ISqlDialect
@@ -325,7 +420,16 @@ public class DbSessionRetryRegionTests
 
         public Func<int, bool> FailTransactionDisposeWhile { get; init; } = static _ => false;
 
-        public bool FailCommit { get; init; }
+        public Func<int, bool> FailCommitWhile { get; init; } = static _ => false;
+
+        public bool LoseConnectionAtCommit { get; init; }
+
+        public bool OpensInlineTransaction { get; init; }
+
+        // Result sets with no column ahead of the answer, as a batch's lock statements return them.
+        public int LockStatements { get; init; }
+
+        public bool EmptyAnswer { get; init; }
 
         public bool FailReaderDispose { get; init; }
 
@@ -355,13 +459,18 @@ public class DbSessionRetryRegionTests
 
         public bool OwnsConnection(DbConnection connection) => connection is FakeConnection;
 
-        public DbTransaction? BeginOwnedWriteTransaction(DbConnection connection)
+        public DbTransaction? BeginOwnedWriteTransaction(DbConnection connection) => Begin(OwnsWriteTransaction, "begin", connection);
+
+        public DbTransaction? BeginInlineWriteTransaction(DbConnection connection) =>
+            Begin(OpensInlineTransaction, "begin-block", connection);
+
+        private FakeTransaction? Begin(bool opens, string entry, DbConnection connection)
         {
-            if (!OwnsWriteTransaction)
+            if (!opens)
             {
                 return null;
             }
-            log.Add("begin");
+            log.Add(entry);
             Transactions++;
             return new FakeTransaction(this, (FakeConnection)connection, log, Transactions);
         }
@@ -380,10 +489,12 @@ public class DbSessionRetryRegionTests
             return FailExecuteWhile(Executions);
         }
 
-        public bool ShouldFailCommit()
+        public Exception? CommitFailure()
         {
             Commits++;
-            return FailCommit;
+            return FailCommitWhile(Commits) ? new TransientException()
+                : LoseConnectionAtCommit ? new LostConnectionException()
+                : null;
         }
 
         public DbParameter CreateParameter(DbParameterSpec spec) => throw new NotSupportedException();
@@ -468,10 +579,10 @@ public class DbSessionRetryRegionTests
 
         public override void Commit()
         {
-            if (dialect.ShouldFailCommit())
+            if (dialect.CommitFailure() is { } failure)
             {
                 log.Add("commit-failed");
-                throw new TransientException();
+                throw failure;
             }
 
             log.Add("commit");
@@ -556,12 +667,15 @@ public class DbSessionRetryRegionTests
         public override ValueTask DisposeAsync() =>
             dialect.FailReaderDispose ? ValueTask.FromException(new TransientException()) : base.DisposeAsync();
 
+        // The lock statements' result sets, then the answer, then a trailing statement of another shape.
         private int _result;
         private bool _read;
 
+        private bool OnLock => _result < dialect.LockStatements;
+
         public override bool Read()
         {
-            if (_read)
+            if (_read || (_result == dialect.LockStatements && dialect.EmptyAnswer))
             {
                 return false;
             }
@@ -576,7 +690,7 @@ public class DbSessionRetryRegionTests
                 throw new TransientException();
             }
             _read = false;
-            if (++_result == 1)
+            if (++_result <= dialect.LockStatements + 1)
             {
                 return true;
             }
@@ -584,11 +698,14 @@ public class DbSessionRetryRegionTests
             return false;
         }
 
-        public override object GetValue(int ordinal) => _result == 0 ? 7 : "different trailing shape";
+        public override object GetValue(int ordinal) =>
+            OnLock ? throw new InvalidOperationException("A lock statement selects no column.")
+            : _result == dialect.LockStatements ? 7
+            : "different trailing shape";
 
         public override int GetInt32(int ordinal) => (int)GetValue(ordinal);
 
-        public override int FieldCount => 1;
+        public override int FieldCount => OnLock ? 0 : 1;
         public override bool HasRows => true;
         public override bool IsClosed => false;
         public override int RecordsAffected => -1;

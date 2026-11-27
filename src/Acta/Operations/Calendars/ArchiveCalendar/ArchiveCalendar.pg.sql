@@ -1,52 +1,49 @@
--- One batch, one implicit transaction; only the final SELECT returns rows. The namespace's schedule lock, exclusive,
+-- One batch, one transaction; only the final SELECT selects a column. The namespace's schedule lock, exclusive,
 -- comes first (docs/sql-internals.md, "Schedule lock"), so no registration binds the family between the count and the
 -- archive.
-DROP TABLE IF EXISTS pg_temp._archive_calendar_namespace;
-DROP TABLE IF EXISTS pg_temp._archive_calendar_lock;
-DROP TABLE IF EXISTS pg_temp._archive_calendar_target;
-CREATE TEMP TABLE _archive_calendar_namespace ON COMMIT DROP AS
-SELECT n.namespace_id
-FROM {{schema}}.namespaces n
-WHERE n.namespace_name = @p_namespace_name;
+SELECT FROM set_config('acta.archive_calendar_namespace_id', ARRAY(
+    SELECT n.namespace_id
+    FROM {{schema}}.namespaces n
+    WHERE n.namespace_name = @p_namespace_name
+)::text, true);
 
-CREATE TEMP TABLE _archive_calendar_lock ON COMMIT DROP AS
-SELECT 1 AS granted
-FROM (
-    SELECT pg_advisory_xact_lock({{schedules_lock_key}}, t.namespace_id)
-    FROM _archive_calendar_namespace t
-) l;
-
-CREATE TEMP TABLE _archive_calendar_target ON COMMIT DROP AS
 SELECT
-    c.calendar_id,
-    c.namespace_id,
-    c.version,
-    (
-        SELECT COUNT(*)
-        FROM {{schema}}.schedules s
-        INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
-        WHERE
-            (s.namespace_id = c.namespace_id OR c.namespace_id = 1 /* NameSyntax.SystemNamespaceId */)
-            AND s.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
-            AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
-            AND (
-                (
-                    s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */
-                    AND s.expression = c.calendar_name
-                )
-                OR s.availability_calendar_name = c.calendar_name
-            )
-    )::INT4 AS dependent_count
-FROM _archive_calendar_namespace t
-INNER JOIN {{schema}}.calendars c ON c.namespace_id = t.namespace_id
-WHERE
-    c.calendar_name = @p_calendar_name
-    AND c.calendar_status_code = 20 /* CalendarStatusCode.Published */;
+FROM unnest(current_setting('acta.archive_calendar_namespace_id')::INT4[]) AS x (namespace_id),
+    pg_advisory_xact_lock({{schedules_lock_key}}, x.namespace_id) AS archive_calendar_lock;
 
-WITH archived AS (
+-- By the id the lock took: a namespace the lookup did not find is NotFound, even when its first draft and publication
+-- have committed since.
+WITH target AS (
+    SELECT
+        c.calendar_id,
+        c.namespace_id,
+        c.version,
+        (
+            SELECT COUNT(*)
+            FROM {{schema}}.schedules s
+            INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
+            WHERE
+                (s.namespace_id = c.namespace_id OR c.namespace_id = 1 /* NameSyntax.SystemNamespaceId */)
+                AND s.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
+                AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+                AND (
+                    (
+                        s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */
+                        AND s.expression = c.calendar_name
+                    )
+                    OR s.availability_calendar_name = c.calendar_name
+                )
+        )::INT4 AS dependent_count
+    FROM {{schema}}.calendars c
+    WHERE
+        c.namespace_id = ANY(current_setting('acta.archive_calendar_namespace_id')::INT4[])
+        AND c.calendar_name = @p_calendar_name
+        AND c.calendar_status_code = 20 /* CalendarStatusCode.Published */
+),
+archived AS (
     UPDATE {{schema}}.calendars AS c
     SET calendar_status_code = 240 /* CalendarStatusCode.Archived */, modified_at_utc = now()
-    FROM _archive_calendar_target t
+    FROM target t
     WHERE
         c.calendar_id = t.calendar_id
         AND t.version = @p_expected_current_version
@@ -64,6 +61,7 @@ audit AS (
         2 /* EntityCode.Calendar */, a.calendar_id,
         @p_event_message, @p_actor, @p_details_format_id, @p_details
     FROM archived a
+    RETURNING 1
 )
 SELECT
     CASE
@@ -75,5 +73,5 @@ SELECT
     t.version,
     COALESCE(t.dependent_count, 0) AS dependent_count
 FROM (SELECT 1) one
-LEFT JOIN _archive_calendar_target t ON true
+LEFT JOIN target t ON true
 LEFT JOIN archived a ON true;

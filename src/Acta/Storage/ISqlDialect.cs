@@ -32,6 +32,12 @@ internal interface ISqlDialect
     DbTransaction? BeginOwnedWriteTransaction(DbConnection connection) => null;
 
     /// <summary>
+    /// Begins a transaction block around an owned statement batch, where no owned write transaction holds it, when the
+    /// server keeps a value one statement hands the next only inside a block.
+    /// </summary>
+    DbTransaction? BeginInlineWriteTransaction(DbConnection connection) => null;
+
+    /// <summary>
     /// The queue every session on this database shares for its owned write transactions, which then run one at a time in
     /// the order they ask; null when the database needs none, as server databases, which lock rows, do not.
     /// </summary>

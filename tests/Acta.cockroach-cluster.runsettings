@@ -3,7 +3,7 @@
 <RunSettings>
   <RunConfiguration>
     <EnvironmentVariables>
-      <ACTA_TEST_PG>Host=127.0.0.1:26261,127.0.0.1:26262,127.0.0.1:26263;Load Balance Hosts=true;Database=acta-test;Username=root;Options=-c default_transaction_isolation=read\ committed</ACTA_TEST_PG>
+      <ACTA_TEST_PG>Host=127.0.0.1:26261,127.0.0.1:26262,127.0.0.1:26263;Load Balance Hosts=true;Host Recheck Seconds=0;Database=acta-test;Username=root;Options=-c default_transaction_isolation=read\ committed</ACTA_TEST_PG>
     </EnvironmentVariables>
   </RunConfiguration>
 </RunSettings>

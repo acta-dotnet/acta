@@ -258,7 +258,7 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
     private string RescheduleSql => Db.Provider == DbProvider.SqlServer ? "@fires" : "_reschedule_job";
 
     /// <summary>Text only the suspension's statements carry, for <see cref="LockWaitProbe"/>.</summary>
-    private string SuspendSql => Db.Provider == DbProvider.SqlServer ? "@p_namespace_name" : "_suspend_namespace_lock";
+    private string SuspendSql => Db.Provider == DbProvider.SqlServer ? "@p_namespace_name" : "suspend_namespace_lock";
 
     /// <summary>A reschedule of the slot is rejected and changes nothing: no state, instant, version, firing, or event.</summary>
     private async Task AssertRejectedUnchangedAsync(long slotId, JobStatusCode status, CancellationToken ct)

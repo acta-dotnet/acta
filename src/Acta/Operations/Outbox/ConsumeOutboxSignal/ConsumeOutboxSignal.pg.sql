@@ -43,5 +43,6 @@ recorded AS (
     FROM consumed c
     INNER JOIN {{schema}}.jobs j ON j.job_id = c.job_id
     INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
+    RETURNING 1
 )
 SELECT COUNT(*)::BIGINT AS consumed FROM consumed;

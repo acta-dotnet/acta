@@ -44,6 +44,7 @@ recorded AS (
         @p_event_message, @p_actor, @p_details_format_id, @p_details
     FROM target t
     WHERE EXISTS (SELECT 1 FROM cleared)
+    RETURNING 1
 )
 -- With no signal nothing is locked or written, and the job's status read from the snapshot answers.
 SELECT

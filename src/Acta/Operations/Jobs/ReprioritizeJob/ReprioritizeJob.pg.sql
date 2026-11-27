@@ -1,40 +1,34 @@
--- One batch, one implicit transaction; only the final SELECT returns rows. Lock order: the lane, then the
+-- One batch, one transaction; only the final SELECT selects a column. Lock order: the lane, then the
 -- job's rows (docs/sql-internals.md, "Lane lock order"); lane_id never changes, so the
 -- unlocked read that finds it is safe.
-DROP TABLE IF EXISTS pg_temp._reprioritize_job_lane;
-DROP TABLE IF EXISTS pg_temp._reprioritize_job;
-CREATE TEMP TABLE _reprioritize_job_lane (lane_id BIGINT NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _reprioritize_job (
-    from_status SMALLINT NOT NULL,
-    from_version BIGINT NOT NULL,
-    namespace_id INT4 NOT NULL,
-    lineage_root_job_id BIGINT,
-    definition_id INT4 NOT NULL,
-    tenant_id INT4,
-    execution_number BIGINT NOT NULL
-) ON COMMIT DROP;
-
-INSERT INTO _reprioritize_job_lane (lane_id)
-SELECT l.lane_id
-FROM {{schema}}.lanes l
-WHERE l.lane_id = (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = @p_job_id)
-FOR UPDATE;
-
-INSERT INTO _reprioritize_job (
-    from_status, from_version, namespace_id, lineage_root_job_id, definition_id, tenant_id, execution_number)
 SELECT
-    r.job_status_code, r.version, j.namespace_id, j.lineage_root_job_id, j.definition_id, j.tenant_id, r.execution_number
-FROM {{schema}}.jobs j
-JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-WHERE j.job_id = @p_job_id
-FOR UPDATE;
+FROM (
+    SELECT l.lane_id
+    FROM {{schema}}.lanes l
+    WHERE l.lane_id = (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = @p_job_id)
+    FOR UPDATE
+) reprioritize_job_lock;
+
+-- The state row as the lock found it, for the statements after this batch writes it. Read in the locking statement: a
+-- job its lock did not find stays NotFound, even when its enqueue commits before the next statement.
+SELECT
+FROM set_config('acta.reprioritize_job_decision', COALESCE((
+    SELECT json_agg(reprioritize_job_lock)::text
+    FROM (
+        SELECT r.job_status_code AS from_status, r.version AS from_version, r.execution_number
+        FROM {{schema}}.jobs j
+        JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
+        WHERE j.job_id = @p_job_id
+        FOR UPDATE
+    ) reprioritize_job_lock
+), '[]'), true);
 
 UPDATE {{schema}}.jobs_state AS r
 SET
     job_priority_code = @p_job_priority_code,
     modified_at_utc = now(),
     version = r.version + 1
-FROM _reprioritize_job s
+FROM json_to_recordset(current_setting('acta.reprioritize_job_decision')::json) AS s (from_status SMALLINT, from_version BIGINT)
 WHERE
     r.job_id = @p_job_id
     AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
@@ -48,12 +42,14 @@ INSERT INTO {{schema}}.events (
     event_message, actor, details_format_id, details
 )
 SELECT
-    18 /* EventCode.JobReprioritized */, now(), s.namespace_id,
+    18 /* EventCode.JobReprioritized */, now(), j.namespace_id,
     4 /* EntityCode.Job */, @p_job_id,
-    s.definition_id, s.tenant_id, COALESCE(s.lineage_root_job_id, @p_job_id),
+    j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, @p_job_id),
     s.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
-FROM _reprioritize_job s
+FROM json_to_recordset(current_setting('acta.reprioritize_job_decision')::json) AS s (
+    from_status SMALLINT, from_version BIGINT, execution_number BIGINT)
+JOIN {{schema}}.jobs j ON j.job_id = @p_job_id
 WHERE
     (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
     AND s.from_status NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
@@ -75,4 +71,5 @@ SELECT
         ELSE s.from_version + 1
     END AS version
 FROM (SELECT 1) one
-LEFT JOIN _reprioritize_job s ON true;
+LEFT JOIN json_to_recordset(current_setting('acta.reprioritize_job_decision')::json) AS s (
+    from_status SMALLINT, from_version BIGINT) ON true;

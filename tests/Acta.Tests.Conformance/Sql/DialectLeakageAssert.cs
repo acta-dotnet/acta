@@ -36,6 +36,13 @@ public static partial class DialectLeakageAssert
         ("GET DIAGNOSTICS (RETURNING ... INTO)", new(@"\bGET\s+DIAGNOSTICS\b", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
         ("#variable_conflict (qualify the column)", new(@"#variable_conflict\b", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
         ("FOUND (test the INTO target)", BodyWord("FOUND")),
+        ("CREATE TEMP TABLE (stage the rows in arrays)", Body(@"\bCREATE\s+((LOCAL|GLOBAL)\s+)?TEMP(ORARY)?\b")),
+        ("TRUNCATE (stage the rows in arrays)", Body(@"\bTRUNCATE\b")),
+        ("ANALYZE (stage the rows in arrays)", Body(@"\bANALY[SZ]E\b")),
+        (
+            "FOR ... IN query loop (aggregate the rows into arrays)",
+            Body(@"\bFOR\s+\w+(\s*,\s*\w+)*\s+IN\b[(\s]*(SELECT|WITH|VALUES|TABLE|EXECUTE|INSERT|UPDATE|DELETE)\b")
+        ),
     ];
 
     private static readonly (string Token, Regex Pattern)[] MssqlBanned =
@@ -124,11 +131,14 @@ public static partial class DialectLeakageAssert
 
     private static Regex Word(string keyword) => new($@"\b{Regex.Escape(keyword)}\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    // The word between two $$ quotes, a routine's body, where an unqualified name can be a PL/pgSQL variable. The
-    // header before them may declare a result column of that name.
-    private static Regex BodyWord(string word) =>
+    // An unqualified word in a routine's body, where it can be a PL/pgSQL variable. The header before the body may
+    // declare a result column of that name.
+    private static Regex BodyWord(string word) => Body($@"(?<!\.)\b{Regex.Escape(word)}\b");
+
+    // A match between two $$ quotes, a routine's body. A statement batch stages its rows in temp tables outside them.
+    private static Regex Body(string pattern) =>
         new(
-            $@"(?<!\.)\b{Regex.Escape(word)}\b(?<=\$\$(?:(?!\$\$).)*)(?=(?:(?!\$\$).)*\$\$)",
+            $@"(?:{pattern})(?<=\$\$(?:(?!\$\$).)*)(?=(?:(?!\$\$).)*\$\$)",
             RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Singleline
         );
 

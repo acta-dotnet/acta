@@ -1,29 +1,25 @@
--- One batch, one implicit transaction; only the final SELECT returns rows. The job row is locked before any of
+-- One batch, one transaction; only the final SELECT selects a column. The job row is locked before any of
 -- its alert rows, the order purge_job takes with FOR UPDATE (docs/sql-internals.md, "Alert lock
 -- order"), so a raise waits out a purge of its job. FOR SHARE, not FOR KEY SHARE: see that section.
-DROP TABLE IF EXISTS pg_temp._raise_alert_job;
-DROP TABLE IF EXISTS pg_temp._raise_alert_check;
-CREATE TEMP TABLE _raise_alert_job (job_ref UUID NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _raise_alert_check (unknown_namespace BOOLEAN NOT NULL, unknown_job BOOLEAN NOT NULL) ON COMMIT DROP;
-
-INSERT INTO _raise_alert_job (job_ref)
-SELECT j.job_ref
-FROM {{schema}}.jobs j
-WHERE j.job_id = @p_job_id
-FOR SHARE;
+SELECT FROM (SELECT j.job_id FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id FOR SHARE) raise_alert_lock;
 
 -- An unknown namespace or job is refused before anything is written; the anonymous block only raises.
-INSERT INTO _raise_alert_check (unknown_namespace, unknown_job)
-SELECT
-    NOT EXISTS (SELECT 1 FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name),
-    @p_job_id::BIGINT IS NOT NULL AND NOT EXISTS (SELECT 1 FROM _raise_alert_job);
+SELECT FROM set_config(
+    'acta.raise_alert_unknown',
+    CASE
+        WHEN NOT EXISTS (SELECT 1 FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name) THEN 'namespace'
+        WHEN @p_job_id::BIGINT IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id) THEN 'job'
+        ELSE ''
+    END,
+    true
+);
 
 DO $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM pg_temp._raise_alert_check WHERE unknown_namespace) THEN
+    IF current_setting('acta.raise_alert_unknown') = 'namespace' THEN
         RAISE EXCEPTION 'raise_alert: unknown namespace';
     END IF;
-    IF EXISTS (SELECT 1 FROM pg_temp._raise_alert_check WHERE unknown_job) THEN
+    IF current_setting('acta.raise_alert_unknown') = 'job' THEN
         RAISE EXCEPTION 'ACTA:ALERT_UNKNOWN_JOB:raise_alert: unknown job id' USING ERRCODE = 'P0001';
     END IF;
 END
@@ -51,7 +47,7 @@ SELECT
     ns.namespace_id,
     @p_alert_ref,
     @p_job_id,
-    (SELECT jr.job_ref FROM _raise_alert_job jr),
+    (SELECT j.job_ref FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id),
     @p_alert_severity_code,
     @p_alert_kind_code,
     @p_title,

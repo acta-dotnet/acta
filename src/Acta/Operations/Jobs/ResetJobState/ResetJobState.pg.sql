@@ -28,9 +28,11 @@ cleared_checkpoints AS (
         c.job_id = free.job_id
         AND c.checkpoint_kind_code = free.checkpoint_kind_code
         AND c.checkpoint_name = free.checkpoint_name
+    RETURNING 1
 ),
 cleared_steps AS (
     DELETE FROM {{schema}}.steps WHERE job_id IN (SELECT t.job_id FROM target t)
+    RETURNING 1
 ),
 recorded AS (
     INSERT INTO {{schema}}.events (
@@ -48,5 +50,6 @@ recorded AS (
         'job_' || replace(t.job_ref::text, '-', '')
     FROM target t
     WHERE t.event_recording_code = 20 /* EventRecordingCode.Audit */
+    RETURNING 1
 )
 SELECT count(*)::INT4 AS applied FROM target;

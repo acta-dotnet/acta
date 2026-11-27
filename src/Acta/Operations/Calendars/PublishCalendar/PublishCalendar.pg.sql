@@ -1,84 +1,79 @@
--- One batch, one owned transaction; only the final SELECT returns rows. Locks as docs/sql-internals.md "Schedule lock"
+-- One batch, one owned transaction; only the final SELECT selects a column. Locks as docs/sql-internals.md "Schedule lock"
 -- says. Every version the plan read is fenced, and a moved one, or a schedule naming the family that the plan never
 -- read, rejects it whole. A row with no retime details is one the plan only checks.
-DROP TABLE IF EXISTS pg_temp._pub_rows;
-DROP TABLE IF EXISTS pg_temp._pub_lock;
-DROP TABLE IF EXISTS pg_temp._pub_target;
-DROP TABLE IF EXISTS pg_temp._pub_states;
-DROP TABLE IF EXISTS pg_temp._pub_valid;
-CREATE TEMP TABLE _pub_rows ON COMMIT DROP AS
 SELECT
-    r.schedule_id, r.expected_version, r.expected_state_version, r.next_occurrence_at_utc, r.retimed_details, r.skipped_details
-FROM json_to_recordset(@p_rows::json) AS r (
-    schedule_id INT4, expected_version BIGINT, expected_state_version BIGINT, next_occurrence_at_utc TIMESTAMPTZ, retimed_details TEXT,
-    skipped_details TEXT);
-CREATE TEMP TABLE _pub_lock (granted INT4 NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _pub_states (schedule_id INT4 NOT NULL, version BIGINT NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _pub_valid (ok INT4 NOT NULL) ON COMMIT DROP;
+FROM unnest(ARRAY(
+    SELECT @p_namespace_id
+    UNION
+    SELECT s.namespace_id
+    FROM {{schema}}.schedules s
+    WHERE s.schedule_id IN (SELECT r.schedule_id FROM json_to_recordset(@p_rows::json) AS r (schedule_id INT4))
+    ORDER BY 1
+)) AS x (namespace_id), pg_advisory_xact_lock({{schedules_lock_key}}, x.namespace_id) AS publish_calendar_lock;
 
-INSERT INTO _pub_lock (granted)
-SELECT 1
+SELECT
 FROM (
-    SELECT pg_advisory_xact_lock({{schedules_lock_key}}, x.namespace_id)
-    FROM (
-        SELECT @p_namespace_id AS namespace_id
-        UNION
-        SELECT s.namespace_id FROM {{schema}}.schedules s WHERE s.schedule_id IN (SELECT r.schedule_id FROM _pub_rows r)
-        ORDER BY 1
-    ) x
-) l;
+    SELECT st.schedule_id
+    FROM {{schema}}.schedules_state st
+    WHERE st.schedule_id IN (SELECT r.schedule_id FROM json_to_recordset(@p_rows::json) AS r (schedule_id INT4))
+    ORDER BY st.schedule_id
+    FOR UPDATE OF st
+) publish_calendar_lock;
 
--- The candidate must still be the draft the plan saw, and the family's current version the one the caller expects.
-CREATE TEMP TABLE _pub_target ON COMMIT DROP AS
+-- The candidate must still be the draft the plan saw, and the family's current version the one the caller expects. The
+-- calendar rows are read here, before the batch writes them.
 SELECT
-    (SELECT c.calendar_id FROM {{schema}}.calendars c
-     WHERE c.namespace_id = @p_namespace_id AND c.calendar_name = @p_calendar_name AND c.version = @p_candidate_version
-       AND c.calendar_status_code = 10 /* CalendarStatusCode.Draft */) AS candidate_id,
-    (SELECT c.calendar_id FROM {{schema}}.calendars c
-     WHERE c.namespace_id = @p_namespace_id AND c.calendar_name = @p_calendar_name
-       AND c.calendar_status_code = 20 /* CalendarStatusCode.Published */) AS current_id,
-    (SELECT c.version FROM {{schema}}.calendars c
-     WHERE c.namespace_id = @p_namespace_id AND c.calendar_name = @p_calendar_name
-       AND c.calendar_status_code = 20 /* CalendarStatusCode.Published */) AS current_version;
-
-INSERT INTO _pub_states (schedule_id, version)
-SELECT st.schedule_id, st.version
-FROM {{schema}}.schedules_state st
-WHERE st.schedule_id IN (SELECT r.schedule_id FROM _pub_rows r)
-ORDER BY st.schedule_id
-FOR UPDATE OF st;
-
-INSERT INTO _pub_valid (ok)
-SELECT 1
-WHERE EXISTS (
-        SELECT 1 FROM _pub_target t
-        WHERE t.candidate_id IS NOT NULL AND COALESCE(t.current_version, 0) = @p_expected_current_version)
-    AND NOT EXISTS (
-        SELECT 1
-        FROM _pub_rows r
-        LEFT JOIN {{schema}}.schedules s ON s.schedule_id = r.schedule_id
-        LEFT JOIN _pub_states st ON st.schedule_id = r.schedule_id
-        WHERE s.version IS DISTINCT FROM r.expected_version OR st.version IS DISTINCT FROM r.expected_state_version)
-    AND NOT EXISTS (
-        SELECT 1
-        FROM {{schema}}.schedules s
-        INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
-        WHERE
-            (s.namespace_id = @p_namespace_id OR @p_namespace_id = 1 /* NameSyntax.SystemNamespaceId */)
-            AND (
-                (s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */ AND s.expression = @p_calendar_name)
-                OR s.availability_calendar_name = @p_calendar_name
-            )
-            AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
-            AND s.schedule_id NOT IN (SELECT r.schedule_id FROM _pub_rows r));
+FROM set_config('acta.publish_calendar_target', (
+    SELECT
+        json_build_array(json_build_object(
+            'candidate_id', t.candidate_id,
+            'current_id', t.current_id,
+            'current_version', t.current_version,
+            'valid',
+            t.candidate_id IS NOT NULL
+            AND COALESCE(t.current_version, 0) = @p_expected_current_version
+            AND NOT EXISTS (
+                SELECT 1
+                FROM json_to_recordset(@p_rows::json) AS r (schedule_id INT4, expected_version BIGINT, expected_state_version BIGINT)
+                LEFT JOIN {{schema}}.schedules s ON s.schedule_id = r.schedule_id
+                LEFT JOIN {{schema}}.schedules_state st ON st.schedule_id = r.schedule_id
+                WHERE s.version IS DISTINCT FROM r.expected_version OR st.version IS DISTINCT FROM r.expected_state_version)
+            AND NOT EXISTS (
+                SELECT 1
+                FROM {{schema}}.schedules s
+                INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
+                WHERE
+                    (s.namespace_id = @p_namespace_id OR @p_namespace_id = 1 /* NameSyntax.SystemNamespaceId */)
+                    AND (
+                        (s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */ AND s.expression = @p_calendar_name)
+                        OR s.availability_calendar_name = @p_calendar_name
+                    )
+                    AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
+                    AND s.schedule_id NOT IN (SELECT r.schedule_id FROM json_to_recordset(@p_rows::json) AS r (schedule_id INT4)))
+        ))::TEXT
+    FROM (
+        SELECT
+            (SELECT c.calendar_id FROM {{schema}}.calendars c
+             WHERE c.namespace_id = @p_namespace_id AND c.calendar_name = @p_calendar_name AND c.version = @p_candidate_version
+               AND c.calendar_status_code = 10 /* CalendarStatusCode.Draft */) AS candidate_id,
+            (SELECT c.calendar_id FROM {{schema}}.calendars c
+             WHERE c.namespace_id = @p_namespace_id AND c.calendar_name = @p_calendar_name
+               AND c.calendar_status_code = 20 /* CalendarStatusCode.Published */) AS current_id,
+            (SELECT c.version FROM {{schema}}.calendars c
+             WHERE c.namespace_id = @p_namespace_id AND c.calendar_name = @p_calendar_name
+               AND c.calendar_status_code = 20 /* CalendarStatusCode.Published */) AS current_version
+    ) t
+), true);
 
 UPDATE {{schema}}.calendars c
 SET calendar_status_code = 150 /* CalendarStatusCode.Superseded */, modified_at_utc = now()
-WHERE c.calendar_id = (SELECT t.current_id FROM _pub_target t) AND EXISTS (SELECT 1 FROM _pub_valid);
+FROM json_to_recordset(current_setting('acta.publish_calendar_target')::json) AS t (current_id INT4, valid BOOLEAN)
+WHERE c.calendar_id = t.current_id AND t.valid;
 
 UPDATE {{schema}}.calendars c
 SET calendar_status_code = 20 /* CalendarStatusCode.Published */, published_at_utc = now(), modified_at_utc = now()
-WHERE c.calendar_id = (SELECT t.candidate_id FROM _pub_target t) AND EXISTS (SELECT 1 FROM _pub_valid);
+FROM json_to_recordset(current_setting('acta.publish_calendar_target')::json) AS t (candidate_id INT4, valid BOOLEAN)
+WHERE c.calendar_id = t.candidate_id AND t.valid;
 
 -- The retime events are written before the cursor moves, as registration does, from the rows the plan carries.
 INSERT INTO {{schema}}.events (
@@ -95,7 +90,7 @@ SELECT
     s.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
     jr.execution_number,
     1 /* JobPayloadFormat.Json */, convert_to(e.details, 'UTF8')
-FROM _pub_rows r
+FROM json_to_recordset(@p_rows::json) AS r (schedule_id INT4, retimed_details TEXT, skipped_details TEXT)
 INNER JOIN {{schema}}.schedules s ON s.schedule_id = r.schedule_id
 INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
 LEFT JOIN {{schema}}.jobs j ON j.job_id = s.job_id
@@ -105,9 +100,10 @@ CROSS JOIN LATERAL (
     UNION ALL
     SELECT 40 /* EventCode.ScheduleRetimed */, r.retimed_details, 2
 ) e
+CROSS JOIN json_to_recordset(current_setting('acta.publish_calendar_target')::json) AS t (valid BOOLEAN)
 WHERE
     e.details IS NOT NULL
-    AND EXISTS (SELECT 1 FROM _pub_valid)
+    AND t.valid
     AND COALESCE(j.event_recording_code, d.event_recording_code_effective) = 20 /* EventRecordingCode.Audit */
 ORDER BY r.schedule_id, e.ord;
 
@@ -115,8 +111,9 @@ UPDATE {{schema}}.schedules s
 SET
     modified_at_utc = now(),
     version = s.version + 1
-FROM _pub_rows r
-WHERE s.schedule_id = r.schedule_id AND r.retimed_details IS NOT NULL AND EXISTS (SELECT 1 FROM _pub_valid);
+FROM json_to_recordset(@p_rows::json) AS r (schedule_id INT4, retimed_details TEXT)
+CROSS JOIN json_to_recordset(current_setting('acta.publish_calendar_target')::json) AS t (valid BOOLEAN)
+WHERE s.schedule_id = r.schedule_id AND r.retimed_details IS NOT NULL AND t.valid;
 
 -- A paused schedule stays paused and wakes at its pause's end. An orphaned one carries no retime and is not written.
 UPDATE {{schema}}.schedules_state st
@@ -128,9 +125,10 @@ SET
     evaluation_status_code = CASE WHEN r.next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatusCode.Exhausted */ ELSE 10 /* ScheduleEvaluationStatusCode.Scheduled */ END,
     version = st.version + 1,
     modified_at_utc = now()
-FROM _pub_rows r
+FROM json_to_recordset(@p_rows::json) AS r (schedule_id INT4, next_occurrence_at_utc TIMESTAMPTZ, retimed_details TEXT)
 INNER JOIN {{schema}}.schedules s ON s.schedule_id = r.schedule_id
-WHERE st.schedule_id = r.schedule_id AND r.retimed_details IS NOT NULL AND EXISTS (SELECT 1 FROM _pub_valid);
+CROSS JOIN json_to_recordset(current_setting('acta.publish_calendar_target')::json) AS t (valid BOOLEAN)
+WHERE st.schedule_id = r.schedule_id AND r.retimed_details IS NOT NULL AND t.valid;
 
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
@@ -141,14 +139,15 @@ SELECT
     5 /* EventCode.CalendarPublished */, now(), @p_namespace_id,
     2 /* EntityCode.Calendar */, t.candidate_id,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
-FROM _pub_target t
-WHERE EXISTS (SELECT 1 FROM _pub_valid);
+FROM json_to_recordset(current_setting('acta.publish_calendar_target')::json) AS t (candidate_id INT4, valid BOOLEAN)
+WHERE t.valid;
 
 SELECT
     CASE
-        WHEN EXISTS (SELECT 1 FROM _pub_valid) THEN 1 /* ControlAction.Applied */
+        WHEN t.valid THEN 1 /* ControlAction.Applied */
         WHEN t.candidate_id IS NULL THEN 2 /* ControlAction.NotFound */
         ELSE 3 /* ControlAction.Rejected */
     END::SMALLINT AS action,
     t.current_version
-FROM _pub_target t;
+FROM json_to_recordset(current_setting('acta.publish_calendar_target')::json)
+    AS t (candidate_id INT4, current_version INT4, valid BOOLEAN);

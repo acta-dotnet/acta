@@ -24,6 +24,7 @@ audit AS (
         6 /* EntityCode.Tenant */, u.tenant_id,
         @p_event_message, @p_actor, @p_details_format_id, @p_details
     FROM updated u
+    RETURNING 1
 )
 SELECT 1 /* ControlAction.Applied */::SMALLINT AS action, u.version AS version
 FROM updated u

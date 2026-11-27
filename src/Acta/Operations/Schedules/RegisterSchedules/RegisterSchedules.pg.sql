@@ -1,20 +1,15 @@
--- One batch, one implicit transaction; only the final SELECT returns rows.
+-- One batch, one transaction; only the final SELECT selects a column.
 -- The namespace's schedule lock, exclusive, before any row lock (docs/sql-internals.md, "Schedule lock").
-DROP TABLE IF EXISTS pg_temp._reg_lock;
-CREATE TEMP TABLE _reg_lock ON COMMIT DROP AS
-SELECT 1 AS granted FROM (SELECT pg_advisory_xact_lock({{schedules_lock_key}}, @p_namespace_id)) AS l;
-
-DROP TABLE IF EXISTS pg_temp._reg_slots;
-CREATE TEMP TABLE _reg_slots (definition_id INT4 PRIMARY KEY, slot_id BIGINT NOT NULL) ON COMMIT DROP;
+SELECT FROM pg_advisory_xact_lock({{schedules_lock_key}}, @p_namespace_id) AS register_schedules_lock;
 
 -- The permanent jobs whose input this deploy changes, read before the upsert below overwrites it. An input write
 -- moves the job's version, as an input update does, so one checked against the version it read never lands unseen.
-DROP TABLE IF EXISTS pg_temp._reg_input_changed;
-CREATE TEMP TABLE _reg_input_changed ON COMMIT DROP AS
-SELECT j.job_id
-FROM unnest(@p_d_definition_id, @p_d_input_format_id, @p_d_input) AS d(definition_id, input_format_id, input)
-INNER JOIN {{schema}}.jobs AS j ON j.definition_id = d.definition_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */
-WHERE j.input_format_id <> d.input_format_id OR j.input IS DISTINCT FROM d.input;
+SELECT FROM set_config('acta.register_schedules_input_changed', ARRAY(
+    SELECT j.job_id
+    FROM unnest(@p_d_definition_id, @p_d_input_format_id, @p_d_input) AS d(definition_id, input_format_id, input)
+    INNER JOIN {{schema}}.jobs AS j ON j.definition_id = d.definition_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */
+    WHERE j.input_format_id <> d.input_format_id OR j.input IS DISTINCT FROM d.input
+)::text, true);
 
 WITH defs AS (
     SELECT *
@@ -61,10 +56,9 @@ upserted AS (
         input_format_id = EXCLUDED.input_format_id,
         input = EXCLUDED.input,
         event_recording_code = EXCLUDED.event_recording_code
-    RETURNING {{schema}}.jobs.definition_id, {{schema}}.jobs.job_id
+    RETURNING {{schema}}.jobs.definition_id, {{schema}}.jobs.job_id AS slot_id
 )
-INSERT INTO _reg_slots (definition_id, slot_id)
-SELECT definition_id, job_id FROM upserted;
+SELECT FROM set_config('acta.register_schedules_slots', COALESCE((SELECT json_agg(u)::text FROM upserted u), '[]'), true);
 
 INSERT INTO {{schema}}.jobs_state (
     job_id,
@@ -89,7 +83,8 @@ SELECT
     now(),
     0
 FROM unnest(@p_d_definition_id) AS d(definition_id)
-INNER JOIN _reg_slots AS sl ON sl.definition_id = d.definition_id
+INNER JOIN json_to_recordset(current_setting('acta.register_schedules_slots')::json) AS sl (definition_id INT4, slot_id BIGINT)
+    ON sl.definition_id = d.definition_id
 INNER JOIN {{schema}}.definitions AS jd ON jd.definition_id = d.definition_id
 -- The slot rows lock in key order: a completion that settles a child locks its slot parent's row
 -- without the schedule lock.
@@ -107,44 +102,7 @@ UPDATE {{schema}}.jobs_state AS r
 SET
     modified_at_utc = now(),
     version = r.version + 1
-FROM _reg_input_changed AS c
-WHERE r.job_id = c.job_id;
-
-DROP TABLE IF EXISTS pg_temp._reg_schedules;
-CREATE TEMP TABLE _reg_schedules ON COMMIT DROP AS
-SELECT
-    sl.slot_id AS job_id,
-    s.definition_id,
-    s.schedule_name,
-    s.expression,
-    s.time_zone_id,
-    s.expression_kind_code,
-    s.misfire_strategy_code,
-    s.next_occurrence_at_utc,
-    s.description,
-    s.interval_anchor_at_utc,
-    s.timing_fingerprint,
-    s.max_outstanding,
-    s.full_behavior_code,
-    s.expire_after_seconds,
-    s.expire_action_code,
-    s.availability_calendar_name,
-    s.start_at_utc,
-    s.end_before_utc
-FROM unnest(
-    @p_s_definition_id, @p_s_schedule_name, @p_s_expression, @p_s_time_zone,
-    @p_s_expression_kind, @p_s_misfire, @p_s_next_occurrence_at_utc, @p_s_description,
-    @p_s_interval_anchor_at_utc, @p_s_timing_fingerprint, @p_s_max_outstanding, @p_s_full_behavior_code,
-    @p_s_expire_after_seconds, @p_s_expire_action_code, @p_s_availability_calendar_name,
-    @p_s_start_at_utc, @p_s_end_before_utc)
-AS s(
-    definition_id, schedule_name, expression, time_zone_id,
-    expression_kind_code, misfire_strategy_code, next_occurrence_at_utc, description,
-    interval_anchor_at_utc, timing_fingerprint, max_outstanding, full_behavior_code,
-    expire_after_seconds, expire_action_code, availability_calendar_name,
-    start_at_utc, end_before_utc)
--- A PerOccurrence definition's schedules have no slot, so their job_id is NULL.
-LEFT JOIN _reg_slots AS sl ON sl.definition_id = s.definition_id;
+WHERE r.job_id = ANY(current_setting('acta.register_schedules_input_changed')::BIGINT[]);
 
 -- A schedule whose timing changed, or that a deploy brings back from orphaning, is retimed: undecided occurrences of the
 -- old stream are discarded and the plan's cursor is the first of the new. Written at every recording level, and before
@@ -162,7 +120,7 @@ SELECT
     s.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
     r.execution_number,
     1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || s.schedule_name || '"}', 'UTF8')
-FROM _reg_schedules AS src
+FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_timing_fingerprint) AS src(definition_id, schedule_name, timing_fingerprint)
 INNER JOIN {{schema}}.schedules AS s ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
 INNER JOIN {{schema}}.jobs AS j ON j.job_id = s.job_id
 INNER JOIN {{schema}}.jobs_state AS r ON r.job_id = s.job_id
@@ -180,7 +138,7 @@ SELECT
     3 /* EntityCode.Definition */, s.definition_id,
     s.definition_id,
     1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || s.schedule_name || '"}', 'UTF8')
-FROM _reg_schedules AS src
+FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_timing_fingerprint) AS src(definition_id, schedule_name, timing_fingerprint)
 INNER JOIN {{schema}}.schedules AS s ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
 WHERE s.job_id IS NULL AND (s.timing_fingerprint <> src.timing_fingerprint OR s.schedule_status_code = 240 /* ScheduleStatusCode.Orphaned */);
 
@@ -194,7 +152,8 @@ SET
     evaluation_status_code = CASE WHEN src.next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatusCode.Exhausted */ ELSE 10 /* ScheduleEvaluationStatusCode.Scheduled */ END,
     version = st.version + 1,
     modified_at_utc = now()
-FROM _reg_schedules AS src
+FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_timing_fingerprint, @p_s_next_occurrence_at_utc)
+    AS src(definition_id, schedule_name, timing_fingerprint, next_occurrence_at_utc)
 INNER JOIN {{schema}}.schedules AS s ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
 WHERE
     st.schedule_id = s.schedule_id
@@ -212,7 +171,12 @@ SET
     evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */,
     version = st.version + 1,
     modified_at_utc = now()
-FROM _reg_schedules AS src
+FROM unnest(
+    @p_s_definition_id, @p_s_schedule_name, @p_s_max_outstanding, @p_s_full_behavior_code,
+    @p_s_expire_after_seconds, @p_s_expire_action_code)
+AS src(
+    definition_id, schedule_name, max_outstanding, full_behavior_code,
+    expire_after_seconds, expire_action_code)
 INNER JOIN {{schema}}.schedules AS s ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
 WHERE
     st.schedule_id = s.schedule_id
@@ -245,7 +209,18 @@ SET
     description = src.description,
     modified_at_utc = now(),
     version = tgt.version + 1
-FROM _reg_schedules AS src
+FROM unnest(
+    @p_s_definition_id, @p_s_schedule_name, @p_s_expression, @p_s_time_zone,
+    @p_s_expression_kind, @p_s_misfire, @p_s_description,
+    @p_s_interval_anchor_at_utc, @p_s_timing_fingerprint, @p_s_max_outstanding, @p_s_full_behavior_code,
+    @p_s_expire_after_seconds, @p_s_expire_action_code, @p_s_availability_calendar_name,
+    @p_s_start_at_utc, @p_s_end_before_utc)
+AS src(
+    definition_id, schedule_name, expression, time_zone_id,
+    expression_kind_code, misfire_strategy_code, description,
+    interval_anchor_at_utc, timing_fingerprint, max_outstanding, full_behavior_code,
+    expire_after_seconds, expire_action_code, availability_calendar_name,
+    start_at_utc, end_before_utc)
 INNER JOIN {{schema}}.schedules AS cur ON cur.definition_id = src.definition_id AND cur.schedule_name = src.schedule_name
 WHERE
     tgt.schedule_id = cur.schedule_id
@@ -292,7 +267,7 @@ INSERT INTO {{schema}}.schedules (
     version)
 SELECT
     @p_namespace_id,
-    src.job_id,
+    sl.slot_id,
     src.definition_id,
     src.schedule_name,
     src.expression,
@@ -314,7 +289,21 @@ SELECT
     now(),
     now(),
     0
-FROM _reg_schedules AS src
+FROM unnest(
+    @p_s_definition_id, @p_s_schedule_name, @p_s_expression, @p_s_time_zone,
+    @p_s_expression_kind, @p_s_misfire, @p_s_description,
+    @p_s_interval_anchor_at_utc, @p_s_timing_fingerprint, @p_s_max_outstanding, @p_s_full_behavior_code,
+    @p_s_expire_after_seconds, @p_s_expire_action_code, @p_s_availability_calendar_name,
+    @p_s_start_at_utc, @p_s_end_before_utc)
+AS src(
+    definition_id, schedule_name, expression, time_zone_id,
+    expression_kind_code, misfire_strategy_code, description,
+    interval_anchor_at_utc, timing_fingerprint, max_outstanding, full_behavior_code,
+    expire_after_seconds, expire_action_code, availability_calendar_name,
+    start_at_utc, end_before_utc)
+-- A PerOccurrence definition's schedules have no slot, so their job_id is NULL.
+LEFT JOIN json_to_recordset(current_setting('acta.register_schedules_slots')::json) AS sl (definition_id INT4, slot_id BIGINT)
+    ON sl.definition_id = src.definition_id
 ON CONFLICT (definition_id, schedule_name) DO NOTHING;
 
 INSERT INTO {{schema}}.schedules_state (
@@ -335,7 +324,8 @@ SELECT
     0,
     0,
     now()
-FROM _reg_schedules AS src
+FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_next_occurrence_at_utc)
+    AS src(definition_id, schedule_name, next_occurrence_at_utc)
 INNER JOIN {{schema}}.schedules AS s ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
 ON CONFLICT (schedule_id) DO NOTHING;
 
@@ -352,7 +342,7 @@ WITH orphaned AS (
         AND js.schedule_status_code <> 240 /* ScheduleStatusCode.Orphaned */
         AND NOT EXISTS (
             SELECT 1
-            FROM _reg_schedules AS src
+            FROM unnest(@p_s_definition_id, @p_s_schedule_name) AS src(definition_id, schedule_name)
             WHERE
                 src.definition_id = js.definition_id
                 AND src.schedule_name = js.schedule_name
@@ -378,6 +368,7 @@ recorded AS (
     FROM orphaned AS o
     LEFT JOIN {{schema}}.jobs AS j ON j.job_id = o.job_id
     LEFT JOIN {{schema}}.jobs_state AS r ON r.job_id = o.job_id
+    RETURNING 1
 )
 UPDATE {{schema}}.schedules_state AS st
 SET
@@ -392,4 +383,5 @@ SET
 FROM orphaned AS o
 WHERE st.schedule_id = o.schedule_id;
 
-SELECT r.definition_id, r.slot_id FROM _reg_slots AS r;
+SELECT r.definition_id, r.slot_id
+FROM json_to_recordset(current_setting('acta.register_schedules_slots')::json) AS r (definition_id INT4, slot_id BIGINT);

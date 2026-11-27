@@ -1,85 +1,63 @@
--- One batch, one implicit transaction; only the final SELECT returns rows. Lock order: the lane, then the
+-- One batch, one transaction; only the final SELECT selects a column. Lock order: the lane, then the
 -- job's rows (docs/sql-internals.md, "Lane lock order"); lane_id never changes, so the
 -- unlocked read that finds it is safe.
-DROP TABLE IF EXISTS pg_temp._cancel_job_lane;
-DROP TABLE IF EXISTS pg_temp._cancel_job;
-DROP TABLE IF EXISTS pg_temp._cancel_job_promoted;
-DROP TABLE IF EXISTS pg_temp._cancel_job_fence;
-DROP TABLE IF EXISTS pg_temp._cancel_job_walk;
-CREATE TEMP TABLE _cancel_job_lane (lane_id BIGINT NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _cancel_job (
-    from_status SMALLINT NOT NULL,
-    from_version BIGINT NOT NULL,
-    lane_id BIGINT,
-    parent_job_id BIGINT,
-    job_ref UUID NOT NULL,
-    namespace_id INT4 NOT NULL,
-    lineage_root_job_id BIGINT,
-    definition_id INT4 NOT NULL,
-    tenant_id INT4,
-    execution_number BIGINT NOT NULL,
-    worker_id INT4,
-    event_recording_code SMALLINT NOT NULL,
-    applied BOOLEAN NOT NULL
-) ON COMMIT DROP;
-CREATE TEMP TABLE _cancel_job_promoted (job_id BIGINT NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _cancel_job_fence (held BOOLEAN NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _cancel_job_walk (held BOOLEAN NOT NULL) ON COMMIT DROP;
-
-INSERT INTO _cancel_job_lane (lane_id)
-SELECT l.lane_id
-FROM {{schema}}.lanes l
-WHERE l.lane_id = (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = @p_job_id)
-FOR UPDATE;
-
-INSERT INTO _cancel_job (
-    from_status, from_version, lane_id, parent_job_id, job_ref, namespace_id, lineage_root_job_id, definition_id, tenant_id,
-    execution_number, worker_id, event_recording_code, applied)
 SELECT
-    r.job_status_code, r.version, r.lane_id, j.parent_job_id, j.job_ref, j.namespace_id, j.lineage_root_job_id, j.definition_id, j.tenant_id,
-    r.execution_number, r.leased_by_worker_id, j.event_recording_code,
-    (@p_expected_version IS NULL OR r.version = @p_expected_version)
-    AND r.job_status_code IN (
-        40 /* JobStatusCode.Idle */, 30 /* JobStatusCode.Paused */, 20 /* JobStatusCode.Suspended */, 10 /* JobStatusCode.Ready */,
-        15 /* JobStatusCode.Blocked */, 50 /* JobStatusCode.Executing */
-    )
-FROM {{schema}}.jobs j
-JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-WHERE j.job_id = @p_job_id
-FOR UPDATE;
+FROM (
+    SELECT l.lane_id
+    FROM {{schema}}.lanes l
+    WHERE l.lane_id = (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = @p_job_id)
+    FOR UPDATE
+) cancel_job_lock;
 
--- A cancel an ancestor's expired child wait makes lands only while that attempt holds the ancestor's row, read
--- unlocked once this job's rows are locked (docs/sql-internals.md, "Execution fence"). An operator's or the engine's
--- cancel carries no fence; the anonymous block only raises.
-INSERT INTO _cancel_job_fence (held)
-SELECT EXISTS (
-    SELECT 1
-    FROM {{schema}}.jobs_state fr
-    WHERE
-        fr.job_id = @p_fence_job_id
-        AND fr.job_status_code = 50 /* JobStatusCode.Executing */
-        AND fr.execution_number = @p_fence_execution_number
-        AND fr.leased_by_worker_id = @p_fence_worker_id
-)
-WHERE @p_fence_job_id IS NOT NULL;
+-- The state row as the lock found it, for the statements after this batch writes it. Read in the locking statement: a
+-- job its lock did not find stays NotFound, even when its enqueue commits before the next statement.
+SELECT
+FROM set_config('acta.cancel_job_decision', COALESCE((
+    SELECT json_agg(cancel_job_lock)::text
+    FROM (
+        SELECT
+            r.job_status_code AS from_status, r.version AS from_version, r.lane_id, r.execution_number,
+            r.leased_by_worker_id AS worker_id,
+            (@p_expected_version IS NULL OR r.version = @p_expected_version)
+            AND r.job_status_code IN (
+                40 /* JobStatusCode.Idle */, 30 /* JobStatusCode.Paused */, 20 /* JobStatusCode.Suspended */, 10 /* JobStatusCode.Ready */,
+                15 /* JobStatusCode.Blocked */, 50 /* JobStatusCode.Executing */
+            ) AS applied
+        FROM {{schema}}.jobs j
+        JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
+        WHERE j.job_id = @p_job_id
+        FOR UPDATE
+    ) cancel_job_lock
+), '[]'), true);
 
--- A descendant walk cancels only while its root is still Cancelled, read unlocked once this job's rows are locked: a
--- child the root enqueued after a restart commits after that restart, so a walk that finds the child finds the root
--- moved too.
-INSERT INTO _cancel_job_walk (held)
-SELECT EXISTS (
-    SELECT 1
-    FROM {{schema}}.jobs_state wr
-    WHERE wr.job_id = @p_walk_root_job_id AND wr.job_status_code = 220 /* JobStatusCode.Cancelled */
-)
-WHERE @p_walk_root_job_id IS NOT NULL;
+-- An expired child wait's cancel lands only while that attempt holds the ancestor's row (docs/sql-internals.md,
+-- "Execution fence"), a walk's only while its root is still Cancelled: a child the root enqueued after a restart
+-- commits after it, so a walk that finds the child finds the root moved too. Both are read unlocked after the lock.
+SELECT
+FROM set_config('acta.cancel_job_refusal', CASE
+    WHEN @p_fence_job_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1
+        FROM {{schema}}.jobs_state fr
+        WHERE
+            fr.job_id = @p_fence_job_id
+            AND fr.job_status_code = 50 /* JobStatusCode.Executing */
+            AND fr.execution_number = @p_fence_execution_number
+            AND fr.leased_by_worker_id = @p_fence_worker_id
+    ) THEN 'fenced'
+    WHEN @p_walk_root_job_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1
+        FROM {{schema}}.jobs_state wr
+        WHERE wr.job_id = @p_walk_root_job_id AND wr.job_status_code = 220 /* JobStatusCode.Cancelled */
+    ) THEN 'walk-ended'
+    ELSE ''
+END, true);
 
 DO $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM pg_temp._cancel_job_fence WHERE NOT held) THEN
+    IF current_setting('acta.cancel_job_refusal') = 'fenced' THEN
         RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:cancel_job: the awaiting job is no longer executing this attempt.' USING ERRCODE = 'P0001';
     END IF;
-    IF EXISTS (SELECT 1 FROM pg_temp._cancel_job_walk WHERE NOT held) THEN
+    IF current_setting('acta.cancel_job_refusal') = 'walk-ended' THEN
         RAISE EXCEPTION 'ACTA:CANCEL_WALK_ENDED:cancel_job: the walk''s root is no longer cancelled.' USING ERRCODE = 'P0001';
     END IF;
 END
@@ -94,8 +72,9 @@ SET
     retention_until_utc = now() + jd.retention_seconds_effective * INTERVAL '1 second',
     modified_at_utc = now(),
     version = r.version + 1
-FROM _cancel_job s
-JOIN {{schema}}.definitions jd ON jd.definition_id = s.definition_id
+FROM json_to_recordset(current_setting('acta.cancel_job_decision')::json) AS s (applied BOOLEAN)
+JOIN {{schema}}.jobs j ON j.job_id = @p_job_id
+JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
 WHERE r.job_id = @p_job_id AND s.applied;
 
 -- A cancelled job's outstanding firing settles with it; a running attempt's completion then finds the row moved and
@@ -108,7 +87,7 @@ WITH settled AS (
         execution_number = NULL,
         modified_at_utc = now(),
         version = cp.version + 1
-    FROM _cancel_job s
+    FROM json_to_recordset(current_setting('acta.cancel_job_decision')::json) AS s (applied BOOLEAN)
     WHERE
         s.applied
         AND cp.job_id = @p_job_id
@@ -144,7 +123,7 @@ WITH promoted AS (
         next_run_at_utc = GREATEST(pr.next_run_at_utc, now()),
         modified_at_utc = now(),
         version = pr.version + 1
-    FROM _cancel_job s
+    FROM json_to_recordset(current_setting('acta.cancel_job_decision')::json) AS s (lane_id BIGINT, applied BOOLEAN)
     WHERE
         s.applied
         AND s.lane_id IS NOT NULL
@@ -175,8 +154,8 @@ WITH promoted AS (
         )
     RETURNING pr.job_id
 )
-INSERT INTO _cancel_job_promoted (job_id)
-SELECT p.job_id FROM promoted p;
+SELECT
+FROM set_config('acta.cancel_job_promoted', (EXISTS (SELECT 1 FROM promoted))::text, true);
 
 -- An executing job's attempt yields first, then the job is cancelled. The attempt's details lead with its outcome,
 -- then the cancel's own: the writer's payload is a compact JSON object, so its members follow the outcome once its
@@ -190,20 +169,22 @@ INSERT INTO {{schema}}.events (
     event_message, actor, details_format_id, details
 )
 SELECT
-    12 /* EventCode.JobExecutionYielded */, now(), s.namespace_id,
+    12 /* EventCode.JobExecutionYielded */, now(), j.namespace_id,
     s.worker_id,
     4 /* EntityCode.Job */, @p_job_id,
-    s.definition_id, s.tenant_id, COALESCE(s.lineage_root_job_id, @p_job_id),
+    j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, @p_job_id),
     s.execution_number,
     @p_event_message, @p_actor, 1 /* JobPayloadFormat.Json */,
     CASE
         WHEN @p_details IS NULL THEN convert_to('{"outcome":"cancelled"}', 'UTF8')
         ELSE convert_to('{"outcome":"cancelled",', 'UTF8') || substring(@p_details FROM 2)
     END
-FROM _cancel_job s
+FROM json_to_recordset(current_setting('acta.cancel_job_decision')::json) AS s (
+    from_status SMALLINT, execution_number BIGINT, worker_id INT4, applied BOOLEAN)
+JOIN {{schema}}.jobs j ON j.job_id = @p_job_id
 WHERE
     s.applied
-    AND s.event_recording_code = 20 /* EventRecordingCode.Audit */
+    AND j.event_recording_code = 20 /* EventRecordingCode.Audit */
     AND s.from_status = 50 /* JobStatusCode.Executing */;
 
 -- A caller's own cancel is recorded at every level; one an ancestor's cancel or attempt cascades, only at Audit.
@@ -215,15 +196,16 @@ INSERT INTO {{schema}}.events (
     event_message, actor, details_format_id, details
 )
 SELECT
-    8 /* EventCode.JobCancelled */, now(), s.namespace_id,
+    8 /* EventCode.JobCancelled */, now(), j.namespace_id,
     4 /* EntityCode.Job */, @p_job_id,
-    s.definition_id, s.tenant_id, COALESCE(s.lineage_root_job_id, @p_job_id),
+    j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, @p_job_id),
     s.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
-FROM _cancel_job s
+FROM json_to_recordset(current_setting('acta.cancel_job_decision')::json) AS s (execution_number BIGINT, applied BOOLEAN)
+JOIN {{schema}}.jobs j ON j.job_id = @p_job_id
 WHERE
     s.applied
-    AND (s.event_recording_code = 20 /* EventRecordingCode.Audit */ OR (@p_fence_job_id IS NULL AND @p_walk_root_job_id IS NULL));
+    AND (j.event_recording_code = 20 /* EventRecordingCode.Audit */ OR (@p_fence_job_id IS NULL AND @p_walk_root_job_id IS NULL));
 
 SELECT
     CASE
@@ -235,9 +217,11 @@ SELECT
         ELSE 1 /* ControlAction.Applied */
     END::SMALLINT AS action,
     CASE WHEN s.applied THEN 220 /* JobStatusCode.Cancelled */ ELSE s.from_status END::SMALLINT AS status,
-    s.parent_job_id,
-    s.job_ref,
+    j.parent_job_id,
+    j.job_ref,
     CASE WHEN s.applied THEN s.from_version + 1 ELSE s.from_version END AS version,
-    CASE WHEN EXISTS (SELECT 1 FROM _cancel_job_promoted) THEN 1 ELSE 0 END::SMALLINT AS lane_promoted
+    CASE WHEN current_setting('acta.cancel_job_promoted')::BOOLEAN THEN 1 ELSE 0 END::SMALLINT AS lane_promoted
 FROM (SELECT 1) one
-LEFT JOIN _cancel_job s ON true;
+LEFT JOIN json_to_recordset(current_setting('acta.cancel_job_decision')::json) AS s (
+    from_status SMALLINT, from_version BIGINT, applied BOOLEAN) ON true
+LEFT JOIN {{schema}}.jobs j ON j.job_id = @p_job_id AND s.from_status IS NOT NULL;

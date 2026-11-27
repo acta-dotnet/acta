@@ -25,6 +25,13 @@ internal sealed class PostgresDialect : ISqlDialect
 
     public bool OwnsConnection(DbConnection connection) => connection is NpgsqlConnection;
 
+    /// <summary>
+    /// A block on CockroachDB, which refuses a transaction-local setting in a batch's implicit transaction; none on the
+    /// others. CockroachDB names itself in the <c>crdb_version</c> startup parameter, so the choice costs no round trip.
+    /// </summary>
+    public DbTransaction? BeginInlineWriteTransaction(DbConnection connection) =>
+        ((NpgsqlConnection)connection).PostgresParameters.ContainsKey("crdb_version") ? connection.BeginTransaction() : null;
+
     public DbParameter CreateParameter(DbParameterSpec spec)
     {
         DbParams.Validate(spec);

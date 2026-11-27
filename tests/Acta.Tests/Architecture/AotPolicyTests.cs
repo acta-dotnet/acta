@@ -79,12 +79,19 @@ public sealed partial class AotPolicyTests
         new("Acta.Testing raw connection helper", new Regex(@"\bGetConnectionAsync\s*\(", RegexOptions.Compiled), Allow()),
         new("RuntimeParam", new Regex(@"\bRuntimeParam\b", RegexOptions.Compiled), Allow()),
         new("P parameter catalog", new Regex(@"\bP\.", RegexOptions.Compiled), Allow()),
-        // Only schema migration and SQLite begin transactions in C#. Server operations establish
-        // atomicity inside their SQL command; shared stores never open transactions directly.
+        // Only schema migration, the session's unit of work (a deploy), SQLite, and the PostgreSQL dialect begin
+        // transactions in C#. Server operations establish atomicity inside their SQL command, except a statement batch on
+        // CockroachDB, which keeps a transaction-local setting only inside a transaction block; shared stores never open
+        // transactions directly.
         new(
             "C# transaction begin/open",
-            new Regex(@"\b(BeginTransaction|OpenTransaction)\b", RegexOptions.Compiled),
-            Allow("src/Acta/Schema/SchemaMigrations.cs", "src/Acta.Sqlite/Services/SqliteDialect.cs")
+            new Regex(@"\b(BeginTransaction(Async)?|OpenTransaction)\b", RegexOptions.Compiled),
+            Allow(
+                "src/Acta/Schema/SchemaMigrations.cs",
+                "src/Acta/Storage/DbSession.cs",
+                "src/Acta.Sqlite/Services/SqliteDialect.cs",
+                "src/Acta.Postgres/Services/PostgresDialect.cs"
+            )
         ),
         // DbSession commits its SQLite transaction; server operations commit inside the command.
         new(
