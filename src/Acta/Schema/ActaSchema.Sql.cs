@@ -377,6 +377,9 @@ internal static partial class ActaSchema
         /// <summary>SaveCalendarDraft's name lock on PostgreSQL: the calendar name's <see cref="AdvisoryLockKey"/> number.</summary>
         public static readonly DbValueSpec<int> CalendarLockKey = new("p_calendar_lock_key", DbKind.Int32);
 
+        /// <summary>The reclaim's schedule lock on PostgreSQL: the schedules key's <see cref="AdvisoryLockKey"/> number.</summary>
+        public static readonly DbValueSpec<int> ScheduleLockKey = new("p_schedule_lock_key", DbKind.Int32);
+
         /// <summary>ArchiveCalendar's and PublishCalendar's guard: the family's current, published version the caller saw.</summary>
         public static readonly DbValueSpec<int> ExpectedCurrentVersion = new("p_expected_current_version", DbKind.Int32);
 

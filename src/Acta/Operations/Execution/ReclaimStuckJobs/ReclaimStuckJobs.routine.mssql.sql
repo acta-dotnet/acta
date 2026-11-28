@@ -10,6 +10,14 @@ BEGIN
         IF @entry_trancount = 0
             BEGIN TRANSACTION;
 
+        -- The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock"): a reclaim
+        -- settles firings as a completion does, so it waits out a registration, a retire, an override or a suspension.
+        DECLARE @lock_result INT;
+        DECLARE @lock_resource NVARCHAR(255) = N'{{schema}}.schedules.' + CAST(@p_namespace_id AS NVARCHAR(12));
+        EXEC @lock_result = sys.sp_getapplock @lock_resource, 'Shared', 'Transaction', -1;
+        IF @lock_result < 0
+            THROW 51205, 'ACTA:SCHEDULE_LOCK:The namespace schedule lock was not granted (deadlock victim or cancelled).', 1;
+
         DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
 
         DECLARE

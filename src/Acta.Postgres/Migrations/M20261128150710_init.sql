@@ -3166,7 +3166,8 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION {{schema}}.reclaim_stuck_jobs(
-    p_namespace_id INT4
+    p_namespace_id INT4,
+    p_schedule_lock_key INT4
 )
 RETURNS TABLE (job_id BIGINT, to_status SMALLINT, parent_job_id BIGINT, job_ref UUID, lane_repaired SMALLINT)
 LANGUAGE plpgsql
@@ -3184,7 +3185,13 @@ DECLARE
     v_head_id BIGINT;
     v_head_status SMALLINT;
     v_promoted_id BIGINT;
+    v_locked_count BIGINT;
 BEGIN
+    -- The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock"): a reclaim
+    -- settles firings as a completion does, so it waits out a registration, a retire, an override or a suspension.
+    SELECT count(locked_rows.locked) INTO v_locked_count
+    FROM (SELECT pg_advisory_xact_lock_shared(p_schedule_lock_key, p_namespace_id) AS locked) locked_rows;
+
     -- A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head
     -- through ix_jobs_state_lane, and repairs at most 100 stranded ones in visiting order; a stranded lane's
     -- first unfinished member by position is Blocked. Every lane is visited eventually.
@@ -4461,5 +4468,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261128145057_init', {{content_hash}})
+VALUES ('M20261128150710_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

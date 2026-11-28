@@ -10,6 +10,12 @@ internal sealed class ReclaimStuckJobsHandler(IDbSession session, ISqlDialect di
                 cmd =>
                 {
                     cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.NamespaceId, command.NamespaceId));
+                    if (dialect.Provider == DbProvider.Postgres)
+                    {
+                        cmd.Parameters.Add(
+                            dialect.CreateParameter(ActaSchema.Sql.ScheduleLockKey, AdvisoryLockKey.Schedules(session.Schema))
+                        );
+                    }
 
                     // Only a start on SQLite releases workers, so only its statement reads them.
                     if (dialect.Provider == DbProvider.Sqlite)

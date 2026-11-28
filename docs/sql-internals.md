@@ -633,10 +633,11 @@ Each namespace has one schedule lock, held until its transaction ends: `sp_getap
   one microsecond on PostgreSQL and one millisecond on SQL Server and SQLite. A namespace's definitions are written
   under its exclusive lock, so their stamps rise in commit order, and a worker's heartbeat, which compares the
   namespace's newest stamp with the one it saw last, reloads after every edit.
-- Admission (`AdmitScheduleFirings`), a completion that settles a permanent slot or a per-occurrence root, the schedule
-  verbs (pause, resume, trigger), and a reschedule of a permanent slot take it shared, so admissions, settlements, and verbs run together and wait only for
-  a registration, a retire, an override, or a suspension. A completion with neither a slot nor a charged root in its batch takes
-  none.
+- Admission (`AdmitScheduleFirings`), a completion that settles a permanent slot or a per-occurrence root, crash
+  recovery's reclaim (`reclaim_stuck_jobs`, at its entry), the schedule verbs (pause, resume, trigger), and a reschedule
+  of a permanent slot take it shared, so admissions, settlements, and verbs run together and wait only for a
+  registration, a retire, an override, or a suspension. A completion with neither a slot nor a charged root in its batch
+  takes none.
 - Admission and a manual firing, from a trigger or a slot's reschedule, read the namespace's status after the grant and admit nothing into a suspended
   namespace, so a plan read before a suspension either lands before it or applies nothing.
 - On SQL Server and PostgreSQL, locks are taken in one order: the ledger lock and the `ledgers` row ("Ledger lock"), then
@@ -680,8 +681,8 @@ PostgreSQL-compatible server takes the same lock.
 - A key the schema decides, `{schema}.schedules` or `{schema}.calendars`, is written into a statement where `{{schema}}`
   is rendered, as `CAST(<n> AS INT4)`: the two-key lock takes two INT4, and a bare literal is 64 bits on CockroachDB.
 - A key that arrives as a value, a calendar name or an installer key, is bound as its number.
-- `complete_executions` takes the schedules key as its last argument, not as a number in its body, so a published script
-  relocated to another schema installs a routine that locks what its callers lock.
+- `complete_executions` and `reclaim_stuck_jobs` take the schedules key as their last argument, not as a number in their
+  body, so a published script relocated to another schema installs routines that lock what their callers lock.
 
 ## Provisioning, compatibility, and SQL access
 

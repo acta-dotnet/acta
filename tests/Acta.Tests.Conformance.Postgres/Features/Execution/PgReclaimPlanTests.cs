@@ -52,7 +52,11 @@ public sealed class PgReclaimPlanTests : ClaimSkewTestBase
                 + "SET LOCAL auto_explain.log_level = 'notice'; SET LOCAL client_min_messages = 'notice'",
             ct
         );
-        await ExecuteAsync(conn, $"SELECT * FROM {Schema.SchemaName}.reclaim_stuck_jobs({ns})", ct);
+        await ExecuteAsync(
+            conn,
+            $"SELECT * FROM {Schema.SchemaName}.reclaim_stuck_jobs({ns}, CAST({AdvisoryLockKey.Schedules(Schema.SchemaName)} AS INT4))",
+            ct
+        );
         await tx.RollbackAsync(ct);
 
         var reads = plans

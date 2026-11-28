@@ -16,7 +16,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261128145057_init has no upgrade path: provision a new one.
+-- init migration other than M20261128150710_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: psql -v ON_ERROR_STOP=1. A client that runs on past a failed statement would reach the
@@ -47,14 +47,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261128145057_init')
+        WHERE name NOT IN ('M20261128150710_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261128145057_init =====
+-- ===== BEGIN M20261128150710_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -3223,7 +3223,8 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION acta.reclaim_stuck_jobs(
-    p_namespace_id INT4
+    p_namespace_id INT4,
+    p_schedule_lock_key INT4
 )
 RETURNS TABLE (job_id BIGINT, to_status SMALLINT, parent_job_id BIGINT, job_ref UUID, lane_repaired SMALLINT)
 LANGUAGE plpgsql
@@ -3241,7 +3242,13 @@ DECLARE
     v_head_id BIGINT;
     v_head_status SMALLINT;
     v_promoted_id BIGINT;
+    v_locked_count BIGINT;
 BEGIN
+    -- The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock"): a reclaim
+    -- settles firings as a completion does, so it waits out a registration, a retire, an override or a suspension.
+    SELECT count(locked_rows.locked) INTO v_locked_count
+    FROM (SELECT pg_advisory_xact_lock_shared(p_schedule_lock_key, p_namespace_id) AS locked) locked_rows;
+
     -- A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head
     -- through ix_jobs_state_lane, and repairs at most 100 stranded ones in visiting order; a stranded lane's
     -- first unfinished member by position is Blocked. Every lane is visited eventually.
@@ -4518,10 +4525,10 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261128145057_init', NULL)
+VALUES ('M20261128150710_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261128145057_init =====
+-- ===== END M20261128150710_init =====
 
 COMMIT;
 

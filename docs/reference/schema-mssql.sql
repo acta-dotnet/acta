@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261128145057_init has no upgrade path: provision a new one.
+-- init migration other than M20261128150710_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261128145057_init')
+    WHERE name NOT IN ('M20261128150710_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261128145057_init =====
+-- ===== BEGIN M20261128150710_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -3588,6 +3588,14 @@ BEGIN
         IF @entry_trancount = 0
             BEGIN TRANSACTION;
 
+        -- The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock"): a reclaim
+        -- settles firings as a completion does, so it waits out a registration, a retire, an override or a suspension.
+        DECLARE @lock_result INT;
+        DECLARE @lock_resource NVARCHAR(255) = N'acta.schedules.' + CAST(@p_namespace_id AS NVARCHAR(12));
+        EXEC @lock_result = sys.sp_getapplock @lock_resource, 'Shared', 'Transaction', -1;
+        IF @lock_result < 0
+            THROW 51205, 'ACTA:SCHEDULE_LOCK:The namespace schedule lock was not granted (deadlock victim or cancelled).', 1;
+
         DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
 
         DECLARE
@@ -4957,11 +4965,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261128145057_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261128150710_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261128145057_init', NULL);
+VALUES ('M20261128150710_init', NULL);
 GO
--- ===== END M20261128145057_init =====
+-- ===== END M20261128150710_init =====
 GO
 COMMIT TRANSACTION;
 GO

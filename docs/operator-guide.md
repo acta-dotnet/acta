@@ -545,7 +545,7 @@ In production a deploy step applies Acta's migrations, never application startup
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu (ldg_01a1eb6c4f2a7d3e9b815c0f2e7a4d96)
-applied M20261128145057_init to schema acta
+applied M20261128150710_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention

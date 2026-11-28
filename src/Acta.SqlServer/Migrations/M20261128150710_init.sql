@@ -3517,6 +3517,14 @@ BEGIN
         IF @entry_trancount = 0
             BEGIN TRANSACTION;
 
+        -- The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock"): a reclaim
+        -- settles firings as a completion does, so it waits out a registration, a retire, an override or a suspension.
+        DECLARE @lock_result INT;
+        DECLARE @lock_resource NVARCHAR(255) = N'{{schema}}.schedules.' + CAST(@p_namespace_id AS NVARCHAR(12));
+        EXEC @lock_result = sys.sp_getapplock @lock_resource, 'Shared', 'Transaction', -1;
+        IF @lock_result < 0
+            THROW 51205, 'ACTA:SCHEDULE_LOCK:The namespace schedule lock was not granted (deadlock victim or cancelled).', 1;
+
         DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
 
         DECLARE
@@ -4886,7 +4894,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261128145057_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261128150710_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261128145057_init', {{content_hash}});
+VALUES ('M20261128150710_init', {{content_hash}});
 GO
