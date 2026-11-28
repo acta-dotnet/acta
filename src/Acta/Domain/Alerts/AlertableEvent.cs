@@ -3,10 +3,10 @@ namespace Acta;
 /// <summary>
 /// One alert-relevant <c>events</c> row for the <c>sys.alerts</c> generate phase, joined to its definition's alert
 /// policy and classified from its immutable code and details' <c>reason</c>, never from <c>jobs_state</c>, so
-/// projection is a pure function of the event stream. <see cref="CreatedAtUtc"/> positions the cursor and skips, walking
-/// by (stamp, id) because id order can invert against commit order. <see cref="ExecutionNumber"/>, the attempt the event
-/// ended, is what an alert's mark records. <see cref="JobRef"/> is null once retention has removed the job and kept the
-/// event. <see cref="Superseded"/> marks a replayed skip a later attempt's success of its job already answered.
+/// projection is a pure function of the event stream. The stamp, then <see cref="ExecutionNumber"/>, the attempt the
+/// event ended and what an alert's mark records, then the id position the cursor and skips, since ids promise no order.
+/// <see cref="JobRef"/> is null once retention has removed the job and kept the event. <see cref="Superseded"/> marks a
+/// replayed skip a later attempt's success of its job already answered.
 /// </summary>
 [DbProjection(ByName = true)]
 internal sealed record AlertableEvent(

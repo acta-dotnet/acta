@@ -115,7 +115,7 @@ internal sealed class AlertsJob(
     /// <summary>
     /// The horizon of a pass whose database clock read <paramref name="nowUtc"/>: the safe-horizon lag behind
     /// it, floored to the millisecond, the coarsest precision a provider keeps a stamp at, so the instant
-    /// a short batch checkpoints is one a stored stamp can equal exactly rather than fall a rounding short of.
+    /// an empty read checkpoints is one a stored stamp can equal exactly rather than fall a rounding short of.
     /// </summary>
     internal static DateTime SafeHorizon(DateTime nowUtc, TimeSpan lag)
     {
@@ -133,9 +133,9 @@ internal sealed class AlertsJob(
     /// One bounded drain per invocation, until the backlog, the batch cap, or the budget runs out. The cursor is
     /// written after every batch, so whatever ends the pass keeps every batch already projected, and re-offering the
     /// batch in flight is safe because raise and resolve refuse to move an incident an equal-or-later attempt marked.
-    /// The cursor is the (stamp, id) pair of the last row read, never an id alone, since the two orders can invert;
-    /// the read is bounded by the safe horizon, behind which every alertable row has committed, so a short batch
-    /// advances the cursor's instant to it and nothing is rescanned; any other event source reopens that.
+    /// The cursor is the (stamp, execution number, id) position of the last row read, never an id alone, since ids
+    /// promise no order; the read is bounded by the safe horizon, behind which every alertable row has committed, so an
+    /// empty read advances the cursor's instant to it and nothing is rescanned; any other event source reopens that.
     /// </summary>
     private async Task<AlertsCursor> GenerateAsync(JobContext ctx, DateTime nowUtc, CancellationToken ct)
     {
@@ -144,7 +144,7 @@ internal sealed class AlertsJob(
 
         // Read before the replay, which never moves the cursor, so a replay that keeps failing cannot hide the lag. A
         // namespace's first pass has no cursor yet, so there is no wait to report.
-        var cursor = await ctx.GetVariableOrDefaultAsync(CursorVariableName, new AlertsCursor(0L, 0L));
+        var cursor = await ctx.GetVariableOrDefaultAsync(CursorVariableName, new AlertsCursor(0L, 0L, 0L));
         if (cursor.Ticks > 0)
         {
             _metrics?.RecordAlertLag(ctx.JobNamespace, nowUtc - cursor.Utc);
@@ -152,15 +152,11 @@ internal sealed class AlertsJob(
         await ReplaySkippedAsync(ctx, elapsed, ct);
 
         var horizonUtc = SafeHorizon(nowUtc, _alerts.SafeHorizonLag);
-        var cursorUtc = cursor.Utc;
-        var cursorId = cursor.EventId;
         var projected = 0;
 
         for (var batch = 0; batch < Drain.MaxBatches; batch++)
         {
-            var events = (
-                await _alerts.ListAlertableEventsAsync(ctx.NamespaceId, cursorUtc, cursorId, Drain.BatchSize, horizonUtc, ct)
-            ).Events;
+            var events = (await _alerts.ListAlertableEventsAsync(ctx.NamespaceId, cursor, Drain.BatchSize, horizonUtc, ct)).Events;
 
             foreach (var e in events)
             {
@@ -181,36 +177,25 @@ internal sealed class AlertsJob(
             }
 
             projected += events.Count;
-            var nextUtc = cursorUtc;
-            var nextId = cursorId;
-            if (events.Count > 0)
-            {
-                nextUtc = events[^1].CreatedAtUtc;
-                nextId = events[^1].EventId;
-            }
 
-            // A short read is the end of what this pass can have: the query takes everything past the
-            // cursor and behind the horizon, up to the limit, so asking again would come back empty, and
-            // every row stamped at or before the horizon is committed, so the instant may move up to it.
-            // Events newer than the horizon are not a backlog this pass is behind on - they are not
-            // eligible yet, and the next pass picks them up once they age past it.
-            var shortBatch = events.Count < Drain.BatchSize;
-            if (shortBatch && horizonUtc > nextUtc)
-            {
-                nextUtc = horizonUtc;
-            }
+            // Only an empty read moves the instant up to the horizon, at execution 0, before any attempt of that instant:
+            // every row stamped at or before it has committed. A short page stops at its last row, because a page can
+            // come back short with rows still beyond it, and the next pass's read decides. Events newer than the horizon
+            // are not a backlog this pass is behind on; the next pass picks them up once they age past it.
+            var next =
+                events.Count > 0 ? new AlertsCursor(events[^1].CreatedAtUtc.Ticks, events[^1].ExecutionNumber, events[^1].EventId)
+                : horizonUtc > cursor.Utc ? cursor with { Ticks = horizonUtc.Ticks, ExecutionNumber = 0 }
+                : cursor;
 
-            // One write for both halves: a stale writer past its lease can only ever put back a whole
+            // One write for all three parts: a stale writer past its lease can only ever put back a whole
             // older checkpoint, which replays, never a mixed one, which would skip.
-            if (nextId != cursorId || nextUtc != cursorUtc)
+            if (next != cursor)
             {
-                cursor = new AlertsCursor(nextUtc.Ticks, nextId);
+                cursor = next;
                 await ctx.SetVariableAsync(CursorVariableName, cursor);
-                cursorId = nextId;
-                cursorUtc = nextUtc;
             }
 
-            if (shortBatch)
+            if (events.Count < Drain.BatchSize)
             {
                 return cursor;
             }
@@ -285,7 +270,7 @@ internal sealed class AlertsJob(
                 }
             }
 
-            await ctx.DeleteVariableAsync(new PoisonAlertEvent(e.EventId, e.JobId, e.CreatedAtUtc.Ticks).VariableName);
+            await ctx.DeleteVariableAsync(new PoisonAlertEvent(e.EventId, e.JobId, e.CreatedAtUtc.Ticks, e.ExecutionNumber).VariableName);
             if (_log.IsEnabled(LogLevel.Information))
             {
                 var disposition =
@@ -313,7 +298,7 @@ internal sealed class AlertsJob(
     private async Task RecordProjectionSkipAsync(JobContext ctx, AlertableEvent e, AlertProjectionDataException exception)
     {
         var reason = exception.Reason;
-        var skip = new PoisonAlertEvent(e.EventId, e.JobId, e.CreatedAtUtc.Ticks);
+        var skip = new PoisonAlertEvent(e.EventId, e.JobId, e.CreatedAtUtc.Ticks, e.ExecutionNumber);
         var variableName = skip.VariableName;
         var detail = exception.Message.Truncate(ActaTextLimits.EventMessage)!;
         var durableRecord = skip.Record(ctx.JobNamespace, reason, exception.GetType().Name, detail);

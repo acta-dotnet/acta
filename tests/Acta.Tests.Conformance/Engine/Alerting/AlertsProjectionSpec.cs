@@ -171,6 +171,46 @@ public sealed class AlertsProjectionSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(1, Assert.Single(incidents, a => a.ResolvedAtUtc is null).OccurrenceCount);
     }
 
+    [Fact(
+        DisplayName = "A failure and its job's success of one stamp: the success closes the failure's incident, whatever their event ids"
+    )]
+    public async Task A_success_of_the_same_stamp_closes_the_failure_whatever_their_event_ids()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (job, _) = await FailThenRecoverAtOneStampAsync(ct);
+
+        await RunAlertsAsync(job.JobId, ct);
+
+        var alert = Assert.Single(await ReadAlertsAsync(NamespaceId, ct));
+        Assert.Equal(AlertKindCode.FirstFailure, alert.Kind);
+        Assert.NotNull(alert.ResolvedAtUtc);
+    }
+
+    [Fact(
+        DisplayName = "A batch that ends between a failure and its success of one stamp resumes on the success, which closes the incident"
+    )]
+    public async Task A_batch_ending_between_a_failure_and_its_success_resumes_on_the_success()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (job, successId) = await FailThenRecoverAtOneStampAsync(ct);
+
+        await AlertTestOps.RunAlertsJobAsync(
+            Services,
+            TestNamespace,
+            NamespaceId,
+            job.JobId,
+            options: null,
+            drain: AlertsJob.DefaultDrain with
+            {
+                BatchSize = 1,
+            },
+            ct
+        );
+
+        Assert.NotNull(Assert.Single(await ReadAlertsAsync(NamespaceId, ct)).ResolvedAtUtc);
+        Assert.Equal(successId, await AlertTestOps.ReadAlertsCursorAsync(Services, TestNamespace, NamespaceId, job.JobId, ct));
+    }
+
     [Fact(DisplayName = "A None alert-profile job projects no alerts")]
     public async Task None_profile_job_projects_no_alerts()
     {
@@ -183,6 +223,23 @@ public sealed class AlertsProjectionSpec : ActaRuntimeTestBase<ConformanceFixtur
         await RunAlertsAsync(job.JobId, ct);
 
         Assert.Empty(await ReadAlertsAsync(NamespaceId, ct));
+    }
+
+    // Attempt 1 fails and attempt 2 succeeds, and both events then share one stamp behind the horizon with the success
+    // under the lower id, as a server whose ids follow no commit order may leave them.
+    private async Task<(EnqueueJobResponse Job, long SuccessId)> FailThenRecoverAtOneStampAsync(CancellationToken ct)
+    {
+        FlakyRecoverProbe.Reset(TestNamespace);
+        var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "flaky-recover", JobPayload.None), ct);
+        await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => FlakyRecoverProbe.Attempts(TestNamespace), 2, ct);
+        var written = (await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Job && e.EntityId == job.JobId).ToListAsync(ct))
+            .Where(e => e.EventCode is EventCode.JobExecutionFailed or EventCode.JobExecutionSucceeded)
+            .OrderBy(e => e.ExecutionNumber)
+            .ToList();
+        Assert.Equal([1L, 2L], written.Select(e => e.ExecutionNumber!.Value));
+        var stamp = (await AlertTestOps.HorizonOfThisMomentAsync(Services, ct)).AddSeconds(-1);
+        await StagedEvents.ReverseIdsAsync(Db, written, [stamp, stamp], ct);
+        return (job, written.Min(e => e.Id));
     }
 
     // RunOnceAsync can no-op when a claim is lost to provider timing (notably MSSQL); loop until the probe

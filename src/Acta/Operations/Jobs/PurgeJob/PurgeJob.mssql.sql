@@ -98,7 +98,11 @@ BEGIN TRY
                 e.entity_code = 4 /* EntityCode.Job */
                 AND e.entity_id = @p_job_id
                 AND e.created_at_utc >= @p_alert_floor_utc
-                AND (e.created_at_utc > @p_alert_floor_utc OR e.event_id > @p_alert_floor_event_id)
+                AND (
+                    e.created_at_utc > @p_alert_floor_utc
+                    OR e.execution_number > @p_alert_floor_execution_number
+                    OR (e.execution_number = @p_alert_floor_execution_number AND e.event_id > @p_alert_floor_event_id)
+                )
                 AND (
                     e.event_code IN (9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 13 /* EventCode.JobFailed */)
                     OR (e.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND e.execution_number > 1)

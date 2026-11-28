@@ -41,9 +41,8 @@ namespace Acta;
 internal sealed class EventEntity : IEntity<long>
 {
     /// <summary>
-    /// Event row identifier, allocated independently of the history retention keeps. A job's events take ids in the order
-    /// they were written, and the alert projector reads events of one stamp in id order, so a success after a failure
-    /// closes the failure's alert.
+    /// Event row identifier, allocated independently of the history retention keeps. It promises identity only, never the
+    /// order events were written in.
     /// </summary>
     [DbColumn("event_id", DbKind.Int64)]
     public long Id { get; init; }

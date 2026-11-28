@@ -19,15 +19,15 @@ namespace Acta.Tests.Conformance.Engine.Alerting;
 /// stops short only matters when the pass had somewhere to move it to - and "not yet" is only a
 /// guarantee if "then" follows.</para>
 ///
-/// <para>The cursor is the pair (stamp, id), never the id alone, because the two can invert: the stamp
-/// is set inside the writing transaction and the id at insert, so a slow writer commits a low stamp
-/// under a high id. A cursor keyed on id would step over a withheld neighbour with a lower id for good.</para>
+/// <para>The cursor is the position (stamp, execution number, id), never the id alone, because stamp and
+/// id can invert: the stamp is set inside the writing transaction and the id at insert, so a slow writer
+/// commits a low stamp under a high id. A cursor keyed on id would step over a withheld neighbour with a lower id for good.</para>
 /// </summary>
 [ConformanceSpec(
     "alerts-projection.safe-horizon",
     "The alerts projector reads behind a safe horizon rather than up to the present",
     Area = "Alerts",
-    Contract = "The sys.alerts read offers an event only once its stamp is behind the safe horizon, cursored by (created_at_utc, id) so no uncommitted event is stepped over."
+    Contract = "The sys.alerts read offers an event only once its stamp is behind the safe horizon, cursored by (stamp, execution, id) so no uncommitted event is stepped over."
 )]
 [Deploys("add-numbers")]
 public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<AlertProjectionSafeHorizonSpec>>

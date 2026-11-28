@@ -31,7 +31,7 @@ public sealed class AlertsJobDrainTests
         // checkpoint: the id half stays at zero because no event was read, while the instant moves up to
         // the horizon, which is what keeps the next pass from rescanning the history this one looked past.
         Assert.Single(store.Reads);
-        Assert.Equal([new AlertsCursor(store.HorizonUtc.Ticks, 0L)], ctx.Checkpoints);
+        Assert.Equal([new AlertsCursor(store.HorizonUtc.Ticks, 0L, 0L)], ctx.Checkpoints);
     }
 
     [Fact]
@@ -51,20 +51,35 @@ public sealed class AlertsJobDrainTests
     }
 
     [Fact]
-    public async Task Short_batch_advances_the_cursor_instant_to_the_horizon_the_read_never_returns()
+    public async Task Short_page_ends_the_pass_on_its_own_last_row()
     {
-        // Ten failures, then a horizon forty seconds past them that the read does not return anything
-        // from. The short batch is the proof that nothing alertable is left behind the horizon, so the
-        // instant lands on it while the id stays at the last event read; the next pass starts at the
-        // horizon instead of rescanning forty seconds of history.
+        // Ten failures, then a horizon forty seconds past them. A page can come back short with rows still beyond
+        // it, so the short third page proves nothing about the horizon: the cursor stops on that page's last row.
         var store = new BacklogAlertStore(backlog: 10) { HorizonUtc = BacklogAlertStore.Stamp(50) };
         var ctx = new CursorRecordingContext();
         var ct = TestContext.Current.CancellationToken;
 
         await CreateJob(store, SmallBatches).Handle(ctx, ct);
 
-        Assert.Equal([4L, 8L, 10L], ctx.CursorWrites);
-        Assert.Equal([BacklogAlertStore.Stamp(4), BacklogAlertStore.Stamp(8), BacklogAlertStore.Stamp(50)], ctx.InstantWrites);
+        Assert.Equal(3, store.Reads.Count);
+        Assert.Equal([At(4), At(8), At(10)], ctx.Checkpoints);
+        Assert.Equal(10, store.Raises);
+    }
+
+    [Fact]
+    public async Task Empty_read_after_a_short_page_moves_the_instant_to_the_horizon()
+    {
+        // The next pass's read is the one that decides: it comes back empty, so the instant moves up to the horizon
+        // it read behind, at execution 0, and the id stays at the last event read.
+        var store = new BacklogAlertStore(backlog: 10) { HorizonUtc = BacklogAlertStore.Stamp(50) };
+        var ctx = new CursorRecordingContext();
+        var ct = TestContext.Current.CancellationToken;
+
+        await CreateJob(store, SmallBatches).Handle(ctx, ct);
+        await CreateJob(store, SmallBatches).Handle(ctx, ct);
+
+        Assert.Equal(4, store.Reads.Count);
+        Assert.Equal([At(4), At(8), At(10), new AlertsCursor(BacklogAlertStore.Stamp(50).Ticks, 0, 10)], ctx.Checkpoints);
         Assert.Equal(10, store.Raises);
     }
 
@@ -137,6 +152,9 @@ public sealed class AlertsJobDrainTests
         Assert.Equal(20L, (await ctx.GetVariableAsync<AlertsCursor>(AlertsJob.CursorVariableName)).EventId);
     }
 
+    // The position of backlog event eventId, whose stamp and execution number climb with its id.
+    private static AlertsCursor At(long eventId) => new(BacklogAlertStore.Stamp(eventId).Ticks, eventId, eventId);
+
     private static AlertsJob CreateJob(BacklogAlertStore store, AlertDrainBudget drain)
     {
         var alerts = store.Lifecycle();
@@ -183,7 +201,7 @@ public sealed class AlertsJobDrainTests
 
         /// <summary>
         /// The horizon every pass reads behind, whatever the lag: the backlog's own last stamp unless a fact
-        /// sets it later to model history the read never returns. A short batch checkpoints its instant here.
+        /// sets it later to model history the read never returns. An empty read checkpoints its instant here.
         /// </summary>
         public DateTime HorizonUtc { get; init; } = Stamp(backlog);
 
@@ -193,8 +211,11 @@ public sealed class AlertsJobDrainTests
                 {
                     "GetAlertFloor" => Array.Empty<GetAlertFloorRow>(),
                     "ListAlertableEvents" => Read(
-                        call.Get(ActaSchema.Sql.AlertCursorUtc),
-                        call.Get(ActaSchema.Sql.CursorEventId),
+                        new AlertsCursor(
+                            call.Get(ActaSchema.Sql.AlertCursorUtc).Ticks,
+                            call.Get(ActaSchema.Sql.CursorExecutionNumber),
+                            call.Get(ActaSchema.Sql.CursorEventId)
+                        ),
                         call.Get(ActaSchema.Sql.AlertBatchSize),
                         call.Get(ActaSchema.Sql.AlertHorizonUtc)
                     ),
@@ -205,25 +226,29 @@ public sealed class AlertsJobDrainTests
                 }
             ).Services().GetRequiredService<AlertsOperations>();
 
-        private AlertableEvent[] Read(DateTime cursorUtc, long cursorEventId, int batchSize, DateTime horizonUtc)
+        private AlertableEvent[] Read(AlertsCursor cursor, int batchSize, DateTime horizonUtc)
         {
-            Reads.Add((cursorEventId, batchSize));
+            Reads.Add((cursor.EventId, batchSize));
             if (Reads.Count == ThrowOnRead)
             {
                 throw new TimeoutException("provider timeout");
             }
 
-            // The real read's predicate: behind the horizon, past the (stamp, id) cursor, in (stamp, id) order.
+            // The real read's predicate: behind the horizon, past the (stamp, execution, id) cursor, in that order.
             return Enumerable
                 .Range(1, backlog)
-                .Select(i => (long)i)
-                .Where(id => Stamp(id) <= horizonUtc && (Stamp(id) > cursorUtc || (Stamp(id) == cursorUtc && id > cursorEventId)))
+                .Select(i => Event(i))
+                .Where(e =>
+                    e.CreatedAtUtc <= horizonUtc
+                    && (e.CreatedAtUtc.Ticks, e.ExecutionNumber, e.EventId).CompareTo(
+                        (cursor.Ticks, cursor.ExecutionNumber, cursor.EventId)
+                    ) > 0
+                )
                 .Take(batchSize)
-                .Select(Event)
                 .ToArray();
         }
 
-        // Stamps climb with ids, one second apart, so the stream orders the same way by either half.
+        // Stamps climb with ids, one second apart, so the stream orders the same way by any part.
         public static DateTime Stamp(long eventId) => DateTime.UnixEpoch.AddSeconds(eventId);
 
         // OnFinalFailure plus a terminal transition: one FinalFailure raise per event, with no escalation

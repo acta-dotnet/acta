@@ -71,7 +71,7 @@ public sealed class RetentionJobTests
     public async Task A_projector_behind_the_cutoffs_holds_back_jobs_and_events_and_nothing_else()
     {
         var read = Now.AddDays(-5);
-        var store = new Store(static _ => 0, projector: new AlertsCursor(read.Ticks, 9));
+        var store = new Store(static _ => 0, projector: new AlertsCursor(read.Ticks, 1, 9));
         await Job(store.Handler, new Clock()).SweepAsync(Sweep, TestContext.Current.CancellationToken);
 
         var window = Now.AddDays(-2);
@@ -81,7 +81,7 @@ public sealed class RetentionJobTests
     [Fact]
     public async Task A_projector_ahead_of_the_cutoffs_holds_back_nothing()
     {
-        var store = new Store(static _ => 0, projector: new AlertsCursor(Now.AddDays(1).Ticks, 9));
+        var store = new Store(static _ => 0, projector: new AlertsCursor(Now.AddDays(1).Ticks, 1, 9));
         await Job(store.Handler, new Clock()).SweepAsync(Sweep, TestContext.Current.CancellationToken);
 
         var window = Now.AddDays(-2);
@@ -91,7 +91,7 @@ public sealed class RetentionJobTests
     [Fact]
     public async Task A_projector_that_has_read_nothing_holds_back_every_job_and_event()
     {
-        var store = new Store(static _ => 1, projector: new AlertsCursor(0L, 0L));
+        var store = new Store(static _ => 1, projector: new AlertsCursor(0L, 0L, 0L));
         var result = await Job(store.Handler, new Clock())
             .SweepAsync(Sweep with { JobsCursor = new RetentionCursor(Now.AddDays(-5).Ticks, 500) }, TestContext.Current.CancellationToken);
 

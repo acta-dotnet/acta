@@ -62,6 +62,8 @@ internal static class AlertTestOps
     /// two production command timeouts wide, so a spec that drove a job seconds ago would otherwise
     /// project nothing at all. Aging the stamps is the same input the projector sees a minute later in
     /// production, without the minute.</para>
+    /// <para><paramref name="alerts"/> replaces the operations the projector reads and writes through, for a fact that
+    /// stages what a read hands back.</para>
     /// </summary>
     public static async Task RunAlertsJobAsync(
         IServiceProvider services,
@@ -71,7 +73,8 @@ internal static class AlertTestOps
         JobsOptions? options,
         AlertDrainBudget? drain,
         CancellationToken ct,
-        bool ageEventsPastHorizon = true
+        bool ageEventsPastHorizon = true,
+        AlertsOperations? alerts = null
     )
     {
         if (ageEventsPastHorizon)
@@ -80,7 +83,7 @@ internal static class AlertTestOps
         }
 
         var alertsJob = new AlertsJob(
-            services.GetRequiredService<AlertsOperations>(),
+            alerts ?? services.GetRequiredService<AlertsOperations>(),
             services.GetRequiredService<IActaClock>(),
             services.GetRequiredService<AlertChannelRegistry>(),
             services.GetRequiredService<IAlertTransportRegistry>(),
@@ -157,7 +160,7 @@ internal static class AlertTestOps
 
     /// <summary>
     /// The instant half of the projector's cursor, read the same way: the stamp the last pass checkpointed
-    /// to, or a short batch's horizon. <see cref="DateTime.MinValue"/> when no pass has checkpointed yet.
+    /// to, or an empty read's horizon. <see cref="DateTime.MinValue"/> when no pass has checkpointed yet.
     /// </summary>
     public static async Task<DateTime> ReadAlertsCursorInstantAsync(
         IServiceProvider services,
@@ -176,7 +179,7 @@ internal static class AlertTestOps
     ) =>
         // A read checks no fence, so the stand-in reads the slot without standing executing.
         BuildAlertsContext(services, jobNamespace, namespaceId, new ExecutionFence(cursorOwnerJobId, 0, 0), ct)
-            .GetVariableOrDefaultAsync(AlertsJob.CursorVariableName, new AlertsCursor(0L, 0L));
+            .GetVariableOrDefaultAsync(AlertsJob.CursorVariableName, new AlertsCursor(0L, 0L, 0L));
 
     /// <summary>Puts the projector's cursor at <paramref name="cursor"/> through the same variable write the projector uses.</summary>
     public static Task SetAlertsCursorAsync(
@@ -198,8 +201,8 @@ internal static class AlertTestOps
     /// <summary>
     /// Rewinds the projector's cursor to <paramref name="cursorEventId"/> through the same variable
     /// write the projector uses, which is how a spec stages a crash that lost one batch's checkpoint
-    /// while every alert write that batch made stands. The instant half is that event's own stamp when
-    /// the row exists, else zero. Deleting the row (the whole-pass crash) is the coarser sibling of this
+    /// while every alert write that batch made stands. The instant and execution parts are that event's own
+    /// when the row exists, else zero. Deleting the row (the whole-pass crash) is the coarser sibling of this
     /// and lives in the specs that need it.
     /// </summary>
     public static async Task RewindAlertsCursorAsync(
@@ -212,13 +215,14 @@ internal static class AlertTestOps
     )
     {
         var row = await services.GetRequiredService<IDbSession>().From<EventEntity>().Where(e => e.Id == cursorEventId).ToListAsync(ct);
-        var ticks = row.Count == 1 ? DateTime.SpecifyKind(row[0].CreatedAtUtc, DateTimeKind.Utc).Ticks : 0L;
+        var (ticks, executionNumber) =
+            row.Count == 1 ? (DateTime.SpecifyKind(row[0].CreatedAtUtc, DateTimeKind.Utc).Ticks, row[0].ExecutionNumber ?? 0) : (0L, 0L);
         await AsExecutionAsync(
             services,
             cursorOwnerJobId,
             fence =>
                 BuildAlertsContext(services, jobNamespace, namespaceId, fence, ct)
-                    .SetVariableAsync(AlertsJob.CursorVariableName, new AlertsCursor(ticks, cursorEventId)),
+                    .SetVariableAsync(AlertsJob.CursorVariableName, new AlertsCursor(ticks, executionNumber, cursorEventId)),
             ct
         );
     }
@@ -245,7 +249,12 @@ internal static class AlertTestOps
                 BuildAlertsContext(services, jobNamespace, namespaceId, fence, ct)
                     .SetVariableAsync(
                         SkipVariableName(eventId),
-                        new PoisonAlertEvent(eventId, jobId, ticks).Record(jobNamespace, "unknown-job", nameof(ArgumentException), "staged")
+                        new PoisonAlertEvent(eventId, jobId, ticks, ExecutionNumber: 0).Record(
+                            jobNamespace,
+                            "unknown-job",
+                            nameof(ArgumentException),
+                            "staged"
+                        )
                     ),
             ct
         );

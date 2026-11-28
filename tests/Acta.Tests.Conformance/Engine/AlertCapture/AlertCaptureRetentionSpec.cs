@@ -41,7 +41,9 @@ public sealed class AlertCaptureRetentionSpec : ActaRuntimeTestBase<ConformanceF
         await AlertCaptureOps.ProjectAsync(Services, TestNamespace, NamespaceId, ct);
         Assert.Equal(AlertKindCode.FinalFailure, Assert.Single(await AlertCaptureOps.AlertsAsync(Services, job.JobId, ct)).Kind);
 
-        // Consumed, the event and its job are ordinary expired rows again.
+        // Consumed, the event and its job are ordinary expired rows again once the next pass's empty read has moved the
+        // floor off the stamp the first pass stopped on.
+        await AlertCaptureOps.ProjectAsync(Services, TestNamespace, NamespaceId, ct);
         await AlertCaptureOps.SweepUntilGoneAsync(Services, Db, NamespaceId, job.JobId, ct);
         Assert.Null(await Jobs.GetAsync(job, ct));
         Assert.Empty(await AlertCaptureOps.JobEventsAsync(Db, job.JobId, ct));
@@ -63,6 +65,8 @@ public sealed class AlertCaptureRetentionSpec : ActaRuntimeTestBase<ConformanceF
         Assert.NotNull(await Jobs.GetAsync(job, ct));
         Assert.NotEmpty(await AlertCaptureOps.JobEventsAsync(Db, job.JobId, ct));
 
+        // Two passes: the first reads the job's events and stops on their stamp, the next one's empty read moves past it.
+        await AlertCaptureOps.ProjectAsync(Services, TestNamespace, NamespaceId, ct);
         await AlertCaptureOps.ProjectAsync(Services, TestNamespace, NamespaceId, ct);
         await AlertCaptureOps.SweepUntilGoneAsync(Services, Db, NamespaceId, job.JobId, ct);
 
@@ -105,7 +109,14 @@ public sealed class AlertCaptureRetentionSpec : ActaRuntimeTestBase<ConformanceF
             ).Token
         );
         var projector = await AlertCaptureOps.ProjectorAsync(Services, TestNamespace, ct);
-        await AlertTestOps.SetAlertsCursorAsync(Services, TestNamespace, NamespaceId, projector, new AlertsCursor(position.Ticks, 0), ct);
+        await AlertTestOps.SetAlertsCursorAsync(
+            Services,
+            TestNamespace,
+            NamespaceId,
+            projector,
+            new AlertsCursor(position.Ticks, 0, 0),
+            ct
+        );
 
         await RetentionTestOps.PurgeUntilAsync(
             Services,

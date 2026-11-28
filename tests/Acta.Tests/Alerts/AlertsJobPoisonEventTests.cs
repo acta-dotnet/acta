@@ -26,7 +26,7 @@ public sealed class AlertsJobPoisonEventTests
         var skip = await ctx.GetVariableAsync<string>("alerts-skip-11");
         Assert.Contains("namespace=test-ns", skip);
         Assert.Contains("eventId=11", skip);
-        Assert.Equal(new PoisonAlertEvent(11, 101, DateTime.UnixEpoch.Ticks), PoisonAlertEvent.Parse("alerts-skip-11", skip));
+        Assert.Equal(new PoisonAlertEvent(11, 101, DateTime.UnixEpoch.Ticks, 1), PoisonAlertEvent.Parse("alerts-skip-11", skip));
         Assert.Contains("reason=invalid-event", skip);
         Assert.Contains(LogLevel.Warning, logger.Levels);
 

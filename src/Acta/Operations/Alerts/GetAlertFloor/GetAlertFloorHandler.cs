@@ -19,7 +19,7 @@ internal sealed class GetAlertFloorHandler(IDbSession session, ISqlDialect diale
             ct
         );
 
-        var cursor = new AlertsCursor(0L, 0L);
+        var cursor = new AlertsCursor(0L, 0L, 0L);
         List<PoisonAlertEvent> poison = [];
         foreach (var row in rows)
         {

@@ -71,7 +71,17 @@ public sealed class ReflectionFreeJsonTests
         Assert.Equal([12L, 13L], ledger.Raised);
         var floor = await alerts.GetAlertFloorAsync(ctx.NamespaceId, ct);
         Assert.Equal(13L, floor.Cursor.EventId);
-        Assert.Equal(new PoisonAlertEvent(11, PoisonJobId, DateTime.UnixEpoch.Ticks), Assert.Single(floor.Poison));
+        Assert.Equal(new PoisonAlertEvent(11, PoisonJobId, DateTime.UnixEpoch.Ticks, 11), Assert.Single(floor.Poison));
+    }
+
+    [Fact]
+    public void A_cursor_without_an_execution_number_reads_execution_zero()
+    {
+        var cursor = new JsonJobPayloadSerializer(ReflectionFree).Deserialize<AlertsCursor>(
+            JobPayload.Trusted(JobPayloadFormat.Json, """{"ticks":5,"eventId":7}"""u8.ToArray())
+        );
+
+        Assert.Equal(new AlertsCursor(5, 0, 7), cursor);
     }
 
     private static RuntimeJobContext SlotContext(IServiceProvider services, CancellationToken ct) =>
@@ -172,7 +182,7 @@ public sealed class ReflectionFreeJsonTests
             return new RaiseAlertResponse(1, sourceExecutionNumber, Guid.Empty);
         }
 
-        private static PoisonAlertEvent Skip(AlertableEvent e) => new(e.EventId, e.JobId, e.CreatedAtUtc.Ticks);
+        private static PoisonAlertEvent Skip(AlertableEvent e) => new(e.EventId, e.JobId, e.CreatedAtUtc.Ticks, e.ExecutionNumber);
     }
 
     private sealed class NoMetadata : IJsonTypeInfoResolver

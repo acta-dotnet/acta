@@ -17,13 +17,18 @@ INNER JOIN {{schema}}.definitions jd ON jd.definition_id = e.definition_id
 LEFT JOIN {{schema}}.jobs j ON j.job_id = e.entity_id
 WHERE
     e.namespace_id = @p_namespace_id
-    /* Cursored by (created_at_utc, event_id), never by id alone: the stamp is set inside the writing transaction
-       and the id at insert, so a slow writer commits a low stamp under a high id and an id cursor would
+    /* Cursored by (created_at_utc, execution_number, event_id), never by id alone: the stamp is set inside the writing
+       transaction and the id at insert, so a slow writer commits a low stamp under a high id and an id cursor would
        step over its neighbour for good. Every alertable row is visible once its stamp is behind the horizon. */
     AND e.created_at_utc <= @p_horizon_utc
     AND (
         e.created_at_utc > @p_cursor_utc
-        OR (e.created_at_utc = @p_cursor_utc AND e.event_id > @p_cursor_event_id)
+        OR (e.created_at_utc = @p_cursor_utc AND e.execution_number > @p_cursor_execution_number)
+        OR (
+            e.created_at_utc = @p_cursor_utc
+            AND e.execution_number = @p_cursor_execution_number
+            AND e.event_id > @p_cursor_event_id
+        )
     )
     AND e.entity_code = 4 /* EntityCode.Job */
     AND e.event_code IN (
@@ -33,5 +38,5 @@ WHERE
     /* A success resolves only its own job's failures, and a first attempt follows none, so only a retry's
        success is read; at Audit every other success would cost the projector a resolve that closes nothing. */
     AND (e.event_code <> 11 /* EventCode.JobExecutionSucceeded */ OR e.execution_number > 1)
-ORDER BY e.created_at_utc, e.event_id
+ORDER BY e.created_at_utc, e.execution_number, e.event_id
 LIMIT @p_alert_batch_size;

@@ -36,4 +36,4 @@ WHERE
         11 /* EventCode.JobExecutionSucceeded */, 9 /* EventCode.JobExecutionFailed */,
         10 /* EventCode.JobExecutionOrphaned */, 13 /* EventCode.JobFailed */
     )
-ORDER BY e.created_at_utc, e.event_id;
+ORDER BY e.created_at_utc, e.execution_number, e.event_id;

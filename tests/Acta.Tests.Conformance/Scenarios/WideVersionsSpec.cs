@@ -208,7 +208,7 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
         switch (verb)
         {
             case "deliver":
-                var due = await delivery.ListDeliverableAlertsAsync(NamespaceId, 50, new AlertsCursor(0L, 0L), ct);
+                var due = await delivery.ListDeliverableAlertsAsync(NamespaceId, 50, new AlertsCursor(0L, 0L, 0L), ct);
                 var read = Assert.Single(due.Alerts, a => a.AlertId == alert.Id);
                 Assert.Equal(Planted, read.Version);
                 var settled = await delivery.UpdateAlertDeliveryAsync(

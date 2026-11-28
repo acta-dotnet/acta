@@ -8,9 +8,9 @@ namespace Acta.Tests.Conformance.Operations.Alerts;
 /// <summary>Conformance for the <c>sys.alerts</c> generate read: which finished attempts it offers, and the cursor and horizon that bound it.</summary>
 [ConformanceSpec(
     "list-alertable-events.cursor-and-horizon",
-    "The alertable-event read walks a (stamp, id) cursor up to an inclusive horizon",
+    "The alertable-event read walks a (stamp, execution, id) cursor to the horizon",
     Area = "Alerts",
-    Contract = "ListAlertableEvents reads a namespace's alertable finished attempts after the (stamp, id) cursor and at or before the horizon, ordered by stamp then id."
+    Contract = "ListAlertableEvents reads a namespace's alertable finished attempts after the (stamp, execution, id) cursor and at or before the horizon, in that order."
 )]
 public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFixture>
 {
@@ -60,7 +60,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         await StageAsync(EventCode.JobFailed, null, Ms(10), ct, entity: EntityCode.Definition);
         await StageAsync(EventCode.JobFailed, null, Ms(11), ct, namespaceId: otherNamespaceId);
 
-        var read = await ReadAsync(Start, 0, Horizon, ct);
+        var read = await ReadAsync(At(Start), Horizon, ct);
 
         Assert.Equal(alertable, read.Select(e => e.EventId));
         Assert.Empty(await ReadAlertsAsync(TestNamespaceId, ct));
@@ -73,14 +73,14 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         var atHorizon = await StageFailureAsync(T0, ct);
         var pastHorizon = await StageFailureAsync(Ms(1), ct);
 
-        Assert.Equal([atHorizon], (await ReadAsync(Start, 0, T0, ct)).Select(e => e.EventId));
-        Assert.Equal([atHorizon, pastHorizon], (await ReadAsync(Start, 0, Ms(1), ct)).Select(e => e.EventId));
+        Assert.Equal([atHorizon], (await ReadAsync(At(Start), T0, ct)).Select(e => e.EventId));
+        Assert.Equal([atHorizon, pastHorizon], (await ReadAsync(At(Start), Ms(1), ct)).Select(e => e.EventId));
     }
 
     [Fact(
-        DisplayName = "The cursor is the (stamp, id) pair: a same-stamp higher id is read, while the cursor's own row and earlier stamps are not"
+        DisplayName = "The cursor is a (stamp, execution, id) position: a same-stamp row after it is read, while the cursor's own row and earlier stamps are not"
     )]
-    public async Task Cursor_is_the_stamp_and_id_pair()
+    public async Task Cursor_is_the_stamp_execution_and_id_position()
     {
         var ct = TestContext.Current.CancellationToken;
         var t1 = Ms(10);
@@ -90,26 +90,45 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         var inverted = await StageFailureAsync(T0, ct);
         Assert.True(first < second && second < inverted, "the staged ids must ascend in insert order");
 
-        // An id-only cursor at `first` would also take `inverted`; the pair passes over it, because its
+        // An id-only cursor at `first` would also take `inverted`; the position passes over it, because its
         // stamp is behind the cursor's.
-        Assert.Equal([second], (await ReadAsync(t1, first, Horizon, ct)).Select(e => e.EventId));
-        Assert.Empty(await ReadAsync(t1, second, Horizon, ct));
-        Assert.Equal([inverted, first, second], (await ReadAsync(T0, 0, Horizon, ct)).Select(e => e.EventId));
+        Assert.Equal([second], (await ReadAsync(At(t1, 1, first), Horizon, ct)).Select(e => e.EventId));
+        Assert.Empty(await ReadAsync(At(t1, 1, second), Horizon, ct));
+        Assert.Equal([inverted, first, second], (await ReadAsync(At(T0), Horizon, ct)).Select(e => e.EventId));
     }
 
-    [Fact(DisplayName = "Rows come back ordered by stamp then id, and the batch size caps one read")]
-    public async Task Rows_order_by_stamp_then_id_and_the_batch_caps_the_read()
+    [Fact(DisplayName = "Rows come back by stamp, then execution number, then id, and the cursor walks a stamp larger than a page")]
+    public async Task Rows_order_by_stamp_execution_and_id_and_the_cursor_walks_a_stamp_across_pages()
     {
         var ct = TestContext.Current.CancellationToken;
-        var late = await StageFailureAsync(Ms(2), ct);
-        var early = await StageFailureAsync(Ms(1), ct);
-        var earlyTwin = await StageFailureAsync(Ms(1), ct);
+        var early = await StageFailureAsync(T0, ct);
+        // One stamp's attempts, the later ones staged first, so their ids run against their execution order.
+        var t1 = Ms(10);
+        var third = await StageFailureAsync(t1, ct, executionNumber: 3);
+        var firstA = await StageFailureAsync(t1, ct, executionNumber: 1);
+        var second = await StageFailureAsync(t1, ct, executionNumber: 2);
+        var firstB = await StageFailureAsync(t1, ct, executionNumber: 1);
+        var late = await StageFailureAsync(Ms(20), ct);
 
-        var batch = await ReadAsync(Start, 0, Horizon, ct, batchSize: 2);
-        Assert.Equal([early, earlyTwin], batch.Select(e => e.EventId));
+        // Pages of two: the first ends inside the stamp, the second starts and ends inside it, the third leaves it.
+        List<long[]> pages = [];
+        var cursor = At(Start);
+        while (await ReadAsync(cursor, Horizon, ct, batchSize: 2) is [_, ..] page)
+        {
+            pages.Add([.. page.Select(e => e.EventId)]);
+            cursor = At(page[^1].CreatedAtUtc, page[^1].ExecutionNumber, page[^1].EventId);
+        }
 
-        var last = batch[^1];
-        Assert.Equal([late], (await ReadAsync(last.CreatedAtUtc, last.EventId, Horizon, ct, batchSize: 2)).Select(e => e.EventId));
+        // Of two rows at one stamp and execution, the lower id comes first, whatever order they were written in.
+        long[] firsts = [Math.Min(firstA, firstB), Math.Max(firstA, firstB)];
+        Assert.Equal(
+            [
+                [early, firsts[0]],
+                [firsts[1], second],
+                [third, late],
+            ],
+            pages
+        );
     }
 
     [Fact(DisplayName = "Each row carries its definition's name, effective alert profile and channel, and the event's outcome and stamp")]
@@ -130,7 +149,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
             );
         var eventId = await StageAsync(EventCode.JobFailed, EventReason.NonRetryableException, T0, ct);
 
-        var row = Assert.Single(await ReadAsync(Start, 0, Horizon, ct));
+        var row = Assert.Single(await ReadAsync(At(Start), Horizon, ct));
 
         Assert.Equal(eventId, row.EventId);
         Assert.Equal(T0, row.CreatedAtUtc);
@@ -154,7 +173,7 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         await Db.From<JobStateEntity>().Where(r => r.Id == removedId).DeleteAsync(ct);
         await Db.From<JobEntity>().Where(j => j.Id == removedId).DeleteAsync(ct);
 
-        var row = Assert.Single(await ReadAsync(Start, 0, Horizon, ct));
+        var row = Assert.Single(await ReadAsync(At(Start), Horizon, ct));
 
         Assert.Equal((eventId, removedId), (row.EventId, row.JobId));
         Assert.Null(row.JobRef);
@@ -162,9 +181,10 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
 
     private static DateTime Ms(int milliseconds) => T0.AddMilliseconds(milliseconds);
 
+    private static AlertsCursor At(DateTime utc, long executionNumber = 0, long eventId = 0) => new(utc.Ticks, executionNumber, eventId);
+
     private async Task<IReadOnlyList<AlertableEvent>> ReadAsync(
-        DateTime cursorUtc,
-        long cursorEventId,
+        AlertsCursor cursor,
         DateTime horizonUtc,
         CancellationToken ct,
         int batchSize = 50
@@ -172,11 +192,11 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
         (
             await Services
                 .GetRequiredService<AlertsOperations>()
-                .ListAlertableEventsAsync(TestNamespaceId, cursorUtc, cursorEventId, batchSize, horizonUtc, ct)
+                .ListAlertableEventsAsync(TestNamespaceId, cursor, batchSize, horizonUtc, ct)
         ).Events;
 
-    private Task<long> StageFailureAsync(DateTime stampUtc, CancellationToken ct) =>
-        StageAsync(EventCode.JobFailed, EventReason.UnhandledException, stampUtc, ct);
+    private Task<long> StageFailureAsync(DateTime stampUtc, CancellationToken ct, int executionNumber = 1) =>
+        StageAsync(EventCode.JobFailed, EventReason.UnhandledException, stampUtc, ct, executionNumber: executionNumber);
 
     /// <summary>One event row at <paramref name="stampUtc"/>, carrying <paramref name="reason"/> in its details.</summary>
     private Task<long> StageAsync(

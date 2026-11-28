@@ -65,24 +65,23 @@ internal sealed class AlertsOperations(
     /// <summary>
     /// How far behind the database clock the alertable-event read stops, so every alertable row stamped at or
     /// before that instant has committed; the caller sees it as latency between an event landing and the
-    /// pass that projects it, and as the instant a short batch may checkpoint to.
+    /// pass that projects it, and as the instant an empty read may checkpoint to.
     /// </summary>
     internal TimeSpan SafeHorizonLag => listAlertableEvents.SafeHorizonLag;
 
     /// <summary>
     /// Reads the namespace's alert-relevant <c>events</c> rows past the <c>sys.alerts</c> cursor and stamped
-    /// at or before <paramref name="horizonUtc"/>, ordered by (created_at_utc, id); the cursor is that same
-    /// pair. Stamps, not ids, order the walk: the stamp is set inside the writing transaction and the id at
-    /// insert, so a slow writer commits a low stamp under a high id that an id-only cursor would skip.
+    /// at or before <paramref name="horizonUtc"/>, ordered by (created_at_utc, execution_number, id); the cursor is
+    /// that same position. Stamps, not ids, order the walk: the stamp is set inside the writing transaction and the id
+    /// at insert, so a slow writer commits a low stamp under a high id that an id-only cursor would skip.
     /// </summary>
     internal Task<ListAlertableEventsResponse> ListAlertableEventsAsync(
         int namespaceId,
-        DateTime cursorUtc,
-        long cursorEventId,
+        AlertsCursor cursor,
         int batchSize,
         DateTime horizonUtc,
         CancellationToken ct
-    ) => listAlertableEvents.HandleAsync(new ListAlertableEventsQuery(namespaceId, cursorUtc, cursorEventId, batchSize, horizonUtc), ct);
+    ) => listAlertableEvents.HandleAsync(new ListAlertableEventsQuery(namespaceId, cursor, batchSize, horizonUtc), ct);
 
     /// <summary>
     /// Reads the namespace's unresolved alerts due for delivery, both arms keyed off <c>retry_after_utc</c>:

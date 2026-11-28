@@ -55,21 +55,25 @@ public sealed class LaneReadSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.All(page.Items, i => Assert.Equal("orders", i.Lane));
     }
 
-    // An enqueue holds its lane's row while it takes a position; a read of the lane's committed members neither
-    // waits for it nor passes over the lane.
-    [Fact(DisplayName = "An enqueue still open in a lane holds up no read of the lane's committed head")]
-    public async Task An_open_enqueue_holds_up_no_read_of_its_lane()
+    // An enqueue holds its lane's row, exclusive on SQL Server, while it takes a position; a read of the lane's committed
+    // members neither waits for that lock nor passes over the lane. The lane row alone is held, as the position update
+    // holds it: a new member's own uncommitted rows are another lock, which a locking read may wait for.
+    [Fact(DisplayName = "A lane row held as an enqueue's position update holds it holds up no read of the lane's committed head")]
+    public async Task A_held_lane_row_holds_up_no_read_of_its_lane()
     {
         var ct = TestContext.Current.CancellationToken;
         var lane = Unique("orders");
         var head = await StepAsync(lane, "a", ct);
         await using var connection = await Db.OpenConnectionAsync(ct);
         await using var open = await connection.BeginTransactionAsync(ct);
-        await Jobs.EnqueueAsync(
-            open,
-            new EnqueueJobRequest(TestNamespace, "lane-step", JobPayload.Json(new LaneStep(lane, "b")), Lane: lane),
-            ct
-        );
+        await using (var hold = connection.CreateCommand())
+        {
+            hold.Transaction = open;
+            hold.CommandText =
+                $"UPDATE {Db.Qualify("lanes")} SET last_position = last_position "
+                + $"WHERE lane_id = (SELECT r.lane_id FROM {Db.Qualify("jobs_state")} r WHERE r.job_id = {head.JobId})";
+            Assert.Equal(1, await hold.ExecuteNonQueryAsync(ct));
+        }
 
         var byLane = Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, Lane: lane), ct);
         var all = Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace), ct);
@@ -79,7 +83,7 @@ public sealed class LaneReadSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var answered = await Task.WhenAny(reads, Task.Delay(SpecWaits.Gate, ct)) == reads;
         await open.RollbackAsync(ct);
 
-        Assert.True(answered, "A read of the lane waited for the open enqueue.");
+        Assert.True(answered, "A read of the lane waited for the held lane row.");
         Assert.Contains(head.JobRef, (await byLane).Items.Select(i => i.JobRef));
         Assert.Contains(head.JobRef, (await all).Items.Select(i => i.JobRef));
         Assert.Equal(lane, (await read)!.Lane, ignoreCase: true);

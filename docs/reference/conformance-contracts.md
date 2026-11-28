@@ -188,15 +188,18 @@
   - Default channel job alert is delivered
   - Success resolves the open failure and writes no new alert
   - A job's later attempts count on, resolve and reopen its incident whatever their event ids
+  - A failure and its job's success of one stamp: the success closes the failure's incident, whatever their event ids
+  - A batch that ends between a failure and its success of one stamp resumes on the success, which closes the incident
   - A None alert-profile job projects no alerts
 
 ### The alerts projector drains a backlog in bounded batches within one invocation
-- **Contract:** One sys.alerts generate pass drains repeated batches until the backlog empties or a bound is reached, checkpointing its cursor after every batch.
+- **Contract:** A sys.alerts pass reads batches until one comes back short or a bound is hit, checkpointing after each, and only an empty read moves the cursor to the horizon.
 - **Guarantees:**
   - A backlog several batches deep clears in one invocation
   - The batch cap ends the pass at the last completed batch, and the next pass continues
   - A crash between batches replays only the batch that was in flight
   - A spent time budget ends the pass after the batch in flight, not inside it
+  - A page that comes back short with rows still beyond it stops at its last row, and the next pass reads the rest
   - An idle pass leaves no rows behind and moves only the cursor instant, up to the horizon
 
 ### The failures-only level records every failure and the success that answers one
@@ -221,7 +224,7 @@
   - A crash between the crossing event's FirstFailure and ThresholdReached emits recovers one correctly-sourced escalation
 
 ### The alerts projector reads behind a safe horizon rather than up to the present
-- **Contract:** The sys.alerts read offers an event only once its stamp is behind the safe horizon, cursored by (created_at_utc, id) so no uncommitted event is stepped over.
+- **Contract:** The sys.alerts read offers an event only once its stamp is behind the safe horizon, cursored by (stamp, execution, id) so no uncommitted event is stepped over.
 - **Guarantees:**
   - An event still inside the horizon is not projected and the cursor does not advance
   - A withheld event under a lower id than a projected neighbour is still taken once it ages out
@@ -250,13 +253,13 @@
 - **Guarantees:**
   - An open incident resolves to its ref, and a resolved or unknown key to null
 
-### The alertable-event read walks a (stamp, id) cursor up to an inclusive horizon
-- **Contract:** ListAlertableEvents reads a namespace's alertable finished attempts after the (stamp, id) cursor and at or before the horizon, ordered by stamp then id.
+### The alertable-event read walks a (stamp, execution, id) cursor to the horizon
+- **Contract:** ListAlertableEvents reads a namespace's alertable finished attempts after the (stamp, execution, id) cursor and at or before the horizon, in that order.
 - **Guarantees:**
   - Only the namespace's alert-relevant attempts are read: failed, orphaned, terminally failed, and a retry's success
   - The horizon is inclusive: an event stamped at it is read and one stamped a millisecond later is not
-  - The cursor is the (stamp, id) pair: a same-stamp higher id is read, while the cursor's own row and earlier stamps are not
-  - Rows come back ordered by stamp then id, and the batch size caps one read
+  - The cursor is a (stamp, execution, id) position: a same-stamp row after it is read, while the cursor's own row and earlier stamps are not
+  - Rows come back by stamp, then execution number, then id, and the cursor walks a stamp larger than a page
   - Each row carries its definition's name, effective alert profile and channel, and the event's outcome and stamp
   - An event whose job was removed still reads back, with no ref
 
@@ -1457,7 +1460,7 @@
 - **Guarantees:**
   - A Blocked follower reads its lane and the head it waits behind
   - The jobs list filters by lane, folding the filter's case
-  - An enqueue still open in a lane holds up no read of the lane's committed head
+  - A lane row held as an enqueue's position update holds it holds up no read of the lane's committed head
 
 ### Restarting a finished laned job reactivates it in place
 - **Contract:** A restart of a finished laned job reactivates the same row, Blocked while another member runs and Ready otherwise, and it runs next.
@@ -3118,11 +3121,6 @@
   - An audit insert failure rolls back the namespace mutation
   - A mapper failure cannot replay a server commit; SQLite rolls back its owned transaction
   - A mutation joins the caller's transaction without finalizing it
-
-### Event ids follow a job's writes
-- **Contract:** A job's event ids rise in the order its events were written.
-- **Guarantees:**
-  - A job's events take ids in the order they were written, so a success after a failure closes its alert
 
 ## Tags
 

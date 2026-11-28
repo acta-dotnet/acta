@@ -1,5 +1,7 @@
+using System.Data.Common;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using TestJobs;
 using Xunit;
 
@@ -19,7 +21,7 @@ namespace Acta.Tests.Conformance.Engine.Alerting;
     "alerts-projection.drain",
     "The alerts projector drains a backlog in bounded batches within one invocation",
     Area = "Alerts",
-    Contract = "One sys.alerts generate pass drains repeated batches until the backlog empties or a bound is reached, checkpointing its cursor after every batch."
+    Contract = "A sys.alerts pass reads batches until one comes back short or a bound is hit, checkpointing after each, and only an empty read moves the cursor to the horizon."
 )]
 [Deploys("add-numbers")]
 public sealed class AlertProjectionDrainSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<AlertProjectionDrainSpec>>
@@ -134,6 +136,40 @@ public sealed class AlertProjectionDrainSpec : ActaRuntimeTestBase<ConformanceFi
         Assert.Equal(staged[(SpentBudgetDrain.BatchSize * 2) - 1], await ReadCursorAsync(subject.JobId, ct));
     }
 
+    [Fact(DisplayName = "A page that comes back short with rows still beyond it stops at its last row, and the next pass reads the rest")]
+    public async Task Short_page_with_rows_beyond_it_skips_none_of_them()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var subject = await SeedAlertingJobAsync(ct);
+        // A second behind the horizon, so a jump to the pass's horizon would land past every staged row.
+        var stamp = (await AlertTestOps.HorizonOfThisMomentAsync(Services, ct)).AddSeconds(-1);
+        var staged = await StageFailureEventsAsync(subject, StagedBacklog, ct, stamp);
+
+        // The seam stands in for a read that loses rows inside its page: the first read hands back only its first two.
+        var shortened = ActivatorUtilities.CreateInstance<AlertsOperations>(
+            Services,
+            ActivatorUtilities.CreateInstance<ListAlertableEventsHandler>(Services, new ShortFirstPageSession(Db, keep: 2))
+        );
+        await AlertTestOps.RunAlertsJobAsync(
+            Services,
+            TestNamespace,
+            NamespaceId,
+            subject.JobId,
+            options: null,
+            drain: null,
+            ct,
+            alerts: shortened
+        );
+
+        Assert.Equal(2, Assert.Single(await ReadAlertsAsync(NamespaceId, ct)).OccurrenceCount);
+        Assert.Equal(staged[1], await ReadCursorAsync(subject.JobId, ct));
+
+        await RunAlertsAsync(subject.JobId, drain: null, ct);
+
+        Assert.Equal(StagedBacklog, Assert.Single(await ReadAlertsAsync(NamespaceId, ct)).OccurrenceCount);
+        Assert.Equal(staged[^1], await ReadCursorAsync(subject.JobId, ct));
+    }
+
     [Fact(DisplayName = "An idle pass leaves no rows behind and moves only the cursor instant, up to the horizon")]
     public async Task Idle_invocation_writes_no_alerts_and_no_moving_cursor()
     {
@@ -180,7 +216,12 @@ public sealed class AlertProjectionDrainSpec : ActaRuntimeTestBase<ConformanceFi
     /// projector's cursor, returned in the ascending id order the projector will read them in, so a
     /// fact can name the exact event a bound should have stopped on.
     /// </summary>
-    private async Task<IReadOnlyList<long>> StageFailureEventsAsync(AlertingSubject subject, int count, CancellationToken ct)
+    private async Task<IReadOnlyList<long>> StageFailureEventsAsync(
+        AlertingSubject subject,
+        int count,
+        CancellationToken ct,
+        DateTime? stampUtc = null
+    )
     {
         var ids = new List<long>(count);
         var details = EventDetails.Write(("reason", EventReason.UnhandledException));
@@ -199,7 +240,8 @@ public sealed class AlertProjectionDrainSpec : ActaRuntimeTestBase<ConformanceFi
                     EventMessage = "staged backlog",
                 },
                 details,
-                ct
+                ct,
+                stampUtc
             );
             ids.Add(id);
         }
@@ -214,4 +256,69 @@ public sealed class AlertProjectionDrainSpec : ActaRuntimeTestBase<ConformanceFi
         AlertTestOps.ReadAlertsCursorAsync(Services, TestNamespace, NamespaceId, cursorOwnerJobId, ct);
 
     private sealed record AlertingSubject(int DefinitionId, long JobId);
+
+    /// <summary>The real session, except that its first alertable-event read hands back only its first <paramref name="keep"/> rows.</summary>
+    private sealed class ShortFirstPageSession(IDbSession inner, int keep) : IDbSession
+    {
+        private int _keep = keep;
+
+        public DbProvider Provider => inner.Provider;
+
+        public string Schema => inner.Schema;
+
+        public string? LedgerName => inner.LedgerName;
+
+        public Task<DbConnection> OpenConnectionAsync(CancellationToken ct) => inner.OpenConnectionAsync(ct);
+
+        public async Task<T> QueryAsync<T>(
+            string stem,
+            Action<DbCommand> bind,
+            Func<DbDataReader, CancellationToken, Task<T>> read,
+            CancellationToken ct
+        )
+        {
+            var result = await inner.QueryAsync(stem, bind, read, ct);
+            return
+                stem == "ListAlertableEvents"
+                && result is IReadOnlyList<AlertableEvent> page
+                && Interlocked.Exchange(ref _keep, -1) is >= 0 and var kept
+                ? (T)(object)page.Take(kept).ToList()
+                : result;
+        }
+
+        public Task<IReadOnlyList<T>> ExecuteAsync<T>(
+            StoreCommand command,
+            Action<DbCommand> bind,
+            Func<DbDataReader, T> mapRow,
+            CancellationToken ct
+        ) => inner.ExecuteAsync(command, bind, mapRow, ct);
+
+        public Task<IReadOnlyList<T>> ExecuteInTransactionAsync<T>(
+            DbTransaction transaction,
+            StoreCommand command,
+            Action<DbCommand> bind,
+            Func<DbDataReader, T> mapRow,
+            CancellationToken ct
+        ) => inner.ExecuteInTransactionAsync(transaction, command, bind, mapRow, ct);
+
+        public Task<T?> ExecuteSingleAsync<T>(
+            StoreCommand command,
+            Action<DbCommand> bind,
+            Func<DbDataReader, T> mapRow,
+            CancellationToken ct
+        )
+            where T : class => inner.ExecuteSingleAsync(command, bind, mapRow, ct);
+
+        public Task ExecuteAsync(StoreCommand command, Action<DbCommand> bind, CancellationToken ct) =>
+            inner.ExecuteAsync(command, bind, ct);
+
+        public Task<T> RunInTransactionAsync<T>(
+            Func<DbTransaction, CancellationToken, Task<T>> action,
+            Func<T, bool> commit,
+            CancellationToken ct
+        ) => inner.RunInTransactionAsync(action, commit, ct);
+
+        public Task<T> RunWithRetryAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct) =>
+            inner.RunWithRetryAsync(action, ct);
+    }
 }

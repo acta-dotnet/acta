@@ -138,7 +138,7 @@ public sealed class ListDeliverableAlertsSpec : ActaStorageTestBase<ConformanceF
     private async Task<IReadOnlyList<DeliverableAlert>> DueAsync(int namespaceId, int batchSize, CancellationToken ct)
     {
         var alerts = Services.GetRequiredService<AlertsOperations>();
-        return (await alerts.ListDeliverableAlertsAsync(namespaceId, batchSize, new AlertsCursor(0L, 0L), ct)).Alerts;
+        return (await alerts.ListDeliverableAlertsAsync(namespaceId, batchSize, new AlertsCursor(0L, 0L, 0L), ct)).Alerts;
     }
 
     /// <summary>One job-less alert settled into <paramref name="status"/> with no retry instant; returns its id.</summary>

@@ -149,16 +149,21 @@ internal static partial class ActaSchema
         public static readonly DbValueSpec<DateTime?> JobNextRunAtUtc = new("p_job_next_run_at_utc", DbKind.UtcInstant);
 
         /// <summary>
-        /// sys.alerts projection cursor, id half: the events.id consumed last on the prior tick. It only
-        /// breaks the tie among rows sharing the cursor's instant; AlertCursorUtc is what orders the walk.
+        /// sys.alerts projection cursor, id part: the events.id consumed last on the prior tick. It only
+        /// breaks the tie among rows sharing the cursor's instant and execution number.
         /// </summary>
         public static readonly DbValueSpec<long> CursorEventId = new("p_cursor_event_id", DbKind.Int64);
 
         /// <summary>
-        /// sys.alerts projection cursor, instant half: the created_at_utc of the last event consumed, or
-        /// the horizon a short batch advanced to. Paired with CursorEventId; the read takes rows stamped
-        /// after it, or stamped the same under a higher id, so an id that inverted against its stamp is
-        /// never stepped over.
+        /// sys.alerts projection cursor, execution part: the execution number of the event consumed last, or 0 with
+        /// the horizon an empty read advanced to. Within one instant it orders a job's attempts as they ran.
+        /// </summary>
+        public static readonly DbValueSpec<long> CursorExecutionNumber = new("p_cursor_execution_number", DbKind.Int64);
+
+        /// <summary>
+        /// sys.alerts projection cursor, instant part: the created_at_utc of the last event consumed, or
+        /// the horizon an empty read advanced to. The read takes rows stamped after it, or stamped the same
+        /// at a later execution number or id, so an id that inverted against its stamp is never stepped over.
         /// </summary>
         public static readonly DbValueSpec<DateTime> AlertCursorUtc = new("p_cursor_utc", DbKind.UtcInstant);
 
@@ -404,11 +409,14 @@ internal static partial class ActaSchema
         public static readonly DbValueSpec<long?> JobIdFilter = new("p_job_id", DbKind.Int64);
 
         /// <summary>
-        /// The namespace's alert floor (GetAlertFloorResponse), bound as a (created_at_utc, event_id) pair.
+        /// The namespace's alert floor (GetAlertFloorResponse), bound as a (created_at_utc, execution_number, event_id) position.
         /// </summary>
         public static readonly DbValueSpec<DateTime> AlertFloorUtc = new("p_alert_floor_utc", DbKind.UtcInstant);
 
-        /// <summary>The event id half of the alert floor; see <see cref="AlertFloorUtc"/>.</summary>
+        /// <summary>The execution number part of the alert floor; see <see cref="AlertFloorUtc"/>.</summary>
+        public static readonly DbValueSpec<long> AlertFloorExecutionNumber = new("p_alert_floor_execution_number", DbKind.Int64);
+
+        /// <summary>The event id part of the alert floor; see <see cref="AlertFloorUtc"/>.</summary>
         public static readonly DbValueSpec<long> AlertFloorEventId = new("p_alert_floor_event_id", DbKind.Int64);
 
         /// <summary>

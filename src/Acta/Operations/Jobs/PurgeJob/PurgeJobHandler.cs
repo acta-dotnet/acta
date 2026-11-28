@@ -26,7 +26,7 @@ internal sealed class PurgeJobHandler(
         // The ref and correlation key never change, so the snapshot read before the purge is the one it deletes.
         var details = EventDetails.Write(("jobRef", job.JobRef.Bare.ToString()), ("correlationKey", job.CorrelationKey));
         var floor = await getAlertFloor.HandleAsync(new GetAlertFloorQuery(JobId: jobId), ct);
-        var (floorUtc, floorEventId) = floor.Floor(DateTime.MaxValue);
+        var (floorUtc, floorExecutionNumber, floorEventId) = floor.Floor(DateTime.MaxValue);
         var row = await session.ExecuteOneAsync(
             new StoreCommand("PurgeJob"),
             cmd =>
@@ -39,6 +39,7 @@ internal sealed class PurgeJobHandler(
                     details
                 );
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.AlertFloorUtc, floorUtc));
+                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.AlertFloorExecutionNumber, floorExecutionNumber));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.AlertFloorEventId, floorEventId));
             },
             DbProjectionResolver.Resolve<PurgeJobRow>(),

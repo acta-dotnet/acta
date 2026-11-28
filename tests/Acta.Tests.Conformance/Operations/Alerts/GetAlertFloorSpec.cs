@@ -34,7 +34,7 @@ public sealed class GetAlertFloorSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.False(floor.SlotFound);
         Assert.Empty(floor.Poison);
         Assert.Null(floor.PoisonJson());
-        Assert.Equal((cutoff, long.MaxValue), floor.Floor(cutoff));
+        Assert.Equal((cutoff, long.MaxValue, long.MaxValue), floor.Floor(cutoff));
     }
 
     [Fact(DisplayName = "A projector that has not checkpointed owes everything: its floor is the start of time")]
@@ -45,7 +45,7 @@ public sealed class GetAlertFloorSpec : ActaRuntimeTestBase<ConformanceFixture, 
         var floor = await Alerts.GetAlertFloorAsync(NamespaceId, ct);
 
         Assert.True(floor.SlotFound);
-        Assert.Equal((new DateTime(0L), 0L), floor.Floor(DateTime.UtcNow));
+        Assert.Equal((new DateTime(0L), 0L, 0L), floor.Floor(DateTime.UtcNow));
     }
 
     [Fact(DisplayName = "The floor is the cursor, and each skip record names its event and job, read by namespace or by a job in it")]
@@ -61,7 +61,7 @@ public sealed class GetAlertFloorSpec : ActaRuntimeTestBase<ConformanceFixture, 
         var byNamespace = await Alerts.GetAlertFloorAsync(NamespaceId, ct);
         Assert.True(byNamespace.SlotFound);
         Assert.Equal(9001, byNamespace.Cursor.EventId);
-        Assert.Equal(new PoisonAlertEvent(7001, job.JobId, 0L), Assert.Single(byNamespace.Poison));
+        Assert.Equal(new PoisonAlertEvent(7001, job.JobId, 0L, 0L), Assert.Single(byNamespace.Poison));
         Assert.Equal($"[{{\"event_id\":7001,\"job_id\":{job.JobId}}}]", byNamespace.PoisonJson());
 
         var byJob = await Services.GetRequiredService<GetAlertFloorHandler>().HandleAsync(new GetAlertFloorQuery(JobId: job.JobId), ct);

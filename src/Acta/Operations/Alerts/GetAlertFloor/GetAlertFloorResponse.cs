@@ -11,26 +11,28 @@ namespace Acta;
 internal sealed record GetAlertFloorResponse(bool SlotFound, AlertsCursor Cursor, IReadOnlyList<PoisonAlertEvent> Poison)
 {
     /// <summary>
-    /// The minimum of the cursor and each skip's predecessor position, so the strict above-floor predicate keeps
-    /// the oldest skip itself. <paramref name="cutoffUtc"/> with the largest id when the namespace has no projector.
+    /// The minimum (stamp, execution number, id) position of the cursor and each skip's predecessor, so the strict
+    /// above-floor predicate keeps the oldest skip itself: ids are whole numbers, so the positions after
+    /// (stamp, execution, id - 1) are the skip's and later ones. <paramref name="cutoffUtc"/> with the largest
+    /// execution number and id when the namespace has no projector.
     /// </summary>
-    public (DateTime Utc, long EventId) Floor(DateTime cutoffUtc)
+    public (DateTime Utc, long ExecutionNumber, long EventId) Floor(DateTime cutoffUtc)
     {
         if (!SlotFound)
         {
-            return (cutoffUtc, long.MaxValue);
+            return (cutoffUtc, long.MaxValue, long.MaxValue);
         }
 
-        var floor = (Cursor.Ticks, Cursor.EventId);
+        var floor = (Cursor.Ticks, Cursor.ExecutionNumber, Cursor.EventId);
         foreach (var skip in Poison)
         {
-            var position = (skip.Ticks, EventId: skip.EventId - 1);
+            var position = (skip.Ticks, skip.ExecutionNumber, EventId: skip.EventId - 1);
             if (position.CompareTo(floor) < 0)
             {
                 floor = position;
             }
         }
-        return (new DateTime(floor.Ticks, DateTimeKind.Utc), floor.EventId);
+        return (new DateTime(floor.Ticks, DateTimeKind.Utc), floor.ExecutionNumber, floor.EventId);
     }
 
     /// <summary>The skipped events as the JSON array the replay read consumes, or null when there are none.</summary>

@@ -66,8 +66,8 @@ public sealed class ListPoisonAlertEventsSpec : ActaStorageTestBase<ConformanceF
     {
         var json = new GetAlertFloorResponse(
             true,
-            new AlertsCursor(0L, 0L),
-            [new PoisonAlertEvent(skip.EventId, skip.JobId, T0.Ticks)]
+            new AlertsCursor(0L, 0L, 0L),
+            [new PoisonAlertEvent(skip.EventId, skip.JobId, T0.Ticks, 1)]
         ).PoisonJson()!;
         return (await Services.GetRequiredService<AlertsOperations>().ListPoisonAlertEventsAsync(namespaceId, json, ct)).Events;
     }

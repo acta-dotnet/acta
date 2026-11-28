@@ -103,7 +103,7 @@ public sealed class AlertsJobReplayTests
             }
         });
 
-    private static PoisonAlertEvent Skip(AlertableEvent e) => new(e.EventId, e.JobId, e.CreatedAtUtc.Ticks);
+    private static PoisonAlertEvent Skip(AlertableEvent e) => new(e.EventId, e.JobId, e.CreatedAtUtc.Ticks, e.ExecutionNumber);
 
     private static AlertableEvent Event(long id, AlertProfileCode profile) =>
         new(
