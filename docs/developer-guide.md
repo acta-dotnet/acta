@@ -819,7 +819,7 @@ SQL Server, Postgres, and SQLite all take the one `SqlProviderOptions` type, and
 | `Schema` | `acta` | Schema/container for Acta tables, views, indexes, routines, and migration history; on SQLite the prefix of their names. |
 | `LedgerName` | none | The name of the ledger this host's database is: a deploy names an unnamed ledger with it, and a ledger that answers to other names refuses the host ([Ledger identity](operator-guide.md#ledger-identity)). |
 | `CommandTimeout` | 30 seconds | Runtime operation timeout applied by the store. |
-| `DeadlockRetryAttempts` | 5 | Store-level retry count for database deadlock victims and serialization failures. Set `1` to disable retry. |
+| `DeadlockRetryAttempts` | 5 | Store-level retry count for database deadlock victims and serialization failures, and on PostgreSQL for the schema apply the host runs at startup or for `jobs migrate`. Set `1` to disable retry. |
 | `MigrateOnStartup` | `false` | Development only: startup creates the database if it is missing and applies. Production runs `<app> jobs migrate` from its deploy step ([Migration ownership](operator-guide.md#migration-ownership)). Either way, startup verifies the migration history and refuses an unprovisioned or mismatched database. |
 
 Local how-tos, demos, and Anvil use `UseLocalDatabase(...)`, which selects a provider from explicit

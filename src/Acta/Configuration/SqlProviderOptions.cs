@@ -38,7 +38,8 @@ public sealed class SqlProviderOptions
     /// <summary>
     /// Maximum attempts for a store operation the database aborted as a deadlock victim or with a
     /// serialization failure, counting the first try. The rolled-back operation re-runs on a fresh
-    /// connection with a small randomized backoff between attempts. Default 5; set to 1 to disable retry.
+    /// connection with a small randomized backoff between attempts. On PostgreSQL it also bounds the schema apply this host
+    /// runs at startup or for <c>jobs migrate</c>. Default 5; set to 1 to disable retry.
     /// Startup validation rejects a value outside 1..<see cref="MaxDeadlockRetryAttempts"/>.
     /// </summary>
     public int DeadlockRetryAttempts { get; set; } = 5;

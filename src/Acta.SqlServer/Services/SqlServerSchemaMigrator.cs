@@ -147,7 +147,7 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
             await guard.ExecuteNonQueryAsync(ct);
         }
 
-        return await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, IsolationLevel.Unspecified, ct);
+        return await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, InstallTransaction.Plain, ct);
     }
 
     /// <summary>
@@ -174,7 +174,7 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
             await connection.OpenAsync(ct);
         }
 
-        await SchemaMigrations.ResetSchemaAsync(connection, schemaName, DialectToken, ProviderAssembly, ct);
+        await SchemaMigrations.ResetSchemaAsync(connection, schemaName, DialectToken, ProviderAssembly, InstallTransaction.Plain, ct);
     }
 
     /// <summary>

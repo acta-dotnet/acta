@@ -68,7 +68,7 @@ internal sealed class SqliteSchemaMigrator(SqlProviderOptions options, ILogger<S
 
         EnsureSupportedEngine(await ReadEngineVersionAsync(connection, ct));
         await RefuseEarlierCandidateAsync(connection, schemaName, ct);
-        return await SchemaMigrations.ApplyAsync(connection, schemaName, DialectToken, ProviderAssembly, IsolationLevel.Unspecified, ct);
+        return await SchemaMigrations.ApplyAsync(connection, schemaName, DialectToken, ProviderAssembly, InstallTransaction.Plain, ct);
     }
 
     /// <summary>
@@ -220,6 +220,6 @@ internal sealed class SqliteSchemaMigrator(SqlProviderOptions options, ILogger<S
             await connection.OpenAsync(ct);
         }
 
-        await SchemaMigrations.ResetSchemaAsync(connection, schemaName, DialectToken, ProviderAssembly, ct);
+        await SchemaMigrations.ResetSchemaAsync(connection, schemaName, DialectToken, ProviderAssembly, InstallTransaction.Plain, ct);
     }
 }

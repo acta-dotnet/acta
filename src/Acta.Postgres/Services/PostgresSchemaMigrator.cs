@@ -22,15 +22,17 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
     internal const string DialectToken = "pg";
     private static readonly Assembly ProviderAssembly = typeof(PostgresSchemaMigrator).Assembly;
 
+    private readonly int _retryAttempts = options.DeadlockRetryAttempts;
+
     protected override Assembly DriverAssembly => typeof(NpgsqlConnection).Assembly;
 
     protected override int CertifiedMajor => CertifiedDriverMajor;
 
     protected override Task<IReadOnlyList<string>> ApplyOnStartupAsync(string connectionString, string schemaName, CancellationToken ct) =>
-        EnsureDatabaseAndApplyAsync(connectionString, schemaName, ct);
+        EnsureDatabaseAndApplyAsync(connectionString, schemaName, _retryAttempts, ct);
 
     protected override Task<IReadOnlyList<string>> ApplyOnDeployAsync(string connectionString, string schemaName, CancellationToken ct) =>
-        ApplyToDatabaseAsync(connectionString, schemaName, ct);
+        ApplyToDatabaseAsync(connectionString, schemaName, _retryAttempts, ct);
 
     protected override Task PreflightOnStartupAsync(string connectionString, string schemaName, CancellationToken ct) =>
         PreflightAsync(connectionString, schemaName, ct);
@@ -38,10 +40,15 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
     /// <summary>
     /// The deploy step's apply: opens the database the connection string names, never the maintenance database, and applies
     /// what it lacks. Behind <c>PostgresMigrations.ApplyAsync</c> and <c>jobs migrate</c>. An apply aborted over a transient
-    /// conflict runs again whole, within the default retry budget: where DDL is not transactional the failed attempt's
-    /// objects stay and its history row does not, so each guard skips what exists.
+    /// conflict runs again whole, up to <paramref name="retryAttempts"/> attempts: where DDL is not transactional the failed
+    /// attempt's objects stay and its history row does not, so each guard skips what exists.
     /// </summary>
-    internal static async Task<IReadOnlyList<string>> ApplyToDatabaseAsync(string connectionString, string schema, CancellationToken ct)
+    internal static async Task<IReadOnlyList<string>> ApplyToDatabaseAsync(
+        string connectionString,
+        string schema,
+        int retryAttempts,
+        CancellationToken ct
+    )
     {
         RequireDatabase(connectionString);
         SqlIdentifierSyntax.ValidateBareIdentifier(schema, nameof(schema));
@@ -51,35 +58,47 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
             {
                 await using var conn = new NpgsqlConnection(connectionString);
                 await conn.OpenAsync(token);
-                var isolation = await PrepareInstallAsync(conn, token);
-                return await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, isolation, token);
+                var install = await PrepareInstallAsync(conn, token);
+                return await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, install, token);
             },
             new PostgresDialect().IsTransientConflict,
-            new SqlProviderOptions().DeadlockRetryAttempts,
+            retryAttempts,
             ct
         );
     }
 
     /// <summary>
-    /// Readies the install's own <paramref name="connection"/> for its one transaction and answers the level that
-    /// transaction begins at: Unspecified, which Npgsql begins as READ COMMITTED, on every server but CockroachDB.
+    /// How the install's one transaction runs on the server <paramref name="connection"/> reaches: at Unspecified, which
+    /// Npgsql begins as READ COMMITTED, on every server but CockroachDB. It commits as a statement under the provisioning
+    /// timeout, as every statement before it runs: Npgsql bounds a transaction's own commit by the connection string's
+    /// Command Timeout, and CockroachDB runs the install's schema changes at the commit.
     /// </summary>
-    internal static async Task<IsolationLevel> PrepareInstallAsync(NpgsqlConnection connection, CancellationToken ct)
+    internal static async Task<InstallTransaction> PrepareInstallAsync(NpgsqlConnection connection, CancellationToken ct)
     {
-        await using var cmd = new NpgsqlCommand("SELECT version()", connection);
-        if (ServerOf((string)(await cmd.ExecuteScalarAsync(ct))!) != PostgresServer.CockroachDb)
-        {
-            return IsolationLevel.Unspecified;
-        }
-
+        await using var cmd = new NpgsqlCommand("SELECT version()", connection) { CommandTimeout = SchemaMigrations.CommandTimeoutSeconds };
         // CockroachDB commits an open transaction before each schema change while autocommit_before_ddl is on, which ends
         // the installer lock mid-install. With it off, a READ COMMITTED transaction answers DDL after any other statement
         // with "0A000: to use multi-statement transactions involving a schema change under weak isolation levels, enable
         // the autocommit_before_ddl setting" and turns SERIALIZABLE when DDL comes first, so the install runs SERIALIZABLE
-        // there. The setting is the session's; Npgsql's reset on return to the pool clears it unless No Reset On Close is set.
-        cmd.CommandText = "SET autocommit_before_ddl = off";
-        await cmd.ExecuteNonQueryAsync(ct);
-        return IsolationLevel.Serializable;
+        // there. SET LOCAL ends with the transaction, so a pooled session never carries it on, No Reset On Close or not.
+        return ServerOf((string)(await cmd.ExecuteScalarAsync(ct))!) == PostgresServer.CockroachDb
+            ? new(
+                IsolationLevel.Serializable,
+                async (transaction, token) =>
+                {
+                    await using var set = new NpgsqlCommand(
+                        "SET LOCAL autocommit_before_ddl = off",
+                        connection,
+                        (NpgsqlTransaction)transaction
+                    )
+                    {
+                        CommandTimeout = SchemaMigrations.CommandTimeoutSeconds,
+                    };
+                    await set.ExecuteNonQueryAsync(token);
+                },
+                CommitAsStatement: true
+            )
+            : new(IsolationLevel.Unspecified, PrepareAsync: null, CommitAsStatement: true);
     }
 
     /// <summary>The server that answers <paramref name="version"/> to <c>SELECT version()</c>.</summary>
@@ -108,6 +127,7 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
     public static async Task<IReadOnlyList<string>> EnsureDatabaseAndApplyAsync(
         string connectionString,
         string schemaName,
+        int retryAttempts,
         CancellationToken ct
     )
     {
@@ -143,7 +163,7 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
             }
         }
 
-        return await ApplyToDatabaseAsync(connectionString, schemaName, ct);
+        return await ApplyToDatabaseAsync(connectionString, schemaName, retryAttempts, ct);
     }
 
     /// <summary>
@@ -170,7 +190,14 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
             await connection.OpenAsync(ct);
         }
 
-        await SchemaMigrations.ResetSchemaAsync(connection, schemaName, DialectToken, ProviderAssembly, ct);
+        await SchemaMigrations.ResetSchemaAsync(
+            connection,
+            schemaName,
+            DialectToken,
+            ProviderAssembly,
+            await PrepareInstallAsync(connection, ct),
+            ct
+        );
     }
 
     /// <summary>

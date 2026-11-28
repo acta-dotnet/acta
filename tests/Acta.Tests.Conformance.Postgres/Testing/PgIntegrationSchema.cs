@@ -83,6 +83,7 @@ public sealed class PgIntegrationSchema : IIntegrationSchema
         await PostgresSchemaMigrator.EnsureDatabaseAndApplyAsync(
             adminBuilder.ConnectionString,
             IntegrationConfig.TestSchemaName,
+            new SqlProviderOptions().DeadlockRetryAttempts,
             CancellationToken.None
         );
         await PgConformanceFixture.CountDownIdsAsync(

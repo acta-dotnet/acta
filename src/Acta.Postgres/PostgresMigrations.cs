@@ -17,7 +17,13 @@ public static class PostgresMigrations
         string connectionString,
         string schema = "acta",
         CancellationToken cancellationToken = default
-    ) => PostgresSchemaMigrator.ApplyToDatabaseAsync(connectionString, schema, cancellationToken);
+    ) =>
+        PostgresSchemaMigrator.ApplyToDatabaseAsync(
+            connectionString,
+            schema,
+            new SqlProviderOptions().DeadlockRetryAttempts,
+            cancellationToken
+        );
 
     /// <summary>
     /// Creates the outbox table in the producer's database when it is missing and returns whether it did; an existing table

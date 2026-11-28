@@ -1,4 +1,3 @@
-using System.Data;
 using System.Data.Common;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -20,16 +19,15 @@ internal static partial class SchemaMigrations
     private static readonly int BaselineStemLength = "M00000000000000_init".Length;
 
     /// <summary>
-    /// Applies every shipped migration with no history row, in stem order, in one transaction at
-    /// <paramref name="isolation"/> under the per-schema lock, so concurrent bootstrappers serialize, and returns the names
-    /// it applied.
+    /// Applies every shipped migration with no history row, in stem order, in one <paramref name="install"/> transaction
+    /// under the per-schema lock, so concurrent bootstrappers serialize, and returns the names it applied.
     /// </summary>
     public static async Task<IReadOnlyList<string>> ApplyAsync(
         DbConnection conn,
         string schemaName,
         string dialectToken,
         Assembly providerAssembly,
-        IsolationLevel isolation,
+        InstallTransaction install,
         CancellationToken ct
     )
     {
@@ -38,7 +36,7 @@ internal static partial class SchemaMigrations
 
         // Disposing the uncommitted transaction rolls it back. SqlClient skips one the server already ended, a deadlock
         // victim's or a killed session's, where an explicit rollback would throw over the error that ended it.
-        await using var tx = await conn.BeginTransactionAsync(isolation, ct);
+        await using var tx = await BeginInstallAsync(conn, install, ct);
         await schema.AcquireSchemaLockAsync(tx, schemaName, ct);
         await schema.EnsureMigrationsAsync(tx, ct);
         var applied = (await schema.ListAppliedMigrationsAsync(tx, ct)).Names;
@@ -60,7 +58,7 @@ internal static partial class SchemaMigrations
             }
         }
 
-        await tx.CommitAsync(ct);
+        await CommitInstallAsync(conn, tx, install, ct);
         return pending.ConvertAll(m => m.Name);
     }
 
@@ -97,11 +95,12 @@ internal static partial class SchemaMigrations
         string schemaName,
         string dialectToken,
         Assembly providerAssembly,
+        InstallTransaction install,
         CancellationToken ct
     )
     {
         await DropSchemaAsync(conn, schemaName, dialectToken, ct);
-        await ApplyAsync(conn, schemaName, dialectToken, providerAssembly, IsolationLevel.Unspecified, ct);
+        await ApplyAsync(conn, schemaName, dialectToken, providerAssembly, install, ct);
     }
 
     /// <summary>
@@ -112,7 +111,7 @@ internal static partial class SchemaMigrations
         Operations(conn, schemaName, dialectToken).DropSchemaAsync(ct);
 
     /// <summary>
-    /// Creates a producer's outbox table when it is missing, in one transaction at <paramref name="isolation"/> under the
+    /// Creates a producer's outbox table when it is missing, in one <paramref name="install"/> transaction under the
     /// database's outbox installer lock, and returns whether it did. <paramref name="script"/> is CreateOutboxScript's for
     /// the same names.
     /// </summary>
@@ -122,12 +121,12 @@ internal static partial class SchemaMigrations
         string table,
         string? schema,
         string script,
-        IsolationLevel isolation,
+        InstallTransaction install,
         CancellationToken ct
     )
     {
         var outbox = new SchemaOperations(conn, new SqlResourceCatalog(dialectToken, schema, table), CommandTimeoutSeconds);
-        await using var tx = await conn.BeginTransactionAsync(isolation, ct);
+        await using var tx = await BeginInstallAsync(conn, install, ct);
         await outbox.AcquireOutboxLockAsync(tx, ct);
         if ((await outbox.GetOutboxTableAsync(tx, ct)).Exists)
         {
@@ -139,8 +138,43 @@ internal static partial class SchemaMigrations
         create.CommandText = script;
         create.CommandTimeout = CommandTimeoutSeconds;
         await create.ExecuteNonQueryAsync(ct);
-        await tx.CommitAsync(ct);
+        await CommitInstallAsync(conn, tx, install, ct);
         return true;
+    }
+
+    private static async Task<DbTransaction> BeginInstallAsync(DbConnection conn, InstallTransaction install, CancellationToken ct)
+    {
+        var tx = await conn.BeginTransactionAsync(install.Isolation, ct);
+        if (install.PrepareAsync is not { } prepare)
+        {
+            return tx;
+        }
+
+        try
+        {
+            await prepare(tx, ct);
+            return tx;
+        }
+        catch
+        {
+            await tx.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static async Task CommitInstallAsync(DbConnection conn, DbTransaction tx, InstallTransaction install, CancellationToken ct)
+    {
+        if (!install.CommitAsStatement)
+        {
+            await tx.CommitAsync(ct);
+            return;
+        }
+
+        await using var commit = conn.CreateCommand();
+        commit.Transaction = tx;
+        commit.CommandText = "COMMIT";
+        commit.CommandTimeout = CommandTimeoutSeconds;
+        await commit.ExecuteNonQueryAsync(ct);
     }
 
     /// <summary>
