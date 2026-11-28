@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
@@ -185,15 +186,7 @@ public sealed class WaitJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         await using var connection = await Db.OpenConnectionAsync(ct);
         await using var waiter = await connection.BeginTransactionAsync(ct);
-        await using (var cmd = connection.CreateCommand())
-        {
-            // The wait, armed at an instant already past, inserts its checkpoint Expired and holds the job row to commit.
-            cmd.Transaction = waiter;
-            cmd.CommandText =
-                $"SELECT outcome_code FROM {Db.Qualify("wait_job_signal")}({jobId}::bigint, 1, {JobStateStaging.StagedWorkerId}, "
-                + "20 /* CheckpointKindCode.Signal */::smallint, 'go'::varchar, NULL::int, now() - interval '1 minute')";
-            Assert.Equal((short)WaitJobSignalOutcomeCode.TimedOut, Convert.ToInt16(await cmd.ExecuteScalarAsync(ct)));
-        }
+        await WaitHeldAsync(waiter, jobId, CheckpointKindCode.Signal, "go", ct);
 
         var raise = Services
             .GetRequiredService<SignalsOperations>()
@@ -216,6 +209,101 @@ public sealed class WaitJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(WaitJobSignalOutcomeCode.TimedOut, (await WaitAsync(jobId, "go", null, ct)).Outcome);
     }
 
+    [Theory(DisplayName = "A wait that waited for a raise continues with the raised signal, armed before or not")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_wait_queued_behind_a_raise_continues(bool armed)
+    {
+        SkipOnSqlite();
+        var ct = TestContext.Current.CancellationToken;
+        var jobId = await EnqueueAsync(ct);
+        if (armed)
+        {
+            Assert.Equal(WaitJobSignalOutcomeCode.SuspendPending, (await WaitAsync(jobId, "go", null, ct)).Outcome);
+        }
+
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var raise = await connection.BeginTransactionAsync(ct);
+        await RaiseHeldAsync(raise, jobId, ct);
+
+        var wait = WaitAsync(jobId, "go", null, ct);
+        await LockWaitProbe.WaitAsync(Db, "wait_job_signal", CheckpointLockWait, wait, raise, ct);
+        await raise.CommitAsync(ct);
+
+        Assert.Equal(WaitJobSignalOutcomeCode.ContinueSet, (await wait).Outcome);
+        Assert.Equal(CheckpointStatusCode.Set, (await ReadCheckpointAsync(jobId, CheckpointKindCode.Signal, "go", ct)).Status);
+    }
+
+    [Fact(DisplayName = "A suspending landing that waited for a raise of its signal lands the job Ready")]
+    public async Task A_suspending_landing_queued_behind_a_raise_lands_ready()
+    {
+        SkipOnSqlite();
+        var ct = TestContext.Current.CancellationToken;
+        var jobId = await EnqueueAsync(ct);
+        Assert.Equal(WaitJobSignalOutcomeCode.SuspendPending, (await WaitAsync(jobId, "go", null, ct)).Outcome);
+
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var raise = await connection.BeginTransactionAsync(ct);
+        await RaiseHeldAsync(raise, jobId, ct);
+
+        // The staged attempt's landing as the worker writes it after the wait suspended the handler.
+        var suspended = new CompleteExecutionsValues(
+            jobId,
+            1,
+            true,
+            JobPayloadFormat.None.Id,
+            ReadOnlyMemory<byte>.Empty,
+            EventCode.JobExecutionYielded,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+        )
+        {
+            RescheduleEventCode = EventCode.JobSuspended,
+            WaitSignalName = "go",
+        };
+        var landing = Services.GetRequiredService<ExecutionOperations>().CompleteAsync(JobStateStaging.StagedWorkerId, suspended, ct);
+        await LockWaitProbe.WaitAsync(Db, "complete_executions", CheckpointLockWait, landing, raise, ct);
+        await raise.CommitAsync(ct);
+
+        Assert.Equal(
+            (CompleteExecutionsAction.Completed, (byte?)JobStatusCode.Ready),
+            ((await landing).Action, (await landing).FinalJobStatusCode)
+        );
+        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(jobId, ct)).Status);
+    }
+
+    [Fact(DisplayName = "A child landing that waited for its parent while the parent's wait on it expired leaves the latch Expired")]
+    public async Task A_landing_queued_behind_an_expiring_child_wait_does_not_revive_it()
+    {
+        SkipOnSqlite();
+        var ct = TestContext.Current.CancellationToken;
+        var parentId = await EnqueueAsync(ct);
+        var child = await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None, ParentJobId: parentId),
+            ct
+        );
+        var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
+        var worker = await ChaosSpecHelpers.WorkerIdAsync(Db, ns, ct);
+        var execution = Services.GetRequiredService<ExecutionOperations>();
+        var claimed = Assert.Single(await execution.ClaimJobAsync(ns, worker, ClaimedAttempt.LeaseTtlSeconds, child, ct));
+        var latch = RaiseChildLatch.Name(child.JobRef.Value);
+
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var waiter = await connection.BeginTransactionAsync(ct);
+        await WaitHeldAsync(waiter, parentId, CheckpointKindCode.Child, latch, ct);
+
+        var landing = execution.CompleteAsync(worker, CompletionTestOps.Landing(claimed), ct);
+        await LockWaitProbe.WaitAsync(Db, "complete_executions", CheckpointLockWait, landing, waiter, ct);
+        await waiter.CommitAsync(ct);
+
+        Assert.Equal(CompleteExecutionsAction.Completed, (await landing).Action);
+        Assert.Equal(CheckpointStatusCode.Expired, (await ReadCheckpointAsync(parentId, CheckpointKindCode.Child, latch, ct)).Status);
+    }
+
     [Fact(DisplayName = "A Set checkpoint of another kind does not satisfy a wait of the same name")]
     public async Task Checkpoints_are_keyed_by_kind()
     {
@@ -226,5 +314,45 @@ public sealed class WaitJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         Assert.Equal(WaitJobSignalOutcomeCode.SuspendPending, (await WaitAsync(jobId, "go", null, ct)).Outcome);
         Assert.Equal(CheckpointStatusCode.Set, (await ReadCheckpointAsync(jobId, CheckpointKindCode.Child, "go", ct)).Status);
+    }
+
+    // SQL Server takes a checkpoint's own lock before the job row's, so a call queued on a held checkpoint waits there.
+    private LockWait CheckpointLockWait => Db.Provider == DbProvider.SqlServer ? LockWait.ApplicationLock : LockWait.Row;
+
+    private void SkipOnSqlite() =>
+        Assert.SkipWhen(Db.Provider == DbProvider.Sqlite, "SQLite runs one writer at a time, so no call runs while another holds the job.");
+
+    // The staged attempt's wait, armed at an instant already past on the caller's open transaction: it inserts its
+    // checkpoint Expired and holds the job's row to commit.
+    private async Task WaitHeldAsync(DbTransaction waiter, long jobId, CheckpointKindCode kind, string name, CancellationToken ct)
+    {
+        await using var cmd = waiter.Connection!.CreateCommand();
+        cmd.Transaction = waiter;
+        cmd.CommandText =
+            Db.Provider == DbProvider.SqlServer
+                ? $"EXEC {Db.Qualify("wait_job_signal")} @p_job_id = {jobId}, @p_execution_number = 1, "
+                    + $"@p_leased_by_worker_id = {JobStateStaging.StagedWorkerId}, @p_checkpoint_kind_code = {(byte)kind}, "
+                    + $"@p_checkpoint_name = '{name}', @p_timeout_seconds = NULL, @p_due_at_utc = '2000-01-01T00:00:00'"
+                : $"SELECT outcome_code FROM {Db.Qualify("wait_job_signal")}({jobId}::bigint, 1, {JobStateStaging.StagedWorkerId}, "
+                    + $"{(byte)kind}::smallint, '{name}'::varchar, NULL::int, now() - interval '1 minute')";
+        Assert.Equal(
+            (short)WaitJobSignalOutcomeCode.TimedOut,
+            Convert.ToInt16(await cmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture)
+        );
+    }
+
+    // A raise of the signal "go" on the caller's open transaction, which then holds the checkpoint and the job row to commit.
+    private async Task RaiseHeldAsync(DbTransaction raise, long jobId, CancellationToken ct)
+    {
+        await using var cmd = raise.Connection!.CreateCommand();
+        cmd.Transaction = raise;
+        cmd.CommandText =
+            Db.Provider == DbProvider.SqlServer
+                ? $"EXEC {Db.Qualify("raise_job_signal")} @p_job_id = {jobId}, @p_checkpoint_kind_code = 20, @p_checkpoint_name = 'go', "
+                    + "@p_value_format_id = 0, @p_value = NULL, @p_event_message = NULL, @p_actor = 'tester', @p_details_format_id = 0, "
+                    + "@p_details = NULL, @p_child_job_ref = NULL, @p_child_status = NULL"
+                : $"SELECT action FROM {Db.Qualify("raise_job_signal")}({jobId}::bigint, 20 /* CheckpointKindCode.Signal */::smallint, "
+                    + "'go'::varchar, 0::smallint, NULL::bytea, NULL::varchar, 'tester'::varchar, 0::smallint, NULL::bytea, NULL::uuid, NULL::smallint)";
+        Assert.Equal((short)ControlAction.Applied, Convert.ToInt16(await cmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture));
     }
 }

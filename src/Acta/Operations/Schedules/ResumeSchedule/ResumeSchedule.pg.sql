@@ -1,17 +1,20 @@
--- One batch, one transaction; only the final SELECT selects a column. The namespace's schedule lock, shared,
--- comes before any row lock (docs/sql-internals.md, "Schedule lock"), so the reads after it see a committed retire or
--- registration; a slot's jobs_state row then locks before its schedules row, the order a fire's completion takes.
+-- One batch, one transaction; only the final SELECT selects a column. The namespace's schedule lock, shared, comes
+-- first (docs/sql-internals.md, "Schedule lock"), so later reads see a committed retire or registration; then the
+-- slot's jobs_state row, written back as locked ("A read after a lock"), then its schedules row, as a completion locks.
 SELECT
 FROM {{schema}}.schedules js, pg_advisory_xact_lock_shared({{schedules_lock_key}}, js.namespace_id) AS resume_schedule_lock
 WHERE js.schedule_id = @p_schedule_id;
 
-SELECT
-FROM (
+WITH resume_schedule_lock AS (
     SELECT r.job_id
     FROM {{schema}}.jobs_state r
     WHERE r.job_id = (SELECT js.job_id FROM {{schema}}.schedules js WHERE js.schedule_id = @p_schedule_id)
     FOR UPDATE
-) resume_schedule_lock;
+)
+UPDATE {{schema}}.jobs_state r
+SET failure_count = r.failure_count
+FROM resume_schedule_lock k
+WHERE r.job_id = k.job_id;
 
 SELECT
 FROM (
@@ -25,7 +28,7 @@ FROM (
     FOR UPDATE OF js
 ) resume_schedule_lock;
 
--- A resume of a schedule that is not paused writes nothing.
+-- A resume of a schedule that is not paused changes nothing but the locked slot's write-back.
 SELECT
 FROM set_config('acta.resume_schedule_action', COALESCE((
     SELECT

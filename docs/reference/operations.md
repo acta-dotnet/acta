@@ -56,7 +56,7 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 
 | Operation | Facade | HTTP | CLI | SQL | Writes | Specs |
 | --- | --- | --- | --- | --- | --- | --- |
-| `CancelDefinitionJobs` | · | · | · | inline | `checkpoints`, `events`, `jobs_state`, `schedules_state` | `CancelDefinitionJobsSpec` |
+| `CancelDefinitionJobs` | · | · | · | inline | `checkpoints`, `events`, `jobs_state`, `lanes`, `schedules_state` | `CancelDefinitionJobsSpec` |
 | `GetDefinition` | `IDefinitions.GetAsync` | `GET /definitions/{jobNamespace}/{jobName}` (`getDefinition`, `acta.read`) | · | inline | · | `GetDefinitionSpec` |
 | `GetDefinitionId` | · | · | · | · | · | `GetDefinitionIdSpec` |
 | `GetDefinitionInputTemplate` | `IDefinitions.GetInputTemplateAsync` | `GET /definitions/{jobNamespace}/{jobName}/input-template` (`getDefinitionInputTemplate`, `acta.read`) | · | · | · | `GetDefinitionInputTemplateSpec` |
@@ -83,13 +83,13 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | `ArmOrConsumeJobSleepTimer` | · | · | · | routine | `checkpoints`, `jobs_state` | `ArmOrConsumeJobSleepTimerSpec` |
 | `ClaimJob` | · | · | · | inline | `jobs_state` | `ClaimJobSpec` |
 | `ClaimJobs` | · | · | · | routine | `jobs_state` | `ClaimJobsSkewSpec`, `ClaimJobsSpec` |
-| `CompleteExecutions` | · | · | · | routine | `checkpoints`, `events`, `jobs_state`, `schedules`, `schedules_state` | `CompleteExecutionsKindMatrixSpec`, `CompleteExecutionsSpec`, `CompleteExecutionsWaitSpec` |
+| `CompleteExecutions` | · | · | · | routine | `checkpoints`, `events`, `jobs_state`, `lanes`, `schedules`, `schedules_state` | `CompleteExecutionsKindMatrixSpec`, `CompleteExecutionsSpec`, `CompleteExecutionsWaitSpec` |
 | `CompleteJobStep` | · | · | · | routine | `steps` | `CompleteJobStepSpec` |
 | `GetScheduleFiring` | · | · | · | inline | · | `GetScheduleFiringSpec` |
 | `ListChildJobIds` | · | · | · | inline | · | `ListChildJobIdsSpec` |
 | `ListChildJobsByName` | · | · | · | inline | · | `ListChildJobsByNameSpec` |
 | `ListStaleJobChildLatches` | · | · | · | inline | · | `ListStaleJobChildLatchesSpec` |
-| `ReclaimStuckJobs` | · | · | · | routine | `checkpoints`, `events`, `jobs_state`, `schedules`, `schedules_state`, `workers` | `ReclaimStuckJobsSpec`, `ReclaimStuckJobsWaitTimeoutSpec` |
+| `ReclaimStuckJobs` | · | · | · | routine | `checkpoints`, `events`, `jobs_state`, `lanes`, `schedules`, `schedules_state`, `workers` | `ReclaimStuckJobsSpec`, `ReclaimStuckJobsWaitTimeoutSpec` |
 | `RecordJobNote` | · | · | · | inline | `events` | `RecordJobNoteSpec` |
 | `StartJobStep` | · | · | · | routine | `steps` | `StartJobStepRaceSpec`, `StartJobStepSpec` |
 
@@ -97,7 +97,7 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 
 | Operation | Facade | HTTP | CLI | SQL | Writes | Specs |
 | --- | --- | --- | --- | --- | --- | --- |
-| `CancelJob` | `IJobs.CancelAsync` | `POST /jobs/{jobRef}/cancel` (`cancelJob`, `acta.control`) | `cancel` | inline | `checkpoints`, `events`, `jobs_state`, `schedules_state` | `CancelJobSpec` |
+| `CancelJob` | `IJobs.CancelAsync` | `POST /jobs/{jobRef}/cancel` (`cancelJob`, `acta.control`) | `cancel` | inline | `checkpoints`, `events`, `jobs`, `jobs_state`, `lanes`, `schedules_state` | `CancelJobSpec` |
 | `EnqueueJob` | `IJobs.EnqueueAsync` | `POST /jobs` (`enqueueJob`, `acta.enqueue`) | · | routine | `jobs`, `jobs_state`, `lanes`, `tags` | `EnqueueJobNamespaceSpec`, `EnqueueJobRejectionTaxonomySpec`, `EnqueueJobTenantRequirementSpec`, `EnqueueJobTenantSpec`, `EnqueueJobTenantSuspensionSpec`, `EnqueueJobTransactionalSmokeSpec`, `EnqueueJobTransactionalSpec` |
 | `EnqueueJobs` | `IJobs.EnqueueJobsAsync` | · | · | routine | `jobs`, `jobs_state`, `lanes`, `tags` | `EnqueueJobsConcurrencySpec`, `EnqueueJobsRejectionSpec`, `EnqueueJobsSpec` |
 | `ExplainJob` | `IJobs.ExplainAsync` | · | `explain` | inline | · | `ExplainJobCancelReasonSpec`, `ExplainJobSpec` |
@@ -117,13 +117,13 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | `ListJobCheckpoints` | `IJobs.ListCheckpointsAsync` | `GET /jobs/{jobRef}/checkpoints` (`listJobCheckpoints`, `acta.read`) | · | inline | · | `ListJobCheckpointsSpec` |
 | `ListJobSteps` | `IJobs.ListStepsAsync` | `GET /jobs/{jobRef}/steps` (`listJobSteps`, `acta.read`) | · | inline | · | `ListJobStepsSpec` |
 | `ListJobsByRef` | · | · | · | inline | · | `ListJobsByRefSpec` |
-| `PauseJob` | `IJobs.PauseAsync` | `POST /jobs/{jobRef}/pause` (`pauseJob`, `acta.control`) | `pause` | inline | `events`, `jobs_state` | `PauseJobSpec` |
+| `PauseJob` | `IJobs.PauseAsync` | `POST /jobs/{jobRef}/pause` (`pauseJob`, `acta.control`) | `pause` | inline | `events`, `jobs_state`, `lanes` | `PauseJobSpec` |
 | `PurgeJob` | `IJobs.PurgeAsync` | `POST /jobs/{jobRef}/purge` (`purgeJob`, `acta.admin`) | · | inline | `alerts`, `checkpoints`, `events`, `jobs`, `jobs_state`, `schedules`, `schedules_state`, `steps`, `tags` | `PurgeJobSpec` |
 | `ReprioritizeJob` | `IJobs.ReprioritizeAsync` | `POST /jobs/{jobRef}/reprioritize` (`reprioritizeJob`, `acta.control`) | · | inline | `events`, `jobs_state` | `ReprioritizeJobSpec` |
-| `RescheduleJob` | `IJobs.RescheduleAsync` | `POST /jobs/{jobRef}/reschedule` (`rescheduleJob`, `acta.control`) | · | inline | `checkpoints`, `events`, `jobs_state` | `RescheduleJobSpec` |
-| `ResetJobState` | · | · | · | inline | `checkpoints`, `events`, `steps` | `ResetJobStateSpec` |
-| `RestartJob` | `IJobs.RestartAsync` | `POST /jobs/{jobRef}/restart` (`restartJob`, `acta.control`) | `restart` | inline | `checkpoints`, `events`, `jobs_state`, `schedules_state`, `steps` | `RestartJobSpec` |
-| `ResumeJob` | `IJobs.ResumeAsync` | `POST /jobs/{jobRef}/resume` (`resumeJob`, `acta.control`) | `resume` | inline | `events`, `jobs_state`, `schedules_state` | `ResumeJobSpec` |
+| `RescheduleJob` | `IJobs.RescheduleAsync` | `POST /jobs/{jobRef}/reschedule` (`rescheduleJob`, `acta.control`) | · | inline | `checkpoints`, `events`, `jobs_state`, `lanes` | `RescheduleJobSpec` |
+| `ResetJobState` | · | · | · | inline | `checkpoints`, `events`, `jobs_state`, `steps` | `ResetJobStateSpec` |
+| `RestartJob` | `IJobs.RestartAsync` | `POST /jobs/{jobRef}/restart` (`restartJob`, `acta.control`) | `restart` | inline | `checkpoints`, `events`, `jobs_state`, `lanes`, `schedules_state`, `steps` | `RestartJobSpec` |
+| `ResumeJob` | `IJobs.ResumeAsync` | `POST /jobs/{jobRef}/resume` (`resumeJob`, `acta.control`) | `resume` | inline | `events`, `jobs_state`, `lanes`, `schedules_state` | `ResumeJobSpec` |
 | `UpdateJobInput` | `IJobs.UpdateInputAsync` | `PUT /jobs/{jobRef}/input` (`updateJobInput`, `acta.control`) | · | inline | `events`, `jobs`, `jobs_state` | `UpdateJobInputSpec` |
 
 `IJobs.CallAsync` runs `EnqueueJob`, `GetJob`, `GetJobResult`.
@@ -209,10 +209,10 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | `ListDueSchedules` | · | · | · | inline | · | `ListDueSchedulesSpec` |
 | `ListScheduleStates` | · | · | · | inline | · | `ListScheduleStatesSpec` |
 | `ListSchedules` | `ISchedules.ListAsync` | `GET /schedules` (`listSchedules`, `acta.read`) | · | inline | · | `ListSchedulesFilterMatrixSpec`, `ListSchedulesSpec` |
-| `PauseSchedule` | `ISchedules.PauseAsync` | `POST /schedules/{jobNamespace}/{jobName}/{scheduleName}/pause` (`pauseSchedule`, `acta.control`) | · | inline | `events`, `schedules`, `schedules_state` | `PauseScheduleSpec` |
+| `PauseSchedule` | `ISchedules.PauseAsync` | `POST /schedules/{jobNamespace}/{jobName}/{scheduleName}/pause` (`pauseSchedule`, `acta.control`) | · | inline | `events`, `jobs_state`, `schedules`, `schedules_state` | `PauseScheduleSpec` |
 | `PreviewSchedule` | `ISchedules.PreviewAsync` | `GET /schedules/{jobNamespace}/{jobName}/{scheduleName}/preview` (`previewSchedule`, `acta.read`) | · | · | · | `PreviewScheduleSysNameSpec` |
 | `RegisterSchedules` | · | · | · | inline | `events`, `jobs`, `jobs_state`, `schedules`, `schedules_state` | `RegisterSchedulesBoundsSpec`, `RegisterSchedulesCursorSpec`, `RegisterSchedulesNoteSpec`, `RegisterSchedulesPerOccurrenceSpec`, `RegisterSchedulesSpec` |
-| `ResumeSchedule` | `ISchedules.ResumeAsync` | `POST /schedules/{jobNamespace}/{jobName}/{scheduleName}/resume` (`resumeSchedule`, `acta.control`) | · | inline | `events`, `schedules`, `schedules_state` | `ResumeScheduleSpec` |
+| `ResumeSchedule` | `ISchedules.ResumeAsync` | `POST /schedules/{jobNamespace}/{jobName}/{scheduleName}/resume` (`resumeSchedule`, `acta.control`) | · | inline | `events`, `jobs_state`, `schedules`, `schedules_state` | `ResumeScheduleSpec` |
 | `TriggerSchedule` | `ISchedules.TriggerAsync` | `POST /schedules/{jobNamespace}/{jobName}/{scheduleName}/trigger` (`triggerSchedule`, `acta.control`) | · | inline | `checkpoints`, `events`, `jobs_state` | `TriggerScheduleSpec` |
 
 ## Schema

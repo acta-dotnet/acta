@@ -32,10 +32,9 @@ FROM set_config('acta.cancel_definition_jobs_slice', ARRAY(
     LIMIT @p_pass_size
 )::text, true);
 
--- The slice's lanes, locked in id order before any job row (docs/sql-internals.md, "Lane lock order"); lane_id never
--- changes, so the unlocked read that finds them is safe.
-SELECT
-FROM (
+-- The slice's lanes, locked in id order before any job row (docs/sql-internals.md, "Lane lock order"), and written back
+-- as locked (same doc, "A read after a lock"); lane_id never changes, so the unlocked read that finds them is safe.
+WITH cancel_definition_jobs_lock AS (
     SELECT l.lane_id
     FROM {{schema}}.lanes l
     WHERE l.lane_id IN (
@@ -45,7 +44,11 @@ FROM (
     )
     ORDER BY l.lane_id
     FOR UPDATE
-) cancel_definition_jobs_lock;
+)
+UPDATE {{schema}}.lanes l
+SET last_position = l.last_position
+FROM cancel_definition_jobs_lock k
+WHERE l.lane_id = k.lane_id;
 
 -- The slice's jobs still parked; Blocked is parked too, and an in-flight attempt is left to finish. The cancelled jobs
 -- travel to the answer.

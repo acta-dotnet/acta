@@ -77,6 +77,13 @@ BEGIN
     ELSIF EXISTS (SELECT 1 FROM {{schema}}.checkpoints jt WHERE jt.job_id = p_job_id AND jt.checkpoint_kind_code = 30 /* CheckpointKindCode.Timer */ AND jt.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */) THEN
         RETURN QUERY SELECT 3 /* ArmOrConsumeJobSleepTimerOutcomeCode.Reject */::SMALLINT, NULL::TIMESTAMPTZ;
     ELSE
+        -- The arm writes back the job's row it locked, as the consume above writes it (docs/sql-internals.md, "A read after a lock").
+        WITH written AS (
+            UPDATE {{schema}}.jobs_state r1
+            SET failure_count = r1.failure_count
+            WHERE r1.job_id = p_job_id
+            RETURNING 1
+        )
         INSERT INTO {{schema}}.checkpoints (
             job_id,
             checkpoint_kind_code,

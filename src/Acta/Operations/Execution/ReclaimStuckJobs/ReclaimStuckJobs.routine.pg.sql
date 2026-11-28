@@ -73,8 +73,8 @@ BEGIN
     END IF;
 
     -- Lock order: the stuck rows' lanes and the stranded lanes in id order, then the jobs_state rows
-    -- (docs/sql-internals.md, "Lane lock order"). A lane another transaction holds is
-    -- skipped, and its stuck rows and repair wait for a later pass.
+    -- (docs/sql-internals.md, "Lane lock order"). A lane another transaction holds is skipped, and its stuck rows and
+    -- repair wait for a later pass. Each lane is written back as it is locked (same doc, "A read after a lock").
     v_candidates := v_stranded || array_remove(ARRAY(
         SELECT r.lane_id
         FROM {{schema}}.jobs_state r
@@ -85,14 +85,22 @@ BEGIN
             AND r.lease_expires_at_utc < now()
             AND r.namespace_id = p_namespace_id
     ), NULL); -- NULL lanes drop here, not in the scan, so ix_jobs_state_lane_member cannot tie with the in-flight index.
-    SELECT COALESCE(array_agg(k.lane_id ORDER BY k.lane_id), ARRAY[]::BIGINT []) INTO v_lanes
-    FROM (
+    WITH locked AS (
         SELECT l.lane_id
         FROM {{schema}}.lanes l
         WHERE l.lane_id = ANY (v_candidates)
         ORDER BY l.lane_id
         FOR UPDATE SKIP LOCKED
-    ) k;
+    ),
+    written AS (
+        UPDATE {{schema}}.lanes l
+        SET last_position = l.last_position
+        FROM locked k
+        WHERE l.lane_id = k.lane_id
+        RETURNING l.lane_id
+    )
+    SELECT COALESCE(array_agg(w.lane_id ORDER BY w.lane_id), ARRAY[]::BIGINT []) INTO v_lanes
+    FROM written w;
     v_stranded := ARRAY(SELECT s.lane_id FROM unnest(v_stranded) AS s (lane_id) WHERE s.lane_id = ANY (v_lanes));
 
     -- Each worker a stuck row names is stamped at the instant of the Orphaned event below, so the purge keeps it while

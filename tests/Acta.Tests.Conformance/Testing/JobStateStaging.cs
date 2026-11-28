@@ -1,3 +1,5 @@
+using Xunit;
+
 namespace Acta.Tests.Conformance.Testing;
 
 /// <summary>
@@ -33,6 +35,18 @@ internal static class JobStateStaging
 
     public static Task SetStatusAsync(IDbSession db, long jobId, JobStatusCode status, CancellationToken ct) =>
         SetStatusAsync(db, jobId, (byte)status, ct);
+
+    /// <summary>The job's position in its lane.</summary>
+    public static async Task<long> LanePositionAsync(IDbSession db, long jobId, CancellationToken ct) =>
+        Assert.NotNull(Assert.Single(await db.From<JobStateEntity>().Where(r => r.Id == jobId).ToListAsync(ct)).LanePosition);
+
+    /// <summary>Gives two members of one lane each other's position, as a database whose ids follow no commit order may leave them.</summary>
+    public static async Task SwapLanePositionsAsync(IDbSession db, long a, long b, CancellationToken ct)
+    {
+        var (atA, atB) = (await LanePositionAsync(db, a, ct), await LanePositionAsync(db, b, ct));
+        await db.From<JobStateEntity>().Where(r => r.Id == a).UpdateOnlyAsync(() => new JobStateEntity { LanePosition = atB }, ct);
+        await db.From<JobStateEntity>().Where(r => r.Id == b).UpdateOnlyAsync(() => new JobStateEntity { LanePosition = atA }, ct);
+    }
 
     /// <summary>Records <paramref name="jobId"/> at <paramref name="recording"/>, the level its definition snapshots at enqueue.</summary>
     public static Task SetEventRecordingAsync(IDbSession db, long jobId, EventRecordingCode recording, CancellationToken ct) =>

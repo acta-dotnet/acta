@@ -168,14 +168,18 @@ BEGIN
     /* Every completion takes the same steps, each skipped when no row needs it. Locks are then taken lanes first, then
        awaited signal checkpoints, own jobs_state rows, schedules, parent latches, and parent jobs_state rows, each in key order
        (same policy, "Lane lock order"). lane_id and parent_job_id never change. */
-    SELECT count(*) INTO v_locked_count
-    FROM (
-        SELECT 1
+    -- Each lane is written back as it is locked (same policy, "A read after a lock").
+    WITH locked_rows AS (
+        SELECT l.lane_id
         FROM {{schema}}.lanes l
         WHERE l.lane_id IN (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = ANY (p_job_ids))
         ORDER BY l.lane_id
         FOR UPDATE OF l
-    ) locked_rows;
+    )
+    UPDATE {{schema}}.lanes l
+    SET last_position = l.last_position
+    FROM locked_rows k
+    WHERE l.lane_id = k.lane_id;
 
     -- The awaited checkpoint is the only place a wait's deadline lives; the lock lets a raise that won the race land the job Ready.
     IF cardinality(array_remove(p_wait_signal_names, NULL)) > 0 THEN

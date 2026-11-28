@@ -1,13 +1,16 @@
 -- One batch, one transaction; only the final SELECT selects a column. Lock order: the lane, then the
 -- job's rows (docs/sql-internals.md, "Lane lock order"); lane_id never changes, so the
--- unlocked read that finds it is safe.
-SELECT
-FROM (
+-- unlocked read that finds it is safe. The lane is written back as locked (same doc, "A read after a lock").
+WITH pause_job_lock AS (
     SELECT l.lane_id
     FROM {{schema}}.lanes l
     WHERE l.lane_id = (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = @p_job_id)
     FOR UPDATE
-) pause_job_lock;
+)
+UPDATE {{schema}}.lanes l
+SET last_position = l.last_position
+FROM pause_job_lock k
+WHERE l.lane_id = k.lane_id;
 
 -- The job as its lock found it, read in the locking statement so a job the lock did not find stays NotFound. A Blocked
 -- follower may be paused too; a paused member still holds its place in the lane.

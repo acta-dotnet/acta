@@ -15,31 +15,30 @@ public sealed class PgEnqueueSnapshotTests : ActaRuntimeTestBase<PgConformanceFi
 {
     private static readonly JobPayload Payload = JobPayload.Json(new AddNumbers(1, 2));
 
-    [Fact(DisplayName = "A child enqueued behind its parent's cancel is refused once the cancel commits")]
-    public async Task A_child_enqueue_that_waited_on_a_cancel_reads_the_cancelled_parent()
+    [Theory(DisplayName = "A child or a batch of children enqueued behind their parent's cancel is refused once the cancel commits")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_child_enqueue_that_waited_on_a_cancel_reads_the_cancelled_parent(bool batch)
     {
         var ct = TestContext.Current.CancellationToken;
-        var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload), ct);
-
-        // The locks and the write a cancel makes, held open: the job's two rows, then its status.
+        // The parent heads a lane, so its cancel, once it has cancelled the parent, waits to promote the follower, whose row
+        // a blocker holds, while it holds the parent's rows.
+        var lane = Unique("parents");
+        var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload, Lane: lane), ct);
+        var follower = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload, Lane: lane), ct);
         await using var connection = await Db.OpenConnectionAsync(ct);
-        await using var cancel = await connection.BeginTransactionAsync(ct);
-        await using (var cmd = connection.CreateCommand())
-        {
-            cmd.Transaction = cancel;
-            cmd.CommandText =
-                $"SELECT 1 FROM {Db.Schema}.jobs j JOIN {Db.Schema}.jobs_state r ON r.job_id = j.job_id WHERE j.job_id = {parent.JobId} FOR UPDATE";
-            Assert.NotNull(await cmd.ExecuteScalarAsync(ct));
-            cmd.CommandText = $"UPDATE {Db.Schema}.jobs_state SET job_status_code = 220 WHERE job_id = {parent.JobId}";
-            Assert.Equal(1, await cmd.ExecuteNonQueryAsync(ct));
-        }
+        await using var blocker = await RowLockGate.HoldAsync(Db, connection, "jobs_state", "job_id", follower.JobId, ct);
+        var cancel = Jobs.CancelAsync(parent, ct: ct);
+        await LockWaitProbe.WaitAsync(Db, "cancel_job_decision", LockWait.Row, cancel, blocker, ct);
 
-        var child = Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload, ParentJobId: parent.JobId), ct);
-        await LockWaitProbe.WaitAsync(Db, "enqueue_job", LockWait.Row, child, cancel, ct);
-        await cancel.CommitAsync(ct);
+        var child = new EnqueueJobRequest(TestNamespace, "add-numbers", Payload, ParentJobId: parent.JobId);
+        Task enqueue = batch ? Jobs.EnqueueJobsAsync([child, child], ct) : Jobs.EnqueueAsync(child, ct);
+        await LockWaitProbe.WaitAsync(Db, "enqueue_job", LockWait.Row, enqueue, ct);
+        await blocker.RollbackAsync(ct);
+        Assert.Equal(ControlAction.Applied, (await cancel).Action);
 
-        // The cancel's walk of the parent's children ran, or will run, without this child: it must not exist.
-        var refused = await Assert.ThrowsAsync<EnqueueRejectedException>(() => child);
+        // The cancel's walk of the parent's children ran, or will run, without these: none may exist.
+        var refused = await Assert.ThrowsAsync<EnqueueRejectedException>(() => enqueue);
         Assert.Equal(EnqueueRejectionReason.ParentUnavailable, refused.Reason);
         Assert.Empty(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
     }

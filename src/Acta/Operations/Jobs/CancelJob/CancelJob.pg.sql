@@ -1,34 +1,42 @@
 -- One batch, one transaction; only the final SELECT selects a column. Lock order: the lane, then the
 -- job's rows (docs/sql-internals.md, "Lane lock order"); lane_id never changes, so the
--- unlocked read that finds it is safe.
-SELECT
-FROM (
+-- unlocked read that finds it is safe. The lane and the jobs row are written back as locked (same doc, "A read after a lock").
+WITH cancel_job_lock AS (
     SELECT l.lane_id
     FROM {{schema}}.lanes l
     WHERE l.lane_id = (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = @p_job_id)
     FOR UPDATE
-) cancel_job_lock;
+)
+UPDATE {{schema}}.lanes l
+SET last_position = l.last_position
+FROM cancel_job_lock k
+WHERE l.lane_id = k.lane_id;
 
 -- The state row as the lock found it, for the statements after this batch writes it. Read in the locking statement: a
 -- job its lock did not find stays NotFound, even when its enqueue commits before the next statement.
+WITH cancel_job_lock AS (
+    SELECT
+        j.job_id, r.job_status_code AS from_status, r.version AS from_version, r.lane_id, r.execution_number,
+        r.leased_by_worker_id AS worker_id,
+        (@p_expected_version IS NULL OR r.version = @p_expected_version)
+        AND r.job_status_code IN (
+            40 /* JobStatusCode.Idle */, 30 /* JobStatusCode.Paused */, 20 /* JobStatusCode.Suspended */, 10 /* JobStatusCode.Ready */,
+            15 /* JobStatusCode.Blocked */, 50 /* JobStatusCode.Executing */
+        ) AS applied
+    FROM {{schema}}.jobs j
+    JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
+    WHERE j.job_id = @p_job_id
+    FOR UPDATE
+),
+written AS (
+    UPDATE {{schema}}.jobs j
+    SET event_recording_code = j.event_recording_code
+    FROM cancel_job_lock k
+    WHERE j.job_id = k.job_id AND k.applied
+    RETURNING 1
+)
 SELECT
-FROM set_config('acta.cancel_job_decision', COALESCE((
-    SELECT json_agg(cancel_job_lock)::text
-    FROM (
-        SELECT
-            r.job_status_code AS from_status, r.version AS from_version, r.lane_id, r.execution_number,
-            r.leased_by_worker_id AS worker_id,
-            (@p_expected_version IS NULL OR r.version = @p_expected_version)
-            AND r.job_status_code IN (
-                40 /* JobStatusCode.Idle */, 30 /* JobStatusCode.Paused */, 20 /* JobStatusCode.Suspended */, 10 /* JobStatusCode.Ready */,
-                15 /* JobStatusCode.Blocked */, 50 /* JobStatusCode.Executing */
-            ) AS applied
-        FROM {{schema}}.jobs j
-        JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-        WHERE j.job_id = @p_job_id
-        FOR UPDATE
-    ) cancel_job_lock
-), '[]'), true);
+FROM set_config('acta.cancel_job_decision', COALESCE((SELECT json_agg(k)::text FROM cancel_job_lock k), '[]'), true);
 
 -- An expired child wait's cancel lands only while that attempt holds the ancestor's row (docs/sql-internals.md,
 -- "Execution fence"), a walk's only while its root is still Cancelled: a child the root enqueued after a restart
@@ -211,7 +219,7 @@ SELECT
     CASE
         WHEN s.from_status IS NULL THEN 2 /* ControlAction.NotFound */
         WHEN @p_expected_version IS NOT NULL AND s.from_version <> @p_expected_version THEN 5 /* ControlAction.VersionConflict */
-        -- A cancel of a job already cancelled writes nothing, as a repeat raise does not.
+        -- A cancel of a job already cancelled changes nothing, as a repeat raise does not.
         WHEN s.from_status = 220 /* JobStatusCode.Cancelled */ THEN 6 /* ControlAction.AlreadyInState */
         WHEN NOT s.applied THEN 3 /* ControlAction.Rejected */
         ELSE 1 /* ControlAction.Applied */

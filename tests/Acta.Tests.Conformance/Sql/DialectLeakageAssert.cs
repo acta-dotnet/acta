@@ -80,8 +80,24 @@ public static partial class DialectLeakageAssert
         ("HOLDLOCK", Word("HOLDLOCK")),
     ];
 
-    /// <summary>Verified-deliberate exceptions: (logical path, token, one-line reason). Starts empty.</summary>
-    private static readonly (string Path, string Token, string Reason)[] Allowlist = [];
+    // A holder writes the row it locked (docs/sql-internals.md, "A read after a lock"): a PostgreSQL file that locks a
+    // lanes row writes one too.
+    private const string LaneLockToken = "a lanes row locked and never written (write last_position back)";
+    private static readonly Regex LaneAlias = new(@"\.lanes\s+(?:AS\s+)?(?<alias>\w+)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex ForUpdate = new(
+        @"\bFOR\s+(?:NO\s+KEY\s+)?UPDATE\b(?:\s+OF\s+(?<of>\w+(?:\s*,\s*\w+)*))?",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase
+    );
+    private static readonly Regex LaneWrite = new(
+        @"\b(?:UPDATE|DELETE\s+FROM)\s+\.lanes\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase
+    );
+
+    /// <summary>Verified-deliberate exceptions: (logical path, token, one-line reason).</summary>
+    private static readonly (string Path, string Token, string Reason)[] Allowlist =
+    [
+        ("Operations/Jobs/ReprioritizeJob/ReprioritizeJob.pg.sql", LaneLockToken, "it changes only a priority, which no waiter reads"),
+    ];
 
     public static void AssertNoForeignDialectTokens(string dialectToken)
     {
@@ -128,17 +144,44 @@ public static partial class DialectLeakageAssert
                 continue;
             }
 
-            var line = 1;
-            for (var i = 0; i < match.Index; i++)
+            yield return $"{logicalPath}:{LineOf(scanText, match.Index)}: foreign-dialect token '{token}' (matched '{match.Value}') is not valid {dialectToken} SQL";
+        }
+
+        if (
+            dialectToken == "pg"
+            && FirstLaneLock(scanText) is { } lockAt
+            && !LaneWrite.IsMatch(scanText)
+            && !Array.Exists(Allowlist, a => a.Path == logicalPath && a.Token == LaneLockToken)
+        )
+        {
+            yield return $"{logicalPath}:{LineOf(scanText, lockAt)}: {LaneLockToken}";
+        }
+    }
+
+    private static int LineOf(string text, int index) => 1 + text.AsSpan(0, index).Count('\n');
+
+    // The offset of the first lanes row a statement locks: FOR UPDATE with no OF list, or one naming the lanes alias.
+    private static int? FirstLaneLock(string sql)
+    {
+        var start = 0;
+        foreach (var statement in sql.Split(';'))
+        {
+            foreach (Match forUpdate in ForUpdate.Matches(statement))
             {
-                if (scanText[i] == '\n')
+                var of = forUpdate.Groups["of"].Value;
+                foreach (Match lane in LaneAlias.Matches(statement))
                 {
-                    line++;
+                    if (of.Length == 0 || Regex.IsMatch(of, $@"\b{Regex.Escape(lane.Groups["alias"].Value)}\b", RegexOptions.IgnoreCase))
+                    {
+                        return start + lane.Index;
+                    }
                 }
             }
 
-            yield return $"{logicalPath}:{line}: foreign-dialect token '{token}' (matched '{match.Value}') is not valid {dialectToken} SQL";
+            start += statement.Length + 1;
         }
+
+        return null;
     }
 
     private static Regex Word(string keyword) => new($@"\b{Regex.Escape(keyword)}\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);

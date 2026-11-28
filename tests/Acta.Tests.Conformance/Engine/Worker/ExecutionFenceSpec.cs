@@ -496,31 +496,8 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(0, state.FailureCount);
     }
 
-    // Every durable row a handler can write for the job, rendered so two readings compare whole.
-    private async Task<string> DurableStateAsync(long jobId, CancellationToken ct)
-    {
-        var checkpoints = await Db.From<CheckpointEntity>().Where(c => c.JobId == jobId).ToListAsync(ct);
-        var steps = await Db.From<StepEntity>().Where(s => s.JobId == jobId).ToListAsync(ct);
-        var children = (await Execution.ListChildJobIdsAsync(jobId, ct)).ChildJobIds;
-        var notes = await NotesAsync(jobId, ct);
-        var state = await ReadStateAsync(jobId, ct);
-        List<string> lines =
-        [
-            .. checkpoints
-                .OrderBy(c => c.Kind)
-                .ThenBy(c => c.CheckpointName, StringComparer.Ordinal)
-                .Select(c =>
-                    $"checkpoint {c.Kind} {c.CheckpointName} {c.Status} {Convert.ToHexString(c.Value ?? [])} v{c.Version} {c.DueAtUtc:o}"
-                ),
-            .. steps
-                .OrderBy(s => s.StepName, StringComparer.Ordinal)
-                .Select(s => $"step {s.StepName} {s.Status} v{s.Version} {s.FailureMessage}"),
-            .. children.Order().Select(id => $"child {id}"),
-            $"notes {notes.Count}",
-            $"job {state.Status} e{state.ExecutionNumber} w{state.LeasedByWorkerId} v{state.Version} {state.NextRunAtUtc:o}",
-        ];
-        return string.Join("\n", lines);
-    }
+    private Task<string> DurableStateAsync(long jobId, CancellationToken ct) =>
+        HandlerRows.RenderAsync(Services, jobId, withState: true, ct);
 
     private async Task<IReadOnlyList<EventEntity>> NotesAsync(long jobId, CancellationToken ct) =>
         await Db.From<EventEntity>()

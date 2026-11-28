@@ -142,7 +142,8 @@ internal static class LockWaitProbe
         }
         else
         {
-            // An advisory lock waits as 'advisory', a row lock on the holder's transaction id or the tuple.
+            // An advisory lock waits as 'advisory', a row lock on the holder's transaction id or the tuple. The view keeps the
+            // first 1 kB of a statement's text, so a fragment comes from its first lines.
             cmd.CommandText =
                 "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() "
                 + "AND wait_event_type = 'Lock' AND query LIKE @p_sql AND "

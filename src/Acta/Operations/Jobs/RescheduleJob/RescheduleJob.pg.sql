@@ -7,13 +7,17 @@ SELECT
 FROM {{schema}}.jobs j, pg_advisory_xact_lock_shared({{schedules_lock_key}}, j.namespace_id) AS reschedule_job_lock
 WHERE j.job_id = @p_job_id AND j.job_kind_code = 20 /* JobKindCode.Permanent */;
 
-SELECT
-FROM (
+-- The lane is written back as locked (docs/sql-internals.md, "A read after a lock").
+WITH reschedule_job_lock AS (
     SELECT l.lane_id
     FROM {{schema}}.lanes l
     WHERE l.lane_id = (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = @p_job_id)
     FOR UPDATE
-) reschedule_job_lock;
+)
+UPDATE {{schema}}.lanes l
+SET last_position = l.last_position
+FROM reschedule_job_lock k
+WHERE l.lane_id = k.lane_id;
 
 -- The lock hands the job's id on rather than a later statement finding the job again, so a job the lock did not find
 -- stays NotFound even when its enqueue commits in between.

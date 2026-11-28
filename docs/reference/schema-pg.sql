@@ -16,7 +16,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261128065413_init has no upgrade path: provision a new one.
+-- init migration other than M20261128111206_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: psql -v ON_ERROR_STOP=1. A client that runs on past a failed statement would reach the
@@ -47,14 +47,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261128065413_init')
+        WHERE name NOT IN ('M20261128111206_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261128065413_init =====
+-- ===== BEGIN M20261128111206_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -735,6 +735,13 @@ BEGIN
     ELSIF EXISTS (SELECT 1 FROM acta.checkpoints jt WHERE jt.job_id = p_job_id AND jt.checkpoint_kind_code = 30 /* CheckpointKindCode.Timer */ AND jt.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */) THEN
         RETURN QUERY SELECT 3 /* ArmOrConsumeJobSleepTimerOutcomeCode.Reject */::SMALLINT, NULL::TIMESTAMPTZ;
     ELSE
+        -- The arm writes back the job's row it locked, as the consume above writes it (docs/sql-internals.md, "A read after a lock").
+        WITH written AS (
+            UPDATE acta.jobs_state r1
+            SET failure_count = r1.failure_count
+            WHERE r1.job_id = p_job_id
+            RETURNING 1
+        )
         INSERT INTO acta.checkpoints (
             job_id,
             checkpoint_kind_code,
@@ -1116,14 +1123,18 @@ BEGIN
     /* Every completion takes the same steps, each skipped when no row needs it. Locks are then taken lanes first, then
        awaited signal checkpoints, own jobs_state rows, schedules, parent latches, and parent jobs_state rows, each in key order
        (same policy, "Lane lock order"). lane_id and parent_job_id never change. */
-    SELECT count(*) INTO v_locked_count
-    FROM (
-        SELECT 1
+    -- Each lane is written back as it is locked (same policy, "A read after a lock").
+    WITH locked_rows AS (
+        SELECT l.lane_id
         FROM acta.lanes l
         WHERE l.lane_id IN (SELECT r.lane_id FROM acta.jobs_state r WHERE r.job_id = ANY (p_job_ids))
         ORDER BY l.lane_id
         FOR UPDATE OF l
-    ) locked_rows;
+    )
+    UPDATE acta.lanes l
+    SET last_position = l.last_position
+    FROM locked_rows k
+    WHERE l.lane_id = k.lane_id;
 
     -- The awaited checkpoint is the only place a wait's deadline lives; the lock lets a raise that won the race land the job Ready.
     IF cardinality(array_remove(p_wait_signal_names, NULL)) > 0 THEN
@@ -3276,8 +3287,8 @@ BEGIN
     END IF;
 
     -- Lock order: the stuck rows' lanes and the stranded lanes in id order, then the jobs_state rows
-    -- (docs/sql-internals.md, "Lane lock order"). A lane another transaction holds is
-    -- skipped, and its stuck rows and repair wait for a later pass.
+    -- (docs/sql-internals.md, "Lane lock order"). A lane another transaction holds is skipped, and its stuck rows and
+    -- repair wait for a later pass. Each lane is written back as it is locked (same doc, "A read after a lock").
     v_candidates := v_stranded || array_remove(ARRAY(
         SELECT r.lane_id
         FROM acta.jobs_state r
@@ -3288,14 +3299,22 @@ BEGIN
             AND r.lease_expires_at_utc < now()
             AND r.namespace_id = p_namespace_id
     ), NULL); -- NULL lanes drop here, not in the scan, so ix_jobs_state_lane_member cannot tie with the in-flight index.
-    SELECT COALESCE(array_agg(k.lane_id ORDER BY k.lane_id), ARRAY[]::BIGINT []) INTO v_lanes
-    FROM (
+    WITH locked AS (
         SELECT l.lane_id
         FROM acta.lanes l
         WHERE l.lane_id = ANY (v_candidates)
         ORDER BY l.lane_id
         FOR UPDATE SKIP LOCKED
-    ) k;
+    ),
+    written AS (
+        UPDATE acta.lanes l
+        SET last_position = l.last_position
+        FROM locked k
+        WHERE l.lane_id = k.lane_id
+        RETURNING l.lane_id
+    )
+    SELECT COALESCE(array_agg(w.lane_id ORDER BY w.lane_id), ARRAY[]::BIGINT []) INTO v_lanes
+    FROM written w;
     v_stranded := ARRAY(SELECT s.lane_id FROM unnest(v_stranded) AS s (lane_id) WHERE s.lane_id = ANY (v_lanes));
 
     -- Each worker a stuck row names is stamped at the instant of the Orphaned event below, so the purge keeps it while
@@ -4489,10 +4508,10 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261128065413_init', NULL)
+VALUES ('M20261128111206_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261128065413_init =====
+-- ===== END M20261128111206_init =====
 
 COMMIT;
 

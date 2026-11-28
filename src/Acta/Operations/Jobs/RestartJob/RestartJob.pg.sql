@@ -1,13 +1,16 @@
 -- One batch, one transaction; only the final SELECT selects a column. Lock order: the lane, then the job's rows, then
 -- its parent's latch (docs/sql-internals.md, "Lane lock order"), the order a landing child takes; lane_id never changes,
--- so the unlocked read that finds it is safe.
-SELECT
-FROM (
+-- so the unlocked read that finds it is safe. The lane is written back as locked (same doc, "A read after a lock").
+WITH restart_job_lock AS (
     SELECT l.lane_id
     FROM {{schema}}.lanes l
     WHERE l.lane_id = (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = @p_job_id)
     FOR UPDATE
-) restart_job_lock;
+)
+UPDATE {{schema}}.lanes l
+SET last_position = l.last_position
+FROM restart_job_lock k
+WHERE l.lane_id = k.lane_id;
 
 -- The lock hands the job's id on rather than a later statement finding the job again, so a job the lock did not find
 -- stays NotFound even when its enqueue commits in between.

@@ -1,3 +1,5 @@
+using System.Data.Common;
+using System.Globalization;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -129,6 +131,98 @@ public sealed class ArmOrConsumeJobSleepTimerSpec : ActaRuntimeTestBase<Conforma
 
         Assert.Equal(new ArmOrConsumeJobSleepTimerResponse(ArmOrConsumeJobSleepTimerOutcomeCode.Reject, null), rival);
         Assert.Equal(TimerName, Assert.Single(await TimersAsync(job.JobId, ct)).CheckpointName);
+    }
+
+    [Fact(DisplayName = "A second sleep that waited for another's open arm is rejected and arms nothing")]
+    public async Task A_sleep_queued_behind_an_arm_is_rejected()
+    {
+        SkipOnSqlite();
+        var ct = TestContext.Current.CancellationToken;
+        var job = await StagedAsync(ct);
+
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var holder = await connection.BeginTransactionAsync(ct);
+        Assert.Equal(ArmOrConsumeJobSleepTimerOutcomeCode.Suspend, await SleepOnAsync(connection, holder, job, TimerName, ct));
+        var rival = SleepAsync(job, "t.rival", delaySeconds: 600, ct);
+        await LockWaitProbe.WaitAsync(Db, "arm_or_consume_job_sleep_timer", LockWait.Row, rival, holder, ct);
+        await holder.CommitAsync(ct);
+
+        Assert.Equal(new ArmOrConsumeJobSleepTimerResponse(ArmOrConsumeJobSleepTimerOutcomeCode.Reject, null), await rival);
+        Assert.Equal(TimerName, Assert.Single(await TimersAsync(job.JobId, ct)).CheckpointName);
+    }
+
+    [Fact(DisplayName = "A sleep that waited for another's consume arms its own timer")]
+    public async Task A_sleep_queued_behind_a_consume_arms()
+    {
+        SkipOnSqlite();
+        var ct = TestContext.Current.CancellationToken;
+        var job = await StagedAsync(ct);
+        await SleepAsync(job, TimerName, delaySeconds: 600, ct);
+        await MakeDueAsync(job.JobId, ct);
+
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var holder = await connection.BeginTransactionAsync(ct);
+        Assert.Equal(ArmOrConsumeJobSleepTimerOutcomeCode.Continue, await SleepOnAsync(connection, holder, job, TimerName, ct));
+        var next = SleepAsync(job, "t.next", delaySeconds: 600, ct);
+        await LockWaitProbe.WaitAsync(Db, "arm_or_consume_job_sleep_timer", LockWait.Row, next, holder, ct);
+        await holder.CommitAsync(ct);
+
+        Assert.Equal(ArmOrConsumeJobSleepTimerOutcomeCode.Suspend, (await next).Outcome);
+        var timers = (await TimersAsync(job.JobId, ct)).ToDictionary(t => t.CheckpointName, t => t.Status);
+        Assert.Equal(CheckpointStatusCode.Consumed, timers[TimerName]);
+        Assert.Equal(CheckpointStatusCode.Pending, timers["t.next"]);
+    }
+
+    [Fact(DisplayName = "A sleep that waited for a state reset arms its timer again")]
+    public async Task A_sleep_queued_behind_a_reset_arms_again()
+    {
+        SkipOnSqlite();
+        var ct = TestContext.Current.CancellationToken;
+        var job = await StagedAsync(ct);
+        await SleepAsync(job, TimerName, delaySeconds: 600, ct);
+        Assert.Equal(StartJobStepOutcomeCode.Invoke, (await Execution.StartJobStepAsync(job, "charge", atMostOnce: false, ct)).Outcome);
+
+        // The reset locks the job's row, then waits to delete the step a blocker holds.
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var blocker = await RowLockGate.HoldAsync(Db, connection, "steps", "job_id", job.JobId, ct);
+        var reset = Services.GetRequiredService<JobsOperations>().ResetJobStateAsync(job, ct);
+        var resetSql = Db.Provider == DbProvider.SqlServer ? "@p_execution_number" : "target AS";
+        await LockWaitProbe.WaitAsync(Db, resetSql, LockWait.Row, reset, blocker, ct);
+        var sleep = SleepAsync(job, TimerName, delaySeconds: 600, ct);
+        await LockWaitProbe.WaitAsync(Db, "arm_or_consume_job_sleep_timer", LockWait.Row, sleep, ct);
+        await blocker.RollbackAsync(ct);
+        await reset;
+
+        Assert.Equal(ArmOrConsumeJobSleepTimerOutcomeCode.Suspend, (await sleep).Outcome);
+        var timer = Assert.Single(await TimersAsync(job.JobId, ct));
+        Assert.Equal((TimerName, CheckpointStatusCode.Pending), (timer.CheckpointName, timer.Status));
+        Assert.Empty(await Db.From<StepEntity>().Where(s => s.JobId == job.JobId).ToListAsync(ct));
+    }
+
+    private void SkipOnSqlite() =>
+        Assert.SkipWhen(
+            Db.Provider == DbProvider.Sqlite,
+            "SQLite runs one writer at a time, so no sleep runs while another holds the job."
+        );
+
+    // The timer routine on the caller's open transaction, which then holds the job's row to commit.
+    private async Task<ArmOrConsumeJobSleepTimerOutcomeCode> SleepOnAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        ExecutionFence job,
+        string name,
+        CancellationToken ct
+    )
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText =
+            Db.Provider == DbProvider.SqlServer
+                ? $"EXEC {Db.Qualify("arm_or_consume_job_sleep_timer")} @p_job_id = {job.JobId}, @p_execution_number = {job.ExecutionNumber}, "
+                    + $"@p_leased_by_worker_id = {job.WorkerId}, @p_checkpoint_name = '{name}', @p_delay_seconds = 600"
+                : $"SELECT outcome_code FROM {Db.Qualify("arm_or_consume_job_sleep_timer")}({job.JobId}::bigint, {job.ExecutionNumber}::bigint, "
+                    + $"{job.WorkerId}::int4, '{name}'::varchar, 600::int4)";
+        return (ArmOrConsumeJobSleepTimerOutcomeCode)Convert.ToByte(await cmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
 
     private async Task<EnqueueJobResponse> EnqueueAsync(CancellationToken ct) =>

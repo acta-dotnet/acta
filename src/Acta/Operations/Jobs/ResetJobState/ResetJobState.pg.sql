@@ -1,6 +1,6 @@
 -- One statement: the jobs_state row is locked first, only while the attempt holds it (docs/sql-internals.md, "Execution
--- fence"), then every delete reads that locked target, an audited definition records the reset, and the locked count
--- answers. The job's own handler asked for the reset, so the job's ref is the actor.
+-- fence"), and written back (same doc, "A read after a lock"); every delete reads that locked target, an audited definition
+-- records the reset, and the locked count answers. The job's own handler asked for the reset, so the job's ref is the actor.
 WITH target AS (
     SELECT
         r.job_id, r.execution_number, j.namespace_id, j.lineage_root_job_id, j.definition_id, j.tenant_id,
@@ -13,6 +13,13 @@ WITH target AS (
         AND r.execution_number = @p_execution_number
         AND r.leased_by_worker_id IS NOT DISTINCT FROM @p_leased_by_worker_id
     FOR UPDATE OF r
+),
+written AS (
+    UPDATE {{schema}}.jobs_state r
+    SET failure_count = r.failure_count
+    FROM target t
+    WHERE r.job_id = t.job_id
+    RETURNING 1
 ),
 cleared_checkpoints AS (
     -- The scheduler's firing envelope is not the handler's state and stays. A checkpoint another transaction holds is

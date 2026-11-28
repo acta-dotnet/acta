@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Acta.Tests.Conformance.Testing;
@@ -34,4 +36,19 @@ internal static class CompletionTestOps
         CompleteExecutionsValues row,
         CancellationToken ct
     ) => Assert.Single((await execution.CompleteExecutionsAsync(new CompleteExecutionsCommand(workerId, [row]), ct)).Rows);
+
+    /// <summary>Claims and starts <paramref name="job"/> as its namespace's one worker and hands back its landing, unsent.</summary>
+    public static async Task<Func<Task<CompleteExecutionsRow>>> StartedAsync(
+        IServiceProvider services,
+        int namespaceId,
+        EnqueueJobResponse job,
+        CancellationToken ct
+    )
+    {
+        var execution = services.GetRequiredService<ExecutionOperations>();
+        var leaseTtl = services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds;
+        var workerId = await ChaosSpecHelpers.WorkerIdAsync(services.GetRequiredService<IDbSession>(), namespaceId, ct);
+        var claimed = Assert.Single(await execution.ClaimJobAsync(namespaceId, workerId, leaseTtl, job.JobId, ct));
+        return () => execution.CompleteAsync(workerId, Landing(claimed), ct);
+    }
 }

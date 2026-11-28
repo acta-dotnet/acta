@@ -1,7 +1,6 @@
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using TestJobs;
 using Xunit;
 
@@ -65,13 +64,15 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(["a", "b"], LaneProbes.Ran(TestNamespace));
     }
 
-    [Fact(DisplayName = "An open enqueue holds its lane against the head's completion, which then promotes the new member")]
+    [Fact(
+        DisplayName = "An open enqueue holds its lane against the head's completion, which then promotes the new member and counts on from its position"
+    )]
     public async Task An_open_enqueue_holds_the_lane_against_a_completion()
     {
         Assert.SkipWhen(Db.Provider == DbProvider.Sqlite, "SQLite's one writer cannot hold an enqueue open beside a completion.");
         var ct = TestContext.Current.CancellationToken;
         var lane = Unique("orders");
-        var complete = await StartedAsync(await Jobs.EnqueueAsync(Step(lane, "a"), ct), ct);
+        var complete = await CompletionTestOps.StartedAsync(Services, NamespaceId, await Jobs.EnqueueAsync(Step(lane, "a"), ct), ct);
 
         await using var connection = await Db.OpenConnectionAsync(ct);
         await using var enqueue = await connection.BeginTransactionAsync(ct);
@@ -82,16 +83,20 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         Assert.Equal(CompleteExecutionsAction.Completed, (await completion).Action);
         Assert.Equal(JobStatusCode.Ready, await StatusAsync(follower, ct));
+        var next = await Jobs.EnqueueAsync(Step(lane, "c"), ct);
+        Assert.Equal(await PositionAsync(follower, ct) + 1, await PositionAsync(next, ct));
     }
 
-    [Fact(DisplayName = "A completion holding its lane holds an enqueue into it, which then lands Ready")]
-    public async Task A_completion_holds_the_lane_against_an_enqueue()
+    [Theory(DisplayName = "A completion holding its lane holds an enqueue or a batch into it, whose first row then lands Ready")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_completion_holds_the_lane_against_an_enqueue(bool batch)
     {
         Assert.SkipWhen(Db.Provider == DbProvider.Sqlite, "SQLite's one writer cannot hold a completion open beside an enqueue.");
         var ct = TestContext.Current.CancellationToken;
         var lane = Unique("orders");
         var head = await Jobs.EnqueueAsync(Step(lane, "a"), ct);
-        var complete = await StartedAsync(head, ct);
+        var complete = await CompletionTestOps.StartedAsync(Services, NamespaceId, head, ct);
 
         // Holding the head's state row stops its completion after the lane lock, which the completion takes first.
         await using var connection = await Db.OpenConnectionAsync(ct);
@@ -107,12 +112,18 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
         }
         var completion = complete();
         await LockWaitProbe.WaitAsync(Db, "complete_executions", LockWait.Row, completion, blocker, ct);
-        var enqueue = Jobs.EnqueueAsync(Step(lane, "b"), ct);
+        // A batch of one runs as a single enqueue, so the batch carries two rows; "enqueue_job" names both routines.
+        async Task<IReadOnlyList<EnqueueJobResponse>> EnqueueAsync() =>
+            batch
+                ? (await Jobs.EnqueueJobsAsync([Step(lane, "b"), Step(lane, "c")], ct)).Jobs
+                : [await Jobs.EnqueueAsync(Step(lane, "b"), ct)];
+        var enqueue = EnqueueAsync();
         await LockWaitProbe.WaitAsync(Db, "enqueue_job", LockWait.Row, enqueue, ct);
         await blocker.RollbackAsync(ct);
 
         Assert.Equal(CompleteExecutionsAction.Completed, (await completion).Action);
-        Assert.Equal(JobStatusCode.Ready, await StatusAsync(await enqueue, ct));
+        JobStatusCode[] landed = batch ? [JobStatusCode.Ready, JobStatusCode.Blocked] : [JobStatusCode.Ready];
+        Assert.Equal(landed, await ReadStatusesAsync(await enqueue, ct));
     }
 
     [Fact(DisplayName = "A batch's rows of a lane take the positions after the lane's members, in batch order")]
@@ -285,23 +296,8 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
         return (first, younger, older);
     }
 
-    // Claims and starts the job as this namespace's worker and hands back its completion, unsent.
-    private async Task<Func<Task<CompleteExecutionsRow>>> StartedAsync(EnqueueJobResponse job, CancellationToken ct)
-    {
-        var store = Services.GetRequiredService<ExecutionOperations>();
-        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds;
-        var worker = await Db.From<WorkerEntity>().Where(w => w.NamespaceId == NamespaceId).SingleOrDefaultAsync(ct);
-        var workerId = Assert.IsType<WorkerEntity>(worker).Id;
-        var claimed = Assert.Single(await store.ClaimJobAsync(NamespaceId, workerId, leaseTtl, job.JobId, ct));
-        return () => store.CompleteAsync(workerId, CompletionTestOps.Landing(claimed), ct);
-    }
-
-    private async Task SwapPositionsAsync(EnqueueJobResponse a, EnqueueJobResponse b, CancellationToken ct)
-    {
-        var (atA, atB) = (await PositionAsync(a, ct), await PositionAsync(b, ct));
-        await Db.From<JobStateEntity>().Where(r => r.Id == a.JobId).UpdateOnlyAsync(() => new JobStateEntity { LanePosition = atB }, ct);
-        await Db.From<JobStateEntity>().Where(r => r.Id == b.JobId).UpdateOnlyAsync(() => new JobStateEntity { LanePosition = atA }, ct);
-    }
+    private Task SwapPositionsAsync(EnqueueJobResponse a, EnqueueJobResponse b, CancellationToken ct) =>
+        JobStateStaging.SwapLanePositionsAsync(Db, a.JobId, b.JobId, ct);
 
     private async Task AssertHandedToAsync(EnqueueJobResponse older, EnqueueJobResponse younger, CancellationToken ct)
     {
@@ -309,8 +305,7 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(JobStatusCode.Blocked, await StatusAsync(younger, ct));
     }
 
-    private async Task<long> PositionAsync(EnqueueJobResponse job, CancellationToken ct) =>
-        Assert.NotNull((await ReadJobAsync(job.JobId, ct)).JobState.LanePosition);
+    private Task<long> PositionAsync(EnqueueJobResponse job, CancellationToken ct) => JobStateStaging.LanePositionAsync(Db, job.JobId, ct);
 
     private async Task<JobStatusCode> StatusAsync(EnqueueJobResponse job, CancellationToken ct) =>
         (await ReadJobAsync(job.JobId, ct)).Status;

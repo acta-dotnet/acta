@@ -1,0 +1,135 @@
+using System.Data.Common;
+using Acta.Tests.Conformance.Contracts;
+using Acta.Tests.Conformance.Testing;
+using TestJobs;
+using Xunit;
+using Attempt = Acta.Tests.Conformance.Testing.ClaimedAttempt;
+
+namespace Acta.Tests.Conformance.Engine.Worker;
+
+/// <summary>
+/// A handler write that waits on the job's row while another transaction takes the job from its attempt reads the row
+/// as that transaction committed it. The other transaction here is the recovery pass's reclaim of the attempt's expired
+/// lease, held open until the write waits on it. SQLite runs one writer at a time, so no write waits there.
+/// </summary>
+[ConformanceSpec(
+    "execution.fence-wait",
+    "A handler write that waited on its job's reclaim changes nothing",
+    Area = "Execution",
+    Contract = "A fenced handler write that waited on a transaction taking its attempt's job is refused when that transaction commits, and writes nothing."
+)]
+[Deploys("add-numbers")]
+public sealed class ExecutionFenceWaitSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<ExecutionFenceWaitSpec>>
+{
+    private int NamespaceId => Runtime.RegisteredNamespaceIds[TestNamespace];
+
+    [Theory(DisplayName = "A fenced write that waited on a reclaim of its attempt is refused and writes nothing")]
+    [InlineData("variable-set")]
+    [InlineData("variable-delete")]
+    [InlineData("step-start")]
+    [InlineData("step-complete")]
+    [InlineData("sleep")]
+    [InlineData("signal-wait")]
+    [InlineData("child-wait")]
+    [InlineData("child-start")]
+    [InlineData("note")]
+    [InlineData("state-reset")]
+    public async Task A_write_behind_a_reclaim_is_refused(string write)
+    {
+        Assert.SkipWhen(Db.Provider == DbProvider.Sqlite, "SQLite runs one writer at a time, so no write waits on a reclaim.");
+        var ct = TestContext.Current.CancellationToken;
+        var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(2, 3))), ct);
+        using var attempt = await Attempt.ClaimAsync(
+            Services,
+            TestNamespace,
+            NamespaceId,
+            "add-numbers",
+            job,
+            await ChaosSpecHelpers.WorkerIdAsync(Db, NamespaceId, ct),
+            ct
+        );
+        var (act, statement) = await PrepareAsync(attempt, write, ct);
+        await ChaosSpecHelpers.ExpireLeaseAsync(Db, job.JobId, ct);
+        var before = await HandlerRows.RenderAsync(Services, job.JobId, withState: false, ct);
+
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var reclaim = await connection.BeginTransactionAsync(ct);
+        await ReclaimAsync(connection, reclaim, ct);
+        var writing = act();
+        await LockWaitProbe.WaitAsync(Db, statement, LockWait.Row, writing, reclaim, ct);
+        await reclaim.CommitAsync(ct);
+
+        await Assert.ThrowsAsync<ExecutionFencedException>(() => writing);
+        Assert.True(attempt.Ctx.Fenced);
+        Assert.Equal(before, await HandlerRows.RenderAsync(Services, job.JobId, withState: false, ct));
+        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(job.JobId, ct)).Status);
+    }
+
+    // What the attempt did while it held the job, and the write it makes after the reclaim took the job, with a fragment
+    // of the statement that write waits in.
+    private async Task<(Func<Task> Act, string Statement)> PrepareAsync(Attempt attempt, string write, CancellationToken ct)
+    {
+        var ctx = attempt.Ctx;
+        var sqlServer = Db.Provider == DbProvider.SqlServer;
+        switch (write)
+        {
+            case "variable-set":
+                return (() => ctx.SetVariableAsync("receipt", "stale"), "access_job_checkpoint");
+            case "variable-delete":
+                await ctx.SetVariableAsync("receipt", "kept");
+                return (() => ctx.DeleteVariableAsync("receipt"), "access_job_checkpoint");
+            case "step-start":
+                return (() => ctx.RunStepAsync("charge", step => Task.FromResult(13)), "start_job_step");
+            case "step-complete":
+                // The step is started while the attempt holds the job, and its body ends once the reclaim holds the row.
+                var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var running = ctx.RunStepAsync("ship", async step =>
+                {
+                    entered.TrySetResult();
+                    await release.Task.WaitAsync(SpecWaits.Gate, ct);
+                    return 13;
+                });
+                await entered.Task.WaitAsync(SpecWaits.Gate, ct);
+                return (
+                    () =>
+                    {
+                        release.TrySetResult();
+                        return running;
+                    },
+                    "complete_job_step"
+                );
+            case "sleep":
+                return (() => ctx.SleepAsync("nap", TimeSpan.FromHours(1)), "arm_or_consume_job_sleep_timer");
+            case "signal-wait":
+                return (() => ctx.WaitSignalAsync("approval", TimeSpan.FromHours(1)), "wait_job_signal");
+            case "child-wait":
+                var child = await ctx.EnqueueChildAsync("child-a", TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1)));
+                return (() => ctx.WaitChildAsync(child), "wait_job_signal");
+            case "child-start":
+                return (
+                    () => ctx.EnqueueChildAsync("child-b", TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(9, 9))),
+                    "enqueue_job"
+                );
+            case "note":
+                return (() => ctx.NoteAsync("stale note"), sqlServer ? "@p_worker_id" : "owner");
+            case "state-reset":
+                await ctx.SetVariableAsync("receipt", "kept");
+                return (() => ctx.ResetStateAsync(), sqlServer ? "@p_execution_number" : "target AS");
+            default:
+                throw new ArgumentOutOfRangeException(nameof(write), write, null);
+        }
+    }
+
+    // The recovery pass's reclaim, on the caller's open transaction, which then holds the job's row it moved.
+    private async Task ReclaimAsync(DbConnection connection, DbTransaction transaction, CancellationToken ct)
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText =
+            Db.Provider == DbProvider.SqlServer
+                ? $"EXEC {Db.Qualify("reclaim_stuck_jobs")} @p_namespace_id = {NamespaceId}"
+                : $"SELECT job_id FROM {Db.Qualify("reclaim_stuck_jobs")}({NamespaceId})";
+        Assert.NotNull(await cmd.ExecuteScalarAsync(ct));
+    }
+}

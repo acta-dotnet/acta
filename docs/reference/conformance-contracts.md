@@ -1145,6 +1145,9 @@
   - A consumed timer continues on every later entry and is never armed again
   - A zero-length sleep or one whose resume instant has passed continues at once and arms nothing
   - A second sleep under another name while one is pending is rejected and arms nothing
+  - A second sleep that waited for another's open arm is rejected and arms nothing
+  - A sleep that waited for another's consume arms its own timer
+  - A sleep that waited for a state reset arms its timer again
 
 ### A checkpoint names the execution of its job that wrote it, or none
 - **Contract:** A variable, timer or wait write records its execution, and a raise, a child's landing or a restart writes none, also over a row an execution wrote.
@@ -1217,6 +1220,11 @@
   - A superseded state reset clears none of the current attempt's state
   - A worker's superseded attempt stops at its fenced write with no completion, and its next attempt lands
   - A worker's superseded attempt stops at its fenced write while another worker's attempt holds the job and lands
+
+### A handler write that waited on its job's reclaim changes nothing
+- **Contract:** A fenced handler write that waited on a transaction taking its attempt's job is refused when that transaction commits, and writes nothing.
+- **Guarantees:**
+  - A fenced write that waited on a reclaim of its attempt is refused and writes nothing
 
 ### An attempt reads its firing's envelope under its fence
 - **Contract:** The envelope read answers the firing the fenced attempt holds, and nothing for a lost fence or an ordinary job.
@@ -1502,8 +1510,8 @@
 - **Contract:** A laned job takes its lane's next position at enqueue, and every promotion, verb, repair, and read orders a lane's members by position, never by job id.
 - **Guarantees:**
   - Of two sessions enqueueing into one lane, the one that commits later takes the higher position and runs second
-  - An open enqueue holds its lane against the head's completion, which then promotes the new member
-  - A completion holding its lane holds an enqueue into it, which then lands Ready
+  - An open enqueue holds its lane against the head's completion, which then promotes the new member and counts on from its position
+  - A completion holding its lane holds an enqueue or a batch into it, whose first row then lands Ready
   - A batch's rows of a lane take the positions after the lane's members, in batch order
   - A completing head hands its lane to the first follower by position
   - A cancelled head hands its lane to the first follower by position
@@ -1534,6 +1542,18 @@
   - A lane whose head is Paused or Suspended is held, not stranded, and the pass leaves it
   - A pass in another namespace leaves this namespace's stranded lane alone
   - One pass repairs at most a hundred stranded lanes of the thousand it visits
+
+### A call that waited on a lane reads what its holder committed
+- **Contract:** An enqueue or completion that waited on a lane decides Ready, Blocked, and promotion on the lane's members as the lane's holder committed them.
+- **Guarantees:**
+  - An enqueue that waited on a cancel of the lane's running member lands Ready
+  - An enqueue that waited on a recovery pass failing the lane's running member lands Ready
+  - An enqueue that waited on an open batch into its lane lands Blocked behind the batch
+  - A cancel that waited on an open enqueue leaves the lane counting on from that enqueue's position
+  - A completion that waited on a restart of an older member hands the lane to that member
+  - A completion that waited on a resume or a reschedule of an older paused member hands the lane to that member
+  - A completion that waited on a pause of the next member leaves that member Paused, holding its place
+  - A completion that waited on a retire pass cancelling an older parked member hands the lane on
 
 ### Each lane runs one member at a time in enqueue order
 - **Contract:** With several executors each lane runs one member at a time in enqueue order while different lanes run in parallel.
@@ -3018,6 +3038,9 @@
   - A wait bounded by an instant stores that instant, and a later instant neither moves nor clears it
   - A checkpoint first armed at or past its instant is armed Expired and answers TimedOut at once
   - A raise that waited for the job while a wait expired leaves the Expired checkpoint as it is
+  - A wait that waited for a raise continues with the raised signal, armed before or not
+  - A suspending landing that waited for a raise of its signal lands the job Ready
+  - A child landing that waited for its parent while the parent's wait on it expired leaves the latch Expired
   - A Set checkpoint of another kind does not satisfy a wait of the same name
 
 ## Steps

@@ -142,6 +142,23 @@ public sealed class DialectLeakageAssertTests
         Assert.Empty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", common));
     }
 
+    // A lanes row locked and never written, then the same lock with the write-back; a lock of another table that only
+    // reads lanes needs none.
+    [Theory]
+    [InlineData(
+        "SELECT FROM (SELECT l.lane_id FROM {{schema}}.lanes l WHERE l.lane_id = 1 FOR UPDATE) k;",
+        "SELECT FROM (SELECT l.lane_id FROM {{schema}}.lanes l WHERE l.lane_id = 1 FOR UPDATE) k;\nUPDATE {{schema}}.lanes l SET last_position = l.last_position WHERE l.lane_id = 1;"
+    )]
+    [InlineData(
+        "SELECT r.job_id FROM {{schema}}.jobs_state r JOIN {{schema}}.lanes l ON l.lane_id = r.lane_id FOR UPDATE OF r, l;",
+        "SELECT r.job_id FROM {{schema}}.jobs_state r JOIN {{schema}}.lanes l ON l.lane_id = r.lane_id FOR UPDATE OF r;"
+    )]
+    public void Pg_lane_lock_without_a_write_fails_and_with_one_passes(string refused, string common)
+    {
+        Assert.NotEmpty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", refused));
+        Assert.Empty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", common));
+    }
+
     private static string Routine(string body) => $"CREATE FUNCTION f() RETURNS TABLE (found INT4) LANGUAGE plpgsql AS $$\n{body}\n$$;";
 }
 

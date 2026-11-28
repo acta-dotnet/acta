@@ -445,6 +445,22 @@ lock is held.
   than its first (docs/known-limitations.md).
 - SQL Server's cancel holds only the `jobs_state` row, so a child's enqueue does not wait for it there.
 
+CockroachDB answers a whole routine call from the snapshot the call began with. A call that waited on a row lock can
+go on reading from before the holder's commit, unless the holder wrote the row it locked: then the call runs again on
+a fresh snapshot. So in the PostgreSQL SQL, which CockroachDB runs too, a holder writes the row it locked, and the
+`FOR UPDATE` stays in front of the write:
+
+- Every routine and batch that holds a lane writes its `lanes` row before it commits. An enqueue writes the position
+  it takes; every other holder writes `last_position` back unchanged, in the statement that takes the lock.
+  `ReprioritizeJob` holds the lane and changes only a priority, which no waiter reads, so it writes nothing. Retention
+  deletes the lanes it locks; a lane its re-check keeps is left as it was, since retention changed nothing in it.
+- `CancelJob` writes back the job's `jobs` row, which an unfenced child's enqueue waits on, when the cancel can apply.
+  A sleep's arm, `ResetJobState`, and `PauseSchedule` and `ResumeSchedule` on a recurring slot, which a firing's
+  completion waits on, write back the `jobs_state` row, `failure_count`, so `version` and `modified_at_utc` stay and
+  no expected-version check moves.
+- PostgreSQL and YugabyteDB read each statement afresh, so to them the write is one row version that changes nothing
+  they read.
+
 ### Claim watermark
 
 A claim removes each row it takes from `ix_jobs_state_claim_ready`, and the removed entries stay at the

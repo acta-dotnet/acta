@@ -1,7 +1,5 @@
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using TestJobs;
 using Xunit;
 
@@ -246,17 +244,8 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         return events.Count(e => EventDetail(e, "reason") == EventReason.LaneRepaired);
     }
 
-    // Claims and starts the job as this namespace's worker and hands back its completion, unsent.
-    private async Task<Func<Task<CompleteExecutionsRow>>> StartedAsync(EnqueueJobResponse job, CancellationToken ct)
-    {
-        var store = Services.GetRequiredService<ExecutionOperations>();
-        var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
-        var leaseTtl = Services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds;
-        var worker = await Db.From<WorkerEntity>().Where(w => w.NamespaceId == ns).SingleOrDefaultAsync(ct);
-        var workerId = Assert.IsType<WorkerEntity>(worker).Id;
-        var claimed = Assert.Single(await store.ClaimJobAsync(ns, workerId, leaseTtl, job.JobId, ct));
-        return () => store.CompleteAsync(workerId, CompletionTestOps.Landing(claimed), ct);
-    }
+    private Task<Func<Task<CompleteExecutionsRow>>> StartedAsync(EnqueueJobResponse job, CancellationToken ct) =>
+        CompletionTestOps.StartedAsync(Services, Runtime.RegisteredNamespaceIds[TestNamespace], job, ct);
 
     private async Task<EnqueueJobResponse> DoomedAsync(string lane, CancellationToken ct) =>
         await Jobs.EnqueueAsync(
