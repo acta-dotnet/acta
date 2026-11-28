@@ -25,6 +25,8 @@ x-cockroach: &cockroach
 
 x-yugabyte: &yugabyte
   image: yugabytedb/yugabyte:2026.1.3.1-b6
+  # Each YSQL session's shared memory lives in /dev/shm, which YugabyteDB lets grow to 128 MB; Docker's default is 64 MB.
+  shm_size: 1gb
   healthcheck:
     # YSQL listens on the container's own address only, never on localhost.
     test: ["CMD-SHELL", "PGCONNECT_TIMEOUT=2 bin/ysqlsh -h $$(hostname) -U yugabyte -tAc 'SELECT 1'"]

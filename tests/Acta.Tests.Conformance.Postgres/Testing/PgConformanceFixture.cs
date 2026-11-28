@@ -296,6 +296,8 @@ public sealed partial class PgConformanceFixture : IConformanceFixture
         // A test on PostgreSQL never retries a deadlock: the census fails the run on any, and the lock order is fixed
         // instead. CockroachDB and YugabyteDB keep the product's retry, since a conflict only a retry clears is part of
         // their normal running. A statement waits behind the suite's first wave as an open does, so the same gate bounds it.
+        // On YugabyteDB the suite's fresh tables, which have no statistics yet, plan a rare command's reads (a retire, a
+        // calendar publication) as ranges that the run's other writes keep restarting, so its retry is longer there.
         builder.UsePostgres(opts =>
         {
             opts.ConnectionString = sb.ConnectionString;
@@ -303,6 +305,10 @@ public sealed partial class PgConformanceFixture : IConformanceFixture
             if (IntegrationConfig.PostgresServer == PgServer.PostgreSql)
             {
                 opts.DeadlockRetryAttempts = 1;
+            }
+            else if (IntegrationConfig.PostgresServer == PgServer.YugabyteDb)
+            {
+                opts.DeadlockRetryAttempts = 20;
             }
             opts.CommandTimeout = SpecWaits.Gate;
         });
