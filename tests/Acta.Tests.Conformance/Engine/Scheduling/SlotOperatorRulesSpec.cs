@@ -6,15 +6,13 @@ using Xunit;
 namespace Acta.Tests.Conformance.Engine.Scheduling;
 
 /// <summary>
-/// The job verbs' slot rules: a restart is refused while a firing is outstanding and otherwise returns the slot to
-/// Idle, a purge is refused while a live schedule pins the slot, whatever its status, and a retire unpins it, which a
-/// purge then decommissions.
+/// The job verbs' slot rule: a restart is refused while a firing is outstanding and otherwise returns the slot to Idle.
 /// </summary>
 [ConformanceSpec(
     "job.slot-operator-rules",
-    "A slot restarts only with no firing outstanding and is purged only unpinned",
+    "A slot restarts only with no firing outstanding",
     Area = "Scheduling",
-    Contract = "RestartAsync rejects a slot with a firing outstanding, and PurgeAsync refuses a slot a live schedule pins, even a cancelled one, until a retire unpins it."
+    Contract = "RestartAsync rejects a slot with a firing outstanding, and a restart with none returns the slot to Idle."
 )]
 public sealed class SlotOperatorRulesSpec : ActaRuntimeTestBase<ConformanceFixture, RescheduleSlotManifest>
 {
@@ -40,29 +38,5 @@ public sealed class SlotOperatorRulesSpec : ActaRuntimeTestBase<ConformanceFixtu
         var restarted = await Jobs.RestartAsync(JobLookup.ById(slotId), ct: ct);
         Assert.Equal((ControlAction.Applied, JobStatusCode.Idle), (restarted.Action, restarted.Status));
         Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
-    }
-
-    [Fact(DisplayName = "A purge refuses a slot its live schedule pins, even cancelled; after a retire the purge deletes it")]
-    public async Task A_slot_is_purged_only_to_decommission_it()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, RescheduleSlotManifest.JobName, ct);
-        Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
-
-        Assert.Equal(ControlAction.Rejected, (await Jobs.PurgeAsync(JobLookup.ById(slotId), ct: ct)).Action);
-        // Cancelled is a status a slot may be purged from, so this refusal is the pin's, not the status's.
-        Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(JobLookup.ById(slotId), ct: ct)).Action);
-        Assert.Equal(ControlAction.Rejected, (await Jobs.PurgeAsync(JobLookup.ById(slotId), ct: ct)).Action);
-
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, RescheduleSlotManifest.JobName, ct);
-        Assert.NotNull(definition);
-        Assert.Equal(
-            ControlAction.Applied,
-            (await Operations.Definitions.RetireAsync(TestNamespace, RescheduleSlotManifest.JobName, definition!.Version, ct: ct)).Action
-        );
-        Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(slotId, ct)).Status);
-
-        Assert.Equal(ControlAction.Applied, (await Jobs.PurgeAsync(JobLookup.ById(slotId), ct: ct)).Action);
-        Assert.Null(await Jobs.GetAsync(JobLookup.ById(slotId), ct));
     }
 }

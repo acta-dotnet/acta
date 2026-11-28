@@ -10,11 +10,7 @@ internal sealed class GetAlertFloorHandler(IDbSession session, ISqlDialect diale
     {
         var rows = await session.QueryListAsync(
             "GetAlertFloor",
-            cmd =>
-            {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceIdFilter, query.NamespaceId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.JobIdFilter, query.JobId));
-            },
+            cmd => cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.NamespaceId, query.NamespaceId)),
             DbProjectionResolver.Resolve<GetAlertFloorRow>(),
             ct
         );

@@ -37,7 +37,8 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         // Completed: the job is terminal Succeeded.
         Assert.NotNull(await Db.From<JobEntity>().Where(j => j.Id == jobId).SingleOrDefaultAsync(ct));
 
-        await Operations.Tags.UpsertAsync(TagTarget.ForJob(JobLookup.ById(jobId)), new TagInput("retention", "job"), ct: ct);
+        var tagged = await Operations.Tags.UpsertAsync(TagTarget.ForJob(JobLookup.ById(jobId)), new TagInput("retention", "job"), ct: ct);
+        Assert.Equal(ControlAction.Applied, tagged.Action);
         // A step and a checkpoint: no key cascades them, so the delete has to name each table. They are written as a
         // handler writes them, under the execution fence of an attempt the job stands executing, then it is finished again.
         var execution = Services.GetRequiredService<ExecutionOperations>();

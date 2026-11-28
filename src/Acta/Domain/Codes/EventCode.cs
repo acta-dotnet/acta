@@ -107,12 +107,6 @@ public enum EventCode : byte
     [Code("job.paused", "The job was paused.")]
     JobPaused = 16,
 
-    [Code(
-        "job.purged",
-        "An operator deleted a finished job's record; the event is about the deleted job's id, its details keep the job's jobRef and correlationKey, and its actor is the operator. Recorded whatever the event recording level."
-    )]
-    JobPurged = 17,
-
     [Code("job.reprioritized", "An operator changed the job's priority; the message carries the operator's reason, if any.")]
     JobReprioritized = 18,
 

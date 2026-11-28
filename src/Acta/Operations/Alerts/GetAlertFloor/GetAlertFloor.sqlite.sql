@@ -11,6 +11,6 @@ LEFT JOIN {{schema}}.checkpoints c
         AND c.checkpoint_kind_code = 10 /* CheckpointKindCode.Variable */
         AND (c.checkpoint_name = 'alerts-cursor' OR c.checkpoint_name LIKE 'alerts-skip-%')
 WHERE
-    j.namespace_id = COALESCE(@p_namespace_id, (SELECT o.namespace_id FROM {{schema}}.jobs o WHERE o.job_id = @p_job_id))
+    j.namespace_id = @p_namespace_id
     AND j.job_kind_code = 20 /* JobKindCode.Permanent */
 ORDER BY c.checkpoint_name;

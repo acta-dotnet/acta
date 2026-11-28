@@ -240,7 +240,6 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
     [InlineData("reprioritize")]
     [InlineData("cancel")]
     [InlineData("update-input")]
-    [InlineData("purge")]
     [InlineData("stale")]
     public async Task Control_verb(string verb)
     {
@@ -275,11 +274,6 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
                 var updated = JobPayload.Json(new AddNumbers(4, 5));
                 AssertApplied(await Jobs.UpdateInputAsync(job, updated, expectedVersion: PlantedVersion, ct: ct), PlantedVersion + 1);
                 break;
-            case "purge":
-                AssertApplied(await Jobs.CancelAsync(job, expectedVersion: PlantedVersion, ct: ct), PlantedVersion + 1);
-                Assert.Equal(ControlAction.Applied, (await Jobs.PurgeAsync(job, ct: ct)).Action);
-                Assert.Equal(0, await Db.From<JobStateEntity>().Where(r => r.Id == job.JobId).CountAsync(ct));
-                return;
             default:
                 var conflict = await Jobs.PauseAsync(job, expectedVersion: PlantedVersion - 1, ct: ct);
                 Assert.Equal(ControlAction.VersionConflict, conflict.Action);

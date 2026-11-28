@@ -12,23 +12,20 @@ namespace Acta.Tests.Conformance.Scenarios;
 /// paused past the child's retention deadline, or under a finished parent that a restart replays, would
 /// otherwise be purged, and the replay would run the child a second time. The sweep therefore keeps a
 /// finished child until its parent has finished and the parent's own retention is due, and until the tree's
-/// root has too, and trees still drain from the leaves up. The manual purge keeps a completed child while
-/// its parent is live.
+/// root has too, and trees still drain from the leaves up.
 /// </summary>
 [ConformanceSpec(
     "child-jobs.retention-under-live-parent",
     "A finished child is kept until its parent's own retention is due",
     Area = "ChildJobs",
-    Contract = "Retention keeps a finished child until its parent has finished and the parent's own retention is due, manual purge while the parent is live."
+    Contract = "Retention keeps a finished child until its parent has finished and the parent's own retention is due."
 )]
 [Deploys("job-child-echo", "job-parent-one", "purge-now")]
 public sealed class ChildRetentionSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<ChildRetentionSpec>>
 {
     private int NamespaceId => Runtime.RegisteredNamespaceIds[TestNamespace];
 
-    [Fact(
-        DisplayName = "A completed child past its deadline survives the sweep and the purge under a live parent, and the replay reads it"
-    )]
+    [Fact(DisplayName = "A completed child past its deadline survives the sweep under a live parent, and the replay reads it")]
     public async Task Completed_child_under_live_parent_survives_until_the_tree_is_terminal()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -40,7 +37,6 @@ public sealed class ChildRetentionSpec : ActaRuntimeTestBase<ConformanceFixture,
 
         // The parent is Ready, released by the child's latch and not yet replayed: live, not terminal.
         await SweepAsync(ct);
-        Assert.Equal(ControlAction.Rejected, (await Jobs.PurgeAsync(JobLookup.ById(childId), ct: ct)).Action);
         Assert.Equal(42, (await Jobs.GetResultAsync<ChildEchoResult>(JobLookup.ById(childId), ct)).Doubled);
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
@@ -52,24 +48,6 @@ public sealed class ChildRetentionSpec : ActaRuntimeTestBase<ConformanceFixture,
         await ExpireAsync(parent.JobId, ct);
         await RetentionTestOps.PurgeUntilAsync(Services, NamespaceId, 365, 100, 5, async () => await Jobs.GetAsync(parent, ct) is null, ct);
         Assert.Null(await Jobs.GetAsync(JobLookup.ById(childId), ct));
-    }
-
-    [Fact(
-        DisplayName = "Manual purge refuses a child under a live parent and a parent with children, and takes the tree leaves first once it is terminal"
-    )]
-    public async Task Manual_purge_takes_a_terminal_tree_leaves_first()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-one", JobPayload.None), ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
-        var childId = Assert.Single(await ChildIdsAsync(parent.JobId, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(childId, ct));
-        Assert.Equal(ControlAction.Rejected, (await Jobs.PurgeAsync(JobLookup.ById(childId), ct: ct)).Action);
-
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
-        Assert.Equal(ControlAction.Rejected, (await Jobs.PurgeAsync(parent, ct: ct)).Action);
-        Assert.Equal(ControlAction.Applied, (await Jobs.PurgeAsync(JobLookup.ById(childId), ct: ct)).Action);
-        Assert.Equal(ControlAction.Applied, (await Jobs.PurgeAsync(parent, ct: ct)).Action);
     }
 
     [Fact(

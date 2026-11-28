@@ -50,7 +50,7 @@ namespace Acta;
     Filter = "resolved_at_utc IS NULL",
     Usage = "dashboard_grid"
 )]
-// A job's own alerts: purge and resolve lock that set after the job row
+// A job's own alerts: retention's job sweep and resolve lock that set after the job row
 // (docs/sql-internals.md, "Alert lock order"), and the job-filtered alert list reads it.
 // Namespace-level alerts carry no job and stay out.
 [DbIndex(Name = "ix_alerts_job", Columns = ["job_id", "alert_id"], Filter = "job_id IS NOT NULL", Usage = "maintenance")]

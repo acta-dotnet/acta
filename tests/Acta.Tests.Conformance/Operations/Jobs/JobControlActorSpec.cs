@@ -29,7 +29,6 @@ public sealed class JobControlActorSpec : ActaRuntimeTestBase<ConformanceFixture
     [InlineData("reschedule", EventCode.JobRescheduled)]
     [InlineData("reprioritize", EventCode.JobReprioritized)]
     [InlineData("update-input", EventCode.JobInputUpdated)]
-    [InlineData("purge", EventCode.JobPurged)]
     public async Task Operator_is_the_events_actor(string verb, EventCode recorded)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -38,7 +37,7 @@ public sealed class JobControlActorSpec : ActaRuntimeTestBase<ConformanceFixture
         {
             await JobStateStaging.SetStatusAsync(Db, job.JobId, JobStatusCode.Paused, ct);
         }
-        else if (verb is "restart" or "purge")
+        else if (verb == "restart")
         {
             await JobStateStaging.SetStatusAsync(Db, job.JobId, JobStatusCode.Succeeded, ct);
         }
@@ -52,7 +51,7 @@ public sealed class JobControlActorSpec : ActaRuntimeTestBase<ConformanceFixture
             "reschedule" => (await Jobs.RescheduleAsync(job, DateTime.UtcNow.AddHours(1), "why", Operator, ct: ct)).Action,
             "reprioritize" => (await Jobs.ReprioritizeAsync(job, JobPriorityCode.High, "why", Operator, ct: ct)).Action,
             "update-input" => (await Jobs.UpdateInputAsync(job, JobPayload.Json(new AddNumbers(4, 5)), "why", Operator, ct: ct)).Action,
-            _ => (await Jobs.PurgeAsync(job, "why", Operator, ct)).Action,
+            _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, null),
         };
 
         Assert.Equal(ControlAction.Applied, action);

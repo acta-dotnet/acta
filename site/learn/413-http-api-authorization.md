@@ -99,7 +99,6 @@ GET /acta/api/v1/jobs -> 200 OK
 /pause -> 403 Forbidden: This operation needs the acta.control permission.
 POST /acta/api/v1/jobs -> 201 Created
 /pause -> 200 OK
-/purge -> 403 Forbidden: This operation needs the acta.admin permission.
 /suspend -> 403 Forbidden: This operation needs the acta.admin permission.
 /suspend -> 200 OK
 /resume -> 200 OK
@@ -127,7 +126,7 @@ answered:
 - With no credential, `GET /acta/api/v1/jobs` answers 401.
 - `acta.read` reads the jobs list (200) and is refused pausing a job (403, whose detail names `acta.control`).
 - `acta.enqueue` enqueues a job (201) and is refused pausing it (403).
-- `acta.control` pauses it (200) and is refused purging it and suspending the namespace (403, naming `acta.admin`).
+- `acta.control` pauses it (200) and is refused suspending the namespace (403, naming `acta.admin`).
 - `acta.admin` suspends and resumes the namespace (200).
 
 Each operation names the permission it needs as `x-acta-permission` in the [OpenAPI document](https://github.com/acta-dotnet/acta/blob/main/docs/reference/openapi.json).

@@ -28,8 +28,8 @@ WHERE
     AND r.retention_until_utc IS NOT NULL
     AND r.retention_until_utc < @p_cutoff_utc
     -- Lineage guard: parent_job_id carries no FK, so purging a parent whose children still exist would
-    -- orphan their lineage (same rule as the manual purge_job). Only leaves delete in this pass; a
-    -- fully-expired subtree drains bottom-up across successive batches.
+    -- orphan their lineage. Only leaves delete in this pass; a fully-expired subtree drains bottom-up
+    -- across successive batches.
     AND NOT EXISTS (SELECT 1 FROM {{schema}}.jobs c WHERE c.parent_job_id = r.job_id)
     -- A finished child is kept until its parent has finished and the parent's own retention is due, because the parent's
     -- replay reads the child's result from the child's row. Trees still drain from the leaves up.

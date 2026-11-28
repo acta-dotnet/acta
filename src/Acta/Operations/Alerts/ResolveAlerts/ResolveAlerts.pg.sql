@@ -1,6 +1,6 @@
 -- One batch, one transaction. The job row first, then its alerts
--- (docs/sql-internals.md, "Alert lock order"): purge_job holds the row FOR UPDATE while it
--- deletes the job's alerts in id order. FOR SHARE, not FOR KEY SHARE: see that section.
+-- (docs/sql-internals.md, "Alert lock order"): retention's job sweep holds the row FOR UPDATE while
+-- it deletes the job's alerts. FOR SHARE, not FOR KEY SHARE: see that section.
 SELECT FROM (SELECT j.job_id FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id FOR SHARE) resolve_alerts_lock;
 
 UPDATE {{schema}}.alerts a

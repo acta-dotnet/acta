@@ -37,7 +37,6 @@
   import { routes } from '../routes.ts';
   import { capabilitiesQuery, can, Permission } from '../query.ts';
   import { detailRefetchInterval, livePaused } from '../polling.ts';
-  import { jobControlState } from '../components/jobControlState.ts';
 
   let { jobRef }: { jobRef: string } = $props();
   let eventsPanel: { refresh(): void } | undefined = $state();
@@ -85,7 +84,6 @@
   const capabilities = createQuery(() => capabilitiesQuery());
   let canControlNow = $derived(can(capabilities.data, Permission.control));
   let canEnqueueNow = $derived(can(capabilities.data, Permission.enqueue));
-  let canPurgeNow = $derived(!!job && can(capabilities.data, Permission.admin) && jobControlState(job.status, job.kind).canPurge);
   // Once the caller could act here the controls stay mounted: a control refused because the grant was revoked
   // keeps its message, and the refreshed permissions then say that no action is open.
   let controlsSeen = $state(false);
@@ -190,9 +188,9 @@
   {#snippet actions()}
     <PageFreshness dataUpdatedAt={detailQuery.dataUpdatedAt} isFetching={detailQuery.isFetching} isError={!!detailQuery.error && !refused} polling={!!job && !TERMINAL_STATUSES.includes(job.status)} onRefresh={reload} />
 
-    {#if job && detail && (showControls || canEnqueueNow || canPurgeNow)}
+    {#if job && detail && (showControls || canEnqueueNow)}
       <DetailActions>
-        {#if showControls || canPurgeNow}<div id="job-actions"><JobControls jobRef={job.jobRef} status={job.status} kind={job.kind} priority={job.priority} mode={controlsMode} onChanged={reload} /></div>{/if}
+        {#if showControls}<JobControls jobRef={job.jobRef} status={job.status} kind={job.kind} priority={job.priority} mode={controlsMode} onChanged={reload} />{/if}
         {#if showControls && (failedChild || !signalWait)}<div id="job-signals"><SignalDrawer jobRef={job.jobRef} suggestedName={signalWait ? (explanation?.activeWait?.name ?? '') : ''} onSent={reload} /></div>{/if}
         {#if canEnqueueNow}<a class="clone-action" href={routes.enqueue({ namespace: job.jobNamespace, jobName: job.jobName, from: job.jobRef })}><Icon name="copy" />Clone job</a>{/if}
 

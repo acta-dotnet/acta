@@ -201,7 +201,6 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         await using var other = await HeldNamespaceAsync(ct);
 
         var completed = await EnqueueAndRunAsync("add-numbers", new AddNumbers(1, 2), ct);
-        var forPurge = await EnqueueAndRunAsync("add-numbers", new AddNumbers(3, 4), ct);
         // Due in an hour, so nothing claims them and each control meets a job it can act on.
         var ready = await Jobs.EnqueueAsync(Request("add-numbers", new AddNumbers(5, 6)) with { DelaySeconds = 3600 }, ct);
         var forPause = await Jobs.EnqueueAsync(Request("add-numbers", new AddNumbers(7, 8)) with { DelaySeconds = 3600 }, ct);
@@ -223,7 +222,6 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
             Applied((await Jobs.ReprioritizeAsync(forPause, JobPriorityCode.High, ct: t)).Action, "reprioritize")
         );
         await other.Check("restart", async t => Applied((await Jobs.RestartAsync(completed, ct: t)).Action, "restart"));
-        await other.Check("purge", async t => Applied((await Jobs.PurgeAsync(forPurge, "isolation spec", ct: t)).Action, "purge"));
         await other.ReleaseAsync(ct);
     }
 

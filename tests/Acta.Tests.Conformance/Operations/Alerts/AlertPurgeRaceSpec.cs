@@ -7,18 +7,17 @@ using Xunit;
 namespace Acta.Tests.Conformance.Operations.Alerts;
 
 /// <summary>
-/// Alert writers race the deletes of the jobs they name. For every job at once, a raiser repeats an
-/// automatic-shaped incident, a resolver closes it, and an operator purges the job, while retention sweeps
-/// the namespace's alerts, or retention itself deletes the jobs. Every path takes the job row before that job's alert rows
-/// (docs/sql-internals.md, "Alert lock order"), so none deadlocks, and a raise that loses
-/// to the purge is refused rather than landing an alert on a deleted job. Deadlock retry is off, so a
-/// deadlock fails the test instead of being absorbed by a retry.
+/// Alert writers race retention's deletes of the jobs they name. For every expired job at once, a raiser repeats an
+/// automatic-shaped incident and a resolver closes it while retention deletes the jobs. Every path takes the job row
+/// before that job's alert rows (docs/sql-internals.md, "Alert lock order"), so none deadlocks, and a raise that loses
+/// to the sweep is refused rather than landing an alert on a deleted job. Deadlock retry is off, so a deadlock fails the
+/// test instead of being absorbed by a retry.
 /// </summary>
 [ConformanceSpec(
     "alerts.purge-race",
-    "Alert writers race job purges without a deadlock or an orphaned alert",
+    "Alert writers race the job sweep without a deadlock or an orphaned alert",
     Area = "Alerts",
-    Contract = "Raising, resolving, and sweeping alerts while their jobs are purged never deadlocks and never leaves an alert on a purged job."
+    Contract = "Raising and resolving alerts while retention deletes their jobs never deadlocks and never leaves an alert on a deleted job."
 )]
 [Deploys("add-numbers")]
 public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<AlertPurgeRaceSpec>>
@@ -30,8 +29,10 @@ public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
     // One fact holds an alert row locked until the sweep waits on it, which would stall any spec that scans alerts.
     protected override bool OwnSchema => true;
 
-    [Fact(DisplayName = "Raising, resolving, and sweeping alerts while their jobs are purged never deadlocks or orphans an alert")]
-    public async Task Alert_writers_race_job_purges()
+    [Fact(
+        DisplayName = "Raising, resolving, and sweeping alerts at once never deadlocks, and the next sweep deletes every alert past its retention"
+    )]
+    public async Task Alert_writers_race_the_alert_sweep()
     {
         DeadlockRetryOff.SkipOnSqlite(Services);
         var ct = TestContext.Current.CancellationToken;
@@ -47,18 +48,12 @@ public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
             {
                 racers.Add(Run(start, () => RaiseRepeatedlyAsync(id, ct), ct));
                 racers.Add(Run(start, () => store.ResolveAlertsAsync(ns, id, long.MaxValue, ct), ct));
-                racers.Add(
-                    Run(
-                        start,
-                        async () => Assert.Equal(ControlAction.Applied, (await Jobs.PurgeAsync(JobLookup.ById(id), ct: ct)).Action),
-                        ct
-                    )
-                );
             }
             racers.Add(Run(start, () => RetentionTestOps.PurgeAsync(Services, ns, -1, 25, 50, ct), ct));
 
             start.SetResult();
             await Task.WhenAll(racers);
+            await RetentionTestOps.PurgeAsync(Services, ns, -1, 25, 50, ct);
 
             foreach (var chunk in ids.Chunk(20).Select(c => c.Select(id => (long?)id).ToList()))
             {
@@ -192,7 +187,7 @@ public sealed class AlertPurgeRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
             ct
         );
 
-    // A raise that loses to the purge meets a missing job and is refused; any other failure fails the fact.
+    // A raise that loses to the sweep meets a missing job and is refused; any other failure fails the fact.
     private async Task RaiseRepeatedlyAsync(
         long jobId,
         CancellationToken ct,

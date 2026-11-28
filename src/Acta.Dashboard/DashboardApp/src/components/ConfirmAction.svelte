@@ -26,7 +26,7 @@
     requireReason = false,
     showReason = true,
     danger = false,
-    /** When set, the operator must type this exact phrase (e.g. the job ref or "DELETE") to enable confirm. */
+    /** When set, the operator must type this exact phrase (e.g. the namespace name) to enable confirm. */
     confirmPhrase = '',
     /** Optional prominent warning shown above the reason (e.g. the at-least-once notice). */
     warning = '',
@@ -69,8 +69,8 @@
 
   // Escape must close from anywhere, not only while focus sits inside the box: a click on the
   // backdrop or the dialog's padding parks focus on <body>, and an overlay-level keydown handler
-  // then never hears the key - observed live on the purge dialog. Window-level capture also stops
-  // the event before any handler underneath (palette, popovers) can react to the same press.
+  // then never hears the key. Window-level capture also stops the event before any handler
+  // underneath (palette, popovers) can react to the same press.
   function onWindowKeydown(e: KeyboardEvent): void {
     if (e.key !== 'Escape') return;
     e.preventDefault();

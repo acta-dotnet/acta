@@ -188,16 +188,16 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
         Assert.Equal(tenantName, listed.Subject);
     }
 
-    [Fact(DisplayName = "A purged job's tombstone lists with no subject")]
-    public async Task A_purged_jobs_tombstone_has_no_subject()
+    [Fact(DisplayName = "An event of a job retention deleted lists with no subject")]
+    public async Task An_event_of_a_deleted_job_has_no_subject()
     {
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await EnqueueAsync(ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(enqueued, "operator stop", ct: ct)).Action);
-        Assert.Equal(ControlAction.Applied, (await Jobs.PurgeAsync(enqueued, "duplicate", "op-1", ct)).Action);
+        await RetentionTestOps.ExpireJobAsync(Services, Runtime.RegisteredNamespaceIds[TestNamespace], enqueued.JobId, ct);
 
         var listed = await SingleEventAsync(
-            new ListEventsQuery(Entity: EntityCode.Job, EntityId: enqueued.JobId, EventCode: EventCode.JobPurged),
+            new ListEventsQuery(Entity: EntityCode.Job, EntityId: enqueued.JobId, EventCode: EventCode.JobCancelled),
             EntityCode.Job,
             ct
         );

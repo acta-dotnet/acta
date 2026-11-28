@@ -643,7 +643,6 @@ enum Acta.EventCode : System.Byte
     JobInputUpdated = 14
     JobNoteRecorded = 15
     JobPaused = 16
-    JobPurged = 17
     JobReprioritized = 18
     JobRescheduled = 19
     JobRestarted = 20
@@ -1194,7 +1193,6 @@ interface Acta.IJobs
     System.Threading.Tasks.Task<Acta.ListJobCheckpointsResponse> ListCheckpointsAsync(Acta.ListJobCheckpointsQuery query, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ListJobStepsResponse> ListStepsAsync(Acta.ListJobStepsQuery query, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.PauseJobResponse> PauseAsync(Acta.JobLookup job, System.String? reasonMessage = null, System.String? actor = null, System.Nullable<System.Int64> expectedVersion = null, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<Acta.PurgeJobResponse> PurgeAsync(Acta.JobLookup job, System.String? reasonMessage = null, System.String? actor = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.RaiseJobSignalResponse> RaiseSignalAsync(Acta.JobLookup job, System.String name, Acta.JobPayload value, System.String? actor = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.RaiseJobSignalResponse> RaiseSignalAsync(Acta.JobLookup job, System.String name, Acta.JobPayload value, System.Threading.CancellationToken ct)
     System.Threading.Tasks.Task<Acta.RaiseJobSignalResponse> RaiseSignalAsync(Acta.JobLookup job, System.String name, System.Threading.CancellationToken ct = default)
@@ -2370,11 +2368,6 @@ sealed record Acta.PublishCalendarResponse : Acta.ICalendarControlResponse
     System.Collections.Generic.IReadOnlyList<System.String> RetimedSchedules { get;init; }
     System.Nullable<System.Int64> Version { get;init; }
     System.String? Reason { get;init; }
-sealed record Acta.PurgeJobResponse : Acta.IJobControlResponse
-    .ctor(System.Int64 JobId, Acta.ControlAction Action, System.Nullable<Acta.JobStatusCode> Status)
-    Acta.ControlAction Action { get;init; }
-    System.Int64 JobId { get;init; }
-    System.Nullable<Acta.JobStatusCode> Status { get;init; }
 sealed record Acta.RaiseJobSignalResponse : Acta.IJobControlResponse
     .ctor(System.Int64 JobId, Acta.ControlAction Action, System.Nullable<Acta.JobStatusCode> Status, System.String? Reason = null)
     Acta.ControlAction Action { get;init; }

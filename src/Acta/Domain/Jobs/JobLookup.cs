@@ -91,7 +91,7 @@ public readonly record struct JobLookup
     public string? NotFoundHint() =>
         MintedAtUtc(JobRef.Value) is { } minted
             ? $"The ref was minted at {minted.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture)}. If a job "
-                + "held it, the job's retention or a purge may have removed it; a ref minted moments ago may belong to a "
+                + "held it, the job's retention may have removed it; a ref minted moments ago may belong to a "
                 + "transaction that has not committed."
             : null;
 

@@ -6,7 +6,7 @@ internal sealed class GetJobHandler(GetJobIdHandler getJobId, IDbSession session
     public async Task<GetJobResponse?> HandleAsync(GetJobQuery query, CancellationToken ct) =>
         await getJobId.HandleAsync(new GetJobIdQuery(query.Job), ct) is { JobId: var jobId } ? await ReadAsync(jobId, ct) : null;
 
-    /// <summary>The snapshot by id, or null when no row matches; the engine reads it this way too.</summary>
+    /// <summary>The snapshot by id, or null when no row matches.</summary>
     internal async ValueTask<GetJobResponse?> ReadAsync(long jobId, CancellationToken ct)
     {
         var read = DbProjectionResolver.Resolve<GetJobResponse>(session.LedgerName);

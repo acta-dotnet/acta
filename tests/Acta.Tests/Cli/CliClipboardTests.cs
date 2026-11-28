@@ -832,13 +832,6 @@ public class CliRunnerClipboardTests
             CancellationToken ct = default
         ) => throw new NotSupportedException();
 
-        public Task<PurgeJobResponse> PurgeAsync(
-            JobLookup job,
-            string? reasonMessage = null,
-            string? actor = null,
-            CancellationToken ct = default
-        ) => throw new NotSupportedException();
-
         public Task<RaiseJobSignalResponse> RaiseSignalAsync<T>(
             JobLookup job,
             string name,

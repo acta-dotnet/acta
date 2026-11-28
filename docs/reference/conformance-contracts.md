@@ -89,12 +89,6 @@
   - All unresolved skips and their jobs survive retention and replay in event position order
   - Disabling alerts disposes of a skip without decoding its details and releases retention
 
-### Purge refuses a job the alert projector has not consumed
-- **Contract:** PurgeAsync answers Rejected with the job's status while the projector owes an event of the job, and purges it once that event is projected.
-- **Guarantees:**
-  - A purge before the projector consumed the job's failure is refused, and the same purge applies once it has
-  - A job with nothing alert-required purges at once while the projector is behind
-
 ### Failures records what alerts read, and a restarted success only under alerts
 - **Contract:** At Failures a lease reclaim writes the orphaned event alerts raise on, and a restarted one-shot's success is written only under an enabled alert profile.
 - **Guarantees:**
@@ -233,19 +227,19 @@
   - A recovery still inside the horizon holds its failure's alert unsent until the pass that resolves it
   - A recovery inside the horizon under a lower id than its failure still holds the failure's alert unsent
 
-### Alert writers race job purges without a deadlock or an orphaned alert
-- **Contract:** Raising, resolving, and sweeping alerts while their jobs are purged never deadlocks and never leaves an alert on a purged job.
+### Alert writers race the job sweep without a deadlock or an orphaned alert
+- **Contract:** Raising and resolving alerts while retention deletes their jobs never deadlocks and never leaves an alert on a deleted job.
 - **Guarantees:**
-  - Raising, resolving, and sweeping alerts while their jobs are purged never deadlocks or orphans an alert
+  - Raising, resolving, and sweeping alerts at once never deadlocks, and the next sweep deletes every alert past its retention
   - An alert another job's raise takes over while retention deletes its first job stays with the job that took it
   - Retention deleting finished jobs while their alerts are raised and resolved never deadlocks or orphans an alert
 
 ### The alert floor is the projector's cursor and the skips it still holds
-- **Contract:** GetAlertFloor reads a namespace's sys.alerts cursor and skip records, by namespace or by one of its jobs, and a namespace without the slot owes nothing.
+- **Contract:** GetAlertFloor reads a namespace's sys.alerts cursor and skip records, and a namespace without the slot owes nothing.
 - **Guarantees:**
   - A namespace without a sys.alerts slot owes nothing, so its floor is the purge cutoff
   - A projector that has not checkpointed owes everything: its floor is the start of time
-  - The floor is the cursor, and each skip record names its event and job, read by namespace or by a job in it
+  - The floor is the cursor, and each skip record names its event and job
   - An event whose job is gone leaves no skip record, and a record stored for one is dropped by the next pass
 
 ### GetAlertRefByDeduplicationKey finds the open incident holding a key
@@ -640,10 +634,9 @@
   - On PostgreSQL a restart waits for a transaction that holds its parent's latch on it, then puts the latch that transaction set back to pending
 
 ### A finished child is kept until its parent's own retention is due
-- **Contract:** Retention keeps a finished child until its parent has finished and the parent's own retention is due, manual purge while the parent is live.
+- **Contract:** Retention keeps a finished child until its parent has finished and the parent's own retention is due.
 - **Guarantees:**
-  - A completed child past its deadline survives the sweep and the purge under a live parent, and the replay reads it
-  - Manual purge refuses a child under a live parent and a parent with children, and takes the tree leaves first once it is terminal
+  - A completed child past its deadline survives the sweep under a live parent, and the replay reads it
   - A finished child past its retention is kept while its finished parent's own retention is not yet due, and a restarted parent reads it
   - Once its parent is due too, one sweep call takes the child and a later one the parent, and nothing of either remains
   - A finished child past its retention is kept while its finished parent has no retention date
@@ -870,14 +863,6 @@
   - RescheduleAsync with the current expected version applies and bumps the version
   - An unknown lookup is NotFound with a null version whether or not a token is supplied
   - GetAsync exposes the runtime version a control verb takes back as its expected version
-
-### Operator purge hard-deletes a terminal job.
-- **Contract:** PurgeAsync deletes a terminal job's events, alerts, and every row of the job, always emits job.purged, and rejects non-terminal or live-child jobs.
-- **Guarantees:**
-  - PurgeAsync hard-deletes a Succeeded job and audits job.purged
-  - PurgeAsync rejects a non-terminal job and leaves it intact
-  - PurgeAsync rejects a terminal parent that still has a live child
-  - PurgeAsync returns NotFound for an unknown lookup
 
 ### Operator reprioritize changes claim priority, rejecting only terminal jobs.
 - **Contract:** ReprioritizeAsync sets job_priority_code on any non-terminal row (including in-flight), leaving status and cursor unchanged, and rejects terminal rows.
@@ -2074,7 +2059,7 @@
 ### A named ledger hands out addresses and stores bare refs
 - **Contract:** On a named ledger every ref the engine hands out carries the ledger's name, and no column of any table stores a ref with an address or the name as one.
 - **Guarantees:**
-  - A tree, its failures' alerts, a handler's alert, reset and child, an outbox relay, a purge, an acknowledge and a trigger hand out addresses and store no address anywhere
+  - A tree, its failures' alerts, a handler's alert, reset and child, an outbox relay, an acknowledge and a trigger hand out addresses and store no address anywhere
   - On a named ledger a namespace's, tenant's, definition's and calendar's event subjects stay their names
   - A ref a caller mints bare is not the address its enqueue answers, and is that address's bare ref
 
@@ -2139,7 +2124,7 @@
   - A definition event's subject is the definition's path under its namespace
   - A namespace event's subject is the namespace's name
   - A tenant event's subject is the tenant's name
-  - A purged job's tombstone lists with no subject
+  - An event of a job retention deleted lists with no subject
 
 ### An event stores its worker's id, or 0 when no worker owned it
 - **Contract:** An event a worker wrote stores that worker's id and lists with its ref, and a worker-less event stores worker_id 0 and lists with no worker.
@@ -2563,11 +2548,10 @@
   - A reschedule that waited on the completion settling its slot reads the firing settled and writes a manual firing
   - A restart that waited on the completion settling its slot reads the firing settled and restarts the slot Idle
 
-### A slot restarts only with no firing outstanding and is purged only unpinned
-- **Contract:** RestartAsync rejects a slot with a firing outstanding, and PurgeAsync refuses a slot a live schedule pins, even a cancelled one, until a retire unpins it.
+### A slot restarts only with no firing outstanding
+- **Contract:** RestartAsync rejects a slot with a firing outstanding, and a restart with none returns the slot to Idle.
 - **Guarantees:**
   - A restart of a slot with a firing outstanding is rejected, and one with none returns the slot to Idle
-  - A purge refuses a slot its live schedule pins, even cancelled; after a retire the purge deletes it
 
 ### ListScheduleStates returns live cursors for the namespace, empty when none exist
 - **Contract:** ListScheduleStates returns the non-orphaned per-schedule cursors for the given namespace id, or an empty list when none exist.
@@ -3214,7 +3198,6 @@
   - Tenant, namespace, definition, and job lists use AND tag semantics
   - A tag value filter matches the value trimmed and upper-cased, and otherwise exactly
   - A deduplicated enqueue preserves the existing job's tags
-  - Manual purge removes the job's tags before deleting the job
   - Concurrent tag mutation and target deletion converge without orphan tags
 
 ### Upsert inserts or overwrites one tag and leaves the others alone
@@ -3486,7 +3469,6 @@
 | `PurgeExpiredJobs` | yes | yes | yes |
 | `PurgeExpiredLocks` | yes | yes | yes |
 | `PurgeExpiredWorkers` | yes | yes | yes |
-| `PurgeJob` | yes | yes | yes |
 | `PurgeUnusedLanes` | yes | yes | yes |
 | `QuarantineOutbox` | yes | yes | yes |
 | `RaiseAlert` | yes | yes | yes |

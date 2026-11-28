@@ -283,7 +283,7 @@ internal static class JobRunAndWait
         snapshot => routing.EnsureResultType<TResult>(snapshot.JobNamespace, snapshot.JobName);
 
     private static InvalidOperationException Vanished(JobRef jobRef) =>
-        new($"Job {jobRef.Bare} no longer exists: retention or an operator purged it while the caller waited.");
+        new($"Job {jobRef.Bare} no longer exists: retention purged it while the caller waited.");
 }
 
 /// <summary>

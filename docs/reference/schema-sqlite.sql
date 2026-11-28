@@ -19,7 +19,7 @@
 -- before changing anything, in a client that halts on an error (sqlite3 -bail). A later 1.x
 -- release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261128150710_init has no upgrade path: provision a new one.
+-- init migration other than M20261128180733_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlite3 -bail. A client that runs on past a failed statement would reach the history
@@ -73,11 +73,11 @@ CREATE TEMP TABLE release_guard (
 INSERT INTO release_guard
 SELECT EXISTS (
     SELECT 1 FROM main.acta_migrations
-    WHERE name NOT IN ('M20261128150710_init')
+    WHERE name NOT IN ('M20261128180733_init')
 );
 DROP TABLE release_guard;
 
--- ===== BEGIN M20261128150710_init =====
+-- ===== BEGIN M20261128180733_init =====
 CREATE TABLE IF NOT EXISTS main.acta_alerts (
     alert_id integer PRIMARY KEY AUTOINCREMENT,
     alert_ref text NOT NULL,
@@ -684,7 +684,7 @@ SELECT
     CASE e.entity_code WHEN 0 THEN 'unspecified' WHEN 1 THEN 'alert' WHEN 2 THEN 'calendar' WHEN 3 THEN 'definition' WHEN 4 THEN 'job' WHEN 5 THEN 'namespace' WHEN 6 THEN 'tenant' WHEN 7 THEN 'worker' END AS entity,
     e.entity_code,
     e.entity_id,
-    CASE e.event_code WHEN 0 THEN 'unspecified' WHEN 1 THEN 'alert.acknowledged' WHEN 2 THEN 'alert.resolved' WHEN 3 THEN 'calendar.archived' WHEN 4 THEN 'calendar.draft-saved' WHEN 5 THEN 'calendar.published' WHEN 6 THEN 'definition.overrides-updated' WHEN 7 THEN 'definition.retired' WHEN 8 THEN 'job.cancelled' WHEN 9 THEN 'job.execution-failed' WHEN 10 THEN 'job.execution-orphaned' WHEN 11 THEN 'job.execution-succeeded' WHEN 12 THEN 'job.execution-yielded' WHEN 13 THEN 'job.failed' WHEN 14 THEN 'job.input-updated' WHEN 15 THEN 'job.note-recorded' WHEN 16 THEN 'job.paused' WHEN 17 THEN 'job.purged' WHEN 18 THEN 'job.reprioritized' WHEN 19 THEN 'job.rescheduled' WHEN 20 THEN 'job.restarted' WHEN 21 THEN 'job.resumed' WHEN 22 THEN 'job.signal-cleared' WHEN 23 THEN 'job.signal-raised' WHEN 24 THEN 'job.slept' WHEN 25 THEN 'job.state-reset' WHEN 26 THEN 'job.suspended' WHEN 27 THEN 'job.wait-expired' WHEN 28 THEN 'namespace.deployed' WHEN 29 THEN 'namespace.resumed' WHEN 30 THEN 'namespace.suspended' WHEN 31 THEN 'namespace.updated' WHEN 32 THEN 'outbox.discarded' WHEN 33 THEN 'outbox.requeued' WHEN 34 THEN 'schedule.admitted' WHEN 35 THEN 'schedule.evaluation-failed' WHEN 36 THEN 'schedule.orphaned' WHEN 37 THEN 'schedule.pause-expired' WHEN 38 THEN 'schedule.paused' WHEN 39 THEN 'schedule.resumed' WHEN 40 THEN 'schedule.retimed' WHEN 41 THEN 'schedule.skipped' WHEN 42 THEN 'schedule.triggered' WHEN 43 THEN 'tenant.resumed' WHEN 44 THEN 'tenant.suspended' WHEN 45 THEN 'tenant.updated' WHEN 46 THEN 'worker.died' WHEN 47 THEN 'worker.started' WHEN 48 THEN 'worker.stopped' END AS event,
+    CASE e.event_code WHEN 0 THEN 'unspecified' WHEN 1 THEN 'alert.acknowledged' WHEN 2 THEN 'alert.resolved' WHEN 3 THEN 'calendar.archived' WHEN 4 THEN 'calendar.draft-saved' WHEN 5 THEN 'calendar.published' WHEN 6 THEN 'definition.overrides-updated' WHEN 7 THEN 'definition.retired' WHEN 8 THEN 'job.cancelled' WHEN 9 THEN 'job.execution-failed' WHEN 10 THEN 'job.execution-orphaned' WHEN 11 THEN 'job.execution-succeeded' WHEN 12 THEN 'job.execution-yielded' WHEN 13 THEN 'job.failed' WHEN 14 THEN 'job.input-updated' WHEN 15 THEN 'job.note-recorded' WHEN 16 THEN 'job.paused' WHEN 18 THEN 'job.reprioritized' WHEN 19 THEN 'job.rescheduled' WHEN 20 THEN 'job.restarted' WHEN 21 THEN 'job.resumed' WHEN 22 THEN 'job.signal-cleared' WHEN 23 THEN 'job.signal-raised' WHEN 24 THEN 'job.slept' WHEN 25 THEN 'job.state-reset' WHEN 26 THEN 'job.suspended' WHEN 27 THEN 'job.wait-expired' WHEN 28 THEN 'namespace.deployed' WHEN 29 THEN 'namespace.resumed' WHEN 30 THEN 'namespace.suspended' WHEN 31 THEN 'namespace.updated' WHEN 32 THEN 'outbox.discarded' WHEN 33 THEN 'outbox.requeued' WHEN 34 THEN 'schedule.admitted' WHEN 35 THEN 'schedule.evaluation-failed' WHEN 36 THEN 'schedule.orphaned' WHEN 37 THEN 'schedule.pause-expired' WHEN 38 THEN 'schedule.paused' WHEN 39 THEN 'schedule.resumed' WHEN 40 THEN 'schedule.retimed' WHEN 41 THEN 'schedule.skipped' WHEN 42 THEN 'schedule.triggered' WHEN 43 THEN 'tenant.resumed' WHEN 44 THEN 'tenant.suspended' WHEN 45 THEN 'tenant.updated' WHEN 46 THEN 'worker.died' WHEN 47 THEN 'worker.started' WHEN 48 THEN 'worker.stopped' END AS event,
     e.event_code,
     e.definition_id,
     d.definition_name,
@@ -879,10 +879,10 @@ JOIN main.acta_namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO main.acta_migrations (name, content_hash)
-VALUES ('M20261128150710_init', NULL)
+VALUES ('M20261128180733_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261128150710_init =====
+-- ===== END M20261128180733_init =====
 
 COMMIT;
 

@@ -449,8 +449,7 @@ internal sealed class AlertsJob(
         }
         catch (ArgumentException ex) when (string.Equals(ex.ParamName, "jobId", StringComparison.Ordinal))
         {
-            // The provider's ACTA:ALERT_UNKNOWN_JOB signal: the subject job row is gone (purged
-            // between the event write and this projection), so the event can never project.
+            // The provider's ACTA:ALERT_UNKNOWN_JOB signal: the subject job row is gone, so the event can never project.
             throw new AlertProjectionDataException(AlertProjectionDataException.UnknownJob, ex.Message, ex);
         }
     }

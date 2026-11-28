@@ -31,7 +31,7 @@ namespace Acta;
 internal sealed class CheckpointEntity : IEntity
 {
     /// <summary>
-    /// Owning Job; purge and retention delete a job's checkpoints with it. Leading column of the composite PK.
+    /// Owning Job; retention deletes a job's checkpoints with it. Leading column of the composite PK.
     /// </summary>
     [DbColumn("job_id", DbKind.Int64)]
     public long JobId { get; init; }

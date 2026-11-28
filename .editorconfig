@@ -533,6 +533,12 @@ dotnet_diagnostic.CA2225.severity = none
 [src/Acta/Domain/Jobs/JobRef.cs]
 dotnet_diagnostic.CA2225.severity = none
 
+# CA1027: EventCode is a persisted code family, not a set of flags. Its ids are only ever appended and
+# the id of a removed code stays unused (CONTRIBUTING.md, "Schema migrations"), so its ids have a gap,
+# and the rule reads a family with a gap whose ids cover every bit as flags.
+[src/Acta/Domain/Codes/EventCode.cs]
+dotnet_diagnostic.CA1027.severity = none
+
 # CA1711: JobBehaviorDelegate is a delegate declaration, on the same reasoning as
 # JobHandlerInvokeDelegate's - the suffix is accurate, and here it also separates the continuation
 # from the IJobPipelineBehavior that receives it. Public, so a rename is a break.

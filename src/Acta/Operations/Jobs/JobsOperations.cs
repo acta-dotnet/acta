@@ -30,7 +30,6 @@ internal sealed class JobsOperations(
     RescheduleJobHandler rescheduleJob,
     ReprioritizeJobHandler reprioritizeJob,
     UpdateJobInputHandler updateJobInput,
-    PurgeJobHandler purgeJob,
     RaiseJobSignalHandler raiseJobSignal,
     ClearJobSignalHandler clearJobSignal,
     ResetJobStateHandler resetJobState,
@@ -259,13 +258,6 @@ internal sealed class JobsOperations(
         long? expectedVersion = null,
         CancellationToken ct = default
     ) => updateJobInput.HandleAsync(new UpdateJobInputCommand(job, input, reasonMessage, actor, expectedVersion), ct);
-
-    public Task<PurgeJobResponse> PurgeAsync(
-        JobLookup job,
-        string? reasonMessage = null,
-        string? actor = null,
-        CancellationToken ct = default
-    ) => purgeJob.HandleAsync(new PurgeJobCommand(job, reasonMessage, actor), ct);
 
     public Task<RaiseJobSignalResponse> RaiseSignalAsync<T>(
         JobLookup job,

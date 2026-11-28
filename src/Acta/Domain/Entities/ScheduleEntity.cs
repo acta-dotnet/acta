@@ -11,7 +11,7 @@ namespace Acta;
 [DbTable("schedules")]
 [DbPrimaryKey(Name = "pk_schedules", Columns = ["schedule_id"])]
 [DbUniqueIndex(Name = "ux_schedules_definition_name", Columns = ["definition_id", "schedule_name"], Usage = "uniqueness")]
-// A slot's schedules: the fire plan, the verbs, and purge read every schedule of one slot job.
+// A slot's schedules: the fire plan, the verbs, and retention read every schedule of one slot job.
 [DbIndex(Name = "ix_schedules_job", Columns = ["job_id", "schedule_id"], Filter = "job_id IS NOT NULL", Usage = "read_api")]
 [DbForeignKey(
     Name = "fk_schedules_definitions",
@@ -45,7 +45,7 @@ internal sealed class ScheduleEntity : IEntity<int>
 
     /// <summary>
     /// The permanent job this schedule fires, NULL for a PerOccurrence definition. The job owns its schedules, and
-    /// purge and retention delete them with it.
+    /// retention deletes them with it.
     /// </summary>
     [DbColumn("job_id", DbKind.Int64)]
     public long? JobId { get; init; }

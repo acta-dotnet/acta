@@ -88,7 +88,7 @@ public class JobLookupTests
     {
         var jobRef = JobRef.New();
         var hint =
-            $"The ref was minted at {MintTime(jobRef)}. If a job held it, the job's retention or a purge may have removed it; "
+            $"The ref was minted at {MintTime(jobRef)}. If a job held it, the job's retention may have removed it; "
             + "a ref minted moments ago may belong to a transaction that has not committed.";
 
         Assert.Equal(hint, JobLookup.ByRef(jobRef).NotFoundHint());

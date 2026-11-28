@@ -108,7 +108,7 @@ public sealed class PurgeExpiredEventsSpec : ActaRuntimeTestBase<ConformanceFixt
         // A namespace of its own, where no worker writes, so every batch takes exactly the events this fact staged.
         var seeder = new ActaTestSeeder(Db);
         var ns = await seeder.SeedJobNamespaceAsync(Unique("events-pass") + "-" + Guid.NewGuid().ToString("N")[..8], ct: ct);
-        // The events are a real job's, this fact's own: a manual purge in another fact deletes a job's events by its id.
+        // The events are a real job's, this fact's own, since an event's subject is an id the database gave out.
         var (job, _) = await seeder.SeedJobAsync(ns, ct: ct);
         var staged = DateTime.UtcNow.AddDays(-(WindowDays + 1));
         for (var i = 0; i < 25; i++)

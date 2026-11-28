@@ -78,7 +78,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
     }
 
     [Fact(
-        DisplayName = "A tree, its failures' alerts, a handler's alert, reset and child, an outbox relay, a purge, an acknowledge and a trigger hand out addresses and store no address anywhere"
+        DisplayName = "A tree, its failures' alerts, a handler's alert, reset and child, an outbox relay, an acknowledge and a trigger hand out addresses and store no address anywhere"
     )]
     public async Task Every_act_hands_out_addresses_and_stores_bare_refs()
     {
@@ -141,8 +141,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
         await RunRelayPassAsync(ct);
         Assert.False((await Fixture.ReadOutboxRowAsync(SourceTable, malformed.JobRef)).Exists);
 
-        // A purge and an acknowledge by address, and a trigger whose root's ref is minted for it.
-        Assert.Equal(ControlAction.Applied, (await Jobs.PurgeAsync(unnamed.JobRef, "done", "op-1", ct)).Action);
+        // An acknowledge by address, and a trigger whose root's ref is minted for it.
         var incident = (await Operations.Alerts.ListAsync(new ListAlertsQuery(Job: failed.JobRef), ct)).Items[0];
         var acknowledged = await Operations.Alerts.AcknowledgeAsync(incident.AlertRef, "seen", "op-1", ct);
         Assert.Equal(ControlAction.Applied, acknowledged.Action);

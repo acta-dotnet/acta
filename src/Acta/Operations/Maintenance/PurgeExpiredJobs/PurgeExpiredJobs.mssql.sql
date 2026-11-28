@@ -49,8 +49,8 @@ BEGIN TRY
         AND r.retention_until_utc IS NOT NULL
         AND r.retention_until_utc < @cutoff_utc
         -- Lineage guard: parent_job_id carries no FK, so purging a parent whose children still
-        -- exist would orphan their lineage (same rule as the manual purge_job). Only leaves
-        -- delete; a fully-expired subtree drains bottom-up across iterations.
+        -- exist would orphan their lineage. Only leaves delete; a fully-expired subtree drains
+        -- bottom-up across iterations.
         AND NOT EXISTS (
             SELECT 1 FROM {{schema}}.jobs c WITH (FORCESEEK (ix_jobs_parent (parent_job_id)))
             WHERE c.parent_job_id = j.job_id AND c.parent_job_id IS NOT NULL

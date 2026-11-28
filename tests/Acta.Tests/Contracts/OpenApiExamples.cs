@@ -57,7 +57,6 @@ internal static partial class OpenApiExamples
         ["POST /jobs/{jobRef}/resume"] = """{"reasonMessage":"The provider is back.","expectedVersion":7}""",
         ["POST /jobs/{jobRef}/restart"] = """{"reasonMessage":"Fixed the card on file.","expectedVersion":7}""",
         ["POST /jobs/{jobRef}/cancel"] = """{"reasonMessage":"The order was refunded.","expectedVersion":7}""",
-        ["POST /jobs/{jobRef}/purge"] = """{"reasonMessage":"Duplicate of an earlier import."}""",
         ["POST /jobs/{jobRef}/reschedule"] =
             """{"nextRunAtUtc":"2026-06-13T09:00:00Z","reasonMessage":"Run after the batch.","expectedVersion":7}""",
         ["POST /jobs/{jobRef}/reprioritize"] = """{"priority":"high","reasonMessage":"The customer is waiting.","expectedVersion":7}""",

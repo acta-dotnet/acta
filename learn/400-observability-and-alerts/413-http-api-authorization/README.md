@@ -13,7 +13,7 @@ answered:
 - With no credential, `GET /acta/api/v1/jobs` answers 401.
 - `acta.read` reads the jobs list (200) and is refused pausing a job (403, whose detail names `acta.control`).
 - `acta.enqueue` enqueues a job (201) and is refused pausing it (403).
-- `acta.control` pauses it (200) and is refused purging it and suspending the namespace (403, naming `acta.admin`).
+- `acta.control` pauses it (200) and is refused suspending the namespace (403, naming `acta.admin`).
 - `acta.admin` suspends and resumes the namespace (200).
 
 Each operation names the permission it needs as `x-acta-permission` in the [OpenAPI document](../../../docs/reference/openapi.json).

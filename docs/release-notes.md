@@ -8,6 +8,8 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 
 **Drop and reprovision every database an earlier candidate provisioned**: the baseline is re-cut, and nothing translates the old one. A database stamped by rc.15 is refused at startup with the drop-and-provision message, and a SQLite file is deleted and started from a new one.
 
+**Cancel a job where you purged one, and let retention delete it**: manual purge is removed, with `IJobs.PurgeAsync`, `POST /jobs/{jobRef}/purge`, the dashboard's Delete record and the `job.purged` event. A parent's cancel takes its whole non-terminal subtree, and retention deletes finished jobs at their `retention_until_utc`.
+
 **Rename `PayloadContractDriftMode` to `ContractDriftMode`, and `PayloadContractDriftException` to `ContractDriftException`**: a rename and nothing else. Rename the configuration key too, since the binder ignores a key it does not know.
 
 **Take the step alone in every step body and check, `step => ...`**: `ctx.RunStepAsync("charge-card", ct => ChargeAsync(order, ct), ct)` is now `ctx.RunStepAsync("charge-card", step => ChargeAsync(order, ct))`. A `RunWithLockAsync` action and a `GetOrSetVariableAsync` factory that returns a task take nothing, `() => ...`. Each uses the handler's `ct`. A body that ignored its token still compiles, its parameter now the step, so read those by hand.

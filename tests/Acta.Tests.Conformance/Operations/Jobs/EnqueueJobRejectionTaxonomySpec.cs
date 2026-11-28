@@ -123,7 +123,7 @@ public sealed class EnqueueJobRejectionTaxonomySpec : ActaRuntimeTestBase<Confor
         if (parent == "missing")
         {
             // The id of a row that is gone, which the database never gives out again.
-            Assert.Equal(ControlAction.Applied, (await Jobs.PurgeAsync(done, ct: ct)).Action);
+            await RetentionTestOps.ExpireJobAsync(Services, Runtime.RegisteredNamespaceIds[TestNamespace], done.JobId, ct);
         }
 
         var parentJobId = done.JobId;

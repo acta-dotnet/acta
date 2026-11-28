@@ -18,7 +18,7 @@ namespace Acta;
 internal sealed class StepEntity : IEntity
 {
     /// <summary>
-    /// Owning Job; purge and retention delete a job's steps with it. The key's first column.
+    /// Owning Job; retention deletes a job's steps with it. The key's first column.
     /// </summary>
     [DbColumn("job_id", DbKind.Int64)]
     public long JobId { get; init; }

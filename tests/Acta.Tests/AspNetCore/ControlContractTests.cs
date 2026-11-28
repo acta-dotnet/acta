@@ -82,7 +82,6 @@ public sealed class ControlContractTests
         .. JobVerb("resume", typeof(ResumeJobResponse)),
         .. JobVerb("restart", typeof(RestartJobResponse)),
         .. JobVerb("cancel", typeof(CancelJobResponse)),
-        .. JobVerb("purge", typeof(PurgeJobResponse)),
         .. JobVerb("reschedule", typeof(RescheduleJobResponse), new { nextRunAtUtc = "2030-01-01T00:00:00Z", reasonMessage = "because" }),
         .. JobVerb("reprioritize", typeof(ReprioritizeJobResponse), new { priority = "high", reasonMessage = "because" }),
         .. JobVerbVersionConflict("pause", typeof(PauseJobResponse), new JsonObject { ["reasonMessage"] = "because" }),
@@ -220,8 +219,8 @@ public sealed class ControlContractTests
     }
 
     // Applied, rejected, and not-found at one job route: the fake answers by ref, so the three
-    // outcomes are three refs against the same verb. Purge takes no version token, so the fourth
-    // outcome is added only for the verbs that do.
+    // outcomes are three refs against the same verb. The fourth, a version conflict, has rows of its
+    // own.
     private static IEnumerable<Case> JobVerb(string verb, Type declared, object? body = null)
     {
         var route = $"/jobs/{{jobRef}}/{verb}";

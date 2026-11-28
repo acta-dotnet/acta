@@ -11,7 +11,7 @@ namespace Acta;
 /// <param name="TenantId">The internal id of the tenant the event concerns; the JSON omits it and carries tenantName.</param>
 /// <param name="WorkerId">The internal id of the worker the event names; the JSON omits it and carries workerRef.</param>
 /// <param name="EventId">The event's id: unique; orders events of one timestamp for paging and promises no other order.</param>
-/// <param name="EventCode">What happened, as a dotted code such as job.purged.</param>
+/// <param name="EventCode">What happened, as a dotted code such as job.cancelled.</param>
 /// <param name="CreatedAtUtc">When the row was created, in UTC.</param>
 /// <param name="JobNamespace">The namespace the event was recorded in.</param>
 /// <param name="Entity">The kind of thing the event is about.</param>

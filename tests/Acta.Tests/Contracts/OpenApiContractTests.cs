@@ -869,7 +869,7 @@ public sealed partial class OpenApiContractTests
         var schemas = JsonNode.Parse(await ActaOpenApiDocument.GenerateAsync())!["components"]!["schemas"]!;
         Assert.Equal(["jobNamespace", "jobName"], Required(schemas["EnqueueJobRequest"]!));
         Assert.False(schemas["EnqueueJobRequest"]!["additionalProperties"]!.GetValue<bool>());
-        Assert.False(schemas["PurgeJobRequest"]!["additionalProperties"]!.GetValue<bool>());
+        Assert.False(schemas["PauseJobRequest"]!["additionalProperties"]!.GetValue<bool>());
         Assert.Equal(["status"], Required(schemas["ProblemDetails"]!));
         Assert.Empty(Required(schemas["UpsertTagRequest"]!));
         Assert.Equal(["priority"], Required(schemas["ReprioritizeJobRequest"]!));

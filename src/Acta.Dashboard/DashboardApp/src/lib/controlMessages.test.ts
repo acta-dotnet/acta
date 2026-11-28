@@ -30,10 +30,6 @@ test('a rejected restart names every cause the restart statement has', () => {
   }
 });
 
-test('a rejected purge names what can hold the job, the firing and the alert projection included', () => {
-  assert.match(jobControlMessage('purge', 'rejected'), /^Purge rejected: .*parent or child jobs.*outstanding firing.*sys\.alerts has not processed/);
-});
-
 test('a rejected reschedule names the retired definition and the suspended namespace beside the status', () => {
   assert.match(jobControlMessage('reschedule', 'rejected'), /status does not allow it, its definition is retired, or its namespace is suspended/);
 });

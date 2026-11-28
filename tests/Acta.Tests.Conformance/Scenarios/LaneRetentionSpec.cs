@@ -65,12 +65,14 @@ public sealed class LaneRetentionSpec : ActaRuntimeTestBase<ConformanceFixture, 
         }
     }
 
-    // A lane whose only job was cancelled and purged, so no jobs_state row references it.
+    // A lane whose only job was cancelled and its rows deleted, as retention's job sweep leaves a lane before its lane
+    // sweep, so no jobs_state row references it.
     private async Task EmptiedLaneAsync(string lane, CancellationToken ct)
     {
         var job = await StepAsync(lane, ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(job, ct: ct)).Action);
-        Assert.Equal(ControlAction.Applied, (await Jobs.PurgeAsync(job, ct: ct)).Action);
+        Assert.Equal(1, await Db.From<JobStateEntity>().Where(r => r.Id == job.JobId).DeleteAsync(ct));
+        Assert.Equal(1, await Db.From<JobEntity>().Where(j => j.Id == job.JobId).DeleteAsync(ct));
         Assert.True(await LaneExistsAsync(lane, ct));
     }
 

@@ -37,8 +37,8 @@ describe('ConfirmAction', () => {
   });
 
   it('cancels on Escape even after a backdrop click parked focus outside the box', async () => {
-    // The purge-dialog regression: a click on the backdrop or dialog padding blurs the box, focus
-    // lands on <body>, and an overlay-scoped keydown handler never hears the key.
+    // A click on the backdrop or dialog padding blurs the box, focus lands on <body>, and an
+    // overlay-scoped keydown handler never hears the key.
     const user = userEvent.setup();
     const onCancel = vi.fn();
     render(ConfirmAction, { title: 'Cancel?', onCancel });

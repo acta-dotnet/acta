@@ -571,8 +571,8 @@ must be refused, and give an enum a first value that grants nothing (`Unset`).
   variables too, so a watermark carried across fires is written after it, as the last line. A fire that fails for
   good never reaches its reset and leaves its steps to the next one, so name a fire's steps by the fire:
   `$"plan.f{ctx.FiringId:N}"`, since a GUID's hex can start with a digit and a name segment cannot.
-- Children a permanent job starts are never purged while its schedule lives, since retention keeps a
-  child as long as its parent. For per-occurrence fan-out, declare the definition
+- Children a permanent job starts stay until it has finished and is due, which an Idle one never is, since
+  retention deletes a child only once its parent has finished and is due. For per-occurrence fan-out, declare the definition
   `ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence`: each occurrence is then a root job of its
   own, and the children it starts drain with it.
 

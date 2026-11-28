@@ -177,17 +177,6 @@ internal static class JobsEndpoints
             static (call, job) => call.Jobs.CancelAsync(job, call.ReasonMessage, call.Actor, call.Body?.ExpectedVersion, call.Ct)
         );
         controls.MapCommand(
-            "/jobs/{jobRef}/purge",
-            new("purgeJob", ActaPermissions.Admin),
-            "Delete the job's record from the ledger",
-            options,
-            ActaApiJsonContext.Relaxed.PurgeJobRequest,
-            "Invalid request.",
-            ControlStatus.Job<PurgeJobResponse>(),
-            RouteKeys.Job,
-            static (call, job) => call.Jobs.PurgeAsync(job, call.ReasonMessage, call.Actor, call.Ct)
-        );
-        controls.MapCommand(
             "/jobs/{jobRef}/reschedule",
             new("rescheduleJob", ActaPermissions.Control),
             "Move the job's next-run instant, or run it now",

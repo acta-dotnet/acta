@@ -15,9 +15,9 @@ BEGIN TRY
     IF @v_ns IS NULL
         THROW 50000, 'raise_alert: unknown namespace', 1;
 
-    -- The job row is locked before any of its alert rows, as purge_job and resolve_alerts lock it
-    -- (docs/sql-internals.md, "Alert lock order"), so a raise waits out a purge of its
-    -- job rather than deadlocking with it or landing an alert on the deleted job.
+    -- The job row is locked before any of its alert rows, as retention's job sweep and resolve_alerts lock
+    -- it (docs/sql-internals.md, "Alert lock order"), so a raise waits out a delete of its job rather
+    -- than deadlocking with it or landing an alert on the deleted job.
     DECLARE @v_job_ref UNIQUEIDENTIFIER;
     SELECT @v_job_ref = job_ref
     FROM {{schema}}.jobs WITH (UPDLOCK, ROWLOCK)

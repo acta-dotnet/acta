@@ -233,7 +233,6 @@
     "/pause -> 403 Forbidden: This operation needs the acta.control permission.",
     "POST /acta/api/v1/jobs -> 201 Created",
     "/pause -> 200 OK",
-    "/purge -> 403 Forbidden: This operation needs the acta.admin permission.",
     "/suspend -> 403 Forbidden: This operation needs the acta.admin permission.",
     "/suspend -> 200 OK",
     "/resume -> 200 OK"

@@ -3,7 +3,7 @@
 
 const title = (verb: string) => verb.charAt(0).toUpperCase() + verb.slice(1);
 
-// Job verbs at jobs/{jobRef}/{verb}: pause, resume, restart, cancel, reschedule, reprioritize, purge,
+// Job verbs at jobs/{jobRef}/{verb}: pause, resume, restart, cancel, reschedule, reprioritize,
 // signal, and clear-signal (DELETE jobs/{jobRef}/signals/{name}). The dashboard sends no expectedVersion, so a job
 // verb never answers version-conflict. Pause, cancel and the two signal verbs answer already-in-state, and the signal
 // verbs name the reason for a refusal.
@@ -25,8 +25,6 @@ export function jobControlMessage(verb: string, action: string, reason?: string 
         return 'Signal rejected: it already holds another value, and a signal keeps its first.';
       if (verb === 'restart')
         return 'Restart rejected: the job is executing, a firing is still outstanding, an unfinished ancestor or descendant sits in its lane, or its schedule is full, orphaned or retired.';
-      if (verb === 'purge')
-        return "Purge rejected: the job's status, its parent or child jobs, a live schedule or an outstanding firing keeps it, or sys.alerts has not processed its latest events yet.";
       if (verb === 'reschedule')
         return "Reschedule rejected: the job's status does not allow it, its definition is retired, or its namespace is suspended.";
       return `${title(verb)} rejected: the job's current status does not allow it.`;

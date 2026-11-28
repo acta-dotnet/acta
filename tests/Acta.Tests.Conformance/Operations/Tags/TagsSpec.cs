@@ -220,35 +220,6 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
         Assert.Equal([new ListTagsItem("version", "first")], tags.Items);
     }
 
-    [Fact(DisplayName = "Manual purge removes the job's tags before deleting the job")]
-    public async Task Manual_purge_cleans_the_job_tags()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var enqueued = await Jobs.EnqueueAsync(
-            new EnqueueJobRequest(TestNamespace, "echo", JobPayload.Json(new TestJobs.Echo("tagged"))),
-            ct
-        );
-        var lookup = JobLookup.ById(enqueued.JobId);
-        var jobId = enqueued.JobId;
-        var namespaceId = Runtime.RegisteredNamespaceIds[TestNamespace];
-
-        Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(lookup, ct: ct)).Action);
-        Assert.Equal(
-            ControlAction.Applied,
-            (await Operations.Tags.UpsertAsync(TagTarget.ForJob(lookup), new TagInput("purge-me"), ct: ct)).Action
-        );
-
-        Assert.Equal(ControlAction.Applied, (await Jobs.PurgeAsync(lookup, ct: ct)).Action);
-
-        Assert.Null(await Db.From<JobEntity>().Where(x => x.Id == jobId).SingleOrDefaultAsync(ct));
-        Assert.Empty(await Db.From<TagEntity>().Where(x => x.EntityCode == EntityCode.Job && x.EntityId == jobId).ToListAsync(ct));
-
-        var purgeAudit = await Db.From<EventEntity>()
-            .Where(x => x.NamespaceId == namespaceId && x.EventCode == EventCode.JobPurged)
-            .ToListAsync(ct);
-        Assert.NotEmpty(purgeAudit);
-    }
-
     [Fact(DisplayName = "Concurrent tag mutation and target deletion converge without orphan tags")]
     public async Task Mutation_delete_race_leaves_no_orphan_tag()
     {
@@ -260,13 +231,13 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
         var lookup = JobLookup.ById(enqueued.JobId);
         var jobId = enqueued.JobId;
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(lookup, ct: ct)).Action);
+        await RetentionTestOps.AgeJobAsync(Services, jobId, ct);
 
         var mutationTask = Operations.Tags.UpsertAsync(TagTarget.ForJob(lookup), new TagInput("race", "mutation"), ct: ct);
-        var purgeTask = Jobs.PurgeAsync(lookup, ct: ct);
-        await Task.WhenAll(mutationTask, purgeTask);
+        var deleteTask = RetentionTestOps.SweepUntilGoneAsync(Services, Runtime.RegisteredNamespaceIds[TestNamespace], jobId, ct);
+        await Task.WhenAll(mutationTask, deleteTask);
 
         Assert.Contains((await mutationTask).Action, new[] { ControlAction.Applied, ControlAction.NotFound });
-        Assert.Equal(ControlAction.Applied, (await purgeTask).Action);
         Assert.Null(await Db.From<JobEntity>().Where(x => x.Id == jobId).SingleOrDefaultAsync(ct));
         Assert.Empty(await Db.From<TagEntity>().Where(x => x.EntityCode == EntityCode.Job && x.EntityId == jobId).ToListAsync(ct));
     }

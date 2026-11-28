@@ -184,7 +184,7 @@ internal sealed class RetentionJob(
     /// projector has not passed waits for it; the cutoff alone where no projector runs.
     /// </summary>
     private static DateTime Earlier(DateTime cutoffUtc, GetAlertFloorResponse floor) =>
-        floor.Floor(cutoffUtc).Utc is var read && read < cutoffUtc ? read : cutoffUtc;
+        floor.Floor(cutoffUtc) is var read && read < cutoffUtc ? read : cutoffUtc;
 
     /// <summary>
     /// Deletes one namespace's events before <paramref name="cutoffUtc"/>, each batch reading on from the last entry the

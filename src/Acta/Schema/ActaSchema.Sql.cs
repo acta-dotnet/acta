@@ -412,22 +412,8 @@ internal static partial class ActaSchema
         public static readonly DbValueSpec<long?> JobIdFilter = new("p_job_id", DbKind.Int64);
 
         /// <summary>
-        /// The namespace's alert floor (GetAlertFloorResponse), bound as a (created_at_utc, execution_number, event_id) position.
-        /// </summary>
-        public static readonly DbValueSpec<DateTime> AlertFloorUtc = new("p_alert_floor_utc", DbKind.UtcInstant);
-
-        /// <summary>The execution number part of the alert floor; see <see cref="AlertFloorUtc"/>.</summary>
-        public static readonly DbValueSpec<long> AlertFloorExecutionNumber = new("p_alert_floor_execution_number", DbKind.Int64);
-
-        /// <summary>The event id part of the alert floor; see <see cref="AlertFloorUtc"/>.</summary>
-        public static readonly DbValueSpec<long> AlertFloorEventId = new("p_alert_floor_event_id", DbKind.Int64);
-
-        /// <summary>
         /// A JSON array of <c>{"event_id", "job_id"}</c> objects naming every unresolved skip for the replay read.
         /// </summary>
         public static readonly DbValueSpec<string?> AlertPoisonEvents = new("p_alert_poison_events", DbKind.UnicodeString, -1);
-
-        /// <summary>get_alert_floor's namespace, or NULL to take the namespace of <see cref="JobIdFilter"/>'s job.</summary>
-        public static readonly DbValueSpec<int?> NamespaceIdFilter = new("p_namespace_id", DbKind.Int32);
     }
 }

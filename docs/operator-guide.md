@@ -86,7 +86,7 @@ schema's own checks guard row *shape* (lease all-or-nothing, paired payload form
 counters), but they cannot guard *history*: the runtime fences every mutation
 on version counters and lease ownership, so a hand-edited `version`, `execution_number`, or lease
 column produces a row the engine either refuses to touch or mistakes for another worker's, with no
-constraint to stop you. Every control verb (restart, cancel, reschedule, purge) makes its change
+constraint to stop you. Every control verb (restart, cancel, reschedule) makes its change
 under those fences and records it as an event at every recording level; a manual UPDATE does
 neither.
 
@@ -200,7 +200,6 @@ await jobs.RaiseSignalAsync(job, "approval", payload);  // releases a Suspended 
 await jobs.RescheduleAsync(job, inTwoHours);             // move a waiting job's next run (re-arms Ready)
 await jobs.RescheduleAsync(job);                         // run now: an idle permanent job takes a manual firing
 await jobs.ReprioritizeAsync(job, JobPriorityCode.High); // change claim priority in place
-await jobs.PurgeAsync(job);                              // hard-delete a terminal job (audited as job.purged)
 ```
 
 Cancel of a parent cancels the whole non-terminal subtree (descendants carry reason
@@ -209,8 +208,8 @@ cancel ends the job where it stands and gives its handler no later turn, so work
 the books, a compensation) is started by the code that cancels, for example an endpoint that cancels and then
 enqueues it. Restart leaves a terminal row's history intact and re-arms the same id; there
 is never a replacement row. Reschedule applies to Paused/Suspended/Ready/Blocked rows and re-arms them
-Ready, or Blocked behind their lane, and gives an Idle permanent job a manual firing; purge refuses a non-terminal job, a job that has child jobs, and a child whose parent is not
-terminal (finish or cancel the tree, then purge the leaves first).
+Ready, or Blocked behind their lane, and gives an Idle permanent job a manual firing. No verb deletes a job: cancel
+it, and [retention](#retention) deletes it once it is finished and due.
 Every verb returns Applied / Rejected / NotFound rather than throwing on an illegal transition, and a pause of a
 Paused job or a cancel of a Cancelled one returns AlreadyInState.
 
@@ -242,7 +241,6 @@ client reads `action`, the resulting `status`, and the row's `version` without s
 | `resume` | 409 | 409 | 409 | A | 409 | 409 | 409 | 409 | 409 | Ready at the next run time it kept, or now when that has passed or the job was paused while Suspended on a signal or child wait, so its handler sees a signal raised meanwhile; or Blocked behind its lane; a permanent job with no firing outstanding returns to Idle |
 | `restart` | A | A | A | A | A | 409 | A | A | A | Ready, or Blocked behind its lane, or Idle for a permanent job; failure budget, retention, and Failed steps reset, and the expired wait that ended the job is cleared |
 | `cancel` | A | A | A | A | A | A | 409 | 409 | = | Cancelled, cascading to non-terminal descendants |
-| `purge` | 409 | 409 | 409 | 409 | A | 409 | A | A | A | Row hard-deleted, `job.purged` event kept |
 | `reschedule` | A | A | A | A | A | 409 | 409 | 409 | 409 | Ready at the new instant, or Blocked behind its lane; an Idle permanent job takes a manual firing |
 | `reprioritize` | A | A | A | A | A | A | 409 | 409 | 409 | Priority changed, status untouched |
 | `input` (update) | A | A | A | A | A | 409 | A | A | A | Input replaced, format round-tripped |
@@ -255,15 +253,8 @@ cut short. **`resume` is not**: it accepts only Paused, so resuming an already-r
 a 409 rather than a silent success. That asymmetry is deliberate - pausing twice expresses the same
 intent, resuming something that was never paused does not.
 
-Five rules the table cannot show:
+Rules the table cannot show:
 
-- **`purge` also rejects a job that has children**, whatever its status. `parent_job_id` carries no
-  database cascade, so purging a parent would leave a child pointing at a row that no longer exists.
-  It also rejects a completed child whose parent is not terminal: the parent's replay dedupes onto
-  that child and reads its result, so purging it would run the child again. Once the tree is
-  terminal, purge the leaves first. A permanent job is purged only to decommission it: Idle,
-  Failed, or Cancelled, with no firing outstanding and no live schedule pinning it. A job is also
-  rejected while `sys.alerts` has not processed its latest events; purge it again after the next pass.
 - **`cancel` on an Executing job** marks the row Cancelled and cancels the running attempt's token;
   the handler still has to return. The row is terminal before the process notices.
 - **`signal` on a Paused job** records the signal and leaves the job Paused. The signal is not lost;
@@ -447,13 +438,13 @@ app.MapActa("/acta", options =>
 - Acta evaluates the policy in its own endpoint filter, authenticating with the policy's schemes or else the default one, so an `AllowAnonymous` the mapped group inherits does not switch the check off.
 - A rule finer than a permission, such as one that reads the route's namespace, belongs to the host's own authorization on the mapped group through `ConfigureEndpoints`, where each endpoint's `ActaOperationAttribute` names its operation and permission.
 
-## Retention and purge
+## Retention
 
 Acta keeps finished work and its history for a year; change it in one place, and a job that should go sooner or stay longer says so. A job landing terminal gets `retention_until_utc` from its definition: its `JobRetention`, or `Retention` where it states none, which the deploy writes to the definition, so applications that deploy one namespace set the same `Retention`. `JobRetention = "never"` is stored as 2,147,483,647 seconds, the largest value the column holds, about 68 years: a definition states that number over HTTP and in `definitions_view`, the dashboard shows it as "never", and its jobs' `retention_until_utc` falls 68 years after they finish, while their events and alerts still go once `Retention` has passed. The hourly `sys.retention` job deletes terminal jobs past it, with their checkpoints, steps, and settled alerts, and deletes events and alerts once `Retention` has passed, a year by default, and stopped or dead workers once it has passed since their last heartbeat and their last event, so every event keeps its worker. The job sweep finds its own namespace's expired jobs through an index on `retention_until_utc`, oldest first, so it reads the expired jobs and none whose date has not come, however the namespace's retentions are mixed. A job keeps the date it landed with: a `JobRetention` or a `Retention` you change applies to jobs that finish after the deploy that writes it. A pass deletes a bounded number of rows of each kind; one that reaches that with rows still expiring, or that deleted jobs and has more of its walk left, runs again at once instead of waiting for the next hour, so a busy namespace is swept back to back until it has caught up. The expired jobs a rule below keeps, such as the finished children of a parent that has not finished, stay in the walk's path, and the sweep keeps its place between passes so it moves on past them.
 
-A permanent job is purged only by deliberate decommission: `Idle`, `Failed`, or `Cancelled`, no firing outstanding, and no live schedule pinning it (every schedule orphaned, or the definition retired); the retention sweep never deletes a permanent job whose definition is live. Like every job it holds at most one result: its latest successful firing's, cleared when the next firing is claimed.
+While its definition is live, retention keeps a permanent job that a schedule names whatever its status, a cancelled or failed one too, since the next deploy would register its declaration as a new job and undo the stop. A retire leaves an `Idle` permanent job `Idle`, and retention deletes only finished jobs, so a retired definition's permanent job goes once it is cancelled or has failed: then, like any finished job, at its `retention_until_utc` and under the rules below. Like every job it holds at most one result: its latest successful firing's, cleared when the next firing is claimed.
 
-A job in a tree is kept until its parent and the tree's root have both finished and are due themselves, so a tree goes from the leaves up once its root is due, and a job restarted before then finds its children in place. A root in another namespace counts the same way. Under a permanent root, which never finishes, the direct parent alone decides: the children a permanent job starts stay as long as it does, and their own children go once their parent is due.
+A job in a tree is kept until its parent and the tree's root have both finished and are due themselves, so a tree goes from the leaves up once its root is due, and a job restarted before then finds its children in place. A root in another namespace counts the same way. Under a permanent root the direct parent alone decides: a child goes once its parent has finished and is due, so the children of an `Idle` permanent job stay, and a stopped one's go at its `retention_until_utc` though the job itself stays while its definition is live.
 
 A job is kept past its retention while one of its alerts is undelivered, since the failure it reports has reached nobody yet; its settled alerts are deleted with it, an open incident included, so no alert outlives its job and its reminders end there.
 
@@ -461,15 +452,7 @@ Jobs and events also wait for the alert projector. Retention judges a namespace'
 
 `Retention` is a hard cap on alerts: an alert past it is deleted even if it was never delivered or is still open, and a pass that deleted undelivered alerts logs one warning (`reason=alert-retention-cap`). If that line appears, find out why delivery is not settling.
 
-| | Retention sweep | Manual purge |
-| --- | --- | --- |
-| Trigger | `sys.retention` finds terminal jobs past `retention_until_utc` | `IJobs.PurgeAsync`, `POST /jobs/{jobRef}/purge`, or the dashboard |
-| Eligible job | Terminal and past its deadline, unless it is a stopped permanent job whose definition is live | Terminal now; a permanent job only when nothing pins it |
-| Child jobs | Keeps a finished child until its parent and the tree's root have finished and are due, the parent alone under a permanent root; a tree drains leaves first | Refuses a parent with children and a child whose parent is live |
-| Job event | None | `job.purged`, carrying the job's ref and name |
-| The job's events and alerts | Events age out on their own window; alerts go with the job, which waits for an undelivered one | Deleted at once |
-
-Manual purge removes Acta's record of one finished job and nothing else, such as your business data or backups. It is not backlog control: pause, cancel, reschedule, or add capacity instead.
+Retention removes Acta's record of finished work and nothing else, such as your business data or backups. No verb deletes a job sooner: to stop work, cancel it, and a parent's cancel takes its whole non-terminal subtree, which retention then deletes from the leaves up once it is due. To control a backlog, pause, cancel, reschedule, or add capacity.
 
 ## What maintenance does for you
 
@@ -508,7 +491,7 @@ for production deployments, not for an evaluation.
 - Enable HTTP controls only for authorized operators.
 - Configure alert channels and decide whether missing alert channels should warn or fail startup.
 - Review retention windows for jobs, events, alerts, and terminal (stopped or dead) workers.
-- Review [retention versus manual purge](#retention-and-purge), including backup retention.
+- Review [retention](#retention), including backup retention.
 - Verify backup and restore behavior with queued, executing, and terminal jobs.
 - Drill the [documented failure modes](#what-happens-if) for worker loss, SQL outage, and restore.
 - Test a rolling deploy with mixed old and new workers and queued rows before relying on one.
@@ -545,7 +528,7 @@ In production a deploy step applies Acta's migrations, never application startup
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu (ldg_01a1eb6c4f2a7d3e9b815c0f2e7a4d96)
-applied M20261128150710_init to schema acta
+applied M20261128180733_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -883,7 +866,7 @@ seconds for the two lags that can run to hours, `acta.alerts.lag` and `acta.sche
 
 ### Retention
 
-Set retention long enough for audit, incident response, and late restarts; the rules are in [retention and purge](#retention-and-purge).
+Set retention long enough for audit, incident response, and late restarts; the rules are in [Retention](#retention).
 
 ### Process behavior on failure
 
@@ -953,7 +936,7 @@ w.AddAlertChannel("ops-slack", AlertTransportKinds.SlackWebhook,
 
 ### Operator surface
 
-`IActaOperations.Alerts` lists, reads, acknowledges, and resolves alerts, as do the dashboard and `POST /alerts/{alertRef}/acknowledge|resolve`. Acknowledging does not stop reminders; resolving does. Neither changes the job. An alert is deleted with its job, by retention or a purge, and otherwise ages out on `Retention`. The how-tos `402-alerts`, `403-alert-channel`, `405-real-alert-routing`, `406-automatic-failure-alerts`, and `411-alert-escalation` run each part.
+`IActaOperations.Alerts` lists, reads, acknowledges, and resolves alerts, as do the dashboard and `POST /alerts/{alertRef}/acknowledge|resolve`. Acknowledging does not stop reminders; resolving does. Neither changes the job. An alert is deleted with its job by retention, and otherwise ages out on `Retention`. The how-tos `402-alerts`, `403-alert-channel`, `405-real-alert-routing`, `406-automatic-failure-alerts`, and `411-alert-escalation` run each part.
 
 ## What happens if…
 
@@ -1105,13 +1088,6 @@ again, and a failed at-most-once step runs again. An interrupted at-most-once st
 throws until the handler reconciles it. Fix or understand the original cause before confirming
 restart.
 
-### …an operator purges a job?
-
-Purge permanently removes the terminal job, result, checkpoints, steps, tags, alerts, and prior
-events, then emits a standalone `job.purged` audit event. It rejects non-terminal jobs, parents
-with child jobs, and children whose parent is not terminal; finish or cancel the tree, then purge
-from the leaves up. See [Retention and purge](#retention-and-purge).
-
 ### …the dashboard backend goes offline?
 
 The dashboard shows its offline banner and cached rows may remain visible, but controls and fresh
@@ -1138,7 +1114,7 @@ Use this section when a job, worker, or the dashboard is not behaving as expecte
 have fuller SQL examples; this one points to the first checks.
 
 For consequence-first answers: worker crash, database outage, early signal, removed handler,
-schedule downtime, purge, or restore: see [What happens if…](#what-happens-if).
+schedule downtime, or restore: see [What happens if…](#what-happens-if).
 
 ### Start With `jobs explain`
 
@@ -1360,7 +1336,7 @@ Acta enforces database foreign keys in one shape: NO ACTION from transactional t
 rows (schedules → definitions; workers → namespaces; jobs_state → lanes). Definitions and namespaces
 have no delete surface, and retention deletes a lane only once no job references it.
 
-A job's own rows carry no key to it: purge and retention delete `jobs_state`, `checkpoints`,
+A job's own rows carry no key to it: retention deletes `jobs_state`, `checkpoints`,
 `steps`, `schedules`, and the job's `tags` and `alerts` with the job, and conformance checks that nothing is left.
 Nor does `jobs` reference `namespaces`, `tenants`, or `definitions` by key; enqueue resolves those in
 its own transaction. A key on `jobs_state` checked, on every enqueue, the new job row on the hottest page
@@ -1471,7 +1447,7 @@ SELECT e.event_id, e.created_at_utc, e.event, e.execution_number, e.duration_ms,
 ```
 
 `:job_ref` takes the form [Common queries](#common-queries) gives for each provider. The join needs the
-job's row, and events outlive it: once job retention or a purge has removed the row, read the job's
+job's row, and events outlive it: once job retention has removed the row, read the job's
 remaining events by its internal id, which its event rows (`entity_id`) and its attempts' log scope
 (`ActaJobId`) carry.
 
@@ -1647,7 +1623,7 @@ SELECT namespace_name, job_status, COUNT(*) AS jobs_to_purge, MIN(retention_unti
 count here: a stopped permanent job whose definition is live (until the definition is retired), a job
 that still has children (the tree drains from the leaves), and a finished child whose parent or tree root is
 unfinished or not yet due itself (under a permanent root, the parent alone). Events and alerts age out on `Retention`
-([Retention and purge](#retention-and-purge)).
+([Retention](#retention)).
 
 ### Tags
 

@@ -36,16 +36,21 @@
 
   const capabilities = createQuery(() => capabilitiesQuery());
   let canControlNow = $derived(can(capabilities.data, Permission.control));
-  let canAdminNow = $derived(can(capabilities.data, Permission.admin));
 
   const priorities = ['bulk', 'normal', 'high', 'critical', 'realtime'];
 
   // The server stays authoritative on legality; this only hides obviously inapplicable buttons.
-  let { canPause, canResume, canRestart, canCancel, canReschedule, canReprioritize, canPurge } = $derived(
-    jobControlState(status, kind)
-  );
+  let { canPause, canResume, canRestart, canCancel, canReschedule, canReprioritize } = $derived(jobControlState(status));
   let slot = $derived(kind === 'permanent');
   let primaryAction = $derived(canResume ? 'resume' : status === 'failed' ? 'restart' : slot && canReschedule ? 'runNow' : null);
+  // A menu with no button to show and no form or message still open renders no section. Change run time shows whenever
+  // a reschedule applies, so it stands for Run now.
+  let menuEmpty = $derived(
+    mode !== 'primary' && canControlNow && !message && !reschedulingOpen && !reprioritizingOpen &&
+      !(canPause || canReschedule || canReprioritize || canCancel ||
+        (canResume && (mode === 'all' || primaryAction !== 'resume')) ||
+        (canRestart && (mode === 'all' || primaryAction !== 'restart')))
+  );
 
   const text: Record<
     string,
@@ -106,19 +111,11 @@
       danger: false,
       requireReason: false,
       warning: ''
-    },
-    purge: {
-      title: 'Permanently delete this job record?',
-      body: "Permanently deletes this job's events, alerts, and child rows (runtime, schedule, steps, checkpoints, tags), then the job row itself. A terminal job with child jobs cannot be purged - that would orphan their lineage.",
-      label: 'Permanently delete record',
-      danger: true,
-      requireReason: false,
-      warning: 'This permanently removes the job and its entire history. It cannot be undone.'
     }
   };
 
   // A recurring job's slot is never re-run directly: a restart or a resume returns it to Idle, where its next due
-  // schedule finds it, and a purge decommissions it, which the server allows only once nothing pins the slot.
+  // schedule finds it.
   const slotText: Record<string, Partial<(typeof text)[string]>> = {
     restart: {
       body: "Resets this permanent job's failure budget and returns it to Idle; its next due schedule runs it. Run now runs it at once.",
@@ -127,9 +124,6 @@
     },
     resume: {
       body: 'Returns this permanent job to Idle for its next due schedule, or, if it was paused mid-firing, lets that firing run.'
-    },
-    purge: {
-      body: "Permanently deletes this permanent job with its steps, variables, and history. The server allows it only once nothing pins it: every schedule orphaned, or the definition retired."
     }
   };
   let copy = $derived(confirming ? { ...text[confirming], ...(slot ? slotText[confirming] : undefined) } : null);
@@ -172,7 +166,7 @@
     else confirming = action;
   }
 
-  // All seven verbs live at jobs/{jobRef}/{action} and return JobControlResponse; invalidating the
+  // Every verb lives at jobs/{jobRef}/{action} and returns JobControlResponse; invalidating the
   // single-element 'jobs' key prefix covers both the job-detail query (['jobs','detail',ref]) and
   // every jobs-list query (['jobs', filters]).
   const mutation = useControlMutation<
@@ -230,6 +224,7 @@
   }
 </script>
 
+{#if !menuEmpty}
 <section class="detail-panel" class:primary-controls={mode === 'primary'}>
   {#if mode !== 'primary'}<h2>Job actions</h2>{/if}
   <div class="control-row">
@@ -237,19 +232,16 @@
       {#if canControlNow && primaryAction}
         <button class="primary" disabled={busy} onclick={() => openAction(primaryAction!)}><Icon name={primaryAction === 'restart' ? 'reload' : 'play'} />{primaryAction === 'resume' ? 'Resume' : primaryAction === 'runNow' ? 'Run now' : slot ? 'Reset' : 'Run again'}</button>
       {/if}
-    {:else if canControlNow || (canAdminNow && canPurge)}
-      {#if canControlNow}
-        {#if canPause}<button disabled={busy} onclick={() => openAction('pause')}><Icon name="pause" />Pause</button>{/if}
-        {#if canResume && (mode === 'all' || primaryAction !== 'resume')}<button disabled={busy} onclick={() => openAction('resume')}><Icon name="play" />Resume</button>{/if}
-        {#if canRestart && (mode === 'all' || primaryAction !== 'restart')}<button disabled={busy} onclick={() => openAction('restart')}><Icon name="reload" />{slot ? 'Reset' : 'Run again'}</button>{/if}
-        {#if canReschedule && (mode === 'all' || primaryAction !== 'runNow')}<button disabled={busy} onclick={() => openAction('runNow')}><Icon name="lightning-bolt" />Run now</button>{/if}
-        {#if canReschedule}<button disabled={busy} onclick={() => openAction('reschedule')}><Icon name="clock" />Change run time</button>{/if}
-        {#if canReprioritize}<button disabled={busy} onclick={() => openAction('reprioritize')}><Icon name="chevron-right" />Change priority</button>{/if}
-      {/if}
-      {#if (canControlNow && canCancel) || (canAdminNow && canPurge)}
+    {:else if canControlNow}
+      {#if canPause}<button disabled={busy} onclick={() => openAction('pause')}><Icon name="pause" />Pause</button>{/if}
+      {#if canResume && (mode === 'all' || primaryAction !== 'resume')}<button disabled={busy} onclick={() => openAction('resume')}><Icon name="play" />Resume</button>{/if}
+      {#if canRestart && (mode === 'all' || primaryAction !== 'restart')}<button disabled={busy} onclick={() => openAction('restart')}><Icon name="reload" />{slot ? 'Reset' : 'Run again'}</button>{/if}
+      {#if canReschedule && (mode === 'all' || primaryAction !== 'runNow')}<button disabled={busy} onclick={() => openAction('runNow')}><Icon name="lightning-bolt" />Run now</button>{/if}
+      {#if canReschedule}<button disabled={busy} onclick={() => openAction('reschedule')}><Icon name="clock" />Change run time</button>{/if}
+      {#if canReprioritize}<button disabled={busy} onclick={() => openAction('reprioritize')}><Icon name="chevron-right" />Change priority</button>{/if}
+      {#if canCancel}
         <div class="detail-danger-actions">
-          {#if canControlNow && canCancel}<button class="danger-outline" disabled={busy} onclick={() => openAction('cancel')}><Icon name="x" />Cancel job</button>{/if}
-          {#if canAdminNow && canPurge}<button class="danger-outline" disabled={busy} onclick={() => openAction('purge')}><Icon name="x-circle" />Delete record</button>{/if}
+          <button class="danger-outline" disabled={busy} onclick={() => openAction('cancel')}><Icon name="x" />Cancel job</button>
         </div>
       {/if}
     {:else if capabilities.data?.controlsEnabled === true}
@@ -303,6 +295,7 @@
     <div class="control-message {messageKind}" role="status">{message}</div>
   {/if}
 </section>
+{/if}
 
 {#if copy}
   <ConfirmAction
@@ -312,7 +305,6 @@
     danger={copy.danger}
     requireReason={copy.requireReason}
     warning={copy.warning}
-    confirmPhrase={confirming === 'purge' ? jobRef : ''}
     onConfirm={confirmAction}
     onCancel={cancelConfirmation} />
 {/if}

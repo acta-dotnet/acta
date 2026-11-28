@@ -160,7 +160,7 @@ lands then takes its parent's latch before the parent's `jobs_state` row, both a
 child takes the same two in the same order: its own `jobs_state` row, then its parent's latch for it. A batch
 holding a parent and one of its grandchildren can therefore deadlock with a batch landing the child
 between them, or with a restart of that child; the victim's write repeats. `ResetJobState` takes the `jobs_state` row and then deletes the
-job's checkpoints, and `PurgeJob` deletes them before the job row; both run on a
+job's checkpoints, and retention's job sweep deletes them before the job row; both run on a
 job no worker is advancing on another checkpoint at that moment. `arm_or_consume_job_sleep_timer` is the other
 exception, taking the
 `jobs_state` row as a job-level mutex before reading its timer, so a timer arming concurrently with a
@@ -407,7 +407,7 @@ out its last one as any other worker's would.
 - On SQL Server the lock comes after the checkpoint or step lock above and before the checkpoint or step row. On PostgreSQL
   `wait_job_signal` locks a stored checkpoint row and then the job row, and the job row before it inserts an absent checkpoint: the
   orders `raise_job_signal` and a child's landing take. The variable, progress, and step writes lock the job row first, as
-  `ResetJobState`, `PurgeJob`, `RestartJob`, and retention's job sweep do before they delete such rows, and no other
+  `ResetJobState`, `RestartJob`, and retention's job sweep do before they delete such rows, and no other
   path writes them. A child's enqueue locks its parent's row after the lanes and the parent's `jobs` row.
 - A timed-out child's cancel reads the awaiting job's row without a lock, after it locks the cancelled job's lane and
   rows. Locking that ancestor deadlocks in either order: a completion batch locks parents by id, ancestor first, and a
@@ -480,22 +480,21 @@ once, so there the watermark only keeps the claim alike.
 
 ### Alert lock order
 
-A statement that writes a job's alerts locks the job row first, then the alert rows. `PurgeJob` holds the
-job row while it deletes the job's alerts, as retention's job sweep holds the rows of the jobs it
-deletes, and `raise_alert` and `resolve_alerts` lock the same row before they touch an alert:
-`UPDLOCK` on SQL Server, `FOR SHARE` on PostgreSQL against the purge's `FOR UPDATE`. A raise or
-resolve that meets a purge of its job waits for it. A raise that then finds the job gone is refused,
-so no alert outlives its job.
+A statement that writes a job's alerts locks the job row first, then the alert rows. Retention's job sweep
+holds the rows of the jobs it deletes while it deletes their alerts, and `raise_alert` and `resolve_alerts`
+lock the same row before they touch an alert: `UPDLOCK` on SQL Server, `FOR SHARE` on PostgreSQL against
+the sweep's `FOR UPDATE`. A raise or resolve that meets the sweep on its job waits for it. A raise that then
+finds the job gone is refused, so no alert outlives its job.
 
 - PostgreSQL takes `FOR SHARE`, not `FOR KEY SHARE`. The key-share path in `heap_lock_tuple` releases
-  the buffer lock, relocks it, and then rechecks only for an update. A `FOR UPDATE` taken in that window
-  leaves the row only locked, so the key-share joins it instead of waiting. The purge then waits on the
-  resolve to delete the job row while the resolve waits on the purge's alert rows. The window opens when
-  a raiser's key-share ends under a waiting purge. The share path rechecks for an exclusive lock after
-  relocking, and on `jobs` it adds a conflict only with `UpdateJobInput`'s update.
+  the buffer lock, relocks it, and then rechecks only for an update. A `FOR UPDATE` taken in that window,
+  such as the sweep's, leaves the row only locked, so the key-share joins it instead of waiting. The sweep
+  then waits on the resolve to delete the job row while the resolve waits on the sweep's alert rows. The
+  share path rechecks for an exclusive lock after relocking, and on `jobs` it adds a conflict only with
+  `UpdateJobInput`'s update.
 
 - `ix_alerts_job` (`job_id, alert_id`, filtered to rows with a job) holds a job's alerts. On SQL Server,
-  purge, retention's job sweep, and resolve take the alert ids from it alone, and a second statement reads or
+  retention's job sweep and resolve take the alert ids from it alone, and a second statement reads or
   locks each row by primary key. One statement that seeks the index and then reaches the row holds the index
   key while it waits for the row, as a lookup or as a join, once `READ_COMMITTED_SNAPSHOT` is off, and a
   statement that moves or deletes an alert holds the row and then wants that key. Every alert delete seeks
@@ -509,10 +508,10 @@ so no alert outlives its job.
   seeks that index under `UPDLOCK`, pinned by name, and its two reads of the identity seek the same index; a
   refusal raises 51205. Under `HOLDLOCK` the seek range-locked the identity's next key, so raises of
   neighbouring identities waited on each other, and a read left unpinned held an `ix_alerts_delivery_due`
-  key while it waited for a row a purge had deleted. `PurgeJob` and
-  every retention delete that deletes alerts lock identity rows through the same index before deleting them.
+  key while it waited for a row retention had deleted. Every retention delete that deletes alerts locks
+  identity rows through the same index before deleting them.
   The alert delete stages its batch without locks and locks with `READPAST`, so it skips a row a raise
-  holds; `PurgeJob` and the job sweep wait for it, since the job is going and its alerts with it.
+  holds; the job sweep waits for it, since the job is going and its alerts with it.
   A delete that took the row first and the index key second deadlocked against a raise, whichever job
   that raise was for.
 - Acknowledge and manual resolve lock one alert row by its ref and only read the job, and delivery
@@ -595,7 +594,7 @@ the lock.
 
 A statement that locks one job takes its `jobs_state` row before its `jobs` row. The retention delete locks the
 rows of an expired job in that order and then deletes them, and a control operation (restart, cancel, pause,
-resume, reschedule, reprioritize, reset state, update input, record note, purge) reads the same two rows under an
+resume, reschedule, reprioritize, reset state, update input, record note) reads the same two rows under an
 update lock on the state row. On SQL Server without read committed snapshot the plain read of `jobs` takes a shared
 lock, and a server free to read `jobs` first holds it while it waits for the state row: with the delete holding the
 state row and waiting for `jobs`, that is a deadlock. Each of those reads therefore states its join order,
@@ -654,7 +653,7 @@ Each namespace has one schedule lock, held until its transaction ends: `sp_getap
   and a PostgreSQL read-committed statement take their snapshot when they start. The config joins therefore take no row
   locks, and the retirement and orphan filters stay in every reader and writer.
 - Rows inside it still lock in order: the job's `jobs_state` row first, then its `sys.firing` checkpoint and its
-  `schedules_state` rows, slots and schedules in id order. Cancel, reclaim, retire, purge, and a charged root's
+  `schedules_state` rows, slots and schedules in id order. Cancel, reclaim, retire, and a charged root's
   settlement write the checkpoint before the `schedules_state` rows; admission, restart, and a slot's settlement take
   the `schedules_state` rows before the checkpoint, and resume writes no checkpoint. The two orders cannot deadlock,
   because every writer of a job's `sys.firing` checkpoint already holds that job's `jobs_state` row. An admission plan

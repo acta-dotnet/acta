@@ -25,7 +25,7 @@ const jobRef = 'job_019f9b3509487d1b911f2020158384a3';
 const timestamp = '2026-07-14T08:00:00Z';
 // The detail a job route's 404 gives for a ref Acta minted, which holds its mint time; and such a ref that names no job.
 const notFoundHint = (minted: string) =>
-  `The ref was minted at ${minted}. If a job held it, the job's retention or a purge may have removed it; ` +
+  `The ref was minted at ${minted}. If a job held it, the job's retention may have removed it; ` +
   'a ref minted moments ago may belong to a transaction that has not committed.';
 const goneJobRef = 'job_019f5fa2a1687c3e9b5d2a4f6e8c1d07';
 const goneJobHint = notFoundHint('2026-07-14T07:58:41.512Z');
@@ -819,14 +819,14 @@ test('Focus actions and related links stay accessible across resizing', async ({
   await expect(page.getByRole('button', { name: 'Run again', exact: true })).toBeVisible();
   await expect(page.getByText('Created', { exact: true })).not.toBeVisible();
   await menu.locator('summary').click();
-  await expect(page.getByRole('button', { name: 'Delete record', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Raise signal', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).not.toHaveAttribute('open');
   await expect(menu.locator('summary')).toBeFocused();
   await expect(page.getByRole('navigation', { name: 'Related links' }).getByRole('link', { name: 'Definition', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await menu.locator('summary').click();
-  await expect(page.getByRole('button', { name: 'Delete record', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Raise signal', exact: true })).toBeVisible();
   const box = await page.locator('.detail-action-content').boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(1440);
@@ -902,7 +902,7 @@ test('events feed reads a linked job\'s events and shows their subject, message,
   await expect(page.getByRole('link', { name: jobRef })).toBeVisible();
 });
 
-test('events feed links an alert by its ref, names a definition by its path, and a purged job by its kind and id', async ({ page }) => {
+test('events feed links an alert by its ref, names a definition by its path, and a job whose row is gone by its kind and id', async ({ page }) => {
   const alertRef = 'alr_019f9b3508007e4dbfd13d9d20bc81f4';
   const quiet = { jobRef: null, workerRef: null, executionNumber: null, durationMs: null, message: null, detailsText: null };
   await mockDashboard(page, {
@@ -910,7 +910,7 @@ test('events feed links an alert by its ref, names a definition by its path, and
     feedEvents: [
       { ...event, ...quiet, eventId: '9007199254740994', eventCode: 'alert.acknowledged', entity: 'alert', entityId: '9007199254740993', subject: alertRef },
       { ...event, ...quiet, eventId: '9007199254740993', eventCode: 'definition.overrides-updated', entity: 'definition', entityId: '12', subject: 'billing/send-invoice' },
-      { ...event, ...quiet, eventId: '9007199254740992', eventCode: 'job.purged', entityId: '9007199254740993', subject: null }
+      { ...event, ...quiet, eventId: '9007199254740992', eventCode: 'job.execution-succeeded', entityId: '9007199254740993', subject: null }
     ]
   });
   await page.goto('/#/events?ns=billing');
@@ -1528,12 +1528,11 @@ test('an ended session shows one banner and sends nothing more until reload', as
   expect(sentAfter).toBe(first);
 });
 
-test('a caller holding read and control acts on jobs, but cannot delete, clone, or enqueue', async ({ page }) => {
+test('a caller holding read and control acts on jobs, but cannot clone or enqueue', async ({ page }) => {
   await mockDashboard(page, { controls: true, permissions: ['acta.read', 'acta.control'] });
   await page.goto(`/#/jobs/${jobRef}`);
 
   await expect(page.getByRole('button', { name: 'Run again' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Delete record' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Clone' })).toHaveCount(0);
   await expect(page.locator('.mode-chip')).toHaveCount(0);
 });
@@ -1561,16 +1560,7 @@ test('a caller holding read and enqueue clones a job, and acts on none', async (
   await page.locator('.detail-actions > summary').click();
   await expect(page.getByRole('link', { name: 'Clone job', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Run again' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Delete record' })).toHaveCount(0);
-});
-
-test('a caller holding read and admin deletes a record, and runs nothing again', async ({ page }) => {
-  await mockDashboard(page, { controls: true, permissions: ['acta.read', 'acta.admin'] });
-  await page.goto(`/#/jobs/${jobRef}`);
-
-  await page.locator('.detail-actions > summary').click();
-  await expect(page.getByRole('button', { name: 'Delete record' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Run again' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Raise signal' })).toHaveCount(0);
 });
 
 test('a reader on a host with controls on sees no control and the read-only chip', async ({ page }) => {
@@ -2120,23 +2110,40 @@ test('a permanent job states its failures and budget per firing', async ({ page 
 });
 
 test('a control in flight from the status panel holds the Actions menu too', async ({ page }) => {
-  await mockDashboard(page, { controls: true });
+  await mockDashboard(page, { controls: true, jobRow: { ...job, status: 'paused' } });
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route(`**/api/v1/jobs/${jobRef}/restart`, async (route) => {
+  await page.route(`**/api/v1/jobs/${jobRef}/resume`, async (route) => {
     await held;
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ action: 'applied', status: 'ready' }) });
   });
   await page.goto(`/#/jobs/${jobRef}?ns=billing`);
 
-  await page.getByRole('region', { name: 'Job status' }).getByRole('button', { name: 'Run again' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel(/Reason \(required/).fill('Provider recovered; operator retry.');
-  await dialog.getByRole('button', { name: 'Run again' }).click();
+  await page.getByRole('region', { name: 'Job status' }).getByRole('button', { name: 'Resume' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Resume job' }).click();
   await page.locator('.detail-actions > summary').click();
-  await expect(page.locator('.detail-action-content').getByRole('button', { name: 'Delete record' })).toBeDisabled();
+  await expect(page.locator('.detail-action-content').getByRole('heading', { name: 'Job actions' })).toBeVisible();
+  await expect(page.locator('.detail-action-content').getByRole('button', { name: 'Cancel job' })).toBeDisabled();
   release();
-  await expect(page.locator('.detail-action-content').getByRole('button', { name: 'Delete record' })).toBeEnabled();
+  await expect(page.locator('.detail-action-content').getByRole('button', { name: 'Cancel job' })).toBeEnabled();
+});
+
+test("a failed job's Actions menu leaves out the job actions section when its one control sits beside the state", async ({ page }) => {
+  await mockDashboard(page, { controls: true });
+  await page.goto(`/#/jobs/${jobRef}?ns=billing`);
+
+  await expect(page.getByRole('region', { name: 'Job status' }).getByRole('button', { name: 'Run again' })).toBeVisible();
+  await page.locator('.detail-actions > summary').click();
+  const menu = page.locator('.detail-action-content');
+  await expect(menu.getByRole('button', { name: 'Raise signal', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Clone job', exact: true })).toBeVisible();
+  await expect(menu.getByRole('heading', { name: 'Job actions' })).toHaveCount(0);
+  // The left-out section leaves no gap: the signal form, the menu's first item, starts at the menu's padding.
+  const gap = await menu.evaluate((content) => {
+    const first = content.querySelector('#job-signals')!.getBoundingClientRect().top;
+    return first - content.getBoundingClientRect().top - content.clientTop - parseFloat(getComputedStyle(content).paddingTop);
+  });
+  expect(Math.round(gap)).toBe(0);
 });
 
 test('going back to an execution link shows its timeline again', async ({ page }) => {
@@ -2239,9 +2246,9 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>]> = [
     await expect(page.locator('.technical-popover:popover-open').getByRole('button', { name: 'Copy idempotency key' })).toBeVisible();
   }],
   ['job-detail', 'a job\'s Actions menu', async (page) => {
-    await openJob(page);
+    await openJob(page, { controls: true, jobRow: { ...job, status: 'paused' } });
     await page.locator('.detail-actions > summary').click();
-    await expect(page.getByRole('button', { name: 'Delete record', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cancel job', exact: true })).toBeVisible();
   }],
   ['job-detail', 'a confirmation', async (page) => {
     await openJob(page);

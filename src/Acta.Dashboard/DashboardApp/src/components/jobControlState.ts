@@ -11,10 +11,9 @@ export interface JobControlState {
   canCancel: boolean;
   canReschedule: boolean;
   canReprioritize: boolean;
-  canPurge: boolean;
 }
 
-export function jobControlState(status: string, kind = 'ordinary'): JobControlState {
+export function jobControlState(status: string): JobControlState {
   const terminal = TERMINAL_STATUSES.includes(status);
   return {
     canPause: !terminal && status !== 'paused',
@@ -24,9 +23,6 @@ export function jobControlState(status: string, kind = 'ordinary'): JobControlSt
     // RescheduleAsync: applies to Paused/Suspended/Ready; an in-flight or terminal row is rejected.
     canReschedule: !terminal && status !== 'executing',
     // ReprioritizeAsync: any non-terminal row (including in-flight) accepts a new priority.
-    canReprioritize: !terminal,
-    // PurgeAsync: a terminal job, or a recurring job's Idle slot being decommissioned (the server checks
-    // that nothing pins it).
-    canPurge: terminal || (kind === 'permanent' && status === 'idle')
+    canReprioritize: !terminal
   };
 }

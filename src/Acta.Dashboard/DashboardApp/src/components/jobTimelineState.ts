@@ -21,7 +21,7 @@ export function matchesTimelineCategory(evt: TimelineEvent, category: TimelineCa
   if (category === 'all') return true;
   if (category === 'failure') return FAILURE_CODES.has(code) || code === 'job.cancelled';
   if (category === 'control') {
-    return /job\.(paused|resumed|restarted|cancelled|rescheduled|reprioritized|purged)/.test(code);
+    return /job\.(paused|resumed|restarted|cancelled|rescheduled|reprioritized)/.test(code);
   }
   if (category === 'signal') return code.startsWith('job.signal-');
   if (category === 'schedule') return code.startsWith('schedule.');
@@ -74,8 +74,6 @@ export function timelinePresentation(evt: TimelineEvent): TimelinePresentation {
       return { icon: 'reload', tone: 'run', title: 'Restarted' };
     case 'job.reprioritized':
       return { icon: 'person', tone: 'held', title: 'Priority changed' };
-    case 'job.purged':
-      return { icon: 'x-circle', tone: 'bad', title: 'Purged' };
     case 'job.input-updated':
       return { icon: 'person', tone: 'held', title: 'Input updated' };
     case 'job.state-reset':

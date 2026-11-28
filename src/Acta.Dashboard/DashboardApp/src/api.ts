@@ -267,7 +267,7 @@ export async function controlRequest<TResult extends { action: string }>(
 
 export type ControlAction = 'applied' | 'not-found' | 'rejected' | 'accepted' | 'version-conflict';
 
-// All seven job-control verbs (pause/resume/restart/cancel/reschedule/reprioritize/purge) return this
+// The job-control verbs (pause/resume/restart/cancel/reschedule/reprioritize) return this
 // shape at `jobs/{jobRef}/{action}`; JobControls.svelte drives them all through useControlMutation
 // (api.ts's controlRequest, via useControlMutation.ts) rather than a per-verb fetch function. Of these and
 // the input update, only the input update sends expectedVersion, so only it meets 'version-conflict' here.

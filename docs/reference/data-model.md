@@ -136,7 +136,7 @@ One durable row per `(JobId, Kind, CheckpointName)`: variables, signals, sleep t
 
 | Column | Kind | Size | Nullable | Default | Codes | Description |
 |---|---|---|---|---|---|---|
-| `job_id`<a id="column-acta-checkpoints--job-id"></a> | `Int64` | · | no | · | PK | Owning Job; purge and retention delete a job's checkpoints with it. Leading column of the composite PK. |
+| `job_id`<a id="column-acta-checkpoints--job-id"></a> | `Int64` | · | no | · | PK | Owning Job; retention deletes a job's checkpoints with it. Leading column of the composite PK. |
 | `checkpoint_kind_code`<a id="column-acta-checkpoints--checkpoint-kind-code"></a> | `Byte` | · | no | · | [`CheckpointKindCode`](./code-families.md#code-family-checkpointkindcode) (`checkpoint-kind`) | Which feature owns this checkpoint, one of `CheckpointKindCode`. Part of the composite PK, so identical names under different kinds never collide. |
 | `checkpoint_name`<a id="column-acta-checkpoints--checkpoint-name"></a> | `AsciiString` | 128 | no | · | PK | Checkpoint name. Dotted-kebab ASCII for user variables and signals; `sys.progress` for the progress checkpoint; `sys.child.{childRef}` for child latches; `sys.wait-group.{hash}` for a bounded group wait's shared deadline; `sys.firing` for the scheduler's envelope. The `sys.` prefix stays system-reserved for user-writable kinds. Part of the composite PK. |
 | `checkpoint_status_code`<a id="column-acta-checkpoints--checkpoint-status-code"></a> | `Byte` | · | yes | · | [`CheckpointStatusCode`](./code-families.md#code-family-checkpointstatuscode) (`checkpoint-status`) | `Pending` / `Set` / `Expired` (signals, child latches), `Pending` / `Consumed` (timers), or `Pending` / an outcome (the firing envelope). NULL for the stateless kinds (variable, progress). Bound to `Kind` with `DueAtUtc` by `ck_checkpoints_kind_shape`. |
@@ -336,7 +336,7 @@ One row in `acta.jobs`, Acta's only work unit: the append-mostly identity/input 
 | Column | Kind | Size | Nullable | Default | Codes | Description |
 |---|---|---|---|---|---|---|
 | `job_id`<a id="column-acta-jobs--job-id"></a> | `Int64` | · | no | `Identity` | PK | Primary key and internal engine identity, used by every join, claim, event, and lock; the public handle is `JobRef`. Provider-native IDENTITY: the database assigns the id at INSERT, and `enqueue_jobs` correlates the `RETURNING`/`OUTPUT` rows back to their input via the caller-supplied `JobRef` (insertion order is not guaranteed). |
-| `job_ref`<a id="column-acta-jobs--job-ref"></a> | `Guid` | · | no | · | · | The public reference clients see in place of the numeric id ("job_" plus the Guid's 32 hex digits), minted in C# as a UUIDv7 (`New`); the enqueue routines default a missing one, which no C# path relies on. It is copied onto alerts, and a purge leaves it in the job.purged event's details; it is never used for joins, claim order, or keyset paging. |
+| `job_ref`<a id="column-acta-jobs--job-ref"></a> | `Guid` | · | no | · | · | The public reference clients see in place of the numeric id ("job_" plus the Guid's 32 hex digits), minted in C# as a UUIDv7 (`New`); the enqueue routines default a missing one, which no C# path relies on. It is copied onto alerts, and it is never used for joins, claim order, or keyset paging. |
 | `job_kind_code`<a id="column-acta-jobs--job-kind-code"></a> | `Byte` | · | no | · | [`JobKindCode`](./code-families.md#code-family-jobkindcode) (`job-kind`) | Ordinary, or the permanent job of a scheduled definition (`ux_jobs_slot` allows one per definition). Written at insert, never mutated: what the row is does not depend on the schedules it owns or on its key. |
 | `namespace_id`<a id="column-acta-jobs--namespace-id"></a> | `Int32` | · | no | · | · | Service-owned execution boundary and the hot-path claim filter. FK semantics enforced by SP, not DB. |
 | `definition_id`<a id="column-acta-jobs--definition-id"></a> | `Int32` | · | no | · | · | Surrogate key into `definitions`; keeps the hot row narrow. |
@@ -373,7 +373,7 @@ One row in `acta.jobs`, Acta's only work unit: the append-mostly identity/input 
 
 ### `acta.jobs_state` <a id="entity-acta-jobs-state"></a>
 
-The hot, mutable state of one job, one row per `jobs` row, split out so claim and complete churn never rewrites the identity and input row. Every state transition updates it and bumps `Version`, the CAS token; the lease (`LeasedByWorkerId`, `LeaseExpiresAtUtc`) lives here too, so a claim is one update and a heartbeat extends the lease without bumping the version. The creation instant is on the jobs row. No foreign key ties it to its job: enqueue writes both rows in one transaction and every purge deletes both, and a key's check on each enqueue read the new job row on the last page every concurrent enqueue was writing.
+The hot, mutable state of one job, one row per `jobs` row, split out so claim and complete churn never rewrites the identity and input row. Every state transition updates it and bumps `Version`, the CAS token; the lease (`LeasedByWorkerId`, `LeaseExpiresAtUtc`) lives here too, so a claim is one update and a heartbeat extends the lease without bumping the version. The creation instant is on the jobs row. No foreign key ties it to its job: enqueue writes both rows in one transaction and retention deletes both, and a key's check on each enqueue read the new job row on the last page every concurrent enqueue was writing.
 
 **CLR type** `Acta.JobStateEntity` · **Primary key** `pk_jobs_state` (`job_id`)
 
@@ -381,7 +381,7 @@ The hot, mutable state of one job, one row per `jobs` row, split out so claim an
 
 | Column | Kind | Size | Nullable | Default | Codes | Description |
 |---|---|---|---|---|---|---|
-| `job_id`<a id="column-acta-jobs-state--job-id"></a> | `Int64` | · | no | · | PK | Owning Job; primary key, 1:1 with `jobs` and written in the same enqueue transaction. No foreign key (see the entity summary): purge and retention delete this row with the job. Supplied by enqueue, never DB-assigned. |
+| `job_id`<a id="column-acta-jobs-state--job-id"></a> | `Int64` | · | no | · | PK | Owning Job; primary key, 1:1 with `jobs` and written in the same enqueue transaction. No foreign key (see the entity summary): retention deletes this row with the job. Supplied by enqueue, never DB-assigned. |
 | `namespace_id`<a id="column-acta-jobs-state--namespace-id"></a> | `Int32` | · | no | · | · | Immutable copy of the owning Job's namespace, denormalized so the hot claim and the reclaim filter and seek without joining `jobs` (`ix_jobs_state_claim_ready` leads with it). Written once at insert, never updated. |
 | `lane_id`<a id="column-acta-jobs-state--lane-id"></a> | `Int64` | · | yes | · | · | The owning Job's lane, NULL for an unlaned Job. Written once at insert, never updated. A laned Job enters Ready only while no older member of its lane is unfinished; otherwise it enters `Blocked` and the settle of the member ahead of it promotes it. |
 | `lane_position`<a id="column-acta-jobs-state--lane-position"></a> | `Int64` | · | yes | · | · | The Job's place in its lane, taken from `lanes.last_position` under the lane lock at enqueue, NULL for an unlaned Job. A lane runs its members in position order, and an older member is one with a lower position. Written once at insert, never updated, so a restarted Job keeps its place. |
@@ -559,7 +559,7 @@ One named recurring schedule of a definition, with its own identity: its declara
 |---|---|---|---|---|---|---|
 | `schedule_id`<a id="column-acta-schedules--schedule-id"></a> | `Int32` | · | no | `Identity` | PK | Primary key and the schedule's identity, database-assigned at INSERT and never reused. `schedules_state` is keyed by it. Internal: the public selector is the three-part path. |
 | `namespace_id`<a id="column-acta-schedules--namespace-id"></a> | `Int32` | · | no | · | · | The definition's namespace, written once at insert. The startup reconcile reads a namespace's schedules by it. |
-| `job_id`<a id="column-acta-schedules--job-id"></a> | `Int64` | · | yes | · | · | The permanent job this schedule fires, NULL for a PerOccurrence definition. The job owns its schedules, and purge and retention delete them with it. |
+| `job_id`<a id="column-acta-schedules--job-id"></a> | `Int64` | · | yes | · | · | The permanent job this schedule fires, NULL for a PerOccurrence definition. The job owns its schedules, and retention deletes them with it. |
 | `definition_id`<a id="column-acta-schedules--definition-id"></a> | `Int32` | · | no | · | · | The definition the schedule belongs to, written at INSERT and never mutated. With the name it is the key registration and the schedule verbs find the row by, with a permanent job or without. |
 | `schedule_name`<a id="column-acta-schedules--schedule-name"></a> | `AsciiString` | 128 | no | · | · | Operator-readable schedule name, unique within its definition. It matches the `[Schedule(name)]` attribute parameter. Kebab-case ASCII. The `sys.` prefix is reserved for system-owned schedule names, for parity with the other Name columns. |
 | `expression`<a id="column-acta-schedules--expression"></a> | `AsciiString` | 128 | no | · | · | Cron or interval duration, human ("5m") or ISO 8601 ("PT5M"); `expression` holds the calendar's name when the kind is Calendar. |
@@ -652,7 +652,7 @@ The durable outcome of one step, one row per `(JobId, StepName)`, written by `st
 
 | Column | Kind | Size | Nullable | Default | Codes | Description |
 |---|---|---|---|---|---|---|
-| `job_id`<a id="column-acta-steps--job-id"></a> | `Int64` | · | no | · | PK | Owning Job; purge and retention delete a job's steps with it. The key's first column. |
+| `job_id`<a id="column-acta-steps--job-id"></a> | `Int64` | · | no | · | PK | Owning Job; retention deletes a job's steps with it. The key's first column. |
 | `step_name`<a id="column-acta-steps--step-name"></a> | `AsciiString` | 128 | no | · | PK | Step name. Kebab-case ASCII. The key's second column. |
 | `step_status_code`<a id="column-acta-steps--step-status-code"></a> | `Byte` | · | no | · | [`StepStatusCode`](./code-families.md#code-family-stepstatuscode) (`step-status`) | `Pending` until the step succeeds; `Succeeded`, `Failed`, or `Interrupted` on terminal. |
 | `failure_message`<a id="column-acta-steps--failure-message"></a> | `UnicodeString` | 512 | yes | · | · | Operator-readable failure of an at-most-once step, set on its terminal `Failed` or `Interrupted` row and NULL on every other row; truncated by `MessageTruncator`. |

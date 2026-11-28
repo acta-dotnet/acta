@@ -9,8 +9,8 @@ namespace Acta.Tests.Conformance.Operations.Jobs;
 /// <summary>
 /// Conformance for the operator guide's table "What each verb does from each status": a verb applies, is already in
 /// state, or is rejected by the job's status alone, and an applied verb leaves the job in the status the table names.
-/// The refusals that depend on more than the status (a job with children, a lane's other members, an outstanding
-/// firing, a live schedule) have specs of their own, as do a purge and an input update of an Idle permanent job. A
+/// The refusals that depend on more than the status (a lane's other members, an outstanding firing) have specs of
+/// their own, as does an input update of an Idle permanent job. A
 /// status is staged on the row, so the matrix holds the verbs' status rules, not what a real wait or attempt adds to them.
 /// </summary>
 [ConformanceSpec(
@@ -42,7 +42,6 @@ public sealed class JobControlStatusMatrixSpec : ActaRuntimeTestBase<Conformance
     [InlineData("resume", "---A----")]
     [InlineData("restart", "AAAA-AAA")]
     [InlineData("cancel", "AAAAA--=")]
-    [InlineData("purge", "-----AAA")]
     [InlineData("reschedule", "AAAA----")]
     [InlineData("reprioritize", "AAAAA---")]
     [InlineData("input", "AAAA-AAA")]
@@ -83,16 +82,15 @@ public sealed class JobControlStatusMatrixSpec : ActaRuntimeTestBase<Conformance
     }
 
     /// <summary>
-    /// The table's "Result on applied": where the verb leaves the job, null when the row is gone. A lane follower stays
-    /// behind its head, and a staged Suspended job waits on nothing a signal could release.
+    /// The table's "Result on applied": where the verb leaves the job. A lane follower stays behind its head, and a staged
+    /// Suspended job waits on nothing a signal could release.
     /// </summary>
-    private static JobStatusCode? After(string verb, JobStatusCode from) =>
+    private static JobStatusCode After(string verb, JobStatusCode from) =>
         verb switch
         {
             "pause" => JobStatusCode.Paused,
             "resume" => JobStatusCode.Ready,
             "cancel" => JobStatusCode.Cancelled,
-            "purge" => null,
             "restart" or "reschedule" => from == JobStatusCode.Blocked ? JobStatusCode.Blocked : JobStatusCode.Ready,
             _ => from,
         };
@@ -113,7 +111,6 @@ public sealed class JobControlStatusMatrixSpec : ActaRuntimeTestBase<Conformance
             "resume" => (await Jobs.ResumeAsync(job, ct: ct)).Action,
             "restart" => (await Jobs.RestartAsync(job, ct: ct)).Action,
             "cancel" => (await Jobs.CancelAsync(job, ct: ct)).Action,
-            "purge" => (await Jobs.PurgeAsync(job, ct: ct)).Action,
             "reschedule" => (await Jobs.RescheduleAsync(job, DateTime.UtcNow.AddHours(1), ct: ct)).Action,
             "reprioritize" => (await Jobs.ReprioritizeAsync(job, JobPriorityCode.High, ct: ct)).Action,
             "input" => (await Jobs.UpdateInputAsync(job, JobPayload.Json(new LaneStep("", "updated")), ct: ct)).Action,

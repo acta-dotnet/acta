@@ -122,7 +122,6 @@ GET /acta/api/v1/jobs -&gt; 200 OK
 /pause -&gt; 403 Forbidden: This operation needs the acta.control permission.
 POST /acta/api/v1/jobs -&gt; 201 Created
 /pause -&gt; 200 OK
-/purge -&gt; 403 Forbidden: This operation needs the acta.admin permission.
 /suspend -&gt; 403 Forbidden: This operation needs the acta.admin permission.
 /suspend -&gt; 200 OK
 /resume -&gt; 200 OK</code></pre></figure>
@@ -132,7 +131,7 @@ POST /acta/api/v1/jobs -&gt; 201 Created
 <details class="step lab-notes" id="notes"><summary>Notes on the program</summary>
 <p><code>RequirePermissions = true</code> makes Acta authorize every route of its HTTP API, reads included, against the host's policy named for the route's permission: <code>acta.read</code>, <code>acta.enqueue</code>, <code>acta.control</code>, or <code>acta.admin</code>, the constants of <code>ActaPermissions</code>. The host defines the four policies with <code>AddAuthorization</code>, each requiring a claim here. The host also owns authentication, and Acta ships none, so the program defines a header scheme of its own that believes the permission a caller names, which only a demo may do.</p>
 <p>The run calls the API in-process as callers holding one permission each and prints what the server answered:</p>
-<ul class="plain"><li>With no credential, <code>GET /acta/api/v1/jobs</code> answers 401.</li><li><code>acta.read</code> reads the jobs list (200) and is refused pausing a job (403, whose detail names <code>acta.control</code>).</li><li><code>acta.enqueue</code> enqueues a job (201) and is refused pausing it (403).</li><li><code>acta.control</code> pauses it (200) and is refused purging it and suspending the namespace (403, naming <code>acta.admin</code>).</li><li><code>acta.admin</code> suspends and resumes the namespace (200).</li></ul>
+<ul class="plain"><li>With no credential, <code>GET /acta/api/v1/jobs</code> answers 401.</li><li><code>acta.read</code> reads the jobs list (200) and is refused pausing a job (403, whose detail names <code>acta.control</code>).</li><li><code>acta.enqueue</code> enqueues a job (201) and is refused pausing it (403).</li><li><code>acta.control</code> pauses it (200) and is refused suspending the namespace (403, naming <code>acta.admin</code>).</li><li><code>acta.admin</code> suspends and resumes the namespace (200).</li></ul>
 <p>Each operation names the permission it needs as <code>x-acta-permission</code> in the <a href="https://github.com/acta-dotnet/acta/blob/main/docs/reference/openapi.json">OpenAPI document</a>.</p>
 <h3>Run the experiment</h3>
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/400-observability-and-alerts/413-http-api-authorization</code></pre></figure>

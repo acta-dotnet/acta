@@ -51,7 +51,6 @@ public sealed class PersistedCodeContractTests
         EventCode.JobInputUpdated=14|job.input-updated
         EventCode.JobNoteRecorded=15|job.note-recorded
         EventCode.JobPaused=16|job.paused
-        EventCode.JobPurged=17|job.purged
         EventCode.JobReprioritized=18|job.reprioritized
         EventCode.JobRescheduled=19|job.rescheduled
         EventCode.JobRestarted=20|job.restarted
@@ -200,7 +199,7 @@ public sealed class PersistedCodeContractTests
         WorkerStatusCode.Dead=200|dead
         """;
 
-    private const string ExpectedDescriptionHash = "248CF1CEA467A85EE15BD8E11552A68CA8E588DB8605FB07D0656058A6EE1BD2";
+    private const string ExpectedDescriptionHash = "59223818F74CD809FBC81AE390FAB8EE1D5B19BC6D7BB7828790E2AF21F28841";
 
     [Fact]
     public void Frozen_contract_covers_every_family_and_value()
@@ -213,7 +212,7 @@ public sealed class PersistedCodeContractTests
         var actual = families.SelectMany(ReadFamily).ToDictionary(x => x.Key, StringComparer.Ordinal);
 
         Assert.Equal(31, families.Length);
-        Assert.Equal(189, expected.Count);
+        Assert.Equal(188, expected.Count);
         Assert.Equal(expected.Keys.Order(), actual.Keys.Order());
 
         foreach (var (key, contract) in expected)
@@ -224,8 +223,8 @@ public sealed class PersistedCodeContractTests
             Assert.False(string.IsNullOrWhiteSpace(value.Description));
         }
 
-        Assert.Equal(189, CodeManifests.All.Count);
-        Assert.Equal(49, Enum.GetValues<EventCode>().Length);
+        Assert.Equal(188, CodeManifests.All.Count);
+        Assert.Equal(48, Enum.GetValues<EventCode>().Length);
 
         Assert.Equal((byte)200, (byte)JobStatusCode.Failed);
         Assert.Equal((byte)200, (byte)StepStatusCode.Failed);
@@ -234,7 +233,7 @@ public sealed class PersistedCodeContractTests
         Assert.Equal((byte)200, (byte)WorkerStatusCode.Dead);
 
         var payloads = new[] { JobPayloadFormat.None, JobPayloadFormat.Json, JobPayloadFormat.Bytes };
-        Assert.Equal(192, actual.Count + payloads.Length);
+        Assert.Equal(191, actual.Count + payloads.Length);
         Assert.Equal([0, 1, 2], payloads.Select(p => (int)p.Id));
 
         var canonical = string.Join(
@@ -322,14 +321,15 @@ public sealed class PersistedCodeContractTests
     }
 
     [Theory]
-    [InlineData(typeof(EventCode))]
-    [InlineData(typeof(EntityCode))]
-    public void A_catalogue_family_is_one_run_from_one(Type family)
+    [InlineData(typeof(EventCode), new byte[] { 17 })]
+    [InlineData(typeof(EntityCode), new byte[0])]
+    public void A_catalogue_family_is_one_run_from_one(Type family, byte[] unused)
     {
-        // Unspecified is 0 and the members follow without a gap, so a new one takes the highest id plus one.
+        // Unspecified is 0 and the members follow without a gap but the ids of removed codes, which stay unused, so a
+        // new one takes the highest id plus one.
         var ids = Enum.GetValuesAsUnderlyingType(family).Cast<byte>().Order().ToArray();
 
-        Assert.Equal(Enumerable.Range(0, ids.Length).Select(id => (byte)id), ids);
+        Assert.Equal(Enumerable.Range(0, ids.Length + unused.Length).Select(id => (byte)id).Except(unused), ids);
     }
 
     [Fact]

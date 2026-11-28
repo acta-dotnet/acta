@@ -118,7 +118,6 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | `ListJobSteps` | `IJobs.ListStepsAsync` | `GET /jobs/{jobRef}/steps` (`listJobSteps`, `acta.read`) | · | inline | · | `ListJobStepsSpec` |
 | `ListJobsByRef` | · | · | · | inline | · | `ListJobsByRefSpec` |
 | `PauseJob` | `IJobs.PauseAsync` | `POST /jobs/{jobRef}/pause` (`pauseJob`, `acta.control`) | `pause` | inline | `events`, `jobs_state`, `lanes` | `PauseJobSpec` |
-| `PurgeJob` | `IJobs.PurgeAsync` | `POST /jobs/{jobRef}/purge` (`purgeJob`, `acta.admin`) | · | inline | `alerts`, `checkpoints`, `events`, `jobs`, `jobs_state`, `schedules`, `schedules_state`, `steps`, `tags` | `PurgeJobSpec` |
 | `ReprioritizeJob` | `IJobs.ReprioritizeAsync` | `POST /jobs/{jobRef}/reprioritize` (`reprioritizeJob`, `acta.control`) | · | inline | `events`, `jobs_state` | `ReprioritizeJobSpec` |
 | `RescheduleJob` | `IJobs.RescheduleAsync` | `POST /jobs/{jobRef}/reschedule` (`rescheduleJob`, `acta.control`) | · | inline | `checkpoints`, `events`, `jobs_state`, `lanes` | `RescheduleJobSpec` |
 | `ResetJobState` | · | · | · | inline | `checkpoints`, `events`, `jobs_state`, `steps` | `ResetJobStateSpec` |

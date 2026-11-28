@@ -67,7 +67,7 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     }
 
     [Fact(DisplayName = "Alert list keeps the job ref after the job row is gone")]
-    public async Task Alert_list_keeps_job_ref_after_job_purge()
+    public async Task Alert_list_keeps_job_ref_after_the_job_row_is_gone()
     {
         var ct = TestContext.Current.CancellationToken;
         var queries = Services.GetRequiredService<IActaOperations>();
@@ -87,7 +87,7 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             ct
         );
 
-        // Direct DB delete (not the operator purge verb): jobs has no FK to alerts, so this proves the
+        // Direct DB delete, since retention takes a job's alerts with it: jobs has no FK to alerts, so this proves the
         // list read itself keeps job_ref from the alert's own column, not by joining back to jobs.
         await Db.ExecuteRawAsync("DELETE FROM {schema}.jobs WHERE job_id = @p_id", ct, ("@p_id", completed.JobId));
 

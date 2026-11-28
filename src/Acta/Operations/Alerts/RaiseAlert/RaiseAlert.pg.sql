@@ -1,6 +1,6 @@
 -- One batch, one transaction; only the final SELECT selects a column. The job row is locked before any of
--- its alert rows, the order purge_job takes with FOR UPDATE (docs/sql-internals.md, "Alert lock
--- order"), so a raise waits out a purge of its job. FOR SHARE, not FOR KEY SHARE: see that section.
+-- its alert rows, the order retention's job sweep takes with FOR UPDATE (docs/sql-internals.md, "Alert
+-- lock order"), so a raise waits out a delete of its job. FOR SHARE, not FOR KEY SHARE: see that section.
 SELECT FROM (SELECT j.job_id FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id FOR SHARE) raise_alert_lock;
 
 -- An unknown namespace or job is refused before anything is written; the anonymous block only raises.

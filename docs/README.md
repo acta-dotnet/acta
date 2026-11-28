@@ -39,7 +39,7 @@ Each line is one thing you are trying to do, with the shortest complete path thr
 
 ## Run in production
 
-- [Operator guide](./operator-guide.md): how do I deploy, monitor, control, and troubleshoot Acta? Its sections: [control verbs](./operator-guide.md#control-verbs), [the control CLI](./operator-guide.md#built-in-control-cli), [HTTP API and dashboard](./operator-guide.md#http-api-and-dashboard), [retention and purge](./operator-guide.md#retention-and-purge), [production deployment](./operator-guide.md#production-guide), [alerting](./operator-guide.md#alerting), [failure modes](./operator-guide.md#what-happens-if), [troubleshooting](./operator-guide.md#troubleshooting), and [SQL recipes](./operator-guide.md#sql-recipes).
+- [Operator guide](./operator-guide.md): how do I deploy, monitor, control, and troubleshoot Acta? Its sections: [control verbs](./operator-guide.md#control-verbs), [the control CLI](./operator-guide.md#built-in-control-cli), [HTTP API and dashboard](./operator-guide.md#http-api-and-dashboard), [retention](./operator-guide.md#retention), [production deployment](./operator-guide.md#production-guide), [alerting](./operator-guide.md#alerting), [failure modes](./operator-guide.md#what-happens-if), [troubleshooting](./operator-guide.md#troubleshooting), and [SQL recipes](./operator-guide.md#sql-recipes).
 - [Release notes](./release-notes.md): what changed in each release, and what must I change to upgrade?
 
 ## Look up details

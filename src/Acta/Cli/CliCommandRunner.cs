@@ -242,8 +242,8 @@ internal sealed class CliCommandRunner(
     }
 
     /// <summary>
-    /// Whether the job still exists. The verbs resolve their target up front, but a purge or a
-    /// retention sweep can delete the row before the verb's own read lands - and an absent row and an
+    /// Whether the job still exists. The verbs resolve their target up front, but a retention
+    /// sweep can delete the row before the verb's own read lands - and an absent row and an
     /// absent payload are the same <c>null</c> to <c>GetResultAsync</c>. Probed only when the output
     /// would otherwise be empty, so the happy path still costs one read.
     /// </summary>

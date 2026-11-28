@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Xunit;
 
 namespace Acta.Tests.Conformance.Testing;
 
@@ -111,5 +112,48 @@ internal static class RetentionTestOps
 
             await Task.Delay(25, ct);
         }
+    }
+
+    /// <summary>
+    /// Deletes one finished job as <c>sys.retention</c> does, leaving its events: its creation and its retention go a day
+    /// into the past, and the sweep repeats until the row is gone. The job has no child, as retention deletes a tree
+    /// from its leaves.
+    /// </summary>
+    public static async Task ExpireJobAsync(IServiceProvider services, int namespaceId, long jobId, CancellationToken ct)
+    {
+        await AgeJobAsync(services, jobId, ct);
+        await SweepUntilGoneAsync(services, namespaceId, jobId, ct);
+    }
+
+    /// <summary>Moves one finished job's creation and retention a day into the past, so the next sweep deletes it.</summary>
+    public static async Task AgeJobAsync(IServiceProvider services, long jobId, CancellationToken ct)
+    {
+        var db = services.GetRequiredService<IDbSession>();
+        var aged = DateTime.UtcNow.AddDays(-1);
+        await db.ExecuteRawAsync(
+            "UPDATE {schema}.jobs SET created_at_utc = @p_created WHERE job_id = @p_id",
+            ct,
+            ("@p_created", aged),
+            ("@p_id", jobId)
+        );
+        await db.From<JobStateEntity>()
+            .Where(r => r.Id == jobId)
+            .UpdateOnlyAsync(() => new JobStateEntity { RetentionUntilUtc = aged }, ct);
+    }
+
+    /// <summary>Sweeps the namespace as <c>sys.retention</c> does until the aged job is gone.</summary>
+    public static async Task SweepUntilGoneAsync(IServiceProvider services, int namespaceId, long jobId, CancellationToken ct)
+    {
+        var db = services.GetRequiredService<IDbSession>();
+        await PurgeUntilAsync(
+            services,
+            namespaceId,
+            retentionDays: 30,
+            batchSize: 1000,
+            maxIterations: 50,
+            async () => await db.From<JobEntity>().Where(j => j.Id == jobId).SingleOrDefaultAsync(ct) is null,
+            ct
+        );
+        Assert.Null(await db.From<JobEntity>().Where(j => j.Id == jobId).SingleOrDefaultAsync(ct));
     }
 }

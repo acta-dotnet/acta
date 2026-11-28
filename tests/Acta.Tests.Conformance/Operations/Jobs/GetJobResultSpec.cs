@@ -66,7 +66,7 @@ public sealed class GetJobResultSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var ct = TestContext.Current.CancellationToken;
         var handle = await Jobs.EnqueueAsync(new AddNumbers(2, 3), ct: ct);
         await Runtime.RunOnceAsync(handle, ct);
-        Assert.Equal(ControlAction.Applied, (await Jobs.PurgeAsync(handle, ct: ct)).Action);
+        await RetentionTestOps.ExpireJobAsync(Services, Runtime.RegisteredNamespaceIds[TestNamespace], handle.JobId, ct);
 
         var result = await Assert.ThrowsAsync<InvalidOperationException>(async () => await handle.GetResultAsync<AddNumbersResult>(ct));
         var input = await Assert.ThrowsAsync<InvalidOperationException>(async () => await Jobs.GetInputAsync<AddNumbers>(handle, ct));

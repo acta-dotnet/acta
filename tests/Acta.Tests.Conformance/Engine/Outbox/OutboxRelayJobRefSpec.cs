@@ -176,7 +176,7 @@ public sealed class OutboxRelayJobRefSpec : OutboxRelayIntegrationBase
         var jobRef = new JobRef(seed.JobRef);
         var purgedId = (await Jobs.GetAsync(jobRef, ct))!.JobId;
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(jobRef, ct: ct)).Action);
-        Assert.Equal(ControlAction.Applied, (await Jobs.PurgeAsync(jobRef, ct: ct)).Action);
+        await RetentionTestOps.ExpireJobAsync(Services, NamespaceId, purgedId, ct);
 
         var (summary, _) = await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct);
 

@@ -126,7 +126,7 @@
           { label: 'Modified', value: alert.modifiedAtUtc, kind: 'time' },
           { label: 'Acknowledged', value: alert.acknowledgedAtUtc, kind: 'time' },
           { label: 'Resolved', value: alert.resolvedAtUtc, kind: 'time' },
-          { label: 'Subject', value: alert.jobRef ? null : 'Namespace-scoped, or the subject job has been purged.', wide: true },
+          { label: 'Subject', value: alert.jobRef ? null : 'Namespace-scoped.', wide: true },
         ]} />
       </FocusDisclosure>
     </DetailLayout>

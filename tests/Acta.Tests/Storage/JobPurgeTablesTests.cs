@@ -5,19 +5,18 @@ using Xunit;
 namespace Acta.Tests.Storage;
 
 /// <summary>
-/// The manual purge and the retention job delete each name every table that holds a job's rows, so a table added to a
-/// job is deleted by both or the two lists drift apart.
+/// The retention job's job sweep names every table that holds a job's rows, so a table added to a job is deleted with it.
 /// </summary>
 public sealed partial class JobPurgeTablesTests
 {
-    // A lock's job_id names the job holding it, and the lock goes with its own expiry, so neither purge deletes it.
+    // A lock's job_id names the job holding it, and the lock goes with its own expiry, so the job sweep does not delete it.
     private static readonly string[] NotOwned = ["locks"];
 
     [Theory]
     [InlineData("pg")]
     [InlineData("mssql")]
     [InlineData("sqlite")]
-    public void Both_purges_delete_every_table_that_holds_a_jobs_rows(string dialect)
+    public void The_job_sweep_deletes_every_table_that_holds_a_jobs_rows(string dialect)
     {
         string[] owned =
         [
@@ -29,17 +28,14 @@ public sealed partial class JobPurgeTablesTests
         ];
         Assert.Contains("steps", owned);
 
-        foreach (var stem in new[] { "PurgeJob", "PurgeExpiredJobs" })
-        {
-            var deleted = DeleteTarget()
-                .Matches(SqlCommentPolicyAssert.MaskStringsAndComments(ProviderSqlResources.Read(dialect, stem)))
-                .Select(m => m.Groups[1].Value)
-                .ToHashSet(StringComparer.Ordinal);
-            Assert.True(
-                owned.All(deleted.Contains),
-                $"{stem}.{dialect}.sql deletes from none of {string.Join(", ", owned.Except(deleted))}."
-            );
-        }
+        var deleted = DeleteTarget()
+            .Matches(SqlCommentPolicyAssert.MaskStringsAndComments(ProviderSqlResources.Read(dialect, "PurgeExpiredJobs")))
+            .Select(m => m.Groups[1].Value)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.True(
+            owned.All(deleted.Contains),
+            $"PurgeExpiredJobs.{dialect}.sql deletes from none of {string.Join(", ", owned.Except(deleted))}."
+        );
     }
 
     [GeneratedRegex(@"\bDELETE\s+(?:\w+\s+)?FROM\s+\{\{schema\}\}\.(\w+)", RegexOptions.IgnoreCase)]

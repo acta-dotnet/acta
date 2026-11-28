@@ -24,7 +24,7 @@ internal sealed class AlertsOperations(
 
     /// <summary>
     /// What the namespace's <c>sys.alerts</c> projector has consumed: its cursor and the poison events it skipped and
-    /// still owes a replay. Retention and an explicit purge keep every alert-required event past it, and its job.
+    /// still owes a replay. Retention keeps every alert-required event past it, and its job.
     /// </summary>
     internal Task<GetAlertFloorResponse> GetAlertFloorAsync(int namespaceId, CancellationToken ct) =>
         getAlertFloor.HandleAsync(new GetAlertFloorQuery(NamespaceId: namespaceId), ct);

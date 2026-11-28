@@ -104,7 +104,6 @@ await CallAsync(HttpMethod.Post, $"/acta/api/v1/jobs/{jobRef}/pause", ActaPermis
 Console.WriteLine();
 Console.WriteLine($"Holding {ActaPermissions.Control}:");
 await CallAsync(HttpMethod.Post, $"/acta/api/v1/jobs/{jobRef}/pause", ActaPermissions.Control);
-await CallAsync(HttpMethod.Post, $"/acta/api/v1/jobs/{jobRef}/purge", ActaPermissions.Control);
 await CallAsync(HttpMethod.Post, $"/acta/api/v1/namespaces/{jobNamespace}/suspend", ActaPermissions.Control);
 
 Console.WriteLine();
