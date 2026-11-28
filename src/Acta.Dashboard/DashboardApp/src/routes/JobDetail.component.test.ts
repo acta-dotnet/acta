@@ -40,6 +40,15 @@ describe('JobDetail', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
+  it('asks for the ref it was given as one path segment', async () => {
+    serve({ title: 'Invalid request.', status: 400, detail: 'jobRef is not a valid job ref.' }, 400);
+    render(JobDetailHarness, { jobRef: 'a/b?c' });
+
+    expect(await screen.findByText('Job a/b?c not found.')).toBeTruthy();
+    const paths = vi.mocked(fetch).mock.calls.map(([input]) => new URL(input as string | URL).pathname);
+    expect(paths.some((path) => path.endsWith('/jobs/a%2Fb%3Fc/detail'))).toBe(true);
+  });
+
   it('shows a missing job as not found, then what may have happened', async () => {
     const hint = 'The ref was minted at 2026-07-14T07:58:41.512Z.';
     serve({ title: 'Job not found.', status: 404, detail: hint }, 404);

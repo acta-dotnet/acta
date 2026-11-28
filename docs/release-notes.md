@@ -40,9 +40,14 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 
 **Name the `JobContext` argument `ctx:`** where a call to `IJobPipelineBehavior.InvokeAsync` or a `JobHandlerInvokeDelegate` named it `context:`.
 
+**Run a relocated PostgreSQL script only while no application migrates that schema**: the published script's installer lock is a number computed for the schema it was generated for, so a copy with the schema name replaced still excludes another run of itself, and no longer a migration of the schema it names. The script's header says so.
+
 ### Additions
 
 - PostgreSQL 16 is supported. CI runs the conformance suite on 16, 17, 18 and 19.
+- Acta's PostgreSQL SQL creates no temp table, so the workers' login needs no `TEMPORARY` privilege on the database.
+- On PostgreSQL, `DeadlockRetryAttempts` also replays an operation the server aborted with a serialization failure, `40001`, as it replays a deadlock victim. A caller's own transaction still gets one attempt.
+- `JobsOptions.Retention` takes any whole number of hours from 1 hour to 24,855 days, where it took whole days from 1 to 3,650.
 - `Acta.EntityFrameworkCore` stages a job on an EF Core context. Add `.UseActa()` to the context's options, call `db.Enqueue(...)` beside the entities, and `SaveChangesAsync` writes the job in the save's own transaction. It needs EF Core 10 or later. The developer guide has the rules, and how-to 030 runs it.
 - A handler that takes `JobContext` may leave `CancellationToken` out: `Task Handle(TIn input, JobContext ctx)` is a valid shape.
 - A step hands its body an idempotency key. `step.IdempotencyKey` stays the same for as long as the step's row does, across a retry, a crash and a restart, and `step.IdempotencyKeyFor("refund")` gives each of several effects in one body a key of its own. The developer guide shows its use and its limits, and how-to 225 runs it.
@@ -52,10 +57,11 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 - Concurrency tokens are 64-bit: the `version` column of every table that carries one is `bigint`.
 - A step records the execution that started it and the one that recorded its outcome, and a checkpoint the execution that wrote it. `ListJobStepsItem` gained `StartedExecutionNumber`, `RecordedExecutionNumber` and `IdempotencyKey`, and `ListJobCheckpointsItem` gained `ExecutionNumber`, so code that builds one positionally names its arguments.
 - The `migrations` table records a content hash for a migration the runner applied. A null means the script was applied by hand.
-- No rule reads the order of an id: a lane runs its members in position order (`jobs_state.lane_position`, `jobs_view.lane_position`), and the alert projector compares execution numbers (`alerts.last_projected_execution_number`). An id promises identity only.
+- No rule reads the order of an id: a lane runs its members in position order (`jobs_state.lane_position`, `jobs_view.lane_position`), the alert projector compares execution numbers (`alerts.last_projected_execution_number`), and alert delivery sends the oldest due alert first. An id promises identity only.
 - Retiring a definition cancels its parked jobs in passes of at most 1,000, each its own transaction, before the call returns, so a definition with a million jobs is never one transaction. A retire a crash cut short is finished by retiring the definition again.
 - An event names its subject by its public identity. `ListEventsItem.Subject` is a ref, a name or a `{jobNamespace}/{name}` path, and null once the row is gone. It stands after `EntityId`, so code that builds the item positionally names its arguments.
 - A database knows which ledger it is. Its first committed deploy adds its row to the `ledgers` table with a ref, `ldg_` and 32 hex digits, and an optional name, and `GET /capabilities` answers it as `ledger`. The operator guide shows how a ledger is named.
+- A ledger's name is up to 16 lowercase letters, digits and inner hyphens, starting with a letter, such as `eu-west-1`.
 - On a named ledger every ref Acta hands out is an address, `job_...@eu`, and every ref Acta stores stays bare. Store and compare `Bare`, and build a lock key or an idempotency key from it. A ref addressed to another ledger is refused: `LedgerMismatchException` in C#, a 400 with `reasonCode` `ledger-mismatch`, and CLI exit 64.
 - The dashboard reads both forms of a ref, and a link addressed to another ledger opens on the refusal's sentence.
 - The job page places each step under the execution that began it, and a step's name opens its idempotency key.

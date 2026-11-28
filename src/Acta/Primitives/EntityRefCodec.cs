@@ -48,7 +48,7 @@ internal static class EntityRefCodec
         ledger is null || NameSyntax.IsLedgerName(ledger)
             ? ledger
             : throw new ArgumentException(
-                $"'{ledger}' is not a ledger name: a lowercase letter, then at most seven lowercase letters or digits.",
+                $"'{ledger}' is not a ledger name: a lowercase letter, then at most 15 lowercase letters, digits, or hyphens, the last not a hyphen.",
                 nameof(ledger)
             );
 }

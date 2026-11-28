@@ -112,7 +112,7 @@ internal sealed class SqlProviderOptionsValidator : IValidateOptions<SqlProvider
         if (options.LedgerName is { } ledgerName && !NameSyntax.IsLedgerName(ledgerName))
         {
             failures.Add(
-                $"{prefix}.LedgerName '{ledgerName}' is not a ledger name: a letter, then at most seven letters or digits, stored lowercase (`[a-z][a-z0-9]{{0,7}}`)."
+                $"{prefix}.LedgerName '{ledgerName}' is not a ledger name: a letter, then at most 15 letters, digits, or hyphens, the last not a hyphen, stored lowercase (`[a-z](?:[a-z0-9-]{{0,14}}[a-z0-9])?`)."
             );
         }
 

@@ -109,6 +109,18 @@ internal sealed partial class LearnText(LearnLibrary library)
     public string MarkdownLinks(string text, string baseDir) =>
         MarkdownLink().Replace(text, m => $"[{m.Groups[1].Value}]({LinkTarget(m.Groups[2].Value, baseDir, markdown: true)})");
 
+    /// <summary>
+    /// Markdown for a page in <c>docs/reference</c>: a relative link, written from the program's folder, leads from there
+    /// to the same file.
+    /// </summary>
+    public static string ReferenceLinks(string text, string baseDir) =>
+        MarkdownLink()
+            .Replace(text, m =>
+                Absolute().IsMatch(m.Groups[2].Value)
+                    ? m.Value
+                    : $"[{m.Groups[1].Value}](../../{Normalize($"{baseDir}/{m.Groups[2].Value}")})"
+            );
+
     /// <summary>A README's notes as HTML, their headings one level down, under the page's own.</summary>
     public string Blocks(string markdown, string baseDir)
     {

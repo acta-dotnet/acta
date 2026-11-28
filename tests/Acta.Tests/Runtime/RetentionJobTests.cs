@@ -15,7 +15,7 @@ public sealed class RetentionJobTests
     internal const string Lanes = "PurgeUnusedLanes";
 
     private static readonly DateTime Now = new(2026, 9, 6, 12, 0, 0, DateTimeKind.Utc);
-    private static readonly RetentionSweep Sweep = new(42, "billing", 2, 10, 2, TimeSpan.MaxValue);
+    private static readonly RetentionSweep Sweep = new(42, "billing", TimeSpan.FromDays(2), 10, 2, TimeSpan.MaxValue);
 
     [Fact]
     public async Task Deletes_run_in_order_bounded_and_share_one_database_clock_read()
@@ -124,12 +124,12 @@ public sealed class RetentionJobTests
     public async Task The_retention_option_sets_the_events_alerts_and_workers_cutoff()
     {
         var store = new Store(static _ => 0, static _ => null);
-        var options = new JobsOptions { Retention = TimeSpan.FromDays(7) };
+        var options = new JobsOptions { Retention = TimeSpan.FromHours(47) };
 
         await Job(store.Handler, new Clock(), options).Handle(new RecordingJobContext(), TestContext.Current.CancellationToken);
 
         // The events delete runs twice, for the namespace and for sys.
-        Assert.Equal([Events, Events, Alerts, Workers], store.Calls.Where(c => CutoffOf(c) == Now.AddDays(-7)).Select(c => c.Stem));
+        Assert.Equal([Events, Events, Alerts, Workers], store.Calls.Where(c => CutoffOf(c) == Now.AddHours(-47)).Select(c => c.Stem));
     }
 
     [Fact]

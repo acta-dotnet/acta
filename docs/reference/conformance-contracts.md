@@ -332,6 +332,7 @@
 - **Guarantees:**
   - A deploy under Fail that removes a step prints the report, exits 1, and writes nothing
   - A dry run under Fail exits 1 and says the deploy would be refused
+  - A deploy warns once, after its commit, that a recurring job stays paused, and a dry run warns of nothing
   - A changed input type under Fail is refused with nothing written, and --force deploys it
   - --force deploys the removal under Fail, and the event holds forced and the name changes
   - A rollback under Fail deploys the earlier build with --force alone

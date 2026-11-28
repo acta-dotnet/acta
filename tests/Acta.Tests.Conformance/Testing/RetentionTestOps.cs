@@ -30,7 +30,7 @@ internal static class RetentionTestOps
                 new RetentionSweep(
                     namespaceId,
                     jobNamespace,
-                    retentionDays,
+                    TimeSpan.FromDays(retentionDays),
                     batchSize,
                     maxIterations,
                     TimeSpan.FromSeconds(30),

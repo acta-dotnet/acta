@@ -107,7 +107,14 @@ internal static class DurableNameCollector
                     {
                         RecordUnbound(unbound, syntax.ArgumentList.Arguments, candidates);
                     }
-                    else if (candidates.Length == 1 && contexts.All(context => HandsOver(syntax, context, candidates[0], jobContext)))
+                    else if (
+                        candidates.Length == 1
+                        && (
+                            contexts.Length > 0
+                                ? contexts.All(context => HandsOver(syntax, context, candidates[0], jobContext))
+                                : ReachesContext(candidates[0], jobContext)
+                        )
+                    )
                     {
                         Follow(candidates[0], depth);
                     }
@@ -195,6 +202,18 @@ internal static class DurableNameCollector
         unbound.ChildOperations.FirstOrDefault(child => child.Syntax == argument.Expression);
 
     /// <summary>Whether an unbound call passes <paramref name="context"/> by value to a JobContext parameter of <paramref name="method"/>.</summary>
+    // A call handed no context records names only through code that reads the context on its own, as a helper with an
+    // IJobContextAccessor does: source in this compilation, or an assembly built on Acta. A framework method, such as
+    // List.Add taking a generated call, cannot.
+    private static bool ReachesContext(IMethodSymbol method, INamedTypeSymbol? jobContext) =>
+        !method.DeclaringSyntaxReferences.IsEmpty
+        || (
+            jobContext is not null
+            && method.ContainingAssembly.Modules.Any(module =>
+                module.ReferencedAssemblies.Any(reference => reference.Name == jobContext.ContainingAssembly.Name)
+            )
+        );
+
     private static bool HandsOver(InvocationExpressionSyntax syntax, IOperation context, IMethodSymbol method, INamedTypeSymbol? jobContext)
     {
         var arguments = syntax.ArgumentList.Arguments;

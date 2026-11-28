@@ -115,6 +115,9 @@ public class JobRefTests
     [InlineData("a")]
     [InlineData("abcdefgh")]
     [InlineData("eu1")]
+    [InlineData("eu-west-1")]
+    [InlineData("prod-eu")]
+    [InlineData("abcdefgh-ijklmn1")]
     public void An_address_round_trips(string ledger)
     {
         Assert.True(JobRef.TryParse($"{GoldenRef}@{ledger}", out var jobRef));
@@ -129,10 +132,12 @@ public class JobRefTests
     [InlineData(GoldenRef + "@Eu")]
     [InlineData(GoldenRef + "@EU")]
     [InlineData(GoldenRef + "@1eu")]
-    [InlineData(GoldenRef + "@abcdefghi")]
+    [InlineData(GoldenRef + "@abcdefgh-ijklmn12")]
     [InlineData(GoldenRef + "@eu@us")]
     [InlineData(GoldenRef + "@eu ")]
-    [InlineData(GoldenRef + "@e-u")]
+    [InlineData(GoldenRef + "@-eu")]
+    [InlineData(GoldenRef + "@eu-")]
+    [InlineData(GoldenRef + "@a_b")]
     [InlineData(GoldenRef + "@e.u")]
     [InlineData(GoldenRef + "@Ku")]
     [InlineData(GoldenRef + "eu")]
@@ -150,7 +155,8 @@ public class JobRefTests
     [InlineData("")]
     [InlineData("Eu")]
     [InlineData("1eu")]
-    [InlineData("abcdefghi")]
+    [InlineData("abcdefgh-ijklmn12")]
+    [InlineData("eu-")]
     [InlineData(" eu")]
     [InlineData("e@u")]
     public void The_constructor_refuses_a_ledger_that_is_not_a_ledger_name(string ledger)

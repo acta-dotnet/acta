@@ -102,6 +102,10 @@ internal sealed class CatalogDeployer(
         foreach (var d in deployed)
         {
             ContractDriftPolicy.Warn(log, d.NamespaceName, d.PayloadDrifts, d.NameDrifts);
+            foreach (var job in d.Paused)
+            {
+                ActaLog.RecurringJobPaused(log, d.NamespaceName, job);
+            }
         }
 
         return (registered.Ledger, deployed);
@@ -154,11 +158,11 @@ internal sealed class CatalogDeployer(
 
             if (recorded && !force && start.IsDeployed && !string.Equals(start.CurrentDeploymentVersion, version, StringComparison.Ordinal))
             {
-                results.Add(new(ns, version, environment, start.CurrentDeploymentVersion, IsOlder: true, [], [], 0, [], [], [], false));
+                results.Add(new(ns, version, environment, start.CurrentDeploymentVersion, IsOlder: true, [], [], 0, [], [], [], false, []));
                 continue;
             }
 
-            var (definitions, undeclared, payloadDrifts, nameDrifts) = await registrar.RegisterAsync(
+            var (definitions, undeclared, payloadDrifts, nameDrifts, paused) = await registrar.RegisterAsync(
                 registration,
                 start.NamespaceId,
                 descriptors,
@@ -195,7 +199,8 @@ internal sealed class CatalogDeployer(
                     undeclared,
                     payloadDrifts,
                     nameDrifts,
-                    ContractDriftPolicy.Refuses(options.Value.ContractDriftMode, force, payloadDrifts, nameDrifts)
+                    ContractDriftPolicy.Refuses(options.Value.ContractDriftMode, force, payloadDrifts, nameDrifts),
+                    paused
                 )
             );
         }

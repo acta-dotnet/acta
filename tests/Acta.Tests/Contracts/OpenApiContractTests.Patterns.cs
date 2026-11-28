@@ -39,7 +39,15 @@ public sealed partial class OpenApiContractTests
                 ActaOpenApiDocument.JobRefPattern,
                 null,
                 value => JobRef.TryParse(value, out _),
-                [job, "job_" + job[4..].ToUpperInvariant(), job + "@eu", job + "@abcdefgh", job + "@a1"]
+                [
+                    job,
+                    "job_" + job[4..].ToUpperInvariant(),
+                    job + "@eu",
+                    job + "@abcdefgh",
+                    job + "@a1",
+                    job + "@eu-west-1",
+                    job + "@abcdefgh-ijklmn1",
+                ]
             ),
             new(
                 "alert ref",

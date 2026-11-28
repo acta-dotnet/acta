@@ -17,6 +17,9 @@ const worker = {
   modifiedAtUtc: '2026-07-14T08:00:00Z'
 };
 
+// The reads of the worker's lifecycle trail, one per event code.
+const historyReads = () => vi.mocked(fetch).mock.calls.filter(([input]) => new URL(input as string | URL).pathname.endsWith('/events'));
+
 describe('WorkerDetail', () => {
   it('shows a loading state before the worker response arrives', async () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
@@ -34,6 +37,7 @@ describe('WorkerDetail', () => {
     expect(screen.getByText('host-a')).toBeTruthy();
     expect(screen.getByText('deploy-1')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Namespace' }).getAttribute('href')).toContain('ns=billing');
+    await vi.waitFor(() => expect(historyReads()).toHaveLength(3));
   });
 
   it('shows a request error without replacing it with a not-found state', async () => {
@@ -80,5 +84,13 @@ describe('WorkerDetail', () => {
 
     expect(await screen.findByText(`Worker ${worker.workerRef} not found.`)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('reads no lifecycle history for a worker that is not found', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ title: 'Worker not found.', status: 404 }), { status: 404 })));
+    render(WorkerDetailHarness, { workerRef: worker.workerRef });
+
+    expect(await screen.findByText(`Worker ${worker.workerRef} not found.`)).toBeTruthy();
+    expect(historyReads()).toHaveLength(0);
   });
 });

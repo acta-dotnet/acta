@@ -19,7 +19,8 @@ public sealed class SqlProviderOptions
     public string Schema { get; set; } = "acta";
 
     /// <summary>
-    /// The name of the ledger this host's database is, <c>[a-z][a-z0-9]{0,7}</c>, trimmed and lowercased. Left out, nothing
+    /// The name of the ledger this host's database is, <c>[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?</c> (1 to 16 lowercase letters,
+    /// digits, and hyphens, a letter first and no hyphen last, as <c>eu-west-1</c>), trimmed and lowercased. Left out, nothing
     /// is named and nothing is checked. Set, a deploy names an unnamed ledger with it, and a deploy, a host start, or a CLI
     /// verb is refused when the database is a ledger that answers to other names. An empty or whitespace name is refused,
     /// not read as unset.

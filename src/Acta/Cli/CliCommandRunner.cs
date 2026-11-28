@@ -124,7 +124,7 @@ internal sealed class CliCommandRunner(
         {
             job = default;
             usageError =
-                $"'{target}' is not a job address: after its @ comes a ledger name, a lowercase letter and at most seven lowercase letters or digits.";
+                $"'{target}' is not a job address: after its @ comes a ledger name, a lowercase letter and at most 15 lowercase letters, digits, or hyphens, the last not a hyphen.";
             return false;
         }
 

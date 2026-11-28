@@ -198,7 +198,7 @@ least one second, and `Continue` or `Pause`.
 **Incomplete `[Schedule]` source.** A schedule's occurrences come from one source: a cron or
 interval expression, or a calendar named by `Calendar`, never both and never neither. A `Calendar`
 or `Availability` name is dotted kebab-case. The build does not check that the catalog publishes
-the name; a worker start does.
+the name; a deploy does.
 
 ```csharp
 [Schedule("business-day", Calendar = "settlement-days")]                       // calendar as the source

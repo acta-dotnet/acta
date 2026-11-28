@@ -52,4 +52,14 @@ describe('JobDiagnosis', () => {
       new RegExp(`^${workerRef} · version 1\\.0\\.0 · lease expired .+ · last heartbeat `)
     );
   });
+
+  it('links the worker that last ran the job by its ref, with the version the explanation words after it', () => {
+    const { container } = render(JobDiagnosis, {
+      jobNamespace: 'billing',
+      explanation: explanation({ lastExecutedBy: `${workerRef}@eu (version 1.4.0)` })
+    });
+    const link = container.querySelector(`a[href="${routes.worker(`${workerRef}@eu`, { namespace: 'billing' })}"]`);
+    expect(link).not.toBeNull();
+    expect(link?.closest('dd')?.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/· version 1\.4\.0$/);
+  });
 });

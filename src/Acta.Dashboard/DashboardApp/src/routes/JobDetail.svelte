@@ -58,7 +58,7 @@
       queryFn: async ({ signal }: { signal: AbortSignal }): Promise<JobDetailView | null> => {
         const target = jobRef;
         try {
-          return await api<JobDetailView>(`jobs/${target}/detail`, {}, { signal });
+          return await api<JobDetailView>(`jobs/${encodeURIComponent(target)}/detail`, {}, { signal });
         } catch (error) {
           if (error instanceof ApiError && error.status === 404) {
             notFound = { ref: target, hint: error.detail };
@@ -272,7 +272,7 @@
       {#if hasData}
         <FocusDisclosure title={detail.checkpoints.items.length ? 'Data and checkpoints' : 'Stored data'} hint={(hasInput ? 'Input' : '') + (detail.checkpoints.items.length ? (hasInput ? ' · ' : '') + detail.checkpoints.items.length + (detail.checkpoints.items.length === 1 ? ' checkpoint' : ' checkpoints') : '')} bind:open={dataOpen} id="job-data">
           {#if job.inputByteLength != null}<JobInputPanel jobRef={job.jobRef} formatId={job.inputFormatId} byteLength={job.inputByteLength} version={job.version} active={dataSeen} status={job.status} canControl={canControlNow} onUpdated={reload} />{/if}
-          {#if showCheckpoints}<JobCheckpointsPanel checkpoints={detail.checkpoints.items} total={detail.checkpoints.totalCount} jobRef={job.jobRef} jobName={job.jobName} status={job.status} kind={job.kind} canControl={canControlNow} onCleared={reload} />{/if}
+          {#if showCheckpoints}<JobCheckpointsPanel checkpoints={detail.checkpoints.items} total={detail.checkpoints.totalCount} nextCursor={detail.checkpoints.nextCursor} jobRef={job.jobRef} jobName={job.jobName} status={job.status} kind={job.kind} canControl={canControlNow} onCleared={reload} />{/if}
         </FocusDisclosure>
       {/if}
       {#if hasSchedules}

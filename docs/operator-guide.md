@@ -574,7 +574,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE acta_deploy GRANT USAGE ON SCHEMAS TO acta_app
 ALTER DEFAULT PRIVILEGES FOR ROLE acta_deploy GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO acta_app;
 ```
 
-The workers' login also uses what PUBLIC holds: PostgreSQL's defaults, TEMPORARY on the database and EXECUTE on functions, and the schema's own USAGE grant on the job id sequence. A database that revokes PUBLIC's privileges grants those to the workers' login instead.
+The workers' login also uses what PUBLIC holds: PostgreSQL's default EXECUTE on functions, and the schema's own USAGE grant on the job id sequence. A database that revokes PUBLIC's privileges grants those to the workers' login instead.
 
 On SQL Server, the deploy login needs DDL in the database. Grant the workers' login on the schema once the first `jobs migrate` has created it; a schema grant covers what later migrations add:
 
@@ -614,7 +614,7 @@ namespace billing: 1.6.2+5c0ffee (Production)
 - Every namespace is written in one transaction. A failure or a [refusal](#contract-drift) in any leaves all of them as they were, and the verb exits 1; after `jobs migrate`, the schema it applied stays applied.
 - The name after the version is `JobsOptions.EnvironmentName`, which decides the schedules a `[Schedule(Environments = ...)]` declares. Run the verb with the workers' configuration.
 - `not declared by this build` lists the active definitions the build does not carry. The deploy leaves them as they are, their stored durable names included.
-- `--json` prints `{"ledger":{...},"dryRun":false,"refused":false,"namespaces":[...]}`: `ledger` is `ledgerRef`, `ledgerName`, `ledgerAliases`, `displayName`, `description`, and `createdAtUtc`, or null when there is none, and `namespaces` holds one object per namespace: `namespace`, `deploymentVersion`, `environment`, `currentDeploymentVersion`, `older`, `added`, `changed`, `unchanged`, `undeclared`, `refused`, `payloadChanges` (each a `job` and the `change`, such as `input type A -> B`), `nameChanges` (each a `job`, `kind`, `name`, and `change` of `added`, `removed`, or `guard`), and `unknown` (each a `job` and the `kinds` it could not check).
+- `--json` prints `{"ledger":{...},"dryRun":false,"refused":false,"namespaces":[...]}`: `ledger` is `ledgerRef`, `ledgerName`, `ledgerAliases`, `displayName`, `description`, and `createdAtUtc`, or null when there is none, and `namespaces` holds one object per namespace: `namespace`, `deploymentVersion`, `environment`, `currentDeploymentVersion`, `older`, `added`, `changed`, `unchanged`, `undeclared`, `refused`, `payloadChanges` (each a `job` and the `change`, such as `input type A -> B`), `nameChanges` (each a `job`, `kind`, `name`, and `change` of `added`, `removed`, or `guard`, and a `guard` change also its `storedGuard` and `buildGuard`, `none` for a step without one), and `unknown` (each a `job` and the `kinds` it could not check).
 - A schedule that names a calendar needs that calendar published first: the deploy fails on a family with no published version ([Calendars](./scheduling.md#calendars)).
 - A host that runs no worker has nothing to deploy: its `jobs deploy` and `jobs migrate` print the ledger they find and check the configured name, and give the database no ledger and no name.
 
@@ -633,7 +633,7 @@ Running `jobs deploy`, or `jobs migrate` under the deploy login, as a step befor
 A ledger is one Acta database. Its identity is the one row of the database's `ledgers` table: a ref, `ldg_` and 32 hex digits, which Acta only prints; a name; and the aliases, display name and description an operator sets by hand ([Rename Or Describe The Ledger](#rename-or-describe-the-ledger)). The table refuses a second row, since its key, `ledger_id`, is always 1. `operations.Ledger.GetAsync()` reads it. A host holds the copy it loaded or its own deploy committed, which `operations.Ledger.Current` and the `ledger` of `GET /capabilities` answer without a read, null while it holds none.
 
 - The database's first committed deploy from a host that runs a worker adds the row and mints its ref: `jobs deploy`, `jobs migrate`, or a start under `MigrateOnStartup`. A dry run and a refused deploy add none, and the schema script and `{Provider}Migrations.ApplyAsync`, which deploy nothing, leave the table empty, so two databases provisioned from one migrated copy get two refs.
-- A name is optional: a lowercase letter, then at most seven lowercase letters or digits, such as `eu`. There is no default name and no reserved one, and a ledger with no name prints every ref bare.
+- A name is optional: up to 16 lowercase letters, digits and inner hyphens, starting with a letter, such as `eu` or `eu-west-1`. There is no default name and no reserved one, and a ledger with no name prints every ref bare.
 - A host configured with a ledger name names an unnamed ledger with it at its deploy, a start under `MigrateOnStartup` included. A ledger keeps the first name it is given: Acta never renames one. When the ledger has a name and the configured one is neither that name nor one of its aliases, the host's deploys and starts are refused, and so is every CLI verb that reads the database: `This host is configured for ledger 'eu', and its database is ledger 'us' (ldg_..., no aliases).` The verbs exit 1 with the message on stderr, under `--dry-run`, `--force` and `--json` too, and `jobs deploy` then prints nothing on stdout. `jobs migrate` and a start under `MigrateOnStartup` apply their migrations before the refusal, and the migrations stay applied ([Migration ownership](#migration-ownership)). An empty or whitespace configured name is refused, not read as unset. With no name configured nothing is checked.
 - On a named ledger every ref Acta hands out is an address, the ref, `@` and the name (`job_...@eu`): in results, HTTP bodies and `Location` headers, CLI output, the `ActaJobRef` and `ActaAlertRef` log fields, alert notifications, and an event's `subject`. Acta prints the current name, also for a ref it was given bare or under an alias. Every ref Acta stores stays bare, so naming or renaming a ledger changes no row.
 - Before naming a ledger whose jobs are in flight, check that the application builds no lock key or idempotency key from a ref's text ([durable names and keys](./developer-guide.md#renaming-a-step-variable-signal-or-timer)): a job replays under the keys its ref prints.
@@ -1646,8 +1646,8 @@ SELECT namespace_name, job_status, COUNT(*) AS jobs_to_purge, MIN(retention_unti
 `sys.retention` deletes expired terminal jobs and cascading substrate rows. Three kinds stay and still
 count here: a stopped permanent job whose definition is live (until the definition is retired), a job
 that still has children (the tree drains from the leaves), and a finished child whose parent or tree root is
-unfinished or not yet due itself (under a permanent root, the parent alone). Event and alert retention have their own
-windows in `JobsOptions`.
+unfinished or not yet due itself (under a permanent root, the parent alone). Events and alerts age out on `Retention`
+([Retention and purge](#retention-and-purge)).
 
 ### Tags
 

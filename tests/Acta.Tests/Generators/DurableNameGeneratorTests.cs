@@ -247,6 +247,24 @@ public sealed class DurableNameGeneratorTests
     public void A_context_call_that_does_not_bind_is_read_from_its_candidates(string body, string entry, string unknown) =>
         Assert.Equal($"{{\"manifest\":1,\"names\":[{entry}],\"unknown\":[{unknown}]}}", UnboundNamesOf(body));
 
+    // A call that does not bind and is handed no context, as one taking a generated call is, records nothing here.
+    [Theory]
+    [InlineData("new List<JobCall<Audit>>().Add(NotGenerated.Echo());")]
+    [InlineData("_ = Task.FromResult(NotGenerated.Echo());")]
+    public void A_call_that_does_not_bind_and_takes_no_context_is_not_followed(string body) => Assert.Equal(Empty, UnboundNamesOf(body));
+
+    // A helper in this compilation that reads the context through an accessor is followed though it is handed none.
+    [Fact]
+    public void A_helper_that_reads_the_context_through_an_accessor_is_followed() =>
+        Assert.Equal(
+            "{\"manifest\":1,\"names\":[{\"kind\":\"step\",\"name\":\"charge\"}],\"unknown\":[]}",
+            UnboundNamesOf(
+                "await Record(NotGenerated.Amount());",
+                "private static readonly IJobContextAccessor Accessor = null!;\n"
+                    + "private static Task Record(int amount) => Accessor.JobContext!.RunStepAsync(\"charge\", step => Task.CompletedTask);"
+            )
+        );
+
     [Theory]
     [InlineData("", "{\"manifest\":1,\"names\":[{\"kind\":\"step\",\"name\":\"charge\"}],\"unknown\":[]}")]
     [InlineData("private static Task Charge(JobContext ctx, string amount) => Task.CompletedTask;", AllUnknown)]
@@ -332,6 +350,16 @@ public sealed class DurableNameGeneratorTests
                 "await ctx.Record(NotGenerated.Value());",
                 "public static Task Record(this JobContext ctx, int value) => ctx.RunStepAsync(\"hidden\", step => Task.CompletedTask);\n"
                     + overload
+            )
+        );
+
+    [Fact]
+    public void An_extension_block_call_that_does_not_bind_makes_every_kind_unknown() =>
+        Assert.Equal(
+            AllUnknown,
+            UnboundNamesOf(
+                "await ctx.Record(NotGenerated.Value());",
+                "extension(JobContext ctx) { public Task Record(int value) => ctx.RunStepAsync(\"hidden\", step => Task.CompletedTask); }"
             )
         );
 

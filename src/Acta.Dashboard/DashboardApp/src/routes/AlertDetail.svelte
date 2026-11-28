@@ -84,7 +84,7 @@
     {#if alert}<CopyButton value={alert.alertRef + '\n' + alert.title + '\n' + alert.message} label="Copy alert summary" />{/if}
     <PageFreshness dataUpdatedAt={detail.dataUpdatedAt} isFetching={detail.isFetching} isError={!!detail.error && !refused} onRefresh={() => detail.refetch()} />
   {/snippet}
-  {#if missing}<div class="panel"><StateView emptyText="Alert not found." /></div>
+  {#if missing}<div class="panel"><StateView emptyText={`Alert ${alertRef} not found.`} /></div>
   {:else if refused}<div class="panel"><StateView emptyText={refused} /></div>
   {:else if error}<div class="panel"><StateView {error} onRetry={() => detail.refetch()} /></div>
   {:else if alert}

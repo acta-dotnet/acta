@@ -85,6 +85,23 @@ public sealed class LearnEmitterTests : IDisposable
     }
 
     [Fact]
+    public void A_link_in_a_summary_leads_from_the_table_of_how_tos_where_it_leads_from_the_program()
+    {
+        Write(
+            $"{HowTo}/first.cs",
+            Program.Replace(
+                "// One line says what the program shows.",
+                "// One line says what [the guide](../../../docs/guide.md) shows.",
+                StringComparison.Ordinal
+            )
+        );
+
+        var table = LearnEmitter.Emit(_root)["docs/reference/how-tos.md"];
+
+        Assert.Contains("| One line says what [the guide](../../docs/guide.md) shows |", table, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_page_ends_with_a_link_to_its_program_on_main_and_embeds_no_whole_program()
     {
         Write($"{HowTo}/Other.cs", "public sealed class OnlyInTheSecondFile;");

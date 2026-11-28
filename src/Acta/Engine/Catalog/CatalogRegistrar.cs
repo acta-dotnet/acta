@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using System.Data.Common;
 using System.Globalization;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Acta;
@@ -16,28 +15,27 @@ internal sealed class CatalogRegistrar(
     SchedulesOperations schedules,
     IJobPayloadSerializerRegistry serializers,
     IOptions<JobsOptions> options,
-    CalendarsOperations calendars,
-    ILogger log
+    CalendarsOperations calendars
 )
 {
     private readonly DefinitionsOperations _definitions = definitions;
     private readonly SchedulesOperations _schedules = schedules;
     private readonly IJobPayloadSerializerRegistry _serializers = serializers;
     private readonly IOptions<JobsOptions> _options = options;
-    private readonly ILogger _log = log;
 
     /// <summary>
     /// Registers <paramref name="allDescriptors"/> into the namespace through the deploy's <paramref name="transaction"/>,
     /// every statement on its connection, and answers what the definitions write added and changed with the stored
-    /// Active definitions this build does not declare, and the payload contracts and durable names it changed.
-    /// <paramref name="nowUtc"/> is the instant new schedule
+    /// Active definitions this build does not declare, the payload contracts and durable names it changed, and the
+    /// recurring jobs an operator's pause holds. <paramref name="nowUtc"/> is the instant new schedule
     /// cursors are planned from, and <paramref name="deploymentVersion"/> the app version kept on each definition it inserts.
     /// </summary>
     public async Task<(
         RegisterDefinitionsResponse Definitions,
         IReadOnlyList<string> Undeclared,
         IReadOnlyList<ContractDrift> PayloadDrifts,
-        IReadOnlyList<DurableNameDrift> NameDrifts
+        IReadOnlyList<DurableNameDrift> NameDrifts,
+        IReadOnlyList<string> Paused
     )> RegisterAsync(
         WorkerRegistration registration,
         int namespaceId,
@@ -81,14 +79,14 @@ internal sealed class CatalogRegistrar(
             }
         }
 
-        await ReconcileSchedulesAsync(ns, namespaceId, descriptorById, nowUtc, resolve, transaction, ct);
+        var paused = await ReconcileSchedulesAsync(namespaceId, descriptorById, nowUtc, resolve, transaction, ct);
 
         var undeclared = storedContracts
             .Where(s => s.Status == DefinitionStatusCode.Active && !defIds.ContainsKey(s.DefinitionName))
             .Select(s => s.DefinitionName)
             .Order(StringComparer.Ordinal)
             .ToList();
-        return (registered, undeclared, contractDrifts, DurableNameDrift.Detect(registered.PreviousManifests, allDescriptors));
+        return (registered, undeclared, contractDrifts, DurableNameDrift.Detect(registered.PreviousManifests, allDescriptors), paused);
     }
 
     /// <summary>
@@ -443,9 +441,9 @@ internal sealed class CatalogRegistrar(
     /// cursors at a deploy. The upsert set is the union of {descriptors that declare >= 1 [Schedule]} and {definitions
     /// with persisted schedule state}, so removed schedules can pause an existing slot, while ordinary non-scheduled jobs
     /// are never touched. A retired definition the build no longer declares keeps its schedules as the retire left them.
+    /// Answers the declared recurring jobs whose slot an operator's pause holds.
     /// </summary>
-    private async Task ReconcileSchedulesAsync(
-        string ns,
+    private async Task<List<string>> ReconcileSchedulesAsync(
         int namespaceId,
         Dictionary<int, JobDescriptor> descriptorById,
         DateTime nowUtc,
@@ -487,6 +485,7 @@ internal sealed class CatalogRegistrar(
         // The calendars the plan resolves were read and checked before the first catalog write (ValidateCalendarsAsync).
         // Nothing about the resolution is stored: the admitter resolves each name afresh at every evaluation.
         var definitions = new List<DefinitionSchedules>(inScope.Count);
+        var paused = new List<string>();
 
         foreach (var defId in inScope.Order())
         {
@@ -504,11 +503,11 @@ internal sealed class CatalogRegistrar(
 
             var slotSchedules = ScheduleRegistrationPlan.Plan(declared, storedForDef, nowUtc, resolve);
 
-            // Registration leaves a held slot as it stands; say so at every deploy.
+            // Registration leaves a held slot as it stands; every deploy that commits says so.
             var slot = storedForDef.Values.FirstOrDefault();
             if (declared.Count > 0 && slot?.SlotStatus == JobStatusCode.Paused)
             {
-                ActaLog.RecurringJobPaused(_log, ns, descriptor.JobName);
+                paused.Add(descriptor.JobName);
             }
 
             var (inputFormatId, inputBytes) = JobDefinitionRegistration.DefaultInputOf(descriptor, _serializers);
@@ -529,7 +528,7 @@ internal sealed class CatalogRegistrar(
         // definitions it is given, so with none it would write nothing.
         if (definitions.Count == 0)
         {
-            return;
+            return paused;
         }
 
         // A C#-allocated public ref per slot, consumed only when the slot job row is freshly
@@ -541,6 +540,7 @@ internal sealed class CatalogRegistrar(
         }
 
         await _schedules.RegisterSchedulesAsync(new RegisterSchedulesCommand(namespaceId, definitions, slotRefs, transaction), ct);
+        return paused;
     }
 }
 

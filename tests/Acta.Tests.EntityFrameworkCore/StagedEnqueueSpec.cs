@@ -233,10 +233,11 @@ public abstract class StagedEnqueueSpec(Provider provider, TestDatabases databas
     }
 
     [Fact]
-    public async Task A_rolled_back_application_transaction_leaves_no_job()
+    public async Task A_rolled_back_application_transaction_leaves_no_job_and_wakes_no_worker()
     {
+        var wakeup = new RecordingWakeup();
         var key = Unique("rolled-back");
-        await using var scope = Container().CreateAsyncScope();
+        await using var scope = Container(wakeup: wakeup).CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
         await using (var transaction = await db.Database.BeginTransactionAsync(Ct))
         {
@@ -247,8 +248,160 @@ public abstract class StagedEnqueueSpec(Provider provider, TestDatabases databas
             await transaction.RollbackAsync(Ct);
         }
 
+        // The wake waits for the transaction the jobs joined, not for the context's next commit.
+        await using (var transaction = await db.Database.BeginTransactionAsync(Ct))
+        {
+            await transaction.CommitAsync(Ct);
+        }
+
         Assert.Equal(0, await OrdersAsync(key));
         Assert.Equal(0, await JobsAsync(key));
+        Assert.Equal(0, wakeup.Wakes);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_save_that_only_updates_or_deletes_a_row_commits_its_job_with_it(bool delete)
+    {
+        var key = Unique("changed");
+        await using var scope = Container().CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        await db.SaveChangesAsync(Ct);
+        if (delete)
+        {
+            db.Orders.Remove(order);
+        }
+        else
+        {
+            order.Number = key + "-renamed";
+        }
+        var staged = db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(order.Id, key)), o => o.CorrelationKey(key));
+
+        await db.SaveChangesAsync(Ct);
+
+        Assert.Equal(delete ? 0 : 1, await OrdersAsync(key + "-renamed"));
+        Assert.Equal(delete ? 0 : 1, await OrdersAsync(key));
+        Assert.Equal(1, await JobsAsync(key));
+        Assert.NotNull(staged.Receipt);
+    }
+
+    // A sibling registered before UseActa decides first, and a save it suppressed writes nothing, jobs included.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task A_save_a_sibling_suppressed_keeps_its_jobs_staged_for_the_next_save(bool rows, bool joined)
+    {
+        var sibling = new Sibling { Suppress = true };
+        var wakeup = new RecordingWakeup();
+        var key = Unique("suppressed");
+        await using var scope = Container(Registration.WithoutActa, configure: o => o.AddInterceptors(sibling).UseActa(), wakeup: wakeup)
+            .CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        var staged = Stage(db, order, key, rows);
+
+        await SaveAsync(db, joined);
+
+        Assert.Null(staged.Receipt);
+        Assert.Equal(0, await JobsAsync(key));
+        Assert.Equal(0, wakeup.Wakes);
+
+        sibling.Suppress = false;
+        await SaveAsync(db, joined);
+
+        Assert.Equal(1, await JobsAsync(key));
+        Assert.Equal(rows ? 1 : 0, await OrdersAsync(key));
+        Assert.Equal(rows ? order.Id : 7, (await Host.Jobs.GetInputAsync<SendInvoice>(staged.Receipt!.JobRef, Ct)).OrderId);
+    }
+
+    // A completion hook registered before UseActa that begins a transaction leaves the jobs its save committed written once.
+    [Fact]
+    public async Task A_completion_hook_that_begins_a_transaction_leaves_the_jobs_written_once()
+    {
+        var sibling = new Sibling { BeginOnSaved = true };
+        var key = Unique("begun-after");
+        await using var scope = Container(Registration.WithoutActa, configure: o => o.AddInterceptors(sibling).UseActa())
+            .CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var staged = Stage(db, new Order { Number = key }, key, rows: true);
+
+        await db.SaveChangesAsync(Ct);
+        await db.Database.CommitTransactionAsync(Ct);
+
+        Assert.NotNull(staged.Receipt);
+        Assert.Equal(1, await JobsAsync(key));
+    }
+
+    // A completion hook registered before UseActa that throws after the commit leaves the committed jobs accepted.
+    [Fact]
+    public async Task A_completion_hook_that_throws_after_the_commit_leaves_the_jobs_accepted()
+    {
+        var sibling = new Sibling { ThrowOnSaved = true };
+        var key = Unique("thrown-after");
+        await using var scope = Container(Registration.WithoutActa, configure: o => o.AddInterceptors(sibling).UseActa())
+            .CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var staged = Stage(db, new Order { Number = key }, key, rows: true);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync(Ct));
+
+        Assert.NotNull(staged.Receipt);
+        Assert.Equal(1, await JobsAsync(key));
+    }
+
+    // A completion hook registered before UseActa that changes the result does not change what a jobs-only save writes.
+    [Fact]
+    public async Task A_jobs_only_save_whose_result_a_completion_hook_changes_writes_its_jobs()
+    {
+        var sibling = new Sibling { SavedResult = 1 };
+        var key = Unique("result-changed");
+        await using var scope = Container(Registration.WithoutActa, configure: o => o.AddInterceptors(sibling).UseActa())
+            .CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var staged = Stage(db, new Order { Number = key }, key, rows: false);
+
+        await db.SaveChangesAsync(Ct);
+
+        Assert.NotNull(staged.Receipt);
+        Assert.Equal(1, await JobsAsync(key));
+    }
+
+    // A sibling registered after UseActa can still refuse the save, and no other commit takes its jobs.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_save_a_later_sibling_refused_keeps_its_jobs_staged_for_the_next_save(bool rows)
+    {
+        var sibling = new Sibling { Refuse = true };
+        var wakeup = new RecordingWakeup();
+        var key = Unique("refused-later");
+        await using var scope = Container(configure: o => o.AddInterceptors(sibling), wakeup: wakeup).CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        var staged = Stage(db, order, key, rows);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync(Ct));
+        await using (var transaction = await db.Database.BeginTransactionAsync(Ct))
+        {
+            _ = await db.Notes.AnyAsync(n => n.Text == key, Ct);
+            await transaction.CommitAsync(Ct);
+        }
+
+        Assert.Null(staged.Receipt);
+        Assert.Equal(0, await JobsAsync(key));
+        Assert.Equal(0, wakeup.Wakes);
+
+        sibling.Refuse = false;
+        await db.SaveChangesAsync(Ct);
+
+        Assert.Equal(1, await JobsAsync(key));
+        Assert.Equal(rows ? 1 : 0, await OrdersAsync(key));
+        Assert.Equal(rows ? order.Id : 7, (await Host.Jobs.GetInputAsync<SendInvoice>(staged.Receipt!.JobRef, Ct)).OrderId);
     }
 
     [Fact]
@@ -605,6 +758,32 @@ public abstract class StagedEnqueueSpec(Provider provider, TestDatabases databas
 
     private static JobCall<SendInvoice> Invoice(Order order) =>
         EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(order.Id, order.Number));
+
+    /// <summary>Stages the order's invoice beside the order, or alone, built now for order 7.</summary>
+    private static StagedJob Stage(ShopDb db, Order order, string key, bool rows)
+    {
+        if (!rows)
+        {
+            return db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(7, key)), o => o.CorrelationKey(key));
+        }
+
+        db.Orders.Add(order);
+        return db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+    }
+
+    /// <summary>Saves, inside a transaction of the application's own when <paramref name="joined"/>.</summary>
+    private static async Task SaveAsync(ShopDb db, bool joined)
+    {
+        if (!joined)
+        {
+            await db.SaveChangesAsync(Ct);
+            return;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(Ct);
+        await db.SaveChangesAsync(Ct);
+        await transaction.CommitAsync(Ct);
+    }
 
     /// <summary>
     /// The application's container for one spec: the shared host's <see cref="IJobs"/>, a wake transport, and the shop

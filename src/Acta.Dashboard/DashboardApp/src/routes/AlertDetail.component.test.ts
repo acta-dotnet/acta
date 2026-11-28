@@ -77,11 +77,11 @@ describe('AlertDetail', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
   });
 
-  it('shows a missing alert as not found', async () => {
+  it('shows a missing alert as not found, naming the ref', async () => {
     serve({ title: 'Alert not found.', status: 404 }, 404);
     render(AlertDetailHarness, { alertRef });
 
-    expect(await screen.findByText('Alert not found.')).toBeTruthy();
+    expect(await screen.findByText(`Alert ${alertRef} not found.`)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 });

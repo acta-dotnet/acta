@@ -58,15 +58,18 @@ public static class NameSyntax
     }
 
     private static readonly System.Buffers.SearchValues<char> s_ledgerNameChars = System.Buffers.SearchValues.Create(
-        "abcdefghijklmnopqrstuvwxyz0123456789"
+        "abcdefghijklmnopqrstuvwxyz0123456789-"
     );
 
     /// <summary>
-    /// Whether <paramref name="value"/> is a ledger name, <c>[a-z][a-z0-9]{0,7}</c>: a lowercase letter, then at most seven
-    /// lowercase letters or digits.
+    /// Whether <paramref name="value"/> is a ledger name, <c>[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?</c>: 1 to 16 lowercase
+    /// letters, digits, and hyphens, a letter first and no hyphen last.
     /// </summary>
     internal static bool IsLedgerName(string value) =>
-        value.Length is >= 1 and <= 8 && value[0] is >= 'a' and <= 'z' && !value.AsSpan().ContainsAnyExcept(s_ledgerNameChars);
+        value.Length is >= 1 and <= 16
+        && value[0] is >= 'a' and <= 'z'
+        && value[^1] != '-'
+        && !value.AsSpan().ContainsAnyExcept(s_ledgerNameChars);
 
     private static string? Problem(string value, string canonical, int maxLength, bool reserveSystem) =>
         canonical.Length == 0 ? "Identifier must not be empty."

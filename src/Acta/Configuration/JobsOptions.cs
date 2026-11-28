@@ -16,7 +16,7 @@ public sealed class JobsOptions
     /// its definition at the next deploy, and how long Acta keeps every <c>events</c> row, audit timeline and execution
     /// events alike; every <c>alerts</c> row whatever its state, so a still-failing job whose open incident ages out opens a
     /// fresh one on its next failure; and every terminal <c>workers</c> row, counted from its last heartbeat and its last
-    /// event, and never while a job it leased is still Executing. Whole days only: the purge works in days.
+    /// event, and never while a job it leased is still Executing. A whole number of hours, from 1 hour to 24,855 days.
     /// </summary>
     public TimeSpan Retention { get; set; } = TimeSpan.FromDays(365);
 

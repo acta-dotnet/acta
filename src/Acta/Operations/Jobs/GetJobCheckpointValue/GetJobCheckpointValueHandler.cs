@@ -15,8 +15,9 @@ internal sealed class GetJobCheckpointValueHandler(GetJobIdHandler getJobId, IDb
         ArgumentNullException.ThrowIfNull(name);
 
         // A name no checkpoint can be stored under matches nothing, and is never sent: a trailing space or another case
-        // would match a stored name under SQL Server's comparison and not under the others'.
-        if (!IsStorable(name) || await getJobId.HandleAsync(new GetJobIdQuery(job), ct) is not { JobId: var jobId })
+        // would match a stored name under SQL Server's comparison and not under the others'. The lookup comes first, so a
+        // ref addressed to another ledger is refused whatever the name.
+        if (await getJobId.HandleAsync(new GetJobIdQuery(job), ct) is not { JobId: var jobId } || !IsStorable(name))
         {
             return null;
         }

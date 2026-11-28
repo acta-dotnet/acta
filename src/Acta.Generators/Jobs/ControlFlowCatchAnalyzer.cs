@@ -119,13 +119,18 @@ internal sealed class ControlFlowCatchAnalyzer : DiagnosticAnalyzer
             }
         }
 
-        // A call on the context that can park, a helper handed the context, or a pipeline behavior's next().
+        // A call on the context that can park, a helper handed the context as an argument or as an extension block's
+        // receiver, or a pipeline behavior's next().
         private bool CanPark(IOperation body) =>
             body.Descendants()
                 .OfType<IInvocationOperation>()
                 .Any(call =>
                     (IsJobContext(call.TargetMethod.ContainingType) && ParkingMethods.Contains(call.TargetMethod.Name))
                     || call.Arguments.Any(argument => IsJobContext(argument.Value.Type))
+                    || (
+                        call.TargetMethod.ContainingType is { TypeKind: TypeKind.Extension, ExtensionParameter: { } receiver }
+                        && IsJobContext(receiver.Type)
+                    )
                     || (
                         behaviorDelegate is not null
                         && call.TargetMethod.MethodKind == MethodKind.DelegateInvoke

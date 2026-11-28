@@ -184,23 +184,27 @@ public sealed class JobsOptionsValidatorTests
         Assert.Contains("WorkerDeadAfter must be <=", result.FailureMessage);
     }
 
-    [Fact]
-    public void Retention_days_above_ten_years_fail()
+    [Theory]
+    [InlineData(60)]
+    [InlineData(47 * 60)]
+    [InlineData(24_855 * 24 * 60)]
+    public void Retention_of_whole_hours_from_an_hour_to_24855_days_passes(int minutes)
     {
-        var result = Validate(o => o.Retention = TimeSpan.FromDays(40_000));
-        Assert.True(result.Failed);
-        Assert.Contains("JobsOptions.Retention", result.FailureMessage);
+        var result = Validate(o => o.Retention = TimeSpan.FromMinutes(minutes));
+        Assert.True(result.Succeeded, result.FailureMessage);
     }
 
-    [Fact]
-    public void Retention_of_a_fractional_day_fails()
+    // The int seconds of a definition's retention_seconds hold 24,855 days and not a day more.
+    [Theory]
+    [InlineData(59)]
+    [InlineData(90)]
+    [InlineData(24_856 * 24 * 60)]
+    public void Retention_off_the_hour_or_out_of_range_fails(int minutes)
     {
-        // The window reaches the purge as whole int days, so 47 hours would have been truncated to one
-        // day and deleted a day early.
-        var result = Validate(o => o.Retention = TimeSpan.FromHours(47));
+        var result = Validate(o => o.Retention = TimeSpan.FromMinutes(minutes));
 
         Assert.True(result.Failed);
-        Assert.Contains("JobsOptions.Retention must be a whole number of days", result.FailureMessage);
+        Assert.Contains("JobsOptions.Retention must be a whole number of hours from 1 hour to 24855 days", result.FailureMessage);
     }
 
     [Fact]

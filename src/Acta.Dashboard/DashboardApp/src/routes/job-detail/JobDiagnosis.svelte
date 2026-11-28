@@ -30,7 +30,7 @@
           {#if explanation.lease.expired}<div class="dim">{explanation.lease.recoveryExpectation}</div>{/if}</dd>
       {:else if explanation.lastExecutedBy}
         <!-- The explanation words it as the worker's ref, then "(version x)" when one is recorded. -->
-        {@const [workerRef, version] = explanation.lastExecutedBy.split(/ (version (.*))$/)}
+        {@const [workerRef, version] = explanation.lastExecutedBy.split(/ \(version (.*)\)$/)}
         <dt>Worker</dt><dd class="dim">last executed on <JobRef value={workerRef} href={routes.worker(workerRef, { namespace: jobNamespace })} />{#if version}{' '}· version {version}{/if}</dd>
       {/if}
       {#if explanation.steps.length > 0}

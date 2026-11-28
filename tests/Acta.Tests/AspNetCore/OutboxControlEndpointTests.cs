@@ -121,6 +121,25 @@ public sealed class OutboxControlEndpointTests
         Assert.Empty(fakes.Outbox.ControlCalls);
     }
 
+    [Theory]
+    [InlineData("requeue")]
+    [InlineData("discard")]
+    public async Task A_job_ref_that_is_not_a_string_is_400(string verb)
+    {
+        var fakes = new FakeOperations();
+        var (app, client) = await StartWithControlsAsync(fakes);
+        await using var _ = app;
+
+        var request = Post(verb);
+        request.Content = new StringContent("""{"jobRefs":[123]}""", Encoding.UTF8, "application/json");
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("is not valid at '$.jobRefs[0]'", body, StringComparison.Ordinal);
+        Assert.Empty(fakes.Outbox.ControlCalls);
+    }
+
     [Fact]
     public async Task A_discard_without_a_body_is_refused()
     {

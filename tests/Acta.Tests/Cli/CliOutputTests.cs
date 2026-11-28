@@ -726,7 +726,8 @@ public class CliOutputTests
         Undeclared: ["old-report"],
         PayloadDrifts: [],
         NameDrifts: [],
-        Refused: false
+        Refused: false,
+        Paused: []
     );
 
     private static readonly NamespaceDeployment OlderNamespace = new(
@@ -741,7 +742,8 @@ public class CliOutputTests
         Undeclared: [],
         PayloadDrifts: [],
         NameDrifts: [],
-        Refused: false
+        Refused: false,
+        Paused: []
     );
 
     // send-invoice renames a step, and the build could not read every variable name of it.
@@ -878,7 +880,7 @@ public class CliOutputTests
                 + "\"unchanged\":12,\"undeclared\":[],\"refused\":true,\"payloadChanges\":[],\"nameChanges\":["
                 + "{\"job\":\"send-invoice\",\"kind\":\"step\",\"name\":\"charge-card\",\"change\":\"removed\"},"
                 + "{\"job\":\"send-invoice\",\"kind\":\"step\",\"name\":\"charge\",\"change\":\"added\"},"
-                + "{\"job\":\"send-invoice\",\"kind\":\"step\",\"name\":\"notify\",\"change\":\"guard\"}],"
+                + "{\"job\":\"send-invoice\",\"kind\":\"step\",\"name\":\"notify\",\"change\":\"guard\",\"storedGuard\":\"none\",\"buildGuard\":\"check\"}],"
                 + "\"unknown\":[{\"job\":\"send-invoice\",\"kinds\":[\"variable\"]}]}]}",
             w.ToString().Trim()
         );

@@ -114,15 +114,24 @@ test('only closing events make rows: lifecycle events and an in-flight execution
   assert.deepEqual(runs.map((run) => run.executionNumber), [2]);
 });
 
-test('the latest closing event of an execution wins by event id', () => {
+test('of two closing events of an execution at one stamp, the higher event id wins', () => {
+  const createdAtUtc = '2026-08-09T10:00:05.000Z';
   const runs = deriveExecutions([
-    event({ eventId: '20', eventCode: 'job.execution-succeeded', executionNumber: 4 }),
-    event({ eventId: '9', eventCode: 'job.execution-orphaned', executionNumber: 4 }),
+    event({ eventId: '20', eventCode: 'job.execution-succeeded', executionNumber: 4, createdAtUtc }),
+    event({ eventId: '9', eventCode: 'job.execution-orphaned', executionNumber: 4, createdAtUtc }),
     // As numbers the two ids past 2^53 are one value.
-    event({ eventId: '9007199254740992', eventCode: 'job.execution-succeeded', executionNumber: 5 }),
-    event({ eventId: '9007199254740993', eventCode: 'job.execution-failed', executionNumber: 5 }),
+    event({ eventId: '9007199254740992', eventCode: 'job.execution-succeeded', executionNumber: 5, createdAtUtc }),
+    event({ eventId: '9007199254740993', eventCode: 'job.execution-failed', executionNumber: 5, createdAtUtc }),
   ]);
   assert.deepEqual(runs.map((run) => [run.executionNumber, run.outcome]), [[5, 'failed'], [4, 'succeeded']]);
+});
+
+test('the later closing event of an execution wins by its time, whatever its id', () => {
+  const runs = deriveExecutions([
+    event({ eventId: '9', eventCode: 'job.execution-succeeded', executionNumber: 4, createdAtUtc: '2026-08-09T10:00:06.000Z' }),
+    event({ eventId: '20', eventCode: 'job.execution-orphaned', executionNumber: 4, createdAtUtc: '2026-08-09T10:00:05.000Z' }),
+  ]);
+  assert.deepEqual(runs.map((run) => [run.executionNumber, run.outcome]), [[4, 'succeeded']]);
 });
 
 test('executions sort newest-first', () => {

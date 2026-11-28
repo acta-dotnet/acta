@@ -328,7 +328,7 @@ async function mockDashboard(
       return route.fulfill({ status: 401, body: '' });
     }
     // A ref addressed to any other ledger is refused before it is used, on every route, as the server refuses it.
-    const foreign = /((?:job|wrk|alr)_[0-9a-f]{32})(?:@|%40)([a-z][a-z0-9]{0,7})/.exec(path);
+    const foreign = /((?:job|wrk|alr)_[0-9a-f]{32})(?:@|%40)([a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)/.exec(path);
     if (foreign) {
       const detail = `${foreign[1]} is addressed to ledger '${foreign[2]}', and this database is ledger '${ledger}'.`;
       return json({ title: 'Invalid request.', status: 400, detail, reasonCode: 'ledger-mismatch' }, 400);
@@ -621,7 +621,7 @@ test("a link addressed to another ledger shows the API's sentence on the job, wo
     await expect(page.getByText('Update failed')).toHaveCount(0);
   }
   // The refusal is never retried: each page asked once before it showed the sentence.
-  expect(sent.filter((path) => path === `jobs/${jobRef}@zz/detail`)).toHaveLength(1);
+  expect(sent.filter((path) => path === `jobs/${jobRef}%40zz/detail`)).toHaveLength(1);
   expect(sent.filter((path) => path === 'workers/wrk_019f9b3508007e4dbfd13d9d20bc81f4%40zz')).toHaveLength(1);
   expect(sent.filter((path) => path === 'alerts/alr_019f9b3508007e4dbfd13d9d20bc81f4%40zz')).toHaveLength(1);
 
@@ -1106,7 +1106,7 @@ test("on a named ledger a job's address keeps the compact label, copies whole, a
   await ref.click();
   await expect(page.getByRole('region', { name: 'Job status' })).toBeVisible();
   expect(new URL(page.url()).hash).toBe(`#/jobs/${jobAddress}?ns=billing`);
-  expect(sent).toContain(`jobs/${jobAddress}/detail`);
+  expect(sent).toContain(`jobs/${jobRef}%40${ledger}/detail`);
   const reference = page.locator('.entity-summary .jobref');
   await expect(reference).toHaveAccessibleName(`Show full reference ${jobAddress}`);
   await expect(reference.locator('.ref-tail')).toHaveText('158384a3');

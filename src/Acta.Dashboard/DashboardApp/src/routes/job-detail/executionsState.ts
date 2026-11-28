@@ -58,12 +58,14 @@ function outcomeOf(eventCode: string, yielded: string | undefined): ExecutionOut
 }
 
 export function deriveExecutions(events: EventItem[]): ExecutionSummary[] {
-  // Defensive against replays: the latest closing event of an execution wins, by durable event id.
+  // Defensive against replays: the latest closing event of an execution wins, by its time, then by event id at one stamp.
   const closing = new Map<number, EventItem>();
   for (const event of events) {
     if (!CLOSING_CODES.has(event.eventCode) || event.executionNumber == null) continue;
     const seen = closing.get(event.executionNumber);
-    if (!seen || compareEventIds(event.eventId, seen.eventId) > 0) closing.set(event.executionNumber, event);
+    if (!seen || (Date.parse(event.createdAtUtc) - Date.parse(seen.createdAtUtc) || compareEventIds(event.eventId, seen.eventId)) > 0) {
+      closing.set(event.executionNumber, event);
+    }
   }
 
   const summaries = [...closing].map(([executionNumber, end]): ExecutionSummary => {

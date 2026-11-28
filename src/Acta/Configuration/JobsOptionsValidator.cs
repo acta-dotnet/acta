@@ -27,21 +27,24 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 
-    /// <summary>The retention window: at least a day, in whole days because the purge counts days.</summary>
+    /// <summary>
+    /// The retention window: whole hours from an hour to 24,855 days, the longest a definition's <c>retention_seconds</c>
+    /// holds as int seconds.
+    /// </summary>
     private static void CheckRetention(JobsOptions options, List<string> failures)
     {
-        if (options.Retention < TimeSpan.FromDays(1))
+        // A value off the hour is rejected rather than rounded, because either direction silently moves a destructive
+        // boundary the operator wrote down in their own units.
+        if (
+            options.Retention < TimeSpan.FromHours(1)
+            || options.Retention > TimeSpan.FromDays(24_855)
+            || options.Retention.Ticks % TimeSpan.TicksPerHour != 0
+        )
         {
-            failures.Add("JobsOptions.Retention must be >= 1 day: retention is destructive.");
-        }
-
-        // The window reaches the purge as whole int days, so a fractional value would be truncated on
-        // the way there and delete earlier than configured: 47 hours would purge at 24. Rejected rather
-        // than rounded, because either direction silently moves a destructive boundary the operator
-        // wrote down in their own units.
-        if (options.Retention.Ticks % TimeSpan.TicksPerDay != 0)
-        {
-            failures.Add("JobsOptions.Retention must be a whole number of days: retention is applied in day granularity.");
+            failures.Add(
+                "JobsOptions.Retention must be a whole number of hours from 1 hour to 24855 days: retention is destructive, "
+                    + "and a definition stores it in int seconds."
+            );
         }
     }
 
@@ -162,11 +165,6 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
         // Upper bounds. Generous plausibility ceilings, not policy: they catch unit mistakes
         // (milliseconds bound where seconds were meant, ticks, ms-vs-days) before a huge value
         // overflows an int-second conversion or parks data for decades.
-        if (options.Retention > TimeSpan.FromDays(3650))
-        {
-            failures.Add("JobsOptions.Retention must be <= 3650 days (10 years).");
-        }
-
         if (options.SafetyPollInterval > TimeSpan.FromHours(1))
         {
             failures.Add("JobsOptions.SafetyPollInterval must be <= 1h: it bounds discovery of work with no delivered wake.");

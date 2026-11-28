@@ -348,8 +348,7 @@ public static class ActaServiceCollectionExtensions
                     sp.GetRequiredService<SchedulesOperations>(),
                     sp.GetRequiredService<IJobPayloadSerializerRegistry>(),
                     options,
-                    sp.GetRequiredService<CalendarsOperations>(),
-                    log
+                    sp.GetRequiredService<CalendarsOperations>()
                 ),
                 sp.GetRequiredService<DeploymentsOperations>(),
                 sp.GetRequiredService<LedgerOperations>(),

@@ -16,6 +16,7 @@
   import ActiveFilters from '../components/ActiveFilters.svelte';
   import { createUrlFilters } from '../urlFilters.ts';
   import { parseTagTokens } from '../lib/tagTokens.ts';
+  import { parseRef } from '../lib/refs.ts';
   import { jobsListSql, COPY_SQL_TITLE } from '../lib/copyAsSql.ts';
   import CopyButton from '../components/CopyButton.svelte';
   import { routes } from '../routes.ts';
@@ -119,8 +120,8 @@
     if (!value) {
       return;
     }
-    // Public job ref.
-    if (value.startsWith('job_')) {
+    // Public job ref, bare or addressed.
+    if (parseRef(value)?.kind === 'job') {
       location.hash = routes.job(value, { namespace: get(scope) });
       return;
     }

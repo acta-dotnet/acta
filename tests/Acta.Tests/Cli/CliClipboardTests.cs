@@ -263,7 +263,8 @@ public class CliRunnerClipboardTests
     [InlineData("job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d@")]
     [InlineData("job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d@EU")]
     [InlineData("job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d@eu@us")]
-    [InlineData("job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d@abcdefghi")]
+    [InlineData("job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d@abcdefgh-ijklmn12")]
+    [InlineData("job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d@eu-")]
     public async Task A_ref_with_a_malformed_address_is_a_usage_error(string target)
     {
         var (exit, _, error, jobs) = await RunArgsAsync("cancel", target, "--ns", "shop");

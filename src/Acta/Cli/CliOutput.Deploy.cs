@@ -201,6 +201,11 @@ internal static partial class CliOutput
                     w.WriteString("kind", c.Kind);
                     w.WriteString("name", c.Name);
                     w.WriteString("change", c.Change);
+                    if (c.Change == DurableNameChange.Guard)
+                    {
+                        w.WriteString("storedGuard", c.StoredGuard);
+                        w.WriteString("buildGuard", c.BuildGuard);
+                    }
                     w.WriteEndObject();
                 }
             }

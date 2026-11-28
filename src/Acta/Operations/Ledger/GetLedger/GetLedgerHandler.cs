@@ -95,6 +95,6 @@ internal sealed class GetLedgerHandler(IDbSession session, LedgerRegistry regist
         NameSyntax.IsLedgerName(value)
             ? value
             : throw new InvalidOperationException(
-                $"The ledgers table holds '{value}' in {column}, which is not a ledger name (`[a-z][a-z0-9]{{0,7}}`). Correct the row."
+                $"The ledgers table holds '{value}' in {column}, which is not a ledger name (`[a-z](?:[a-z0-9-]{{0,14}}[a-z0-9])?`). Correct the row."
             );
 }

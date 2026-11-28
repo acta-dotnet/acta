@@ -65,6 +65,23 @@ public sealed class ControlFlowCatchAnalyzerTests
         Assert.Single(await AnalyzeAsync(body: "await Task.CompletedTask;", members: behavior));
     }
 
+    // The member takes the context as its receiver, which is not one of the call's arguments.
+    [Fact]
+    public async Task A_catch_around_an_extension_block_member_on_the_context_is_reported()
+    {
+        const string extension = """
+            public static class Approval
+            {
+                extension(JobContext ctx)
+                {
+                    public Task ApproveAsync() => ctx.WaitSignalAsync("approved");
+                }
+            }
+            """;
+
+        Assert.Single(await AnalyzeAsync(body: "try { await ctx.ApproveAsync(); } catch (Exception) { }", members: extension));
+    }
+
     [Fact]
     public void Every_public_JobContext_method_is_classified_as_one_that_can_park_or_one_that_cannot()
     {

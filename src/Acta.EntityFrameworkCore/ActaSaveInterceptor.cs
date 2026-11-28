@@ -13,7 +13,7 @@ namespace Acta.EntityFrameworkCore;
 /// Writes a context's staged jobs inside the transaction of its save, last, as EF Core commits it. The commit hook runs
 /// inside the execution strategy once per attempt, so a retried save writes its jobs again in the new transaction.
 /// </summary>
-internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransactionInterceptor
+internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransactionInterceptor, IDbCommandInterceptor
 {
     public static readonly ActaSaveInterceptor Instance = new();
 
@@ -53,7 +53,7 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
             )
             : result;
 
-    public async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+    public ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData eventData,
         InterceptionResult<int> result,
         CancellationToken cancellationToken = default
@@ -61,23 +61,40 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
     {
         if (eventData.Context is not { } db || Get(db) is not { Jobs.Count: > 0 } pending)
         {
-            return result;
+            return ValueTask.FromResult(result);
         }
         // A save a later interceptor refused before it began never reached the hooks that end it.
         End(db, pending);
-        if (db.Database.CurrentTransaction is not null)
+        // A save an earlier interceptor suppressed writes nothing, so its jobs stay staged.
+        if (result.HasResult)
         {
-            return result;
+            return ValueTask.FromResult(result);
         }
-        if (!db.ChangeTracker.HasChanges())
-        {
-            await SendInOwnTransactionAsync(db, pending, cancellationToken);
-            return InterceptionResult<int>.SuppressWithResult(0);
-        }
-        // EF Core writes one statement without a transaction unless told otherwise, and the jobs need one.
         pending.Restore = db.Database.AutoTransactionBehavior;
-        db.Database.AutoTransactionBehavior = AutoTransactionBehavior.Always;
-        return result;
+        if (db.Database.CurrentTransaction is null)
+        {
+            // EF Core writes one statement without a transaction unless told otherwise, and the jobs need one.
+            db.Database.AutoTransactionBehavior = AutoTransactionBehavior.Always;
+        }
+        return ValueTask.FromResult(result);
+    }
+
+    /// <summary>
+    /// Marks the transaction the save's own statements run in, whose commit is the one that writes its jobs. A save a
+    /// later interceptor refused runs no statement, so no commit after it writes them.
+    /// </summary>
+    public ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command,
+        CommandEventData eventData,
+        InterceptionResult<DbDataReader> result,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (eventData.CommandSource == CommandSource.SaveChanges && Get(eventData.Context) is { Restore: not null } pending)
+        {
+            pending.Transaction = eventData.Context!.Database.CurrentTransaction?.TransactionId;
+        }
+        return ValueTask.FromResult(result);
     }
 
     public async ValueTask<InterceptionResult> TransactionCommittingAsync(
@@ -87,7 +104,7 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
         CancellationToken cancellationToken = default
     )
     {
-        if (eventData.Context is { } db && Get(db) is { Restore: not null } pending)
+        if (eventData.Context is { } db && Get(db) is { } pending && pending.Transaction == eventData.TransactionId)
         {
             pending.Written = await SendAsync(db, pending, transaction, cancellationToken);
         }
@@ -100,29 +117,27 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
         CancellationToken cancellationToken = default
     )
     {
-        if (eventData.Context is not { } db || Get(db) is not { Jobs.Count: > 0 } pending)
+        if (eventData.Context is not { } db || Get(db) is not { Restore: not null } pending)
         {
-            return result;
-        }
-        if (pending.Restore is null)
-        {
-            if (db.Database.CurrentTransaction is { } transaction)
-            {
-                // The application's transaction: the jobs join it, and the wake waits for its commit.
-                Accept(pending, await SendAsync(db, pending, transaction.GetDbTransaction(), cancellationToken));
-                pending.WakeOnCommit = true;
-            }
             return result;
         }
         var written = pending.Written;
         End(db, pending);
+        // Jobs the save's own transaction committed are done, even when a later completion hook has begun another.
         if (written is not null)
         {
             Accept(pending, written);
             await WakeAsync(db);
         }
-        else if (result == 0)
+        else if (db.Database.CurrentTransaction is { } transaction)
         {
+            // The application's transaction: the jobs join it, and the wake waits for its commit.
+            Accept(pending, await SendAsync(db, pending, transaction.GetDbTransaction(), cancellationToken));
+            pending.WakeOnCommit = transaction.TransactionId;
+        }
+        else if (eventData.EntitiesSavedCount == 0)
+        {
+            // The save wrote nothing else, so EF Core opened no transaction to write the jobs in.
             await SendInOwnTransactionAsync(db, pending, cancellationToken);
         }
         else
@@ -138,14 +153,22 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
     public Task SaveChangesFailedAsync(DbContextErrorEventData eventData, CancellationToken cancellationToken = default) =>
         SaveChangesCanceledAsync(eventData, cancellationToken);
 
-    /// <summary>EF Core reports a cancelled save here, never to <see cref="SaveChangesFailedAsync"/>.</summary>
-    public Task SaveChangesCanceledAsync(DbContextEventData eventData, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// EF Core reports a cancelled save here, never to <see cref="SaveChangesFailedAsync"/>. Jobs the save's own transaction
+    /// committed before a later hook failed are written, so they are accepted rather than left staged for a second write.
+    /// </summary>
+    public async Task SaveChangesCanceledAsync(DbContextEventData eventData, CancellationToken cancellationToken = default)
     {
         if (eventData.Context is { } db && Get(db) is { } pending)
         {
+            var committed = pending.Committed ? pending.Written : null;
             End(db, pending);
+            if (committed is not null)
+            {
+                Accept(pending, committed);
+                await WakeAsync(db);
+            }
         }
-        return Task.CompletedTask;
     }
 
     /// <summary>The commit of the application's own transaction; a synchronous commit leaves the job to the poll.</summary>
@@ -155,9 +178,17 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
         CancellationToken cancellationToken = default
     )
     {
-        if (eventData.Context is { } db && Get(db) is { WakeOnCommit: true } pending)
+        if (eventData.Context is not { } db || Get(db) is not { } pending)
         {
-            pending.WakeOnCommit = false;
+            return;
+        }
+        if (pending.Transaction == eventData.TransactionId && pending.Written is not null)
+        {
+            pending.Committed = true;
+        }
+        if (pending.WakeOnCommit == eventData.TransactionId)
+        {
+            pending.WakeOnCommit = null;
             await WakeAsync(db);
         }
     }
@@ -226,7 +257,9 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
             db.Database.AutoTransactionBehavior = behavior;
         }
         pending.Restore = null;
+        pending.Transaction = null;
         pending.Written = null;
+        pending.Committed = false;
     }
 
     /// <summary>
@@ -258,12 +291,19 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
 
         public List<(Func<IJobs, DbTransaction, CancellationToken, Task<EnqueueJobResponse>> Send, StagedJob Handle)> Jobs { get; } = [];
 
-        /// <summary>The behaviour a save that forced its own transaction restores when it ends; null outside such a save.</summary>
+        /// <summary>The behaviour the save Acta takes part in restores when it ends; null outside such a save.</summary>
         public AutoTransactionBehavior? Restore { get; set; }
+
+        /// <summary>The transaction the save's latest attempt writes its statements in.</summary>
+        public Guid? Transaction { get; set; }
 
         /// <summary>The answers of the jobs the save's latest attempt wrote, kept until its commit returns.</summary>
         public EnqueueJobResponse[]? Written { get; set; }
 
-        public bool WakeOnCommit { get; set; }
+        /// <summary>Whether the transaction that wrote <see cref="Written"/> has committed them.</summary>
+        public bool Committed { get; set; }
+
+        /// <summary>The application's transaction the jobs joined, whose commit wakes a worker.</summary>
+        public Guid? WakeOnCommit { get; set; }
     }
 }

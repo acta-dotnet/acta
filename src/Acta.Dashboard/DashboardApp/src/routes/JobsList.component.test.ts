@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import JobsListHarness from '../test/JobsListHarness.svelte';
 import { setScope } from '../scope.ts';
+import { routes } from '../routes.ts';
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 const paged = (items: unknown[]) => ({ items, nextCursor: null, hasMore: false, pageSize: 100, totalCount: items.length });
@@ -138,5 +139,34 @@ describe('JobsList', () => {
     answerNamespaces();
 
     await vi.waitFor(() => expect(lookups.map((url) => url.searchParams.get('jobNamespace'))).toEqual(['billing']));
+  });
+
+  it('looks up an idempotency key that starts as a job ref does', async () => {
+    setScope('billing');
+    location.hash = '#/jobs';
+    const found = 'job_019f71ce69e07b85bf41fc7bf0562502';
+    const lookups: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(input as string | URL);
+        if (url.pathname.endsWith('/capabilities')) {
+          return json({ controlsEnabled: false, engineVersion: 'v', provider: 'sqlite', confirmationHeader: 'X-Acta-Control', permissions: ['acta.read'] });
+        }
+        if (url.pathname.endsWith('/jobs/by-idempotency-key')) {
+          lookups.push(url);
+          return json({ jobRef: found });
+        }
+        return json(paged([]));
+      })
+    );
+
+    render(JobsListHarness);
+    const jump = screen.getByLabelText('Jump to');
+    await fireEvent.input(jump, { target: { value: 'job_export-42' } });
+    await fireEvent.keyDown(jump, { key: 'Enter' });
+
+    await vi.waitFor(() => expect(location.hash).toBe(routes.job(found, { namespace: 'billing' })));
+    expect(lookups.map((url) => url.searchParams.get('idempotencyKey'))).toEqual(['job_export-42']);
   });
 });

@@ -40,6 +40,10 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
             jobs.WaitAsync(new EnqueueJobResponse(job.JobId, foreign, EnqueueJobAction.Inserted), TimeSpan.FromSeconds(30), ct)
         );
         await Assert.ThrowsAsync<LedgerMismatchException>(() => jobs.CancelAsync(foreign, ct: ct));
+        // A name no checkpoint can be stored under is refused by the address too, before the name is judged.
+        await Assert.ThrowsAsync<LedgerMismatchException>(() =>
+            jobs.GetCheckpointValueAsync(foreign, CheckpointKindCode.Variable, "Not Storable", ct)
+        );
         Assert.Equal(JobStatusCode.Ready, (await jobs.GetAsync(job.JobRef, ct))?.Status);
     }
 

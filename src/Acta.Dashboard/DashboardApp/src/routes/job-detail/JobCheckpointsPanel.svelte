@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { apiHref, controlRequest, payloadRoutes, type JobCheckpoint, type JobControlResponse } from '../../api.ts';
+  import { api, apiHref, controlRequest, payloadRoutes, type JobCheckpoint, type JobControlResponse, type Paged } from '../../api.ts';
   import ConfirmAction from '../../components/ConfirmAction.svelte';
   import DataTable from '../../components/DataTable.svelte';
   import RelativeTime from '../../components/RelativeTime.svelte';
@@ -11,12 +11,14 @@
 
   // Checkpoints (variables, signals, timers, progress, children) come from the aggregate detail read's first
   // page, each value by its format and size with its download beside it; a value is read only while its row is open,
-  // again when the checkpoint is written, and a larger set says so. A signal row carries a Clear action where the
-  // server would take it: for a control-capable caller, on a finished job or a permanent job between firings, never on
-  // a system job, whose signals are commands it has yet to apply.
+  // again when the checkpoint is written, and a larger set says so. Load more reads the next page from the list's cursor,
+  // one page at a time. A signal row carries a Clear action where the server would take it: for a control-capable
+  // caller, on a finished job or a permanent job between firings, never on a system job, whose signals are commands it
+  // has yet to apply.
   let {
     checkpoints = [],
     total = null,
+    nextCursor = null,
     jobRef = '',
     jobName = '',
     status = '',
@@ -26,6 +28,7 @@
   }: {
     checkpoints?: JobCheckpoint[];
     total?: number | null;
+    nextCursor?: string | null;
     jobRef?: string;
     jobName?: string | null;
     status?: string;
@@ -34,10 +37,37 @@
     onCleared?: () => void;
   } = $props();
 
+  // The pages read past the first, kept while the first page ends where they were read from: a poll whose first page
+  // ends at another row drops them, since they no longer follow it, and so does a Clear.
+  let later = $state<{ after: string; items: JobCheckpoint[]; nextCursor: string | null } | null>(null);
+  let current = $derived(later !== null && later.after === nextCursor ? later : null);
+  let rows = $derived(current ? [...checkpoints, ...current.items] : checkpoints);
+  let cursor = $derived(current ? current.nextCursor : nextCursor);
+  let loading = $state(false);
+  let loadError = $state('');
+  // Bumped by a Clear, so a page that was in flight when the loaded pages were dropped is dropped too.
+  let generation = 0;
+
+  async function loadMore(): Promise<void> {
+    const after = nextCursor;
+    const asked = generation;
+    if (!after || !cursor) return;
+    loading = true;
+    loadError = '';
+    try {
+      const page = await api<Paged<JobCheckpoint>>(`jobs/${encodeURIComponent(jobRef)}/checkpoints`, { cursor });
+      if (asked === generation && after === nextCursor) later = { after, items: [...(current?.items ?? []), ...page.items], nextCursor: page.nextCursor };
+    } catch (e) {
+      loadError = e instanceof Error ? e.message : String(e);
+    } finally {
+      loading = false;
+    }
+  }
+
   let clearable = $derived(
     canControl &&
       !jobName?.startsWith('sys.') &&
-      checkpoints.some((checkpoint) => checkpoint.kind === 'signal') &&
+      rows.some((checkpoint) => checkpoint.kind === 'signal') &&
       (['succeeded', 'failed', 'cancelled'].includes(status) || (kind === 'permanent' && status === 'idle'))
   );
   let confirming = $state<string | null>(null);
@@ -70,6 +100,8 @@
       );
       message = jobControlMessage('clear-signal', result.action, result.reason);
       messageKind = result.action === 'applied' ? 'ok' : 'warn';
+      generation++;
+      later = null;
       onCleared();
     } catch (e) {
       message = (e as Error).message;
@@ -82,7 +114,7 @@
 
 <section class="detail-panel" aria-label="Job checkpoints">
   <h2>Checkpoints</h2>
-  {#if checkpoints.length === 0}
+  {#if rows.length === 0}
     <StateView emptyText="No checkpoints." />
   {:else}
     <DataTable>
@@ -94,7 +126,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each checkpoints as checkpoint (checkpoint.kind + '/' + checkpoint.name)}
+        {#each rows as checkpoint (checkpoint.kind + '/' + checkpoint.name)}
           <tr>
             <td>{checkpoint.kind}</td>
             <td class="mono">{checkpoint.name}</td>
@@ -143,9 +175,13 @@
         {/each}
       </tbody>
     </DataTable>
-    {#if total !== null && total > checkpoints.length}
-      <p class="detail-help">Showing {displayFormatter.number(checkpoints.length)} of {displayFormatter.number(total)}.</p>
+    {#if total !== null && total > rows.length}
+      <p class="detail-help">Showing {displayFormatter.number(rows.length)} of {displayFormatter.number(total)}.</p>
     {/if}
+    {#if cursor}
+      <button disabled={loading} onclick={loadMore}>{loading ? 'Loading more...' : 'Load more'}</button>
+    {/if}
+    {#if loadError && cursor}<p class="control-message warn">More checkpoints could not be loaded: {loadError}</p>{/if}
   {/if}
   {#if message}
     <div class="control-message {messageKind}" role="status">{message}</div>

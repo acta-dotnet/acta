@@ -132,7 +132,7 @@ internal sealed partial class LearnPages
             {
                 md.Append(
                     CultureInfo.InvariantCulture,
-                    $"| {e.Id} | [{e.Name}](../../{e.Dir}/) | [{e.ShortTitle}]({Origin}{e.Url}) | {(e.Lab ? "**Engineering Lab.** " : "")}{MarkdownEscape.Cell(e.Summary)} |\n"
+                    $"| {e.Id} | [{e.Name}](../../{e.Dir}/) | [{e.ShortTitle}]({Origin}{e.Url}) | {(e.Lab ? "**Engineering Lab.** " : "")}{MarkdownEscape.Cell(LearnText.ReferenceLinks(e.Summary, e.Dir))} |\n"
                 );
             }
         }

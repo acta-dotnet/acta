@@ -61,6 +61,15 @@ public sealed class DurableNamesRetypedManifest : IJobManifest
         new([DurableNamesFirstManifest.Descriptors.Descriptors[0] with { InputType = typeof(string) }]);
 }
 
+/// <summary>A release whose one job, <c>recurring-ping</c>, runs on its schedule.</summary>
+public sealed class ScheduledPingManifest : IJobManifest
+{
+    public const string JobName = "recurring-ping";
+
+    public static JobDescriptorManifest Descriptors { get; } =
+        new([.. TestJobsManifest.Descriptors.Descriptors.Where(d => d.JobName == JobName)]);
+}
+
 /// <summary>Runs <c>jobs deploy</c> and <c>jobs migrate</c> as a release's own process, as <see cref="DeployVerbSpec"/> does.</summary>
 public abstract class DeployDurableNamesBase : ActaStorageTestBase<ConformanceFixture>
 {
@@ -240,6 +249,24 @@ public sealed class DeployDurableNamesSpec : DeployDurableNamesBase
         Assert.Equal(before.Version, (await ReadDefinitionAsync(ns, ct)).Version);
         Assert.Single(await ReadDeployedEventsAsync(ns, ct));
         Assert.Empty(Warnings);
+    }
+
+    [Fact(DisplayName = "A deploy warns once, after its commit, that a recurring job stays paused, and a dry run warns of nothing")]
+    public async Task A_paused_recurring_job_is_warned_of_by_a_deploy_that_commits()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var ns = Unique("names-paused");
+        Assert.Equal(0, (await RunAsync<ScheduledPingManifest>(ns, First, ContractDriftMode.Warn, ct, "deploy")).ExitCode);
+        var slot = JobLookup.ById(await ScheduleTestOps.SlotIdAsync(Db, ns, ScheduledPingManifest.JobName, ct));
+        Assert.Equal(ControlAction.Applied, (await Services.GetRequiredService<IJobs>().PauseAsync(slot, ct: ct)).Action);
+
+        var dryRun = await RunAsync<ScheduledPingManifest>(ns, First, ContractDriftMode.Warn, ct, "deploy", "--dry-run");
+
+        Assert.True(dryRun.ExitCode == 0, dryRun.Error);
+        Assert.Empty(Warnings);
+
+        Assert.Equal(0, (await RunAsync<ScheduledPingManifest>(ns, First, ContractDriftMode.Warn, ct, "deploy")).ExitCode);
+        Assert.Contains($"({ns}): recurring job (recurring-ping) is paused", Assert.Single(Warnings), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "A changed input type under Fail is refused with nothing written, and --force deploys it")]

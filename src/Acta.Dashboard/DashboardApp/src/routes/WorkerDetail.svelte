@@ -60,7 +60,8 @@
         )
       );
       return mergeHistory(pages);
-    }
+    },
+    enabled: !!worker
   }));
   let missing = $derived(!detail.isPending && !detail.error && detail.data === null);
   let error = $derived(detail.error instanceof Error ? detail.error.message : detail.error ? String(detail.error) : null);

@@ -33,12 +33,6 @@ internal sealed class RetentionJob(
     /// </summary>
     private static readonly TimeSpan JobsWalkBudget = TimeSpan.FromSeconds(30);
 
-    /// <summary>
-    /// This cast truncates nothing: JobsOptionsValidator already rejected a window that is not a
-    /// whole number of days. Without that rule a 47-hour window would have purged at 24 hours,
-    /// deleting a day earlier than the deployment asked for.
-    /// </summary>
-    private readonly int _retentionDays = (int)options.Value.Retention.TotalDays;
     private readonly ILogger _log = log ?? NullLogger<RetentionJob>.Instance;
 
     [Job(
@@ -55,7 +49,7 @@ internal sealed class RetentionJob(
             new RetentionSweep(
                 ctx.NamespaceId,
                 ctx.JobNamespace,
-                _retentionDays,
+                options.Value.Retention,
                 BatchSize,
                 MaxIterations,
                 JobsWalkBudget,
@@ -89,7 +83,7 @@ internal sealed class RetentionJob(
         ArgumentOutOfRangeException.ThrowIfNegative(command.MaxIterations);
         ArgumentOutOfRangeException.ThrowIfLessThan(command.JobsWalkBudget, TimeSpan.Zero);
         var now = await clock.GetUtcNowAsync(ct);
-        var window = now.AddDays(-command.RetentionDays);
+        var window = now - command.Retention;
         // Read once, before any batch: the projector only moves forward, so a position read early keeps at least as much.
         var floor = await maintenance.GetAlertFloorAsync(command.NamespaceId, ct);
         var (jobs, events, alerts, undelivered, workers, locks, lanes) = (0, 0, 0, 0, 0, 0, 0);
@@ -263,7 +257,7 @@ internal sealed class RetentionJob(
 internal sealed record RetentionSweep(
     int NamespaceId,
     string JobNamespace,
-    int RetentionDays,
+    TimeSpan Retention,
     int BatchSize,
     int MaxIterations,
     TimeSpan JobsWalkBudget,
