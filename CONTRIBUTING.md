@@ -610,7 +610,7 @@ Server scopes constraint names and PostgreSQL index names to the schema, not the
   `Alerting` is the process, `Catalog` is what a deployment declares). A system job's class is
   `<Sys>Job` (`OutboxJob`, `RetentionJob`), named for the job, not for what it relays or sweeps.
 - **Verb first, plural for a set.** An operation, its routine, and a SQL Server table type read as the
-  action they carry, with a plural noun when they act on a set: `ClaimJob` and `ClaimJobs` (`claim_job`,
+  action they carry, with a plural noun when they act on a set: `ClaimJob` and `ClaimJobs` (routine
   `claim_jobs`), `CompleteExecutions`. A table type is verb first with the plural of the rows it carries
   and no `_batch` (`complete_executions`, `enqueue_tags`); a type and a routine are different object
   classes, so they may share a name. `Batch` is never the noun.

@@ -58,8 +58,8 @@ begin and commit only if they own the transaction, and roll back an owned active
 rethrowing errors. An outer transaction remains the owner's responsibility. SQL Server does not
 provide independent nested commits: a database error can invalidate or abort the caller's transaction.
 
-Normal server mutations require one operation command, with no separate C# begin/commit calls; a
-statement batch on CockroachDB adds the begin and commit of its block.
+Normal server mutations require one operation command, with no separate C# begin/commit calls; an
+inline write on CockroachDB adds the begin and commit of its block.
 Do not equate ADO.NET method counts with measured network round trips; driver batching and protocol
 behavior matter. SQLite's immediate transaction is an in-process database operation.
 
@@ -70,8 +70,8 @@ rollback of an already committed server operation. SQLite, and a CockroachDB sta
 roll back a mapping failure while the transaction remains uncommitted.
 
 Owned execution retries only confirmed aborted conflicts: PostgreSQL deadlock `40P01` and serialization
-failure `40001`, SQL Server deadlock victim `1205` and `2801` (an installed routine changed under a
-concurrent bootstrap), and SQLite busy/locked conflicts after cleanup. Failed attempts release their
+failure `40001`, SQL Server deadlock victim `1205`, a refused application lock `51205`, and `2801` (an
+installed routine changed under a concurrent bootstrap), and SQLite busy/locked conflicts after cleanup. Failed attempts release their
 resources before another attempt opens. Binding, mapping, and disposal failures are not database-abort
 evidence and never trigger replay. Connection failures or uncertain commit outcomes are not automatically
 replayed. SQLite's session-owned commit and final teardown remain outside the retry region. The commit of a
@@ -85,9 +85,9 @@ serializable gap probes. Acquire uses a conditional point update followed by an 
 inserts. A duplicate-key loser rolls back its owned transaction and returns not-acquired. Errors
 inside a supplied transaction propagate so its owner can roll it back. Concurrency tests hold the
 insert stage open to verify that unrelated missing keys can reach it together and same-key races
-return exactly one token. `reserve_rate` is the deliberate exception: it probes the meter row with
-`UPDLOCK, HOLDLOCK` before the row exists and holds it to commit, so the expiry sweep's `READPAST`
-skips the row rather than racing it, and the turn the call books is persisted before it admits
+return exactly one token. `reserve_rate` is the deliberate exception: it takes the meter's application lock exclusive before the row
+exists ("Step, checkpoint and rate locks") and reads the row `WITH (UPDLOCK)`, both held to commit, so the expiry
+sweep's `READPAST` skips the row rather than racing it, and the turn the call books is persisted before it admits
 anything.
 
 External-outbox source commands operate on a producer-owned database, so they remain embedded SQL;
@@ -124,8 +124,7 @@ Each batch is atomic; failure or cancellation later in the sweep preserves compl
 `RetentionJob` never retries the whole sweep. Committed undelivered-alert deletions produce one
 warning per sweep, including when a later batch fails or cancellation stops the sweep.
 
-Every SQL Server statement that updates `jobs_state` through a join carries `WITH (FORCESEEK)`, except
-`register_schedules` (see the foreign-key section below). The
+Every SQL Server statement that updates `jobs_state` through a join carries `WITH (FORCESEEK)`. The
 driving set is always a CTE or table variable, which the optimizer estimates at low cardinality;
 without the hint it may source the update from a clustered scan of `jobs_state`, take an update lock per
 row, escalate to a table lock once the backlog passes the escalation threshold, and hold it to commit,
@@ -206,9 +205,6 @@ child table, but it locks only the batch's own keys.
   optimizer can walk `pk_jobs_state` from the oldest job until it meets the lane, a cost that grows with
   every job the table retains. Each lookup names `lane_id IS NOT NULL` and a status list inside the
   index filter, so the hint always compiles.
-- `register_schedules` stays unhinted outside its schedule writes. It runs under its namespace's exclusive schedule lock
-  ("Schedule lock"), so two calls in one namespace never race, and its set is one manifest's recurring definitions, which
-  stays small. Its updates of `schedules` and `schedules_state` seek by key ("Locking reads seek").
 - Row-at-a-time writes, updates that leave foreign-key columns alone, and writes to `tags`, `events`,
   and `alerts`, which carry no foreign key, validate nothing.
 - PostgreSQL checks each foreign key with a per-row key lookup in a trigger and needs no hint. SQLite
@@ -671,8 +667,6 @@ Each namespace has one schedule lock, held until its transaction ends: `sp_getap
 - A PostgreSQL statement that updates one `schedules_state` row twice keeps only one of the updates, so reclaim folds
   the capacity a charged root releases, the wake, and the policy's park into one write per row, and a retire pass
   releases each schedule's capacity for all the roots it cancelled in one write.
-- The registration heal clears every orphaned or retired schedule's cursor in the namespace, so a cursor written for a
-  definition that was retired meanwhile does not stay.
 - A worker start runs no `register_schedules` and takes none of these locks; a deploy does both, once per run.
 - A calendar publication takes, exclusive and in id order, the lock of the family's namespace and of every namespace whose schedules it retimes; for a shared family that is the `sys` namespace's. A deploy takes the `sys` namespace's lock shared before its own, so a deploy that binds a shared family reads the version a concurrent publication leaves, and the publication, which rejects and plans again when a schedule naming the family is not in its plan, sees the schedules the deploy wrote.
 - SQLite runs one writer at a time and takes none of these locks.
@@ -699,9 +693,7 @@ published script refuses such a database. Embedded query changes require no migr
 
 A routine whose signature changes carries its own cleanup, because `CREATE OR REPLACE` neither
 replaces across arities nor changes a return type. A retired arity is dropped after the create; a
-changed return type must be dropped before it, and that leading drop names no argument list, because
-the routine-body parameter gate reads the file's first parenthesis as the parameter list. The
-routine layer therefore reinstalls onto a database from the previous release. Reprovisioning is
+changed return type must be dropped before it. The routine layer therefore reinstalls onto a database from the previous release. Reprovisioning is
 required only where a table definition moved, which last happened before 1.0 for the SQL Server
 Unicode actor and cannot happen again under the frozen baseline ([freeze policy](./compatibility-and-support.md#freeze-policy)).
 From 1.0 onward, an inline operation may be promoted to a routine deliberately. A routine may become inline SQL in a
