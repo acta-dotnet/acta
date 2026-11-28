@@ -1,18 +1,20 @@
+using Microsoft.Extensions.Options;
+
 namespace Acta;
 
 /// <summary>
-/// <see cref="IDefinitions.RetireAsync"/>: resolves the natural key, retires the definition and cancels its
-/// parked jobs in one transaction, version-guarded, then wakes what the sweep left waiting: a completion
-/// wake per cancelled job, and the child latch of every cancelled job that has a parent. Descendants of a
-/// cancelled job are left alone, because a child of a job of the retired definition usually belongs to a
-/// definition the operator did not retire.
+/// <see cref="IDefinitions.RetireAsync"/>: resolves the natural key and retires the definition, its permanent job and its
+/// schedules in one transaction, version-guarded, then cancels its parked jobs in passes of at most
+/// <see cref="JobsOptions.RetirePassSize"/>, each its own transaction, until a pass reads to the end. Every retire that answers Applied runs the passes, so retiring a retired definition again
+/// finishes passes a crash cut short. Descendants of a cancelled job are left alone, because a child of a job of the
+/// retired definition usually belongs to a definition the operator did not retire.
 /// </summary>
 internal sealed class RetireDefinitionHandler(
     GetDefinitionIdHandler getDefinitionId,
     IDbSession session,
     ISqlDialect dialect,
-    WorkerWakeupPublisher wakeupPublisher,
-    SignalsOperations signals
+    CancelDefinitionJobsHandler cancelDefinitionJobs,
+    IOptions<JobsOptions> options
 )
 {
     public async Task<RetireDefinitionResponse> HandleAsync(RetireDefinitionCommand command, CancellationToken ct)
@@ -25,56 +27,42 @@ internal sealed class RetireDefinitionHandler(
             return new RetireDefinitionResponse(ControlAction.NotFound, null);
         }
 
-        var rows = await session.ExecuteAsync(
+        var row = await FlipAsync(definitionId, command, ct);
+        var response = new RetireDefinitionResponse(row.Action.ToControlAction(), row.Version);
+        if (response.Action == ControlAction.Applied)
+        {
+            // The passes do not take the caller's token: a caller that stops waiting, as a closed dashboard tab does,
+            // leaves them running to the end.
+            await DrainAsync(definitionId, command).WaitAsync(ct);
+        }
+
+        return response;
+    }
+
+    /// <summary>The retire's first transaction alone: the definition, its permanent job and its schedules.</summary>
+    internal Task<RetireDefinitionRow> FlipAsync(int definitionId, RetireDefinitionCommand command, CancellationToken ct) =>
+        session.ExecuteOneAsync(
             new StoreCommand("RetireDefinition"),
             cmd =>
             {
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.DefinitionId, definitionId));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.Version, command.ExpectedVersion));
                 cmd.AddOperatorAudit(dialect, command.Actor, command.ReasonMessage);
-                cmd.Parameters.Add(
-                    dialect.CreateParameter(ActaSchema.Sql.RetiredJobDetails, EventDetails.Write(("reason", EventReason.DefinitionRetired)))
-                );
             },
             DbProjectionResolver.Resolve<RetireDefinitionRow>(),
             ct
         );
-        if (rows.Count == 0)
+
+    private async Task DrainAsync(int definitionId, RetireDefinitionCommand command)
+    {
+        for (long? after = 0; after is { } from; )
         {
-            throw new InvalidOperationException("RetireDefinition returned no row; its SQL must answer at least one.");
+            after = (
+                await cancelDefinitionJobs.HandleAsync(
+                    new CancelDefinitionJobsCommand(definitionId, from, options.Value.RetirePassSize, command.ReasonMessage, command.Actor),
+                    CancellationToken.None
+                )
+            ).NextAfterJobId;
         }
-
-        var response = new RetireDefinitionResponse(rows[0].Action.ToControlAction(), rows[0].Version);
-        if (response.Action != ControlAction.Applied)
-        {
-            return response;
-        }
-
-        // The cancelled jobs are the rows that carry a job id.
-        var released = false;
-        foreach (var row in rows)
-        {
-            if (row.JobId is not { } jobId)
-            {
-                continue;
-            }
-
-            await wakeupPublisher.WakeAsync(WorkerWakeupChannel.JobCompletion(jobId), WorkerWakeupReason.JobFinished, ct);
-            if (
-                row is { ParentJobId: { } parent, JobRef: { } jobRef }
-                && await RaiseChildLatch.Run(signals, jobRef, parent, JobStatusCode.Cancelled, ct)
-            )
-            {
-                released = true;
-            }
-        }
-
-        // A released parent, or a lane handed on to a member of another definition, is new work.
-        if (released || rows[0].LanePromoted)
-        {
-            await wakeupPublisher.WakeAsync(WorkerWakeupChannel.AllWorkerNamespaces, WorkerWakeupReason.WorkAvailable, ct);
-        }
-
-        return response;
     }
 }

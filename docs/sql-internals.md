@@ -286,7 +286,7 @@ so three rules decide every read on SQL Server:
 2. A read that ranges over rows an application may hold uncommitted skips them with
    `READCOMMITTEDLOCK, READPAST`, the same locking read with the option on or off, and is either
    re-checked under the reader's own lock or used only for display. That covers the claim's horizon,
-   the recovery walks and stale-latch read, the retention walks, the heartbeat, retire's two reads, the
+   the recovery walks and stale-latch read, the retention walks, the heartbeat, a retire pass's read of its jobs, the
    outbox lane check and backlog count ("Outbox lock"), the dashboard's job lists and their
    totals and lane probes, the namespaces list and the calendar dependents list with their totals, the calendar
    list's count of a shared calendar's dependents, and a shared
@@ -545,9 +545,14 @@ the lock.
   lock the lane before the job's row, Blocked followers included. Resume, reschedule, and restart
   choose Blocked when another member runs, or when an older member is unfinished and the job itself
   was not running, and Ready otherwise.
-- A definition retire locks the lanes of the definition's parked laned jobs in id order, cancels
-  every parked job of the definition, and only then promotes each of those lanes once, so no member of
-  the retired definition is promoted on the way. All of it is one transaction.
+- A definition retire cancels its parked jobs in passes, after the transaction that retires the
+  definition. Each pass is a transaction of its own over a bounded slice of them, the lowest ids after
+  the last pass's: it takes the namespace's schedule lock exclusive, as the retire does, since it releases
+  schedule capacity a completion releases under the lock held shared; then it locks the slice's lanes in
+  id order, cancels the slice, and only then hands each of
+  those lanes to its first unfinished member by position. A member of the retired definition handed on
+  that way is cancelled by a later pass. A pass reads its slice by walking the primary key of `jobs` from
+  its cursor, which SQL Server holds to a seek, so the passes of one drain read the table once between them.
 - `RestartJob` reactivates a finished laned job in place, under the lane lock. It refuses the job
   while an unfinished ancestor or descendant sits in the same lane: the restarted job would run ahead
   of a descendant its handler may wait for, the cycle the enqueue ancestor guard refuses. Both walks
@@ -643,9 +648,9 @@ Each namespace has one schedule lock, held until its transaction ends: `sp_getap
   its envelope after it, and applies only while that state version holds, which every settlement bumps. On PostgreSQL,
   registration locks its slots' `jobs_state` rows in key order, because a completion that settles a child locks its
   slot parent's row without the schedule lock.
-- A PostgreSQL statement that updates one `schedules_state` row twice keeps only one of the updates, so the reclaim
-  and retire routines fold the capacity a charged root releases, the wake, and the policy's park into one write per
-  row.
+- A PostgreSQL statement that updates one `schedules_state` row twice keeps only one of the updates, so reclaim folds
+  the capacity a charged root releases, the wake, and the policy's park into one write per row, and a retire pass
+  releases each schedule's capacity for all the roots it cancelled in one write.
 - The registration heal clears every orphaned or retired schedule's cursor in the namespace, so a cursor written for a
   definition that was retired meanwhile does not stay.
 - A worker start runs no `register_schedules` and takes none of these locks; a deploy does both, once per run.

@@ -11,7 +11,9 @@ namespace Acta.Tests.Conformance.Operations.Definitions;
 /// <summary>
 /// The operator retire verb end to end: the definition flips to Retired, its parked jobs are
 /// cancelled with an audited reason, a running attempt keeps its lease and finishes but its job never
-/// runs again, enqueue is refused, and a build that still carries the definition brings it back.
+/// runs again, enqueue is refused, and a build that still carries the definition brings it back. The
+/// passes a retire stopped before are run by the next retire, and a claim between them
+/// lands its job Cancelled.
 /// </summary>
 [ConformanceSpec(
     "definitions.retire",
@@ -308,6 +310,59 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(eventsBefore, await CountDefinitionEventsAsync(definition.DefinitionId, ct));
         Assert.Equal(1, await CountEventsAsync(parked.JobId, EventCode.JobCancelled, ct));
         Assert.Equal(definition.Version, (await Operations.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct))!.Version);
+    }
+
+    [Fact(
+        DisplayName = "A retire stopped after its first transaction leaves its jobs parked, and a second retire answers Applied and cancels them"
+    )]
+    public async Task A_second_retire_runs_the_passes_a_stopped_retire_left()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var ready = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
+        var paused = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
+        Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(paused, "parked for the retire", ct: ct)).Action);
+
+        Assert.Equal(
+            ControlAction.Applied,
+            await DefinitionTestOps.RetireWithoutPassesAsync(Services, TestNamespace, "job-wait-signal", Actor, Reason, ct)
+        );
+        var definition = (await Operations.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct))!;
+        Assert.Equal(DefinitionStatusCode.Retired, definition.Status);
+        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(ready.JobId, ct)).Status);
+        Assert.Equal(JobStatusCode.Paused, (await ReadJobAsync(paused.JobId, ct)).Status);
+        var eventsBefore = await CountDefinitionEventsAsync(definition.DefinitionId, ct);
+
+        var second = await Operations.Definitions.RetireAsync(TestNamespace, "job-wait-signal", definition.Version, Reason, Actor, ct);
+
+        Assert.Equal(ControlAction.Applied, second.Action);
+        Assert.Equal(definition.Version, second.Version);
+        Assert.Equal(eventsBefore, await CountDefinitionEventsAsync(definition.DefinitionId, ct));
+        foreach (var job in new[] { ready, paused })
+        {
+            Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(job.JobId, ct)).Status);
+            var evt = await ReadSingleEventAsync(job.JobId, EventCode.JobCancelled, ct);
+            Assert.Equal(EventReason.DefinitionRetired, EventDetail(evt, "reason"));
+            Assert.Equal(Actor, evt.Actor);
+        }
+    }
+
+    [Fact(
+        DisplayName = "A claim between a retire's first transaction and its passes lands the job Cancelled unrun once the worker has heard of the retire"
+    )]
+    public async Task A_claim_before_the_passes_lands_the_job_cancelled()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var parked = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "chaos-counting", JobPayload.None), ct);
+        ChaosProbes.Reset(parked.JobId);
+        Assert.Equal(
+            ControlAction.Applied,
+            await DefinitionTestOps.RetireWithoutPassesAsync(Services, TestNamespace, "chaos-counting", Actor, Reason, ct)
+        );
+        await RunAnsweredHeartbeatAsync(ct);
+
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parked, ct));
+        Assert.False(ChaosProbes.CountingInvocations.ContainsKey(parked.JobId));
+        await AssertCancelledByTheWorkerAsync(parked.JobId, ct);
     }
 
     [Fact(DisplayName = "A registration that declares a retired definition makes it Active again")]

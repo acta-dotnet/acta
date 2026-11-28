@@ -68,6 +68,11 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
             failures.Add("JobsOptions.MaxConcurrentExecutors must be >= 1: a worker with no executors claims nothing.");
         }
 
+        if (options.RetirePassSize < 1)
+        {
+            failures.Add("JobsOptions.RetirePassSize must be >= 1: a retire pass of no jobs cancels none.");
+        }
+
         if (options.ConcurrencyKeyBounceDelaySeconds < 0)
         {
             failures.Add(

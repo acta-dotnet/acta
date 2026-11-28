@@ -85,7 +85,7 @@ Execution is at-least-once, and a handler re-enters from the top with its comple
 - **The durable-name check sees only the names the build can read.** A name built wholly at run time leaves its kind unknown, so the deploy says it could not check it and refuses nothing for it; a name recorded by code that obtains the context through `IJobContextAccessor` or a pipeline behavior is not seen at all ([What a deploy checks](./developer-guide.md#what-a-deploy-checks)).
 - **Retiring a definition cancels its parked jobs but not their descendants.**
 - **A recurring firing still running when its definition is retired is cancelled** unless it succeeds or spends its failure budget, which return the permanent job to `Idle` as usual. A cancelled permanent job stays cancelled after a deploy reactivates the definition, so restart it. While the definition stays retired, retention removes the job once its retention runs out, and the next deploy that declares the definition writes a fresh permanent job.
-- **A worker learns of a retire on its next heartbeat**, so an attempt that starts in that gap still runs once. A job its handler paused stays Paused until it is resumed or cancelled.
+- **A worker learns of a retire on its next heartbeat**, so a job of the retired definition that starts in that gap still runs once: an attempt that goes back to Ready, or a parked job the retire's passes have not reached yet. A job its handler paused stays Paused until it is resumed or cancelled.
 
 ## Ledger identity
 

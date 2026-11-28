@@ -84,4 +84,28 @@ internal static class DefinitionTestOps
         await services
             .GetRequiredService<IDefinitions>()
             .UpdateOverridesAsync(jobNamespace, jobName, expectedVersion, overrides, reasonMessage, actor, ct);
+
+    /// <summary>
+    /// A retire's first transaction alone, as a retire stopped before its first pass leaves it: the definition Retired,
+    /// its permanent job inert, and its parked jobs still parked.
+    /// </summary>
+    public static async Task<ControlAction> RetireWithoutPassesAsync(
+        IServiceProvider services,
+        string jobNamespace,
+        string jobName,
+        string? actor,
+        string? reasonMessage,
+        CancellationToken ct
+    )
+    {
+        var definition = (await services.GetRequiredService<IDefinitions>().GetAsync(jobNamespace, jobName, ct))!;
+        var row = await services
+            .GetRequiredService<RetireDefinitionHandler>()
+            .FlipAsync(
+                definition.DefinitionId,
+                new RetireDefinitionCommand(jobNamespace, jobName, definition.Version, reasonMessage, actor),
+                ct
+            );
+        return row.Action.ToControlAction();
+    }
 }

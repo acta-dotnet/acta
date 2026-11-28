@@ -1,16 +1,5 @@
 namespace Acta;
 
-/// <summary>
-/// One row of the retire's single result set: the action, the definition's version after it, and whether the sweep
-/// promoted a lane member, all repeated on every row, plus one cancelled job's id, its parent and its ref. <c>JobId</c> is
-/// null on the single row a retire that cancelled nothing returns.
-/// </summary>
+/// <summary>The retire's first transaction's one row: the action, and the definition's version after it.</summary>
 [DbProjection(ByName = true)]
-internal readonly record struct RetireDefinitionRow(
-    DefinitionOverrideAction Action,
-    long? Version,
-    long? JobId,
-    long? ParentJobId,
-    Guid? JobRef,
-    bool LanePromoted
-);
+internal sealed record RetireDefinitionRow(DefinitionOverrideAction Action, long? Version);

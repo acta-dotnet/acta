@@ -20,10 +20,10 @@ public interface IDefinitions
     /// <summary>
     /// Retire the definition named by <paramref name="jobNamespace"/> and <paramref name="jobName"/>, guarded by
     /// <paramref name="expectedVersion"/>: it moves to <see cref="DefinitionStatusCode.Retired"/>, enqueue is rejected with
-    /// <see cref="EnqueueRejectionReason.DefinitionRetired"/>, its parked jobs (Ready, Blocked, Suspended, Paused) are cancelled in
-    /// the same transaction without their descendants, and a running attempt finishes but its job lands Cancelled rather than run
-    /// again. A registration that declares the definition makes it Active again. Missing is NotFound, a stale version
-    /// VersionConflict, an already retired definition Applied.
+    /// <see cref="EnqueueRejectionReason.DefinitionRetired"/>, and before the call returns its parked jobs (Ready, Blocked,
+    /// Suspended, Paused) are cancelled without their descendants, in passes that each commit. Until a worker's next heartbeat it
+    /// can still start one no pass has reached. A running attempt finishes and lands Cancelled. A registration makes the definition
+    /// Active again and leaves the jobs no pass reached. Missing is NotFound, a stale version VersionConflict, a retired one Applied.
     /// </summary>
     Task<RetireDefinitionResponse> RetireAsync(
         string jobNamespace,

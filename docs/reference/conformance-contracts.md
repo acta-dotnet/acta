@@ -363,7 +363,16 @@
   - Enqueue against a retired definition is rejected with DefinitionRetired
   - An unknown name is NotFound and a stale version is VersionConflict with the current version, and neither writes
   - Retiring an already retired definition is applied and writes no further events
+  - A retire stopped after its first transaction leaves its jobs parked, and a second retire answers Applied and cancels them
+  - A claim between a retire's first transaction and its passes lands the job Cancelled unrun once the worker has heard of the retire
   - A registration that declares a retired definition makes it Active again
+
+### A retire pass cancels a bounded slice of the definition's parked jobs
+- **Contract:** A retire pass cancels at most its size of the retired definition's parked jobs, the lowest ids after its cursor, and none once the definition is Active again.
+- **Guarantees:**
+  - A full pass cancels the two lowest parked ids after its cursor and answers the highest as the next cursor, and a short pass answers none
+  - A pass after a registration made the definition Active again finds and cancels nothing
+  - A pass waits for a holder of the namespace's shared schedule lock, as a completion that releases capacity is, then cancels
 
 ### Retire leaves a recurring slot inert until a build deploys it again
 - **Contract:** Retiring a recurring definition settles its queued firing, leaves the slot Idle or as the operator held it, and a later deploy resumes its schedules from now.
@@ -1482,10 +1491,11 @@
   - An unreferenced lane is deleted while lanes with a finished or live job survive
   - An enqueue racing the delete of its emptied lane lands in an existing lane
 
-### A retire cancels its laned jobs atomically and promotes each lane once
-- **Contract:** A definition retire cancels its parked laned jobs in its own transaction and then promotes each lane's lowest Blocked member once, even if the caller is gone.
+### A retire cancels its laned jobs in passes and hands each lane on
+- **Contract:** A definition retire cancels its parked laned jobs in bounded passes that each hand their lanes on by position, and runs them all even if the caller is gone.
 - **Guarantees:**
-  - A retire whose caller is cancelled after the commit still leaves no live laned job of the definition
+  - A retire whose caller is cancelled after its first pass still runs its passes until no laned job of the definition is live
+  - A retire with more parked laned jobs than one pass cancels them all before it returns and hands every lane on
   - A running laned head of the retired definition lands Cancelled instead of retrying and hands its lane on
 
 ### A lane runs its members in enqueue order
@@ -3345,6 +3355,7 @@
 | `AdmitScheduleFirings` | yes | yes | yes |
 | `ArchiveCalendar` | yes | yes | yes |
 | `ArmOrConsumeJobSleepTimer` | yes | yes | yes |
+| `CancelDefinitionJobs` | yes | yes | yes |
 | `CancelJob` | yes | yes | yes |
 | `ClaimJob` | yes | yes | yes |
 | `ClaimJobs` | yes | yes | yes |

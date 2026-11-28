@@ -1063,6 +1063,10 @@ handler, or to retire the definition from the dashboard, which cancels its parke
 handler from a deploy never cancels anything by itself; see
 [Production § rolling deploys](#rolling-deploys).
 
+A retire cancels the parked jobs in passes before it answers, and the passes run on when its caller
+stops waiting. Passes a crash cut short run when the definition is retired again: the retire answers
+Applied and cancels what is left.
+
 A permanent job follows the same rule. A deploy that drops every schedule of one leaves it `Idle`
 with nothing due, and a deploy that brings a schedule back puts the schedule in front of the admitter
 again. A deploy that adds a `[Schedule]` registers the permanent job beside any ordinary job of that name: the

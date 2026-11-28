@@ -399,11 +399,11 @@ internal static partial class ActaSchema
         /// <summary>PlanOutboxSignal's replacement value: the command it read, carrying the rows it targets.</summary>
         public static readonly DbValueSpec<byte[]> PlannedValue = new("p_planned_value", DbKind.BinaryPayload);
 
-        /// <summary>
-        /// retire_definition's details for each job.cancelled event it writes: the definition-retired reason, beside
-        /// p_details, which the definition.retired event carries. Both events take the operator as their actor.
-        /// </summary>
-        public static readonly DbValueSpec<byte[]?> RetiredJobDetails = new("p_job_details", DbKind.BinaryPayload);
+        /// <summary>The most parked jobs one pass of a retire cancels.</summary>
+        public static readonly DbValueSpec<int> RetirePassSize = new("p_pass_size", DbKind.Int32);
+
+        /// <summary>The job id a pass of a retire reads the definition's parked jobs on from; a drain starts at 0.</summary>
+        public static readonly DbValueSpec<long> RetirePassAfterJobId = new("p_after_job_id", DbKind.Int64);
 
         /// <summary>ListEvents job filter: the job-subject events of one job id; NULL skips it.</summary>
         public static readonly DbValueSpec<long?> JobIdFilter = new("p_job_id", DbKind.Int64);

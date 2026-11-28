@@ -7,16 +7,17 @@ using Xunit;
 namespace Acta.Tests.Conformance.Scenarios;
 
 /// <summary>
-/// Retiring a definition cancels its parked laned jobs in the same transaction as the retire, and
-/// hands each lane to its next member only after every one of them is cancelled, so no member of the
-/// retired definition is promoted and nothing depends on the caller staying around after the commit. A
-/// running head of the retired definition lands Cancelled when its attempt ends and hands its lane on then.
+/// Retiring a definition cancels its parked laned jobs in passes, each its own transaction, and each pass hands every lane
+/// it locked to its next member by position once its own jobs are cancelled. A member of the retired definition handed on
+/// that way is cancelled by a later pass, so the lanes end with the next member of another definition promoted, and the
+/// passes run to the end after the caller has gone. A running head of the retired definition lands Cancelled when its
+/// attempt ends and hands its lane on then. The passes here cancel two jobs each.
 /// </summary>
 [ConformanceSpec(
     "lanes.retire",
-    "A retire cancels its laned jobs atomically and promotes each lane once",
+    "A retire cancels its laned jobs in passes and hands each lane on",
     Area = "Lanes",
-    Contract = "A definition retire cancels its parked laned jobs in its own transaction and then promotes each lane's lowest Blocked member once, even if the caller is gone."
+    Contract = "A definition retire cancels its parked laned jobs in bounded passes that each hand their lanes on by position, and runs them all even if the caller is gone."
 )]
 [Deploys("chaos-holding", "lane-defined", "lane-step")]
 public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<LaneRetireSpec>>
@@ -28,10 +29,13 @@ public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         // Registered ahead of UseActa's TryAddSingleton, so the retire publishes through it.
         services.AddSingleton<IWorkerWakeup>(_wakeups);
         base.ConfigureServices(services, testNamespace);
+        services.PostConfigure<JobsOptions>(static options => options.RetirePassSize = 2);
     }
 
-    [Fact(DisplayName = "A retire whose caller is cancelled after the commit still leaves no live laned job of the definition")]
-    public async Task Retire_cancels_laned_jobs_in_its_own_transaction()
+    [Fact(
+        DisplayName = "A retire whose caller is cancelled after its first pass still runs its passes until no laned job of the definition is live"
+    )]
+    public async Task Retire_passes_run_to_the_end_after_the_caller_is_gone()
     {
         var ct = TestContext.Current.CancellationToken;
         var loose = await Jobs.EnqueueAsync(Step("", "loose", lane: null), ct);
@@ -51,15 +55,43 @@ public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         }
         catch (OperationCanceledException)
         {
-            // The caller went away after the retire committed; what it left behind is the point.
+            // The caller went away after the first pass committed; what the passes leave behind is the point.
         }
 
-        foreach (var job in new[] { loose, head, follower })
+        // Three jobs take two passes, and the second runs after the caller has gone.
+        var settled = await SpecWaits.RepeatUntilAsync(
+            () => ReadStatusesAsync([loose, head, follower, other], ct),
+            static s => s is [JobStatusCode.Cancelled, JobStatusCode.Cancelled, JobStatusCode.Cancelled, JobStatusCode.Ready],
+            ct
+        );
+        Assert.Equal([JobStatusCode.Cancelled, JobStatusCode.Cancelled, JobStatusCode.Cancelled, JobStatusCode.Ready], settled);
+    }
+
+    [Fact(DisplayName = "A retire with more parked laned jobs than one pass cancels them all before it returns and hands every lane on")]
+    public async Task Retire_with_more_jobs_than_one_pass_hands_every_lane_on()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var looseOne = await Jobs.EnqueueAsync(Step("", "loose-one", lane: null), ct);
+        var looseTwo = await Jobs.EnqueueAsync(Step("", "loose-two", lane: null), ct);
+        var headA = await Jobs.EnqueueAsync(Step("a", "head-a", "a"), ct);
+        var otherA = await Jobs.EnqueueAsync(Other("a"), ct);
+        var headB = await Jobs.EnqueueAsync(Step("b", "head-b", "b"), ct);
+        var followerB = await Jobs.EnqueueAsync(Step("b", "follower-b", "b"), ct);
+        var otherB = await Jobs.EnqueueAsync(Other("b"), ct);
+        var definition = await Operations.Definitions.GetAsync(TestNamespace, "lane-step", ct);
+
+        var retired = await Operations.Definitions.RetireAsync(TestNamespace, "lane-step", definition!.Version, "tester", "retired", ct);
+
+        Assert.Equal(ControlAction.Applied, retired.Action);
+        foreach (var job in new[] { looseOne, looseTwo, headA, headB, followerB })
         {
             Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(job.JobId, ct)).Status);
         }
 
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(other.JobId, ct)).Status);
+        // A pass that cancels a lane's head hands the lane to its next member, the retired definition's own follower in lane
+        // b, which a later pass cancels and hands on again.
+        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(otherA.JobId, ct)).Status);
+        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(otherB.JobId, ct)).Status);
     }
 
     [Fact(DisplayName = "A running laned head of the retired definition lands Cancelled instead of retrying and hands its lane on")]
@@ -86,6 +118,9 @@ public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
     private EnqueueJobRequest Step(string probeLane, string label, string? lane) =>
         new(TestNamespace, "lane-step", JobPayload.Json(new LaneStep(probeLane, label)), Lane: lane);
+
+    private EnqueueJobRequest Other(string lane) =>
+        new(TestNamespace, "lane-defined", JobPayload.Json(new LaneDefinedStep("other-" + lane)), Lane: lane);
 
     /// <summary>The in-process wakeup, cancelling the caller's token at the first publish it sees.</summary>
     private sealed class CancelOnFirstWake : IWorkerWakeup

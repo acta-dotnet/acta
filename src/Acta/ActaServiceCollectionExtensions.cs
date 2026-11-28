@@ -124,6 +124,7 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<RegisterDefinitionsHandler>();
         services.TryAddSingleton<GetDefinitionIdHandler>();
         services.TryAddSingleton<RetireDefinitionHandler>();
+        services.TryAddSingleton<CancelDefinitionJobsHandler>();
         services.TryAddSingleton<UpdateDefinitionOverridesHandler>();
         services.TryAddSingleton<DefinitionsOperations>();
         services.TryAddSingleton<IDefinitions>(sp => sp.GetRequiredService<DefinitionsOperations>());

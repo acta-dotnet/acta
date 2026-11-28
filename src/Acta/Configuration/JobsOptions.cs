@@ -61,6 +61,12 @@ public sealed class JobsOptions
     internal int ConcurrencyKeyBounceDelaySeconds { get; set; } = 2;
 
     /// <summary>
+    /// The most parked jobs one pass of a definition retire cancels, each pass its own transaction, so what a pass
+    /// locks, writes and carries stays this small whatever the definition holds. Fixed at 1,000.
+    /// </summary>
+    internal int RetirePassSize { get; set; } = 1000;
+
+    /// <summary>
     /// Coordination invariant, and the only one you set: cadence of the background loop that refreshes every
     /// in-flight lease this process holds and stamps <c>workers.last_seen_at_utc</c>. Runs on its own timer, so a
     /// flood of long-running handlers cannot starve it. <see cref="LeaseTtl"/> and

@@ -158,6 +158,17 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
         return new TestJobRow(job!, jobState!);
     }
 
+    private protected async Task<JobStatusCode[]> ReadStatusesAsync(IReadOnlyList<EnqueueJobResponse> jobs, CancellationToken ct)
+    {
+        var statuses = new JobStatusCode[jobs.Count];
+        for (var i = 0; i < jobs.Count; i++)
+        {
+            statuses[i] = (await ReadJobAsync(jobs[i].JobId, ct)).Status;
+        }
+
+        return statuses;
+    }
+
     private protected async Task<EventEntity> ReadLatestEventAsync(long jobId, EventCode code, CancellationToken ct)
     {
         var rows = await Db.From<EventEntity>()
