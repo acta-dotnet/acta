@@ -16,7 +16,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261128111206_init has no upgrade path: provision a new one.
+-- init migration other than M20261128145057_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: psql -v ON_ERROR_STOP=1. A client that runs on past a failed statement would reach the
@@ -47,14 +47,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261128111206_init')
+        WHERE name NOT IN ('M20261128145057_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261128111206_init =====
+-- ===== BEGIN M20261128145057_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -2153,15 +2153,19 @@ BEGIN
                 AND j.parent_job_id = p_parent_job_id
                 AND j.idempotency_key = p_idempotency_key);
 
+        -- A holder purged after the insert met it is a serialization failure: the call runs again and finds the key free.
+        IF v_held_id IS NULL THEN
+            RAISE EXCEPTION 'enqueue_job: the job holding the idempotency key is gone.'
+                USING ERRCODE = '40001';
+        END IF;
+
         -- A key another tenant's job holds is refused, naming neither: the caller learns only that it is taken.
         IF p_parent_job_id IS NULL AND v_held_tenant <> v_tenant_id THEN
             RAISE EXCEPTION 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: the idempotency key belongs to another tenant''s job.'
                 USING ERRCODE = 'P0001';
         END IF;
 
-        IF v_held_id IS NOT NULL THEN
-            RETURN QUERY SELECT 0::INT4, v_held_id, v_held_ref, 2 /* EnqueueJobAction.Deduplicated */::INT4;
-        END IF;
+        RETURN QUERY SELECT 0::INT4, v_held_id, v_held_ref, 2 /* EnqueueJobAction.Deduplicated */::INT4;
     END IF;
 END;
 $$;
@@ -2781,6 +2785,12 @@ BEGIN
         ORDER BY h.idempotency_key
         LIMIT 1
     ) hc ON hc.idempotency_key = e.idempotency_key;
+
+    -- A holder purged after the insert met it is a serialization failure: the call runs again and finds the key free.
+    IF EXISTS (SELECT 1 FROM unnest(s_inserted, s_held_id) AS e(inserted, held_id) WHERE NOT e.inserted AND e.held_id IS NULL) THEN
+        RAISE EXCEPTION 'enqueue_jobs: a job holding an idempotency key is gone.'
+            USING ERRCODE = '40001';
+    END IF;
 
     -- A key another tenant's job holds refuses the whole batch, naming neither: the caller learns only that it is taken.
     IF held_by_other_tenant THEN
@@ -4508,10 +4518,10 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261128111206_init', NULL)
+VALUES ('M20261128145057_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261128111206_init =====
+-- ===== END M20261128145057_init =====
 
 COMMIT;
 

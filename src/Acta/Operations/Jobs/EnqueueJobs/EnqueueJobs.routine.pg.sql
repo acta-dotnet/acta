@@ -614,6 +614,12 @@ BEGIN
         LIMIT 1
     ) hc ON hc.idempotency_key = e.idempotency_key;
 
+    -- A holder purged after the insert met it is a serialization failure: the call runs again and finds the key free.
+    IF EXISTS (SELECT 1 FROM unnest(s_inserted, s_held_id) AS e(inserted, held_id) WHERE NOT e.inserted AND e.held_id IS NULL) THEN
+        RAISE EXCEPTION 'enqueue_jobs: a job holding an idempotency key is gone.'
+            USING ERRCODE = '40001';
+    END IF;
+
     -- A key another tenant's job holds refuses the whole batch, naming neither: the caller learns only that it is taken.
     IF held_by_other_tenant THEN
         RAISE EXCEPTION 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: one or more rows name an idempotency key another tenant''s job holds.'

@@ -286,6 +286,7 @@
   - A non-null key collapses repeats onto its one open row and bumps occurrence_count, leaving delivery and resolution untouched
   - A raise after the incident resolved opens a fresh row with fresh delivery, leaving the resolved row resolved
   - A held raise answers its identity's open row, not a resolved one of the same stamp under a higher id
+  - A held raise with no open row answers the newer of two resolved incidents at one stamp, by its mark
   - Bounded prose truncates to column width
   - AlertAsync stamps the Manual kind and carries the caller's deduplication key
   - ResolveAlertAsync resolves the open incident by its key, with the job's ref as actor, and then finds none open
@@ -786,6 +787,7 @@
 - **Guarantees:**
   - Cancel from Suspended and Executing is Applied and stamps retention_until_utc
   - Re-cancel of a Cancelled job is AlreadyInState and writes nothing, its retention_until_utc included
+  - A cancel that does not apply hands no lane on, a stranded one included
   - A re-cancel of a Cancelled parent is AlreadyInState and cancels the child a cut-short walk left running
   - A descendant walk that outlives a restart of its root leaves the restarted job's new children alone
 
@@ -2332,6 +2334,7 @@
 - **Guarantees:**
   - A root that has not finished, or is not yet due, keeps its finished and due descendants
   - A finished, due root lets its tree drain, and an unfinished middle job still keeps its own child
+  - A root or a parent due exactly at the cutoff keeps its descendants as it keeps itself
   - A finished child whose parent row is gone goes on its own retention, as it always did
   - Under a permanent root the direct parent alone decides
   - A per-occurrence root keeps its tree until it has finished and is due, like any root
@@ -2861,6 +2864,13 @@
   - Triggering a schedule whose slot is mid-execution is rejected because a fire is already in flight
   - Triggering a schedule whose slot is terminal is rejected with no phantom applied and no schedule.triggered event
   - An unknown or orphaned schedule reports not found
+
+### A completion that waited on its slot reads what the slot's holder committed
+- **Contract:** A completion that waited on an admission, a pause or a resume holding its slot decides on the schedules as that holder committed them.
+- **Guarantees:**
+  - A completion that waited on an admission parking its member on the busy slot wakes that member
+  - A failed firing's completion that waited on a timed pause of its schedule leaves the operator's pause as it is
+  - A failed firing's completion that waited on a resume of its schedule pauses it by the firing failure policy
 
 ## Schema
 

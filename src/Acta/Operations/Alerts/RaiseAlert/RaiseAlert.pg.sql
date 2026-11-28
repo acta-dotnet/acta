@@ -99,9 +99,9 @@ WHERE
     OR {{schema}}.alerts.last_projected_execution_number IS NULL
     OR @p_source_execution_number > {{schema}}.alerts.last_projected_execution_number;
 
--- Read back rather than RETURNed: the identity's open row, else its newest by stamp, is the incident the raise wrote
--- or the one a guard held the write back on, so its count and mark let the caller re-assert only the escalation this
--- event earned. A keyless raise reads the row it just minted.
+-- Read back rather than RETURNed: the identity's open row, else its newest by stamp and then by mark, which only grows,
+-- is the incident the raise wrote or the one a guard held the write back on, so its count and mark let the caller
+-- re-assert only the escalation this event earned. A keyless raise reads the row it just minted.
 SELECT a.occurrence_count, a.last_projected_execution_number, a.alert_ref
 FROM {{schema}}.alerts a
 WHERE
@@ -114,7 +114,11 @@ WHERE
             WHERE
                 b.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
                 AND b.deduplication_key = @p_deduplication_key
-            ORDER BY (b.resolved_at_utc IS NULL) DESC, b.created_at_utc DESC, b.alert_id DESC
+            ORDER BY
+                (b.resolved_at_utc IS NULL) DESC,
+                b.created_at_utc DESC,
+                b.last_projected_execution_number DESC NULLS LAST,
+                b.alert_id DESC
             LIMIT 1
         )
     );

@@ -8,7 +8,8 @@ BEGIN TRY
 
     DECLARE @next_retention_utc DATETIME2(3) = NULL;
     DECLARE @next_job_id BIGINT = 0;
-    -- The index keys are DATETIME2(3), and a forced seek on them compiles only against values of that type.
+    -- The index keys are DATETIME2(3), and a forced seek on them compiles only against values of that type. Every test
+    -- of the cutoff below reads this one rounded value, so a job and the jobs it keeps are judged at one instant.
     DECLARE @cutoff_utc DATETIME2(3) = @p_cutoff_utc;
     DECLARE @after_utc DATETIME2(3) = @p_after_retention_utc;
     DECLARE @candidates TABLE (job_id BIGINT NOT NULL PRIMARY KEY, retention_until_utc DATETIME2(3) NOT NULL);
@@ -46,7 +47,7 @@ BEGIN TRY
     WHERE
         r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
         AND r.retention_until_utc IS NOT NULL
-        AND r.retention_until_utc < @p_cutoff_utc
+        AND r.retention_until_utc < @cutoff_utc
         -- Lineage guard: parent_job_id carries no FK, so purging a parent whose children still
         -- exist would orphan their lineage (same rule as the manual purge_job). Only leaves
         -- delete; a fully-expired subtree drains bottom-up across iterations.
@@ -62,7 +63,7 @@ BEGIN TRY
                 AND (
                     p.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
                     OR p.retention_until_utc IS NULL
-                    OR p.retention_until_utc > @p_cutoff_utc
+                    OR p.retention_until_utc >= @cutoff_utc
                 )
         )
         -- A job in a tree is also kept until the tree's root has finished and the root's own retention is due, so a middle
@@ -78,7 +79,7 @@ BEGIN TRY
                 AND (
                     rs.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
                     OR rs.retention_until_utc IS NULL
-                    OR rs.retention_until_utc > @p_cutoff_utc
+                    OR rs.retention_until_utc >= @cutoff_utc
                 )
         )
         -- A stopped recurring job stays while its definition is live: the next deploy would register

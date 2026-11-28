@@ -119,16 +119,20 @@ BEGIN TRY
 
             IF NOT EXISTS (SELECT 1 FROM @updated)
                 BEGIN
-                    -- Nothing written: a replay-held update or a ghost-blocked insert. The open row, else the
-                    -- newest by stamp, has already absorbed this event or a newer one, so its count and mark
-                    -- re-assert only this event's own escalation, never a neighbour's.
+                    -- Nothing written: a replay-held update or a ghost-blocked insert. The open row, else the newest by
+                    -- stamp and then by mark, which only grows, has already absorbed this event or a newer one, so its
+                    -- count and mark re-assert only this event's own escalation, never a neighbour's.
                     INSERT INTO @updated (occurrence_count, last_projected_execution_number, alert_ref)
                     SELECT TOP (1) ja.occurrence_count, ja.last_projected_execution_number, ja.alert_ref
                     FROM {{schema}}.alerts AS ja WITH (FORCESEEK (ix_alerts_deduplication_key_identity (namespace_id, deduplication_key)))
                     WHERE
                         ja.namespace_id = @v_ns
                         AND ja.deduplication_key = @p_deduplication_key
-                    ORDER BY CASE WHEN ja.resolved_at_utc IS NULL THEN 0 ELSE 1 END, ja.created_at_utc DESC, ja.alert_id DESC;
+                    ORDER BY
+                        CASE WHEN ja.resolved_at_utc IS NULL THEN 0 ELSE 1 END,
+                        ja.created_at_utc DESC,
+                        ja.last_projected_execution_number DESC,
+                        ja.alert_id DESC;
                 END
         END
 

@@ -171,9 +171,9 @@ WHERE
     schedule_id = (SELECT j.schedule_id FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id)
     AND changes() > 0;
 
--- A cancelled head hands its lane to the next member; a cancelled Blocked follower leaves the head where
--- it is, which the promotion reads for itself. A restarted member can wait Blocked below a running one,
--- so it promotes only while no member runs. The immediate transaction is the lane's mutex on SQLite.
+-- A cancelled head hands its lane to the next member; a cancelled Blocked follower leaves the head where it is, which the
+-- promotion reads for itself; a cancel that did not apply hands nothing on. A restarted member can wait Blocked below a
+-- running one, so it promotes only while no member runs. The immediate transaction is the lane's mutex on SQLite.
 UPDATE {{schema}}.jobs_state
 SET
     job_status_code = 10 /* JobStatusCode.Ready */,
@@ -182,6 +182,13 @@ SET
     version = version + 1
 WHERE
     job_status_code = 15 /* JobStatusCode.Blocked */
+    AND EXISTS (
+        SELECT 1
+        FROM temp._cancel_job s
+        WHERE
+            (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
+            AND s.from_status IN (40 /* JobStatusCode.Idle */, 30 /* JobStatusCode.Paused */, 20 /* JobStatusCode.Suspended */, 10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 50 /* JobStatusCode.Executing */)
+    )
     AND NOT EXISTS (
         SELECT 1
         FROM {{schema}}.jobs_state o

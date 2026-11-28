@@ -207,6 +207,35 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal((open.OccurrenceCount, 1L, open.AlertRef), (held.OccurrenceCount, held.LastProjectedExecutionNumber, held.AlertRef));
     }
 
+    [Fact(DisplayName = "A held raise with no open row answers the newer of two resolved incidents at one stamp, by its mark")]
+    public async Task Held_raise_answers_the_newer_of_two_resolved_rows_of_its_stamp()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var store = Services.GetRequiredService<AlertsOperations>();
+        await store.RaiseAlertAsync(Projected(sourceExecutionNumber: 1), ct);
+        await ResolveOpenAsync(ct);
+        await store.RaiseAlertAsync(Projected(sourceExecutionNumber: 3), ct);
+        await ResolveOpenAsync(ct);
+
+        // The newer incident under the lower id, both at one stamp: the order a server whose ids follow no commit order
+        // may give them.
+        var rows = await ReadAlertsAsync(TestNamespaceId, ct);
+        var (low, high) = (rows.Min(a => a.Id), rows.Max(a => a.Id));
+        var stamp = DateTime.SpecifyKind(rows[0].CreatedAtUtc, DateTimeKind.Utc);
+        foreach (var (id, mark) in new[] { (low, 3L), (high, 1L) })
+        {
+            await Db.From<AlertEntity>()
+                .Where(a => a.Id == id)
+                .UpdateOnlyAsync(() => new AlertEntity { LastProjectedExecutionNumber = mark, CreatedAtUtc = stamp }, ct);
+        }
+
+        // Attempt 2 is behind the newer incident's mark, so the raise writes nothing and reads its answer back.
+        var held = await store.RaiseAlertAsync(Projected(sourceExecutionNumber: 2), ct);
+
+        var newer = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct), a => a.Id == low);
+        Assert.Equal((newer.OccurrenceCount, 3L, newer.AlertRef), (held.OccurrenceCount, held.LastProjectedExecutionNumber, held.AlertRef));
+    }
+
     [Fact(DisplayName = "Bounded prose truncates to column width")]
     public async Task Bounded_prose_is_truncated_to_column_width()
     {
@@ -390,6 +419,18 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
             "projected-key",
             sourceExecutionNumber
         );
+
+    // Stamped directly, as the facts above close an incident.
+    private async Task ResolveOpenAsync(CancellationToken ct)
+    {
+        var open = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct), a => a.ResolvedAtUtc is null);
+        Assert.Equal(
+            1,
+            await Db.From<AlertEntity>()
+                .Where(a => a.Id == open.Id)
+                .UpdateOnlyAsync(() => new AlertEntity { ResolvedAtUtc = DateTime.UtcNow }, ct)
+        );
+    }
 
     private Task RunAsync(IDbSession db, string? deduplicationKey, string title, CancellationToken ct) =>
         AlertTestOps.RaiseAsync(

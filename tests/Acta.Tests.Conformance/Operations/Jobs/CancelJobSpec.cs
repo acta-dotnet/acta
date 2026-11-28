@@ -16,7 +16,7 @@ namespace Acta.Tests.Conformance.Operations.Jobs;
     Area = "Control",
     Contract = "A cancel stamps retention once, a re-cancel is AlreadyInState yet finishes the walk, and a walk outliving a restart spares the new children."
 )]
-[Deploys("add-numbers", "job-wait-signal")]
+[Deploys("add-numbers", "job-wait-signal", "lane-step")]
 public sealed class CancelJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<CancelJobSpec>>
 {
     // The database clock, which is the one the verbs stamp their instants from.
@@ -32,6 +32,9 @@ public sealed class CancelJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     }
 
     private static JobControlInput ControlInput(string message) => new("test", null, message);
+
+    private EnqueueJobRequest Step(string lane, string label) =>
+        new(TestNamespace, "lane-step", JobPayload.Json(new LaneStep(lane, label)), Lane: lane);
 
     private static Task SetJobStatusAsync(IDbSession db, long jobId, byte statusCode, CancellationToken ct) =>
         JobStateStaging.SetStatusAsync(db, jobId, statusCode, ct);
@@ -108,6 +111,21 @@ public sealed class CancelJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.Equal(afterFirst.Version, afterSecond.Version);
         Assert.Equal(afterFirst.RetentionUntilUtc, afterSecond.RetentionUntilUtc);
         Assert.Equal(1, await CountEventsAsync(jobId, EventCode.JobCancelled, ct));
+    }
+
+    [Fact(DisplayName = "A cancel that does not apply hands no lane on, a stranded one included")]
+    public async Task A_cancel_that_does_not_apply_promotes_nothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var lane = Unique("orders");
+        var head = await Jobs.EnqueueAsync(Step(lane, "a"), ct);
+        var follower = await Jobs.EnqueueAsync(Step(lane, "b"), ct);
+        // A head hand-set to Succeeded strands its lane behind the Blocked follower, which the recovery pass repairs.
+        await JobStateStaging.SetStatusAsync(Db, head.JobId, JobStatusCode.Succeeded, ct);
+
+        Assert.Equal(ControlAction.Rejected, (await Jobs.CancelAsync(head, ct: ct)).Action);
+
+        Assert.Equal([JobStatusCode.Blocked], await ReadStatusesAsync([follower], ct));
     }
 
     [Fact(DisplayName = "A re-cancel of a Cancelled parent is AlreadyInState and cancels the child a cut-short walk left running")]

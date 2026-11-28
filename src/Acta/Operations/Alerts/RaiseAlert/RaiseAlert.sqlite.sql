@@ -75,16 +75,20 @@ WHERE
     (@p_deduplication_key IS NULL AND a.alert_ref = @p_alert_ref) -- keyless: the row just minted
     OR (
         @p_deduplication_key IS NOT NULL
-        -- The identity's open row, else its newest by stamp: the incident the raise wrote or the one a guard held the
-        -- write back on. The order sits inside the subquery, which seeks one identity's few rows, because a top-level
-        -- OR is served by a multi-index union that cannot also satisfy an ORDER BY.
+        -- The identity's open row, else its newest by stamp and then by mark, which only grows: the incident the raise
+        -- wrote or the one a guard held the write back on. The order sits inside the subquery, which seeks one identity's
+        -- few rows, because a top-level OR is served by a multi-index union that cannot also satisfy an ORDER BY.
         AND a.alert_id = (
             SELECT b.alert_id
             FROM {{schema}}.alerts b
             WHERE
                 b.namespace_id = (SELECT ns.namespace_id FROM {{schema}}.namespaces ns WHERE ns.namespace_name = @p_namespace_name)
                 AND b.deduplication_key = @p_deduplication_key
-            ORDER BY (b.resolved_at_utc IS NULL) DESC, b.created_at_utc DESC, b.alert_id DESC
+            ORDER BY
+                (b.resolved_at_utc IS NULL) DESC,
+                b.created_at_utc DESC,
+                b.last_projected_execution_number DESC,
+                b.alert_id DESC
             LIMIT 1
         )
     );

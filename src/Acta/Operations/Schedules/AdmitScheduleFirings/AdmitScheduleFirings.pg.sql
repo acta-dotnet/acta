@@ -1,17 +1,20 @@
--- One batch, one owned transaction; only the final SELECT selects a column. The namespace's schedule lock, shared, comes
--- before any row lock (docs/sql-internals.md, "Schedule lock"), then the slots' jobs_state rows in id order, then the
--- schedules' state rows in id order, then the roots and the envelopes: the order a settlement takes them in.
+-- One batch, one owned transaction; only the final SELECT selects a column. The schedule lock, shared, comes before any
+-- row lock (docs/sql-internals.md, "Schedule lock"), then the slots' jobs_state rows in id order, written back ("A read
+-- after a lock"), then the schedules' state rows in id order, then the roots and envelopes, as a settlement takes them.
 SELECT FROM pg_advisory_xact_lock_shared({{schedules_lock_key}}, @p_namespace_id) AS admit_schedule_firings_lock;
 
-SELECT
-FROM (
+WITH admit_schedule_firings_lock AS (
     SELECT r.job_id
     FROM json_to_recordset(@p_groups::json) AS g (job_id BIGINT)
     INNER JOIN {{schema}}.jobs_state r ON r.job_id = g.job_id
     WHERE g.job_id IS NOT NULL
     ORDER BY r.job_id
     FOR UPDATE OF r
-) admit_schedule_firings_lock;
+)
+UPDATE {{schema}}.jobs_state r
+SET failure_count = r.failure_count
+FROM admit_schedule_firings_lock k
+WHERE r.job_id = k.job_id;
 
 -- Every schedule state the plan touches whose declaration exists, a member's or a per-occurrence group's own, in id order.
 SELECT

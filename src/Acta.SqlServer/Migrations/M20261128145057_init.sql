@@ -4772,7 +4772,7 @@ JOIN {{schema}}.definitions AS d ON d.definition_id = j.definition_id
 LEFT JOIN {{schema}}.jobs AS root ON root.job_id = COALESCE(j.lineage_root_job_id, j.job_id)
 LEFT JOIN {{schema}}.tenants AS t ON t.tenant_id = j.tenant_id
 LEFT JOIN {{schema}}.workers AS w ON w.worker_id = r.leased_by_worker_id
-LEFT JOIN {{schema}}.lanes AS lane WITH (NOLOCK) ON lane.lane_id = r.lane_id
+LEFT JOIN {{schema}}.lanes AS lane WITH (FORCESEEK, NOLOCK) ON lane.lane_id = r.lane_id
 GO
 
 CREATE OR ALTER VIEW {{schema}}.schedules_view AS
@@ -4886,7 +4886,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261128111206_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261128145057_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261128111206_init', {{content_hash}});
+VALUES ('M20261128145057_init', {{content_hash}});
 GO

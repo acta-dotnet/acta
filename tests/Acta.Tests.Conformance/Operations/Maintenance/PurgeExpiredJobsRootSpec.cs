@@ -63,6 +63,35 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         Assert.Equal(new[] { dueRoot.Id, waitingMiddle.Id, child.Id }.Order(), await JobsOfAsync(TestNamespaceId, ct));
     }
 
+    [Fact(DisplayName = "A root or a parent due exactly at the cutoff keeps its descendants as it keeps itself")]
+    public async Task A_root_or_parent_at_the_cutoff_keeps_its_descendants()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var cutoff = await NowAsync(ct);
+        var definition = await DefinitionAsync(TestNamespaceId, ct);
+        var root = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, cutoff, ct);
+        var middle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, cutoff - (2 * Hour), ct, root);
+        var leaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, cutoff - (3 * Hour), ct, middle);
+        // Under a permanent root the parent alone decides.
+        var permanent = await SeedAsync(
+            TestNamespaceId,
+            await DefinitionAsync(TestNamespaceId, ct, "slot-def"),
+            JobStatusCode.Idle,
+            null,
+            ct,
+            kind: JobKindCode.Permanent
+        );
+        var parent = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, cutoff, ct, permanent);
+        var child = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, cutoff - (2 * Hour), ct, parent);
+
+        await DrainAsync(TestNamespaceId, ct, cutoff);
+
+        Assert.Equal(
+            new[] { root.Id, middle.Id, leaf.Id, permanent.Id, parent.Id, child.Id }.Order(),
+            await JobsOfAsync(TestNamespaceId, ct)
+        );
+    }
+
     [Fact(DisplayName = "A finished child whose parent row is gone goes on its own retention, as it always did")]
     public async Task A_child_whose_parent_row_is_gone_goes_on_its_own_retention()
     {
@@ -256,7 +285,7 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         Seeder.SeedJobDefinitionAsync(ns, Unique(name), ct: ct);
 
     // Whole walks until one deletes nothing: a walk takes a tree's leaves, so each level goes on a walk of its own.
-    private async Task DrainAsync(int ns, CancellationToken ct)
+    private async Task DrainAsync(int ns, CancellationToken ct, DateTime? cutoffUtc = null)
     {
         for (var walk = 0; walk < 10; walk++)
         {
@@ -264,7 +293,7 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
             RetentionCursor? cursor = null;
             do
             {
-                var batch = await WalkAsync(ns, batchSize: 100, cursor, ct);
+                var batch = await WalkAsync(ns, batchSize: 100, cursor, ct, cutoffUtc);
                 purged += batch.Purged;
                 cursor = batch.Next;
             } while (cursor is not null);
@@ -278,10 +307,16 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         Assert.Fail("ten walks still deleted jobs, more than any tree here has levels");
     }
 
-    private async Task<PurgeExpiredJobsResponse> WalkAsync(int ns, int batchSize, RetentionCursor? after, CancellationToken ct) =>
+    private async Task<PurgeExpiredJobsResponse> WalkAsync(
+        int ns,
+        int batchSize,
+        RetentionCursor? after,
+        CancellationToken ct,
+        DateTime? cutoffUtc = null
+    ) =>
         await Services
             .GetRequiredService<MaintenanceOperations>()
-            .PurgeExpiredJobsAsync(new PurgeExpiredJobsCommand(ns, (await NowAsync(ct)).AddMinutes(1), batchSize, after), ct);
+            .PurgeExpiredJobsAsync(new PurgeExpiredJobsCommand(ns, cutoffUtc ?? (await NowAsync(ct)).AddMinutes(1), batchSize, after), ct);
 
     // The database clock to the whole second, so a seeded retention date reads back as it was written on every provider.
     private async Task<DateTime> NowAsync(CancellationToken ct)

@@ -451,9 +451,9 @@ a fresh snapshot. So in the PostgreSQL SQL, which CockroachDB runs too, a holder
   `ReprioritizeJob` holds the lane and changes only a priority, which no waiter reads, so it writes nothing. Retention
   deletes the lanes it locks; a lane its re-check keeps is left as it was, since retention changed nothing in it.
 - `CancelJob` writes back the job's `jobs` row, which an unfenced child's enqueue waits on, when the cancel can apply.
-  A sleep's arm, `ResetJobState`, and `PauseSchedule` and `ResumeSchedule` on a recurring slot, which a firing's
-  completion waits on, write back the `jobs_state` row, `failure_count`, so `version` and `modified_at_utc` stay and
-  no expected-version check moves.
+  A sleep's arm, `ResetJobState`, and an admission, `PauseSchedule` and `ResumeSchedule` on a recurring slot, which a
+  firing's completion waits on, write back the `jobs_state` row, `failure_count`, so `version` and `modified_at_utc`
+  stay and no expected-version check moves.
 - PostgreSQL and YugabyteDB read each statement afresh, so to them the write is one row version that changes nothing
   they read.
 

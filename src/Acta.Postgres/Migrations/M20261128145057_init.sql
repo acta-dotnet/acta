@@ -2096,15 +2096,19 @@ BEGIN
                 AND j.parent_job_id = p_parent_job_id
                 AND j.idempotency_key = p_idempotency_key);
 
+        -- A holder purged after the insert met it is a serialization failure: the call runs again and finds the key free.
+        IF v_held_id IS NULL THEN
+            RAISE EXCEPTION 'enqueue_job: the job holding the idempotency key is gone.'
+                USING ERRCODE = '40001';
+        END IF;
+
         -- A key another tenant's job holds is refused, naming neither: the caller learns only that it is taken.
         IF p_parent_job_id IS NULL AND v_held_tenant <> v_tenant_id THEN
             RAISE EXCEPTION 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: the idempotency key belongs to another tenant''s job.'
                 USING ERRCODE = 'P0001';
         END IF;
 
-        IF v_held_id IS NOT NULL THEN
-            RETURN QUERY SELECT 0::INT4, v_held_id, v_held_ref, 2 /* EnqueueJobAction.Deduplicated */::INT4;
-        END IF;
+        RETURN QUERY SELECT 0::INT4, v_held_id, v_held_ref, 2 /* EnqueueJobAction.Deduplicated */::INT4;
     END IF;
 END;
 $$;
@@ -2724,6 +2728,12 @@ BEGIN
         ORDER BY h.idempotency_key
         LIMIT 1
     ) hc ON hc.idempotency_key = e.idempotency_key;
+
+    -- A holder purged after the insert met it is a serialization failure: the call runs again and finds the key free.
+    IF EXISTS (SELECT 1 FROM unnest(s_inserted, s_held_id) AS e(inserted, held_id) WHERE NOT e.inserted AND e.held_id IS NULL) THEN
+        RAISE EXCEPTION 'enqueue_jobs: a job holding an idempotency key is gone.'
+            USING ERRCODE = '40001';
+    END IF;
 
     -- A key another tenant's job holds refuses the whole batch, naming neither: the caller learns only that it is taken.
     IF held_by_other_tenant THEN
@@ -4451,5 +4461,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261128111206_init', {{content_hash}})
+VALUES ('M20261128145057_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;
