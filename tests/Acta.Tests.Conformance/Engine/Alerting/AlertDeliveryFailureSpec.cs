@@ -149,7 +149,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         );
 
         // One limit is spent on the dead endpoint, not one per alert queued for it: the second is left due and uncharged.
-        var hung = (await ReadAlertsAsync(TestNamespaceId, ct)).Where(a => a.ChannelName == "ch-hang").OrderBy(a => a.Id).ToList();
+        var hung = (await ReadAlertsAsync(TestNamespaceId, ct)).Where(a => a.ChannelName == "ch-hang").InStampOrder().ToList();
         Assert.Equal((AlertDeliveryStatusCode.Retrying, 1), (hung[0].DeliveryStatusCode, hung[0].RetryCount));
         Assert.Equal((AlertDeliveryStatusCode.Pending, 0), (hung[1].DeliveryStatusCode, hung[1].RetryCount));
         var delivered = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct), a => a.ChannelName == "ch-log");

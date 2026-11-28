@@ -31,7 +31,7 @@ namespace Acta;
 )]
 // Serves the whole delivery read, not just the retry arm: both arms filter on the namespace, then a
 // delivery status, then retry_after_utc, so the reminder arm seeks the same three columns in the same
-// order and the ORDER BY alert_id rides the trailing key.
+// order; the read sorts what it finds, oldest first.
 [DbIndex(
     Name = "ix_alerts_delivery_due",
     Columns = ["namespace_id", "delivery_status_code", "retry_after_utc", "alert_id"],

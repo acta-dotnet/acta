@@ -59,4 +59,4 @@ WHERE
             AND s.execution_number > 1
             AND s.execution_number > a.last_projected_execution_number
     )
-ORDER BY a.alert_id;
+ORDER BY a.created_at_utc, a.alert_id;

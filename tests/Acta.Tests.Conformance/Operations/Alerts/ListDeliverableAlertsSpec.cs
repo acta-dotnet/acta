@@ -8,9 +8,9 @@ namespace Acta.Tests.Conformance.Operations.Alerts;
 /// <summary>Conformance for the deliver-phase read: its namespace scope, order, batch cap, row content, and the unset-instant rule per arm.</summary>
 [ConformanceSpec(
     "list-deliverable-alerts.scope-and-order",
-    "The delivery read takes one namespace's due alerts in id order without a lease",
+    "The delivery read takes one namespace's due alerts oldest first without a lease",
     Area = "Alerts",
-    Contract = "ListDeliverableAlerts reads one namespace's due alerts in id order up to the batch size, with each job's runbook and refs, and writes nothing."
+    Contract = "ListDeliverableAlerts reads one namespace's due alerts oldest first up to the batch size, with each job's runbook and refs, and writes nothing."
 )]
 public sealed class ListDeliverableAlertsSpec : ActaStorageTestBase<ConformanceFixture>
 {
@@ -26,8 +26,8 @@ public sealed class ListDeliverableAlertsSpec : ActaStorageTestBase<ConformanceF
         (JobIdValue, JobRefValue) = await Seeder.SeedJobAsync(TestNamespaceId, DefId, ct: ct);
     }
 
-    [Fact(DisplayName = "Due alerts come back in id order and the batch size caps one read")]
-    public async Task Due_alerts_read_in_id_order_up_to_the_batch_size()
+    [Fact(DisplayName = "Due alerts come back oldest first and the batch size caps one read")]
+    public async Task Due_alerts_read_oldest_first_up_to_the_batch_size()
     {
         var ct = TestContext.Current.CancellationToken;
         for (var i = 0; i < 3; i++)
@@ -35,7 +35,13 @@ public sealed class ListDeliverableAlertsSpec : ActaStorageTestBase<ConformanceF
             await RaiseAsync(TestNamespace, jobId: null, ct);
         }
 
-        var ids = (await ReadAlertsAsync(TestNamespaceId, ct)).Select(a => a.Id).Order().ToList();
+        // The highest id restamped before the others, so stamp order and id order disagree whichever way ids count.
+        var raised = await ReadAlertsAsync(TestNamespaceId, ct);
+        var highest = raised.MaxBy(a => a.Id)!.Id;
+        var earliest = raised.Min(a => a.CreatedAtUtc).AddMinutes(-1);
+        await Db.From<AlertEntity>().Where(a => a.Id == highest).UpdateOnlyAsync(() => new AlertEntity { CreatedAtUtc = earliest }, ct);
+        var ids = (await ReadAlertsAsync(TestNamespaceId, ct)).InStampOrder().Select(a => a.Id).ToList();
+        Assert.Equal(highest, ids[0]);
 
         Assert.Equal(ids.Take(2), (await DueAsync(TestNamespaceId, 2, ct)).Select(a => a.AlertId));
         Assert.Equal(ids, (await DueAsync(TestNamespaceId, 50, ct)).Select(a => a.AlertId));
@@ -47,14 +53,14 @@ public sealed class ListDeliverableAlertsSpec : ActaStorageTestBase<ConformanceF
         var ct = TestContext.Current.CancellationToken;
         await RaiseAsync(TestNamespace, jobId: null, ct);
         await RaiseAsync(TestNamespace, JobIdValue, ct);
-        var before = (await ReadAlertsAsync(TestNamespaceId, ct)).OrderBy(a => a.Id).ToList();
+        var before = (await ReadAlertsAsync(TestNamespaceId, ct)).InStampOrder().ToList();
 
         var first = await DueAsync(TestNamespaceId, 50, ct);
         var second = await DueAsync(TestNamespaceId, 50, ct);
 
         Assert.Equal(first.Select(a => (a.AlertId, a.Version)), second.Select(a => (a.AlertId, a.Version)));
         Assert.Equal(before.Select(a => (a.Id, a.Version)), first.Select(a => (a.AlertId, a.Version)));
-        var after = (await ReadAlertsAsync(TestNamespaceId, ct)).OrderBy(a => a.Id).ToList();
+        var after = (await ReadAlertsAsync(TestNamespaceId, ct)).InStampOrder().ToList();
         Assert.Equal(
             before.Select(a => (a.Version, a.DeliveryStatusCode, a.ModifiedAtUtc)),
             after.Select(a => (a.Version, a.DeliveryStatusCode, a.ModifiedAtUtc))

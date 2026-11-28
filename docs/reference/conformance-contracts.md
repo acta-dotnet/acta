@@ -263,10 +263,10 @@
   - Each row carries its definition's name, effective alert profile and channel, and the event's outcome and stamp
   - An event whose job was removed still reads back, with no ref
 
-### The delivery read takes one namespace's due alerts in id order without a lease
-- **Contract:** ListDeliverableAlerts reads one namespace's due alerts in id order up to the batch size, with each job's runbook and refs, and writes nothing.
+### The delivery read takes one namespace's due alerts oldest first without a lease
+- **Contract:** ListDeliverableAlerts reads one namespace's due alerts oldest first up to the batch size, with each job's runbook and refs, and writes nothing.
 - **Guarantees:**
-  - Due alerts come back in id order and the batch size caps one read
+  - Due alerts come back oldest first and the batch size caps one read
   - The read takes no lease: a repeat hands out the same rows at the same versions and the rows are unchanged
   - Only the named namespace's alerts are read
   - A job's alert carries its definition's effective runbook URL and both refs, and a job-less alert carries no job
