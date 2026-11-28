@@ -342,7 +342,7 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
                 .ToListAsync(ct)
         )
             .Where(e => e.EventCode is EventCode.SchedulePaused or EventCode.ScheduleResumed or EventCode.ScheduleTriggered)
-            .OrderBy(e => e.Id)
+            .InStampOrder()
             .ToList();
         Assert.Equal([EventCode.SchedulePaused, EventCode.ScheduleResumed], audited.Select(e => e.EventCode));
         Assert.All(audited, e => Assert.Equal(defId, e.DefinitionId));

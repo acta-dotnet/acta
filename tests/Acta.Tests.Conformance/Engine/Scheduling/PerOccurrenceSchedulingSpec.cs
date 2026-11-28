@@ -222,10 +222,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         await Runtime.RunOnceAsync(root.Id, ct);
 
         Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(root.Id, ct)).Status);
-        var yielded = (await GetEventsByJobId.Run(Services, root.Id, ct))
-            .Where(e => e.EventCode == EventCode.JobExecutionYielded)
-            .OrderByDescending(e => e.Id)
-            .First();
+        var yielded = Assert.Single(await GetEventsByJobId.Run(Services, root.Id, ct), e => e.EventCode == EventCode.JobExecutionYielded);
         Assert.Equal(EventReason.DeadlineExceeded, yielded.Reason);
         Assert.Equal(CheckpointStatusCode.Cancelled, (await EnvelopeAsync(root.Id, ct)).Status);
         Assert.Equal(0, (await ScheduleAsync(PerOccurrenceManifest.DeadlineJobName, ct)).State.OutstandingCount);
@@ -737,7 +734,7 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
     }
 
     private async Task<IReadOnlyList<JobEntity>> RootsAsync(int scheduleId, CancellationToken ct) =>
-        [.. (await Db.From<JobEntity>().Where(j => j.ScheduleId == scheduleId).ToListAsync(ct)).OrderBy(j => j.Id)];
+        [.. (await Db.From<JobEntity>().Where(j => j.ScheduleId == scheduleId).ToListAsync(ct)).InStampOrder()];
 
     private async Task<(CheckpointStatusCode? Status, FiringEnvelope Firing)> EnvelopeAsync(long jobId, CancellationToken ct)
     {

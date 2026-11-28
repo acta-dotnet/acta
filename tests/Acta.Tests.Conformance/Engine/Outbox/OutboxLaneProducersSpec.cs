@@ -91,7 +91,7 @@ public sealed class OutboxLaneProducersSpec : OutboxRelayIntegrationBase
     {
         var jobs = await Db.From<JobEntity>().Where(j => j.NamespaceId == NamespaceId).ToListAsync(ct);
         var ours = jobs.Where(j => j.IdempotencyKey?.EndsWith(TestId, StringComparison.Ordinal) == true);
-        return [.. ours.OrderBy(j => j.Id).Select(j => j.IdempotencyKey!)];
+        return [.. ours.InStampOrder().Select(j => j.IdempotencyKey!)];
     }
 
     private List<string> Keys(params string[] labels) => [.. labels.Select(Key)];

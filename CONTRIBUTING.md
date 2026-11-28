@@ -458,14 +458,21 @@ LIMIT 1;
   idiom).
 - PostgreSQL SQL spells a 32-bit integer `INT4`, never `INTEGER` or `INT`, because other
   PostgreSQL-compatible databases read those words as another width.
-- A PostgreSQL routine uses no `PERFORM`, `FOUND`, `GET DIAGNOSTICS`, `#variable_conflict`, temp table, `TRUNCATE`,
-  `ANALYZE` or `FOR` loop over a query, which CockroachDB's PL/pgSQL lacks or refuses, and names no output of a
+- PostgreSQL SQL creates no temp table and runs no `TRUNCATE` or `ANALYZE`: CockroachDB keeps temp tables behind an
+  experimental setting, and YugabyteDB runs `CREATE TEMP TABLE ... AS` in a DDL transaction of its own, so the locks
+  it takes do not hold. A routine carries rows in arrays. A statement batch carries a value from one statement to the
+  next in a transaction-local setting, `set_config('acta.<stem>_<name>', <text>, true)` with the file's stem in snake
+  case, rows as JSON read back through `json_to_recordset` and ids as array text. Every run of the batch writes the
+  setting before it reads it, because a deploy runs several batches in one transaction and a setting lives to its end.
+- A PostgreSQL routine uses no `PERFORM`, `FOUND`, `GET DIAGNOSTICS`, `#variable_conflict` or `FOR` loop over a query,
+  which CockroachDB's PL/pgSQL lacks or refuses, and names no output of a
   `SELECT ... INTO` or `RETURNING ... INTO` like a parameter, result column or local, because CockroachDB also assigns
   the output to that variable.
 - A writing CTE in PostgreSQL SQL returns a column, `RETURNING 1` where nothing reads it, because CockroachDB refuses
   one that returns none.
-- A PostgreSQL statement that only takes a lock selects no column, and the relation that takes the lock is aliased
-  `<stem>_lock`, the file's stem in snake case (`start_deployment_lock`), so a spec finds the statement by that name.
+- In a PostgreSQL batch that answers rows, a statement that only takes a lock selects no column, so the session passes
+  over it to the answer, and the relation that takes the lock is aliased `<stem>_lock`, the file's stem in snake case
+  (`start_deployment_lock`), so a spec finds the statement by that name.
 - Target line length 140, matching `.csharpierrc.json`.
 
 ## C# comment style

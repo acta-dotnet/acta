@@ -108,13 +108,17 @@ public sealed class ClaimAndControlRaceChaosSpec : ActaRuntimeTestBase<Conforman
         Assert.Equal(RunOnceStatus.NothingClaimed, await run);
         Assert.Equal(JobStatusCode.Cancelled, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
 
-        // --- 3. Timeline: the attempt yielded as cancelled, then the job-cancelled event.
-        // cancel_job ends the executing attempt before it writes JobCancelled, so both are deterministic here.
+        // --- 3. Timeline: the attempt yielded as cancelled and the job-cancelled event, both written by the cancel.
+        // cancel_job ends the executing attempt before it writes JobCancelled, so both are deterministic here, and the
+        // yield carries the cancel's attempt, message and actor. Written in one transaction, the two carry no order.
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
         var yielded = Assert.Single(events, e => e.EventCode == EventCode.JobExecutionYielded);
         Assert.Equal("cancelled", yielded.Outcome);
         var cancelled = Assert.Single(events, e => e.EventCode == EventCode.JobCancelled);
-        Assert.True(yielded.Id < cancelled.Id);
+        Assert.Equal(
+            (cancelled.ExecutionNumber, cancelled.Message, cancelled.Actor),
+            (yielded.ExecutionNumber, yielded.Message, yielded.Actor)
+        );
     }
 
     [Fact(DisplayName = "Resume after pause returns to Ready")]
@@ -135,8 +139,9 @@ public sealed class ClaimAndControlRaceChaosSpec : ActaRuntimeTestBase<Conforman
         // --- 2. The resumed job runs to completion, with paired pause/resume events.
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
-        var paused = Assert.Single(events, e => e.EventCode == EventCode.JobPaused);
-        var resumed = Assert.Single(events, e => e.EventCode == EventCode.JobResumed);
-        Assert.True(paused.Id < resumed.Id);
+        Assert.Equal(
+            [EventCode.JobPaused, EventCode.JobResumed],
+            events.Where(e => e.EventCode is EventCode.JobPaused or EventCode.JobResumed).Select(e => e.EventCode)
+        );
     }
 }

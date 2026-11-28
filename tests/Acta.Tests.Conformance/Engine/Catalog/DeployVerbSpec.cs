@@ -145,7 +145,7 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
                     .Where(e => e.NamespaceId == namespaceId && e.EventCode == EventCode.NamespaceDeployed)
                     .ToListAsync(ct)
             )
-                .OrderBy(e => e.Id)
+                .InStampOrder()
                 .Select(e => e.EventMessage),
         ];
     }
@@ -261,7 +261,9 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
                     e.NamespaceId == after[DeployFirstManifest.ScheduledJob].NamespaceId && e.EventCode == EventCode.NamespaceDeployed
                 )
                 .ToListAsync(ct)
-        ).MaxBy(e => e.Id)!;
+        )
+            .InStampOrder()
+            .Last();
         Assert.Equal(DeployFirstManifest.ScheduledJob, EventDetail(deployed, "changed"));
     }
 

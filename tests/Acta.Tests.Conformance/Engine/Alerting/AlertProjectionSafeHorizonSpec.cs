@@ -62,13 +62,16 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
         var neighbour = await SeedSecondJobAsync(subject, ct);
 
         // The inversion: the slow writer's row takes the lower id but keeps the later stamp, and the
-        // quick neighbour is already behind the horizon under a higher id. Two jobs, because one job's
-        // attempts are serialized and its own events never invert; the inversion is between writers.
-        var slow = await StageFailureEventAsync(subject, executionNumber: 1, ct);
-        var quick = await StageFailureEventAsync(neighbour, executionNumber: 1, ct);
+        // quick writer's is already behind the horizon under the higher id, whichever job the server gave
+        // it to. Two jobs, because one job's attempts are serialized and its own events never invert; the
+        // inversion is between writers.
+        var subjectRow = await StageFailureEventAsync(subject, executionNumber: 1, ct);
+        var neighbourRow = await StageFailureEventAsync(neighbour, executionNumber: 1, ct);
+        var (slow, quick, quickJobId) =
+            subjectRow < neighbourRow ? (subjectRow, neighbourRow, neighbour.JobId) : (neighbourRow, subjectRow, subject.JobId);
         await BackdateToHorizonAsync(quick, ct);
         Assert.True(
-            quick > slow && await StampOfAsync(quick, ct) < await StampOfAsync(slow, ct),
+            await StampOfAsync(quick, ct) < await StampOfAsync(slow, ct),
             "the staged rows must invert stamp order against id order"
         );
 
@@ -76,7 +79,7 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
 
         // The quick row projects and the cursor's id half is now above the slow row's id. Keyed on id
         // alone, that would have been the end of the slow row.
-        Assert.Equal(neighbour.JobId, Assert.Single(await ReadAlertsAsync(NamespaceId, ct)).JobId);
+        Assert.Equal(quickJobId, Assert.Single(await ReadAlertsAsync(NamespaceId, ct)).JobId);
         Assert.Equal(quick, await ReadCursorAsync(subject.JobId, ct));
 
         // Aging lands the slow row exactly on the horizon of the moment, which has to be strictly later
@@ -117,10 +120,16 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
     {
         var ct = TestContext.Current.CancellationToken;
         var subject = await SeedAlertingJobAsync(ct);
-        var aged = await StageFailureEventAsync(subject, executionNumber: 1, ct);
-        await AlertTestOps.AgeEventsPastHorizonAsync(Services, NamespaceId, ct);
-        var withheld = await StageFailureEventAsync(subject, executionNumber: 2, ct);
-        Assert.True(withheld > aged, "the staged events must be layered: the withheld one takes the higher id.");
+        var first = await StageFailureEventAsync(subject, executionNumber: 1, ct);
+        var second = await StageFailureEventAsync(subject, executionNumber: 2, ct);
+        // Layered: the first attempt behind the horizon, the second inside it under the higher id.
+        await StagedEvents.AscendingIdsAsync(
+            Db,
+            await StagedAsync(first, second, ct),
+            [await AlertTestOps.HorizonOfThisMomentAsync(Services, ct), await StampOfAsync(second, ct)],
+            ct
+        );
+        var (aged, withheld) = (Math.Min(first, second), Math.Max(first, second));
 
         await RunAlertsWithoutAgingAsync(subject.JobId, ct);
 
@@ -147,10 +156,15 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
 
         // A failure that healed inside the lag: the failed attempt is behind the horizon and the retry that
         // succeeded is not, so the pass that raises the alert cannot read the success that resolves it yet.
+        // The recovery takes the higher id, the shape the fact below inverts.
         var failed = await StageFailureEventAsync(subject, executionNumber: 1, ct, EventCode.JobExecutionFailed);
-        await BackdateToHorizonAsync(failed, ct);
         var recovered = await StageRecoveryEventAsync(subject, executionNumber: 2, ct);
-        Assert.True(recovered > failed, "the recovery must take the newer id");
+        await StagedEvents.AscendingIdsAsync(
+            Db,
+            await StagedAsync(failed, recovered, ct),
+            [await AlertTestOps.HorizonOfThisMomentAsync(Services, ct), await StampOfAsync(recovered, ct)],
+            ct
+        );
 
         await RunAlertsWithoutAgingAsync(subject.JobId, ct);
 
@@ -177,11 +191,12 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
         var subject = await SeedAlertingJobAsync(ct, AlertProfileCode.OnFailure);
         var failed = await StageFailureEventAsync(subject, executionNumber: 1, ct, EventCode.JobExecutionFailed);
         var recovered = await StageRecoveryEventAsync(subject, executionNumber: 2, ct);
-        var written = (await Db.From<EventEntity>().Where(e => e.WorkerId == 0 && (e.Id == failed || e.Id == recovered)).ToListAsync(ct))
-            .OrderBy(e => e.ExecutionNumber)
-            .ToList();
-        var horizon = await AlertTestOps.HorizonOfThisMomentAsync(Services, ct);
-        await StagedEvents.ReverseIdsAsync(Db, written, [horizon, written[1].CreatedAtUtc], ct);
+        await StagedEvents.ReverseIdsAsync(
+            Db,
+            await StagedAsync(failed, recovered, ct),
+            [await AlertTestOps.HorizonOfThisMomentAsync(Services, ct), await StampOfAsync(recovered, ct)],
+            ct
+        );
 
         await RunAlertsWithoutAgingAsync(subject.JobId, ct);
 
@@ -282,6 +297,12 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
             Assert.Single(await Db.From<EventEntity>().Where(e => e.WorkerId == 0 && e.Id == eventId).ToListAsync(ct)).CreatedAtUtc,
             DateTimeKind.Utc
         );
+
+    /// <summary>Two staged rows of one job in the order their attempts ran.</summary>
+    private async Task<List<EventEntity>> StagedAsync(long first, long second, CancellationToken ct) =>
+        (await Db.From<EventEntity>().Where(e => e.WorkerId == 0 && (e.Id == first || e.Id == second)).ToListAsync(ct))
+            .OrderBy(e => e.ExecutionNumber)
+            .ToList();
 
     /// <summary>
     /// Ages one row to the horizon of this moment and leaves every other row where it is, which is how a

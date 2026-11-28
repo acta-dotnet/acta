@@ -34,7 +34,7 @@ public sealed class DeadlineSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.Equal(0, snapshot.FailureCount);
 
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
-        var yielded = events.Where(e => e.EventCode == EventCode.JobExecutionYielded).OrderByDescending(e => e.Id).First();
+        var yielded = Assert.Single(events, e => e.EventCode == EventCode.JobExecutionYielded);
         Assert.Equal("cancelled", yielded.Outcome);
         Assert.Equal(EventReason.DeadlineExceeded, yielded.Reason);
 
@@ -62,7 +62,7 @@ public sealed class DeadlineSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.Equal(0, snapshot.FailureCount);
 
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
-        var yielded = events.Where(e => e.EventCode == EventCode.JobExecutionYielded).OrderByDescending(e => e.Id).First();
+        var yielded = Assert.Single(events, e => e.EventCode == EventCode.JobExecutionYielded);
         Assert.Equal("cancelled", yielded.Outcome);
         Assert.Equal(EventReason.DeadlineExceeded, yielded.Reason);
     }

@@ -36,9 +36,21 @@ public static partial class DialectLeakageAssert
         ("GET DIAGNOSTICS (RETURNING ... INTO)", new(@"\bGET\s+DIAGNOSTICS\b", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
         ("#variable_conflict (qualify the column)", new(@"#variable_conflict\b", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
         ("FOUND (test the INTO target)", BodyWord("FOUND")),
-        ("CREATE TEMP TABLE (stage the rows in arrays)", Body(@"\bCREATE\s+((LOCAL|GLOBAL)\s+)?TEMP(ORARY)?\b")),
-        ("TRUNCATE (stage the rows in arrays)", Body(@"\bTRUNCATE\b")),
-        ("ANALYZE (stage the rows in arrays)", Body(@"\bANALY[SZ]E\b")),
+        // Neither runs a temp table in a batch's transaction (CONTRIBUTING.md, "SQL style").
+        (
+            "CREATE TEMP TABLE (carry the rows in arrays or a setting)",
+            new(@"\bCREATE\s+((LOCAL|GLOBAL)\s+)?TEMP(ORARY)?\b", RegexOptions.Compiled | RegexOptions.IgnoreCase)
+        ),
+        ("TRUNCATE (carry the rows in arrays or a setting)", Word("TRUNCATE")),
+        ("ANALYZE (carry the rows in arrays or a setting)", new(@"\bANALY[SZ]E\b", RegexOptions.Compiled | RegexOptions.IgnoreCase)),
+        // CockroachDB refuses a writing CTE that returns no column: the body, parentheses balanced, holds no RETURNING.
+        (
+            "writing CTE without RETURNING (RETURNING 1)",
+            new(
+                @"(\b\w+\s+|""[^""]+""\s*)AS\s*(NOT\s+)?(MATERIALIZED\s*)?\(\s*(INSERT|UPDATE|DELETE)\b(?>(?!\bRETURNING\b)[^()]|\((?<d>)|\)(?<-d>))*(?(d)(?!))\)",
+                RegexOptions.Compiled | RegexOptions.IgnoreCase
+            )
+        ),
         (
             "FOR ... IN query loop (aggregate the rows into arrays)",
             Body(@"\bFOR\s+\w+(\s*,\s*\w+)*\s+IN\b[(\s]*(SELECT|WITH|VALUES|TABLE|EXECUTE|INSERT|UPDATE|DELETE)\b")
@@ -135,7 +147,7 @@ public static partial class DialectLeakageAssert
     // declare a result column of that name.
     private static Regex BodyWord(string word) => Body($@"(?<!\.)\b{Regex.Escape(word)}\b");
 
-    // A match between two $$ quotes, a routine's body. A statement batch stages its rows in temp tables outside them.
+    // A match between two $$ quotes, a routine's body.
     private static Regex Body(string pattern) =>
         new(
             $@"(?:{pattern})(?<=\$\$(?:(?!\$\$).)*)(?=(?:(?!\$\$).)*\$\$)",

@@ -88,9 +88,10 @@ public sealed class GetAlertFloorSpec : ActaRuntimeTestBase<ConformanceFixture, 
         await AlertTestOps.RunAlertsJobAsync(Services, TestNamespace, NamespaceId, projector, options: null, drain: null, ct);
 
         // Nothing can bring the job back, so neither event is held: a record would keep the retention floor at it for good.
+        // Aged to one stamp and staged at one execution, the two events differ only by id, and the cursor stops on the higher.
         var floor = await Alerts.GetAlertFloorAsync(NamespaceId, ct);
         Assert.Empty(floor.Poison);
-        Assert.Equal(arriving, floor.Cursor.EventId);
+        Assert.Equal(Math.Max(recorded, arriving), floor.Cursor.EventId);
         Assert.Empty(await ReadAlertsAsync(NamespaceId, ct));
     }
 

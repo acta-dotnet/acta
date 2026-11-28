@@ -143,7 +143,7 @@ public abstract class DeployDurableNamesBase : ActaStorageTestBase<ConformanceFi
                 await Db.From<EventEntity>()
                     .Where(e => e.NamespaceId == namespaceId && e.EventCode == EventCode.NamespaceDeployed)
                     .ToListAsync(ct)
-            ).OrderBy(e => e.Id),
+            ).InStampOrder(),
         ];
     }
 

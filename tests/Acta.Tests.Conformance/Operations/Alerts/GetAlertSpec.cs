@@ -101,6 +101,7 @@ public sealed class GetAlertSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
 
         var secondRow = await RaiseAsync(job.JobId, key, ct);
         Assert.NotEqual(firstRow.AlertRef, secondRow.AlertRef);
+        Assert.Equal(2, (await ReadAlertsAsync(Runtime.RegisteredNamespaceIds[TestNamespace], ct)).Count(a => a.DeduplicationKey == key));
 
         var closed = await Operations.Alerts.GetAsync(first, ct);
         Assert.NotNull(closed);
@@ -141,10 +142,10 @@ public sealed class GetAlertSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
     private async Task<AlertEntity> RowAsync(long alertId, CancellationToken ct) =>
         Assert.Single(await Db.From<AlertEntity>().Where(a => a.Id == alertId).ToListAsync(ct));
 
-    /// <summary>Raises one manual alert and returns the row it opened or repeated, the newest of the namespace.</summary>
+    /// <summary>Raises one manual alert and returns the row it opened or repeated, the one its answer names.</summary>
     private async Task<AlertEntity> RaiseAsync(long? jobId, string? deduplicationKey, CancellationToken ct)
     {
-        await AlertTestOps.RaiseAsync(
+        var raised = await AlertTestOps.RaiseAsync(
             Services,
             TestNamespace,
             jobId,
@@ -158,6 +159,6 @@ public sealed class GetAlertSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
             ct
         );
         var namespaceId = Runtime.RegisteredNamespaceIds[TestNamespace];
-        return (await ReadAlertsAsync(namespaceId, ct)).OrderByDescending(a => a.Id).First();
+        return Assert.Single(await ReadAlertsAsync(namespaceId, ct), a => a.AlertRef == raised.AlertRef);
     }
 }

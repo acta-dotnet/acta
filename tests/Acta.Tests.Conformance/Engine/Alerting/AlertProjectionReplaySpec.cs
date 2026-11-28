@@ -62,15 +62,16 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
         await OrphanOneAttemptAsync(slotId, ct);
         await RunAlertsAsync(slotId, ct);
 
-        var rows = (await ReadAlertsAsync(NamespaceId, ct)).OrderBy(a => a.Id).ToList();
+        var rows = await ReadAlertsAsync(NamespaceId, ct);
         Assert.Equal(2, rows.Count);
-        Assert.Equal(opened.Id, rows[0].Id);
-        Assert.Equal(resolved.ResolvedAtUtc, rows[0].ResolvedAtUtc);
-        Assert.Equal(1, rows[0].OccurrenceCount);
-        Assert.Equal(AlertKindCode.FirstFailure, rows[1].Kind);
-        Assert.Null(rows[1].ResolvedAtUtc);
-        Assert.Equal(1, rows[1].OccurrenceCount);
-        Assert.NotEqual(opened.AlertRef, rows[1].AlertRef);
+        var closed = Assert.Single(rows, a => a.Id == opened.Id);
+        Assert.Equal(resolved.ResolvedAtUtc, closed.ResolvedAtUtc);
+        Assert.Equal(1, closed.OccurrenceCount);
+        var fresh = Assert.Single(rows, a => a.Id != opened.Id);
+        Assert.Equal(AlertKindCode.FirstFailure, fresh.Kind);
+        Assert.Null(fresh.ResolvedAtUtc);
+        Assert.Equal(1, fresh.OccurrenceCount);
+        Assert.NotEqual(opened.AlertRef, fresh.AlertRef);
     }
 
     [Fact(DisplayName = "Replaying the batch a crashed pass never checkpointed changes nothing it already projected")]
@@ -87,9 +88,10 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
         await OrphanOneAttemptAsync(slotId, ct);
 
         // The pass that projects the whole batch: raise, resolve, raise. Two incidents on one key - the
-        // first closed by the success, the second opened by the failure behind it.
+        // first closed by the success, the second opened by the failure behind it, so the first carries the
+        // earlier mark.
         await RunAlertsAsync(slotId, ct);
-        var projected = (await ReadAlertsAsync(NamespaceId, ct)).OrderBy(a => a.Id).ToList();
+        var projected = (await ReadAlertsAsync(NamespaceId, ct)).OrderBy(a => a.LastProjectedExecutionNumber).ToList();
         Assert.Equal(2, projected.Count);
         Assert.All(projected, a => Assert.Equal(AlertKindCode.FirstFailure, a.Kind));
         Assert.All(projected, a => Assert.Equal(slotId, a.JobId));
@@ -111,7 +113,7 @@ public sealed class AlertProjectionReplaySpec : ActaRuntimeTestBase<ConformanceF
         // that merely re-incremented would fail here too, the second row is still open, so the replayed
         // success did not close what a newer failure opened, and the unchanged versions prove the replay
         // wrote nothing at all rather than writing the same values back.
-        var afterReplay = (await ReadAlertsAsync(NamespaceId, ct)).OrderBy(a => a.Id).ToList();
+        var afterReplay = (await ReadAlertsAsync(NamespaceId, ct)).OrderBy(a => a.LastProjectedExecutionNumber).ToList();
         Assert.Equal(2, afterReplay.Count);
         Assert.Equal(projected.Select(a => a.Id), afterReplay.Select(a => a.Id));
         Assert.All(afterReplay, a => Assert.Equal(1, a.OccurrenceCount));

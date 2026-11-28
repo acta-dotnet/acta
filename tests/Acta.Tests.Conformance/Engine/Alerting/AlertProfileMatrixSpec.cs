@@ -151,14 +151,15 @@ public sealed class AlertProfileMatrixSpec : ActaRuntimeTestBase<ConformanceFixt
         // counting from 1. The resolved timestamp is asserted equal, not merely non-null, because a raise
         // that re-stamped it would look identical to one that left it alone.
         var afterRefire = await ReadAlertsAsync(NamespaceId, ct);
-        var incidents = afterRefire.Where(a => a.Kind == AlertKindCode.FinalFailure).OrderBy(a => a.Id).ToList();
+        var incidents = afterRefire.Where(a => a.Kind == AlertKindCode.FinalFailure).ToList();
         Assert.Equal(2, incidents.Count);
-        Assert.Equal(seeded.Id, incidents[0].Id);
-        Assert.Equal(resolved.ResolvedAtUtc, incidents[0].ResolvedAtUtc);
-        Assert.Equal(1, incidents[0].OccurrenceCount);
-        Assert.Null(incidents[1].ResolvedAtUtc);
-        Assert.Equal(1, incidents[1].OccurrenceCount);
-        Assert.NotEqual(seeded.AlertRef, incidents[1].AlertRef);
+        var closed = Assert.Single(incidents, a => a.Id == seeded.Id);
+        Assert.Equal(resolved.ResolvedAtUtc, closed.ResolvedAtUtc);
+        Assert.Equal(1, closed.OccurrenceCount);
+        var fresh = Assert.Single(incidents, a => a.Id != seeded.Id);
+        Assert.Null(fresh.ResolvedAtUtc);
+        Assert.Equal(1, fresh.OccurrenceCount);
+        Assert.NotEqual(seeded.AlertRef, fresh.AlertRef);
     }
 
     private Task RunAlertsAsync(long cursorOwnerJobId, CancellationToken ct) =>

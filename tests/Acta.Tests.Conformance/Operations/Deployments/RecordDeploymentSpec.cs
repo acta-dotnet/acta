@@ -65,7 +65,7 @@ public sealed class RecordDeploymentSpec : ActaStorageTestBase<ConformanceFixtur
                 await Db.From<EventEntity>()
                     .Where(e => e.NamespaceId == TestNamespaceId && e.EventCode == EventCode.NamespaceDeployed)
                     .ToListAsync(ct)
-            ).OrderBy(e => e.Id),
+            ).InStampOrder(),
         ];
 
     [Fact(DisplayName = "Recording a version adds its row and makes it the namespace's current version")]

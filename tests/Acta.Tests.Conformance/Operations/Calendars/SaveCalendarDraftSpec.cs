@@ -330,7 +330,7 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
         var events = await Db.From<EventEntity>()
             .Where(e => e.EntityCode == EntityCode.Calendar && e.EventCode == EventCode.CalendarDraftSaved && ids.Contains(e.EntityId))
             .ToListAsync(ct);
-        return [.. events.OrderBy(e => e.Id)];
+        return [.. events.InStampOrder()];
     }
 
     private static string Revision(int revision) => CalendarTestOps.Revised(CalendarTestOps.OccurrenceDefinition, revision);

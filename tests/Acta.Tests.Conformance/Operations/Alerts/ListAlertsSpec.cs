@@ -172,7 +172,7 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         );
 
         var alerts = await Db.From<AlertEntity>().ToListAsync(ct);
-        var acked = alerts.OrderByDescending(a => a.Id).First(a => a.Title == "ack-me");
+        var acked = alerts.InStampOrder().Last(a => a.Title == "ack-me");
         var ackedRef = new AlertRef(acked.AlertRef);
 
         await queries.Alerts.AcknowledgeAsync(ackedRef, actor: "op", ct: ct);

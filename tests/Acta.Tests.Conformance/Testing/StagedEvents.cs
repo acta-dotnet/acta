@@ -32,16 +32,20 @@ internal static class StagedEvents
 
         if (createdAtUtc is { } stamp)
         {
-            Assert.Equal(
-                1,
-                await db.From<EventEntity>()
-                    .Where(e => e.WorkerId == 0 && e.Id == id)
-                    .UpdateOnlyAsync(() => new EventEntity { CreatedAtUtc = stamp }, ct)
-            );
+            await StampAsync(db, id, stamp, ct);
         }
 
         return id;
     }
+
+    /// <summary>Moves one staged row's stamp to <paramref name="stampUtc"/>.</summary>
+    public static async Task StampAsync(IDbSession db, long eventId, DateTime stampUtc, CancellationToken ct) =>
+        Assert.Equal(
+            1,
+            await db.From<EventEntity>()
+                .Where(e => e.WorkerId == 0 && e.Id == eventId)
+                .UpdateOnlyAsync(() => new EventEntity { CreatedAtUtc = stampUtc }, ct)
+        );
 
     /// <summary>
     /// Rewrites events given in the order they were written so the later one was written, the lower its id, as a server
@@ -49,14 +53,32 @@ internal static class StagedEvents
     /// instant at its own index in <paramref name="stampsUtc"/>, so a rule that reads id order as write order reads them
     /// backwards.
     /// </summary>
-    public static async Task ReverseIdsAsync(
+    public static Task ReverseIdsAsync(
         IDbSession db,
         IReadOnlyList<EventEntity> written,
         IReadOnlyList<DateTime> stampsUtc,
         CancellationToken ct
+    ) => PlaceAsync(db, written, stampsUtc, [.. written.Select(e => (e.WorkerId, e.Id)).OrderByDescending(k => k.Id)], ct);
+
+    /// <summary>
+    /// Rewrites events given in the order they were written so the later one was written, the higher its id, whichever way
+    /// the server handed them out, each stamped as <see cref="ReverseIdsAsync"/> stamps it.
+    /// </summary>
+    public static Task AscendingIdsAsync(
+        IDbSession db,
+        IReadOnlyList<EventEntity> written,
+        IReadOnlyList<DateTime> stampsUtc,
+        CancellationToken ct
+    ) => PlaceAsync(db, written, stampsUtc, [.. written.Select(e => (e.WorkerId, e.Id)).OrderBy(k => k.Id)], ct);
+
+    private static async Task PlaceAsync(
+        IDbSession db,
+        IReadOnlyList<EventEntity> written,
+        IReadOnlyList<DateTime> stampsUtc,
+        IReadOnlyList<(int WorkerId, long Id)> keys,
+        CancellationToken ct
     )
     {
-        var keys = written.Select(e => (e.WorkerId, e.Id)).OrderByDescending(k => k.Id).ToList();
         for (var i = 0; i < written.Count; i++)
         {
             var (workerId, id) = keys[i];

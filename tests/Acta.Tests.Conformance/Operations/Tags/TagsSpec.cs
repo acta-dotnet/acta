@@ -175,7 +175,7 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
             jobs[i] = job.JobId;
         }
 
-        Assert.Equal([jobs[0], jobs[1]], await Tagged(values[0]));
+        Assert.Equal(jobs[..2].Order(), await Tagged(values[0]));
         Assert.Equal([jobs[2]], await Tagged(values[2]));
         Assert.Equal([jobs[3]], await Tagged(values[3]));
 

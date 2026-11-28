@@ -66,13 +66,15 @@ public sealed class SignalStepWakeChaosSpec : ActaRuntimeTestBase<ConformanceFix
         Assert.Equal(JobStatusCode.Ready, raise.Status);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
-        var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
+        var events = (await GetEventsByJobId.Run(Services, enqueued.JobId, ct)).ToList();
         var suspended = Assert.Single(events, e => e.EventCode == EventCode.JobSuspended);
         // RaiseJobSignal records the raise without moving status; the Suspended->Ready transition is the
-        // separate JobResumed event that follows it.
+        // separate JobResumed event it writes for the same attempt. Written in one transaction, the two carry no order,
+        // and the timeline holds both after the suspend.
         var raised = Assert.Single(events, e => e.EventCode == EventCode.JobSignalRaised);
         var resumed = Assert.Single(events, e => e.EventCode == EventCode.JobResumed);
-        Assert.True(suspended.Id < raised.Id && raised.Id < resumed.Id);
+        Assert.Equal(raised.ExecutionNumber, resumed.ExecutionNumber);
+        Assert.True(events.IndexOf(suspended) < Math.Min(events.IndexOf(raised), events.IndexOf(resumed)));
         // The raise names its signal; that it released the job is the resume's reason.
         Assert.Equal((null, EventReason.SignalReleased), (raised.Reason, resumed.Reason));
     }

@@ -25,6 +25,10 @@ inline mutation on PostgreSQL or SQL Server runs as one command in one transacti
 atomic as a routine. A handler never decides transaction ownership from the number of SQL statements. Parameter binding stays provider-specific, including
 PostgreSQL arrays and SQL Server TVPs.
 
+A PostgreSQL statement batch keeps no temp table. A statement hands a value to a later one in a transaction-local
+setting, rows as JSON and ids as array text, and a lock in a batch that answers rows is a statement that selects no
+column, so one text runs on PostgreSQL, CockroachDB and YugabyteDB (CONTRIBUTING.md, "SQL style").
+
 **Every mutation operation is atomic.** The database changes and their audit evidence commit or roll
 back together. A higher-level API may orchestrate several operations; this rule does not make those
 separate calls one transaction.

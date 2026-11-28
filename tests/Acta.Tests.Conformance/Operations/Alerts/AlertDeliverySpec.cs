@@ -275,12 +275,14 @@ public sealed class AlertDeliverySpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(0, fresh.RetryCount);
         Assert.True(await SettleAsync(fresh.AlertId, fresh.Version, AlertDeliveryStatusCode.Delivered, fresh.RetryCount, null, ct));
 
-        var rows = (await ReadAlertsAsync(TestNamespaceId, ct)).OrderBy(a => a.Id).ToList();
+        var rows = await ReadAlertsAsync(TestNamespaceId, ct);
         Assert.Equal(2, rows.Count);
-        Assert.Equal(AlertDeliveryStatusCode.Failed, rows[0].DeliveryStatusCode);
-        Assert.NotNull(rows[0].ResolvedAtUtc);
-        Assert.Equal(AlertDeliveryStatusCode.Delivered, rows[1].DeliveryStatusCode);
-        Assert.Null(rows[1].ResolvedAtUtc);
+        var closed = Assert.Single(rows, a => a.Id == first.AlertId);
+        Assert.Equal(AlertDeliveryStatusCode.Failed, closed.DeliveryStatusCode);
+        Assert.NotNull(closed.ResolvedAtUtc);
+        var delivered = Assert.Single(rows, a => a.Id == fresh.AlertId);
+        Assert.Equal(AlertDeliveryStatusCode.Delivered, delivered.DeliveryStatusCode);
+        Assert.Null(delivered.ResolvedAtUtc);
     }
 
     // --- Helpers ---

@@ -48,7 +48,7 @@ public sealed class GetJobLineageMapSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Single(data.Ancestors);
         Assert.Equal(root, data.Ancestors[0].JobId);
         Assert.Null(data.Ancestors[0].ParentJobId);
-        Assert.Equal([childA, childB], [.. data.Children.Select(c => c.JobId).OrderBy(id => id)]);
+        Assert.Equal(new[] { childA, childB }.Order(), data.Children.Select(c => c.JobId).Order());
         Assert.Empty(data.Steps);
         Assert.Empty(data.Checkpoints);
     }

@@ -84,11 +84,11 @@ public sealed class ListAlertableEventsSpec : ActaStorageTestBase<ConformanceFix
     {
         var ct = TestContext.Current.CancellationToken;
         var t1 = Ms(10);
-        var first = await StageFailureAsync(t1, ct);
-        var second = await StageFailureAsync(t1, ct);
+        long[] staged = [await StageFailureAsync(t1, ct), await StageFailureAsync(t1, ct), await StageFailureAsync(t1, ct)];
+        Array.Sort(staged);
+        var (first, second, inverted) = (staged[0], staged[1], staged[2]);
         // The slow writer's shape: the highest id under the earliest stamp.
-        var inverted = await StageFailureAsync(T0, ct);
-        Assert.True(first < second && second < inverted, "the staged ids must ascend in insert order");
+        await StagedEvents.StampAsync(Db, inverted, T0, ct);
 
         // An id-only cursor at `first` would also take `inverted`; the position passes over it, because its
         // stamp is behind the cursor's.

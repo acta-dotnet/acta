@@ -173,7 +173,7 @@ public sealed class WorkerStartGateSpec : ActaStorageTestBase<ConformanceFixture
         var worker = Assert.Single(await ReadWorkersAsync(ns, ct));
         Assert.Equal(WorkerStatusCode.Stopped, worker.Status);
         var events = await Db.From<EventEntity>().Where(e => e.EntityCode == EntityCode.Worker && e.EntityId == worker.Id).ToListAsync(ct);
-        Assert.Equal([EventCode.WorkerStarted, EventCode.WorkerStopped], events.OrderBy(e => e.Id).Select(e => e.EventCode));
+        Assert.Equal([EventCode.WorkerStarted, EventCode.WorkerStopped], events.InStampOrder().Select(e => e.EventCode));
     }
 
     [Fact(

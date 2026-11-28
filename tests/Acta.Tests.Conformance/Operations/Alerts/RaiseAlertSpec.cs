@@ -136,21 +136,22 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
 
         await RunAsync(Db, deduplicationKey: "incident-key", title: "second", ct);
 
-        var rows = (await ReadAlertsAsync(TestNamespaceId, ct)).OrderBy(r => r.Id).ToList();
+        var rows = await ReadAlertsAsync(TestNamespaceId, ct);
         Assert.Equal(2, rows.Count);
 
         // The closed row is untouched: same count, still resolved. A re-opening upsert would have moved
         // both.
-        Assert.Equal(opened.Id, rows[0].Id);
-        Assert.Equal(1, rows[0].OccurrenceCount);
-        Assert.NotNull(rows[0].ResolvedAtUtc);
+        var closed = Assert.Single(rows, r => r.Id == opened.Id);
+        Assert.Equal(1, closed.OccurrenceCount);
+        Assert.NotNull(closed.ResolvedAtUtc);
 
         // The new incident notifies on its own: its own ref, Pending again, retry counter back at zero.
-        Assert.NotEqual(opened.AlertRef, rows[1].AlertRef);
-        Assert.Equal(1, rows[1].OccurrenceCount);
-        Assert.Null(rows[1].ResolvedAtUtc);
-        Assert.Equal(AlertDeliveryStatusCode.Pending, rows[1].DeliveryStatusCode);
-        Assert.Equal(0, rows[1].RetryCount);
+        var fresh = Assert.Single(rows, r => r.Id != opened.Id);
+        Assert.NotEqual(opened.AlertRef, fresh.AlertRef);
+        Assert.Equal(1, fresh.OccurrenceCount);
+        Assert.Null(fresh.ResolvedAtUtc);
+        Assert.Equal(AlertDeliveryStatusCode.Pending, fresh.DeliveryStatusCode);
+        Assert.Equal(0, fresh.RetryCount);
     }
 
     [Fact(DisplayName = "A held raise answers its identity's open row, not a resolved one of the same stamp under a higher id")]

@@ -111,16 +111,36 @@ public sealed class DialectLeakageAssertTests
     public void Pg_forms_beside_the_refused_ones_pass(string body) =>
         Assert.Empty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", Routine(body)));
 
-    // The routine-body rules leave a statement batch's own temp tables to it.
+    // A statement batch keeps no temp table either.
     [Fact]
-    public void Pg_temp_table_in_a_statement_batch_passes() =>
-        Assert.Empty(
-            DialectLeakageAssert.ScanContent(
-                "pg",
-                "Fake/Fake.sql",
-                "CREATE TEMP TABLE _s (a INT4) ON COMMIT DROP;\nTRUNCATE _s;\nANALYZE _s;"
-            )
+    public void Pg_temp_table_in_a_statement_batch_fails() =>
+        Assert.Equal(
+            3,
+            DialectLeakageAssert
+                .ScanContent("pg", "Fake/Fake.sql", "CREATE TEMP TABLE _s (a INT4) ON COMMIT DROP;\nTRUNCATE _s;\nANALYZE _s;")
+                .Count()
         );
+
+    // A writing CTE without RETURNING, a nested subquery's parentheses inside it, then the same CTE returning a column.
+    [Theory]
+    [InlineData(
+        "WITH u AS (UPDATE x SET a = 1 WHERE x.b IN (SELECT y.b FROM y)) SELECT 1;",
+        "WITH u AS (UPDATE x SET a = 1 WHERE x.b IN (SELECT y.b FROM y) RETURNING 1) SELECT 1;"
+    )]
+    [InlineData(
+        "WITH d AS (DELETE FROM x), k AS (SELECT 1) SELECT 1;",
+        "WITH d AS (DELETE FROM x RETURNING x.a), k AS (SELECT 1) SELECT 1;"
+    )]
+    [InlineData(
+        "WITH i AS MATERIALIZED (INSERT INTO x (a) SELECT (y.a + 1) FROM y) SELECT 1;",
+        "WITH i AS MATERIALIZED (INSERT INTO x (a) SELECT (y.a + 1) FROM y RETURNING 1) SELECT 1;"
+    )]
+    [InlineData("WITH \"d\" AS MATERIALIZED(DELETE FROM x) SELECT 1;", "WITH \"d\" AS MATERIALIZED(DELETE FROM x RETURNING 1) SELECT 1;")]
+    public void Pg_writing_cte_without_returning_fails_and_with_it_passes(string refused, string common)
+    {
+        Assert.NotEmpty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", refused));
+        Assert.Empty(DialectLeakageAssert.ScanContent("pg", "Fake/Fake.sql", common));
+    }
 
     private static string Routine(string body) => $"CREATE FUNCTION f() RETURNS TABLE (found INT4) LANGUAGE plpgsql AS $$\n{body}\n$$;";
 }

@@ -144,7 +144,7 @@ public sealed class FailuresAuditFailureEventSpec : ActaRuntimeTestBase<Conforma
     private async Task<List<JobEventRecord>> FailureEventsAsync(long jobId, CancellationToken ct) =>
         (await GetEventsByJobId.Run(Services, jobId, ct))
             .Where(e => e.EventCode is EventCode.JobExecutionFailed or EventCode.JobFailed)
-            .OrderBy(e => e.Id)
+            .OrderBy(e => e.ExecutionNumber)
             .ToList();
 
     private async Task<List<JobEventRecord>> SuccessEventsAsync(long jobId, CancellationToken ct) =>

@@ -71,7 +71,7 @@ public sealed class OneShotRetrySpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         var attempts = (await GetEventsByJobId.Run(Services, enqueued.JobId, ct))
             .Where(e => e.EventCode is EventCode.JobExecutionFailed or EventCode.JobExecutionSucceeded)
-            .OrderBy(e => e.Id)
+            .OrderBy(e => e.ExecutionNumber)
             .Select(e => (e.EventCode, e.To))
             .ToList();
         (EventCode, string?)[] expected =

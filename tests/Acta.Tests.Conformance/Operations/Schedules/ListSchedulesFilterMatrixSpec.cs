@@ -160,7 +160,7 @@ public sealed class ListSchedulesFilterMatrixSpec : ActaRuntimeTestBase<Conforma
         Assert.Equal((long)allPage.Items.Count, allPage.TotalCount);
         Assert.Subset(allPage.Items.Select(Key).ToHashSet(), livePage.Items.Select(Key).ToHashSet());
 
-        // The full list pages by slot job and schedule name, so a NULL cursor never breaks a page boundary.
+        // The full list pages by the schedule's key, so a NULL cursor never breaks a page boundary.
         var paged = new List<ListSchedulesItem>();
         string? cursor = null;
         do
@@ -173,7 +173,7 @@ public sealed class ListSchedulesFilterMatrixSpec : ActaRuntimeTestBase<Conforma
             cursor = page.NextCursor;
         } while (cursor is not null);
         Assert.Equal(allPage.Items.Select(Key), paged.Select(Key));
-        Assert.Equal(paged.Select(s => s.JobId).Order(), paged.Select(s => s.JobId));
+        Assert.Equal(paged.Select(s => s.ScheduleId).Order(), paged.Select(s => s.ScheduleId));
     }
 
     [Fact(DisplayName = "JobNamespace filter scopes schedules to exactly one namespace and excludes all other namespaces")]

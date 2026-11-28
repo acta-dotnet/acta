@@ -89,9 +89,11 @@ public sealed class ScheduleAndAlertNamesByRefSpec : ActaRuntimeTestBase<Conform
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
         var lookup = new ScheduleLookup(TestNamespace, JobName, schedule.ScheduleName);
         Assert.Equal(ControlAction.Applied, (await Operations.Schedules.TriggerAsync(lookup, ct: ct)).Action);
-        var roots = (await Db.From<JobEntity>().Where(j => j.ScheduleId == schedule.Id).ToListAsync(ct)).OrderBy(j => j.Id).ToList();
+        var roots = (await Db.From<JobEntity>().Where(j => j.ScheduleId == schedule.Id).ToListAsync(ct)).InStampOrder().ToList();
         Assert.Equal(2, roots.Count);
-        Assert.All(roots, j => Assert.True(j.Id >= PlantedJobId, $"job {j.Id} was not planted at {PlantedJobId} or past it"));
+        Assert.All(roots, j =>
+            Assert.True(PlantedIds.HasDigitsOf(j.Id, PlantedJobId), $"job {j.Id} lacks the digits of the planted {PlantedJobId}")
+        );
         foreach (var root in roots)
         {
             Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(root.Id, ct));

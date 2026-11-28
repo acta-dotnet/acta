@@ -143,16 +143,13 @@ public sealed class AlertThresholdReachedSpec : ActaRuntimeTestBase<ConformanceF
         await AlertTestOps.OrphanOneAttemptAsync(Services, NamespaceId, slotId, ct);
         await RunAlertsWithThresholdAsync(slotId, alertFailureThreshold: 1, ct);
 
-        var escalations = (await ReadAlertsAsync(NamespaceId, ct))
-            .Where(a => a.Kind == AlertKindCode.ThresholdReached)
-            .OrderBy(a => a.Id)
-            .ToList();
+        var escalations = (await ReadAlertsAsync(NamespaceId, ct)).Where(a => a.Kind == AlertKindCode.ThresholdReached).ToList();
         Assert.Equal(2, escalations.Count);
-        Assert.Equal(firstEscalation.Id, escalations[0].Id);
-        Assert.NotNull(escalations[0].ResolvedAtUtc);
-        Assert.Null(escalations[1].ResolvedAtUtc);
-        Assert.Equal(1, escalations[1].OccurrenceCount);
-        Assert.NotEqual(firstEscalation.AlertRef, escalations[1].AlertRef);
+        Assert.NotNull(Assert.Single(escalations, a => a.Id == firstEscalation.Id).ResolvedAtUtc);
+        var second = Assert.Single(escalations, a => a.Id != firstEscalation.Id);
+        Assert.Null(second.ResolvedAtUtc);
+        Assert.Equal(1, second.OccurrenceCount);
+        Assert.NotEqual(firstEscalation.AlertRef, second.AlertRef);
     }
 
     /// <summary>
@@ -196,14 +193,15 @@ public sealed class AlertThresholdReachedSpec : ActaRuntimeTestBase<ConformanceF
         Assert.Equal(1, (await RaiseThresholdAsync(jobId, deduplicationKey, ct)).OccurrenceCount);
         Assert.Equal(2, (await RaiseThresholdAsync(jobId, deduplicationKey, ct)).OccurrenceCount);
 
-        var rows = (await ReadAlertsAsync(NamespaceId, ct)).Where(a => a.DeduplicationKey == deduplicationKey).OrderBy(a => a.Id).ToList();
+        var rows = (await ReadAlertsAsync(NamespaceId, ct)).Where(a => a.DeduplicationKey == deduplicationKey).ToList();
         Assert.Equal(2, rows.Count);
-        Assert.Equal(opened.Id, rows[0].Id);
-        Assert.Equal(resolved.ResolvedAtUtc, rows[0].ResolvedAtUtc); // never cleared back to NULL
-        Assert.Equal(2, rows[0].OccurrenceCount);
-        Assert.Null(rows[1].ResolvedAtUtc);
-        Assert.Equal(2, rows[1].OccurrenceCount);
-        Assert.NotEqual(rows[0].AlertRef, rows[1].AlertRef);
+        var closed = Assert.Single(rows, a => a.Id == opened.Id);
+        Assert.Equal(resolved.ResolvedAtUtc, closed.ResolvedAtUtc); // never cleared back to NULL
+        Assert.Equal(2, closed.OccurrenceCount);
+        var fresh = Assert.Single(rows, a => a.Id != opened.Id);
+        Assert.Null(fresh.ResolvedAtUtc);
+        Assert.Equal(2, fresh.OccurrenceCount);
+        Assert.NotEqual(closed.AlertRef, fresh.AlertRef);
     }
 
     private Task<RaiseAlertResponse> RaiseThresholdAsync(long jobId, string deduplicationKey, CancellationToken ct) =>

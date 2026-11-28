@@ -145,7 +145,7 @@ public sealed class AlertCaptureReplaySpec : ActaRuntimeTestBase<ConformanceFixt
         var projected = await Db.From<AlertEntity>().Where(a => a.NamespaceId == NamespaceId).ToListAsync(ct);
         Assert.Equal(
             skipped.OrderBy(s => s.Stamp).ThenBy(s => s.EventId).Select(s => s.Job.JobId),
-            projected.OrderBy(a => a.Id).Select(a => a.JobId!.Value)
+            projected.InStampOrder().Select(a => a.JobId!.Value)
         );
     }
 

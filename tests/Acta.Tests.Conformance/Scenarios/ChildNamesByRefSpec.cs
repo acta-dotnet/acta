@@ -46,7 +46,9 @@ public sealed partial class ChildNamesByRefSpec : ActaRuntimeTestBase<Conformanc
         var tree = await Db.From<JobEntity>().Where(j => j.Id == parent.JobId || j.LineageRootJobId == parent.JobId).ToListAsync(ct);
         var treeIds = tree.Select(j => j.Id).ToList();
         Assert.Equal(7, tree.Count);
-        Assert.All(tree, j => Assert.True(j.Id >= PlantedJobId, $"job {j.Id} was not planted at {PlantedJobId} or past it"));
+        Assert.All(tree, j =>
+            Assert.True(PlantedIds.HasDigitsOf(j.Id, PlantedJobId), $"job {j.Id} lacks the digits of the planted {PlantedJobId}")
+        );
 
         var checkpoints = await Db.From<CheckpointEntity>().Where(c => treeIds.Contains(c.JobId)).ToListAsync(ct);
         var events = await Db.From<EventEntity>().Where(e => e.LineageRootJobId == parent.JobId).ToListAsync(ct);

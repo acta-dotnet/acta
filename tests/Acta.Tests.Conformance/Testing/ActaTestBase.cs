@@ -175,7 +175,7 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
             .Where(e => e.EntityCode == EntityCode.Job && e.EntityId == jobId && e.EventCode == code)
             .ToListAsync(ct);
         Assert.NotEmpty(rows);
-        return rows.OrderByDescending(e => e.Id).First();
+        return rows.InStampOrder().Last();
     }
 
     private protected async Task<EventEntity> ReadSingleEventAsync(long jobId, EventCode code, CancellationToken ct)
@@ -264,6 +264,7 @@ internal sealed record TestJobRow(JobEntity Job, JobStateEntity JobState)
     public DateTime CreatedAtUtc => Job.CreatedAtUtc;
     public JobStatusCode Status => JobState.Status;
     public JobPriorityCode Priority => JobState.Priority;
+    public long? LanePosition => JobState.LanePosition;
     public DateTime? NextRunAtUtc => JobState.NextRunAtUtc;
     public long ExecutionNumber => JobState.ExecutionNumber;
     public int FailureCount => JobState.FailureCount;

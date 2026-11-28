@@ -29,11 +29,11 @@ public sealed class OutboxLaneOrderSpec : OutboxRelayIntegrationBase
 
         await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct);
 
-        var first = await JobAsync("first-" + TestId, ct);
-        var second = await JobAsync("second-" + TestId, ct);
-        Assert.True(first.JobId < second.JobId, "the row staged first was enqueued second");
-        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(first.JobId, ct)).Status);
-        Assert.Equal(JobStatusCode.Blocked, (await ReadJobAsync(second.JobId, ct)).Status);
+        var first = await ReadJobAsync((await JobAsync("first-" + TestId, ct)).JobId, ct);
+        var second = await ReadJobAsync((await JobAsync("second-" + TestId, ct)).JobId, ct);
+        Assert.True(first.LanePosition < second.LanePosition, "the row staged first was enqueued second");
+        Assert.Equal(JobStatusCode.Ready, first.Status);
+        Assert.Equal(JobStatusCode.Blocked, second.Status);
     }
 
     private EnqueueJobRequest Step(string idempotencyKey, JobPriorityCode priority) =>
