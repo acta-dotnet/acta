@@ -368,7 +368,7 @@ public sealed class ChildRestartSpec : ActaRuntimeTestBase<ConformanceFixture, J
         }
 
         var restart = Jobs.RestartAsync(JobLookup.ById(child), ct: ct);
-        await LockWaitProbe.WaitAsync(Db, "_restart_job_latch", LockWait.Row, restart, raise, ct);
+        await LockWaitProbe.WaitAsync(Db, "FOR UPDATE OF c", LockWait.Row, restart, raise, ct);
         await raise.CommitAsync(ct);
         Assert.Equal(ControlAction.Applied, (await restart).Action);
 

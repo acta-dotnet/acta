@@ -1,74 +1,72 @@
--- One batch, one implicit transaction; only the final SELECT returns rows. Lock order: the lane, then the
+-- One batch, one transaction; only the final SELECT selects a column. Lock order: the lane, then the
 -- job's rows (docs/sql-internals.md, "Lane lock order"); lane_id never changes, so the
 -- unlocked read that finds it is safe.
-DROP TABLE IF EXISTS pg_temp._resume_job_lane;
-DROP TABLE IF EXISTS pg_temp._resume_job;
-CREATE TEMP TABLE _resume_job_lane (lane_id BIGINT NOT NULL) ON COMMIT DROP;
-CREATE TEMP TABLE _resume_job (
-    from_status SMALLINT NOT NULL,
-    from_version BIGINT NOT NULL,
-    lane_id BIGINT,
-    lane_position BIGINT,
-    namespace_id INT4 NOT NULL,
-    lineage_root_job_id BIGINT,
-    definition_id INT4 NOT NULL,
-    tenant_id INT4,
-    execution_number BIGINT NOT NULL,
-    to_status SMALLINT NOT NULL
-) ON COMMIT DROP;
-
-INSERT INTO _resume_job_lane (lane_id)
-SELECT l.lane_id
-FROM {{schema}}.lanes l
-WHERE l.lane_id = (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = @p_job_id)
-FOR UPDATE;
-
-INSERT INTO _resume_job (
-    from_status, from_version, lane_id, lane_position, namespace_id, lineage_root_job_id, definition_id, tenant_id, execution_number,
-    to_status)
 SELECT
-    r.job_status_code, r.version, r.lane_id, r.lane_position, j.namespace_id, j.lineage_root_job_id, j.definition_id, j.tenant_id,
-    r.execution_number,
-    -- A slot with no firing outstanding resumes Idle, for admission to find; one paused mid-firing resumes Ready to
-    -- run it.
-    CASE
-        WHEN j.job_kind_code = 20 /* JobKindCode.Permanent */ AND NOT EXISTS (
-            SELECT 1
-            FROM {{schema}}.checkpoints cp
-            WHERE cp.job_id = j.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
-                AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
-        ) THEN 40 /* JobStatusCode.Idle */
-        ELSE 10 /* JobStatusCode.Ready */
-    END
-FROM {{schema}}.jobs_state r
-JOIN {{schema}}.jobs j ON j.job_id = r.job_id
-WHERE r.job_id = @p_job_id
-FOR UPDATE OF r;
+FROM (
+    SELECT l.lane_id
+    FROM {{schema}}.lanes l
+    WHERE l.lane_id = (SELECT r.lane_id FROM {{schema}}.jobs_state r WHERE r.job_id = @p_job_id)
+    FOR UPDATE
+) resume_job_lock;
 
--- A laned job resumes Blocked while another member runs or an older member is unfinished.
-UPDATE _resume_job s
-SET to_status = 15 /* JobStatusCode.Blocked */
-WHERE
-    s.lane_id IS NOT NULL
-    AND EXISTS (
-        SELECT 1
-        FROM {{schema}}.jobs_state o
-        WHERE
-            o.lane_id = s.lane_id
-            AND o.lane_id IS NOT NULL
-            AND o.job_status_code IN (
-                10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
-                30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
-            )
-            AND o.job_id <> @p_job_id
-            AND (
-                o.job_status_code IN (
-                    10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
-                    50 /* JobStatusCode.Executing */
-                )
-                OR o.lane_position < s.lane_position
-            )
-    );
+-- The lock hands the job's id on rather than a later statement finding the job again, so a job the lock did not find
+-- stays NotFound even when its enqueue commits in between.
+SELECT
+FROM set_config('acta.resume_job_target', ARRAY(
+    SELECT resume_job_lock.job_id
+    FROM (
+        SELECT r.job_id
+        FROM {{schema}}.jobs_state r
+        JOIN {{schema}}.jobs j ON j.job_id = r.job_id
+        WHERE r.job_id = @p_job_id
+        FOR UPDATE OF r
+    ) resume_job_lock
+)::TEXT, true);
+
+-- Decided after the locks, so a firing that the job row's holder settled while this resume waited reads settled.
+SELECT
+FROM set_config('acta.resume_job_decision', COALESCE((
+    SELECT json_agg(d)::text
+    FROM (
+        SELECT
+            r.job_status_code AS from_status, r.version AS from_version, j.namespace_id, j.lineage_root_job_id,
+            j.definition_id, j.tenant_id, r.execution_number,
+            CASE
+                -- A laned job resumes Blocked while another member runs or an older member is unfinished.
+                WHEN r.lane_id IS NOT NULL AND EXISTS (
+                    SELECT 1
+                    FROM {{schema}}.jobs_state o
+                    WHERE
+                        o.lane_id = r.lane_id
+                        AND o.lane_id IS NOT NULL
+                        AND o.job_status_code IN (
+                            10 /* JobStatusCode.Ready */, 15 /* JobStatusCode.Blocked */, 20 /* JobStatusCode.Suspended */,
+                            30 /* JobStatusCode.Paused */, 50 /* JobStatusCode.Executing */
+                        )
+                        AND o.job_id <> @p_job_id
+                        AND (
+                            o.job_status_code IN (
+                                10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */,
+                                50 /* JobStatusCode.Executing */
+                            )
+                            OR o.lane_position < r.lane_position
+                        )
+                ) THEN 15 /* JobStatusCode.Blocked */
+                -- A slot with no firing outstanding resumes Idle, for admission to find; one paused mid-firing resumes
+                -- Ready to run it.
+                WHEN j.job_kind_code = 20 /* JobKindCode.Permanent */ AND NOT EXISTS (
+                    SELECT 1
+                    FROM {{schema}}.checkpoints cp
+                    WHERE cp.job_id = j.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+                        AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+                ) THEN 40 /* JobStatusCode.Idle */
+                ELSE 10 /* JobStatusCode.Ready */
+            END AS to_status
+        FROM {{schema}}.jobs_state r
+        JOIN {{schema}}.jobs j ON j.job_id = r.job_id
+        WHERE r.job_id = ANY (current_setting('acta.resume_job_target')::BIGINT[])
+    ) d
+), '[]'), true);
 
 UPDATE {{schema}}.jobs_state AS r
 SET
@@ -90,7 +88,8 @@ SET
     END,
     modified_at_utc = now(),
     version = r.version + 1
-FROM _resume_job s
+FROM json_to_recordset(current_setting('acta.resume_job_decision')::json) AS s (
+    from_status SMALLINT, from_version BIGINT, to_status SMALLINT)
 WHERE
     r.job_id = @p_job_id
     AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
@@ -104,7 +103,8 @@ SET
     modified_at_utc = now(),
     version = st.version + 1
 FROM {{schema}}.schedules js
-JOIN _resume_job s ON true
+JOIN json_to_recordset(current_setting('acta.resume_job_decision')::json) AS s (
+    from_status SMALLINT, from_version BIGINT, to_status SMALLINT) ON true
 WHERE
     st.schedule_id = js.schedule_id
     AND js.job_id = @p_job_id
@@ -126,7 +126,9 @@ SELECT
     s.definition_id, s.tenant_id, COALESCE(s.lineage_root_job_id, @p_job_id),
     s.execution_number,
     @p_event_message, @p_actor, @p_details_format_id, @p_details
-FROM _resume_job s
+FROM json_to_recordset(current_setting('acta.resume_job_decision')::json) AS s (
+    from_status SMALLINT, from_version BIGINT, namespace_id INT4, lineage_root_job_id BIGINT, definition_id INT4, tenant_id INT4,
+    execution_number BIGINT)
 WHERE
     (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
     AND s.from_status = 30 /* JobStatusCode.Paused */;
@@ -151,4 +153,5 @@ SELECT
         ELSE s.from_version + 1
     END AS version
 FROM (SELECT 1) one
-LEFT JOIN _resume_job s ON true;
+LEFT JOIN json_to_recordset(current_setting('acta.resume_job_decision')::json) AS s (
+    from_status SMALLINT, from_version BIGINT, to_status SMALLINT) ON true;

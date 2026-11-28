@@ -31,14 +31,15 @@ BEGIN TRY
                 THROW 51205, 'ACTA:SCHEDULE_LOCK:The namespace schedule lock was not granted (deadlock victim or cancelled).', 1;
         END
 
-    SELECT
-        @slot_status = r.job_status_code,
-        @en = r.execution_number,
-        @firing_status = cp.checkpoint_status_code
+    SELECT @slot_status = r.job_status_code, @en = r.execution_number
     FROM {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK)
-    LEFT JOIN {{schema}}.checkpoints cp
-        ON cp.job_id = r.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */ AND cp.checkpoint_name = 'sys.firing'
     WHERE r.job_id = @p_job_id;
+
+    -- The firing is read in a statement after the slot's lock, so read-committed snapshot reads it as the row's holder
+    -- committed it.
+    SELECT @firing_status = cp.checkpoint_status_code
+    FROM {{schema}}.checkpoints cp
+    WHERE cp.job_id = @p_job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */ AND cp.checkpoint_name = 'sys.firing';
 
     SELECT
         @found = 1,

@@ -2512,6 +2512,14 @@
   - A reschedule of an Idle slot waits for a suspension in flight, then is rejected
   - A suspension waits for a reschedule of an Idle slot in flight, and the manual firing it waited for stands
 
+### A verb that waited on a slot reads the firing its holder committed
+- **Contract:** Trigger, resume, reschedule and restart of a slot decide on its firing as committed by the transaction they waited on.
+- **Guarantees:**
+  - A trigger that waited on the completion settling its slot reads the firing settled and fires the slot
+  - A resume that waited on a paused slot's row reads the firing the row's holder cancelled and resumes the slot Idle
+  - A reschedule that waited on the completion settling its slot reads the firing settled and writes a manual firing
+  - A restart that waited on the completion settling its slot reads the firing settled and restarts the slot Idle
+
 ### A slot restarts only with no firing outstanding and is purged only unpinned
 - **Contract:** RestartAsync rejects a slot with a firing outstanding, and PurgeAsync refuses a slot a live schedule pins, even a cancelled one, until a retire unpins it.
 - **Guarantees:**

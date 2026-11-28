@@ -255,7 +255,7 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
     }
 
     /// <summary>Text only the reschedule's statements carry, for <see cref="LockWaitProbe"/>.</summary>
-    private string RescheduleSql => Db.Provider == DbProvider.SqlServer ? "@fires" : "_reschedule_job";
+    private string RescheduleSql => Db.Provider == DbProvider.SqlServer ? "@fires" : "reschedule_job_lock";
 
     /// <summary>Text only the suspension's statements carry, for <see cref="LockWaitProbe"/>.</summary>
     private string SuspendSql => Db.Provider == DbProvider.SqlServer ? "@p_namespace_name" : "suspend_namespace_lock";
