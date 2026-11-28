@@ -710,7 +710,7 @@ test("the timeline lists each execution's steps under its name, from one read, a
   expect(stepReads.map((url) => url.search)).toEqual(['?pageSize=100']);
 });
 
-test("the steps are read again when the job's read says they may have changed, and only then", async ({ page }) => {
+test("the steps are read again on a refresh the operator asks for and when the job's read says they may have changed", async ({ page }) => {
   let stepReads = 0;
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.endsWith(`/api/v1/jobs/${jobRef}/steps`)) stepReads++;
@@ -730,8 +730,10 @@ test("the steps are read again when the job's read says they may have changed, a
     await read;
   };
 
-  // The same job read starts no steps read; a moved one does, and its answer replaces the line.
+  // A refresh reads the steps again though the job read is the same, since a step's start does not touch the job.
   await refreshed();
+  await expect.poll(() => stepReads).toBe(2);
+  // A moved job read changes the steps read's key too, and its answer replaces the line.
   steps.unshift({
     ...steps[0],
     name: 'archive-order',
@@ -744,7 +746,7 @@ test("the steps are read again when the job's read says they may have changed, a
   row.modifiedAtUtc = '2026-07-14T08:06:00Z';
   await refreshed();
   await expect(second).toHaveText(['archive-order succeeded'], { useInnerText: true });
-  expect(stepReads).toBe(2);
+  await expect.poll(() => stepReads).toBe(4);
 });
 
 test("a step's name opens its idempotency key in a card below it, by keyboard and by hover, with its copy control", async ({ page }) => {

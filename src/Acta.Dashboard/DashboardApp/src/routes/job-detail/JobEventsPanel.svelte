@@ -62,8 +62,9 @@
   $effect(() => onEventsChange(events));
 
   // The newest page of the job's steps, for each execution's steps line; older steps are left off. It is read with the
-  // timeline and again when the job's read says it may have changed, never on a poll of its own, and the lines in view
-  // stay until the newer read lands. A read that fails draws no line.
+  // timeline, again when the job's read says it may have changed and on a refresh the operator asks for (a step's start
+  // does not touch the job), never on a poll of its own; the lines in view stay until the newer read lands. A read that
+  // fails draws no line.
   // svelte-ignore state_referenced_locally
   const stepsEndpoint = `jobs/${jobRef}/steps`;
   const steps = createQuery(() => ({
@@ -76,6 +77,7 @@
 
   export function refresh(): void {
     void head.refetch();
+    void steps.refetch();
   }
 </script>
 
