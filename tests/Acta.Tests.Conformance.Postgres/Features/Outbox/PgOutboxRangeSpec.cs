@@ -1,4 +1,3 @@
-using Acta.Postgres;
 using Acta.Tests.Conformance.Postgres.Testing;
 using Acta.Tests.Conformance.Testing;
 using Npgsql;
@@ -59,19 +58,19 @@ public sealed class PgOutboxRangeSpec
         }
 
         var ct = TestContext.Current.CancellationToken;
-        await ActaSharedDatabase.EnsureReadyAsync(new PgConformanceFixture());
-        var schema = IntegrationConfig.TestSchemaName;
+        var fixture = new PgConformanceFixture();
+        await ActaSharedDatabase.EnsureReadyAsync(fixture);
         var table = $"acta_outbox_rg_{Guid.NewGuid():N}"[..30];
         await using var conn = new NpgsqlConnection(connString);
         await conn.OpenAsync(ct);
         try
         {
-            await ExecAsync(conn, PostgresMigrations.CreateOutboxScript(table, schema), ct);
-            await body(conn, schema, table, ct);
+            await fixture.ApplyOutboxDdlAsync(table);
+            await body(conn, IntegrationConfig.TestSchemaName, table, ct);
         }
         finally
         {
-            await ExecAsync(conn, $"DROP TABLE IF EXISTS {schema}.{table};", ct);
+            await TestDdl.RunAsync(() => fixture.DropOutboxAsync(table));
         }
     }
 

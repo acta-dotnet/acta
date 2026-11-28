@@ -1,9 +1,10 @@
 namespace Acta.Tests.Conformance.Testing;
 
 /// <summary>
-/// Runs a test's schema work on SQL Server one batch of DDL at a time in the process: a migration, a drop, a probe table,
-/// or a catalog read. Two of them at once deadlock on SQL Server's own catalog tables, and the deadlock census fails the
-/// run on any, so the suite serializes them instead of retrying. A gated call never takes the gate again inside itself.
+/// Runs a test's schema work one batch of DDL at a time in the process: a migration, a drop, a probe table, or a catalog
+/// read. Two of them at once deadlock on SQL Server's own catalog tables, and the deadlock census fails the run on any, so
+/// the suite serializes them instead of retrying; on CockroachDB and YugabyteDB they conflict on the database's catalog.
+/// A gated call never takes the gate again inside itself.
 /// </summary>
 public static class TestDdl
 {

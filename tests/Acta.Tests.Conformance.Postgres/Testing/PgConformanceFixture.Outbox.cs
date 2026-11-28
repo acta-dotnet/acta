@@ -17,17 +17,20 @@ public sealed partial class PgConformanceFixture
 
     // Single-source every fixture table from the tested provider DDL API; drop the target table first so a
     // prior run's table is replaced. Constraint/index names derive from the table, so no cross-table collision.
-    public async ValueTask ApplyOutboxDdlAsync(string table)
-    {
-        await DropOutboxAsync(table);
-        await ExecOutboxAsync(Acta.Postgres.PostgresMigrations.CreateOutboxScript(table, Schema));
-    }
+    public async ValueTask ApplyOutboxDdlAsync(string table) =>
+        await TestDdl.RunAsync(() =>
+            RetryDdlAsync(async () =>
+            {
+                await DropOutboxAsync(table);
+                await ExecOutboxAsync(Acta.Postgres.PostgresMigrations.CreateOutboxScript(table, Schema));
+            })
+        );
 
     public Task<bool> ApplyOutboxAsync(string table, bool unqualified = false) =>
         Acta.Postgres.PostgresMigrations.ApplyOutboxAsync(Conn, table, unqualified ? null : Schema);
 
     public Task DropOutboxAsync(string table, bool unqualified = false) =>
-        ExecOutboxAsync($"DROP TABLE IF EXISTS {(unqualified ? table : $"{Schema}.{table}")};");
+        RetryDdlAsync(() => ExecOutboxAsync($"DROP TABLE IF EXISTS {(unqualified ? table : $"{Schema}.{table}")};"));
 
     public async ValueTask StageInOneTransactionAsync(string outboxTable, IReadOnlyList<Acta.EnqueueJobRequest> requests)
     {
@@ -56,7 +59,7 @@ public sealed partial class PgConformanceFixture
     )
     {
         var probe = "acta_txn_stage_" + Guid.NewGuid().ToString("N")[..12];
-        await ExecOutboxAsync($"CREATE TABLE {Schema}.{probe} (marker integer NOT NULL);");
+        await TestDdl.RunAsync(() => RetryDdlAsync(() => ExecOutboxAsync($"CREATE TABLE {Schema}.{probe} (marker integer NOT NULL);")));
         await using (var c = new NpgsqlConnection(Conn))
         {
             await c.OpenAsync();
@@ -118,9 +121,7 @@ public sealed partial class PgConformanceFixture
     {
         await using var c = new NpgsqlConnection(Conn);
         await c.OpenAsync();
-        await using var cmd = c.CreateCommand();
-        cmd.CommandText = sql;
-        await cmd.ExecuteNonQueryAsync();
+        await ExecuteDdlAsync(c, sql);
     }
 
     public async ValueTask SeedOutboxRowAsync(string table, OutboxSeed seed)

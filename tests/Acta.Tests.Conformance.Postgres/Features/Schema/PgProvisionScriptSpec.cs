@@ -42,9 +42,7 @@ public sealed partial class PgProvisionScriptSpec
             // applies no migration twice, and the migration-row count below is what proves it.
             for (var pass = 0; pass < 2; pass++)
             {
-                await using var provision = conn.CreateCommand();
-                provision.CommandText = script;
-                await provision.ExecuteNonQueryAsync(ct);
+                await ProvisionAsync(connString, script, ct);
             }
 
             // One history row per migration section in the file, no more (the double run must not
@@ -68,9 +66,7 @@ public sealed partial class PgProvisionScriptSpec
         }
         finally
         {
-            await using var drop = conn.CreateCommand();
-            drop.CommandText = $"DROP SCHEMA IF EXISTS {schema} CASCADE;";
-            await drop.ExecuteNonQueryAsync(CancellationToken.None);
+            await ProvisionAsync(connString, $"DROP SCHEMA IF EXISTS {schema} CASCADE;", CancellationToken.None);
         }
     }
 
@@ -89,30 +85,32 @@ public sealed partial class PgProvisionScriptSpec
         var fixture = new PgConformanceFixture();
         await ActaSharedDatabase.EnsureReadyAsync(fixture);
 
-        await using var conn = new NpgsqlConnection(connString);
-        await conn.OpenAsync(ct);
         try
         {
-            await ExecuteAsync(conn, script, ct);
+            await ProvisionAsync(connString, script, ct);
             var job = await ScriptProvisionedRuntime.RunJobAsync<PgProvisionScriptSpec>(fixture.ApplyProvider, schema, 2, 3, ct);
-            await ExecuteAsync(conn, script, ct);
+            await ProvisionAsync(connString, script, ct);
             await ScriptProvisionedRuntime.AssertSucceededAsync<PgProvisionScriptSpec>(fixture.ApplyProvider, schema, job, 5, ct);
         }
         finally
         {
-            // Its own connection, because a failed script leaves the test connection inside an aborted transaction.
-            await using var cleanup = new NpgsqlConnection(connString);
-            await cleanup.OpenAsync(CancellationToken.None);
-            await ExecuteAsync(cleanup, $"DROP SCHEMA IF EXISTS {schema} CASCADE;", CancellationToken.None);
+            await ProvisionAsync(connString, $"DROP SCHEMA IF EXISTS {schema} CASCADE;", CancellationToken.None);
         }
     }
 
-    private static async Task ExecuteAsync(NpgsqlConnection conn, string sql, CancellationToken ct)
-    {
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = sql;
-        await cmd.ExecuteNonQueryAsync(ct);
-    }
+    /// <summary>
+    /// Runs <paramref name="sql"/> behind the test DDL gate, each attempt on a connection of its own, because a failed
+    /// script leaves its connection inside an aborted transaction.
+    /// </summary>
+    private static Task ProvisionAsync(string connString, string sql, CancellationToken ct) =>
+        TestDdl.RunAsync(() =>
+            PgConformanceFixture.RetryDdlAsync(async () =>
+            {
+                await using var conn = new NpgsqlConnection(connString);
+                await conn.OpenAsync(ct);
+                await PgConformanceFixture.ExecuteDdlAsync(conn, sql, ct);
+            })
+        );
 
     // The whole-word lowercase schema name, exactly what the script header tells a DBA to replace.
     [GeneratedRegex(@"\bacta\b")]

@@ -33,15 +33,27 @@ public static class PostgresMigrations
     {
         var script = CreateOutboxScript(table, schema);
         PostgresSchemaMigrator.RequireDatabase(connectionString);
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken);
-        return await SchemaMigrations.ApplyOutboxAsync(
-            connection,
-            PostgresSchemaMigrator.DialectToken,
-            table,
-            schema,
-            script,
-            await PostgresSchemaMigrator.PrepareInstallAsync(connection, cancellationToken),
+        var replayable = true;
+        return await DeadlockRetry.RunAsync(
+            async token =>
+            {
+                await using var connection = new NpgsqlConnection(connectionString);
+                await connection.OpenAsync(token);
+                // YugabyteDB commits each DDL statement on its own while transactional DDL is off, its default, so an install
+                // aborted part-way through the script keeps the table, and a replay would answer false over it.
+                replayable = !connection.ServerVersion.Contains("-YB-", StringComparison.Ordinal);
+                return await SchemaMigrations.ApplyOutboxAsync(
+                    connection,
+                    PostgresSchemaMigrator.DialectToken,
+                    table,
+                    schema,
+                    script,
+                    await PostgresSchemaMigrator.PrepareInstallAsync(connection, token),
+                    token
+                );
+            },
+            ex => replayable && new PostgresDialect().IsTransientConflict(ex),
+            new SqlProviderOptions().DeadlockRetryAttempts,
             cancellationToken
         );
     }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Acta.Tests.Conformance.Testing;
 using Npgsql;
@@ -314,9 +315,45 @@ public sealed partial class PgConformanceFixture : IConformanceFixture
     )
     {
         var qualified = $"{schemaName}.{tableName}";
-        await using var cmd = connection.CreateCommand();
-        cmd.CommandText = $"CREATE TABLE IF NOT EXISTS {qualified} (marker varchar(128) NOT NULL);";
-        await cmd.ExecuteNonQueryAsync();
+        await TestDdl.RunAsync(() =>
+            RetryDdlAsync(() =>
+                ExecuteDdlAsync((NpgsqlConnection)connection, $"CREATE TABLE IF NOT EXISTS {qualified} (marker varchar(128) NOT NULL);")
+            )
+        );
         return qualified;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="ddl"/>, and on CockroachDB and YugabyteDB runs it again from its start while the server aborts
+    /// it over a conflict, until <see cref="SpecWaits.Converge"/>: the fixture keeps the product's retry there, where DDL
+    /// conflicts on the database's catalog. PostgreSQL runs it once, so the census sees every deadlock. The work must be
+    /// whole again on a replay, since YugabyteDB commits each DDL statement on its own.
+    /// </summary>
+    internal static async Task RetryDdlAsync(Func<Task> ddl)
+    {
+        var waited = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                await ddl();
+                return;
+            }
+            catch (PostgresException ex)
+                when (IntegrationConfig.PostgresServer != PgServer.PostgreSql
+                    && new Acta.Postgres.PostgresDialect().IsTransientConflict(ex)
+                    && waited.Elapsed < SpecWaits.Converge
+                )
+            {
+                await Task.Delay(25);
+            }
+        }
+    }
+
+    /// <summary>Runs one batch of harness DDL on <paramref name="connection"/> under the command timeout a spec's host gets.</summary>
+    internal static async Task ExecuteDdlAsync(NpgsqlConnection connection, string sql, CancellationToken ct = default)
+    {
+        await using var cmd = new NpgsqlCommand(sql, connection) { CommandTimeout = (int)SpecWaits.Gate.TotalSeconds };
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 }
