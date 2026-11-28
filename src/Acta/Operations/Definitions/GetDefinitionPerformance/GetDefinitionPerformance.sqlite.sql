@@ -40,8 +40,7 @@ WITH a AS MATERIALIZED (
     ORDER BY e.created_at_utc DESC
     LIMIT @p_execution_limit
 )
--- One read counted twice, as the server providers' grouping sets count it: a duration row leaves wait_group_ms NULL,
--- and a wait row leaves duration_group_ms NULL.
+-- One read counted twice: a duration row leaves wait_group_ms NULL, and a wait row leaves duration_group_ms NULL.
 SELECT
     a.interval_number,
     a.event_code,

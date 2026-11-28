@@ -1941,6 +1941,7 @@
   - Waits are counted beside the durations with the same percentiles and bins, from the executions that recorded one
   - The range takes an execution that finished at fromUtc and leaves one that finished at toUtc
   - Every interval of the range is answered, an empty one and a last one the range cuts short included, from a start truncated to the millisecond
+  - A start with milliseconds numbers every interval from that start, to the millisecond
   - A read that fills its limit counted the newest executions only, and a range that holds exactly the limit reads as filled too
   - A range of 31 days in one interval answers
   - A definition with no finished execution in the range answers every interval empty, and an unknown one answers null

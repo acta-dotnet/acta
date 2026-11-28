@@ -136,6 +136,21 @@ public sealed class GetDefinitionPerformanceSpec : ActaStorageTestBase<Conforman
         Assert.Equal(new GetDefinitionPerformanceExecutions(1, 40, 40, 40, null, null, null), performance.Intervals[3].Succeeded);
     }
 
+    [Fact(DisplayName = "A start with milliseconds numbers every interval from that start, to the millisecond")]
+    public async Task Intervals_count_from_a_start_with_milliseconds()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fromUtc = T0.AddMilliseconds(345);
+        await StageAsync(EventCode.JobExecutionSucceeded, 10, fromUtc.AddSeconds(90).AddMilliseconds(-1), ct);
+        await StageAsync(EventCode.JobExecutionSucceeded, 20, fromUtc.AddSeconds(90), ct);
+        await StageAsync(EventCode.JobExecutionSucceeded, 30, fromUtc.AddSeconds(180).AddMilliseconds(-1), ct);
+
+        var performance = await GetAsync(fromUtc, fromUtc.AddSeconds(180), 90, ct);
+
+        Assert.Equal([fromUtc, fromUtc.AddSeconds(90)], performance.Intervals.Select(static i => i.StartAtUtc));
+        Assert.Equal([1L, 2L], performance.Intervals.Select(static i => i.Succeeded.ExecutionCount));
+    }
+
     [Fact(
         DisplayName = "A read that fills its limit counted the newest executions only, and a range that holds exactly the limit reads as filled too"
     )]
