@@ -80,7 +80,9 @@ public sealed partial class PgConformanceFixture : IConformanceFixture
             await Task.Delay(500);
         }
 
-        cmd.CommandText = "SELECT coalesce(sum((metrics->>'txnwaitqueue.deadlocks_total')::BIGINT), 0) FROM crdb_internal.kv_store_status";
+        // A metric reads as a decimal's text, 40 as 4E+1, which a cast to BIGINT does not parse.
+        cmd.CommandText =
+            "SELECT coalesce(sum((metrics->>'txnwaitqueue.deadlocks_total')::DECIMAL::BIGINT), 0) FROM crdb_internal.kv_store_status";
         return Convert.ToInt64(await cmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 
