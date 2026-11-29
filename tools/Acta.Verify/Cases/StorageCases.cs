@@ -172,7 +172,7 @@ internal static class StorageCases
         var status = BackgroundStatus(scenario, state.Provider);
         var seen = new BitArray(population);
         List<Check> checks = [];
-        await foreach (var page in new DurableReader(state).RootPagesAsync(0, ct))
+        await foreach (var page in new DurableReader(state).RootPagesAsync(ct))
         foreach (var row in page.Where(r => r.Key.StartsWith("history-", StringComparison.Ordinal)))
         {
             if (

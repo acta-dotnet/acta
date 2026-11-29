@@ -284,7 +284,7 @@ internal static class FaultCaseRunner
             }
             if (sideInputs.Length > 0)
             {
-                await plan.DrainAsync(async () => (await RecoveryReadAsync(() => reader.UnfinishedRootsAsync(0, ct))).Count, bound, ct);
+                await plan.DrainAsync(() => RecoveryReadAsync(() => reader.UnfinishedRootsAsync(ct)), bound, ct);
             }
             if (scenario.Id == "crash-after-checkpoint")
             {

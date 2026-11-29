@@ -47,22 +47,16 @@ internal sealed class DurableReader(OwnedProvider provider)
     private string Table(string name) => provider.Table(name);
 
     /// <summary>
-    /// Every non-system job above <paramref name="afterJobId"/> up to <paramref name="throughJobId"/>, or those of
-    /// <paramref name="ids"/>, read in job-id pages.
+    /// Every non-system job in the trial schema, or those of <paramref name="ids"/>, read in primary-key pages.
     /// </summary>
-    public async Task<List<DurableRow>> ReadAsync(
-        IReadOnlyCollection<long>? ids,
-        CancellationToken ct,
-        long afterJobId = 0,
-        long throughJobId = long.MaxValue
-    )
+    public async Task<List<DurableRow>> ReadAsync(IReadOnlyCollection<long>? ids, CancellationToken ct)
     {
         List<DurableRow> rows = [];
         if (ids is { Count: 0 })
         {
             return rows;
         }
-        await foreach (var page in PagesAsync(afterJobId, throughJobId, false, ids, ct))
+        await foreach (var page in PagesAsync(false, false, ids, ct))
         {
             rows.AddRange(page);
         }
@@ -70,32 +64,39 @@ internal sealed class DurableReader(OwnedProvider provider)
     }
 
     /// <summary>
-    /// Every non-system root above <paramref name="afterJobId"/>, a job-id page at a time, so a caller holds one page of
-    /// rows however large the trial.
+    /// Every non-system root (optionally excluding seeded background rows), a primary-key page at a time, so a caller
+    /// holds one page of rows however large the trial.
     /// </summary>
-    public IAsyncEnumerable<List<DurableRow>> RootPagesAsync(long afterJobId, CancellationToken ct) =>
-        PagesAsync(afterJobId, long.MaxValue, true, null, ct);
+    public IAsyncEnumerable<List<DurableRow>> RootPagesAsync(CancellationToken ct, bool excludeBackground = false) =>
+        PagesAsync(true, excludeBackground, null, ct);
 
     /// <summary>
-    /// The descendants of the non-system jobs above <paramref name="afterJobId"/>, those that succeeded, and the
-    /// workload's committed checkpoints, in one round trip.
+    /// The descendants of the trial's non-system jobs, those that succeeded, and the workload's committed checkpoints,
+    /// in one round trip.
     /// </summary>
-    public async Task<(long Descendants, long Succeeded, long Steps)> TreeTotalsAsync(long afterJobId, CancellationToken ct)
+    public async Task<(long Descendants, long Succeeded, long Steps)> TreeTotalsAsync(CancellationToken ct, bool excludeBackground = false)
     {
         await using var connection = await provider.OpenAsync(ct);
         await using var command = connection.CreateCommand();
-        Add(command, "@after", afterJobId);
         var jobs = Table("jobs");
         var states = Table("jobs_state");
         var definitions = Table("definitions");
         var steps = Table("steps");
+        var stepRootJoin = excludeBackground ? $"LEFT JOIN {jobs} sroot ON sroot.job_id = COALESCE(sj.lineage_root_job_id, sj.job_id)" : "";
+        var stepBackgroundFilter = excludeBackground
+            ? " AND (sroot.idempotency_key IS NULL OR sroot.idempotency_key NOT LIKE 'history-%')"
+            : "";
+        var childRootJoin = excludeBackground ? $"LEFT JOIN {jobs} root ON root.job_id = j.lineage_root_job_id" : "";
+        var childBackgroundFilter = excludeBackground
+            ? " AND (root.idempotency_key IS NULL OR root.idempotency_key NOT LIKE 'history-%')"
+            : "";
         command.CommandText = $"""
             SELECT COUNT(*), COALESCE(SUM(CASE WHEN r.job_status_code = 100 /* JobStatusCode.Succeeded */ THEN 1 ELSE 0 END), 0),
-                   (SELECT COUNT(*) FROM {steps} s JOIN {jobs} sj ON sj.job_id = s.job_id JOIN {definitions} sd ON sd.definition_id = sj.definition_id
-                    WHERE sj.job_id > @after AND sd.definition_name NOT LIKE 'sys.%' AND s.step_status_code = 100 /* StepStatusCode.Succeeded */
-                      AND (s.step_name LIKE 'step-%' OR s.step_name = 'effect'))
-            FROM {jobs} j JOIN {definitions} d ON d.definition_id = j.definition_id LEFT JOIN {states} r ON r.job_id = j.job_id
-            WHERE j.job_id > @after AND j.parent_job_id IS NOT NULL AND d.definition_name NOT LIKE 'sys.%'
+                   (SELECT COUNT(*) FROM {steps} s JOIN {jobs} sj ON sj.job_id = s.job_id JOIN {definitions} sd ON sd.definition_id = sj.definition_id {stepRootJoin}
+                    WHERE sd.definition_name NOT LIKE 'sys.%' AND s.step_status_code = 100 /* StepStatusCode.Succeeded */
+                      AND (s.step_name LIKE 'step-%' OR s.step_name = 'effect'){stepBackgroundFilter})
+            FROM {jobs} j JOIN {definitions} d ON d.definition_id = j.definition_id LEFT JOIN {states} r ON r.job_id = j.job_id {childRootJoin}
+            WHERE j.parent_job_id IS NOT NULL AND d.definition_name NOT LIKE 'sys.%'{childBackgroundFilter}
             """;
         await using var reader = await command.ExecuteReaderAsync(ct);
         await reader.ReadAsync(ct);
@@ -107,18 +108,17 @@ internal sealed class DurableReader(OwnedProvider provider)
     }
 
     private async IAsyncEnumerable<List<DurableRow>> PagesAsync(
-        long afterJobId,
-        long throughJobId,
         bool rootsOnly,
+        bool excludeBackground,
         IReadOnlyCollection<long>? ids,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct
     )
     {
         await using var c = await provider.OpenAsync(ct);
-        var after = afterJobId;
+        long? after = null;
         while (true)
         {
-            var page = await PageAsync(c, after, throughJobId, rootsOnly, ids, ct);
+            var page = await PageAsync(c, after, rootsOnly, excludeBackground, ids, ct);
             if (page.Count > 0)
             {
                 yield return page;
@@ -133,26 +133,35 @@ internal sealed class DurableReader(OwnedProvider provider)
 
     private async Task<List<DurableRow>> PageAsync(
         DbConnection c,
-        long after,
-        long through,
+        long? after,
         bool rootsOnly,
+        bool excludeBackground,
         IReadOnlyCollection<long>? ids,
         CancellationToken ct
     )
     {
         await using var command = c.CreateCommand();
-        var where = $"j.job_id > {Add(command, "@after", after)} AND j.job_id <= {Add(command, "@through", through)}";
+        List<string> predicates = ["d.definition_name NOT LIKE 'sys.%'"];
+        if (after is { } cursor)
+        {
+            predicates.Add($"j.job_id > {Add(command, "@after", cursor)}");
+        }
         if (rootsOnly)
         {
-            where += " AND j.parent_job_id IS NULL";
+            predicates.Add("j.parent_job_id IS NULL");
+        }
+        if (excludeBackground)
+        {
+            predicates.Add("(j.idempotency_key IS NULL OR j.idempotency_key NOT LIKE 'history-%')");
         }
         if (ids is not null)
         {
             var names = ids.Select((id, i) => Add(command, $"@id{i}", id)).ToArray();
-            where += $" AND j.job_id IN ({string.Join(',', names)})";
+            predicates.Add($"j.job_id IN ({string.Join(',', names)})");
         }
+        var where = string.Join(" AND ", predicates);
         command.CommandText =
-            $"SELECT {(provider.Provider == "mssql" ? $"TOP ({Page})" : "")} j.job_id, j.idempotency_key, j.parent_job_id, r.job_status_code, r.result, r.execution_number, n.namespace_name, j.lineage_root_job_id, r.modified_at_utc FROM {Table("jobs")} j JOIN {Table("jobs_state")} r ON r.job_id=j.job_id JOIN {Table("namespaces")} n ON n.namespace_id=j.namespace_id JOIN {Table("definitions")} d ON d.definition_id=j.definition_id WHERE d.definition_name NOT LIKE 'sys.%' AND {where} ORDER BY j.job_id {(provider.Provider != "mssql" ? $"LIMIT {Page}" : "")}";
+            $"SELECT {(provider.Provider == "mssql" ? $"TOP ({Page})" : "")} j.job_id, j.idempotency_key, j.parent_job_id, r.job_status_code, r.result, r.execution_number, n.namespace_name, j.lineage_root_job_id, r.modified_at_utc FROM {Table("jobs")} j JOIN {Table("jobs_state")} r ON r.job_id=j.job_id JOIN {Table("namespaces")} n ON n.namespace_id=j.namespace_id JOIN {Table("definitions")} d ON d.definition_id=j.definition_id WHERE {where} ORDER BY j.job_id {(provider.Provider != "mssql" ? $"LIMIT {Page}" : "")}";
         List<DurableRow> rows = new(Page);
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
@@ -176,8 +185,8 @@ internal sealed class DurableReader(OwnedProvider provider)
         return rows;
     }
 
-    /// <summary>The steps of every workload job above <paramref name="afterJobId"/>, or of <paramref name="ids"/>.</summary>
-    public async Task<StepObservation[]> StepsAsync(IReadOnlyCollection<long>? ids, CancellationToken ct, long afterJobId = 0)
+    /// <summary>The steps of every workload job in the trial schema, or of <paramref name="ids"/>.</summary>
+    public async Task<StepObservation[]> StepsAsync(IReadOnlyCollection<long>? ids, CancellationToken ct)
     {
         if (ids is { Count: 0 })
         {
@@ -187,7 +196,7 @@ internal sealed class DurableReader(OwnedProvider provider)
         await using var command = connection.CreateCommand();
         var filter = ids is null ? "" : $" AND s.job_id IN ({string.Join(',', ids.Select((id, i) => Add(command, $"@step{i}", id)))})";
         command.CommandText =
-            $"SELECT s.job_id, s.step_name, s.step_status_code, s.result, s.modified_at_utc FROM {Table("steps")} s JOIN {Table("jobs")} j ON j.job_id=s.job_id JOIN {Table("namespaces")} n ON n.namespace_id=j.namespace_id WHERE n.namespace_name IN ('verify','verify-other','verify-2') AND s.job_id > {Add(command, "@after", afterJobId)}{filter}";
+            $"SELECT s.job_id, s.step_name, s.step_status_code, s.result, s.modified_at_utc FROM {Table("steps")} s JOIN {Table("jobs")} j ON j.job_id=s.job_id JOIN {Table("namespaces")} n ON n.namespace_id=j.namespace_id WHERE n.namespace_name IN ('verify','verify-other','verify-2'){filter}";
         List<StepObservation> result = [];
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
@@ -283,41 +292,27 @@ internal sealed class DurableReader(OwnedProvider provider)
         return best!;
     }
 
-    /// <summary>The highest job id the schema has issued, zero when it holds no job.</summary>
-    public async Task<long> LastJobIdAsync(CancellationToken ct)
+    /// <summary>
+    /// Unfinished non-system roots in the trial schema (optionally excluding seeded background rows).
+    /// </summary>
+    public async Task<long> UnfinishedRootsAsync(CancellationToken ct, bool excludeBackground = false)
     {
         await using var connection = await provider.OpenAsync(ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT COALESCE(MAX(job_id), 0) FROM {Table("jobs")}";
+        var backgroundFilter = excludeBackground ? " AND (j.idempotency_key IS NULL OR j.idempotency_key NOT LIKE 'history-%')" : "";
+        command.CommandText =
+            $"SELECT COUNT(*) FROM {Table("jobs")} j JOIN {Table("jobs_state")} r ON r.job_id=j.job_id JOIN {Table("definitions")} d ON d.definition_id=j.definition_id WHERE j.parent_job_id IS NULL AND r.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */) AND d.definition_name NOT LIKE 'sys.%'{backgroundFilter}";
         return Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
 
     /// <summary>
-    /// Unfinished non-system roots from job id <paramref name="from"/>, and the lowest of their ids. A root finishes once,
-    /// so a later count can start from that id.
+    /// A failed check for each descendant still live under a terminal root, skipping those already in
+    /// <paramref name="reported"/>. A root waits for its descendants, so the violation is visible only while the
+    /// descendant runs: a final read misses it once the descendant finishes too.
     /// </summary>
-    public async Task<(long Count, long Lowest)> UnfinishedRootsAsync(long from, CancellationToken ct)
-    {
-        await using var connection = await provider.OpenAsync(ct);
-        await using var command = connection.CreateCommand();
-        command.CommandText =
-            $"SELECT COUNT(*), MIN(j.job_id) FROM {Table("jobs")} j JOIN {Table("jobs_state")} r ON r.job_id=j.job_id JOIN {Table("definitions")} d ON d.definition_id=j.definition_id WHERE j.job_id >= {Add(command, "@from", from)} AND j.parent_job_id IS NULL AND r.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */) AND d.definition_name NOT LIKE 'sys.%'";
-        await using var reader = await command.ExecuteReaderAsync(ct);
-        await reader.ReadAsync(ct);
-        return (
-            Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture),
-            reader.IsDBNull(1) ? from : Convert.ToInt64(reader.GetValue(1), CultureInfo.InvariantCulture)
-        );
-    }
-
-    /// <summary>
-    /// A failed check for each descendant above <paramref name="after"/> still live under a terminal root, skipping those
-    /// already in <paramref name="reported"/>. A root waits for its descendants, so the violation is visible only while
-    /// the descendant runs: a final read misses it once the descendant finishes too.
-    /// </summary>
-    public async Task<Check[]> LiveChildChecksAsync(long after, HashSet<long> reported, CancellationToken ct) =>
+    public async Task<Check[]> LiveChildChecksAsync(HashSet<long> reported, CancellationToken ct, bool excludeBackground = false) =>
         [
-            .. (await LiveDescendantsAsync(after, ct))
+            .. (await LiveDescendantsAsync(excludeBackground, ct))
                 .Where(d => reported.Add(d.Descendant))
                 .Select(d => new Check(
                     "terminal-parent-live-child",
@@ -328,18 +323,21 @@ internal sealed class DurableReader(OwnedProvider provider)
         ];
 
     /// <summary>
-    /// Ready, timed or executing descendants above <paramref name="after"/> whose root is already terminal, with that
-    /// root's id and key, read in one statement through the claim and in-flight partial indexes.
+    /// Ready, timed or executing descendants whose root is already terminal, with that root's id and key, read in one
+    /// statement through the claim and in-flight partial indexes.
     /// </summary>
-    private async Task<List<(long Root, string RootKey, long Descendant)>> LiveDescendantsAsync(long after, CancellationToken ct)
+    private async Task<List<(long Root, string RootKey, long Descendant)>> LiveDescendantsAsync(
+        bool excludeBackground,
+        CancellationToken ct
+    )
     {
         await using var connection = await provider.OpenAsync(ct);
         await using var command = connection.CreateCommand();
-        Add(command, "@after", after);
+        var backgroundFilter = excludeBackground ? " AND (r.idempotency_key IS NULL OR r.idempotency_key NOT LIKE 'history-%')" : "";
         command.CommandText = string.Join(
             " UNION ALL ",
             IndexedLiveStates.Select(state =>
-                $"SELECT r.job_id, r.idempotency_key, c.job_id FROM {Table("jobs_state")} cs JOIN {Table("jobs")} c ON c.job_id = cs.job_id JOIN {Table("jobs_state")} rs ON rs.job_id = c.lineage_root_job_id JOIN {Table("jobs")} r ON r.job_id = rs.job_id WHERE {state} AND cs.job_id > @after AND c.parent_job_id IS NOT NULL AND rs.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)"
+                $"SELECT r.job_id, r.idempotency_key, c.job_id FROM {Table("jobs_state")} cs JOIN {Table("jobs")} c ON c.job_id = cs.job_id JOIN {Table("jobs_state")} rs ON rs.job_id = c.lineage_root_job_id JOIN {Table("jobs")} r ON r.job_id = rs.job_id WHERE {state} AND c.parent_job_id IS NOT NULL AND rs.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */){backgroundFilter}"
             )
         );
         List<(long, string, long)> found = [];
@@ -358,33 +356,51 @@ internal sealed class DurableReader(OwnedProvider provider)
         return found;
     }
 
-    /// <summary>
-    /// Ready or timed and executing jobs in the job-id range <paramref name="first"/>..<paramref name="last"/>, read from
-    /// the claim and in-flight partial indexes, which shrink as a drain proceeds. One statement reads both, so a job moving
-    /// from one to the other counts once.
-    /// </summary>
-    public async Task<long> RemainingCountAsync(long first, long last, CancellationToken ct)
-    {
-        await using var connection = await provider.OpenAsync(ct);
-        await using var command = connection.CreateCommand();
-        Add(command, "@first", first);
-        Add(command, "@last", last);
-        command.CommandText = $"""
-            SELECT (SELECT COUNT(*) FROM {Table("jobs_state")}
-                    WHERE job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */) AND next_run_at_utc IS NOT NULL AND job_id BETWEEN @first AND @last)
-                 + (SELECT COUNT(*) FROM {Table("jobs_state")}
-                    WHERE job_status_code = 50 /* JobStatusCode.Executing */ AND leased_by_worker_id IS NOT NULL AND job_id BETWEEN @first AND @last)
-            """;
-        return Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
-    }
-
-    /// <summary>Jobs of any definition in the job-id range <paramref name="first"/>..<paramref name="last"/>.</summary>
-    public async Task<long> RangeCountAsync(long first, long last, CancellationToken ct)
+    /// <summary>The job ids of every system definition (<c>sys.%</c>) currently in the trial schema.</summary>
+    public async Task<long[]> SystemJobIdsAsync(CancellationToken ct)
     {
         await using var connection = await provider.OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText =
-            $"SELECT COUNT(*) FROM {Table("jobs")} WHERE job_id BETWEEN {Add(command, "@first", first)} AND {Add(command, "@last", last)}";
+            $"SELECT j.job_id FROM {Table("jobs")} j JOIN {Table("definitions")} d ON d.definition_id = j.definition_id WHERE d.definition_name LIKE 'sys.%'";
+        List<long> ids = [];
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            ids.Add(Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture));
+        }
+        return [.. ids];
+    }
+
+    /// <summary>
+    /// Ready or timed and executing jobs outside <paramref name="excludedJobIds"/>, read from the claim and in-flight
+    /// partial indexes, which shrink as a drain proceeds. One statement reads both, so a job moving from one to the
+    /// other counts once.
+    /// </summary>
+    public async Task<long> RemainingCountAsync(IReadOnlyCollection<long> excludedJobIds, CancellationToken ct)
+    {
+        await using var connection = await provider.OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        var exclude =
+            excludedJobIds.Count == 0
+                ? ""
+                : $" AND job_id NOT IN ({string.Join(',', excludedJobIds.Select((id, i) => Add(command, $"@e{i}", id)))})";
+        command.CommandText = $"""
+            SELECT (SELECT COUNT(*) FROM {Table("jobs_state")}
+                    WHERE job_status_code IN (10 /* JobStatusCode.Ready */, 20 /* JobStatusCode.Suspended */) AND next_run_at_utc IS NOT NULL{exclude})
+                 + (SELECT COUNT(*) FROM {Table("jobs_state")}
+                    WHERE job_status_code = 50 /* JobStatusCode.Executing */ AND leased_by_worker_id IS NOT NULL{exclude})
+            """;
+        return Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Every non-system job currently stored in the trial schema.</summary>
+    public async Task<long> NonSystemJobCountAsync(CancellationToken ct)
+    {
+        await using var connection = await provider.OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            $"SELECT COUNT(*) FROM {Table("jobs")} j JOIN {Table("definitions")} d ON d.definition_id = j.definition_id WHERE d.definition_name NOT LIKE 'sys.%'";
         return Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
 

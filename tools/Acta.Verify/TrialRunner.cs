@@ -44,7 +44,6 @@ internal static class TrialRunner
         {
             await workers.StartAsync(state, effects, 1, null, ct, 1, scenario.CrossNamespace);
         }
-        var floor = await reader.LastJobIdAsync(ct);
         Dictionary<string, long> acknowledged = new(StringComparer.Ordinal);
         HashSet<string> ambiguous = new(StringComparer.Ordinal);
         HashSet<string> failedSignals = new(StringComparer.Ordinal);
@@ -89,17 +88,16 @@ internal static class TrialRunner
         HashSet<long> signalled = [];
         HashSet<long> live = [];
         var drainStart = Stopwatch.GetTimestamp();
-        var lowest = floor + 1;
         var drained = await plan.TryDrainAsync(
             async () =>
             {
                 if (children)
                 {
-                    boundaryChecks.AddRange(await reader.LiveChildChecksAsync(floor, live, ct));
+                    boundaryChecks.AddRange(await reader.LiveChildChecksAsync(live, ct));
                 }
                 if (sendSignal == "after-wait")
                 {
-                    foreach (var row in await reader.ReadAsync(null, ct, floor))
+                    foreach (var row in await reader.ReadAsync(null, ct))
                     {
                         if (row.Status == 20 && signals.GetValueOrDefault(row.Key) is { } signal && signalled.Add(row.JobId))
                         {
@@ -107,8 +105,7 @@ internal static class TrialRunner
                         }
                     }
                 }
-                (var left, lowest) = await reader.UnfinishedRootsAsync(lowest, ct);
-                return left;
+                return await reader.UnfinishedRootsAsync(ct);
             },
             _ => plan.Deadline(expected.Length, 0, state.DrainRate),
             drainStart,
@@ -116,8 +113,8 @@ internal static class TrialRunner
             ct
         );
         var waited = Stopwatch.GetTimestamp();
-        var rows = await reader.ReadAsync(null, ct, floor);
-        var steps = await reader.StepsAsync(null, ct, floor);
+        var rows = await reader.ReadAsync(null, ct);
+        var steps = await reader.StepsAsync(null, ct);
         var observed = DurableReader.Outcomes(rows, steps);
         var byId = rows.ToDictionary(r => r.JobId);
         foreach (var (key, id) in acknowledged)

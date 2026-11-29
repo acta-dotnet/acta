@@ -159,14 +159,14 @@ internal static partial class LedgerValidation
                         query.Name,
                         "trial",
                         query.Kind == CheckKind.Measured || total > 0,
-                        total > 0 ? Describe(rows[0]) : "No row: no attempt was orphaned."
+                        total > 0 ? FormatMeasured(query.Name, rows[0]) : "No row: no attempt was orphaned."
                     )
                 );
                 continue;
             }
             if (total == 0)
             {
-                checks.Add(new(query.Name, "trial", true, "0 rows."));
+                checks.Add(new(query.Name, "trial", true, FormatClean(query.Name)));
                 continue;
             }
             violated.Add(query.Name);
@@ -212,6 +212,16 @@ internal static partial class LedgerValidation
 
     private static string Describe((string Column, object? Value)[] row) =>
         string.Join(' ', row.Select(c => $"{c.Column}={Convert.ToString(c.Value, CultureInfo.InvariantCulture) ?? "null"}"));
+
+    private static string FormatMeasured(string checkName, (string Column, object? Value)[] row) =>
+        checkName == "clock-backsteps"
+            ? $"{Describe(row)} (cross-attempt within one job only; cross-job write order is not observable without ordered event ids)."
+            : Describe(row);
+
+    private static string FormatClean(string checkName) =>
+        checkName == "lane-order"
+            ? "0 rows (stamp-ordered only; same-stamp ties and pre-commit lock-wait overtakes are not observable without ordered event ids)."
+            : "0 rows.";
 
     /// <summary>
     /// Check 14, the rate contract, for every rate-limited definition against its own budgets: R*(T + W) + B admitted

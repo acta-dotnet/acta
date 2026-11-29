@@ -112,6 +112,86 @@ public sealed class CertificationTests
     }
 
     [Fact]
+    public void Lane_order_flags_duplicate_lane_positions_even_without_notes()
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        Execute(
+            db,
+            $"""
+            CREATE TABLE jobs_state (job_id INTEGER, lane_id INTEGER, lane_position INTEGER);
+            CREATE TABLE events (event_id INTEGER, entity_code INTEGER, entity_id INTEGER, event_code INTEGER, created_at_utc TEXT);
+            INSERT INTO jobs_state VALUES (10, 1, 5), (20, 1, 5);
+            INSERT INTO events VALUES
+                (1, {Job}, 10, {Succeeded}, '2026-01-01T10:00:01.000Z'),
+                (2, {Job}, 20, {Succeeded}, '2026-01-01T10:00:02.000Z');
+            """
+        );
+
+        using var command = db.CreateCommand();
+        command.CommandText = Check("lane-order");
+        using var reader = command.ExecuteReader();
+        List<(long Earlier, long Later)> violations = [];
+        while (reader.Read())
+        {
+            violations.Add((reader.GetInt64(reader.GetOrdinal("earlier_job")), reader.GetInt64(reader.GetOrdinal("later_job"))));
+        }
+
+        Assert.Equal([(10L, 20L)], violations);
+    }
+
+    [Fact]
+    public void Clock_backsteps_counts_cross_attempt_inversions_and_ignores_cross_job_event_id_order()
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        // Job 1 attempt 2 starts earlier than attempt 1 finished (1 backstep); job 2 has normal cross-attempt order
+        // despite lower event ids on attempt 2; job 3 and job 4 have inverted event ids across separate jobs, which
+        // cached sequences produce and must not count as a backstep.
+        Execute(
+            db,
+            $"""
+            CREATE TABLE events (event_id INTEGER, entity_code INTEGER, entity_id INTEGER, event_code INTEGER, execution_number INTEGER, created_at_utc TEXT);
+            INSERT INTO events VALUES
+                (500, {Job}, 1, {Note}, 1, '2026-01-01T10:00:05.000Z'),
+                (501, {Job}, 1, {Succeeded}, 1, '2026-01-01T10:00:10.000Z'),
+                (100, {Job}, 1, {Note}, 2, '2026-01-01T10:00:08.000Z'),
+                (101, {Job}, 1, {Succeeded}, 2, '2026-01-01T10:00:12.000Z'),
+                (900, {Job}, 2, {Succeeded}, 1, '2026-01-01T10:00:01.000Z'),
+                (200, {Job}, 2, {Succeeded}, 2, '2026-01-01T10:00:02.000Z'),
+                (950, {Job}, 3, {Succeeded}, 1, '2026-01-01T10:00:20.000Z'),
+                (960, {Job}, 4, {Succeeded}, 1, '2026-01-01T10:00:01.000Z');
+            """
+        );
+
+        using var command = db.CreateCommand();
+        command.CommandText = Check("clock-backsteps");
+        using var reader = command.ExecuteReader();
+        Assert.True(reader.Read());
+        Assert.Equal(1L, reader.GetInt64(reader.GetOrdinal("backwards_writes")));
+        Assert.Equal(2L, reader.GetInt64(reader.GetOrdinal("attempt_transitions")));
+        Assert.False(reader.Read());
+    }
+
+    [Fact]
+    public void Clock_backsteps_reports_zero_on_empty_events()
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        Execute(
+            db,
+            "CREATE TABLE events (event_id INTEGER, entity_code INTEGER, entity_id INTEGER, event_code INTEGER, execution_number INTEGER, created_at_utc TEXT);"
+        );
+
+        using var command = db.CreateCommand();
+        command.CommandText = Check("clock-backsteps");
+        using var reader = command.ExecuteReader();
+        Assert.True(reader.Read());
+        Assert.Equal(0L, reader.GetInt64(reader.GetOrdinal("backwards_writes")));
+        Assert.Equal(0L, reader.GetInt64(reader.GetOrdinal("attempt_transitions")));
+    }
+
+    [Fact]
     public void The_runner_parses_every_check()
     {
         // The runner reads certify.sql once, in its type initializer, and a statement it cannot place throws there.

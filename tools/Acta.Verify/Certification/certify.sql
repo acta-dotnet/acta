@@ -209,21 +209,27 @@ FROM   {s}events
 HAVING SUM(CASE WHEN event_code = 10 /* EventCode.JobExecutionOrphaned */ THEN 1 ELSE 0 END) > 0;
 
 -- ---------------------------------------------------------------------------------------------
--- 9. how far the recorded clock ran backwards            [MEASURED: always reports, never fails]
+-- 9. how far the recorded clock ran backwards across a job's attempts  [MEASURED: always reports, never fails]
 -- ---------------------------------------------------------------------------------------------
--- `events.event_id` is assigned in insert order, so a higher id carrying an earlier `created_at_utc` means
--- the recorded time moved backwards between those two writes. Reported, never asserted, because two
--- causes are indistinguishable from here and only one is a fault: a routine captures its clock at
--- entry, so a write blocked on locks lands with a stale stamp and looks identical to a container
--- whose clock actually stepped back.
+-- Within one job, attempts run in strictly increasing `execution_number` order: attempt k ends before
+-- attempt k + 1 can be claimed, so a later attempt carrying an earlier `created_at_utc` than an
+-- earlier attempt of the same job means the recorded clock moved backwards between them. Reported,
+-- never asserted, because a write blocked on locks lands with the stamp its routine captured at entry.
 --
--- It is here because a run that certifies timing-dependent properties must show what its clock did:
--- without it, a check failing on a bunched or reordered stamp has no named cause.
-SELECT 'clock-backsteps' AS check_name, COUNT(*) AS backwards_writes
-FROM   (SELECT created_at_utc,
-               LAG(created_at_utc) OVER (ORDER BY event_id) AS previous_created_at_utc
-        FROM   {s}events) ordered
-WHERE  ordered.created_at_utc < ordered.previous_created_at_utc
+-- `events.event_id` is sequence-cached and carries no global write order across sessions, so this
+-- check observes only cross-attempt transitions within one job and reports how many such transitions
+-- existed (`attempt_transitions`); backsteps between unrelated single-attempt jobs or within one
+-- attempt are not observable here.
+SELECT 'clock-backsteps' AS check_name,
+       COALESCE(SUM(CASE WHEN ordered.created_at_utc < ordered.previous_created_at_utc THEN 1 ELSE 0 END), 0) AS backwards_writes,
+       COALESCE(SUM(CASE WHEN ordered.previous_execution_number IS NOT NULL AND ordered.execution_number > ordered.previous_execution_number THEN 1 ELSE 0 END), 0) AS attempt_transitions
+FROM   (SELECT execution_number,
+               created_at_utc,
+               LAG(execution_number) OVER (PARTITION BY entity_id ORDER BY execution_number, created_at_utc) AS previous_execution_number,
+               LAG(created_at_utc) OVER (PARTITION BY entity_id ORDER BY execution_number, created_at_utc) AS previous_created_at_utc
+        FROM   {s}events
+        WHERE  entity_code = 4 /* EntityCode.Job */
+          AND  execution_number IS NOT NULL) ordered
 HAVING COUNT(*) >= 0;
 
 -- ---------------------------------------------------------------------------------------------
@@ -320,37 +326,33 @@ WHERE  e.entity_code = 4 /* EntityCode.Job */ AND e.event_code = 15 /* EventCode
 --
 -- Read those numbers with check 9 beside them. A note blocked on locks lands with the stamp its
 -- routine captured at entry, so a run whose recorded clock stepped backwards can bunch admissions
--- into a window they did not belong to. The envelope absorbs a little of that; a violation of a few
--- starts over budget on a run with many backsteps is worth re-reading before it is called a defect.
+-- into a window they did not belong to. Check 9 sees host clock backsteps on multi-attempt jobs,
+-- though not lock-delayed stamp inversions between unrelated single-attempt admissions.
 
 -- ---------------------------------------------------------------------------------------------
--- 15. a lane ran its members one at a time, in enqueue order   [QUIESCED ONLY]
+-- 15. lane members kept strict positions and did not start before the previous finish stamp [QUIESCED ONLY]
 -- ---------------------------------------------------------------------------------------------
--- The lane claim: of two consecutive members of a lane, the later one never started before the
--- earlier one finished for the last time, through kills, reclaims, and re-runs of the head. That is
--- both halves of it at once: nothing overtakes, and no two members of a lane are ever in flight.
+-- What this proves without ordered event ids: within each lane, consecutive members carry strictly
+-- increasing `lane_position`, no later member noted a start while the earlier member recorded no
+-- finish at all, and no later member's first note carries a `created_at_utc` earlier than the
+-- earlier member's last attempt-ending `created_at_utc`, through kills, reclaims, and re-runs.
 --
--- The stamps order the two members. The settle that finishes a member promotes the next in the same
--- transaction, so the next member's first attempt starts after that finish committed and stamps its note
--- later. An event id orders nothing, because a session hands out ids it reserved earlier, and two events
--- of different jobs that share a stamp are not ordered either, so a tie is no violation. A finish blocked
--- on locks after its routine took its stamp can hide an overtake inside that wait, and a recorded clock
--- that ran backwards can show one that did not happen.
---
--- The claim writes no event, so a member's start is its first note, which its first attempt writes on
--- entering its body; a later member claimed early but silent until the earlier one finished escapes
--- this check, and so does a member that writes no note at all. Consecutive pairs are enough: each
--- member finishes after it starts, so the order is transitive. An earlier member with no finish at
--- all while a later one started is a violation too.
+-- What this cannot prove on its own: an event id carries no global write order across sessions, so
+-- two events of different jobs that share a stamp are not ordered (a tie passes), a finish that took
+-- its stamp before waiting on a lock can hide an overtake inside that wait, a recorded clock that ran
+-- backwards can flag a valid pair, and a later member claimed early but silent until the earlier one
+-- finished (or writing no note at all) escapes this check. Consecutive pairs are enough because each
+-- member finishes after it starts, so the order is transitive.
 SELECT 'lane-order' AS check_name, p.lane_id, p.job_id AS earlier_job, p.next_job_id AS later_job
-FROM   (SELECT r.lane_id, r.job_id,
-               LEAD(r.job_id) OVER (PARTITION BY r.lane_id ORDER BY r.lane_position) AS next_job_id
+FROM   (SELECT r.lane_id, r.job_id, r.lane_position,
+               LEAD(r.job_id) OVER (PARTITION BY r.lane_id ORDER BY r.lane_position, r.job_id) AS next_job_id,
+               LEAD(r.lane_position) OVER (PARTITION BY r.lane_id ORDER BY r.lane_position, r.job_id) AS next_lane_position
         FROM   {s}jobs_state r
         WHERE  r.lane_id IS NOT NULL) p
-JOIN   (SELECT entity_id, MIN(created_at_utc) AS first_start
-        FROM   {s}events
-        WHERE  entity_code = 4 /* EntityCode.Job */ AND event_code = 15 /* EventCode.JobNoteRecorded */
-        GROUP  BY entity_id) s ON s.entity_id = p.next_job_id
+LEFT   JOIN (SELECT entity_id, MIN(created_at_utc) AS first_start
+             FROM   {s}events
+             WHERE  entity_code = 4 /* EntityCode.Job */ AND event_code = 15 /* EventCode.JobNoteRecorded */
+             GROUP  BY entity_id) s ON s.entity_id = p.next_job_id
 LEFT   JOIN (SELECT entity_id, MAX(created_at_utc) AS last_finish
              FROM   {s}events
              WHERE  entity_code = 4 /* EntityCode.Job */
@@ -358,8 +360,9 @@ LEFT   JOIN (SELECT entity_id, MAX(created_at_utc) AS last_finish
                         9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 11 /* EventCode.JobExecutionSucceeded */,
                         12 /* EventCode.JobExecutionYielded */, 13 /* EventCode.JobFailed */)
              GROUP  BY entity_id) f ON f.entity_id = p.job_id
-WHERE  f.last_finish IS NULL
-   OR  s.first_start < f.last_finish;
+WHERE  p.next_job_id IS NOT NULL
+  AND  (p.next_lane_position <= p.lane_position
+        OR (s.first_start IS NOT NULL AND (f.last_finish IS NULL OR s.first_start < f.last_finish)));
 
 -- ---------------------------------------------------------------------------------------------
 -- 16. every lane drained                                  [QUIESCED ONLY]

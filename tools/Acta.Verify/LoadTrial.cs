@@ -103,6 +103,10 @@ internal static class LoadTrial
     {
         var rate = spec.OfferedRate;
         var cohort = spec.Mode == LoadMode.Cohort;
+        if (cohort && spec.PrepareBackground is not null)
+        {
+            throw new InvalidOperationException("Cohort mode does not support a seeded background population.");
+        }
         var tag = $"{environment.Provider}-{spec.CaseId}-{spec.Phase}-{spec.Repetition}-{(int)rate}";
         var trialStarted = Stopwatch.GetTimestamp();
         var writeSecondsAtStart = bundle.WriteSeconds;
@@ -179,11 +183,11 @@ internal static class LoadTrial
         }
         var seeding = Stopwatch.GetTimestamp();
         var background = spec.PrepareBackground is null ? 0 : await spec.PrepareBackground(jobs, state, resources, ct);
+        var excludeBackground = background > 0;
         var backgroundTicks = Stopwatch.GetTimestamp() - seeding;
         // A cohort checkpoints after its enqueue instead.
         var checkpointed = !cohort && await state.CheckpointAsync(ct);
         var clock = await reader.ClockAsync(ct);
-        var floor = await reader.LastJobIdAsync(ct);
         var streamStart = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 10;
         var start = streamStart + spec.WarmupSeconds * Stopwatch.Frequency;
         var end = spec.WindowSeconds == 0 ? long.MaxValue : start + spec.WindowSeconds * Stopwatch.Frequency;
@@ -196,18 +200,16 @@ internal static class LoadTrial
         var liveChecks = new ConcurrentQueue<Check>();
         var queryLatency = new LatencyHistogram();
         List<DrainSample> drainSamples = [];
+        long[] systemJobIds = [];
         long dispatched = 0,
             measuredArrivals = 0,
             acknowledged = 0,
             windowAcknowledged = 0,
             harnessLate = 0,
             wakeGapMax = 0,
-            firstId = 0,
-            lastId = 0,
             held = 0,
             drainStart = 0,
             drainEnded = 0;
-        var lowest = floor + 1;
         var workerStartupMs = 0.0;
         var drained = false;
         var budgetExceeded = false;
@@ -227,8 +229,8 @@ internal static class LoadTrial
                 held = Interlocked.Read(ref acknowledged);
                 if (cohort)
                 {
-                    // A stream's lost replies are settled by its rows after the drain; a cohort's drain counts by id range,
-                    // so a reply lost in its enqueue is settled by its idempotency key first.
+                    // A stream's lost replies are settled by its rows after the drain; a cohort's drain counts every
+                    // non-system job in the schema, so a reply lost in its enqueue is settled by its idempotency key first.
                     await Parallel.ForEachAsync(
                         Enumerable.Range(0, count).Where(i => outcome[i] == Ambiguous),
                         new ParallelOptions { MaxDegreeOfParallelism = spec.Calls, CancellationToken = ct },
@@ -240,13 +242,14 @@ internal static class LoadTrial
                             }
                         }
                     );
-                    (firstId, lastId, held) = Range();
-                    if (held > 0 && await reader.RangeCountAsync(firstId, lastId, ct) is var inRange && inRange != held)
+                    held = outcome.Count(s => s is Acknowledged or Recovered);
+                    if (held > 0 && await reader.NonSystemJobCountAsync(ct) is var storedCount && storedCount != held)
                     {
                         throw new InvalidOperationException(
-                            $"The job-id range {firstId}..{lastId} of the {held} acknowledged jobs holds {inRange}; a count over it would include other rows."
+                            $"The trial schema holds {storedCount} non-system jobs for {held} acknowledged cohort jobs; a count over it would include other rows."
                         );
                     }
+                    systemJobIds = await reader.SystemJobIdsAsync(ct);
                     checkpointed = await state.CheckpointAsync(ct);
                 }
                 drainStart = Stopwatch.GetTimestamp();
@@ -294,7 +297,7 @@ internal static class LoadTrial
         // Descendants and checkpoints are reconciled in total, the trees the roots imply against one aggregate read; the
         // verification trials reconcile each tree whole.
         var verifying = Stopwatch.GetTimestamp();
-        var totals = reader.TreeTotalsAsync(floor, ct);
+        var totals = reader.TreeTotalsAsync(ct, excludeBackground);
         var seen = new BitArray(count);
         var idempotent = new BitArray(count);
         var latency = new LatencyHistogram();
@@ -309,7 +312,7 @@ internal static class LoadTrial
             expectedDescendants = 0,
             expectedSucceededDescendants = 0,
             expectedSteps = 0;
-        await foreach (var page in reader.RootPagesAsync(floor, ct))
+        await foreach (var page in reader.RootPagesAsync(ct, excludeBackground))
         {
             var works = new WorkInput?[page.Count];
             Parallel.For(0, page.Count, r => works[r] = Index(page[r].Key) is { } i && i < count ? spec.Work(i) : null);
@@ -318,7 +321,7 @@ internal static class LoadTrial
                 var row = page[r];
                 if (works[r] is not { } work || Index(row.Key) is not { } i)
                 {
-                    Fail("unexpected-root", row.Key, "A root above the trial's floor is not one of its arrivals.");
+                    Fail("unexpected-root", row.Key, "A non-system root in the trial schema is not one of its arrivals.");
                     continue;
                 }
                 if (seen[i])
@@ -583,7 +586,6 @@ internal static class LoadTrial
                 ["database_clock_ticks"] = Invariant(clock.Ticks),
                 ["database_clock_database_ticks"] = Invariant(clock.DatabaseTicks),
                 ["database_clock_round_trip_ticks"] = Invariant(clock.RoundTripTicks),
-                ["floor_job_id"] = Invariant(floor),
                 ["latency_origin"] = "Each arrival's scheduled instant to the database stamp of the transaction that completed it.",
                 ["throughput_boundary"] = cohort
                     ? "Cohort drain after its enqueue, including worker startup."
@@ -671,19 +673,6 @@ internal static class LoadTrial
                 Lane: spec.Lane(i),
                 ConcurrencyKey: spec.ConcurrencyKey
             );
-        }
-
-        (long First, long Last, long Held) Range()
-        {
-            var (low, high, n) = (long.MaxValue, long.MinValue, 0L);
-            for (var i = 0; i < count; i++)
-            {
-                if (outcome[i] is Acknowledged or Recovered)
-                {
-                    (low, high, n) = (Math.Min(low, ids[i]), Math.Max(high, ids[i]), n + 1);
-                }
-            }
-            return low > high ? (0, 0, 0) : (low, high, n);
         }
 
         void Fail(string code, string identity, string detail)
@@ -821,7 +810,7 @@ internal static class LoadTrial
                     }
                     if (perRoot > 1 && cycle >= nextLive)
                     {
-                        foreach (var check in await reader.LiveChildChecksAsync(floor, live, token))
+                        foreach (var check in await reader.LiveChildChecksAsync(live, token, excludeBackground))
                         {
                             liveChecks.Enqueue(check);
                         }
@@ -848,20 +837,14 @@ internal static class LoadTrial
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         }
 
-        // One aggregate count a sample: a cohort through the claim and in-flight indexes over its id range, a stream over
-        // its roots above the floor.
+        // One aggregate count a sample: a cohort through the claim and in-flight indexes excluding the schema's system
+        // job ids, a stream over its non-system roots (excluding seeded background rows).
         async Task<long> RemainingAsync()
         {
             var queried = Stopwatch.GetTimestamp();
-            long left;
-            if (cohort)
-            {
-                left = await reader.RemainingCountAsync(firstId, lastId, ct);
-            }
-            else
-            {
-                (left, lowest) = await reader.UnfinishedRootsAsync(lowest, ct);
-            }
+            var left = cohort
+                ? await reader.RemainingCountAsync(systemJobIds, ct)
+                : await reader.UnfinishedRootsAsync(ct, excludeBackground);
             var counted = Stopwatch.GetTimestamp();
             drainSamples.Add(new(counted, held - left, counted - queried));
             return left;

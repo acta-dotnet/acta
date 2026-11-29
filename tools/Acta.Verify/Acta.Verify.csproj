@@ -19,6 +19,7 @@
     <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL3053</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Acta.Verify.Tests" />
     <AssemblyMetadata Include="Acta.Verify.PublishAot" Value="$(PublishAot)" />
     <AssemblyMetadata Include="Acta.Verify.PublishSingleFile" Value="$(PublishSingleFile)" />
     <EmbeddedResource Include="Protocol/*.json" LogicalName="Acta.Verify.Protocol.%(Filename)%(Extension)" />

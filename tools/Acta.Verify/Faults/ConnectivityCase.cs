@@ -47,7 +47,7 @@ internal static class ConnectivityCase
         proxy.Restore();
         var reader = new DurableReader(state);
         await plan.DrainAsync(
-            async () => (await reader.UnfinishedRootsAsync(0, ct)).Count,
+            () => reader.UnfinishedRootsAsync(ct),
             plan.Deadline(input.Length, worker.Settings!.LeaseSeconds, state.DrainRate),
             ct
         );

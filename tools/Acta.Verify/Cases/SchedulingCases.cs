@@ -74,7 +74,7 @@ internal static class SchedulingCases
             ct
         );
         var reader = new DurableReader(state);
-        await plan.DrainAsync(async () => (await reader.UnfinishedRootsAsync(0, ct)).Count, plan.Deadline(count, 0, state.DrainRate), ct);
+        await plan.DrainAsync(() => reader.UnfinishedRootsAsync(ct), plan.Deadline(count, 0, state.DrainRate), ct);
         var actual = await reader.OutcomesAsync(ct);
         var checks = OutcomeCheck.Reconcile(WorkloadModel.Expected(input), actual).ToList();
         var notes = await NotesAsync(operations, ct);
