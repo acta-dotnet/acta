@@ -154,7 +154,7 @@ internal static class MigrationDeltaEmitter
             var col = byTable[table].Columns.First(c => c.Name == column);
             sb.AppendLine(
                 CultureInfo.InvariantCulture,
-                $"ALTER TABLE {SqlDdlDialect.SchemaPlaceholder}.{table} ADD {SqlSchemaEmitter.RenderColumn(col, dialect)};"
+                $"ALTER TABLE {SqlDdlDialect.SchemaPlaceholder}.{table} ADD {SqlSchemaEmitter.RenderColumn(table, col, dialect)};"
             );
             // A code column carries no CHECK, so only a plain byte column needs its synthetic one.
             if (!col.IsCoded && col.Kind == DbKind.Byte)

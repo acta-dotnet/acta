@@ -23,10 +23,11 @@ internal static class SqlSchemaEmitter
         AppendTerminator(sb, dialect);
         sb.AppendLine();
 
+        var orderedEntities = TargetsFirst(model.Entities).ToList();
         var emittedTables = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var entity in TargetsFirst(model.Entities))
+        foreach (var entity in orderedEntities)
         {
-            EmitTable(sb, entity, dialect, emittedTables);
+            EmitTable(sb, entity, dialect, emittedTables, emitSeedsInline: !dialect.EmitSeedsAfterDdl);
             sb.AppendLine();
         }
 
@@ -41,6 +42,14 @@ internal static class SqlSchemaEmitter
         foreach (var o in objects.All)
         {
             AppendObject(sb, o, dialect);
+        }
+
+        if (dialect.EmitSeedsAfterDdl)
+        {
+            foreach (var entity in orderedEntities)
+            {
+                EmitPostTableSeed(sb, entity.TableName, dialect);
+            }
         }
 
         sb.AppendLine();
@@ -65,11 +74,17 @@ internal static class SqlSchemaEmitter
     {
         var sb = new StringBuilder();
         var allTables = new HashSet<string>(live.Entities.Select(e => e.TableName), StringComparer.Ordinal);
-        EmitTable(sb, entity, dialect, allTables);
+        EmitTable(sb, entity, dialect, allTables, emitSeedsInline: true);
         return sb.ToString().TrimEnd();
     }
 
-    private static void EmitTable(StringBuilder sb, EntityModel e, SqlDdlDialect dialect, HashSet<string> emittedTables)
+    private static void EmitTable(
+        StringBuilder sb,
+        EntityModel e,
+        SqlDdlDialect dialect,
+        HashSet<string> emittedTables,
+        bool emitSeedsInline
+    )
     {
         emittedTables.Add(e.TableName);
 
@@ -81,7 +96,7 @@ internal static class SqlSchemaEmitter
         }
         sb.AppendLine(CultureInfo.InvariantCulture, $"{dialect.CreateTableClause} {SqlDdlDialect.SchemaPlaceholder}.{e.TableName} (");
 
-        var colDefs = e.Columns.Select(c => RenderColumn(c, dialect)).ToList();
+        var colDefs = e.Columns.Select(c => RenderColumn(e.TableName, c, dialect)).ToList();
         for (var i = 0; i < colDefs.Count; i++)
         {
             var comma = i < colDefs.Count - 1 ? "," : "";
@@ -140,17 +155,29 @@ internal static class SqlSchemaEmitter
 
         AppendTerminator(sb, dialect);
 
-        // Bootstrap rows for this table (only namespaces seeds the reserved 'sys' row), emitted as
-        // their own terminated block so a reset regenerates them instead of losing a hand-edit.
-        if (dialect.PostTableSeed(e.TableName) is { } seed)
+        if (emitSeedsInline)
         {
-            sb.AppendLine();
-            foreach (var line in seed.Split('\n'))
-            {
-                sb.AppendLine(line.TrimEnd('\r'));
-            }
-            AppendTerminator(sb, dialect);
+            EmitPostTableSeed(sb, e.TableName, dialect);
         }
+    }
+
+    /// <summary>
+    /// Emits bootstrap rows for <paramref name="tableName"/> (only <c>namespaces</c> seeds the reserved 'sys' row)
+    /// as their own terminated block so a reset regenerates them instead of losing a hand-edit.
+    /// </summary>
+    private static void EmitPostTableSeed(StringBuilder sb, string tableName, SqlDdlDialect dialect)
+    {
+        if (dialect.PostTableSeed(tableName) is not { } seed)
+        {
+            return;
+        }
+
+        sb.AppendLine();
+        foreach (var line in seed.Split('\n'))
+        {
+            sb.AppendLine(line.TrimEnd('\r'));
+        }
+        AppendTerminator(sb, dialect);
     }
 
     // Renders one standalone CREATE [UNIQUE] INDEX statement. Shared by baseline emission and
@@ -171,7 +198,7 @@ internal static class SqlSchemaEmitter
     private static bool PkRenderedInline(EntityModel e, SqlDdlDialect dialect) =>
         dialect.InlineIntegerPrimaryKey && e.Columns.Any(c => c.IsIdentity);
 
-    internal static string RenderColumn(ColumnModel c, SqlDdlDialect dialect)
+    internal static string RenderColumn(string tableName, ColumnModel c, SqlDdlDialect dialect)
     {
         if (c.IsGenerated)
         {
@@ -187,7 +214,7 @@ internal static class SqlSchemaEmitter
 
         var typeSql = dialect.RenderType(c);
         var nullable = c.IsNullable ? "NULL" : "NOT NULL";
-        var allocation = RenderAllocation(c, dialect);
+        var allocation = RenderAllocation(tableName, c, dialect);
         // DbDefault renders only when no allocation-default already takes its place.
         // The generator's ACTA0403 catches the conflicting combinations at compile time.
         var defaultClause = allocation.Length == 0 ? dialect.RenderDefault(c.Default, c) : "";
@@ -195,7 +222,8 @@ internal static class SqlSchemaEmitter
     }
 
     // Provider-native PK allocation: the identity clause on the identity column, nothing elsewhere.
-    private static string RenderAllocation(ColumnModel c, SqlDdlDialect dialect) => c.IsIdentity ? dialect.RenderIdentity(c) : "";
+    private static string RenderAllocation(string tableName, ColumnModel c, SqlDdlDialect dialect) =>
+        c.IsIdentity ? dialect.RenderIdentity(tableName, c) : "";
 
     private static string RenderOnDelete(DbForeignKeyAction action) =>
         action switch

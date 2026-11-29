@@ -56,9 +56,9 @@ internal static partial class ProvisionScriptEmitter
         if (pg)
         {
             script.AppendLine("-- Under the schema name it was generated for, it takes the per-schema lock the runtime bootstrap");
-            script.AppendLine("-- takes before either reads the history, so two installers, script or bootstrap, never interleave.");
-            script.AppendLine("-- Relocated, it keeps that lock: it still excludes another run of the script, but not the bootstrap");
-            script.AppendLine("-- of the schema it names.");
+            script.AppendLine("-- takes before either reads the history, so on PostgreSQL and YugabyteDB two installers, script or");
+            script.AppendLine("-- bootstrap, never interleave. Relocated, it keeps that lock: it still excludes another run of the");
+            script.AppendLine("-- script, but not the bootstrap of the schema it names.");
         }
         else
         {
@@ -97,23 +97,35 @@ internal static partial class ProvisionScriptEmitter
             $"-- init migration other than {stems[0]} has no upgrade path: provision a new one."
         );
         script.AppendLine("--");
-        script.AppendLine("-- Run it with a client that stops at the first error, which is what makes the transaction below a");
-        script.AppendLine(
-            token switch
-            {
-                "pg" => "-- guarantee: psql -v ON_ERROR_STOP=1. A client that runs on past a failed statement would reach the",
-                "mssql" => "-- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed",
-                _ => "-- guarantee: sqlite3 -bail. A client that runs on past a failed statement would reach the history",
-            }
-        );
-        script.AppendLine(
-            token switch
-            {
-                "pg" => "-- history rows inside an aborted transaction, which then rolls back on commit.",
-                "mssql" => "-- batch would reach the history rows with an object it failed to replace still in place.",
-                _ => "-- rows with an object it failed to replace still in place.",
-            }
-        );
+        if (pg)
+        {
+            script.AppendLine("-- Run it with a client that stops at the first error: psql -v ON_ERROR_STOP=1 (PostgreSQL),");
+            script.AppendLine("-- ysqlsh -v ON_ERROR_STOP=1 (YugabyteDB), or cockroach sql --set=errexit=true (CockroachDB).");
+            script.AppendLine("-- On PostgreSQL, the BEGIN ... COMMIT block holds the lock to commit and rolls back whole on");
+            script.AppendLine("-- error; a client that runs past an error reaches the history row inside an aborted transaction.");
+            script.AppendLine("-- On YugabyteDB, DDL commits outside the transaction, so objects created before a failure stay");
+            script.AppendLine("-- in place and re-running the script finishes idempotently.");
+            script.AppendLine("-- On CockroachDB, prefer `jobs migrate` (which runs one SERIALIZABLE transaction with");
+            script.AppendLine("-- autocommit_before_ddl = off). For a manual run of this script, ensure the session has");
+            script.AppendLine("-- autocommit_before_ddl = on (the default) so re-runs stay idempotent over schema_locked tables:");
+            script.AppendLine("-- expect an auto-commit notice at the first DDL and a harmless 25P01 warning at COMMIT, and run");
+            script.AppendLine("-- only one installer at a time (including `jobs migrate`), because the auto-commit releases the");
+            script.AppendLine("-- lock early.");
+        }
+        else
+        {
+            script.AppendLine("-- Run it with a client that stops at the first error, which is what makes the transaction below a");
+            script.AppendLine(
+                mssql
+                    ? "-- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed"
+                    : "-- guarantee: sqlite3 -bail. A client that runs on past a failed statement would reach the history"
+            );
+            script.AppendLine(
+                mssql
+                    ? "-- batch would reach the history rows with an object it failed to replace still in place."
+                    : "-- rows with an object it failed to replace still in place."
+            );
+        }
         script.AppendLine("-- Run it under a DDL-capable principal; the application principal then needs only DML and");
         script.AppendLine("-- EXECUTE, with MigrateOnStartup left false. Because the history rows are recorded by");
         script.AppendLine("-- the script itself, a bootstrap with migrations enabled also accepts the result and applies");

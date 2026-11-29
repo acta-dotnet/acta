@@ -79,7 +79,7 @@ internal sealed class SqliteDdlDialect : SqlDdlDialect
 
     // Never reached: every identity column is folded inline as the AUTOINCREMENT rowid alias
     // (InlineIntegerPrimaryKey).
-    public override string RenderIdentity(ColumnModel c) =>
+    public override string RenderIdentity(string tableName, ColumnModel c) =>
         throw new InvalidOperationException("SQLite renders surrogate keys inline as the AUTOINCREMENT rowid alias.");
 
     // STRICT enforces column type affinity (catches a wrong-typed insert at the DB layer). It permits

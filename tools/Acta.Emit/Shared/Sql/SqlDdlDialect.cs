@@ -81,7 +81,7 @@ internal abstract class SqlDdlDialect
     public abstract string RenderDefault(DbDefault d, ColumnModel c);
 
     /// <summary>The allocation clause of an identity column, with its <see cref="ColumnModel.IdentityCache"/> where the dialect has one.</summary>
-    public abstract string RenderIdentity(ColumnModel c);
+    public abstract string RenderIdentity(string tableName, ColumnModel c);
 
     /// <summary>
     /// Trailing <c>WITH (...)</c> clause for the table's <c>CREATE TABLE</c>, driven by the entity's
@@ -150,9 +150,15 @@ internal abstract class SqlDdlDialect
     public virtual string? TrailingTypeDefinitions => null;
 
     /// <summary>
-    /// Bootstrap rows emitted immediately after a given table's DDL (without a trailing terminator:
-    /// the emitter appends it). Only the <c>namespaces</c> table returns a value: the reserved system
-    /// namespace (id 1, 'sys') that cross-namespace audit events reference. Generated here rather than
+    /// When true, <see cref="SqlSchemaEmitter.EmitFullSchema"/> emits every <see cref="PostTableSeed"/> after all tables,
+    /// types, routines, and views (right before the migration stamp), so no DML opens a transaction while DDL still runs.
+    /// </summary>
+    public virtual bool EmitSeedsAfterDdl => false;
+
+    /// <summary>
+    /// Bootstrap rows emitted after a given table's DDL (or after all DDL when <see cref="EmitSeedsAfterDdl"/> is true),
+    /// without a trailing terminator (the emitter appends it). Only the <c>namespaces</c> table returns a value: the
+    /// reserved system namespace (id 1, 'sys') that cross-namespace audit events reference. Generated here rather than
     /// hand-appended so <c>schema reset</c> + <c>add</c> reproduces it. Null for every other table.
     /// </summary>
     public virtual string? PostTableSeed(string tableName) => null;
