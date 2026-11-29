@@ -33,7 +33,9 @@ BEGIN TRY
     -- "Schedule lock"): a pass releases schedule capacity, which a completion releases under the lock held shared.
     SELECT @lock_resource = N'{{schema}}.schedules.' + CAST(jd.namespace_id AS NVARCHAR(12))
     FROM {{schema}}.definitions jd
-    WHERE jd.definition_id = @p_definition_id;
+    WHERE
+        jd.definition_id = @p_definition_id
+        AND jd.namespace_id = @p_namespace_id;
 
     IF @lock_resource IS NOT NULL
         BEGIN
@@ -47,7 +49,10 @@ BEGIN TRY
     SET @retention_seconds = (
         SELECT jd.retention_seconds_effective
         FROM {{schema}}.definitions jd
-        WHERE jd.definition_id = @p_definition_id AND jd.definition_status_code = 240 /* DefinitionStatusCode.Retired */
+        WHERE
+            jd.definition_id = @p_definition_id
+            AND jd.namespace_id = @p_namespace_id
+            AND jd.definition_status_code = 240 /* DefinitionStatusCode.Retired */
     );
 
     -- The slice, read without holding a lock. It skips a row another transaction holds, so a pass never waits on an
@@ -76,7 +81,8 @@ BEGIN TRY
     FROM {{schema}}.jobs j WITH (READCOMMITTEDLOCK, READPAST, FORCESEEK (pk_jobs (job_id)))
     INNER JOIN {{schema}}.jobs_state r WITH (READCOMMITTEDLOCK, READPAST) ON r.job_id = j.job_id
     WHERE
-        j.definition_id = @p_definition_id
+        j.namespace_id = @p_namespace_id
+        AND j.definition_id = @p_definition_id
         AND j.job_id > @p_after_job_id
         AND j.job_kind_code <> 20 /* JobKindCode.Permanent */
         AND r.job_status_code IN (

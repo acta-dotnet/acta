@@ -65,6 +65,21 @@ public sealed class CancelDefinitionJobsSpec : ActaRuntimeTestBase<ConformanceFi
         Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(parked.JobId, ct)).Status);
     }
 
+    [Fact(DisplayName = "A pass with a mismatched namespace id finds and cancels nothing")]
+    public async Task A_pass_with_a_mismatched_namespace_cancels_nothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var parked = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
+        var definitionId = await RetireWithoutPassesAsync(ct);
+
+        var response = await Services
+            .GetRequiredService<CancelDefinitionJobsHandler>()
+            .HandleAsync(new CancelDefinitionJobsCommand(definitionId, -1, 0, 2, "retired", "spec-operator"), ct);
+
+        Assert.Null(response.NextAfterJobId);
+        Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(parked.JobId, ct)).Status);
+    }
+
     [Fact(
         DisplayName = "A pass waits for a holder of the namespace's shared schedule lock, as a completion that releases capacity is, then cancels"
     )]
@@ -106,5 +121,15 @@ public sealed class CancelDefinitionJobsSpec : ActaRuntimeTestBase<ConformanceFi
     private Task<CancelDefinitionJobsResponse> PassAsync(int definitionId, long afterJobId, CancellationToken ct) =>
         Services
             .GetRequiredService<CancelDefinitionJobsHandler>()
-            .HandleAsync(new CancelDefinitionJobsCommand(definitionId, afterJobId, 2, "retired", "spec-operator"), ct);
+            .HandleAsync(
+                new CancelDefinitionJobsCommand(
+                    definitionId,
+                    Runtime.RegisteredNamespaceIds[TestNamespace],
+                    afterJobId,
+                    2,
+                    "retired",
+                    "spec-operator"
+                ),
+                ct
+            );
 }

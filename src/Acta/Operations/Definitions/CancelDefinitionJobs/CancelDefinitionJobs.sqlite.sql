@@ -18,7 +18,9 @@ SELECT
 FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE
-    j.definition_id = @p_definition_id
+    -- Unary + keeps SQLite on the rowid cursor walk instead of sorting ix_jobs_namespace_created without sqlite_stat1.
+    +j.namespace_id = @p_namespace_id
+    AND j.definition_id = @p_definition_id
     AND j.job_id > @p_after_job_id
     AND j.job_kind_code <> 20 /* JobKindCode.Permanent */
     AND r.job_status_code IN (
@@ -27,7 +29,10 @@ WHERE
     AND EXISTS (
         SELECT 1
         FROM {{schema}}.definitions jd
-        WHERE jd.definition_id = @p_definition_id AND jd.definition_status_code = 240 /* DefinitionStatusCode.Retired */
+        WHERE
+            jd.definition_id = @p_definition_id
+            AND jd.namespace_id = @p_namespace_id
+            AND jd.definition_status_code = 240 /* DefinitionStatusCode.Retired */
     )
 ORDER BY j.job_id
 LIMIT @p_pass_size;

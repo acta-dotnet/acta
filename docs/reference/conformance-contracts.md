@@ -369,6 +369,7 @@
 - **Guarantees:**
   - A full pass cancels the two lowest parked ids after its cursor and answers the highest as the next cursor, and a short pass answers none
   - A pass after a registration made the definition Active again finds and cancels nothing
+  - A pass with a mismatched namespace id finds and cancels nothing
   - A pass waits for a holder of the namespace's shared schedule lock, as a completion that releases capacity is, then cancels
 
 ### Retire leaves a recurring slot inert until a build deploys it again

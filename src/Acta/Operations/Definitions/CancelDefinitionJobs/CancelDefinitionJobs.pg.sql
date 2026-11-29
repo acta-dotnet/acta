@@ -5,18 +5,21 @@
 -- "Schedule lock"): a pass releases schedule capacity, which a completion releases under the lock held shared.
 SELECT
 FROM {{schema}}.definitions jd, pg_advisory_xact_lock({{schedules_lock_key}}, jd.namespace_id) AS cancel_definition_jobs_lock
-WHERE jd.definition_id = @p_definition_id;
+WHERE
+    jd.definition_id = @p_definition_id
+    AND jd.namespace_id = @p_namespace_id;
 
 -- The slice, read under the schedule lock, which every write of a definition takes, so a pass reads nothing once a
--- registration has made the definition Active again. A short slice ends the drain. The cursor bounds both keys, so
--- both primary keys are read from it, where a pass near the end would otherwise read all of jobs_state.
+-- registration has made the definition Active again. A short slice ends the drain. The namespace filter lets the
+-- planner seek ix_jobs_namespace_created for small namespaces while the cursor bounds both primary keys for large ones.
 SELECT
 FROM set_config('acta.cancel_definition_jobs_slice', ARRAY(
     SELECT j.job_id
     FROM {{schema}}.jobs j
     INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
     WHERE
-        j.definition_id = @p_definition_id
+        j.namespace_id = @p_namespace_id
+        AND j.definition_id = @p_definition_id
         AND j.job_id > @p_after_job_id
         AND r.job_id > @p_after_job_id
         AND j.job_kind_code <> 20 /* JobKindCode.Permanent */
@@ -26,7 +29,10 @@ FROM set_config('acta.cancel_definition_jobs_slice', ARRAY(
         AND EXISTS (
             SELECT 1
             FROM {{schema}}.definitions jd
-            WHERE jd.definition_id = @p_definition_id AND jd.definition_status_code = 240 /* DefinitionStatusCode.Retired */
+            WHERE
+                jd.definition_id = @p_definition_id
+                AND jd.namespace_id = @p_namespace_id
+                AND jd.definition_status_code = 240 /* DefinitionStatusCode.Retired */
         )
     ORDER BY j.job_id
     LIMIT @p_pass_size

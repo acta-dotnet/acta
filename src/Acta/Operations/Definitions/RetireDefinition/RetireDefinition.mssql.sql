@@ -141,7 +141,7 @@ BEGIN TRY
             @p_details);
     END;
 
-    SELECT @action AS action, @version AS version;
+    SELECT @action AS action, @version AS version, @ns AS namespace_id;
 
     IF @entry_trancount = 0
         COMMIT TRANSACTION;

@@ -127,6 +127,7 @@ SELECT
     CASE
         WHEN s.version = @p_version AND s.definition_status_code <> 240 /* DefinitionStatusCode.Retired */ THEN s.version + 1
         ELSE s.version
-    END AS version
+    END AS version,
+    s.namespace_id AS namespace_id
 FROM (SELECT @p_definition_id AS qid) q
 LEFT JOIN temp._retire_definition s ON s.definition_id = q.qid;

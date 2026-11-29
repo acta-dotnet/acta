@@ -33,7 +33,7 @@ internal sealed class RetireDefinitionHandler(
         {
             // The passes do not take the caller's token: a caller that stops waiting, as a closed dashboard tab does,
             // leaves them running to the end.
-            await DrainAsync(definitionId, command).WaitAsync(ct);
+            await DrainAsync(definitionId, row.NamespaceId!.Value, command).WaitAsync(ct);
         }
 
         return response;
@@ -53,13 +53,20 @@ internal sealed class RetireDefinitionHandler(
             ct
         );
 
-    private async Task DrainAsync(int definitionId, RetireDefinitionCommand command)
+    private async Task DrainAsync(int definitionId, int namespaceId, RetireDefinitionCommand command)
     {
         for (long? after = 0; after is { } from; )
         {
             after = (
                 await cancelDefinitionJobs.HandleAsync(
-                    new CancelDefinitionJobsCommand(definitionId, from, options.Value.RetirePassSize, command.ReasonMessage, command.Actor),
+                    new CancelDefinitionJobsCommand(
+                        definitionId,
+                        namespaceId,
+                        from,
+                        options.Value.RetirePassSize,
+                        command.ReasonMessage,
+                        command.Actor
+                    ),
                     CancellationToken.None
                 )
             ).NextAfterJobId;

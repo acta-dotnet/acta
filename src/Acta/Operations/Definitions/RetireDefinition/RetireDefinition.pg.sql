@@ -128,7 +128,8 @@ SELECT
         WHEN t.version <> @p_version THEN 3 /* DefinitionOverrideAction.VersionConflict */
         ELSE 1 /* DefinitionOverrideAction.Applied */
     END::SMALLINT AS action,
-    COALESCE(d.version, t.version) AS version
+    COALESCE(d.version, t.version) AS version,
+    t.namespace_id AS namespace_id
 FROM (SELECT 1 AS probe) q
 LEFT JOIN target t ON TRUE
 LEFT JOIN retired d ON TRUE;

@@ -1,5 +1,5 @@
 namespace Acta;
 
-/// <summary>The retire's first transaction's one row: the action, and the definition's version after it.</summary>
+/// <summary>The retire's first transaction's one row: the action, the definition's version after it, and its namespace id.</summary>
 [DbProjection(ByName = true)]
-internal sealed record RetireDefinitionRow(DefinitionOverrideAction Action, long? Version);
+internal sealed record RetireDefinitionRow(DefinitionOverrideAction Action, long? Version, int? NamespaceId);

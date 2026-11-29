@@ -567,8 +567,11 @@ the lock.
   schedule capacity a completion releases under the lock held shared; then it locks the slice's lanes in
   id order, cancels the slice, and only then hands each of
   those lanes to its first unfinished member by position. A member of the retired definition handed on
-  that way is cancelled by a later pass. A pass reads its slice by walking the primary key of `jobs` from
-  its cursor, which SQL Server holds to a seek, so the passes of one drain read the table once between them.
+  that way is cancelled by a later pass. A pass filters its slice by the definition's namespace as well as the
+  cursor, giving the planner `ix_jobs_namespace_created` for a small namespace without scanning other namespaces'
+  jobs while PostgreSQL and CockroachDB still walk `pk_jobs` from the cursor for a dominant namespace; SQL Server
+  and SQLite hold their walk to `pk_jobs` from the cursor, so the passes of one drain read the table once between
+  them.
 - `RestartJob` reactivates a finished laned job in place, under the lane lock. It refuses the job
   while an unfinished ancestor or descendant sits in the same lane: the restarted job would run ahead
   of a descendant its handler may wait for, the cycle the enqueue ancestor guard refuses. Both walks

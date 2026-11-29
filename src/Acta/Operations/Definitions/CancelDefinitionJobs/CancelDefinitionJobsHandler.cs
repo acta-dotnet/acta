@@ -20,6 +20,7 @@ internal sealed class CancelDefinitionJobsHandler(
             cmd =>
             {
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.DefinitionId, command.DefinitionId));
+                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.NamespaceId, command.NamespaceId));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.RetirePassAfterJobId, command.AfterJobId));
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.RetirePassSize, command.PassSize));
                 cmd.AddEventFields(
