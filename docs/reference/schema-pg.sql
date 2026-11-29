@@ -16,7 +16,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261128180733_init has no upgrade path: provision a new one.
+-- init migration other than M20261129070109_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: psql -v ON_ERROR_STOP=1. A client that runs on past a failed statement would reach the
@@ -47,14 +47,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261128180733_init')
+        WHERE name NOT IN ('M20261129070109_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261128180733_init =====
+-- ===== BEGIN M20261129070109_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -2477,9 +2477,9 @@ BEGIN
     END IF;
 
     -- Ids are drawn first and handed out by rank, so job-id order equals ordinal order however the
-    -- sequence calls interleave.
+    -- sequence calls interleave. The sequence is named as a regclass: CockroachDB resolves a text name on every row.
     WITH drawn AS (
-        SELECT nextval(pg_get_serial_sequence('acta.jobs', 'job_id')) AS job_id
+        SELECT nextval('acta.jobs_job_id_seq'::REGCLASS) AS job_id
         FROM generate_series(1, batch_count)
     ),
     ranked_ids AS (
@@ -4525,10 +4525,10 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261128180733_init', NULL)
+VALUES ('M20261129070109_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261128180733_init =====
+-- ===== END M20261129070109_init =====
 
 COMMIT;
 

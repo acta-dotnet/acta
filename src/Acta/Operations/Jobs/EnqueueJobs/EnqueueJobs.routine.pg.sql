@@ -305,9 +305,9 @@ BEGIN
     END IF;
 
     -- Ids are drawn first and handed out by rank, so job-id order equals ordinal order however the
-    -- sequence calls interleave.
+    -- sequence calls interleave. The sequence is named as a regclass: CockroachDB resolves a text name on every row.
     WITH drawn AS (
-        SELECT nextval(pg_get_serial_sequence('{{schema}}.jobs', 'job_id')) AS job_id
+        SELECT nextval('{{schema}}.jobs_job_id_seq'::REGCLASS) AS job_id
         FROM generate_series(1, batch_count)
     ),
     ranked_ids AS (
