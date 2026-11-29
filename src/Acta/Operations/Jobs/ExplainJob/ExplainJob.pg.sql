@@ -32,10 +32,10 @@ FROM (
         w.deployment_version AS worker_deployment_version,
         w.worker_status_code AS worker_status,
         w.last_seen_at_utc AS worker_last_seen_at_utc,
-        le.event_message AS latest_reason_message,
-        le.actor AS latest_reason_actor,
-        le.details_format_id AS latest_reason_details_format_id,
-        le.details AS latest_reason_details,
+        CASE WHEN le.event_code <> 20 /* EventCode.JobRestarted */ THEN le.event_message END AS latest_reason_message,
+        CASE WHEN le.event_code <> 20 /* EventCode.JobRestarted */ THEN le.actor END AS latest_reason_actor,
+        CASE WHEN le.event_code <> 20 /* EventCode.JobRestarted */ THEN le.details_format_id END AS latest_reason_details_format_id,
+        CASE WHEN le.event_code <> 20 /* EventCode.JobRestarted */ THEN le.details END AS latest_reason_details,
         lxw.deployment_version AS last_executed_by_worker_version,
         w.worker_ref AS leased_by_worker_ref,
         lxw.worker_ref AS last_executed_by_worker_ref,
@@ -57,6 +57,7 @@ FROM (
     INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
     LEFT JOIN {{schema}}.workers w ON w.worker_id = r.leased_by_worker_id
     -- A restart ends what an earlier cancel explains: a cancel after it that recorded nothing has no reason.
+    -- The sentinel is filtered in the projection above so the LIMIT 1 subquery sees it before discarding it.
     LEFT JOIN LATERAL (
         SELECT e.event_code, e.event_message, e.actor, e.details_format_id, e.details
         FROM {{schema}}.events e
@@ -75,7 +76,7 @@ FROM (
             )
         ORDER BY e.created_at_utc DESC, e.event_id DESC
         LIMIT 1
-    ) le ON le.event_code <> 20 /* EventCode.JobRestarted */
+    ) le ON true
     LEFT JOIN LATERAL (
         SELECT e.worker_id
         FROM {{schema}}.events e
