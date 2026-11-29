@@ -220,9 +220,12 @@ public sealed class WorkerLoopDispatchSpec : ActaRuntimeTestBase<ConformanceFixt
         await loopCts.CancelAsync();
         await loop;
 
-        // Every idle sleep across the whole retry chain ended in a wake, so no attempt was found by
-        // the safety poll. One elapsed-time budget for the chain could not say which link was slow.
-        Assert.DoesNotContain(WorkerWakeupWaitStatus.TimedOut, _wakeup.WaitsOn(WorkerWakeupChannelKind.WorkerNamespace));
+        // Every full idle sleep across the whole retry chain ended in a wake, so no attempt was found by
+        // the safety poll. A short anti-spin floor wait after SKIP LOCKED passes a freshly re-armed row
+        // carries a horizon timeout far below SpecWaits.Gate, not a safety-poll sleep.
+        Assert.DoesNotContain(_wakeup.CompletedWaitsOn(WorkerWakeupChannelKind.WorkerNamespace), w =>
+            w.Result == WorkerWakeupWaitStatus.TimedOut && w.Timeout >= SpecWaits.Gate
+        );
     }
 
     // Starts the real loop and returns once its first empty claim has parked in the idle sleep. Every

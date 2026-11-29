@@ -43,7 +43,7 @@ public sealed class ListOutboxSourcesStatusSpec : OutboxRelayHostBase
         // A source the relay cannot read fails the pass, which re-arms the firing like any attempt within its budget.
         await TestDdl.RunAsync(() => Fixture.DropOutboxAsync(SourceTable));
         await ChaosSpecHelpers.SetReadyAsync(Db, slotId, ct);
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(TestNamespace, slotId, ct));
+        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(slotId, ct));
 
         var after = Assert.Single((await Outbox.ListSourcesAsync(new ListOutboxSourcesQuery(JobNamespace: TestNamespace), ct)).Items);
         Assert.Equal(quarantined, after);

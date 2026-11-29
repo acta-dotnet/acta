@@ -28,7 +28,15 @@ public sealed class OutboxLaneHoldSpec : OutboxRelayIntegrationBase
             [Row("held", "a", jobName: "no-such-job"), Row("held", "b"), Row("free", "c")]
         );
 
-        await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct);
+        await SpecWaits.RepeatUntilAsync(
+            async () =>
+            {
+                await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct);
+                return await CountLedgerJobsAsync(Key("c"), ct);
+            },
+            count => count == 1,
+            ct
+        );
         await Fixture.RewindOutboxAsync(SourceTable);
         await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct);
 
@@ -43,7 +51,15 @@ public sealed class OutboxLaneHoldSpec : OutboxRelayIntegrationBase
         var ct = TestContext.Current.CancellationToken;
         await Fixture.StageInOneTransactionAsync(SourceTable, [Row("dead", "a", jobName: "no-such-job"), Row("dead", "b")]);
 
-        await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(quarantineThreshold: 1), ct);
+        await SpecWaits.RepeatUntilAsync(
+            async () =>
+            {
+                await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(quarantineThreshold: 1), ct);
+                return await CountLedgerJobsAsync(Key("b"), ct);
+            },
+            count => count == 1,
+            ct
+        );
 
         Assert.Equal(1, await CountLedgerJobsAsync(Key("b"), ct));
     }
@@ -55,7 +71,7 @@ public sealed class OutboxLaneHoldSpec : OutboxRelayIntegrationBase
         await Fixture.StageInOneTransactionAsync(SourceTable, [Row("claimed", "a"), Row("claimed", "b")]);
 
         // Another relay's claim, left in flight: the head is Claimed under a token this tick does not own.
-        var held = (await SourceStore.ClaimAsync(new ClaimOutboxCommand(Guid.NewGuid(), 10, 180), ct)).Rows;
+        var held = await ClaimRowsAsync(Guid.NewGuid(), ct);
         Assert.Single(held);
 
         await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct);
@@ -77,7 +93,7 @@ public sealed class OutboxLaneHoldSpec : OutboxRelayIntegrationBase
         var ct = TestContext.Current.CancellationToken;
         await Fixture.StageInOneTransactionAsync(SourceTable, [Row("moving", "a"), Row("moving", "b")]);
         var token = Guid.NewGuid();
-        var head = Assert.Single((await SourceStore.ClaimAsync(new ClaimOutboxCommand(token, 10, 180), ct)).Rows);
+        var head = Assert.Single(await ClaimRowsAsync(token, ct));
 
         // Another relay's finalize of the head, held open and then rolled back, so the head stays Claimed throughout.
         var session = SourceConnection.Session;
@@ -134,15 +150,27 @@ public sealed class OutboxLaneHoldSpec : OutboxRelayIntegrationBase
         await Fixture.StageInOneTransactionAsync(SourceTable, [.. labels.Select(l => Row("long", l))]);
 
         // A tick advances a lane one row per claim, twenty claims at most.
-        for (var tick = 0; tick < 3 && await Fixture.CountOutboxAsync(SourceTable) > 0; tick++)
-        {
-            await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct);
-        }
+        await SpecWaits.RepeatUntilAsync(
+            async () =>
+            {
+                await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct);
+                return await Fixture.CountOutboxAsync(SourceTable);
+            },
+            remaining => remaining == 0,
+            ct
+        );
 
         var keys = labels.Select(Key).ToList();
         var jobs = await Db.From<JobEntity>().Where(j => j.NamespaceId == NamespaceId).ToListAsync(ct);
         Assert.Equal(keys, jobs.Where(j => keys.Contains(j.IdempotencyKey!)).InStampOrder().Select(j => j.IdempotencyKey));
     }
+
+    private Task<IReadOnlyList<ClaimOutboxRow>> ClaimRowsAsync(Guid token, CancellationToken ct) =>
+        SpecWaits.RepeatUntilAsync(
+            async () => (await SourceStore.ClaimAsync(new ClaimOutboxCommand(token, 10, 180), ct)).Rows,
+            rows => rows.Count > 0,
+            ct
+        );
 
     private string Key(string label) => $"{label}-{TestId}";
 

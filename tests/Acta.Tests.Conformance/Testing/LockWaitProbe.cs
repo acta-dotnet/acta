@@ -64,7 +64,7 @@ internal static class LockWaitProbe
                 throw new InvalidOperationException($"The operation running '{sqlFragment}' finished without waiting on a {kind} lock.");
             }
 
-            if (await CountWaitersAsync(db.Provider, connection, sqlFragment, kind, blockerSession, ct) >= sessions)
+            if (await CountWaitersAsync(db.Provider, db.Schema, connection, sqlFragment, kind, blockerSession, ct) >= sessions)
             {
                 return;
             }
@@ -87,6 +87,7 @@ internal static class LockWaitProbe
 
     private static async Task<long> CountWaitersAsync(
         DbProvider provider,
+        string schema,
         DbConnection connection,
         string sqlFragment,
         LockWait kind,
@@ -109,6 +110,7 @@ internal static class LockWaitProbe
         {
             // CockroachDB leaves pg_stat_activity empty. A waiter is a lock-table entry not granted to a running query's
             // transaction, its blocker the entry granted on the same key, and an advisory lock a key of system.advisory_locks.
+            // Row waits are scoped to this database and schema so parallel OwnSchema specs cannot match each other.
             cmd.CommandText =
                 "SELECT count(DISTINCT q.session_id) FROM crdb_internal.cluster_queries q "
                 + "JOIN crdb_internal.cluster_locks w ON w.txn_id = q.txn_id AND NOT w.granted "
@@ -118,9 +120,16 @@ internal static class LockWaitProbe
                         : "JOIN crdb_internal.cluster_locks h ON h.lock_key = w.lock_key AND h.granted "
                             + "JOIN crdb_internal.cluster_sessions s ON s.kv_txn = h.txn_id::STRING AND s.pg_backend_pid = @p_blocker "
                 )
-                + "WHERE q.query LIKE @p_sql AND "
-                + (kind == LockWait.ApplicationLock ? "" : "NOT ")
-                + "(w.database_name = 'system' AND w.table_name = 'advisory_locks')";
+                + "WHERE q.database = current_database() AND q.query LIKE @p_sql AND "
+                + (
+                    kind == LockWait.ApplicationLock
+                        ? "(w.database_name = 'system' AND w.table_name = 'advisory_locks')"
+                        : "w.database_name = current_database() AND w.schema_name = @p_schema"
+                );
+            if (kind != LockWait.ApplicationLock)
+            {
+                AddParameter(cmd, "@p_schema", schema);
+            }
         }
         else if (IntegrationConfig.PostgresServer == PgServer.YugabyteDb)
         {

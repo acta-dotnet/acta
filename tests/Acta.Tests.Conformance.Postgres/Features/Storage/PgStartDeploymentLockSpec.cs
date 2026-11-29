@@ -29,8 +29,12 @@ public sealed class PgStartDeploymentLockSpec : ActaStorageTestBase<PgConformanc
     private async Task<StartDeploymentRow> StartAsync(CancellationToken ct)
     {
         await using var connection = await Db.OpenConnectionAsync(ct);
-        await using var transaction = await connection.BeginTransactionAsync(ct);
         var deployments = Services.GetRequiredService<DeploymentsOperations>();
-        return Assert.Single((await deployments.StartDeploymentAsync(transaction, [TestNamespace], "1.0.0", ct)).Namespaces);
+        return await InCallerTransactionAsync(
+            connection,
+            async transaction =>
+                Assert.Single((await deployments.StartDeploymentAsync(transaction, [TestNamespace], "1.0.0", ct)).Namespaces),
+            ct
+        );
     }
 }

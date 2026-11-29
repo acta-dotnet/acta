@@ -63,6 +63,17 @@ public interface IConformanceFixture
     Task<DbConnection> OpenConnectionAsync(string connectionString, CancellationToken ct);
 
     /// <summary>
+    /// Runs <paramref name="work"/> inside a migration transaction on a connection opened for
+    /// <paramref name="connectionString"/>, prepared the way the provider's migrator prepares its install transaction,
+    /// gated behind <see cref="TestDdl"/> and retried on catalog conflicts where the fixture retries DDL.
+    /// </summary>
+    Task RunInMigrationTransactionAsync(
+        string connectionString,
+        Func<DbConnection, DbTransaction, CancellationToken, Task> work,
+        CancellationToken ct
+    );
+
+    /// <summary>
     /// Apply this build's migrations in <paramref name="schemaName"/> through the provider's public <c>ApplyAsync</c>, as
     /// <c>jobs migrate</c> does, into a database that exists.
     /// </summary>

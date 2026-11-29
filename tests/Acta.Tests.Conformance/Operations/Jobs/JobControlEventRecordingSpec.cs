@@ -80,10 +80,8 @@ public sealed class JobControlEventRecordingSpec : ActaRuntimeTestBase<Conforman
         var job = await EnqueueAsync(parentJobId: null, EventRecordingCode.Failures, ct);
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
         var worker = Assert.IsType<WorkerEntity>(await Db.From<WorkerEntity>().Where(w => w.NamespaceId == ns).SingleOrDefaultAsync(ct));
-        var claim = await Services
-            .GetRequiredService<ExecutionOperations>()
-            .ClaimJobAsync(new ClaimOptions(ns, worker.Id, MaxBatch: 1), 30, job.JobId, ct);
-        Assert.Single(claim.Jobs);
+        var claimed = await Services.GetRequiredService<ExecutionOperations>().ClaimJobAsync(ns, worker.Id, 30, job.JobId, ct);
+        Assert.Single(claimed);
 
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(job, "why", "op", ct: ct)).Action);
 

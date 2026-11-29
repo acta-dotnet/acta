@@ -248,11 +248,8 @@ public sealed class CompleteExecutionsSpec : ActaRuntimeTestBase<ConformanceFixt
     private async Task<ClaimedJob> ExecutingAsync(EnqueueJobRequest request, int workerId, CancellationToken ct) =>
         await ClaimExecutingAsync((await Jobs.EnqueueAsync(request, ct)).JobId, workerId, ct);
 
-    private async Task<ClaimedJob> ClaimExecutingAsync(long jobId, int workerId, CancellationToken ct)
-    {
-        var options = new ClaimOptions(Runtime.RegisteredNamespaceIds[TestNamespace], workerId, MaxBatch: 1);
-        return Assert.Single((await Execution.ClaimJobAsync(options, LeaseTtl, jobId, ct)).Jobs);
-    }
+    private async Task<ClaimedJob> ClaimExecutingAsync(long jobId, int workerId, CancellationToken ct) =>
+        Assert.Single(await Execution.ClaimJobAsync(Runtime.RegisteredNamespaceIds[TestNamespace], workerId, LeaseTtl, jobId, ct));
 
     // A row is untouched while its version and its attempt events stay as they were.
     private async Task<(long Version, int Finished)> StateAsync(long jobId, CancellationToken ct) =>

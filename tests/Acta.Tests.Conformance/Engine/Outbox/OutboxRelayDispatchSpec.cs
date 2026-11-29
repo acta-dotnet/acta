@@ -74,7 +74,7 @@ public sealed class OutboxRelayDispatchSpec : ActaRuntimeTestBase<ConformanceFix
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, ns, "sys.outbox", ct);
         await ChaosSpecHelpers.SetReadyAsync(Db, slotId, ct);
         // A failed tick re-arms the firing for another attempt, like any attempt within its budget.
-        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(TestNamespace, slotId, ct));
+        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(slotId, ct));
 
         // Ordinary jobs keep running after the relay tick failed.
         var after = await EnqueueAndRunAsync("echo", new TestJobs.Echo("after"), ct);
@@ -93,7 +93,7 @@ public sealed class OutboxRelayDispatchSpec : ActaRuntimeTestBase<ConformanceFix
         for (var failed = 0; failed < Failures; failed++)
         {
             await ChaosSpecHelpers.SetReadyAsync(Db, slotId, ct);
-            Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(TestNamespace, slotId, ct));
+            Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(slotId, ct));
         }
 
         var state = (await ReadJobAsync(slotId, ct)).JobState;

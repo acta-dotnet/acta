@@ -23,6 +23,27 @@ public sealed partial class PgConformanceFixture
         return connection;
     }
 
+    public Task RunInMigrationTransactionAsync(
+        string connectionString,
+        Func<DbConnection, DbTransaction, CancellationToken, Task> work,
+        CancellationToken ct
+    ) =>
+        TestDdl.RunAsync(() =>
+            RetryDdlAsync(async () =>
+            {
+                await using var connection = new NpgsqlConnection(connectionString);
+                await connection.OpenAsync(ct);
+                var install = await PostgresSchemaMigrator.PrepareInstallAsync(connection, ct);
+                await using var tx = await connection.BeginTransactionAsync(install.Isolation, ct);
+                if (install.PrepareAsync is not null)
+                {
+                    await install.PrepareAsync(tx, ct);
+                }
+
+                await work(connection, tx, ct);
+            })
+        );
+
     public Task ApplyMigrationsAsync(string connectionString, string schemaName, CancellationToken ct) =>
         TestDdl.RunAsync(async () =>
         {

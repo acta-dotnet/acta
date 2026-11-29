@@ -25,15 +25,19 @@ public sealed class EnsureMigrationsSpec : IntegrationSpec<ConformanceFixture>
         var ct = TestContext.Current.CancellationToken;
         await using var probe = await Fixture.CreateHistoryProbeAsync(history: null);
         var sql = new SqlResourceCatalog(Fixture.DialectToken, probe.SchemaName);
-        await using var connection = await Fixture.OpenConnectionAsync(probe.ConnectionString, ct);
 
-        await using (var tx = await connection.BeginTransactionAsync(ct))
-        {
-            await new EnsureMigrationsHandler(connection, sql, TimeoutSeconds).HandleAsync(new EnsureMigrationsCommand(tx), ct);
-            await tx.CommitAsync(ct);
-        }
+        await Fixture.RunInMigrationTransactionAsync(
+            probe.ConnectionString,
+            async (connection, tx, token) =>
+            {
+                await new EnsureMigrationsHandler(connection, sql, TimeoutSeconds).HandleAsync(new EnsureMigrationsCommand(tx), token);
+                await tx.CommitAsync(token);
+            },
+            ct
+        );
 
-        Assert.Empty(await LoadAsync(connection, sql, ct));
+        await using var reader = await Fixture.OpenConnectionAsync(probe.ConnectionString, ct);
+        Assert.Empty(await LoadAsync(reader, sql, ct));
     }
 
     [Fact(DisplayName = "Over an existing history it keeps every recorded row")]
@@ -43,32 +47,45 @@ public sealed class EnsureMigrationsSpec : IntegrationSpec<ConformanceFixture>
         string[] recorded = ["M20260101000000_init", "M20260102000000_add_widgets"];
         await using var probe = await Fixture.CreateHistoryProbeAsync(recorded);
         var sql = new SqlResourceCatalog(Fixture.DialectToken, probe.SchemaName);
-        await using var connection = await Fixture.OpenConnectionAsync(probe.ConnectionString, ct);
 
-        await using (var tx = await connection.BeginTransactionAsync(ct))
-        {
-            await new EnsureMigrationsHandler(connection, sql, TimeoutSeconds).HandleAsync(new EnsureMigrationsCommand(tx), ct);
-            await tx.CommitAsync(ct);
-        }
+        await Fixture.RunInMigrationTransactionAsync(
+            probe.ConnectionString,
+            async (connection, tx, token) =>
+            {
+                await new EnsureMigrationsHandler(connection, sql, TimeoutSeconds).HandleAsync(new EnsureMigrationsCommand(tx), token);
+                await tx.CommitAsync(token);
+            },
+            ct
+        );
 
-        Assert.Equal(recorded, (await LoadAsync(connection, sql, ct)).Order(StringComparer.Ordinal));
+        await using var reader = await Fixture.OpenConnectionAsync(probe.ConnectionString, ct);
+        Assert.Equal(recorded, (await LoadAsync(reader, sql, ct)).Order(StringComparer.Ordinal));
     }
 
     [Fact(DisplayName = "Rolled back with the migration transaction, the table it created is gone")]
     public async Task Rolls_back_with_its_transaction()
     {
+        if (Fixture.DialectToken == "pg" && IntegrationConfig.PostgresServer == PgServer.YugabyteDb)
+        {
+            Assert.Skip("YugabyteDB commits DDL outside the transaction, so rolling back the transaction does not drop the table.");
+        }
+
         var ct = TestContext.Current.CancellationToken;
         await using var probe = await Fixture.CreateHistoryProbeAsync(history: null);
         var sql = new SqlResourceCatalog(Fixture.DialectToken, probe.SchemaName);
-        await using var connection = await Fixture.OpenConnectionAsync(probe.ConnectionString, ct);
 
-        await using (var tx = await connection.BeginTransactionAsync(ct))
-        {
-            await new EnsureMigrationsHandler(connection, sql, TimeoutSeconds).HandleAsync(new EnsureMigrationsCommand(tx), ct);
-            await tx.RollbackAsync(ct);
-        }
+        await Fixture.RunInMigrationTransactionAsync(
+            probe.ConnectionString,
+            async (connection, tx, token) =>
+            {
+                await new EnsureMigrationsHandler(connection, sql, TimeoutSeconds).HandleAsync(new EnsureMigrationsCommand(tx), token);
+                await tx.RollbackAsync(token);
+            },
+            ct
+        );
 
-        await Assert.ThrowsAnyAsync<DbException>(() => LoadAsync(connection, sql, ct));
+        await using var reader = await Fixture.OpenConnectionAsync(probe.ConnectionString, ct);
+        await Assert.ThrowsAnyAsync<DbException>(() => LoadAsync(reader, sql, ct));
     }
 
     private static async Task<IReadOnlySet<string>> LoadAsync(DbConnection connection, SqlResourceCatalog sql, CancellationToken ct) =>

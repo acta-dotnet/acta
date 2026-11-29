@@ -23,6 +23,18 @@ public sealed partial class SqliteConformanceFixture
         return connection;
     }
 
+    public async Task RunInMigrationTransactionAsync(
+        string connectionString,
+        Func<DbConnection, DbTransaction, CancellationToken, Task> work,
+        CancellationToken ct
+    )
+    {
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        await work(connection, tx, ct);
+    }
+
     public Task ApplyMigrationsAsync(string connectionString, string schemaName, CancellationToken ct) =>
         SqliteMigrations.ApplyAsync(connectionString, schemaName, ct);
 

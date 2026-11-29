@@ -69,7 +69,7 @@ public abstract class OutboxRelayHostBase : ActaRuntimeTestBase<ConformanceFixtu
         var namespaceId = Runtime.RegisteredNamespaceIds[TestNamespace];
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, namespaceId, "sys.outbox", ct);
         await ChaosSpecHelpers.SetReadyAsync(Db, slotId, ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, slotId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
         return slotId;
     }
 }

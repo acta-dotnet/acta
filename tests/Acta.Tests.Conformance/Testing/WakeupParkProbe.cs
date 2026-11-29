@@ -20,7 +20,7 @@ internal sealed class WakeupParkProbe : IWorkerWakeup
 {
     private readonly InProcessWakeup _inner = new();
     private readonly TaskCompletionSource _parked = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly ConcurrentQueue<(WorkerWakeupChannelKind Kind, WorkerWakeupWaitStatus Result)> _waits = new();
+    private readonly ConcurrentQueue<(WorkerWakeupChannelKind Kind, WorkerWakeupWaitStatus Result, TimeSpan Timeout)> _waits = new();
     private readonly ConcurrentQueue<(WorkerWakeupChannelKind Kind, TimeSpan Timeout)> _requested = new();
 
     /// <summary>Completes once a claim loop has parked in its namespace wait.</summary>
@@ -32,6 +32,12 @@ internal sealed class WakeupParkProbe : IWorkerWakeup
     /// </summary>
     public IReadOnlyList<WorkerWakeupWaitStatus> WaitsOn(WorkerWakeupChannelKind kind) =>
         [.. _waits.Where(w => w.Kind == kind).Select(w => w.Result)];
+
+    /// <summary>
+    /// Each completed wait on <paramref name="kind"/> with the timeout it was issued with, in completion order.
+    /// </summary>
+    public IReadOnlyList<(WorkerWakeupWaitStatus Result, TimeSpan Timeout)> CompletedWaitsOn(WorkerWakeupChannelKind kind) =>
+        [.. _waits.Where(w => w.Kind == kind).Select(w => (w.Result, w.Timeout))];
 
     /// <summary>
     /// The timeout every wait on <paramref name="kind"/> was issued with, in call order. Recorded on
@@ -56,7 +62,7 @@ internal sealed class WakeupParkProbe : IWorkerWakeup
         }
 
         var result = await _inner.WaitAsync(channel, timeout, ct);
-        _waits.Enqueue((channel.Kind, result));
+        _waits.Enqueue((channel.Kind, result, timeout));
         return result;
     }
 }

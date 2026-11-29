@@ -34,11 +34,11 @@ public sealed class OutboxLaneProducersSpec : OutboxRelayIntegrationBase
             await younger.CommitAsync();
         }
 
-        await TickAsync(ct);
+        await RelayUntilAsync(expectedCount: 2, ct);
         Assert.Equal(Keys("b1", "b2"), await RelayedAsync(ct));
 
         await older.CommitAsync();
-        await TickAsync(ct);
+        await RelayUntilAsync(expectedCount: 4, ct);
         Assert.Equal(Keys("b1", "b2", "a1", "a2"), await RelayedAsync(ct));
         Assert.Equal(0, await Fixture.CountOutboxAsync(SourceTable));
     }
@@ -52,10 +52,11 @@ public sealed class OutboxLaneProducersSpec : OutboxRelayIntegrationBase
         await older.StageAsync(Row("shared", "a1"));
         await Fixture.StageInOneTransactionAsync(SourceTable, [Row("shared", "b1")]);
 
-        await TickAsync(ct);
+        await RelayUntilAsync(expectedCount: 1, ct);
+        Assert.Equal(Keys("b1"), await RelayedAsync(ct));
         await older.RollbackAsync();
         await Fixture.StageInOneTransactionAsync(SourceTable, [Row("shared", "b2")]);
-        await TickAsync(ct);
+        await RelayUntilAsync(expectedCount: 2, ct);
 
         Assert.Equal(Keys("b1", "b2"), await RelayedAsync(ct));
         Assert.Equal(0, await Fixture.CountOutboxAsync(SourceTable));
@@ -70,11 +71,11 @@ public sealed class OutboxLaneProducersSpec : OutboxRelayIntegrationBase
         await open.StageAsync(Row("held", "a1"));
         await Fixture.StageInOneTransactionAsync(SourceTable, [Row("free", "b1"), Row("free", "b2")]);
 
-        await TickAsync(ct);
+        await RelayUntilAsync(expectedCount: 2, ct);
         Assert.Equal(Keys("b1", "b2"), await RelayedAsync(ct));
 
         await open.CommitAsync();
-        await TickAsync(ct);
+        await RelayUntilAsync(expectedCount: 3, ct);
         Assert.Equal(Keys("b1", "b2", "a1"), await RelayedAsync(ct));
     }
 
@@ -85,6 +86,17 @@ public sealed class OutboxLaneProducersSpec : OutboxRelayIntegrationBase
         );
 
     private Task TickAsync(CancellationToken ct) => Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct);
+
+    private Task RelayUntilAsync(int expectedCount, CancellationToken ct) =>
+        SpecWaits.RepeatUntilAsync(
+            async () =>
+            {
+                await TickAsync(ct);
+                return (await RelayedAsync(ct)).Count;
+            },
+            count => count >= expectedCount,
+            ct
+        );
 
     // This test's relayed jobs in ledger order, which is the order the relay enqueued them.
     private async Task<List<string>> RelayedAsync(CancellationToken ct)

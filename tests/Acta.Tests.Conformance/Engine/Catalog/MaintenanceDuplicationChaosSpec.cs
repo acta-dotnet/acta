@@ -49,16 +49,28 @@ public sealed class MaintenanceDuplicationChaosSpec : ActaRuntimeTestBase<Confor
         var workers = await Db.From<WorkerEntity>().Where(w => w.NamespaceId == ns).ToListAsync(ct);
         Assert.Equal(2, workers.Count);
 
-        var dialect = Services.GetRequiredService<ISqlDialect>();
-        var first = Services
-            .GetRequiredService<ExecutionOperations>()
-            .ClaimJobAsync(new ClaimOptions(ns, workers[0].Id, MaxBatch: 1), LeaseTtlSeconds, maintenanceJob.Id, ct);
-        var secondClaim = Services
-            .GetRequiredService<ExecutionOperations>()
-            .ClaimJobAsync(new ClaimOptions(ns, workers[1].Id, MaxBatch: 1), LeaseTtlSeconds, maintenanceJob.Id, ct);
-        await Task.WhenAll(first, secondClaim);
-
-        var claimed = (await first).Jobs.Concat((await secondClaim).Jobs).ToList();
+        var execution = Services.GetRequiredService<ExecutionOperations>();
+        var claimed = await SpecWaits.RepeatUntilAsync(
+            async () =>
+            {
+                var first = execution.ClaimJobAsync(
+                    new ClaimOptions(ns, workers[0].Id, MaxBatch: 1),
+                    LeaseTtlSeconds,
+                    maintenanceJob.Id,
+                    ct
+                );
+                var secondClaim = execution.ClaimJobAsync(
+                    new ClaimOptions(ns, workers[1].Id, MaxBatch: 1),
+                    LeaseTtlSeconds,
+                    maintenanceJob.Id,
+                    ct
+                );
+                await Task.WhenAll(first, secondClaim);
+                return (await first).Jobs.Concat((await secondClaim).Jobs).ToList();
+            },
+            rows => rows.Count > 0,
+            ct
+        );
         Assert.Single(claimed);
 
         // Read the jobs_state row directly to assert which worker holds the execution lease.

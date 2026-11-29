@@ -357,7 +357,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
     {
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, NamespaceId, "sys.outbox", ct);
         await ChaosSpecHelpers.SetReadyAsync(Db, slotId, ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, slotId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slotId, ct));
     }
 
     [GeneratedRegex("(?:job|wrk|alr|ldg)_[0-9a-fA-F]{32}@")]

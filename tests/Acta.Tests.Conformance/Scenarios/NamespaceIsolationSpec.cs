@@ -103,7 +103,10 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
             Jobs.EnqueueAsync(Request("lane-step", new LaneStep("held", "one")) with { Lane = "held" }, t)
         );
         await other.Check("claim and complete", async t =>
-            await Runtime.RunOnceAsync(TestNamespace, (await Jobs.EnqueueAsync(Request("echo", new Echo("hi")), t)).JobId, t)
+            Assert.Equal(
+                RunOnceStatus.Completed,
+                await Runtime.RunOnceAsync((await Jobs.EnqueueAsync(Request("echo", new Echo("hi")), t)).JobId, t)
+            )
         );
         await other.Check("run a step", t => RunToEndAsync(Request("job-step-basic", null), t));
         await other.Check("run a child and resume its parent", t => RunToEndAsync(Request("job-parent-one", null), t));
@@ -112,14 +115,14 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         await other.Check("wait for a signal, raise it, and resume", async t =>
         {
             var waiter = await Jobs.EnqueueAsync(Request("job-wait-signal", null), t);
-            await Runtime.RunOnceAsync(TestNamespace, waiter.JobId, t);
+            Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(waiter.JobId, t));
             await Jobs.RaiseSignalAsync(waiter, "go", true, ct: t);
             await RunToEndAsync(waiter, t);
         });
         await other.Check("sleep", async t =>
             Assert.Equal(
                 RunOnceStatus.Rearmed,
-                await Runtime.RunOnceAsync(TestNamespace, (await Jobs.EnqueueAsync(Request("job-sleep-basic", null), t)).JobId, t)
+                await Runtime.RunOnceAsync((await Jobs.EnqueueAsync(Request("job-sleep-basic", null), t)).JobId, t)
             )
         );
         await other.Check("write notes", t => RunToEndAsync(Request("job-note", null), t));
@@ -131,7 +134,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         await other.Check("fire a recurring job", async t =>
         {
             Applied((await schedules.TriggerAsync(recurring, ct: t)).Action, "trigger");
-            Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, slot, t));
+            Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(slot, t));
         });
         // After the firing, while the slot is idle again: admission admits the late occurrence or skips it, and either
         // way moves the schedule past it.
@@ -144,7 +147,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         {
             LockHolder.Reset(TestNamespace);
             var holder = await Jobs.EnqueueAsync(Request("lock-holder", null), t);
-            var run = Runtime.RunOnceAsync(TestNamespace, holder.JobId, t);
+            var run = Runtime.RunOnceAsync(holder.JobId, t);
             try
             {
                 await LockHolder.Entered(TestNamespace).WaitAsync(t);
@@ -332,7 +335,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         await RunToEndAsync(parent, ct);
         // Sets a variable, then waits on a signal nothing raises.
         var waiting = await Jobs.EnqueueAsync(Request("job-wait-signal", null), ct);
-        await Runtime.RunOnceAsync(TestNamespace, waiting.JobId, ct);
+        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(waiting.JobId, ct));
         var idempotencyKey = Unique("idempotency");
         await Jobs.EnqueueAsync(
             Request("add-numbers", new AddNumbers(5, 6)) with
@@ -557,9 +560,9 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         await RunAsync(Of("job-note"));
         await RunAsync(Of("concurrency-limit-probe"));
         await RunAsync(Of("rate-limited-probe"));
-        await runtime.RunOnceAsync(jobNamespace, (await jobs.EnqueueAsync(Of("job-wait-signal"), ct)).JobId, ct);
-        await runtime.RunOnceAsync(jobNamespace, (await jobs.EnqueueAsync(Of("job-step-basic"), ct)).JobId, ct);
-        await runtime.RunOnceAsync(jobNamespace, (await jobs.EnqueueAsync(Of("job-sleep-basic"), ct)).JobId, ct);
+        Assert.Equal(RunOnceStatus.Rearmed, await runtime.RunOnceAsync((await jobs.EnqueueAsync(Of("job-wait-signal"), ct)).JobId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await runtime.RunOnceAsync((await jobs.EnqueueAsync(Of("job-step-basic"), ct)).JobId, ct));
+        Assert.Equal(RunOnceStatus.Rearmed, await runtime.RunOnceAsync((await jobs.EnqueueAsync(Of("job-sleep-basic"), ct)).JobId, ct));
         // Left Ready, after every run above so none of them claims these.
         await jobs.EnqueueAsync(Of("add-numbers", new AddNumbers(3, 4)), ct);
         await jobs.EnqueueAsync(Of("add-numbers", new AddNumbers(5, 6)) with { IdempotencyKey = "held" }, ct);

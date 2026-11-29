@@ -201,7 +201,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         var runtime = later.GetServices<WorkerRuntime>().Single();
         await runtime.InitializeAsync(ct);
 
-        Assert.Equal(RunOnceStatus.Completed, await runtime.RunOnceAsync(TestNamespace, stranded.JobId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await runtime.RunOnceAsync(stranded.JobId, ct));
         Assert.False(ChaosProbes.CountingInvocations.ContainsKey(stranded.JobId));
         await AssertCancelledByTheWorkerAsync(stranded.JobId, ct);
     }

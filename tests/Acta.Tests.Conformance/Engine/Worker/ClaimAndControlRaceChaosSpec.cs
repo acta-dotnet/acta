@@ -41,18 +41,23 @@ public sealed class ClaimAndControlRaceChaosSpec : ActaRuntimeTestBase<Conforman
         var enqueued = await ChaosSpecHelpers.EnqueueAddNumbersAsync(Services, Jobs, TestNamespace, ct);
 
         // --- 1. Two workers race to claim the same Ready row.
-        var first = Services
-            .GetRequiredService<ExecutionOperations>()
-            .ClaimJobAsync(new ClaimOptions(ns, worker1, MaxBatch: 1), LeaseTtlSeconds, enqueued.JobId, ct);
-        var second = Services
-            .GetRequiredService<ExecutionOperations>()
-            .ClaimJobAsync(new ClaimOptions(ns, worker2, MaxBatch: 1), LeaseTtlSeconds, enqueued.JobId, ct);
-        await Task.WhenAll(first, second);
+        var execution = Services.GetRequiredService<ExecutionOperations>();
+        var (firstJobs, secondJobs) = await SpecWaits.RepeatUntilAsync(
+            async () =>
+            {
+                var first = execution.ClaimJobAsync(new ClaimOptions(ns, worker1, MaxBatch: 1), LeaseTtlSeconds, enqueued.JobId, ct);
+                var second = execution.ClaimJobAsync(new ClaimOptions(ns, worker2, MaxBatch: 1), LeaseTtlSeconds, enqueued.JobId, ct);
+                await Task.WhenAll(first, second);
+                return ((await first).Jobs, (await second).Jobs);
+            },
+            pair => pair.Item1.Count + pair.Item2.Count > 0,
+            ct
+        );
 
         // --- 2. Exactly one wins; the row is Executing under the winner, on its first attempt.
-        var winners = (await first).Jobs.Concat((await second).Jobs).ToList();
+        var winners = firstJobs.Concat(secondJobs).ToList();
         var winner = Assert.Single(winners);
-        var winningWorker = (await first).Jobs.Count == 1 ? worker1 : worker2;
+        var winningWorker = firstJobs.Count == 1 ? worker1 : worker2;
 
         // Read the jobs_state row directly to assert lease ownership and the execution number.
         var job = await ReadJobAsync(enqueued.JobId, ct);

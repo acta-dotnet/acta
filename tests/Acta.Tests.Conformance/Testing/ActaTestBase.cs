@@ -107,9 +107,10 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
 
     /// <summary>
     /// Runs <paramref name="body"/> in a transaction of the spec's own on <paramref name="connection"/>; the body commits
-    /// or rolls it back. Acta never retries inside a caller's transaction, and on SQLite's shared file BEGIN IMMEDIATE gives
-    /// up on the write lock after its busy timeout; that attempt is rolled back whole, so it starts again on a fresh
-    /// transaction until <see cref="SpecWaits.Converge"/>. A server's deadlock is never repeated: the census counts it.
+    /// or rolls it back. Acta never retries inside a caller's transaction: on SQLite's shared file BEGIN IMMEDIATE gives
+    /// up on the write lock after its busy timeout, and on CockroachDB and YugabyteDB concurrent test DDL can abort a
+    /// caller transaction with 40001; that attempt is rolled back whole and repeated until <see cref="SpecWaits.Converge"/>.
+    /// PostgreSQL and SQL Server never repeat here: their deadlock censuses count every conflict.
     /// </summary>
     private protected async Task<T> InCallerTransactionAsync<T>(
         DbConnection connection,
@@ -118,6 +119,9 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
     )
     {
         var dialect = Services.GetRequiredService<ISqlDialect>();
+        var retryTransient =
+            dialect.Provider == DbProvider.Sqlite
+            || (dialect.Provider == DbProvider.Postgres && IntegrationConfig.PostgresServer != PgServer.PostgreSql);
         var waited = Stopwatch.StartNew();
         while (true)
         {
@@ -126,8 +130,7 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
                 await using var transaction = await connection.BeginTransactionAsync(ct);
                 return await body(transaction);
             }
-            catch (Exception ex)
-                when (dialect.Provider == DbProvider.Sqlite && dialect.IsTransientConflict(ex) && waited.Elapsed < SpecWaits.Converge)
+            catch (Exception ex) when (retryTransient && dialect.IsTransientConflict(ex) && waited.Elapsed < SpecWaits.Converge)
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(25), ct);
             }

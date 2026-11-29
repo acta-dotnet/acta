@@ -49,9 +49,7 @@ public sealed class WorkerRefSurvivesPurgeSpec : ActaRuntimeTestBase<Conformance
             new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2))),
             ct
         );
-        var claimed = Assert.Single(
-            (await execution.ClaimJobAsync(new ClaimOptions(ns, workerId, MaxBatch: 1), 30, enqueued.JobId, ct)).Jobs
-        );
+        var claimed = Assert.Single(await execution.ClaimJobAsync(ns, workerId, 30, enqueued.JobId, ct));
         Assert.Equal(
             CompleteExecutionsAction.Completed,
             (await execution.CompleteAsync(workerId, CompletionTestOps.Landing(claimed), ct)).Action
@@ -159,13 +157,7 @@ public sealed class WorkerRefSurvivesPurgeSpec : ActaRuntimeTestBase<Conformance
             new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2))),
             ct
         );
-        Assert.Single(
-            (
-                await Services
-                    .GetRequiredService<ExecutionOperations>()
-                    .ClaimJobAsync(new ClaimOptions(ns, workerId, MaxBatch: 1), 30, enqueued.JobId, ct)
-            ).Jobs
-        );
+        Assert.Single(await Services.GetRequiredService<ExecutionOperations>().ClaimJobAsync(ns, workerId, 30, enqueued.JobId, ct));
         await Services.GetRequiredService<WorkersOperations>().StopWorkerAsync(ns, workerId, ct);
 
         // Past the default window.

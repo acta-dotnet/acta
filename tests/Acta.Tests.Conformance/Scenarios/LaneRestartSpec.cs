@@ -29,8 +29,8 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         var head = await DoomedAsync("orders", ct);
         var next = await Jobs.EnqueueAsync(Step("orders", "b"), ct);
         var waiting = await Jobs.EnqueueAsync(Step("orders", "c"), ct);
-        await Runtime.RunOnceAsync(TestNamespace, head.JobId, ct);
-        await Runtime.RunOnceAsync(TestNamespace, head.JobId, ct);
+        Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(head.JobId, ct));
+        Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(head.JobId, ct));
         Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(head.JobId, ct)).Status);
         Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(next.JobId, ct)).Status);
 
@@ -42,7 +42,7 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         Assert.Equal(0, detail.FailureCount);
         Assert.Equal(next.JobRef, detail.BlockedBehindJobRef);
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, next.JobId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(next.JobId, ct));
 
         Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(head.JobId, ct)).Status);
         var follower = (await Jobs.GetAsync(waiting, ct))!;
@@ -55,7 +55,7 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
     {
         var ct = TestContext.Current.CancellationToken;
         var done = await Jobs.EnqueueAsync(Step("orders", "a"), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, done.JobId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(done.JobId, ct));
         var cancelled = await Jobs.EnqueueAsync(Step("billing", "b"), ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(cancelled, ct: ct)).Action);
 
@@ -64,8 +64,8 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
 
         Assert.Equal((ControlAction.Applied, JobStatusCode.Ready), (restartedDone.Action, restartedDone.Status));
         Assert.Equal((ControlAction.Applied, JobStatusCode.Ready), (restartedCancelled.Action, restartedCancelled.Status));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, done.JobId, ct));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, cancelled.JobId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(done.JobId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(cancelled.JobId, ct));
     }
 
     [Fact(DisplayName = "A restart racing the running member's completion leaves exactly one live member")]
@@ -78,8 +78,9 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
             var failed = await DoomedAsync(lane, ct);
             var head = await Jobs.EnqueueAsync(Step(lane, $"head-{round}"), ct);
             var waiting = await Jobs.EnqueueAsync(Step(lane, $"waiting-{round}"), ct);
-            await Runtime.RunOnceAsync(TestNamespace, failed.JobId, ct);
-            await Runtime.RunOnceAsync(TestNamespace, failed.JobId, ct);
+            Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(failed.JobId, ct));
+            Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(failed.JobId, ct));
+            Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(failed.JobId, ct)).Status);
             var complete = await StartedAsync(head, ct);
 
             var completion = complete();
@@ -99,7 +100,7 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
     {
         var ct = TestContext.Current.CancellationToken;
         var done = await Jobs.EnqueueAsync(Step("orders", "a"), ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, done.JobId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(done.JobId, ct));
         var version = (await Jobs.GetAsync(done, ct))!.Version;
 
         var outcomes = await Task.WhenAll(
@@ -121,7 +122,7 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(Step("", "p"), ct);
         var child = await Jobs.EnqueueAsync(Step("orders", "c") with { ParentJobId = parent.JobId }, ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, child.JobId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(child.JobId, ct));
 
         var restarted = await Jobs.RestartAsync(child, ct: ct);
 
@@ -141,7 +142,7 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         var ct = TestContext.Current.CancellationToken;
         var ancestor = await Jobs.EnqueueAsync(Step("orders", "p"), ct);
         var middle = await Jobs.EnqueueAsync(Step("", "c") with { ParentJobId = ancestor.JobId }, ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, ancestor.JobId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(ancestor.JobId, ct));
         var head = await Jobs.EnqueueAsync(Step("orders", "x"), ct);
         var descendant = await Jobs.EnqueueAsync(Step("orders", "d") with { ParentJobId = middle.JobId }, ct);
         Assert.Equal(JobStatusCode.Blocked, (await ReadJobAsync(descendant.JobId, ct)).Status);
@@ -151,7 +152,7 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
 
         Assert.Equal((ControlAction.Rejected, JobStatusCode.Succeeded), (restarted.Action, restarted.Status));
         Assert.Equal(finished.Version, (await Jobs.GetAsync(ancestor, ct))!.Version);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, head.JobId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(head.JobId, ct));
         Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(descendant.JobId, ct)).Status);
     }
 
@@ -161,9 +162,9 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         var ct = TestContext.Current.CancellationToken;
         var ancestor = await Jobs.EnqueueAsync(Step("orders", "p"), ct);
         var middle = await Jobs.EnqueueAsync(Step("", "c") with { ParentJobId = ancestor.JobId }, ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, ancestor.JobId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(ancestor.JobId, ct));
         var descendant = await Jobs.EnqueueAsync(Step("orders", "d") with { ParentJobId = middle.JobId }, ct);
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, descendant.JobId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(descendant.JobId, ct));
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(ancestor, ct: ct)).Action);
 
         var restarted = await Jobs.RestartAsync(descendant, ct: ct);
@@ -199,7 +200,7 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         );
         var restarted = await RestartedBehindAsync("orders", pauser, ct);
 
-        await Runtime.RunOnceAsync(TestNamespace, restarted.Head.JobId, ct);
+        Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(restarted.Head.JobId, ct));
 
         Assert.Equal(JobStatusCode.Paused, (await ReadJobAsync(restarted.Head.JobId, ct)).Status);
         Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(restarted.Older.JobId, ct)).Status);
@@ -227,8 +228,8 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
     )
     {
         var older = await DoomedAsync(lane, ct);
-        await Runtime.RunOnceAsync(TestNamespace, older.JobId, ct);
-        await Runtime.RunOnceAsync(TestNamespace, older.JobId, ct);
+        Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(older.JobId, ct));
+        Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(older.JobId, ct));
         Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(older.JobId, ct)).Status);
         var running = await Jobs.EnqueueAsync(head, ct);
         Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(running.JobId, ct)).Status);

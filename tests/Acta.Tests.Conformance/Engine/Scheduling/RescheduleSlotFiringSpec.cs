@@ -214,7 +214,7 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
         }
 
         var pending = Jobs.RescheduleAsync(JobLookup.ById(slotId), ct: ct);
-        await LockWaitProbe.WaitAsync(Db, RescheduleSql, LockWait.ApplicationLock, pending, ct);
+        await LockWaitProbe.WaitAsync(Db, RescheduleSql, LockWait.ApplicationLock, pending, suspension, ct);
         await suspension.CommitAsync(ct);
 
         Assert.Equal(ControlAction.Rejected, (await pending).Action);
@@ -243,7 +243,7 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
         }
 
         var reschedule = Jobs.RescheduleAsync(JobLookup.ById(slotId), ct: ct);
-        await LockWaitProbe.WaitAsync(Db, RescheduleSql, LockWait.Row, reschedule, ct);
+        await LockWaitProbe.WaitAsync(Db, RescheduleSql, LockWait.Row, reschedule, blocker, ct);
         var suspend = Operations.Namespaces.SuspendAsync(TestNamespace, ct: ct);
         await LockWaitProbe.WaitAsync(Db, SuspendSql, LockWait.ApplicationLock, suspend, ct);
         await blocker.RollbackAsync(ct);

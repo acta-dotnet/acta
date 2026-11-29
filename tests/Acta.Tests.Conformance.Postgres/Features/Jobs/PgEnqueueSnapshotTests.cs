@@ -54,9 +54,13 @@ public sealed class PgEnqueueSnapshotTests : ActaRuntimeTestBase<PgConformanceFi
         await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         await using (var cmd = connection.CreateCommand())
         {
-            // The transaction's first statement takes its snapshot.
+            // Reading a table pins the snapshot on servers that defer it until first table access.
             cmd.Transaction = transaction;
-            cmd.CommandText = "SELECT 1";
+            cmd.CommandText = $"SELECT 1 FROM {Db.Qualify("namespaces")} WHERE namespace_name = @ns";
+            var ns = cmd.CreateParameter();
+            ns.ParameterName = "@ns";
+            ns.Value = TestNamespace;
+            cmd.Parameters.Add(ns);
             await cmd.ExecuteScalarAsync(ct);
         }
 

@@ -23,6 +23,19 @@ public sealed partial class SqlServerConformanceFixture
         return connection;
     }
 
+    public Task RunInMigrationTransactionAsync(
+        string connectionString,
+        Func<DbConnection, DbTransaction, CancellationToken, Task> work,
+        CancellationToken ct
+    ) =>
+        TestDdl.RunAsync(async () =>
+        {
+            await using var connection = new SqlConnection(connectionString);
+            await connection.OpenAsync(ct);
+            await using var tx = await connection.BeginTransactionAsync(ct);
+            await work(connection, tx, ct);
+        });
+
     public Task ApplyMigrationsAsync(string connectionString, string schemaName, CancellationToken ct) =>
         TestDdl.RunAsync(() => SqlServerMigrations.ApplyAsync(connectionString, schemaName, ct));
 

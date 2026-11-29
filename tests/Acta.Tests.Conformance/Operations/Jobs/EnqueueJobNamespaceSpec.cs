@@ -122,6 +122,7 @@ public sealed class EnqueueJobNamespaceSpec : ActaRuntimeTestBase<ConformanceFix
             Assert.NotNull(await cmd.ExecuteScalarAsync(ct));
         }
 
+        var before = await CountJobsAsync(ct);
         var batch = Jobs.EnqueueJobsAsync(
             [
                 new EnqueueJobRequest(TestNamespace, "add-numbers", payload, Lane: lane),
@@ -134,6 +135,24 @@ public sealed class EnqueueJobNamespaceSpec : ActaRuntimeTestBase<ConformanceFix
         await blocker.RollbackAsync(ct);
 
         // Staging drops no row whose namespace changed since the gate, so the batch is all or nothing.
+        // On YugabyteDB a concurrent write to namespaces can trigger a 40001 read-restart and replay the
+        // call from the gate, rejecting the whole batch cleanly with nothing persisted.
+        if (Db.Provider == DbProvider.Postgres && IntegrationConfig.PostgresServer == PgServer.YugabyteDb)
+        {
+            try
+            {
+                var replayedOutcomes = (await batch).Jobs;
+                Assert.Equal(2, replayedOutcomes.Count);
+                Assert.All(replayedOutcomes, outcome => Assert.Equal(EnqueueJobAction.Inserted, outcome.Action));
+            }
+            catch (EnqueueRejectedException ex) when (ex.Reason == EnqueueRejectionReason.NamespaceSuspended)
+            {
+                Assert.Equal(before, await CountJobsAsync(ct));
+            }
+
+            return;
+        }
+
         var outcomes = (await batch).Jobs;
         Assert.Equal(2, outcomes.Count);
         Assert.All(outcomes, outcome => Assert.Equal(EnqueueJobAction.Inserted, outcome.Action));

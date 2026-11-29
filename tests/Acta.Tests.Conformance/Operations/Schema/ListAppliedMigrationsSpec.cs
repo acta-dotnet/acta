@@ -42,17 +42,23 @@ public sealed class ListAppliedMigrationsSpec : IntegrationSpec<ConformanceFixtu
         var ct = TestContext.Current.CancellationToken;
         await using var probe = await Fixture.CreateHistoryProbeAsync(history: null);
         var sql = new SqlResourceCatalog(Fixture.DialectToken, probe.SchemaName);
-        await using var connection = await Fixture.OpenConnectionAsync(probe.ConnectionString, ct);
-        await using var tx = await connection.BeginTransactionAsync(ct);
-        await new EnsureMigrationsHandler(connection, sql, TimeoutSeconds).HandleAsync(new EnsureMigrationsCommand(tx), ct);
 
-        var history = await new ListAppliedMigrationsHandler(connection, sql, TimeoutSeconds).HandleAsync(
-            new ListAppliedMigrationsQuery(tx),
+        await Fixture.RunInMigrationTransactionAsync(
+            probe.ConnectionString,
+            async (connection, tx, token) =>
+            {
+                await new EnsureMigrationsHandler(connection, sql, TimeoutSeconds).HandleAsync(new EnsureMigrationsCommand(tx), token);
+
+                var history = await new ListAppliedMigrationsHandler(connection, sql, TimeoutSeconds).HandleAsync(
+                    new ListAppliedMigrationsQuery(tx),
+                    token
+                );
+
+                Assert.Empty(history.Names);
+                await tx.RollbackAsync(token);
+            },
             ct
         );
-
-        Assert.Empty(history.Names);
-        await tx.RollbackAsync(ct);
     }
 
     [Fact(DisplayName = "Without a history table the read fails with the provider's error")]

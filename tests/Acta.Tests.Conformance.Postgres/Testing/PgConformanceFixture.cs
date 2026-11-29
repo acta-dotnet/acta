@@ -356,10 +356,10 @@ public sealed partial class PgConformanceFixture : IConformanceFixture
         }
     }
 
-    /// <summary>Runs one batch of harness DDL on <paramref name="connection"/> under the command timeout a spec's host gets.</summary>
+    /// <summary>Runs one batch of harness DDL on <paramref name="connection"/> under the provisioning command timeout.</summary>
     internal static async Task ExecuteDdlAsync(NpgsqlConnection connection, string sql, CancellationToken ct = default)
     {
-        await using var cmd = new NpgsqlCommand(sql, connection) { CommandTimeout = (int)SpecWaits.Gate.TotalSeconds };
+        await using var cmd = new NpgsqlCommand(sql, connection) { CommandTimeout = SchemaMigrations.CommandTimeoutSeconds };
         await cmd.ExecuteNonQueryAsync(ct);
     }
 }
