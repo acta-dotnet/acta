@@ -802,6 +802,8 @@
   - Debug claims only the targeted id, runs it in-process to Succeeded, and result surfaces the payload
   - Debug on a finished laned job restarts it in place and runs it when its lane is free
   - Debug on a finished laned job restarted behind a live member reports it Blocked and stops
+  - Debug retries a transient row-lock skip while the job stays Ready and due
+  - Debug stops at once without retrying when a Ready job is not yet due
   - Events verb prints the job timeline after a run
 
 ### Cancel Pause Resume Restart apply legal transitions and audit

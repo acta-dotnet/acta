@@ -87,7 +87,8 @@ internal sealed class CliCommandHost(CliInvocation invocation, IServiceProvider 
                 invocation.Namespaces,
                 output,
                 error,
-                ledgers: services.GetService<LedgerRegistry>()
+                ledgers: services.GetService<LedgerRegistry>(),
+                clock: services.GetService<IClockOperations>()
             );
             return await runner.RunAsync(command, ct);
         }

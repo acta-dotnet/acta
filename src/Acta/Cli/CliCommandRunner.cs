@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 
 namespace Acta;
@@ -15,7 +16,8 @@ internal sealed class CliCommandRunner(
     TextWriter output,
     TextWriter error,
     Func<string?>? clipboard = null,
-    LedgerRegistry? ledgers = null
+    LedgerRegistry? ledgers = null,
+    IClockOperations? clock = null
 )
 {
     private const int ExitOk = 0;
@@ -26,6 +28,8 @@ internal sealed class CliCommandRunner(
     private const string IdPrefix = "id:";
 
     private static readonly TimeSpan HeartbeatPumpInterval = TimeSpan.FromSeconds(45);
+    private static readonly TimeSpan DebugClaimRetryBudget = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan DebugClaimRetryDelay = TimeSpan.FromMilliseconds(25);
 
     public async Task<int> RunAsync(CliCommand command, CancellationToken ct)
     {
@@ -300,9 +304,8 @@ internal sealed class CliCommandRunner(
     /// Runs an existing job in this process for debugging: starts the owning worker on the deployed catalog, whatever
     /// build this is, resets a non-Ready job via restart semantics (a laned job restarted Blocked is reported, not
     /// run), then claims exactly that id and dispatches through the normal runner pipeline. Only this one job runs:
-    /// the worker's claim loop never starts. A live worker stealing the row between reset and claim surfaces as not
-    /// claimable; the race is accepted. The exit code reflects the attempt: a thrown handler counts as failed even
-    /// when the retry budget re-arms the job.
+    /// the worker's claim loop never starts. Transient SKIP LOCKED / READPAST skips retry briefly while the row stays
+    /// Ready and due; a live worker taking the row surfaces as not claimable. The exit code reflects the attempt.
     /// </summary>
     private async Task<int> DebugAsync(GetJobResponse snapshot, bool json, bool breakAtHandler, string actor, CancellationToken ct)
     {
@@ -366,23 +369,7 @@ internal sealed class CliCommandRunner(
                 );
             }
 
-            // A debugger paused at a breakpoint easily outlives the lease TTL; pump the worker
-            // heartbeat so the in-flight lease keeps extending while the handler is stopped.
-            var runTask = runtime.RunOnceAsync(snapshot.JobNamespace, jobId, ct);
-            while (await Task.WhenAny(runTask, Task.Delay(HeartbeatPumpInterval, ct)) != runTask)
-            {
-                try
-                {
-                    await runtime.RunHeartbeatOnceAsync(ct);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    // Lease extension is best effort here; a missed tick only risks a steal, but the
-                    // operator watching this run should still see that a tick failed.
-                    await error.WriteLineAsync($"debug: heartbeat pump tick failed ({ex.Message}); lease may lapse.");
-                }
-            }
-            var outcome = await runTask;
+            var outcome = await ClaimAndRunDebugAsync(runtime, snapshot.JobNamespace, jobId, ct);
 
             if (outcome == RunOnceStatus.NothingClaimed)
             {
@@ -404,5 +391,94 @@ internal sealed class CliCommandRunner(
             DebugBreak.Requested = false;
             await runtime.StopAsync(CancellationToken.None);
         }
+    }
+
+    private async Task<RunOnceStatus> ClaimAndRunDebugAsync(WorkerRuntime runtime, string jobNamespace, long jobId, CancellationToken ct)
+    {
+        Stopwatch? elapsed = null;
+        while (true)
+        {
+            var outcome = await RunOnceWithHeartbeatAsync(runtime, jobNamespace, jobId, ct);
+            if (outcome != RunOnceStatus.NothingClaimed)
+            {
+                return outcome;
+            }
+
+            if ((elapsed is not null && elapsed.Elapsed >= DebugClaimRetryBudget) || !await StillClaimableAsync(jobId, ct))
+            {
+                return outcome;
+            }
+
+            elapsed ??= Stopwatch.StartNew();
+            await Task.Delay(DebugClaimRetryDelay, ct);
+        }
+    }
+
+    private async Task<RunOnceStatus> RunOnceWithHeartbeatAsync(
+        WorkerRuntime runtime,
+        string jobNamespace,
+        long jobId,
+        CancellationToken ct
+    )
+    {
+        // A debugger paused at a breakpoint easily outlives the lease TTL; pump the worker
+        // heartbeat so the in-flight lease keeps extending while the handler is stopped.
+        var runTask = runtime.RunOnceAsync(jobNamespace, jobId, ct);
+        var runAwaited = false;
+        using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try
+        {
+            while (true)
+            {
+                var finished = await Task.WhenAny(runTask, Task.Delay(HeartbeatPumpInterval, delayCts.Token));
+                if (finished == runTask)
+                {
+                    await delayCts.CancelAsync();
+                    runAwaited = true;
+                    return await runTask;
+                }
+
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    await runtime.RunHeartbeatOnceAsync(ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    // Lease extension is best effort here; a missed tick only risks a steal, but the
+                    // operator watching this run should still see that a tick failed.
+                    await error.WriteLineAsync($"debug: heartbeat pump tick failed ({ex.Message}); lease may lapse.");
+                }
+            }
+        }
+        finally
+        {
+            if (!runAwaited)
+            {
+                _ = runTask.ContinueWith(
+                    static late => _ = late.Exception,
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default
+                );
+            }
+        }
+    }
+
+    private async ValueTask<bool> StillClaimableAsync(long jobId, CancellationToken ct)
+    {
+        var current = await jobs.GetAsync(JobLookup.ById(jobId), ct);
+        if (current is null || current.Status != JobStatusCode.Ready)
+        {
+            return false;
+        }
+
+        if (current.NextRunAtUtc is not { } due)
+        {
+            return true;
+        }
+
+        var now = clock is not null ? await clock.GetUtcNowAsync(ct) : DateTime.UtcNow;
+        return due <= now.AddSeconds(1);
     }
 }

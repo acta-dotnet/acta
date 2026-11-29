@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -176,6 +177,61 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.Equal(JobStatusCode.Ready, (await Jobs.GetStatusAsync(follower, ct))?.Status);
     }
 
+    [Fact(DisplayName = "Debug retries a transient row-lock skip while the job stays Ready and due")]
+    public async Task Debug_retries_a_transient_row_lock_skip()
+    {
+        Assert.SkipWhen(Db.Provider == DbProvider.Sqlite, "SQLite runs one writer at a time, so no second session can hold the row.");
+        var ct = TestContext.Current.CancellationToken;
+        var enqueued = await EnqueueJobAsync(Unique("cli-debug-retry"), ct);
+
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var blocker = await RowLockGate.HoldAsync(Db, connection, "jobs_state", "job_id", enqueued.JobId, ct);
+        var firstMiss = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new SpyClock(Services.GetRequiredService<IClockOperations>(), async token =>
+        {
+            firstMiss.TrySetResult();
+            await released.Task.WaitAsync(SpecWaits.Gate, token);
+        });
+        var runner = CreateRunner(out var output, clock);
+
+        var debug = runner.RunAsync(Parse($"debug {enqueued.JobRef}"), ct);
+        try
+        {
+            await firstMiss.Task.WaitAsync(SpecWaits.Gate, ct);
+            await blocker.RollbackAsync(ct);
+        }
+        finally
+        {
+            released.TrySetResult();
+        }
+
+        Assert.Equal(0, await debug);
+        Assert.Contains("run: completed", output.ToString());
+        Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+    }
+
+    [Fact(DisplayName = "Debug stops at once without retrying when a Ready job is not yet due")]
+    public async Task Debug_stops_at_once_when_ready_job_is_not_due()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var enqueued = await EnqueueJobAsync(Unique("cli-debug-future"), ct, delaySeconds: 600);
+        var reads = 0;
+        var clock = new SpyClock(Services.GetRequiredService<IClockOperations>(), _ =>
+        {
+            Interlocked.Increment(ref reads);
+            return ValueTask.CompletedTask;
+        });
+        var runner = CreateRunner(out var output, clock);
+
+        var exit = await runner.RunAsync(Parse($"debug {enqueued.JobRef}"), ct);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("was not claimable", output.ToString());
+        Assert.Equal(1, Volatile.Read(ref reads));
+        Assert.Equal(JobStatusCode.Ready, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
+    }
+
     [Fact(DisplayName = "Events verb prints the job timeline after a run")]
     public async Task Events_prints_the_job_timeline_after_a_run()
     {
@@ -192,10 +248,30 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.Contains("job.execution-succeeded", text);
     }
 
-    private CliCommandRunner CreateRunner(out StringWriter output)
+    private CliCommandRunner CreateRunner(out StringWriter output, IClockOperations? clock = null)
     {
         output = new StringWriter();
-        return new CliCommandRunner(Jobs, Operations, [Runtime], [TestNamespace], output, output);
+        return new CliCommandRunner(
+            Jobs,
+            Operations,
+            [Runtime],
+            [TestNamespace],
+            output,
+            output,
+            clock: clock ?? Services.GetRequiredService<IClockOperations>()
+        );
+    }
+
+    private sealed class SpyClock(IClockOperations inner, Func<CancellationToken, ValueTask> onRead) : IClockOperations
+    {
+        public async ValueTask<DateTime> GetUtcNowAsync(CancellationToken ct)
+        {
+            var now = await inner.GetUtcNowAsync(ct);
+            await onRead(ct);
+            return now;
+        }
+
+        public ValueTask<DateTime> GetUtcNowAsync(DbTransaction transaction, CancellationToken ct) => inner.GetUtcNowAsync(transaction, ct);
     }
 
     private static CliCommand Parse(string commandLine)
@@ -211,7 +287,7 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             ct
         );
 
-    private async Task<EnqueueJobResponse> EnqueueJobAsync(string idempotencyKey, CancellationToken ct)
+    private async Task<EnqueueJobResponse> EnqueueJobAsync(string idempotencyKey, CancellationToken ct, int? delaySeconds = null)
     {
         var serializers = Services.GetRequiredService<IJobPayloadSerializerRegistry>();
         var payload = serializers.Resolve(JobPayloadFormat.Json.Id).Serialize(new AddNumbers(2, 3));
@@ -223,7 +299,8 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
                 Input: payload,
                 IdempotencyKey: idempotencyKey,
                 CorrelationKey: null,
-                Priority: null
+                Priority: null,
+                DelaySeconds: delaySeconds
             ),
             ct
         );
