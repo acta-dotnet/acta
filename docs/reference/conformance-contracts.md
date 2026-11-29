@@ -281,6 +281,7 @@
   - A raise after the incident resolved opens a fresh row with fresh delivery, leaving the resolved row resolved
   - A held raise answers its identity's open row, not a resolved one of the same stamp under a higher id
   - A held raise with no open row answers the newer of two resolved incidents at one stamp, by its mark
+  - A replayed projected raise behind a resolved incident's mark leaves a newer unmarked open incident untouched
   - Bounded prose truncates to column width
   - AlertAsync stamps the Manual kind and carries the caller's deduplication key
   - ResolveAlertAsync resolves the open incident by its key, with the job's ref as actor, and then finds none open

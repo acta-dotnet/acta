@@ -60,7 +60,8 @@ BEGIN TRY
     );
 
     -- The identity's one OPEN row absorbs the repeat and a resolved one is left for the insert arm below. The seek is
-    -- pinned to the index every alert deleter locks first (docs/sql-internals.md, "Alert lock order").
+    -- pinned to the index every alert deleter locks first (docs/sql-internals.md, "Alert lock order"), and the ghost
+    -- guard holds back a replay any resolved row of the identity already absorbed.
     UPDATE ja
     SET
         job_id = @p_job_id,
@@ -84,6 +85,14 @@ BEGIN TRY
             @p_source_execution_number IS NULL
             OR ja.last_projected_execution_number IS NULL
             OR @p_source_execution_number > ja.last_projected_execution_number
+        )
+        AND NOT EXISTS (
+            SELECT 1
+            FROM {{schema}}.alerts AS g WITH (FORCESEEK (ix_alerts_deduplication_key_identity (namespace_id, deduplication_key)))
+            WHERE
+                g.namespace_id = @v_ns
+                AND g.deduplication_key = @p_deduplication_key
+                AND g.last_projected_execution_number >= @p_source_execution_number
         );
 
     IF NOT EXISTS (SELECT 1 FROM @updated)

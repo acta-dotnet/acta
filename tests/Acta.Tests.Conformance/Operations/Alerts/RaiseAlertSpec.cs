@@ -236,6 +236,40 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal((newer.OccurrenceCount, 3L, newer.AlertRef), (held.OccurrenceCount, held.LastProjectedExecutionNumber, held.AlertRef));
     }
 
+    [Fact(DisplayName = "A replayed projected raise behind a resolved incident's mark leaves a newer unmarked open incident untouched")]
+    public async Task Replayed_projected_raise_behind_a_resolved_mark_leaves_an_unmarked_open_row_untouched()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var store = Services.GetRequiredService<AlertsOperations>();
+        await store.RaiseAlertAsync(Projected(sourceExecutionNumber: 5), ct);
+        await ResolveOpenAsync(ct);
+
+        // A manual raise opens a fresh incident with no projection mark while the closed row keeps mark 5.
+        await RunAsync(Db, deduplicationKey: "projected-key", title: "manual", ct);
+        var openBefore = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct), a => a.ResolvedAtUtc is null);
+        Assert.Equal(1, openBefore.OccurrenceCount);
+        Assert.Null(openBefore.LastProjectedExecutionNumber);
+
+        // Attempts 4 and 5 are already absorbed by the closed incident: each replay writes nothing and answers the open row.
+        foreach (var replay in new[] { 4L, 5L })
+        {
+            var held = await store.RaiseAlertAsync(Projected(sourceExecutionNumber: replay), ct);
+            var openAfter = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct), a => a.ResolvedAtUtc is null);
+            Assert.Equal(
+                (openBefore.AlertRef, 1, (long?)null, "manual"),
+                (openAfter.AlertRef, openAfter.OccurrenceCount, openAfter.LastProjectedExecutionNumber, openAfter.Title)
+            );
+            Assert.Equal((1, (long?)null, openBefore.AlertRef), (held.OccurrenceCount, held.LastProjectedExecutionNumber, held.AlertRef));
+        }
+
+        // A manual repeat and a strictly newer projected attempt still advance the open incident.
+        await RunAsync(Db, deduplicationKey: "projected-key", title: "manual-2", ct);
+        var advanced = await store.RaiseAlertAsync(Projected(sourceExecutionNumber: 6), ct);
+        var updated = Assert.Single(await ReadAlertsAsync(TestNamespaceId, ct), a => a.ResolvedAtUtc is null);
+        Assert.Equal((openBefore.AlertRef, 3, 6L), (updated.AlertRef, updated.OccurrenceCount, updated.LastProjectedExecutionNumber));
+        Assert.Equal((3, 6L, openBefore.AlertRef), (advanced.OccurrenceCount, advanced.LastProjectedExecutionNumber, advanced.AlertRef));
+    }
+
     [Fact(DisplayName = "Bounded prose truncates to column width")]
     public async Task Bounded_prose_is_truncated_to_column_width()
     {

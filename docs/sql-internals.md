@@ -506,7 +506,7 @@ finds the job gone is refused, so no alert outlives its job.
 - On SQL Server a row that has a deduplication identity is locked through its
   `ix_alerts_deduplication_key_identity` key before the row itself. `raise_alert` takes `sp_getapplock`,
   exclusive and owned by the transaction, on `<schema>.alert:<namespace id>:<key>` after the job row, then
-  seeks that index under `UPDLOCK`, pinned by name, and its two reads of the identity seek the same index; a
+  seeks that index under `UPDLOCK`, pinned by name, and its reads of the identity seek the same index; a
   refusal raises 51205. Under `HOLDLOCK` the seek range-locked the identity's next key, so raises of
   neighbouring identities waited on each other, and a read left unpinned held an `ix_alerts_delivery_due`
   key while it waited for a row retention had deleted. Every retention delete that deletes alerts locks
