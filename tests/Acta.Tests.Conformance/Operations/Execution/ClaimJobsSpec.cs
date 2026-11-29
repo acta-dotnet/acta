@@ -147,16 +147,50 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         var (_, _, leaseTtl, ns, workerId) = await ClaimDepsAsync(ct);
         var excludedDefinitionId = DefinitionId(ExcludedJob);
 
+        // Explicit past due instants keep cross-node clock skew from hiding the High row behind now(), while keeping
+        // High both enqueued after and due after Normal so only priority puts it first.
+        var dbNow = await Services.GetRequiredService<IActaClock>().GetUtcNowAsync(ct);
         var excludedJobs = new List<long>();
         for (var i = 0; i < 3; i++)
         {
-            excludedJobs.Add((await EnqueueExcludedAsync(ct)).JobId);
+            excludedJobs.Add((await EnqueueExcludedAsync(ct, dbNow.AddMinutes(-2))).JobId);
         }
-        var normal = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, SupportedJob, JobPayload.None), ct);
-        var high = await Jobs.EnqueueAsync(
-            new EnqueueJobRequest(TestNamespace, SupportedJob, JobPayload.None, Priority: JobPriorityCode.High),
+        var normal = await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(TestNamespace, SupportedJob, JobPayload.None, NextRunAtUtc: dbNow.AddMinutes(-2)),
             ct
         );
+        var high = await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(
+                TestNamespace,
+                SupportedJob,
+                JobPayload.None,
+                Priority: JobPriorityCode.High,
+                NextRunAtUtc: dbNow.AddMinutes(-1)
+            ),
+            ct
+        );
+
+        // On CockroachDB parallel commits resolve write intents asynchronously, so a SKIP LOCKED claim can skip the
+        // just-committed High row and take Normal instead. Wait for a non-mutating SKIP LOCKED probe on the High band
+        // to see the row before judging the single-row priority claim.
+        if (Db.Provider == DbProvider.Postgres && IntegrationConfig.PostgresServer == PgServer.CockroachDb)
+        {
+            await SpecWaits.RepeatUntilAsync(
+                async () =>
+                {
+                    await using var conn = await Db.OpenConnectionAsync(ct);
+                    await using var cmd = conn.CreateCommand();
+                    cmd.CommandText =
+                        $"SELECT r.job_id FROM {Db.Qualify("jobs_state")} r "
+                        + $"WHERE r.namespace_id = {ns} AND r.job_priority_code = {(int)JobPriorityCode.High} "
+                        + "AND r.job_status_code IN (10, 20) AND r.next_run_at_utc IS NOT NULL AND r.next_run_at_utc <= now() "
+                        + "ORDER BY r.next_run_at_utc ASC, r.job_id ASC LIMIT 1 FOR SHARE SKIP LOCKED";
+                    return await cmd.ExecuteScalarAsync(ct) is long seen && seen == high.JobId;
+                },
+                ready => ready,
+                ct
+            );
+        }
 
         // The exclusion narrows the candidate set and nothing else: a one-row claim still takes the
         // last-enqueued High row ahead of the Normal one it was enqueued after.
@@ -315,8 +349,11 @@ public sealed class ClaimJobsSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
 
     private const string SupportedJob = "failures-audit-probe";
 
-    private async Task<EnqueueJobResponse> EnqueueExcludedAsync(CancellationToken ct) =>
-        await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, ExcludedJob, JobPayload.Json(new AddNumbers(2, 3))), ct);
+    private async Task<EnqueueJobResponse> EnqueueExcludedAsync(CancellationToken ct, DateTime? nextRunAtUtc = null) =>
+        await Jobs.EnqueueAsync(
+            new EnqueueJobRequest(TestNamespace, ExcludedJob, JobPayload.Json(new AddNumbers(2, 3)), NextRunAtUtc: nextRunAtUtc),
+            ct
+        );
 
     private int DefinitionId(string jobName) =>
         Runtime.TryGetDefinitionId(jobName, out var id)

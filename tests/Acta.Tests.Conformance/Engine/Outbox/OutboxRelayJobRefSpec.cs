@@ -32,10 +32,12 @@ public sealed class OutboxRelayJobRefSpec : OutboxRelayIntegrationBase
         }
 
         Assert.Equal(7, staged.Value.Version);
-        Assert.Equal(
-            new OutboxTickSummary(1, 1, 0, 0, 0),
-            (await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct)).Summary
+        var (summary, _) = await SpecWaits.RepeatUntilAsync(
+            () => Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct),
+            tick => tick.Summary.Claimed > 0,
+            ct
         );
+        Assert.Equal(new OutboxTickSummary(1, 1, 0, 0, 0), summary);
         var job = await Jobs.GetAsync(staged, ct);
         Assert.NotNull(job);
         Assert.Equal((TestNamespace, "echo"), (job.JobNamespace, job.JobName));
@@ -123,7 +125,15 @@ public sealed class OutboxRelayJobRefSpec : OutboxRelayIntegrationBase
             (await SourceStore.RequeueQuarantinedAsync(new RequeueQuarantinedOutboxCommand([seed.JobRef]), ct)).JobRefs
         );
 
-        await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct);
+        await SpecWaits.RepeatUntilAsync(
+            async () =>
+            {
+                await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct);
+                return await Fixture.CountOutboxAsync(SourceTable);
+            },
+            remaining => remaining == 0,
+            ct
+        );
 
         Assert.NotNull(await Jobs.GetAsync(new JobRef(seed.JobRef), ct));
         Assert.Equal(0, await Fixture.CountOutboxAsync(SourceTable));
@@ -137,7 +147,15 @@ public sealed class OutboxRelayJobRefSpec : OutboxRelayIntegrationBase
         Assert.Equal(4, seed.JobRef.Version);
         await Fixture.SeedOutboxRowAsync(SourceTable, seed);
 
-        await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct);
+        await SpecWaits.RepeatUntilAsync(
+            async () =>
+            {
+                await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct);
+                return await Fixture.CountOutboxAsync(SourceTable);
+            },
+            remaining => remaining == 0,
+            ct
+        );
 
         Assert.NotNull(await Jobs.GetAsync(new JobRef(seed.JobRef), ct));
     }

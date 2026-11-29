@@ -27,7 +27,15 @@ public sealed class OutboxLaneOrderSpec : OutboxRelayIntegrationBase
             [Step("first-" + TestId, JobPriorityCode.Bulk), Step("second-" + TestId, JobPriorityCode.Critical)]
         );
 
-        await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct);
+        await SpecWaits.RepeatUntilAsync(
+            async () =>
+            {
+                await Relay(SourceStore, OwnedSubmission).RunTickAsync(TickOptions(), ct);
+                return await Fixture.CountOutboxAsync(SourceTable);
+            },
+            remaining => remaining == 0,
+            ct
+        );
 
         var first = await ReadJobAsync((await JobAsync("first-" + TestId, ct)).JobId, ct);
         var second = await ReadJobAsync((await JobAsync("second-" + TestId, ct)).JobId, ct);

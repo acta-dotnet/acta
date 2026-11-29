@@ -53,28 +53,57 @@ internal static class LockWaitProbe
         CancellationToken ct
     )
     {
-        int? blockerSession = blocker is null ? null : await SessionIdAsync(db.Provider, blocker, ct);
-        await using var connection = await db.OpenConnectionAsync(ct);
-        var deadline = DateTime.UtcNow + SpecWaits.Gate;
-        while (DateTime.UtcNow < deadline)
+        var isYugabyte = db.Provider == DbProvider.Postgres && IntegrationConfig.PostgresServer == PgServer.YugabyteDb;
+        int? blockerSession = blocker is null || isYugabyte ? null : await SessionIdAsync(db.Provider, blocker, ct);
+        string? blockerXid = blocker is null || !isYugabyte ? null : await YugabyteTransactionIdAsync(blocker, ct);
+        var connections = await OpenProbeConnectionsAsync(db, isYugabyte, ct);
+        try
         {
-            if (operation.IsCompleted)
+            var deadline = DateTime.UtcNow + SpecWaits.Gate;
+            while (DateTime.UtcNow < deadline)
             {
-                await operation;
-                throw new InvalidOperationException($"The operation running '{sqlFragment}' finished without waiting on a {kind} lock.");
+                if (operation.IsCompleted)
+                {
+                    await operation;
+                    throw new InvalidOperationException(
+                        $"The operation running '{sqlFragment}' finished without waiting on a {kind} lock."
+                    );
+                }
+
+                long waiting = 0;
+                foreach (var connection in connections)
+                {
+                    waiting += await CountWaitersAsync(
+                        db.Provider,
+                        db.Schema,
+                        connection,
+                        sqlFragment,
+                        kind,
+                        blockerSession,
+                        blockerXid,
+                        ct
+                    );
+                }
+
+                if (waiting >= sessions)
+                {
+                    return;
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(20), ct);
             }
 
-            if (await CountWaitersAsync(db.Provider, db.Schema, connection, sqlFragment, kind, blockerSession, ct) >= sessions)
-            {
-                return;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(20), ct);
+            throw new TimeoutException(
+                $"Fewer than {sessions} sessions running '{sqlFragment}' waited on a {kind} lock within {SpecWaits.Gate.TotalSeconds:0} s."
+            );
         }
-
-        throw new TimeoutException(
-            $"Fewer than {sessions} sessions running '{sqlFragment}' waited on a {kind} lock within {SpecWaits.Gate.TotalSeconds:0} s."
-        );
+        finally
+        {
+            foreach (var connection in connections)
+            {
+                await connection.DisposeAsync();
+            }
+        }
     }
 
     private static async Task<int> SessionIdAsync(DbProvider provider, DbTransaction transaction, CancellationToken ct)
@@ -85,6 +114,100 @@ internal static class LockWaitProbe
         return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    private static async Task<string> YugabyteTransactionIdAsync(DbTransaction transaction, CancellationToken ct)
+    {
+        await using var cmd = transaction.Connection!.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = "SELECT b.yb_backend_xid::text FROM pg_stat_activity b WHERE b.pid = pg_backend_pid()";
+        var xid = Convert.ToString(await cmd.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture);
+        if (string.IsNullOrEmpty(xid))
+        {
+            throw new InvalidOperationException("Blocker transaction has no YugabyteDB transaction id.");
+        }
+
+        return xid;
+    }
+
+    private static async Task<List<DbConnection>> OpenProbeConnectionsAsync(IDbSession db, bool isYugabyte, CancellationToken ct)
+    {
+        var first = await db.OpenConnectionAsync(ct);
+        if (!isYugabyte || IntegrationConfig.PostgresConnectionString is not { } rawConnectionString)
+        {
+            return [first];
+        }
+
+        DbProviderFactory? factory;
+        DbConnectionStringBuilder? builder;
+        string database;
+        string[] hosts;
+        try
+        {
+            factory = DbProviderFactories.GetFactory(first);
+            builder = factory?.CreateConnectionStringBuilder();
+            if (factory is null || builder is null)
+            {
+                return [first];
+            }
+
+            builder.ConnectionString = rawConnectionString;
+            if (!builder.TryGetValue("Host", out var rawHost))
+            {
+                return [first];
+            }
+
+            hosts = Convert
+                .ToString(rawHost, System.Globalization.CultureInfo.InvariantCulture)!
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            if (hosts.Length <= 1)
+            {
+                return [first];
+            }
+
+            database = first.Database;
+        }
+        catch
+        {
+            await first.DisposeAsync();
+            throw;
+        }
+
+        await first.DisposeAsync();
+
+        builder["Database"] = database;
+        builder.Remove("Load Balance Hosts");
+        builder.Remove("Target Session Attributes");
+
+        var opened = new List<DbConnection>(hosts.Length);
+        try
+        {
+            foreach (var host in hosts)
+            {
+                var nodeBuilder = factory.CreateConnectionStringBuilder()!;
+                nodeBuilder.ConnectionString = builder.ConnectionString;
+                nodeBuilder["Host"] = host;
+
+                var conn = factory.CreateConnection()
+                    ?? throw new InvalidOperationException("The database provider factory returned no connection.");
+                opened.Add(conn);
+                conn.ConnectionString = nodeBuilder.ConnectionString;
+                await conn.OpenAsync(ct);
+            }
+
+            return opened;
+        }
+        catch
+        {
+            foreach (var conn in opened)
+            {
+                await conn.DisposeAsync();
+            }
+
+            throw;
+        }
+    }
+
     private static async Task<long> CountWaitersAsync(
         DbProvider provider,
         string schema,
@@ -92,6 +215,7 @@ internal static class LockWaitProbe
         string sqlFragment,
         LockWait kind,
         int? blockerSession,
+        string? blockerXid,
         CancellationToken ct
     )
     {
@@ -134,20 +258,17 @@ internal static class LockWaitProbe
         else if (IntegrationConfig.PostgresServer == PgServer.YugabyteDb)
         {
             // YugabyteDB reports every lock wait as an RPC wait and leaves pg_blocking_pids empty. pg_locks names a waiting
-            // transaction and the transactions blocking it, and pg_stat_activity names each session's transaction. That view
-            // is node-local, so on a cluster the probe sees only the waiters on its own node. By default pg_locks leaves out
-            // a transaction younger than a second and lists at most 16, which hides a waiter behind busier neighbours.
+            // transaction and the transactions blocking it, and pg_stat_activity names each session's transaction. Because
+            // pg_stat_activity is node-local, on a multi-host cluster OpenProbeConnectionsAsync polls every host using the
+            // blocker's cluster-wide transaction id. By default pg_locks leaves out a transaction younger than a second and
+            // lists at most 16, which hides a waiter behind busier neighbours.
             cmd.CommandText =
                 "SET yb_locks_min_txn_age = 0; SET yb_locks_max_transactions = 2147483647; "
                 + "SELECT count(DISTINCT a.pid) FROM pg_stat_activity a "
                 + "JOIN pg_locks l ON NOT l.granted AND l.ybdetails->>'transactionid' = a.yb_backend_xid::text "
                 + "WHERE a.datname = current_database() AND a.pid <> pg_backend_pid() AND a.query LIKE @p_sql AND "
                 + (kind == LockWait.ApplicationLock ? "l.locktype = 'advisory'" : "l.locktype <> 'advisory'")
-                + (
-                    blockerSession is null
-                        ? ""
-                        : " AND l.ybdetails->'blocked_by' ? (SELECT b.yb_backend_xid::text FROM pg_stat_activity b WHERE b.pid = @p_blocker)"
-                );
+                + (blockerXid is null ? "" : " AND l.ybdetails->'blocked_by' ? @p_blocker_xid");
         }
         else
         {
@@ -164,6 +285,10 @@ internal static class LockWaitProbe
         if (blockerSession is { } session)
         {
             AddParameter(cmd, "@p_blocker", session);
+        }
+        if (blockerXid is not null)
+        {
+            AddParameter(cmd, "@p_blocker_xid", blockerXid);
         }
 
         return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture);
