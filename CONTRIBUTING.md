@@ -669,7 +669,7 @@ A type is `{Subject}{Role}`, one suffix per role.
 ### Public identity: refs and the wire boundary
 
 **A database integer is never a wire identity.** Surrogate keys are the engine's own bookkeeping: they
-are dense, guessable, recycled by a restored backup, and meaningless to anyone outside the schema.
+are guessable, recycled by a restored backup, and meaningless to anyone outside the schema.
 Its integer stays behind the boundary; the entity's naming determines its public identity.
 
 **Rule A: refs are for entities without a stable unique name.** Apply the same rule to every entity:
@@ -688,7 +688,7 @@ feature; names and paths remain convenient lookups. A new declaration under a di
 the normal named-entity rule. Numeric ids remain internal, subject to the in-process and SQL exceptions
 below.
 
-Event positions and counters are not caught by this rule - `eventId`,
+Event ids and counters are not caught by this rule - `eventId`,
 `executionNumber`, `occurrenceCount`, `failureCount`, `version` are *values*, and a value is allowed to
 be a number, written as a string of digits on the wire when it can pass 2^53, as `eventId` can.
 

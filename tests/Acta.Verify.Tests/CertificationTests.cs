@@ -81,6 +81,37 @@ public sealed class CertificationTests
     }
 
     [Fact]
+    public void Lane_order_names_an_overtake_by_its_stamps_whichever_way_the_ids_run()
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        // Both lanes hand out ids against write order. Lane 1 ran in order, although job 2's note carries a lower id than
+        // job 1's earlier finish; lane 2 was overtaken, job 4 noting its start before job 3 finished.
+        Execute(
+            db,
+            $"""
+            CREATE TABLE jobs_state (job_id INTEGER, lane_id INTEGER, lane_position INTEGER);
+            CREATE TABLE events (event_id INTEGER, entity_code INTEGER, entity_id INTEGER, event_code INTEGER, created_at_utc TEXT);
+            INSERT INTO jobs_state VALUES (1, 1, 1), (2, 1, 2), (3, 2, 1), (4, 2, 2);
+            INSERT INTO events VALUES
+                (900, {Job}, 1, {Succeeded}, '2026-01-01T10:00:01.000Z'), (100, {Job}, 2, {Note}, '2026-01-01T10:00:02.000Z'),
+                (400, {Job}, 4, {Note}, '2026-01-01T10:00:01.000Z'), (300, {Job}, 3, {Succeeded}, '2026-01-01T10:00:02.000Z');
+            """
+        );
+
+        using var command = db.CreateCommand();
+        command.CommandText = Check("lane-order");
+        using var reader = command.ExecuteReader();
+        List<(long Earlier, long Later)> overtaken = [];
+        while (reader.Read())
+        {
+            overtaken.Add((reader.GetInt64(reader.GetOrdinal("earlier_job")), reader.GetInt64(reader.GetOrdinal("later_job"))));
+        }
+
+        Assert.Equal([(3L, 4L)], overtaken);
+    }
+
+    [Fact]
     public void The_runner_parses_every_check()
     {
         // The runner reads certify.sql once, in its type initializer, and a statement it cannot place throws there.

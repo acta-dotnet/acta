@@ -38,6 +38,12 @@ internal sealed class DbColumnAttribute : Attribute
     public bool CaseExact { get; init; }
 
     /// <summary>
+    /// How many values an identity column's sequence reserves at a time on PostgreSQL, rendered as its <c>CACHE</c>; 0 keeps
+    /// the default of one. SQL Server's identity caches by default and SQLite has no such setting, so neither renders it.
+    /// </summary>
+    public int IdentityCache { get; init; }
+
+    /// <summary>
     /// Server-side default. <see cref="DbDefault.None"/> emits no DEFAULT clause (caller supplies the
     /// value at INSERT); any other value renders the provider-native DEFAULT clause (mapping table on
     /// <see cref="DbDefault"/>). The generator emits <c>ACTA0403</c> on

@@ -66,7 +66,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
                 + "END"
             : null;
 
-    public override string RenderIdentity() => " IDENTITY(1,1)";
+    public override string RenderIdentity(ColumnModel c) => " IDENTITY(1,1)";
 
     // PAGE compression suits large/cold tables (events), not small or insert-hot ones, so it is a
     // per-table opt-in via [DbTable(PageCompression = true)].

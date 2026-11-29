@@ -144,10 +144,11 @@ never waits for a row: it skips one another transaction holds (`READPAST` on SQL
 LOCKED` on PostgreSQL), in its read of the held rows and in its renewal. It answers each pair with a
 flag saying whether it was renewed, a pair whose row it skipped among them, and leaves out only a pair
 whose row it read and found no longer leased by the worker at that execution. A row already deleted
-reads like a held one, so an attempt whose job was cancelled and purged within one beat stops at its
-lease deadline rather than the next beat. A child's completion
-locks its own `jobs_state` row and then its parent's, the reverse of `job_id` order, so a renewal that
-waited on either would deadlock with it when one worker runs both. The caller cancels an attempt only
+reads like a held one, so an attempt whose job row is gone stops at its lease deadline rather than the
+next beat. A child's completion
+locks its own `jobs_state` row and then its parent's, an order no `job_id` sort can match, since a cached
+id need not exceed its parent's, so a renewal that waited on either would deadlock with it when one worker
+runs both. The caller cancels an attempt only
 when its pair is not answered, and moves its lease deadline only when the row was renewed. A handler write holds its job's row to commit
 ("Execution fence"), so the worker asks again for a skipped row a few times within the beat, each ask skipping like
 the first; a row still skipped is renewed on the next beat, well inside the lease window. The lock holds renew first and without skipping, then the `jobs_state` rows with
@@ -682,6 +683,24 @@ PostgreSQL-compatible server takes the same lock.
 - A key that arrives as a value, a calendar name or an installer key, is bound as its number.
 - `complete_executions` and `reclaim_stuck_jobs` take the schedules key as their last argument, not as a number in their
   body, so a published script relocated to another schema installs routines that lock what their callers lock.
+
+### Job and event ids
+
+On PostgreSQL, CockroachDB and YugabyteDB, `jobs.job_id` and `events.event_id` are identities with `CACHE 100`. An
+uncached sequence costs a distributed server a write of its own for every id, and these two hand out an id for every
+job and every event.
+
+- A PostgreSQL or YugabyteDB session reserves 100 ids at its first draw and hands them out before it reserves more;
+  CockroachDB reserves them for the node (`PER NODE CACHE 100`). When Npgsql opens a pooled connection again, its reset
+  discards the ids the session reserved and did not use.
+- An id is therefore unique, but not dense and not in write order across sessions: a session can write a lower id
+  after another session wrote a higher one. No rule reads either order. A lane runs its members by position ("Lane lock
+  order"), and the alert projector reads a namespace's events by stamp, then execution number, then id.
+- `enqueue_jobs` draws a batch's ids with `nextval` on the identity's own sequence, `{schema}.jobs_job_id_seq`, so
+  the cache holds there too. The routine's grant names the same implicit sequence.
+- The other identities, `alerts`, `lanes` and the catalog tables, keep the server's default: one id at a time on
+  PostgreSQL and CockroachDB, and YugabyteDB's `ysql_sequence_cache_minval`. SQL Server's identity already reserves ids
+  for the whole server, and SQLite's `AUTOINCREMENT` reserves none.
 
 ## Provisioning, compatibility, and SQL access
 

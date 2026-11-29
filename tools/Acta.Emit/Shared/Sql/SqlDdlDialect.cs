@@ -80,7 +80,8 @@ internal abstract class SqlDdlDialect
 
     public abstract string RenderDefault(DbDefault d, ColumnModel c);
 
-    public abstract string RenderIdentity();
+    /// <summary>The allocation clause of an identity column, with its <see cref="ColumnModel.IdentityCache"/> where the dialect has one.</summary>
+    public abstract string RenderIdentity(ColumnModel c);
 
     /// <summary>
     /// Trailing <c>WITH (...)</c> clause for the table's <c>CREATE TABLE</c>, driven by the entity's

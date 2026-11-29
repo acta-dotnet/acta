@@ -330,8 +330,13 @@ WHERE  e.entity_code = 4 /* EntityCode.Job */ AND e.event_code = 15 /* EventCode
 -- earlier one finished for the last time, through kills, reclaims, and re-runs of the head. That is
 -- both halves of it at once: nothing overtakes, and no two members of a lane are ever in flight.
 --
--- No clock. `events.event_id` is assigned in insert order, and the settle that finishes a member promotes
--- the next in the same transaction, so everything the next member writes is inserted after that finish.
+-- The stamps order the two members. The settle that finishes a member promotes the next in the same
+-- transaction, so the next member's first attempt starts after that finish committed and stamps its note
+-- later. An event id orders nothing, because a session hands out ids it reserved earlier, and two events
+-- of different jobs that share a stamp are not ordered either, so a tie is no violation. A finish blocked
+-- on locks after its routine took its stamp can hide an overtake inside that wait, and a recorded clock
+-- that ran backwards can show one that did not happen.
+--
 -- The claim writes no event, so a member's start is its first note, which its first attempt writes on
 -- entering its body; a later member claimed early but silent until the earlier one finished escapes
 -- this check, and so does a member that writes no note at all. Consecutive pairs are enough: each
@@ -342,11 +347,11 @@ FROM   (SELECT r.lane_id, r.job_id,
                LEAD(r.job_id) OVER (PARTITION BY r.lane_id ORDER BY r.lane_position) AS next_job_id
         FROM   {s}jobs_state r
         WHERE  r.lane_id IS NOT NULL) p
-JOIN   (SELECT entity_id, MIN(event_id) AS first_start
+JOIN   (SELECT entity_id, MIN(created_at_utc) AS first_start
         FROM   {s}events
         WHERE  entity_code = 4 /* EntityCode.Job */ AND event_code = 15 /* EventCode.JobNoteRecorded */
         GROUP  BY entity_id) s ON s.entity_id = p.next_job_id
-LEFT   JOIN (SELECT entity_id, MAX(event_id) AS last_finish
+LEFT   JOIN (SELECT entity_id, MAX(created_at_utc) AS last_finish
              FROM   {s}events
              WHERE  entity_code = 4 /* EntityCode.Job */
                AND  event_code IN (

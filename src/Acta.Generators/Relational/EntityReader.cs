@@ -164,6 +164,7 @@ internal static class EntityReader
             IsCoded: kind.IsCoded,
             IsPrimaryKey: isPk,
             IsIdentity: isIdentity,
+            IdentityCache: ReadNamedArgInt(colAttr, "IdentityCache") ?? 0,
             IsConcurrencyToken: isVersion,
             EnumTypeName: kind.EnumTypeName,
             CodeKind: kind.CodeKind,
@@ -474,6 +475,26 @@ internal static class EntityChecks
                     ColumnMapping.Id,
                     propLoc,
                     $"[DbColumn] '{colName}' on '{cls.Name}' declares DbKind.{kindName} but the property CLR type is '{c.NonNullableTypeFqn}'"
+                )
+            );
+        }
+        if (c.IdentityCache != 0 && !c.IsIdentity)
+        {
+            diagnostics.Add(
+                new DiagnosticInfo(
+                    ColumnMapping.Id,
+                    propLoc,
+                    $"[DbColumn] '{colName}' on '{cls.Name}' sets IdentityCache but is not an identity column; no sequence would take it"
+                )
+            );
+        }
+        else if (c.IdentityCache < 0)
+        {
+            diagnostics.Add(
+                new DiagnosticInfo(
+                    ColumnMapping.Id,
+                    propLoc,
+                    $"[DbColumn] '{colName}' on '{cls.Name}' sets IdentityCache to {c.IdentityCache}; a cache counts at least one value"
                 )
             );
         }

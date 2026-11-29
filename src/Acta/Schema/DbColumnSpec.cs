@@ -17,6 +17,7 @@ internal sealed record DbColumnSpec(
     bool IsCoded = false,
     bool IsPrimaryKey = false,
     bool IsIdentity = false,
+    int IdentityCache = 0,
     bool IsConcurrencyToken = false,
     string? EnumTypeName = null,
     string? CodeKind = null,

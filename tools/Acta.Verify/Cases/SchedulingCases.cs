@@ -78,7 +78,8 @@ internal static class SchedulingCases
         var actual = await reader.OutcomesAsync(ct);
         var checks = OutcomeCheck.Reconcile(WorkloadModel.Expected(input), actual).ToList();
         var notes = await NotesAsync(operations, ct);
-        var entries = notes.Where(n => n.Message?.StartsWith("begin ", StringComparison.Ordinal) == true).OrderBy(n => n.EventId).ToArray();
+        // In the order the product reads events: an event id promises no write order.
+        var entries = notes.Where(IsBegin).OrderBy(n => n.CreatedAtUtc).ThenBy(n => n.ExecutionNumber).ThenBy(n => n.EventId).ToArray();
         checks.Add(
             new(
                 "witness-coverage",
@@ -89,13 +90,13 @@ internal static class SchedulingCases
         );
         if (scenario.Id is "lane-order-many" or "lane-order-hot")
         {
-            // Note ids are assigned in insert order, and a member's end note commits before the completion that
-            // promotes the next member, so the ids order the two notes without a clock.
-            var firstBegin = entries.GroupBy(e => e.EntityId).ToDictionary(g => g.Key, g => g.Min(e => e.EventId));
+            // A member's end note commits before the completion that promotes the next member, so the next member's
+            // begin note is stamped no earlier. Two jobs' notes that share a stamp are not ordered, so a tie passes.
+            var firstBegin = entries.GroupBy(e => e.EntityId).ToDictionary(g => g.Key, g => g.Min(e => e.CreatedAtUtc));
             var lastEnd = notes
                 .Where(n => n.Message?.StartsWith("end ", StringComparison.Ordinal) == true)
                 .GroupBy(n => n.EntityId)
-                .ToDictionary(g => g.Key, g => g.Max(n => n.EventId));
+                .ToDictionary(g => g.Key, g => g.Max(n => n.CreatedAtUtc));
             foreach (var lane in admitted.GroupBy(a => a.Lane, StringComparer.Ordinal))
             {
                 // In enqueue order, the order the lane runs them: a lane's job ids promise none.
@@ -106,7 +107,7 @@ internal static class SchedulingCases
                         lane.Key!,
                         members
                             .Zip(members.Skip(1))
-                            .All(p => firstBegin.GetValueOrDefault(p.Second) > lastEnd.GetValueOrDefault(p.First, long.MaxValue)),
+                            .All(p => firstBegin.GetValueOrDefault(p.Second) >= lastEnd.GetValueOrDefault(p.First, DateTime.MaxValue)),
                         "Each lane member first starts after the previous member last finished, including the retrying head."
                     )
                 );
@@ -116,9 +117,11 @@ internal static class SchedulingCases
         {
             var concurrency = 0;
             var maximum = 0;
-            foreach (var note in notes.OrderBy(e => e.EventId))
+            // By stamp, an end before a begin of the same stamp: two jobs' notes that share a stamp are not ordered, so
+            // they prove no overlap.
+            foreach (var note in notes.OrderBy(e => e.CreatedAtUtc).ThenBy(IsBegin))
             {
-                concurrency += note.Message?.StartsWith("begin ", StringComparison.Ordinal) == true ? 1 : -1;
+                concurrency += IsBegin(note) ? 1 : -1;
                 maximum = Math.Max(maximum, concurrency);
             }
             checks.Add(
@@ -201,6 +204,8 @@ internal static class SchedulingCases
             Instrumented: true
         );
     }
+
+    private static bool IsBegin(ListEventsItem note) => note.Message?.StartsWith("begin ", StringComparison.Ordinal) == true;
 
     private static async Task<ListEventsItem[]> NotesAsync(IActaOperations operations, CancellationToken ct)
     {

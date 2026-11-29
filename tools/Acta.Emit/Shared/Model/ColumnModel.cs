@@ -20,6 +20,7 @@ internal sealed class ColumnModel(DbColumnSpec spec, Type entityType, XmlDocSour
     public DbDefault Default => _spec.Default;
     public bool IsPrimaryKey => _spec.IsPrimaryKey;
     public bool IsIdentity => _spec.IsIdentity;
+    public int IdentityCache => _spec.IdentityCache;
     public bool IsConcurrencyToken => _spec.IsConcurrencyToken;
     public bool IsCoded => _spec.IsCoded;
     public string? EnumTypeName => _spec.EnumTypeName;

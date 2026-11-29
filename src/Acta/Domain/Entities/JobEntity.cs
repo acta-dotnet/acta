@@ -41,8 +41,9 @@ internal sealed class JobEntity : IEntity<long>
     /// public handle is <see cref="JobRef"/>. Provider-native IDENTITY: the database assigns the id
     /// at INSERT, and <c>enqueue_jobs</c> correlates the <c>RETURNING</c>/<c>OUTPUT</c> rows back to
     /// their input via the caller-supplied <see cref="JobRef"/> (insertion order is not guaranteed).
+    /// The id is unique, not dense, and not in write order across sessions.
     /// </summary>
-    [DbColumn("job_id", DbKind.Int64)]
+    [DbColumn("job_id", DbKind.Int64, IdentityCache = 100)]
     public long Id { get; init; }
 
     /// <summary>

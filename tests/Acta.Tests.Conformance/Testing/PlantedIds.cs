@@ -13,20 +13,49 @@ internal static class PlantedIds
 {
     public static Task PlantAsync(IDbSession db, string table, string idColumn, long plantedId, CancellationToken ct) =>
         TestDdl.RunAsync(() =>
-            db.ExecuteRawAsync(
-                db.Provider switch
-                {
-                    DbProvider.Postgres => $"SELECT setval(pg_get_serial_sequence('{{schema}}.{table}', '{idColumn}'), "
-                        + $"GREATEST({plantedId}, (SELECT COALESCE(MAX({idColumn}), 0) FROM {{schema}}.{table}))) "
-                        + $"WHERE nextval(pg_get_serial_sequence('{{schema}}.{table}', '{idColumn}')) < {plantedId}",
-                    DbProvider.SqlServer =>
-                        $"IF IDENT_CURRENT('{{schema}}.{table}') < {plantedId} DBCC CHECKIDENT ('{{schema}}.{table}', RESEED, {plantedId})",
-                    _ => $"INSERT INTO sqlite_sequence (name, seq) SELECT '{{schema}}_{table}', 0 "
+            db.Provider switch
+            {
+                DbProvider.Postgres => RestartAsync(db, table, idColumn, plantedId, ct),
+                DbProvider.SqlServer => db.ExecuteRawAsync(
+                    $"IF IDENT_CURRENT('{{schema}}.{table}') < {plantedId} DBCC CHECKIDENT ('{{schema}}.{table}', RESEED, {plantedId})",
+                    ct
+                ),
+                _ => db.ExecuteRawAsync(
+                    $"INSERT INTO sqlite_sequence (name, seq) SELECT '{{schema}}_{table}', 0 "
                         + $"WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = '{{schema}}_{table}'); "
                         + $"UPDATE sqlite_sequence SET seq = MAX(seq, {plantedId}) WHERE name = '{{schema}}_{table}'",
-                },
-                ct
-            )
+                    ct
+                ),
+            }
+        );
+
+    /// <summary>
+    /// Restarts the identity rather than setting its sequence: a cached identity hands out the ids it reserved before a
+    /// setval, on CockroachDB for every session of the node, while a restart drops them there and on PostgreSQL. The
+    /// restart runs outside a transaction: CockroachDB ended an explicit one around it before its commit.
+    /// </summary>
+    private static Task<int> RestartAsync(IDbSession db, string table, string idColumn, long plantedId, CancellationToken ct) =>
+        db.RunWithRetryAsync(
+            async token =>
+            {
+                await using var connection = await db.OpenConnectionAsync(token);
+                await using var cmd = connection.CreateCommand();
+                cmd.CommandText =
+                    $"SELECT nextval(pg_get_serial_sequence('{db.Qualify(table)}', '{idColumn}')), "
+                    + $"(SELECT COALESCE(MAX({idColumn}), 0) FROM {db.Qualify(table)})";
+                await using var reader = await cmd.ExecuteReaderAsync(token);
+                await reader.ReadAsync(token);
+                var (next, highest) = (reader.GetInt64(0), reader.GetInt64(1));
+                await reader.CloseAsync();
+                if (next >= plantedId)
+                {
+                    return 0;
+                }
+                cmd.CommandText =
+                    $"ALTER TABLE {db.Qualify(table)} ALTER COLUMN {idColumn} RESTART WITH {Math.Max(plantedId, highest + 1)}";
+                return await cmd.ExecuteNonQueryAsync(token);
+            },
+            ct
         );
 
     /// <summary>

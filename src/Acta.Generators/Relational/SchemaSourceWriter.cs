@@ -229,6 +229,7 @@ internal static class SchemaSourceWriter
         sb.Append("                    IsCoded: ").Append(c.IsCoded ? "true" : "false").AppendLine(",");
         sb.Append("                    IsPrimaryKey: ").Append(c.IsPrimaryKey ? "true" : "false").AppendLine(",");
         sb.Append("                    IsIdentity: ").Append(c.IsIdentity ? "true" : "false").AppendLine(",");
+        sb.Append("                    IdentityCache: ").Append(c.IdentityCache.ToString(CultureInfo.InvariantCulture)).AppendLine(",");
         sb.Append("                    IsConcurrencyToken: ").Append(c.IsConcurrencyToken ? "true" : "false").AppendLine(",");
         sb.Append("                    EnumTypeName: ").Append(StringLiteral(c.EnumTypeName)).AppendLine(",");
         sb.Append("                    CodeKind: ").Append(StringLiteral(c.CodeKind)).AppendLine(",");

@@ -41,10 +41,10 @@ namespace Acta;
 internal sealed class EventEntity : IEntity<long>
 {
     /// <summary>
-    /// Event row identifier, allocated independently of the history retention keeps. It promises identity only, never the
-    /// order events were written in.
+    /// Event row identifier, allocated independently of the history retention keeps. It promises identity only: the id is
+    /// unique, not dense, and not in the order events were written in across sessions.
     /// </summary>
-    [DbColumn("event_id", DbKind.Int64)]
+    [DbColumn("event_id", DbKind.Int64, IdentityCache = 100)]
     public long Id { get; init; }
 
     /// <summary>

@@ -620,7 +620,7 @@
       "Columns": [
         {
           "Name": "event_id",
-          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False"
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False|identityCache=100"
         },
         {
           "Name": "namespace_id",
@@ -723,7 +723,7 @@
       "Columns": [
         {
           "Name": "job_id",
-          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False"
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False|identityCache=100"
         },
         {
           "Name": "job_ref",

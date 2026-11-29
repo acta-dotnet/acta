@@ -195,7 +195,7 @@ internal static class SqlSchemaEmitter
     }
 
     // Provider-native PK allocation: the identity clause on the identity column, nothing elsewhere.
-    private static string RenderAllocation(ColumnModel c, SqlDdlDialect dialect) => c.IsIdentity ? dialect.RenderIdentity() : "";
+    private static string RenderAllocation(ColumnModel c, SqlDdlDialect dialect) => c.IsIdentity ? dialect.RenderIdentity(c) : "";
 
     private static string RenderOnDelete(DbForeignKeyAction action) =>
         action switch

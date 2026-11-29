@@ -211,6 +211,7 @@ public sealed class ActaSchemaGenerator : IIncrementalGenerator
         bool IsCoded,
         bool IsPrimaryKey,
         bool IsIdentity,
+        int IdentityCache,
         bool IsConcurrencyToken,
         string? EnumTypeName,
         string? CodeKind,

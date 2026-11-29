@@ -214,12 +214,14 @@ internal static class DataModelEmitter
         };
 
     // Effective column default, mirroring SqlSchemaEmitter's allocation precedence (identity, then the
-    // DbDefault). Rendered as provider-neutral tokens; "·" means no default, so the caller must supply
-    // the value at INSERT.
+    // DbDefault). Rendered as provider-neutral tokens, an identity's PostgreSQL cache aside; "·" means no default, so the
+    // caller must supply the value at INSERT.
     private static string FormatDefault(ColumnModel c)
     {
         return c.IsIdentity
-            ? "`Identity`"
+            ? c.IdentityCache > 0
+                ? $"`Identity`, `CACHE {c.IdentityCache}` on PostgreSQL"
+                : "`Identity`"
             : c.Default switch
             {
                 DbDefault.UtcNow => "`UtcNow`",

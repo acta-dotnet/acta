@@ -39,6 +39,7 @@ public class SchemaGeneratorDiagnosticTests
                 public string Name { get; }
                 public DbKind Kind { get; }
                 public int Size { get; init; }
+                public int IdentityCache { get; init; }
                 public DbDefault Default { get; init; }
             }
 
@@ -420,6 +421,48 @@ public class SchemaGeneratorDiagnosticTests
         );
 
         Assert.Single(Of(result, "ACTA0402"));
+    }
+
+    [Fact]
+    public void Identity_cache_on_a_manual_key_errors_ACTA0402()
+    {
+        var result = RunGenerator(
+            """
+            namespace GenTests;
+            using Acta;
+
+            [DbTable("widget")]
+            [DbPrimaryKey(Name = "pk_widget", Columns = ["id"], Manual = true)]
+            internal sealed class Widget
+            {
+                [DbColumn("id", DbKind.Int64, IdentityCache = 100)]
+                public long Id { get; set; }
+            }
+            """
+        );
+
+        Assert.Contains("IdentityCache", Assert.Single(Of(result, "ACTA0402")).GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Identity_cache_below_one_errors_ACTA0402()
+    {
+        var result = RunGenerator(
+            """
+            namespace GenTests;
+            using Acta;
+
+            [DbTable("widget")]
+            [DbPrimaryKey(Name = "pk_widget", Columns = ["id"])]
+            internal sealed class Widget
+            {
+                [DbColumn("id", DbKind.Int64, IdentityCache = -10)]
+                public long Id { get; set; }
+            }
+            """
+        );
+
+        Assert.Contains("at least one value", Assert.Single(Of(result, "ACTA0402")).GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
