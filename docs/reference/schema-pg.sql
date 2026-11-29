@@ -16,7 +16,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261129083327_init has no upgrade path: provision a new one.
+-- init migration other than M20261129125552_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: psql -v ON_ERROR_STOP=1. A client that runs on past a failed statement would reach the
@@ -47,14 +47,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261129083327_init')
+        WHERE name NOT IN ('M20261129125552_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261129083327_init =====
+-- ===== BEGIN M20261129125552_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -1319,7 +1319,7 @@ BEGIN
 
         /* The definition's firing failure policy: a firing that failed for good (a spent budget, the slot back to Idle;
            a charged root landed Failed) pauses every active schedule of a live definition until an operator resumes them.
-           A held or stopped slot is not a failed firing. A retired definition's pause would outlive a redeploy. */
+           A held or stopped slot is not a failed firing; one failing row per definition pauses each schedule once. */
         WITH paused AS (
             UPDATE acta.schedules js
             SET
@@ -1328,24 +1328,31 @@ BEGIN
                 pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
                 modified_at_utc = now(),
                 version = js.version + 1
-            FROM unnest(p_job_ids, p_execution_numbers, p_succeeded, p_final_job_status_codes)
-                AS c (job_id, execution_number, succeeded, final_job_status_code)
-            INNER JOIN acta.jobs j ON j.job_id = c.job_id
-            INNER JOIN acta.definitions jd ON jd.definition_id = j.definition_id
-            INNER JOIN acta.jobs_state r ON r.job_id = j.job_id AND r.execution_number = c.execution_number
+            FROM (
+                SELECT
+                    j.job_id, j.namespace_id, j.definition_id, j.tenant_id, j.lineage_root_job_id, r.execution_number,
+                    row_number() OVER (PARTITION BY j.definition_id ORDER BY j.job_id) AS rn
+                FROM unnest(p_job_ids, p_execution_numbers, p_succeeded, p_final_job_status_codes)
+                    AS c (job_id, execution_number, succeeded, final_job_status_code)
+                INNER JOIN acta.jobs j ON j.job_id = c.job_id
+                INNER JOIN acta.definitions jd ON jd.definition_id = j.definition_id
+                INNER JOIN acta.jobs_state r ON r.job_id = j.job_id AND r.execution_number = c.execution_number
+                WHERE
+                    c.job_id = ANY (v_done)
+                    AND (
+                        (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND c.final_job_status_code = 40 /* JobStatusCode.Idle */ AND NOT c.succeeded)
+                        OR (j.schedule_id IS NOT NULL AND r.job_status_code = 200 /* JobStatusCode.Failed */)
+                    )
+                    AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+                    AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+            ) f
             WHERE
-                js.definition_id = jd.definition_id
+                js.definition_id = f.definition_id
                 AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
-                AND c.job_id = ANY (v_done)
-                AND (
-                    (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND c.final_job_status_code = 40 /* JobStatusCode.Idle */ AND NOT c.succeeded)
-                    OR (j.schedule_id IS NOT NULL AND r.job_status_code = 200 /* JobStatusCode.Failed */)
-                )
-                AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-                AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+                AND f.rn = 1
             RETURNING
-                js.schedule_id, js.schedule_name, j.job_id, j.namespace_id, j.definition_id, j.tenant_id,
-                COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, r.execution_number
+                js.schedule_id, js.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id,
+                COALESCE(f.lineage_root_job_id, f.job_id) AS lineage_root_job_id, f.execution_number
         ),
         parked AS (
             UPDATE acta.schedules_state st
@@ -3579,7 +3586,7 @@ BEGIN
         RETURNING r.schedule_id
     ),
     -- A lost attempt that spent the budget is a firing that failed for good: the definition's firing failure policy
-    -- applies as it does on a completion.
+    -- applies as it does on a completion. One failing row per definition updates each schedule once across every server.
     policy_paused AS (
         UPDATE acta.schedules js
         SET
@@ -3588,17 +3595,24 @@ BEGIN
             pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
             modified_at_utc = now(),
             version = js.version + 1
-        FROM reclaimed r
-        INNER JOIN acta.definitions jd ON jd.definition_id = r.definition_id
+        FROM (
+            SELECT
+                r.job_id, r.namespace_id, r.definition_id, r.tenant_id, r.lineage_root_job_id, r.execution_number,
+                row_number() OVER (PARTITION BY r.definition_id ORDER BY r.job_id) AS rn
+            FROM reclaimed r
+            INNER JOIN acta.definitions jd ON jd.definition_id = r.definition_id
+            WHERE
+                (r.new_status = 40 /* JobStatusCode.Idle */ OR (r.new_status = 200 /* JobStatusCode.Failed */ AND r.schedule_id IS NOT NULL))
+                AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+                AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+        ) f
         WHERE
-            js.definition_id = jd.definition_id
+            js.definition_id = f.definition_id
             AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
-            AND (r.new_status = 40 /* JobStatusCode.Idle */ OR (r.new_status = 200 /* JobStatusCode.Failed */ AND r.schedule_id IS NOT NULL))
-            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-            AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+            AND f.rn = 1
         RETURNING
-            js.schedule_id, js.schedule_name, r.job_id, r.namespace_id, r.definition_id, r.tenant_id,
-            COALESCE(r.lineage_root_job_id, r.job_id) AS lineage_root_job_id, r.execution_number
+            js.schedule_id, js.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id,
+            COALESCE(f.lineage_root_job_id, f.job_id) AS lineage_root_job_id, f.execution_number
     ),
     -- One write per schedule state, since a row updated twice in one statement keeps only one of the updates: the wake
     -- of a slot's parked members or of a schedule waiting for a root's capacity, the capacity each envelope settled
@@ -4525,10 +4539,10 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261129083327_init', NULL)
+VALUES ('M20261129125552_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261129083327_init =====
+-- ===== END M20261129125552_init =====
 
 COMMIT;
 

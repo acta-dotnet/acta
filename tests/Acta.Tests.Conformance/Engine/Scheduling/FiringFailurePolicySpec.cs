@@ -30,6 +30,7 @@ public sealed class FiringFailurePolicyManifest : IJobManifest
     public const string ContinuingJobName = "policy-continue";
     public const string NonRetryableJobName = "policy-non-retryable";
     public const string SelfFailingJobName = "policy-handler-fail";
+    public const string PerOccurrenceBatchJobName = "policy-per-occurrence-batch";
     public const string ScheduleName = "every-5-minutes";
 
     public static JobDescriptorManifest Descriptors { get; } =
@@ -55,6 +56,7 @@ public sealed class FiringFailurePolicyManifest : IJobManifest
                     return new JobHandlerOutput(false, null);
                 },
             },
+            PerOccurrenceManifest.Descriptor(PerOccurrenceBatchJobName, 2, ScheduleFullBehaviorCode.Wait, fails: true),
         ]);
 
     private static JobDescriptor Descriptor(string jobName, FiringFailurePolicyCode policy) =>
@@ -112,10 +114,14 @@ public sealed class FiringFailurePolicyManifest : IJobManifest
 )]
 public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFixture, FiringFailurePolicyManifest>
 {
+    private const int LeaseTtlSeconds = 30;
+
     // Live schedule cursors are this spec's subject; the harness default would park them.
     protected override bool ParkScheduleSlots => false;
 
     private FakeClock Clock { get; set; } = null!;
+
+    private ExecutionOperations Execution => Services.GetRequiredService<ExecutionOperations>();
 
     private ISchedules Schedules => Services.GetRequiredService<IActaOperations>().Schedules;
 
@@ -269,6 +275,71 @@ public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFix
         // pause of one is. The admission before it is a per-occurrence decision and stays at Audit.
         Assert.Equal(1, await CountEventsAsync(slotId, EventCode.SchedulePaused, ct));
         Assert.Equal(0, await CountEventsAsync(slotId, EventCode.ScheduleAdmitted, ct));
+    }
+
+    [Fact(DisplayName = "Two charged roots failing in one completion batch settle both and pause the schedule once")]
+    public async Task Two_charged_roots_failing_in_one_batch_pause_the_schedule_once()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
+        var workerId = await ChaosSpecHelpers.WorkerIdAsync(Db, ns, ct);
+        var (schedule, state) = await ScheduleAsync(FiringFailurePolicyManifest.PerOccurrenceBatchJobName, ct);
+        var versionBefore = schedule.Version;
+        var occurrence = state.NextOccurrenceAtUtc!.Value;
+        Clock.AdvanceTo(occurrence);
+        await Runtime.AdmitOnceAsync(TestNamespace, ct);
+        Clock.AdvanceTo(occurrence.AddMinutes(5));
+        await Runtime.AdmitOnceAsync(TestNamespace, ct);
+
+        List<JobEntity> roots = [.. (await Db.From<JobEntity>().Where(j => j.ScheduleId == schedule.Id).ToListAsync(ct)).InStampOrder()];
+        Assert.Equal(2, roots.Count);
+
+        var claimed = new List<ClaimedJob>();
+        foreach (var root in roots)
+        {
+            claimed.Add(Assert.Single(await Execution.ClaimJobAsync(ns, workerId, LeaseTtlSeconds, root.Id, ct)));
+        }
+
+        var completions = claimed.Select(job => CompletionTestOps.Landing(job, succeeded: false)).ToArray();
+        var results = (await Execution.CompleteExecutionsAsync(new CompleteExecutionsCommand(workerId, completions), ct)).Rows;
+        Assert.Equal(2, results.Count);
+        Assert.All(results, r => Assert.Equal(CompleteExecutionsAction.Completed, r.Action));
+
+        foreach (var root in roots)
+        {
+            Assert.Equal(JobStatusCode.Failed, (await ReadJobAsync(root.Id, ct)).Status);
+            var envelope = await Db.From<CheckpointEntity>()
+                .Where(c => c.JobId == root.Id && c.Kind == CheckpointKindCode.Firing)
+                .SingleOrDefaultAsync(ct);
+            Assert.NotNull(envelope);
+            Assert.Equal(CheckpointStatusCode.Failed, envelope.Status);
+        }
+
+        (schedule, state) = await ScheduleAsync(FiringFailurePolicyManifest.PerOccurrenceBatchJobName, ct);
+        Assert.Equal(0, state.OutstandingCount);
+        Assert.Equal(ScheduleStatusCode.Paused, schedule.Status);
+        Assert.Equal(versionBefore + 1, schedule.Version);
+        var paused = await Db.From<EventEntity>()
+            .Where(e => e.NamespaceId == ns && e.EventCode == EventCode.SchedulePaused)
+            .ToListAsync(ct);
+        Assert.Single(paused, e => e.DefinitionId == schedule.DefinitionId);
+        await ScheduleTestOps.AssertChargeIsPendingEnvelopesAsync(Db, schedule.Id, ct);
+    }
+
+    private async Task<(ScheduleEntity Config, ScheduleStateEntity State)> ScheduleAsync(string jobName, CancellationToken ct)
+    {
+        var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
+        var definition = await Db.From<DefinitionEntity>()
+            .Where(d => d.NamespaceId == ns && d.DefinitionName == jobName)
+            .SingleOrDefaultAsync(ct);
+        Assert.NotNull(definition);
+        var config = await Db.From<ScheduleEntity>()
+            .Where(s => s.DefinitionId == definition.Id && s.ScheduleName == FiringFailurePolicyManifest.ScheduleName)
+            .SingleOrDefaultAsync(ct);
+        Assert.NotNull(config);
+        var state = await Db.From<ScheduleStateEntity>().Where(s => s.Id == config.Id).SingleOrDefaultAsync(ct);
+        Assert.NotNull(state);
+        return (config, state);
     }
 
     // The firing's only attempt is in flight on a lease that lapsed, and recovery finds it.

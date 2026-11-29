@@ -364,7 +364,7 @@ BEGIN
 
         /* The definition's firing failure policy: a firing that failed for good (a spent budget, the slot back to Idle;
            a charged root landed Failed) pauses every active schedule of a live definition until an operator resumes them.
-           A held or stopped slot is not a failed firing. A retired definition's pause would outlive a redeploy. */
+           A held or stopped slot is not a failed firing; one failing row per definition pauses each schedule once. */
         WITH paused AS (
             UPDATE {{schema}}.schedules js
             SET
@@ -373,24 +373,31 @@ BEGIN
                 pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
                 modified_at_utc = now(),
                 version = js.version + 1
-            FROM unnest(p_job_ids, p_execution_numbers, p_succeeded, p_final_job_status_codes)
-                AS c (job_id, execution_number, succeeded, final_job_status_code)
-            INNER JOIN {{schema}}.jobs j ON j.job_id = c.job_id
-            INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
-            INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id AND r.execution_number = c.execution_number
+            FROM (
+                SELECT
+                    j.job_id, j.namespace_id, j.definition_id, j.tenant_id, j.lineage_root_job_id, r.execution_number,
+                    row_number() OVER (PARTITION BY j.definition_id ORDER BY j.job_id) AS rn
+                FROM unnest(p_job_ids, p_execution_numbers, p_succeeded, p_final_job_status_codes)
+                    AS c (job_id, execution_number, succeeded, final_job_status_code)
+                INNER JOIN {{schema}}.jobs j ON j.job_id = c.job_id
+                INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
+                INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id AND r.execution_number = c.execution_number
+                WHERE
+                    c.job_id = ANY (v_done)
+                    AND (
+                        (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND c.final_job_status_code = 40 /* JobStatusCode.Idle */ AND NOT c.succeeded)
+                        OR (j.schedule_id IS NOT NULL AND r.job_status_code = 200 /* JobStatusCode.Failed */)
+                    )
+                    AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+                    AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+            ) f
             WHERE
-                js.definition_id = jd.definition_id
+                js.definition_id = f.definition_id
                 AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
-                AND c.job_id = ANY (v_done)
-                AND (
-                    (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND c.final_job_status_code = 40 /* JobStatusCode.Idle */ AND NOT c.succeeded)
-                    OR (j.schedule_id IS NOT NULL AND r.job_status_code = 200 /* JobStatusCode.Failed */)
-                )
-                AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-                AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+                AND f.rn = 1
             RETURNING
-                js.schedule_id, js.schedule_name, j.job_id, j.namespace_id, j.definition_id, j.tenant_id,
-                COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, r.execution_number
+                js.schedule_id, js.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id,
+                COALESCE(f.lineage_root_job_id, f.job_id) AS lineage_root_job_id, f.execution_number
         ),
         parked AS (
             UPDATE {{schema}}.schedules_state st

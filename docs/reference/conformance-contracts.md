@@ -2660,6 +2660,7 @@
   - A handler's own fail lands the permanent job Failed and pauses no schedule, even under Pause
   - A lost attempt that spends the budget applies the policy on reclaim as a completion would
   - The policy's pause is recorded below Audit, on a completion and on a reclaim
+  - Two charged roots failing in one completion batch settle both and pause the schedule once
 
 ### The horizon is the namespace's earliest next evaluation
 - **Contract:** The horizon is the earliest next evaluation among the namespace's schedules, and null when none has one.

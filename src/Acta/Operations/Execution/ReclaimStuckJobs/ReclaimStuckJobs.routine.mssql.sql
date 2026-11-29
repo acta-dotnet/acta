@@ -423,15 +423,20 @@ BEGIN
             pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
             modified_at_utc = @now,
             version = js.version + 1
-        OUTPUT INSERTED.schedule_id, INSERTED.schedule_name, r.job_id INTO @policy_paused (schedule_id, schedule_name, job_id)
+        OUTPUT INSERTED.schedule_id, INSERTED.schedule_name, f.job_id INTO @policy_paused (schedule_id, schedule_name, job_id)
         FROM {{schema}}.schedules js WITH (FORCESEEK (ux_schedules_definition_name (definition_id)))
-        INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = js.definition_id
-        INNER JOIN @reclaimed r ON r.definition_id = jd.definition_id
-        WHERE
-            js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
-            AND (r.to_status_code = 40 /* JobStatusCode.Idle */ OR (r.to_status_code = 200 /* JobStatusCode.Failed */ AND r.schedule_id IS NOT NULL))
-            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-            AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */;
+        INNER JOIN (
+            SELECT
+                r.job_id, r.definition_id,
+                ROW_NUMBER() OVER (PARTITION BY r.definition_id ORDER BY r.job_id) AS rn
+            FROM @reclaimed r
+            INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
+            WHERE
+                (r.to_status_code = 40 /* JobStatusCode.Idle */ OR (r.to_status_code = 200 /* JobStatusCode.Failed */ AND r.schedule_id IS NOT NULL))
+                AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+                AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+        ) f ON f.definition_id = js.definition_id AND f.rn = 1
+        WHERE js.schedule_status_code = 10 /* ScheduleStatusCode.Active */;
 
         UPDATE st
         SET next_evaluation_at_utc = NULL, modified_at_utc = @now, version = st.version + 1

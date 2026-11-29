@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261129083327_init has no upgrade path: provision a new one.
+-- init migration other than M20261129125552_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261129083327_init')
+    WHERE name NOT IN ('M20261129125552_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261129083327_init =====
+-- ===== BEGIN M20261129125552_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -1631,21 +1631,23 @@ BEGIN
                         version = js.version + 1
                     OUTPUT INSERTED.schedule_id, INSERTED.schedule_name, f.job_id INTO @policy_paused (schedule_id, schedule_name, job_id)
                     FROM acta.schedules js WITH (FORCESEEK (ux_schedules_definition_name (definition_id)))
-                    INNER JOIN acta.definitions jd WITH (FORCESEEK) ON jd.definition_id = js.definition_id
                     INNER JOIN (
-                        SELECT j.job_id, j.definition_id, j.job_kind_code, j.schedule_id, d.job_status_code, c.succeeded
+                        SELECT
+                            j.job_id, j.definition_id,
+                            ROW_NUMBER() OVER (PARTITION BY j.definition_id ORDER BY j.job_id) AS rn
                         FROM @done d
                         INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
                         INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
-                    ) f ON f.definition_id = jd.definition_id
-                    WHERE
-                        js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
-                        AND (
-                            (f.job_kind_code = 20 /* JobKindCode.Permanent */ AND f.job_status_code = 40 /* JobStatusCode.Idle */ AND f.succeeded = 0)
-                            OR (f.schedule_id IS NOT NULL AND f.job_status_code = 200 /* JobStatusCode.Failed */)
-                        )
-                        AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-                        AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */;
+                        INNER JOIN acta.definitions jd WITH (FORCESEEK) ON jd.definition_id = j.definition_id
+                        WHERE
+                            (
+                                (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND d.job_status_code = 40 /* JobStatusCode.Idle */ AND c.succeeded = 0)
+                                OR (j.schedule_id IS NOT NULL AND d.job_status_code = 200 /* JobStatusCode.Failed */)
+                            )
+                            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+                            AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+                    ) f ON f.definition_id = js.definition_id AND f.rn = 1
+                    WHERE js.schedule_status_code = 10 /* ScheduleStatusCode.Active */;
 
                     UPDATE st
                     SET next_evaluation_at_utc = NULL, modified_at_utc = @now, version = st.version + 1
@@ -4001,15 +4003,20 @@ BEGIN
             pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
             modified_at_utc = @now,
             version = js.version + 1
-        OUTPUT INSERTED.schedule_id, INSERTED.schedule_name, r.job_id INTO @policy_paused (schedule_id, schedule_name, job_id)
+        OUTPUT INSERTED.schedule_id, INSERTED.schedule_name, f.job_id INTO @policy_paused (schedule_id, schedule_name, job_id)
         FROM acta.schedules js WITH (FORCESEEK (ux_schedules_definition_name (definition_id)))
-        INNER JOIN acta.definitions jd WITH (FORCESEEK) ON jd.definition_id = js.definition_id
-        INNER JOIN @reclaimed r ON r.definition_id = jd.definition_id
-        WHERE
-            js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
-            AND (r.to_status_code = 40 /* JobStatusCode.Idle */ OR (r.to_status_code = 200 /* JobStatusCode.Failed */ AND r.schedule_id IS NOT NULL))
-            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-            AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */;
+        INNER JOIN (
+            SELECT
+                r.job_id, r.definition_id,
+                ROW_NUMBER() OVER (PARTITION BY r.definition_id ORDER BY r.job_id) AS rn
+            FROM @reclaimed r
+            INNER JOIN acta.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
+            WHERE
+                (r.to_status_code = 40 /* JobStatusCode.Idle */ OR (r.to_status_code = 200 /* JobStatusCode.Failed */ AND r.schedule_id IS NOT NULL))
+                AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+                AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+        ) f ON f.definition_id = js.definition_id AND f.rn = 1
+        WHERE js.schedule_status_code = 10 /* ScheduleStatusCode.Active */;
 
         UPDATE st
         SET next_evaluation_at_utc = NULL, modified_at_utc = @now, version = st.version + 1
@@ -4965,11 +4972,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261129083327_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261129125552_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261129083327_init', NULL);
+VALUES ('M20261129125552_init', NULL);
 GO
--- ===== END M20261129083327_init =====
+-- ===== END M20261129125552_init =====
 GO
 COMMIT TRANSACTION;
 GO
