@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Text.Json;
 
@@ -13,6 +14,24 @@ namespace Acta;
 /// </summary>
 internal static class OutboxStaging
 {
+    /// <summary>
+    /// Each provider package's staging insert, by the type of the provider's connection. A package adds its own as its
+    /// staging type initializes, so a context configured with <c>UseActaOutbox</c> stages without naming the package.
+    /// </summary>
+    private static readonly ConcurrentDictionary<
+        Type,
+        Func<DbTransaction, EnqueueJobRequest, string, string?, CancellationToken, Task<JobRef>>
+    > Inserts = new();
+
+    public static void AddInsert(
+        Type connectionType,
+        Func<DbTransaction, EnqueueJobRequest, string, string?, CancellationToken, Task<JobRef>> insert
+    ) => Inserts[connectionType] = insert;
+
+    public static Func<DbTransaction, EnqueueJobRequest, string, string?, CancellationToken, Task<JobRef>>? GetInsert(
+        Type connectionType
+    ) => Inserts.GetValueOrDefault(connectionType);
+
     /// <summary>
     /// The canonical INSERT column list and VALUES clause, byte-identical across every provider. The provider
     /// extension binds these named parameters with its own typed parameter objects.

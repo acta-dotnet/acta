@@ -56,12 +56,14 @@ public abstract class StagedEnqueueSpec(Provider provider, TestDatabases databas
         db.Orders.Add(order);
         var staged = db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
         Assert.Null(staged.Receipt);
+        Assert.Null(staged.Ref);
 
         await db.SaveChangesAsync(Ct);
 
         Assert.Equal(1, await OrdersAsync(key));
         Assert.Equal(1, await JobsAsync(key));
         Assert.Equal(EnqueueJobAction.Inserted, staged.Receipt?.Action);
+        Assert.Equal(staged.Receipt?.JobRef, staged.Ref);
         Assert.NotEqual(0, order.Id);
         Assert.Equal(order.Id, (await Host.Jobs.GetInputAsync<SendInvoice>(staged.Receipt!.JobRef, Ct)).OrderId);
     }
@@ -748,6 +750,108 @@ public abstract class StagedEnqueueSpec(Provider provider, TestDatabases databas
         Assert.Equal(1, await OrdersAsync(key + "-released"));
         Assert.Equal(leaked, await OrdersAsync(key + "-charged"));
         Assert.Equal(leaked, await JobsAsync(key));
+    }
+
+    // EF Core's pattern for a retried transaction: SaveChangesAsync(false) inside it, AcceptAllChanges after it.
+    [Fact]
+    public async Task A_retried_application_transaction_whose_save_accepts_nothing_enqueues_the_job_once_at_its_commit()
+    {
+        var faults = new Faults(provider);
+        var key = Unique("unaccepted");
+        await using var scope = Container(retry: true, configure: o => o.AddInterceptors(faults)).CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        var staged = db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+        faults.FailBeforeCommitOnce();
+
+        await db
+            .Database.CreateExecutionStrategy()
+            .ExecuteAsync(
+                async ct =>
+                {
+                    await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                    await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, ct);
+                    Assert.Null(staged.Receipt);
+                    await transaction.CommitAsync(ct);
+                },
+                Ct
+            );
+        db.ChangeTracker.AcceptAllChanges();
+
+        Assert.Equal(2, faults.Begun);
+        Assert.Equal(1, await OrdersAsync(key));
+        Assert.Equal(1, await JobsAsync(key));
+        Assert.Equal(order.Id, (await Host.Jobs.GetInputAsync<SendInvoice>(staged.Receipt!.JobRef, Ct)).OrderId);
+    }
+
+    // A job staged after the last save and before the commit is not that commit's: the next save writes it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Saves_that_accept_nothing_in_one_application_transaction_write_each_job_once_and_its_commit_accepts_them(
+        bool synchronous
+    )
+    {
+        var key = Unique(synchronous ? "unaccepted-twice-sync" : "unaccepted-twice");
+        await using var scope = Container().CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        StagedJob third;
+        await using (var transaction = await db.Database.BeginTransactionAsync(Ct))
+        {
+            var order = new Order { Number = key };
+            db.Orders.Add(order);
+            var first = db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+            await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, Ct);
+            db.ChangeTracker.AcceptAllChanges();
+            var second = db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(0, key)), o => o.CorrelationKey(key));
+            await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, Ct);
+            Assert.Null(first.Receipt);
+            Assert.Null(second.Receipt);
+            third = db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(1, key)), o => o.CorrelationKey(key));
+
+            if (synchronous)
+            {
+                transaction.Commit();
+            }
+            else
+            {
+                await transaction.CommitAsync(Ct);
+            }
+
+            Assert.NotNull(first.Receipt);
+            Assert.NotNull(second.Receipt);
+            Assert.NotEqual(first.Receipt.JobRef, second.Receipt.JobRef);
+            Assert.Null(third.Receipt);
+        }
+        Assert.Equal(2, await JobsAsync(key));
+
+        await db.SaveChangesAsync(Ct);
+
+        Assert.NotNull(third.Receipt);
+        Assert.Equal(3, await JobsAsync(key));
+    }
+
+    [Fact]
+    public async Task A_rolled_back_application_transaction_whose_save_accepted_nothing_leaves_the_job_for_the_next_save()
+    {
+        var key = Unique("unaccepted-rolled-back");
+        await using var scope = Container().CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var order = new Order { Number = key };
+        db.Orders.Add(order);
+        var staged = db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
+        await using (var transaction = await db.Database.BeginTransactionAsync(Ct))
+        {
+            await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, Ct);
+            await transaction.RollbackAsync(Ct);
+        }
+
+        await db.SaveChangesAsync(Ct);
+
+        Assert.Equal(1, await OrdersAsync(key));
+        Assert.Equal(1, await JobsAsync(key));
+        Assert.Equal(order.Id, (await Host.Jobs.GetInputAsync<SendInvoice>(staged.Receipt!.JobRef, Ct)).OrderId);
     }
 
     [Fact]

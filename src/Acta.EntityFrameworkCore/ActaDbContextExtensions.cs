@@ -3,20 +3,27 @@ using Microsoft.EntityFrameworkCore;
 namespace Acta.EntityFrameworkCore;
 
 /// <summary>
-/// Stages a job on a context registered with <c>UseActa()</c>. The next <c>SaveChangesAsync</c> enqueues it in the
-/// transaction that writes the changes: its own, opened even for one statement or for no other write, or the one the
-/// application opened on the context. A worker is woken once the job commits. A failed or cancelled save keeps the job
-/// staged, as EF Core keeps unsaved entities, and disposing the context drops it. A retried save writes it again in its
-/// new transaction. The synchronous <c>SaveChanges</c> refuses a context with staged jobs.
+/// Stages a job on a context registered with <c>UseActa()</c> or <c>UseActaOutbox(...)</c>. The next <c>SaveChangesAsync</c>
+/// writes it in the transaction that writes the changes: its own, opened even for one statement or for no other write, or
+/// the one the application opened on the context. <c>UseActa</c> enqueues it and wakes a worker once it commits;
+/// <c>UseActaOutbox</c> writes it as an outbox row. A failed or cancelled save keeps the job staged, as EF Core keeps
+/// unsaved entities, and disposing the context drops it. A retried save writes it again in its new transaction. The
+/// synchronous <c>SaveChanges</c> refuses a context with staged jobs.
 /// </summary>
 public static class ActaDbContextExtensions
 {
-    /// <summary>Stages <paramref name="job"/>, built now, for the next <c>SaveChangesAsync</c> to enqueue.</summary>
+    /// <summary>Stages <paramref name="job"/>, built now, for the next <c>SaveChangesAsync</c> to write.</summary>
     public static StagedJob Enqueue<TInput>(this DbContext db, JobCall<TInput> job, Action<JobEnqueueOptionsBuilder>? configure = null)
         where TInput : notnull =>
-        ActaSaveInterceptor.Stage(db, (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job, configure, ct));
+        ActaSaveInterceptor.Stage(
+            db,
+            (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job, configure, ct),
+            () => job,
+            configure,
+            (manifest, descriptor) => manifest == job.Contract.ManifestType && descriptor.JobName == job.Contract.JobName
+        );
 
-    /// <summary>Stages <paramref name="job"/>, built now, for the next <c>SaveChangesAsync</c> to enqueue.</summary>
+    /// <summary>Stages <paramref name="job"/>, built now, for the next <c>SaveChangesAsync</c> to write.</summary>
     public static StagedJob Enqueue<TInput, TResult>(
         this DbContext db,
         JobCall<TInput, TResult> job,
@@ -24,7 +31,13 @@ public static class ActaDbContextExtensions
     )
         where TInput : notnull
         where TResult : notnull =>
-        ActaSaveInterceptor.Stage(db, (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job, configure, ct));
+        ActaSaveInterceptor.Stage(
+            db,
+            (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job, configure, ct),
+            () => job,
+            configure,
+            (manifest, descriptor) => manifest == job.Contract.ManifestType && descriptor.JobName == job.Contract.JobName
+        );
 
     /// <summary>
     /// Stages the job <paramref name="job"/> builds from <paramref name="entity"/> when the save writes it, from the values
@@ -42,8 +55,12 @@ public static class ActaDbContextExtensions
     {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(job);
-        return ActaSaveInterceptor.Stage(db, (jobs, transaction, ct) =>
-            jobs.EnqueueAsync(transaction, job(Saved(db, entity)), configure, ct)
+        return ActaSaveInterceptor.Stage(
+            db,
+            (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job(Saved(db, entity)), configure, ct),
+            () => job(Saved(db, entity)),
+            configure,
+            (_, descriptor) => descriptor.InputType == typeof(TInput)
         );
     }
 
@@ -60,8 +77,12 @@ public static class ActaDbContextExtensions
     {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(job);
-        return ActaSaveInterceptor.Stage(db, (jobs, transaction, ct) =>
-            jobs.EnqueueAsync(transaction, job(Saved(db, entity)), configure, ct)
+        return ActaSaveInterceptor.Stage(
+            db,
+            (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job(Saved(db, entity)), configure, ct),
+            () => job(Saved(db, entity)),
+            configure,
+            (_, descriptor) => descriptor.InputType == typeof(TInput) && descriptor.ResultType == typeof(TResult)
         );
     }
 

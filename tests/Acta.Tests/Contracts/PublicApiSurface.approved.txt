@@ -43,8 +43,14 @@ static class Acta.EntityFrameworkCore.ActaDbContextExtensions
     static Acta.EntityFrameworkCore.StagedJob Enqueue<TInput>(this Microsoft.EntityFrameworkCore.DbContext db, Acta.JobCall<TInput> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
 static class Acta.EntityFrameworkCore.ActaDbContextOptionsBuilderExtensions
     static TBuilder UseActa<TBuilder>(this TBuilder options) where TBuilder : Microsoft.EntityFrameworkCore.DbContextOptionsBuilder
+    static TBuilder UseActaOutbox<TBuilder>(this TBuilder options, System.Action<Acta.EntityFrameworkCore.IActaOutboxBuilder> configure) where TBuilder : Microsoft.EntityFrameworkCore.DbContextOptionsBuilder
+interface Acta.EntityFrameworkCore.IActaOutboxBuilder
+    Acta.EntityFrameworkCore.IActaOutboxBuilder Reference<TManifest>(System.String jobNamespace) where TManifest : class, Acta.IJobManifest
+    System.String? Schema { get;set; }
+    System.String? Table { get;set; }
 sealed class Acta.EntityFrameworkCore.StagedJob
     Acta.EnqueueJobResponse? Receipt { get; }
+    System.Nullable<Acta.JobRef> Ref { get; }
 
 ## Acta.Postgres
 static class Acta.Postgres.PostgresActaExtensions

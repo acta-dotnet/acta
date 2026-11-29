@@ -36,6 +36,12 @@ public static class PostgresOutboxStagingExtensions
         return InsertAsync(transaction, connection, row, sql, cancellationToken);
     }
 
+    /// <summary>Adds this insert to the staging core, for a context configured with <c>UseActaOutbox</c>.</summary>
+    static PostgresOutboxStagingExtensions() =>
+        OutboxStaging.AddInsert(typeof(NpgsqlConnection), (transaction, request, table, schema, ct) =>
+            ((NpgsqlTransaction)transaction).AddToActaOutboxAsync(request, table, schema, ct)
+        );
+
     private static async Task<JobRef> InsertAsync(
         DbTransaction transaction,
         DbConnection connection,

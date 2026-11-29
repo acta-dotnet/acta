@@ -50,6 +50,28 @@ public static class InvoiceJob
     public static void Handle(SendInvoice input) => _ = input;
 }
 
+public sealed record PackedInvoice(string Number);
+
+/// <summary>A job whose input travels in a format of the application's own, which the outbox does not write.</summary>
+public static class PackedInvoiceJob
+{
+    [Job("send-packed-invoice", InputFormat = "packed")]
+    public static void Handle(PackedInvoice input) => _ = input;
+}
+
+/// <summary>The application's own format: JSON under another id.</summary>
+[JobPayloadFormatDeclaration(130, "packed")]
+public sealed class PackedSerializer : IJobPayloadSerializer
+{
+    public JobPayloadFormat Format { get; } = JobPayloadFormat.Custom(130, "packed");
+
+    public JobPayload Serialize<T>(T value) =>
+        JobPayload.FromBytes(Format, JsonJobPayloadSerializer.Default.Serialize(value).Data.ToArray());
+
+    public T Deserialize<T>(JobPayload payload) =>
+        JsonJobPayloadSerializer.Default.Deserialize<T>(JobPayload.FromBytes(JobPayloadFormat.Json, payload.Data.ToArray()));
+}
+
 public sealed record ChargeOrder(string Number);
 
 public sealed record ChargeOrderPerStep(string Number);

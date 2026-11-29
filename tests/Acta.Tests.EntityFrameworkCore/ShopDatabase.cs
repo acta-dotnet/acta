@@ -13,12 +13,15 @@ using Npgsql;
 namespace Acta.Tests.EntityFrameworkCore;
 
 /// <summary>
-/// A database with Acta's schema and the shop's tables, and one test host deployed in the run's namespace. The host's own
-/// container registers the shop context for the handlers that take one; a spec registers the contexts it saves through
-/// in a container of its own, beside the host's <see cref="IJobs"/>.
+/// A database with Acta's schema, the shop's tables and two outbox tables, and one test host deployed in the run's
+/// namespace, whose relay drains <see cref="RelayTable"/>. The host's own container registers the shop context for the
+/// handlers that take one; a spec registers the contexts it saves through in a container of its own.
 /// </summary>
 public sealed class ShopDatabase : IAsyncDisposable
 {
+    /// <summary>The outbox table the host's relay drains; every other outbox spec stages into <c>acta_outbox</c>, which nothing drains.</summary>
+    public const string RelayTable = "shop_relay";
+
     private ShopDatabase(Provider provider, string connectionString, string jobNamespace, IActaTestHost host)
     {
         Provider = provider;
@@ -39,7 +42,13 @@ public sealed class ShopDatabase : IAsyncDisposable
     {
         // A migrating start creates the database when it is missing and installs the schema, then deploys the namespace.
         var host = await ActaTestHost.StartAsync(
-            (j, _) => UseActa(j, provider, connectionString).Run<EntityFrameworkCoreJobs>(jobNamespace),
+            (j, _) =>
+                UseActa(j, provider, connectionString)
+                    .AddPayloadSerializer<PackedSerializer>()
+                    .Run(jobNamespace, w =>
+                        w.AddManifest<EntityFrameworkCoreJobs>()
+                            .AddOutboxRelay("shop", source => UseSource(source, provider, connectionString).Table = RelayTable)
+                    ),
             new ActaTestHostOptions
             {
                 ConfigureServices = services =>
@@ -110,6 +119,14 @@ public sealed class ShopDatabase : IAsyncDisposable
         };
     }
 
+    private static IOutboxSourceBuilder UseSource(IOutboxSourceBuilder source, Provider provider, string connectionString) =>
+        provider switch
+        {
+            Provider.Postgres => source.UsePostgres(connectionString),
+            Provider.SqlServer => source.UseSqlServer(connectionString),
+            _ => source.UseSqlite(connectionString),
+        };
+
     private async Task CreateTablesAsync()
     {
         await using DbConnection connection = Provider switch
@@ -138,6 +155,15 @@ public sealed class ShopDatabase : IAsyncDisposable
                 """,
         };
         await command.ExecuteNonQueryAsync();
+        foreach (var table in new[] { "acta_outbox", RelayTable })
+        {
+            _ = Provider switch
+            {
+                Provider.Postgres => await PostgresMigrations.ApplyOutboxAsync(ConnectionString, table),
+                Provider.SqlServer => await SqlServerMigrations.ApplyOutboxAsync(ConnectionString, table),
+                _ => await SqliteMigrations.ApplyOutboxAsync(ConnectionString, table),
+            };
+        }
     }
 
     /// <summary>

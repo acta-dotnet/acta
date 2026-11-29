@@ -103,18 +103,7 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
     public IActaBuilder Reference<TManifest>(string jobNamespace)
         where TManifest : class, IJobManifest
     {
-        jobNamespace = NameSyntax.Canonicalize(jobNamespace, nameof(jobNamespace), reserveSystem: true);
-
-        if (
-            !_references.Any(r =>
-                string.Equals(r.NamespaceName, jobNamespace, StringComparison.Ordinal) && r.Manifests[0].ManifestType == typeof(TManifest)
-            )
-        )
-        {
-            _references.Add(
-                new CatalogDeclaration(jobNamespace, [new ManifestRegistration(typeof(TManifest), static () => TManifest.Descriptors)])
-            );
-        }
+        CatalogDeclaration.Reference<TManifest>(_references, jobNamespace);
         return this;
     }
 

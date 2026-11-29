@@ -10,35 +10,63 @@ using Microsoft.Extensions.Logging;
 namespace Acta.EntityFrameworkCore;
 
 /// <summary>
-/// Writes a context's staged jobs inside the transaction of its save, last, as EF Core commits it. The commit hook runs
-/// inside the execution strategy once per attempt, so a retried save writes its jobs again in the new transaction.
+/// Writes a context's staged jobs inside the transaction of its save, last, as EF Core commits it: enqueued in the ledger
+/// under <c>UseActa</c>, as outbox rows under <c>UseActaOutbox</c>. The commit hook runs inside the execution strategy once
+/// per attempt, so a retried save writes its jobs again in the new transaction.
 /// </summary>
-internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransactionInterceptor, IDbCommandInterceptor
+internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInterceptor, IDbTransactionInterceptor, IDbCommandInterceptor
 {
-    public static readonly ActaSaveInterceptor Instance = new();
+    public static readonly ActaSaveInterceptor Instance = new(null);
 
     private static readonly ConditionalWeakTable<DbContext, Pending> States = new();
 
-    public static bool IsRegistered(IDbContextOptions options) =>
-        options.FindExtension<CoreOptionsExtension>()?.Interceptors?.Contains(Instance) == true;
+    /// <summary>The outbox the context stages into, null when it enqueues in the ledger.</summary>
+    public ActaOutbox? Outbox => outbox;
 
-    public static StagedJob Stage(DbContext db, Func<IJobs, DbTransaction, CancellationToken, Task<EnqueueJobResponse>> send)
+    public static ActaSaveInterceptor? Find(IDbContextOptions options) =>
+        options.FindExtension<CoreOptionsExtension>()?.Interceptors?.OfType<ActaSaveInterceptor>().FirstOrDefault();
+
+    /// <summary>
+    /// Stages a job for the context's next save: <paramref name="enqueue"/> writes it under <c>UseActa</c>, and the outbox
+    /// stages <paramref name="call"/>, checked now against the jobs <paramref name="target"/> picks, under <c>UseActaOutbox</c>.
+    /// </summary>
+    public static StagedJob Stage(
+        DbContext db,
+        Func<IJobs, DbTransaction, CancellationToken, Task<EnqueueJobResponse>> enqueue,
+        Func<IJobCall> call,
+        Action<JobEnqueueOptionsBuilder>? configure,
+        Func<Type, JobDescriptor, bool> target
+    )
     {
         ArgumentNullException.ThrowIfNull(db);
         var name = db.GetType().Name;
-        if (!IsRegistered(db.GetService<IDbContextOptions>()))
-        {
-            throw new InvalidOperationException(
-                $"{name} is not registered for Acta: add .UseActa() to its options where the context is registered, for example "
-                    + $"services.AddDbContext<{name}>(o => o.UseNpgsql(connectionString).UseActa())."
+        var interceptor = Find(db.GetService<IDbContextOptions>())
+            ?? throw new InvalidOperationException(
+                $"{name} is not registered for Acta: add .UseActa(), or .UseActaOutbox(...) to stage outbox rows, to its options "
+                    + $"where the context is registered, for example services.AddDbContext<{name}>(o => o.UseNpgsql(connectionString).UseActa())."
             );
+        Func<IJobs?, DbTransaction, CancellationToken, Task<Answer>> send;
+        if (interceptor.Outbox is { } staging)
+        {
+            var insert = staging.Stage(db, call, configure, target);
+            send = async (_, transaction, ct) => new Answer(null, await insert(transaction, ct));
         }
-        _ = Jobs(db);
+        else
+        {
+            _ = Jobs(db);
+            send = async (jobs, transaction, ct) =>
+            {
+                var receipt = await enqueue(jobs!, transaction, ct);
+                return new Answer(receipt, receipt.JobRef);
+            };
+        }
         var pending = Get(db);
         if (pending is null)
         {
             pending = new Pending(db.ContextId.Lease);
             States.AddOrUpdate(db, pending);
+            // A pooled context restores its handlers at each rental, which starts a new pending set.
+            db.SavingChanges += Saving;
         }
         var handle = new StagedJob();
         pending.Jobs.Add((send, handle));
@@ -71,7 +99,8 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
             return ValueTask.FromResult(result);
         }
         pending.Restore = db.Database.AutoTransactionBehavior;
-        if (db.Database.CurrentTransaction is null)
+        pending.Application = db.Database.CurrentTransaction?.TransactionId;
+        if (pending.Application is null)
         {
             // EF Core writes one statement without a transaction unless told otherwise, and the jobs need one.
             db.Database.AutoTransactionBehavior = AutoTransactionBehavior.Always;
@@ -104,9 +133,9 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
         CancellationToken cancellationToken = default
     )
     {
-        if (eventData.Context is { } db && Get(db) is { } pending && pending.Transaction == eventData.TransactionId)
+        if (eventData.Context is { } db && Get(db) is { Restore: not null } pending && pending.Transaction == eventData.TransactionId)
         {
-            pending.Written = await SendAsync(db, pending, transaction, cancellationToken);
+            pending.Written = await SendAsync(db, pending, transaction, 0, cancellationToken);
         }
         return result;
     }
@@ -122,6 +151,7 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
             return result;
         }
         var written = pending.Written;
+        var application = pending.Application;
         End(db, pending);
         // Jobs the save's own transaction committed are done, even when a later completion hook has begun another.
         if (written is not null)
@@ -129,10 +159,31 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
             Accept(pending, written);
             await WakeAsync(db);
         }
+        else if (application is not null && db.Database.CurrentTransaction?.TransactionId != application)
+        {
+            throw new InvalidOperationException(
+                $"{db.GetType().Name} saved in the application's transaction, which ended before Acta wrote its staged jobs, so "
+                    + "they were not written. They stay staged."
+            );
+        }
         else if (db.Database.CurrentTransaction is { } transaction)
         {
-            // The application's transaction: the jobs join it, and the wake waits for its commit.
-            Accept(pending, await SendAsync(db, pending, transaction.GetDbTransaction(), cancellationToken));
+            // The application's transaction: the jobs join it, and the wake waits for its commit. A save that accepts nothing
+            // leaves them staged until that commit, and a later save in it writes only the jobs it has not.
+            Answer[] joined = pending.Joined is { } earlier && earlier.Transaction == transaction.TransactionId ? earlier.Answers : [];
+            Answer[] answers =
+            [
+                .. joined,
+                .. await SendAsync(db, pending, transaction.GetDbTransaction(), joined.Length, cancellationToken),
+            ];
+            if (pending.AcceptAll)
+            {
+                Accept(pending, answers);
+            }
+            else
+            {
+                pending.Joined = (transaction.TransactionId, answers);
+            }
             pending.WakeOnCommit = transaction.TransactionId;
         }
         else if (eventData.EntitiesSavedCount == 0)
@@ -161,7 +212,7 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
     {
         if (eventData.Context is { } db && Get(db) is { } pending)
         {
-            var committed = pending.Committed ? pending.Written : null;
+            var committed = pending.Committed;
             End(db, pending);
             if (committed is not null)
             {
@@ -182,14 +233,41 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
         {
             return;
         }
-        if (pending.Transaction == eventData.TransactionId && pending.Written is not null)
-        {
-            pending.Committed = true;
-        }
+        Committed(pending, eventData.TransactionId);
         if (pending.WakeOnCommit == eventData.TransactionId)
         {
             pending.WakeOnCommit = null;
             await WakeAsync(db);
+        }
+    }
+
+    public void TransactionCommitted(DbTransaction transaction, TransactionEndEventData eventData)
+    {
+        if (Get(eventData.Context) is { } pending)
+        {
+            Committed(pending, eventData.TransactionId);
+        }
+    }
+
+    /// <summary>Records what the committed transaction wrote, and accepts the jobs saves that accepted nothing left in it.</summary>
+    private static void Committed(Pending pending, Guid transaction)
+    {
+        if (pending.Transaction == transaction && pending.Written is not null)
+        {
+            pending.Committed = pending.Written;
+        }
+        if (pending.Joined is { } joined && joined.Transaction == transaction)
+        {
+            Accept(pending, joined.Answers);
+        }
+    }
+
+    /// <summary>Records whether a save accepts its changes, which the save interceptor's event data does not carry.</summary>
+    private static void Saving(object? sender, SavingChangesEventArgs e)
+    {
+        if (Get(sender as DbContext) is { } pending)
+        {
+            pending.AcceptAll = e.AcceptAllChangesOnSuccess;
         }
     }
 
@@ -206,48 +284,56 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
 
     private static IJobs Jobs(DbContext db) => Services(db).GetRequiredService<IJobs>();
 
-    private static async Task<EnqueueJobResponse[]> SendAsync(
-        DbContext db,
-        Pending pending,
-        DbTransaction transaction,
-        CancellationToken ct
-    )
+    /// <summary>Writes the staged jobs from <paramref name="from"/> on, through one <see cref="IJobs"/> for the batch under <c>UseActa</c>.</summary>
+    private async Task<Answer[]> SendAsync(DbContext db, Pending pending, DbTransaction transaction, int from, CancellationToken ct)
     {
-        var jobs = Jobs(db);
-        var written = new EnqueueJobResponse[pending.Jobs.Count];
+        var jobs = outbox is null ? Jobs(db) : null;
+        var written = new Answer[pending.Jobs.Count - from];
         for (var i = 0; i < written.Length; i++)
         {
-            written[i] = await pending.Jobs[i].Send(jobs, transaction, ct);
+            written[i] = await pending.Jobs[from + i].Send(jobs, transaction, ct);
         }
         return written;
     }
 
-    /// <summary>The unit for jobs staged on a save that writes nothing else, where EF Core opens no transaction.</summary>
-    private static async Task SendInOwnTransactionAsync(DbContext db, Pending pending, CancellationToken cancellationToken)
+    /// <summary>
+    /// The unit for jobs staged on a save that writes nothing else, where EF Core opens no transaction. It is marked as a
+    /// save's own transaction is, so a commit that landed before a later hook failed is accepted, not written again.
+    /// </summary>
+    private async Task SendInOwnTransactionAsync(DbContext db, Pending pending, CancellationToken cancellationToken)
     {
         var written = await db
             .Database.CreateExecutionStrategy()
             .ExecuteAsync(
                 async ct =>
                 {
+                    if (pending.Committed is { } committed)
+                    {
+                        return committed;
+                    }
                     await using var transaction = await db.Database.BeginTransactionAsync(ct);
-                    var answers = await SendAsync(db, pending, transaction.GetDbTransaction(), ct);
+                    pending.Transaction = transaction.TransactionId;
+                    pending.Written = await SendAsync(db, pending, transaction.GetDbTransaction(), 0, ct);
                     await transaction.CommitAsync(ct);
-                    return answers;
+                    return pending.Written;
                 },
                 cancellationToken
             );
+        End(db, pending);
         Accept(pending, written);
         await WakeAsync(db);
     }
 
-    private static void Accept(Pending pending, EnqueueJobResponse[] written)
+    /// <summary>Accepts the first staged jobs, the ones <paramref name="written"/> answers; a job staged after them stays staged.</summary>
+    private static void Accept(Pending pending, Answer[] written)
     {
         for (var i = 0; i < written.Length; i++)
         {
-            pending.Jobs[i].Handle.Receipt = written[i];
+            pending.Jobs[i].Handle.Receipt = written[i].Receipt;
+            pending.Jobs[i].Handle.Ref = written[i].Ref;
         }
-        pending.Jobs.Clear();
+        pending.Jobs.RemoveRange(0, written.Length);
+        pending.Joined = null;
     }
 
     private static void End(DbContext db, Pending pending)
@@ -257,17 +343,23 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
             db.Database.AutoTransactionBehavior = behavior;
         }
         pending.Restore = null;
+        pending.Application = null;
         pending.Transaction = null;
         pending.Written = null;
-        pending.Committed = false;
+        pending.Committed = null;
     }
 
     /// <summary>
-    /// Wakes a worker once the jobs have committed. A wake that fails or is cancelled is logged and leaves the job to the
-    /// worker's poll: the save has committed, and an exception here would report it as failed.
+    /// Wakes a worker once the jobs have committed; outbox rows wake none, since the relay polls. A wake that fails or is
+    /// cancelled is logged and leaves the job to the worker's poll: the save has committed, and an exception here would
+    /// report it as failed.
     /// </summary>
-    private static async Task WakeAsync(DbContext db)
+    private async Task WakeAsync(DbContext db)
     {
+        if (outbox is not null)
+        {
+            return;
+        }
         var services = Services(db);
         try
         {
@@ -289,21 +381,39 @@ internal sealed class ActaSaveInterceptor : ISaveChangesInterceptor, IDbTransact
     {
         public int Lease { get; } = lease;
 
-        public List<(Func<IJobs, DbTransaction, CancellationToken, Task<EnqueueJobResponse>> Send, StagedJob Handle)> Jobs { get; } = [];
+        public List<(Func<IJobs?, DbTransaction, CancellationToken, Task<Answer>> Send, StagedJob Handle)> Jobs { get; } = [];
+
+        /// <summary>Whether the save in progress accepts its changes on success, as <c>SaveChangesAsync(false)</c> does not.</summary>
+        public bool AcceptAll { get; set; } = true;
+
+        /// <summary>
+        /// The answers of the first staged jobs, written into the application's transaction by saves that accepted nothing:
+        /// its commit accepts them, and another transaction writes them again.
+        /// </summary>
+        public (Guid Transaction, Answer[] Answers)? Joined { get; set; }
 
         /// <summary>The behaviour the save Acta takes part in restores when it ends; null outside such a save.</summary>
         public AutoTransactionBehavior? Restore { get; set; }
+
+        /// <summary>The application's transaction the save began in, the only one its jobs may join.</summary>
+        public Guid? Application { get; set; }
 
         /// <summary>The transaction the save's latest attempt writes its statements in.</summary>
         public Guid? Transaction { get; set; }
 
         /// <summary>The answers of the jobs the save's latest attempt wrote, kept until its commit returns.</summary>
-        public EnqueueJobResponse[]? Written { get; set; }
+        public Answer[]? Written { get; set; }
 
-        /// <summary>Whether the transaction that wrote <see cref="Written"/> has committed them.</summary>
-        public bool Committed { get; set; }
+        /// <summary>
+        /// The answers of the latest attempt whose transaction committed. A later attempt that fails before its commit leaves
+        /// these, not its own, as what the save wrote.
+        /// </summary>
+        public Answer[]? Committed { get; set; }
 
         /// <summary>The application's transaction the jobs joined, whose commit wakes a worker.</summary>
         public Guid? WakeOnCommit { get; set; }
     }
+
+    /// <summary>What writing one staged job answered: the enqueue's receipt under <c>UseActa</c>, and the job's ref.</summary>
+    private readonly record struct Answer(EnqueueJobResponse? Receipt, JobRef Ref);
 }

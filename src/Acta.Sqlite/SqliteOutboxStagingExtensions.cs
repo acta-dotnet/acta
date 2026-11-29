@@ -27,12 +27,29 @@ public static class SqliteOutboxStagingExtensions
         EnqueueJobRequest request,
         string table = "acta_outbox",
         CancellationToken cancellationToken = default
+    ) => StageAsync(transaction, request, table, schema: null, cancellationToken);
+
+    /// <summary>
+    /// Adds this insert to the staging core, for a context configured with <c>UseActaOutbox</c>, whose schema names an
+    /// attached database as the relay source's does.
+    /// </summary>
+    static SqliteOutboxStagingExtensions() =>
+        OutboxStaging.AddInsert(typeof(SqliteConnection), (transaction, request, table, schema, ct) =>
+            StageAsync((SqliteTransaction)transaction, request, table, schema, ct)
+        );
+
+    private static Task<JobRef> StageAsync(
+        SqliteTransaction transaction,
+        EnqueueJobRequest request,
+        string table,
+        string? schema,
+        CancellationToken cancellationToken
     )
     {
         // Shared prologue: identifier qualification, request validation/projection, and the structural
-        // transaction guard, all before any I/O and identical across every provider. The table is named in main, where
-        // the relay reads it, so a temporary table of the same name cannot take the row.
-        var (row, connection, sql) = OutboxStaging.Prepare(transaction, request, table, schema: "main");
+        // transaction guard, all before any I/O and identical across every provider. Without a schema the table is named
+        // in main, where the relay reads it, so a temporary table of the same name cannot take the row.
+        var (row, connection, sql) = OutboxStaging.Prepare(transaction, request, table, schema ?? "main");
         return InsertAsync(transaction, connection, row, sql, cancellationToken);
     }
 

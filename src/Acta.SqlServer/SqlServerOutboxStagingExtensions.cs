@@ -36,6 +36,12 @@ public static class SqlServerOutboxStagingExtensions
         return InsertAsync(transaction, connection, row, sql, cancellationToken);
     }
 
+    /// <summary>Adds this insert to the staging core, for a context configured with <c>UseActaOutbox</c>.</summary>
+    static SqlServerOutboxStagingExtensions() =>
+        OutboxStaging.AddInsert(typeof(SqlConnection), (transaction, request, table, schema, ct) =>
+            ((SqlTransaction)transaction).AddToActaOutboxAsync(request, table, schema, ct)
+        );
+
     private static async Task<JobRef> InsertAsync(
         DbTransaction transaction,
         DbConnection connection,
