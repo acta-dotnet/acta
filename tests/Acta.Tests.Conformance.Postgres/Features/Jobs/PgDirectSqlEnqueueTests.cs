@@ -15,9 +15,16 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
 {
     private const string Input = """p_input => convert_to('{"left":1,"right":2}', 'UTF8')""";
 
+    private static void SkipNamedArgumentsOnCockroach() =>
+        Assert.SkipWhen(
+            IntegrationConfig.PostgresServer == PgServer.CockroachDb,
+            "CockroachDB does not support PostgreSQL named-argument (=>) syntax in function calls; positional coverage runs in PgDirectSqlPositionalEnqueueTests."
+        );
+
     [Fact(DisplayName = "Documented direct SQL enqueue defaults produce a visible and executable job")]
     public async Task Sql_enqueue_is_visible_and_claimable_without_an_application_wake()
     {
+        SkipNamedArgumentsOnCockroach();
         var ct = TestContext.Current.CancellationToken;
 
         var (jobId, jobRef, action) = await EnqueueAsync(Input, ct);
@@ -31,6 +38,7 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
     [Fact(DisplayName = "A job enqueued from SQL with keys the API refuses is claimed, run, listed and read")]
     public async Task Keys_the_api_refuses_are_taken_as_stored()
     {
+        SkipNamedArgumentsOnCockroach();
         var ct = TestContext.Current.CancellationToken;
 
         // No key the API takes holds a space; the routine stores what it is given, and the definition limits concurrency,
@@ -51,6 +59,7 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
     [Fact(DisplayName = "A priority that is not a band is refused")]
     public async Task A_priority_outside_the_bands_is_refused()
     {
+        SkipNamedArgumentsOnCockroach();
         var ct = TestContext.Current.CancellationToken;
 
         // The claim reads band by band, so a job stored between two bands would never be claimed.
@@ -64,6 +73,7 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
     [Fact(DisplayName = "p_job_ref is the ref the job carries")]
     public async Task A_given_ref_is_stored()
     {
+        SkipNamedArgumentsOnCockroach();
         var ct = TestContext.Current.CancellationToken;
         var given = Guid.NewGuid();
 
@@ -75,6 +85,7 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
     [Fact(DisplayName = "p_idempotency_key answers the first job to a second call")]
     public async Task A_repeated_key_answers_the_first_job()
     {
+        SkipNamedArgumentsOnCockroach();
         var ct = TestContext.Current.CancellationToken;
         var key = Unique("sql-key");
 
@@ -87,6 +98,7 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
     [Fact(DisplayName = "p_job_priority_code_override, p_correlation_key and p_lane_name are read back by the API")]
     public async Task Priority_correlation_and_lane_are_stored()
     {
+        SkipNamedArgumentsOnCockroach();
         var ct = TestContext.Current.CancellationToken;
         var (lane, trace) = (Unique("sql-lane"), Unique("sql-trace"));
 
@@ -104,6 +116,7 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
     [InlineData("p_delay_seconds => 3600")]
     public async Task A_future_run_is_stored(string argument)
     {
+        SkipNamedArgumentsOnCockroach();
         var ct = TestContext.Current.CancellationToken;
 
         var (jobId, _, _) = await EnqueueAsync(argument, ct);
@@ -118,6 +131,7 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
     [InlineData("p_input_format_id => 2::smallint, " + Input, 2)]
     public async Task The_input_format_is_stored(string arguments, byte format)
     {
+        SkipNamedArgumentsOnCockroach();
         var ct = TestContext.Current.CancellationToken;
 
         var (jobId, _, _) = await EnqueueAsync(arguments, ct);
@@ -128,6 +142,7 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
     [Fact(DisplayName = "p_tag_name, p_tag_value and p_tag_value_search store a tag the API reads and filters by")]
     public async Task Tags_are_stored()
     {
+        SkipNamedArgumentsOnCockroach();
         var ct = TestContext.Current.CancellationToken;
 
         var (jobId, _, _) = await EnqueueAsync(
@@ -151,6 +166,7 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
     [InlineData("p_concurrency_key", "  ")]
     public async Task A_blank_key_is_refused(string parameter, string key)
     {
+        SkipNamedArgumentsOnCockroach();
         var ct = TestContext.Current.CancellationToken;
 
         var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => EnqueueAsync($"{parameter} => '{key}'", ct));
@@ -161,6 +177,7 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
     [Fact(DisplayName = "p_parent_job_id, p_tenant_name and p_tenant_override place a child under its parent and tenant")]
     public async Task Parent_and_tenant_are_stored()
     {
+        SkipNamedArgumentsOnCockroach();
         var ct = TestContext.Current.CancellationToken;
         var (parentTenant, childTenant) = (Unique("sql-tenant-a"), Unique("sql-tenant-b"));
         await Operations.Tenants.RegisterAsync(parentTenant, ct: ct);
