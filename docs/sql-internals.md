@@ -538,9 +538,9 @@ the lock.
   invisible to every other transaction, so no settle can contend for it.
 - The completion batch (`CompleteExecutions`) takes the schedule lock of each namespace it settles a firing in, a
   permanent slot's or a charged root's, first ("Schedule lock"), then locks every lane its rows belong to, in id order,
-  then the awaited signal slots, its own `jobs_state` rows in `job_id` order, the settled firings' `sys.firing`
-  checkpoints and `schedules_state` rows in the order "Schedule lock" gives, and last the parents' latches and
-  `jobs_state` rows in parent id order, and promotes each settled lane once.
+  then the awaited signal slots, its own `jobs_state` rows in `job_id` order, the parents' latches and `jobs_state` rows
+  in parent id order, and then the settled firings' `sys.firing` checkpoints, `schedules_state` rows, and `schedules`
+  rows in the order "Schedule lock" gives, and promotes each settled lane once.
 - The upsert retries when retention deleted the lane between the lookup and the lock: the lock finds
   no row, and the next pass inserts the lane again.
 - On SQL Server every lane lock is a seek by `lane_id` on the clustered key: an `UPDLOCK` read, or the enqueue's update
@@ -656,21 +656,25 @@ Each namespace has one schedule lock, held until its transaction ends: `sp_getap
 - A statement that starts after the grant reads committed schedule config, because a read-committed-snapshot statement
   and a PostgreSQL read-committed statement take their snapshot when they start. The config joins therefore take no row
   locks, and the retirement and orphan filters stay in every reader and writer.
-- Rows inside it still lock in order: the job's `jobs_state` row first, then its `sys.firing` checkpoint and its
-  `schedules_state` rows, slots and schedules in id order. Cancel, reclaim, retire, and a charged root's
-  settlement write the checkpoint before the `schedules_state` rows; admission, restart, and a slot's settlement take
-  the `schedules_state` rows before the checkpoint, and resume writes no checkpoint. The two orders cannot deadlock,
-  because every writer of a job's `sys.firing` checkpoint already holds that job's `jobs_state` row. An admission plan
-  is made without locks and applies only while the slot's version and, for every schedule it read, the state version
-  and the declaration version still hold, a member it left unchanged included; a stale group replans on the next pass.
-  A declaration change that moves no cursor (capacity, misfire or expiry policy) bumps only the declaration version, so
-  it still fails a plan read before it. A per-occurrence admission locks the schedule's state row, inserts the root and
-  its envelope after it, and applies only while that state version holds, which every settlement bumps. On PostgreSQL,
-  registration locks its slots' `jobs_state` rows in key order, because a completion that settles a child locks its
-  slot parent's row without the schedule lock.
-- A PostgreSQL statement that updates one `schedules_state` row twice keeps only one of the updates, so reclaim folds
-  the capacity a charged root releases, the wake, and the policy's park into one write per row, and a retire pass
-  releases each schedule's capacity for all the roots it cancelled in one write.
+- Rows inside it still lock in order: `jobs_state` rows first (own batch and any released parents in id order), then
+  `sys.firing` checkpoints and every affected `schedules_state` row in one ascending `schedule_id` pass, then
+  `schedules` rows, slots and schedules in id order. Every shared-schedule-lock writer that touches both
+  `schedules_state` and `schedules` (`AdmitScheduleFirings`, `PauseSchedule`, `ResumeSchedule`, `complete_executions`,
+  and `reclaim_stuck_jobs`) locks all affected `schedules_state` rows in `schedule_id` order before locking or updating
+  `schedules`, so per-occurrence schedules (which have no slot `jobs_state` row) and multi-schedule definitions cannot
+  invert lock order. Cancel, completion, reclaim, and retire write the checkpoint before the `schedules_state` rows;
+  admission and restart take the `schedules_state` rows before the checkpoint, and resume writes no checkpoint. The two
+  orders cannot deadlock, because every writer of a job's `sys.firing` checkpoint already holds that job's `jobs_state`
+  row. An admission plan is made without locks and applies only while the slot's version and, for every schedule it
+  read, the state version and the declaration version still hold, a member it left unchanged included; a stale group
+  replans on the next pass. A declaration change that moves no cursor (capacity, misfire or expiry policy) bumps only
+  the declaration version, so it still fails a plan read before it. A per-occurrence admission locks the schedule's
+  state row, inserts the root and its envelope after it, and applies only while that state version holds, which every
+  settlement bumps. On PostgreSQL, registration locks its slots' `jobs_state` rows in key order, because a completion
+  that settles a child locks its slot parent's row without the schedule lock.
+- A PostgreSQL statement that updates one `schedules_state` row twice keeps only one of the updates, so completion and
+  reclaim each fold slot wakes, capacity released by settled roots, and the firing-failure policy's park into one write
+  per row, and a retire pass releases each schedule's capacity for all the roots it cancelled in one write.
 - A worker start runs no `register_schedules` and takes none of these locks; a deploy does both, once per run.
 - A calendar publication takes, exclusive and in id order, the lock of the family's namespace and of every namespace whose schedules it retimes; for a shared family that is the `sys` namespace's. A deploy takes the `sys` namespace's lock shared before its own, so a deploy that binds a shared family reads the version a concurrent publication leaves, and the publication, which rejects and plans again when a schedule naming the family is not in its plan, sees the schedules the deploy wrote.
 - SQLite runs one writer at a time and takes none of these locks.

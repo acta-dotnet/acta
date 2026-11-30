@@ -18,7 +18,7 @@ WHERE r.job_id = k.job_id;
 
 -- Every schedule state the plan touches whose declaration exists, a member's or a per-occurrence group's own, in id order.
 SELECT
-FROM (
+FROM set_config('acta.admit_schedule_firings_locked', ARRAY(
     SELECT st.schedule_id
     FROM {{schema}}.schedules_state st
     INNER JOIN {{schema}}.schedules s ON s.schedule_id = st.schedule_id
@@ -29,7 +29,7 @@ FROM (
     )
     ORDER BY st.schedule_id
     FOR UPDATE OF st
-) admit_schedule_firings_lock;
+)::TEXT, true) AS admit_schedule_firings_lock;
 
 -- A group applies whole or not at all: a slot, a member, or a per-occurrence schedule's own state another writer
 -- moved since the plan read it replans; the state version is what every settlement bumps, and the declaration's is

@@ -43,6 +43,10 @@ DECLARE
     v_released BIGINT[];
     v_promoted BIGINT[];
     v_recovered BIGINT[];
+    v_wake_slots BIGINT[] := '{}';
+    v_settled_schedules INT4[] := '{}';
+    v_pause_jobs BIGINT[] := '{}';
+    v_locked_schedules INT4[];
 BEGIN
     -- A plain batch (the binder marks one with no shape, lane, or parent) lands, stores, audits, and answers in one
     -- statement, so it pays for one plan and one executor start rather than one per step.
@@ -166,8 +170,8 @@ BEGIN
     END IF;
 
     /* Every completion takes the same steps, each skipped when no row needs it. Locks are then taken lanes first, then
-       awaited signal checkpoints, own jobs_state rows, schedules, parent latches, and parent jobs_state rows, each in key order
-       (same policy, "Lane lock order"). lane_id and parent_job_id never change. */
+       awaited signal checkpoints, own jobs_state rows, parent latches and parent jobs_state rows, and then schedules_state
+       and schedules, each in key order (same policy, "Lane lock order"). lane_id and parent_job_id never change. */
     -- Each lane is written back as it is locked (same policy, "A read after a lock").
     WITH locked_rows AS (
         SELECT l.lane_id
@@ -290,131 +294,6 @@ BEGIN
         array_agg(d.job_id) FILTER (WHERE d.prior_failure_count > 0)
     INTO v_done, v_children, v_laned, v_recovered
     FROM done d;
-
-    IF cardinality(array_remove(p_final_job_status_codes, NULL)) > 0 OR true = ANY (p_has_schedule) THEN
-        /* A permanent slot that landed Idle, Failed, or Cancelled settled its firing, so every member schedule parked on
-           the slot evaluates again; completion never moves a cursor. Each step here joins the landed execution, so a
-           stale execution in the batch settles, wakes, releases, and pauses nothing. */
-        UPDATE {{schema}}.schedules_state st
-        SET
-            next_evaluation_at_utc = now(),
-            evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */,
-            modified_at_utc = now(),
-            version = st.version + 1
-        FROM {{schema}}.schedules js
-        INNER JOIN unnest(p_job_ids, p_execution_numbers, p_final_job_status_codes) AS c (job_id, execution_number, final_job_status_code)
-            ON c.job_id = js.job_id
-        INNER JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id AND r.execution_number = c.execution_number
-        WHERE
-            st.schedule_id = js.schedule_id
-            AND c.job_id = ANY (v_done)
-            AND c.final_job_status_code IN (40 /* JobStatusCode.Idle */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-            AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */);
-
-        /* The envelope settles once: a slot's when the slot lands Idle, Failed, or Cancelled, a charged root's when the
-           root lands terminal. A charged root releases its schedule's capacity for the envelope it settled here, and
-           wakes the schedule when it waited for that capacity. */
-        WITH settled AS (
-            UPDATE {{schema}}.checkpoints cp
-            SET
-                checkpoint_status_code = CASE
-                    WHEN COALESCE(c.final_job_status_code, r.job_status_code) = 220 /* JobStatusCode.Cancelled */ THEN 220 /* CheckpointStatusCode.Cancelled */
-                    WHEN COALESCE(c.final_job_status_code, r.job_status_code) = 200 /* JobStatusCode.Failed */ OR NOT c.succeeded THEN 200 /* CheckpointStatusCode.Failed */
-                    ELSE 100 /* CheckpointStatusCode.Succeeded */
-                END,
-                execution_number = c.execution_number,
-                modified_at_utc = now(),
-                version = cp.version + 1
-            FROM unnest(p_job_ids, p_execution_numbers, p_succeeded, p_final_job_status_codes)
-                AS c (job_id, execution_number, succeeded, final_job_status_code)
-            INNER JOIN {{schema}}.jobs j ON j.job_id = c.job_id
-            INNER JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id AND r.execution_number = c.execution_number
-            WHERE
-                cp.job_id = c.job_id
-                AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
-                AND cp.checkpoint_name = 'sys.firing'
-                AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
-                AND c.job_id = ANY (v_done)
-                AND (
-                    (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND c.final_job_status_code IN (40 /* JobStatusCode.Idle */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
-                    OR (j.schedule_id IS NOT NULL AND r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
-                )
-            RETURNING j.schedule_id
-        )
-        UPDATE {{schema}}.schedules_state st
-        SET
-            outstanding_count = st.outstanding_count - s.settled,
-            next_evaluation_at_utc = CASE
-                WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN now()
-                ELSE st.next_evaluation_at_utc
-            END,
-            evaluation_status_code = CASE
-                WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatusCode.Scheduled */
-                ELSE st.evaluation_status_code
-            END,
-            modified_at_utc = now(),
-            version = st.version + 1
-        FROM (
-            SELECT x.schedule_id, COUNT(*) AS settled
-            FROM settled x
-            WHERE x.schedule_id IS NOT NULL
-            GROUP BY x.schedule_id
-        ) s
-        WHERE st.schedule_id = s.schedule_id;
-
-        /* The definition's firing failure policy: a firing that failed for good (a spent budget, the slot back to Idle;
-           a charged root landed Failed) pauses every active schedule of a live definition until an operator resumes them.
-           A held or stopped slot is not a failed firing; one failing row per definition pauses each schedule once. */
-        WITH paused AS (
-            UPDATE {{schema}}.schedules js
-            SET
-                schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
-                paused_until_utc = NULL,
-                pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
-                modified_at_utc = now(),
-                version = js.version + 1
-            FROM (
-                SELECT
-                    j.job_id, j.namespace_id, j.definition_id, j.tenant_id, j.lineage_root_job_id, r.execution_number,
-                    row_number() OVER (PARTITION BY j.definition_id ORDER BY j.job_id) AS rn
-                FROM unnest(p_job_ids, p_execution_numbers, p_succeeded, p_final_job_status_codes)
-                    AS c (job_id, execution_number, succeeded, final_job_status_code)
-                INNER JOIN {{schema}}.jobs j ON j.job_id = c.job_id
-                INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
-                INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id AND r.execution_number = c.execution_number
-                WHERE
-                    c.job_id = ANY (v_done)
-                    AND (
-                        (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND c.final_job_status_code = 40 /* JobStatusCode.Idle */ AND NOT c.succeeded)
-                        OR (j.schedule_id IS NOT NULL AND r.job_status_code = 200 /* JobStatusCode.Failed */)
-                    )
-                    AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-                    AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
-            ) f
-            WHERE
-                js.definition_id = f.definition_id
-                AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
-                AND f.rn = 1
-            RETURNING
-                js.schedule_id, js.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id,
-                COALESCE(f.lineage_root_job_id, f.job_id) AS lineage_root_job_id, f.execution_number
-        ),
-        parked AS (
-            UPDATE {{schema}}.schedules_state st
-            SET next_evaluation_at_utc = NULL, modified_at_utc = now(), version = st.version + 1
-            FROM paused p
-            WHERE st.schedule_id = p.schedule_id
-            RETURNING 1
-        )
-        INSERT INTO {{schema}}.events (
-            event_code, created_at_utc, namespace_id, entity_code, entity_id,
-            definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
-        SELECT
-            38 /* EventCode.SchedulePaused */, now(), p.namespace_id, 4 /* EntityCode.Job */, p.job_id,
-            p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
-            1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}', 'UTF8')
-        FROM paused p;
-    END IF;
 
     /* The attempt's own event under the recording gate (EventRecordingCode) plus the alert overlay, which writes a one-shot's
        success past attempt 1, since a restart zeroes the count yet the success must resolve what the failure opened; a recurring
@@ -725,6 +604,189 @@ BEGIN
         SELECT array_agg(s.child_job_id) INTO v_released
         FROM settled s
         WHERE s.parent_status = 20 /* JobStatusCode.Suspended */ AND s.latch_pending;
+    END IF;
+
+    IF cardinality(array_remove(p_final_job_status_codes, NULL)) > 0 OR true = ANY (p_has_schedule) THEN
+        /* The envelope settles once: a slot's when the slot lands Idle, Failed, or Cancelled, a charged root's when the
+           root lands terminal. Each step joins the landed execution, so a stale execution settles, wakes, releases, and
+           pauses nothing. */
+        WITH landed AS (
+            SELECT
+                c.job_id,
+                c.execution_number,
+                c.succeeded,
+                c.final_job_status_code,
+                j.job_kind_code,
+                j.schedule_id,
+                r.job_status_code,
+                jd.firing_failure_policy_code,
+                jd.definition_status_code
+            FROM unnest(p_job_ids, p_execution_numbers, p_succeeded, p_final_job_status_codes)
+                AS c (job_id, execution_number, succeeded, final_job_status_code)
+            INNER JOIN {{schema}}.jobs j ON j.job_id = c.job_id
+            INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
+            INNER JOIN {{schema}}.jobs_state r ON r.job_id = c.job_id AND r.execution_number = c.execution_number
+            WHERE c.job_id = ANY (v_done)
+        ),
+        settled AS (
+            UPDATE {{schema}}.checkpoints cp
+            SET
+                checkpoint_status_code = CASE
+                    WHEN COALESCE(l.final_job_status_code, l.job_status_code) = 220 /* JobStatusCode.Cancelled */ THEN 220 /* CheckpointStatusCode.Cancelled */
+                    WHEN COALESCE(l.final_job_status_code, l.job_status_code) = 200 /* JobStatusCode.Failed */ OR NOT l.succeeded THEN 200 /* CheckpointStatusCode.Failed */
+                    ELSE 100 /* CheckpointStatusCode.Succeeded */
+                END,
+                execution_number = l.execution_number,
+                modified_at_utc = now(),
+                version = cp.version + 1
+            FROM landed l
+            WHERE
+                cp.job_id = l.job_id
+                AND cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+                AND cp.checkpoint_name = 'sys.firing'
+                AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+                AND (
+                    (l.job_kind_code = 20 /* JobKindCode.Permanent */ AND l.final_job_status_code IN (40 /* JobStatusCode.Idle */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
+                    OR (l.schedule_id IS NOT NULL AND l.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
+                )
+            RETURNING l.schedule_id
+        )
+        SELECT
+            COALESCE(
+                array_agg(l.job_id) FILTER (
+                    WHERE l.final_job_status_code IN (40 /* JobStatusCode.Idle */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+                ),
+                ARRAY[]::BIGINT []
+            ),
+            COALESCE(
+                (SELECT array_agg(x.schedule_id) FROM settled x WHERE x.schedule_id IS NOT NULL),
+                ARRAY[]::INT4 []
+            ),
+            COALESCE(
+                array_agg(l.job_id) FILTER (
+                    WHERE
+                        (
+                            (l.job_kind_code = 20 /* JobKindCode.Permanent */ AND l.final_job_status_code = 40 /* JobStatusCode.Idle */ AND NOT l.succeeded)
+                            OR (l.schedule_id IS NOT NULL AND l.job_status_code = 200 /* JobStatusCode.Failed */)
+                        )
+                        AND l.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+                        AND l.definition_status_code = 10 /* DefinitionStatusCode.Active */
+                ),
+                ARRAY[]::BIGINT []
+            )
+        INTO v_wake_slots, v_settled_schedules, v_pause_jobs
+        FROM landed l;
+
+        IF cardinality(v_wake_slots) > 0 OR cardinality(v_settled_schedules) > 0 OR cardinality(v_pause_jobs) > 0 THEN
+            -- Lock every affected schedules_state row in id order before pausing or updating schedules (docs/sql-internals.md, "Schedule lock").
+            v_locked_schedules := ARRAY(
+                SELECT st.schedule_id
+                FROM {{schema}}.schedules_state st
+                WHERE st.schedule_id IN (
+                    SELECT js.schedule_id
+                    FROM {{schema}}.schedules js
+                    WHERE js.job_id = ANY (v_wake_slots)
+                    UNION
+                    SELECT x.schedule_id
+                    FROM unnest(v_settled_schedules) AS x (schedule_id)
+                    UNION
+                    SELECT js.schedule_id
+                    FROM {{schema}}.schedules js
+                    INNER JOIN {{schema}}.jobs j ON j.definition_id = js.definition_id
+                    WHERE j.job_id = ANY (v_pause_jobs)
+                )
+                ORDER BY st.schedule_id
+                FOR UPDATE OF st
+            );
+
+            /* The definition's firing failure policy pauses every active schedule of a live definition when a firing fails
+               for good; a held or stopped slot is not a failed firing. One write per schedules_state row folds slot wakes,
+               capacity release, and the policy's park (which wins over a wake) so no row updates twice in one statement. */
+            WITH policy_paused AS (
+                UPDATE {{schema}}.schedules js
+                SET
+                    schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
+                    paused_until_utc = NULL,
+                    pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
+                    modified_at_utc = now(),
+                    version = js.version + 1
+                FROM (
+                    SELECT
+                        j.job_id, j.namespace_id, j.definition_id, j.tenant_id, j.lineage_root_job_id, r.execution_number,
+                        row_number() OVER (PARTITION BY j.definition_id ORDER BY j.job_id) AS rn
+                    FROM {{schema}}.jobs j
+                    INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
+                    WHERE j.job_id = ANY (v_pause_jobs)
+                ) f
+                WHERE
+                    js.definition_id = f.definition_id
+                    AND js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
+                    AND f.rn = 1
+                RETURNING
+                    js.schedule_id, js.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id,
+                    COALESCE(f.lineage_root_job_id, f.job_id) AS lineage_root_job_id, f.execution_number
+            ),
+            state_written AS (
+                UPDATE {{schema}}.schedules_state st
+                SET
+                    outstanding_count = st.outstanding_count - k.released,
+                    next_evaluation_at_utc = CASE
+                        WHEN k.paused THEN NULL
+                        WHEN
+                            (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */))
+                            OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */)
+                            THEN now()
+                        ELSE st.next_evaluation_at_utc
+                    END,
+                    evaluation_status_code = CASE
+                        WHEN
+                            NOT k.paused
+                            AND (
+                                (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */))
+                                OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */)
+                            )
+                            THEN 10 /* ScheduleEvaluationStatusCode.Scheduled */
+                        ELSE st.evaluation_status_code
+                    END,
+                    modified_at_utc = now(),
+                    version = st.version + 1
+                FROM (
+                    SELECT u.schedule_id, SUM(u.released) AS released, BOOL_OR(u.paused) AS paused, BOOL_OR(u.slot_wake) AS slot_wake
+                    FROM (
+                        SELECT js.schedule_id, 0 AS released, false AS paused, true AS slot_wake
+                        FROM {{schema}}.schedules js
+                        WHERE js.job_id = ANY (v_wake_slots)
+                        UNION ALL
+                        SELECT x.schedule_id, 1, false, false
+                        FROM unnest(v_settled_schedules) AS x (schedule_id)
+                        UNION ALL
+                        SELECT p.schedule_id, 0, true, false
+                        FROM policy_paused p
+                    ) u
+                    GROUP BY u.schedule_id
+                ) k
+                WHERE
+                    st.schedule_id = k.schedule_id
+                    AND (
+                        k.released > 0
+                        OR k.paused
+                        OR (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */))
+                    )
+                RETURNING 1
+            ),
+            policy_events AS (
+                INSERT INTO {{schema}}.events (
+                    event_code, created_at_utc, namespace_id, entity_code, entity_id,
+                    definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
+                SELECT
+                    38 /* EventCode.SchedulePaused */, now(), p.namespace_id, 4 /* EntityCode.Job */, p.job_id,
+                    p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
+                    1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}', 'UTF8')
+                FROM policy_paused p
+                RETURNING 1
+            )
+            SELECT (SELECT count(*) FROM state_written) + (SELECT count(*) FROM policy_events) INTO v_locked_count;
+        END IF;
     END IF;
 
     /* A laned job that finished, or that its handler paused, leaves the lane with no runner: the first unfinished

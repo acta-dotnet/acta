@@ -1266,8 +1266,8 @@ BEGIN
         );
 
         /* Each step is skipped when no row needs it, and a plain batch (the binder marks one with no shape, lane, or parent)
-           reads no lane or parent and skips them all. Locks: a fire's schedule lock, lanes, checkpoint locks and rows, own jobs_state
-           rows, schedules, parent latches and rows, in key order (docs/sql-internals.md, "Lane lock order"); lane and parent ids never change. */
+           reads no lane or parent and skips them all. Locks: a fire's schedule lock, lanes, checkpoint locks and rows, own
+           and parent jobs_state rows, then schedules_state and schedules, in key order (docs/sql-internals.md, "Lane lock order"). */
         -- Every join from the batch into jobs or jobs_state seeks (same policy, "Locking reads seek").
         IF @p_plain = 1
             INSERT INTO @rows (job_id, execution_number)
@@ -1473,126 +1473,6 @@ BEGIN
                     INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
                     INNER JOIN {{schema}}.jobs_state r WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON r.job_id = d.job_id
                     WHERE c.final_job_status_code IS NOT NULL;
-
-                    /* A permanent slot that landed Idle, Failed, or Cancelled settled its firing, so every member schedule
-                       parked on the slot evaluates again; completion never moves a cursor. */
-                    UPDATE st
-                    SET
-                        next_evaluation_at_utc = @now,
-                        evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */,
-                        modified_at_utc = @now,
-                        version = st.version + 1
-                    FROM {{schema}}.schedules_state st WITH (FORCESEEK)
-                    INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.schedule_id = st.schedule_id
-                    INNER JOIN @done d ON d.job_id = js.job_id AND js.job_id IS NOT NULL
-                    INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
-                    WHERE
-                        d.job_status_code IN (40 /* JobStatusCode.Idle */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-                        AND j.job_kind_code = 20 /* JobKindCode.Permanent */
-                        AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */);
-
-                    DECLARE @settled TABLE (job_id BIGINT NOT NULL PRIMARY KEY, schedule_id INT NULL);
-
-                    /* The envelope settles once: a slot's when the slot lands Idle, Failed, or Cancelled, a charged root's
-                       when the root lands terminal. */
-                    UPDATE cp
-                    SET
-                        checkpoint_status_code = CASE
-                            WHEN d.job_status_code = 220 /* JobStatusCode.Cancelled */ THEN 220 /* CheckpointStatusCode.Cancelled */
-                            WHEN d.job_status_code = 200 /* JobStatusCode.Failed */ OR c.succeeded = 0 THEN 200 /* CheckpointStatusCode.Failed */
-                            ELSE 100 /* CheckpointStatusCode.Succeeded */
-                        END,
-                        execution_number = c.execution_number,
-                        modified_at_utc = @now,
-                        version = cp.version + 1
-                    OUTPUT INSERTED.job_id, j.schedule_id INTO @settled (job_id, schedule_id)
-                    FROM {{schema}}.checkpoints cp WITH (FORCESEEK)
-                    INNER JOIN @done d ON d.job_id = cp.job_id
-                    INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
-                    INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
-                    WHERE
-                        cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
-                        AND cp.checkpoint_name = 'sys.firing'
-                        AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
-                        AND (
-                            (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND d.job_status_code IN (40 /* JobStatusCode.Idle */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
-                            OR (j.schedule_id IS NOT NULL AND d.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
-                        );
-
-                    /* A charged root releases its schedule's capacity for the envelope it settled above, and wakes the
-                       schedule when it waited for that capacity. */
-                    UPDATE st
-                    SET
-                        outstanding_count = st.outstanding_count - s.settled,
-                        next_evaluation_at_utc = CASE
-                            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN @now
-                            ELSE st.next_evaluation_at_utc
-                        END,
-                        evaluation_status_code = CASE
-                            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatusCode.Scheduled */
-                            ELSE st.evaluation_status_code
-                        END,
-                        modified_at_utc = @now,
-                        version = st.version + 1
-                    FROM {{schema}}.schedules_state st WITH (FORCESEEK)
-                    INNER JOIN (
-                        SELECT x.schedule_id, COUNT(*) AS settled
-                        FROM @settled x
-                        WHERE x.schedule_id IS NOT NULL
-                        GROUP BY x.schedule_id
-                    ) s ON s.schedule_id = st.schedule_id;
-
-                    /* The firing failure policy: a firing that failed for good (a spent budget, the slot back to Idle; a charged
-                       root landed Failed) pauses every active schedule of the definition, with the reason as the pause message,
-                       until an operator resumes them. A slot its handler held or stopped is not a failed firing. */
-                    DECLARE @policy_paused TABLE (
-                        schedule_id INT NOT NULL PRIMARY KEY,
-                        schedule_name VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
-                        job_id BIGINT NOT NULL
-                    );
-
-                    UPDATE js
-                    SET
-                        schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
-                        paused_until_utc = NULL,
-                        pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
-                        modified_at_utc = @now,
-                        version = js.version + 1
-                    OUTPUT INSERTED.schedule_id, INSERTED.schedule_name, f.job_id INTO @policy_paused (schedule_id, schedule_name, job_id)
-                    FROM {{schema}}.schedules js WITH (FORCESEEK (ux_schedules_definition_name (definition_id)))
-                    INNER JOIN (
-                        SELECT
-                            j.job_id, j.definition_id,
-                            ROW_NUMBER() OVER (PARTITION BY j.definition_id ORDER BY j.job_id) AS rn
-                        FROM @done d
-                        INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
-                        INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
-                        INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = j.definition_id
-                        WHERE
-                            (
-                                (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND d.job_status_code = 40 /* JobStatusCode.Idle */ AND c.succeeded = 0)
-                                OR (j.schedule_id IS NOT NULL AND d.job_status_code = 200 /* JobStatusCode.Failed */)
-                            )
-                            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-                            AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
-                    ) f ON f.definition_id = js.definition_id AND f.rn = 1
-                    WHERE js.schedule_status_code = 10 /* ScheduleStatusCode.Active */;
-
-                    UPDATE st
-                    SET next_evaluation_at_utc = NULL, modified_at_utc = @now, version = st.version + 1
-                    FROM {{schema}}.schedules_state st WITH (FORCESEEK)
-                    INNER JOIN @policy_paused p ON p.schedule_id = st.schedule_id;
-
-                    INSERT INTO {{schema}}.events (
-                        event_code, created_at_utc, namespace_id, entity_code, entity_id,
-                        definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
-                    SELECT
-                        38 /* EventCode.SchedulePaused */, @now, j.namespace_id, 4 /* EntityCode.Job */, p.job_id,
-                        j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id), r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
-                        1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
-                    FROM @policy_paused p
-                    INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = p.job_id
-                    INNER JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = p.job_id;
                 END
             END
 
@@ -1904,6 +1784,179 @@ BEGIN
                     WHERE
                         p.parent_status = 20 /* JobStatusCode.Suspended */
                         AND p.latch_state = 10 /* CheckpointStatusCode.Pending */;
+                END
+
+            IF @recurring = 1
+                BEGIN
+                    DECLARE @settled TABLE (job_id BIGINT NOT NULL PRIMARY KEY, schedule_id INT NULL);
+                    DECLARE @wake_schedules TABLE (schedule_id INT NOT NULL PRIMARY KEY);
+                    DECLARE @policy_defs TABLE (
+                        definition_id INT NOT NULL PRIMARY KEY,
+                        job_id BIGINT NOT NULL
+                    );
+                    DECLARE @policy_schedules TABLE (
+                        schedule_id INT NOT NULL PRIMARY KEY,
+                        job_id BIGINT NOT NULL
+                    );
+                    DECLARE @schedule_locks TABLE (
+                        schedule_id INT NOT NULL PRIMARY KEY
+                    );
+                    DECLARE @policy_paused TABLE (
+                        schedule_id INT NOT NULL PRIMARY KEY,
+                        schedule_name VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
+                        job_id BIGINT NOT NULL
+                    );
+
+                    /* The envelope settles once: a slot's when the slot lands Idle, Failed, or Cancelled, a charged root's
+                       when the root lands terminal. */
+                    UPDATE cp
+                    SET
+                        checkpoint_status_code = CASE
+                            WHEN d.job_status_code = 220 /* JobStatusCode.Cancelled */ THEN 220 /* CheckpointStatusCode.Cancelled */
+                            WHEN d.job_status_code = 200 /* JobStatusCode.Failed */ OR c.succeeded = 0 THEN 200 /* CheckpointStatusCode.Failed */
+                            ELSE 100 /* CheckpointStatusCode.Succeeded */
+                        END,
+                        execution_number = c.execution_number,
+                        modified_at_utc = @now,
+                        version = cp.version + 1
+                    OUTPUT INSERTED.job_id, j.schedule_id INTO @settled (job_id, schedule_id)
+                    FROM {{schema}}.checkpoints cp WITH (FORCESEEK)
+                    INNER JOIN @done d ON d.job_id = cp.job_id
+                    INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
+                    INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
+                    WHERE
+                        cp.checkpoint_kind_code = 60 /* CheckpointKindCode.Firing */
+                        AND cp.checkpoint_name = 'sys.firing'
+                        AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
+                        AND (
+                            (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND d.job_status_code IN (40 /* JobStatusCode.Idle */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
+                            OR (j.schedule_id IS NOT NULL AND d.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */))
+                        );
+
+                    INSERT INTO @wake_schedules (schedule_id)
+                    SELECT DISTINCT js.schedule_id
+                    FROM @done d
+                    INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
+                    INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.job_id = d.job_id AND js.job_id IS NOT NULL
+                    WHERE
+                        d.job_status_code IN (40 /* JobStatusCode.Idle */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
+                        AND j.job_kind_code = 20 /* JobKindCode.Permanent */;
+
+                    /* The firing failure policy: a firing that failed for good (a spent budget, the slot back to Idle; a charged
+                       root landed Failed) pauses every active schedule of the definition, with the reason as the pause message,
+                       until an operator resumes them. A slot its handler held or stopped is not a failed firing. */
+                    INSERT INTO @policy_defs (definition_id, job_id)
+                    SELECT f.definition_id, f.job_id
+                    FROM (
+                        SELECT
+                            j.job_id, j.definition_id,
+                            ROW_NUMBER() OVER (PARTITION BY j.definition_id ORDER BY j.job_id) AS rn
+                        FROM @done d
+                        INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
+                        INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = d.job_id
+                        INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = j.definition_id
+                        WHERE
+                            (
+                                (j.job_kind_code = 20 /* JobKindCode.Permanent */ AND d.job_status_code = 40 /* JobStatusCode.Idle */ AND c.succeeded = 0)
+                                OR (j.schedule_id IS NOT NULL AND d.job_status_code = 200 /* JobStatusCode.Failed */)
+                            )
+                            AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+                            AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+                    ) f
+                    WHERE f.rn = 1;
+
+                    INSERT INTO @policy_schedules (schedule_id, job_id)
+                    SELECT js.schedule_id, f.job_id
+                    FROM @policy_defs f
+                    INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ux_schedules_definition_name (definition_id))) ON js.definition_id = f.definition_id;
+
+                    -- Lock every affected schedules_state row one id at a time in ascending order before any schedule write (docs/sql-internals.md, "Schedule lock").
+                    INSERT INTO @schedule_locks (schedule_id)
+                    SELECT w.schedule_id FROM @wake_schedules w
+                    UNION
+                    SELECT x.schedule_id FROM @settled x WHERE x.schedule_id IS NOT NULL
+                    UNION
+                    SELECT p.schedule_id FROM @policy_schedules p;
+
+                    IF EXISTS (SELECT 1 FROM @schedule_locks)
+                        BEGIN
+                            DECLARE @lock_schedule_id INT = (SELECT MIN(k.schedule_id) FROM @schedule_locks k);
+                            DECLARE @schedule_state_lock INT;
+                            WHILE @lock_schedule_id IS NOT NULL
+                                BEGIN
+                                    SELECT @schedule_state_lock = st.schedule_id
+                                    FROM {{schema}}.schedules_state st WITH (UPDLOCK, ROWLOCK, FORCESEEK)
+                                    WHERE st.schedule_id = @lock_schedule_id;
+                                    SET @lock_schedule_id = (SELECT MIN(k.schedule_id) FROM @schedule_locks k WHERE k.schedule_id > @lock_schedule_id);
+                                END;
+                        END
+
+                    /* A permanent slot that landed Idle, Failed, or Cancelled settled its firing, so every member schedule
+                       parked on the slot evaluates again; completion never moves a cursor. */
+                    UPDATE st
+                    SET
+                        next_evaluation_at_utc = @now,
+                        evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */,
+                        modified_at_utc = @now,
+                        version = st.version + 1
+                    FROM @wake_schedules w
+                    INNER JOIN {{schema}}.schedules_state st WITH (FORCESEEK) ON st.schedule_id = w.schedule_id
+                    WHERE st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */);
+
+                    /* A charged root releases its schedule's capacity for the envelope it settled above, and wakes the
+                       schedule when it waited for that capacity. */
+                    UPDATE st
+                    SET
+                        outstanding_count = st.outstanding_count - s.settled,
+                        next_evaluation_at_utc = CASE
+                            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN @now
+                            ELSE st.next_evaluation_at_utc
+                        END,
+                        evaluation_status_code = CASE
+                            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatusCode.Scheduled */
+                            ELSE st.evaluation_status_code
+                        END,
+                        modified_at_utc = @now,
+                        version = st.version + 1
+                    FROM {{schema}}.schedules_state st WITH (FORCESEEK)
+                    INNER JOIN (
+                        SELECT x.schedule_id, COUNT(*) AS settled
+                        FROM @settled x
+                        WHERE x.schedule_id IS NOT NULL
+                        GROUP BY x.schedule_id
+                    ) s ON s.schedule_id = st.schedule_id;
+
+                    IF EXISTS (SELECT 1 FROM @policy_schedules)
+                        BEGIN
+                            UPDATE js
+                            SET
+                                schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
+                                paused_until_utc = NULL,
+                                pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
+                                modified_at_utc = @now,
+                                version = js.version + 1
+                            OUTPUT INSERTED.schedule_id, INSERTED.schedule_name, p.job_id INTO @policy_paused (schedule_id, schedule_name, job_id)
+                            FROM @policy_schedules p
+                            INNER JOIN {{schema}}.schedules js WITH (FORCESEEK) ON js.schedule_id = p.schedule_id
+                            WHERE js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
+                            OPTION (FORCE ORDER, LOOP JOIN);
+
+                            UPDATE st
+                            SET next_evaluation_at_utc = NULL, modified_at_utc = @now, version = st.version + 1
+                            FROM {{schema}}.schedules_state st WITH (FORCESEEK)
+                            INNER JOIN @policy_paused p ON p.schedule_id = st.schedule_id;
+
+                            INSERT INTO {{schema}}.events (
+                                event_code, created_at_utc, namespace_id, entity_code, entity_id,
+                                definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
+                            SELECT
+                                38 /* EventCode.SchedulePaused */, @now, j.namespace_id, 4 /* EntityCode.Job */, p.job_id,
+                                j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id), r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
+                                1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
+                            FROM @policy_paused p
+                            INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = p.job_id
+                            INNER JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = p.job_id;
+                        END
                 END
 
             /* A laned job that finished, or that its handler paused, leaves the lane with no runner: the first unfinished
@@ -3865,6 +3918,23 @@ BEGIN
         FROM @reclaimed;
 
         DECLARE @settled TABLE (job_id BIGINT NOT NULL PRIMARY KEY, schedule_id INT NULL);
+        DECLARE @wake_schedules TABLE (schedule_id INT NOT NULL PRIMARY KEY);
+        DECLARE @policy_defs TABLE (
+            definition_id INT NOT NULL PRIMARY KEY,
+            job_id BIGINT NOT NULL
+        );
+        DECLARE @policy_schedules TABLE (
+            schedule_id INT NOT NULL PRIMARY KEY,
+            job_id BIGINT NOT NULL
+        );
+        DECLARE @schedule_locks TABLE (
+            schedule_id INT NOT NULL PRIMARY KEY
+        );
+        DECLARE @policy_paused TABLE (
+            schedule_id INT NOT NULL PRIMARY KEY,
+            schedule_name VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
+            job_id BIGINT NOT NULL
+        );
 
         -- A lost attempt that spent the budget settles the firing Failed: a slot's, which wakes the members parked on
         -- the slot, or a charged root's, which releases its schedule's capacity.
@@ -3883,18 +3953,64 @@ BEGIN
             AND cp.checkpoint_status_code = 10 /* CheckpointStatusCode.Pending */
             AND (r.to_status_code = 40 /* JobStatusCode.Idle */ OR (r.to_status_code = 200 /* JobStatusCode.Failed */ AND r.schedule_id IS NOT NULL));
 
+        INSERT INTO @wake_schedules (schedule_id)
+        SELECT DISTINCT js.schedule_id
+        FROM @reclaimed r
+        INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.job_id = r.job_id AND js.job_id IS NOT NULL
+        WHERE r.to_status_code = 40 /* JobStatusCode.Idle */;
+
+        /* A lost attempt that spent the budget is a firing that failed for good: the definition's firing failure policy
+           applies as it does on a completion. */
+        INSERT INTO @policy_defs (definition_id, job_id)
+        SELECT f.definition_id, f.job_id
+        FROM (
+            SELECT
+                r.job_id, r.definition_id,
+                ROW_NUMBER() OVER (PARTITION BY r.definition_id ORDER BY r.job_id) AS rn
+            FROM @reclaimed r
+            INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
+            WHERE
+                (r.to_status_code = 40 /* JobStatusCode.Idle */ OR (r.to_status_code = 200 /* JobStatusCode.Failed */ AND r.schedule_id IS NOT NULL))
+                AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
+                AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
+        ) f
+        WHERE f.rn = 1;
+
+        INSERT INTO @policy_schedules (schedule_id, job_id)
+        SELECT js.schedule_id, f.job_id
+        FROM @policy_defs f
+        INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ux_schedules_definition_name (definition_id))) ON js.definition_id = f.definition_id;
+
+        -- Lock every affected schedules_state row in id order before any schedule write (docs/sql-internals.md, "Schedule lock").
+        INSERT INTO @schedule_locks (schedule_id)
+        SELECT w.schedule_id FROM @wake_schedules w
+        UNION
+        SELECT x.schedule_id FROM @settled x WHERE x.schedule_id IS NOT NULL
+        UNION
+        SELECT p.schedule_id FROM @policy_schedules p;
+
+        IF EXISTS (SELECT 1 FROM @schedule_locks)
+            BEGIN
+                DECLARE @lock_schedule_id INT = (SELECT MIN(k.schedule_id) FROM @schedule_locks k);
+                DECLARE @schedule_state_lock INT;
+                WHILE @lock_schedule_id IS NOT NULL
+                    BEGIN
+                        SELECT @schedule_state_lock = st.schedule_id
+                        FROM {{schema}}.schedules_state st WITH (UPDLOCK, ROWLOCK, FORCESEEK)
+                        WHERE st.schedule_id = @lock_schedule_id;
+                        SET @lock_schedule_id = (SELECT MIN(k.schedule_id) FROM @schedule_locks k WHERE k.schedule_id > @lock_schedule_id);
+                    END;
+            END
+
         UPDATE st
         SET
             next_evaluation_at_utc = @now,
             evaluation_status_code = 10 /* ScheduleEvaluationStatusCode.Scheduled */,
             modified_at_utc = @now,
             version = st.version + 1
-        FROM {{schema}}.schedules_state st WITH (FORCESEEK)
-        INNER JOIN {{schema}}.schedules js WITH (FORCESEEK (ix_schedules_job (job_id))) ON js.schedule_id = st.schedule_id
-        INNER JOIN @reclaimed r ON r.job_id = js.job_id AND js.job_id IS NOT NULL
-        WHERE
-            r.to_status_code = 40 /* JobStatusCode.Idle */
-            AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */);
+        FROM @wake_schedules w
+        INNER JOIN {{schema}}.schedules_state st WITH (FORCESEEK) ON st.schedule_id = w.schedule_id
+        WHERE st.evaluation_status_code IN (20 /* ScheduleEvaluationStatusCode.WaitingForCapacity */, 50 /* ScheduleEvaluationStatusCode.JobUnavailable */);
 
         UPDATE st
         SET
@@ -3917,50 +4033,36 @@ BEGIN
             GROUP BY x.schedule_id
         ) s ON s.schedule_id = st.schedule_id;
 
-        /* A lost attempt that spent the budget is a firing that failed for good: the definition's firing failure policy
-           applies as it does on a completion. */
-        DECLARE @policy_paused TABLE (
-            schedule_id INT NOT NULL PRIMARY KEY,
-            schedule_name VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
-            job_id BIGINT NOT NULL
-        );
+        IF EXISTS (SELECT 1 FROM @policy_schedules)
+            BEGIN
+                UPDATE js
+                SET
+                    schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
+                    paused_until_utc = NULL,
+                    pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
+                    modified_at_utc = @now,
+                    version = js.version + 1
+                OUTPUT INSERTED.schedule_id, INSERTED.schedule_name, p.job_id INTO @policy_paused (schedule_id, schedule_name, job_id)
+                FROM @policy_schedules p
+                INNER JOIN {{schema}}.schedules js WITH (FORCESEEK) ON js.schedule_id = p.schedule_id
+                WHERE js.schedule_status_code = 10 /* ScheduleStatusCode.Active */
+                OPTION (FORCE ORDER, LOOP JOIN);
 
-        UPDATE js
-        SET
-            schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
-            paused_until_utc = NULL,
-            pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
-            modified_at_utc = @now,
-            version = js.version + 1
-        OUTPUT INSERTED.schedule_id, INSERTED.schedule_name, f.job_id INTO @policy_paused (schedule_id, schedule_name, job_id)
-        FROM {{schema}}.schedules js WITH (FORCESEEK (ux_schedules_definition_name (definition_id)))
-        INNER JOIN (
-            SELECT
-                r.job_id, r.definition_id,
-                ROW_NUMBER() OVER (PARTITION BY r.definition_id ORDER BY r.job_id) AS rn
-            FROM @reclaimed r
-            INNER JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = r.definition_id
-            WHERE
-                (r.to_status_code = 40 /* JobStatusCode.Idle */ OR (r.to_status_code = 200 /* JobStatusCode.Failed */ AND r.schedule_id IS NOT NULL))
-                AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicyCode.Pause */
-                AND jd.definition_status_code = 10 /* DefinitionStatusCode.Active */
-        ) f ON f.definition_id = js.definition_id AND f.rn = 1
-        WHERE js.schedule_status_code = 10 /* ScheduleStatusCode.Active */;
+                UPDATE st
+                SET next_evaluation_at_utc = NULL, modified_at_utc = @now, version = st.version + 1
+                FROM {{schema}}.schedules_state st WITH (FORCESEEK)
+                INNER JOIN @policy_paused p ON p.schedule_id = st.schedule_id;
 
-        UPDATE st
-        SET next_evaluation_at_utc = NULL, modified_at_utc = @now, version = st.version + 1
-        FROM {{schema}}.schedules_state st WITH (FORCESEEK)
-        INNER JOIN @policy_paused p ON p.schedule_id = st.schedule_id;
-
-        INSERT INTO {{schema}}.events (
-            event_code, created_at_utc, namespace_id, entity_code, entity_id,
-            definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
-        SELECT
-            38 /* EventCode.SchedulePaused */, @now, r.namespace_id, 4 /* EntityCode.Job */, r.job_id,
-            r.definition_id, r.tenant_id, COALESCE(r.lineage_root_job_id, r.job_id), r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
-            1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
-        FROM @policy_paused p
-        INNER JOIN @reclaimed r ON r.job_id = p.job_id;
+                INSERT INTO {{schema}}.events (
+                    event_code, created_at_utc, namespace_id, entity_code, entity_id,
+                    definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
+                SELECT
+                    38 /* EventCode.SchedulePaused */, @now, r.namespace_id, 4 /* EntityCode.Job */, r.job_id,
+                    r.definition_id, r.tenant_id, COALESCE(r.lineage_root_job_id, r.job_id), r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
+                    1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
+                FROM @policy_paused p
+                INNER JOIN @reclaimed r ON r.job_id = p.job_id;
+            END
 
         /* A head reclaimed to Failed hands its lane on; a head re-armed Ready keeps it. Promotion runs
            under the lane locks and re-reads each head rather than trusting the walk. */
@@ -4901,7 +5003,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261129175927_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261130090950_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261129175927_init', {{content_hash}});
+VALUES ('M20261130090950_init', {{content_hash}});
 GO

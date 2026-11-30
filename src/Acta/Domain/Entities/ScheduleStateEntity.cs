@@ -3,9 +3,9 @@ namespace Acta;
 /// <summary>
 /// The decision and wake state of one schedule, split from <see cref="ScheduleEntity"/> so an admission rewrites only
 /// this narrow row. Keyed by the schedule's id, and created and deleted with its config row in the same transaction.
-/// No foreign key ties the pair: every writer locks the config row first and the pair is deleted together, so a key
-/// would only add a check to the hot advance. An orphaned schedule, and every schedule of a retired definition,
-/// carries a NULL cursor and no wake.
+/// No foreign key ties the pair: lifecycle writes hold the schedule lock exclusive and delete the pair together, while
+/// shared writers lock <c>schedules_state</c> before <c>schedules</c>, so a key would only add a check to the hot
+/// advance. An orphaned schedule, and every schedule of a retired definition, carries a NULL cursor and no wake.
 /// </summary>
 [DbTable("schedules_state")]
 [DbPrimaryKey(Name = "pk_schedules_state", Columns = ["schedule_id"], Manual = true)]

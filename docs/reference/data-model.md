@@ -610,7 +610,7 @@ One named recurring schedule of a definition, with its own identity: its declara
 
 ### `acta.schedules_state` <a id="entity-acta-schedules-state"></a>
 
-The decision and wake state of one schedule, split from `ScheduleEntity` so an admission rewrites only this narrow row. Keyed by the schedule's id, and created and deleted with its config row in the same transaction. No foreign key ties the pair: every writer locks the config row first and the pair is deleted together, so a key would only add a check to the hot advance. An orphaned schedule, and every schedule of a retired definition, carries a NULL cursor and no wake.
+The decision and wake state of one schedule, split from `ScheduleEntity` so an admission rewrites only this narrow row. Keyed by the schedule's id, and created and deleted with its config row in the same transaction. No foreign key ties the pair: lifecycle writes hold the schedule lock exclusive and delete the pair together, while shared writers lock `schedules_state` before `schedules`, so a key would only add a check to the hot advance. An orphaned schedule, and every schedule of a retired definition, carries a NULL cursor and no wake.
 
 **CLR type** `Acta.ScheduleStateEntity` · **Primary key** `pk_schedules_state` (`schedule_id`)
 

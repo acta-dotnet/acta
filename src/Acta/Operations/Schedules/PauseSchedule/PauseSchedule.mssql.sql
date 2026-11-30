@@ -8,7 +8,7 @@ BEGIN TRY
 
     DECLARE @now DATETIME2(7) = SYSUTCDATETIME();
     DECLARE @found BIT = 0, @unchanged BIT = 0, @status TINYINT, @paused DATETIME2(7), @next DATETIME2(7), @version BIGINT;
-    DECLARE @ns INT, @def INT, @slot BIGINT, @lineage BIGINT, @en BIGINT;
+    DECLARE @ns INT, @def INT, @slot BIGINT, @lineage BIGINT, @en BIGINT, @state_lock INT;
     DECLARE @lock_result INT, @lock_resource NVARCHAR(255);
 
     /* The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock"), so
@@ -26,10 +26,14 @@ BEGIN TRY
                 THROW 51205, 'ACTA:SCHEDULE_LOCK:The namespace schedule lock was not granted (deadlock victim or cancelled).', 1;
         END
 
-    -- A slot's jobs_state row locks before its schedules row, the order a fire's completion takes them in.
+    -- Lock order: jobs_state, then schedules_state, then schedules (docs/sql-internals.md, "Schedule lock").
     SELECT @en = r.execution_number
     FROM {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK)
     WHERE r.job_id = @slot;
+
+    SELECT @state_lock = st.schedule_id
+    FROM {{schema}}.schedules_state st WITH (UPDLOCK, ROWLOCK, FORCESEEK)
+    WHERE st.schedule_id = @p_schedule_id;
 
     -- A pause that changes nothing, of a schedule already paused until the same instant, writes nothing.
     SELECT
@@ -81,6 +85,13 @@ BEGIN TRY
     LEFT JOIN {{schema}}.jobs j ON j.job_id = js.job_id
     WHERE js.schedule_id = @p_schedule_id;
 
+    UPDATE {{schema}}.schedules_state
+    SET
+        next_evaluation_at_utc = @p_paused_until_utc,
+        version = version + 1,
+        modified_at_utc = @now
+    WHERE schedule_id = @p_schedule_id;
+
     UPDATE {{schema}}.schedules
     SET
         schedule_status_code = 30 /* ScheduleStatusCode.Paused */,
@@ -88,13 +99,6 @@ BEGIN TRY
         pause_message = @p_pause_message,
         modified_at_utc = @now,
         version = version + 1
-    WHERE schedule_id = @p_schedule_id;
-
-    UPDATE {{schema}}.schedules_state
-    SET
-        next_evaluation_at_utc = @p_paused_until_utc,
-        version = version + 1,
-        modified_at_utc = @now
     WHERE schedule_id = @p_schedule_id;
 
     SELECT

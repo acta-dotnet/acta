@@ -1,6 +1,6 @@
 -- One batch, one transaction; only the final SELECT selects a column. The namespace's schedule lock, shared, comes
 -- first (docs/sql-internals.md, "Schedule lock"), so later reads see a committed retire or registration; then the
--- slot's jobs_state row, written back as locked ("A read after a lock"), then its schedules row, as a completion locks.
+-- slot's jobs_state row, written back as locked ("A read after a lock"), then schedules_state, then schedules.
 SELECT
 FROM {{schema}}.schedules js, pg_advisory_xact_lock_shared({{schedules_lock_key}}, js.namespace_id) AS resume_schedule_lock
 WHERE js.schedule_id = @p_schedule_id;
@@ -15,6 +15,14 @@ UPDATE {{schema}}.jobs_state r
 SET failure_count = r.failure_count
 FROM resume_schedule_lock k
 WHERE r.job_id = k.job_id;
+
+SELECT
+FROM (
+    SELECT st.schedule_id
+    FROM {{schema}}.schedules_state st
+    WHERE st.schedule_id = @p_schedule_id
+    FOR UPDATE OF st
+) resume_schedule_lock;
 
 SELECT
 FROM (
@@ -44,17 +52,6 @@ FROM set_config('acta.resume_schedule_action', COALESCE((
         AND d.definition_status_code <> 240 /* DefinitionStatusCode.Retired */
 ), 2 /* ControlAction.NotFound */)::TEXT, true);
 
-UPDATE {{schema}}.schedules
-SET
-    schedule_status_code = 10 /* ScheduleStatusCode.Active */,
-    paused_until_utc = NULL,
-    pause_message = NULL,
-    modified_at_utc = now(),
-    version = version + 1
-WHERE
-    schedule_id = @p_schedule_id
-    AND current_setting('acta.resume_schedule_action')::SMALLINT = 1 /* ControlAction.Applied */;
-
 UPDATE {{schema}}.schedules_state
 SET
     -- The remembered cursor stays; the admitter applies the misfire policy to it at its next pass.
@@ -62,6 +59,17 @@ SET
     evaluation_status_code = 60 /* ScheduleEvaluationStatusCode.Resumed */,
     version = version + 1,
     modified_at_utc = now()
+WHERE
+    schedule_id = @p_schedule_id
+    AND current_setting('acta.resume_schedule_action')::SMALLINT = 1 /* ControlAction.Applied */;
+
+UPDATE {{schema}}.schedules
+SET
+    schedule_status_code = 10 /* ScheduleStatusCode.Active */,
+    paused_until_utc = NULL,
+    pause_message = NULL,
+    modified_at_utc = now(),
+    version = version + 1
 WHERE
     schedule_id = @p_schedule_id
     AND current_setting('acta.resume_schedule_action')::SMALLINT = 1 /* ControlAction.Applied */;

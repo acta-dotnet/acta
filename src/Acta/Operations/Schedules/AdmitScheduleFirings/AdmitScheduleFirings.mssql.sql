@@ -40,7 +40,8 @@ BEGIN TRY
         expire_paused BIT NOT NULL,
         check_only BIT NOT NULL);
     DECLARE @slots TABLE (job_id BIGINT NOT NULL PRIMARY KEY, valid BIT NOT NULL);
-    DECLARE @states TABLE (schedule_id INT NOT NULL PRIMARY KEY, version BIGINT NOT NULL, schedule_version BIGINT NOT NULL);
+    DECLARE @state_keys TABLE (schedule_id INT NOT NULL PRIMARY KEY);
+    DECLARE @states TABLE (schedule_id INT NOT NULL PRIMARY KEY, version BIGINT NOT NULL, schedule_version BIGINT NULL);
     DECLARE @valid TABLE (ordinal INT NOT NULL PRIMARY KEY);
 
     INSERT INTO @groups (
@@ -89,15 +90,30 @@ BEGIN TRY
     INNER JOIN {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON r.job_id = g.job_id
     WHERE g.job_id IS NOT NULL;
 
-    INSERT INTO @states (schedule_id, version, schedule_version)
-    SELECT st.schedule_id, st.version, s.version
-    FROM (
-        SELECT a.schedule_id FROM @rows a
-        UNION
-        SELECT g.schedule_id FROM @groups g WHERE g.schedule_id IS NOT NULL
-    ) k
-    INNER JOIN {{schema}}.schedules_state st WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON st.schedule_id = k.schedule_id
-    INNER JOIN {{schema}}.schedules s WITH (FORCESEEK) ON s.schedule_id = k.schedule_id;
+    INSERT INTO @state_keys (schedule_id)
+    SELECT a.schedule_id FROM @rows a
+    UNION
+    SELECT g.schedule_id FROM @groups g WHERE g.schedule_id IS NOT NULL;
+
+    -- Lock schedules_state one id at a time in ascending order before reading schedules.version, so read-committed
+    -- snapshot off never holds a shared lock on schedules while waiting on schedules_state.
+    DECLARE @lock_schedule_id INT = (SELECT MIN(k.schedule_id) FROM @state_keys k);
+    WHILE @lock_schedule_id IS NOT NULL
+        BEGIN
+            INSERT INTO @states (schedule_id, version, schedule_version)
+            SELECT st.schedule_id, st.version, NULL
+            FROM {{schema}}.schedules_state st WITH (UPDLOCK, ROWLOCK, FORCESEEK)
+            WHERE st.schedule_id = @lock_schedule_id;
+            SET @lock_schedule_id = (SELECT MIN(k.schedule_id) FROM @state_keys k WHERE k.schedule_id > @lock_schedule_id);
+        END;
+
+    UPDATE t
+    SET schedule_version = s.version
+    FROM @states t
+    INNER JOIN {{schema}}.schedules s WITH (FORCESEEK) ON s.schedule_id = t.schedule_id
+    OPTION (FORCE ORDER, LOOP JOIN);
+
+    DELETE FROM @states WHERE schedule_version IS NULL;
 
     -- A group applies whole or not at all: a slot, a member, or a per-occurrence schedule's own state another writer
     -- moved since the plan read it replans; the state version is what every settlement bumps, and the declaration's is
