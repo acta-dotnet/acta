@@ -28,6 +28,10 @@ public sealed partial class SqliteConformanceFixture
 
     public Task DropOutboxAsync(string table, bool unqualified = false) => ExecOutboxAsync($"DROP TABLE IF EXISTS main.{table};");
 
+    public Task RunOutboxScriptAsync(string table) => ExecOutboxAsync(Acta.Sqlite.SqliteMigrations.CreateOutboxScript(table));
+
+    public Task DropOutboxIndexAsync(string table, string indexName) => ExecOutboxAsync($"DROP INDEX IF EXISTS main.{indexName};");
+
     public async ValueTask StageInOneTransactionAsync(string outboxTable, IReadOnlyList<Acta.EnqueueJobRequest> requests)
     {
         await using var c = new SqliteConnection(SqliteIntegrationSchema.BootstrappedConnectionString);

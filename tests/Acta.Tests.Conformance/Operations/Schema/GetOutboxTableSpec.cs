@@ -12,22 +12,27 @@ namespace Acta.Tests.Conformance.Operations.Schema;
     "get-outbox-table.tables-only",
     "The outbox install's probe finds a table and nothing else",
     Area = "Schema",
-    Contract = "GetOutboxTable answers true for an existing table of the catalog's name, and false for a missing name or a view that carries it."
+    Contract = "GetOutboxTable returns Exists for a table only (never missing or a view) and IsComplete only when every outbox index and setting exists."
 )]
 public sealed class GetOutboxTableSpec : IntegrationSpec<ConformanceFixture>
 {
     private const int TimeoutSeconds = 30;
     private const string Table = "acta_outbox";
 
-    [Fact(DisplayName = "A missing name is not found, and the table is once it exists")]
+    [Fact(DisplayName = "A missing name is not found, and a bare table is found as incomplete until its outbox indexes exist")]
     public async Task Finds_the_table_once_it_exists()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var probe = await Fixture.CreateHistoryProbeAsync(history: null);
 
-        Assert.False(await FindAsync(probe, ct));
+        var missing = await FindAsync(probe, ct);
+        Assert.False(missing.Exists);
+        Assert.False(missing.IsComplete);
+
         await ExecuteAsync(probe, $"CREATE TABLE {OutboxIdentifier.Qualify(Table, OutboxSchema(probe))} (id integer NOT NULL);", ct);
-        Assert.True(await FindAsync(probe, ct));
+        var bare = await FindAsync(probe, ct);
+        Assert.True(bare.Exists);
+        Assert.False(bare.IsComplete);
     }
 
     [Fact(DisplayName = "A view with the table's name is not the table")]
@@ -37,17 +42,18 @@ public sealed class GetOutboxTableSpec : IntegrationSpec<ConformanceFixture>
         await using var probe = await Fixture.CreateHistoryProbeAsync(history: null);
 
         await ExecuteAsync(probe, $"CREATE VIEW {OutboxIdentifier.Qualify(Table, OutboxSchema(probe))} AS SELECT 1 AS id;", ct);
-        Assert.False(await FindAsync(probe, ct));
+        var found = await FindAsync(probe, ct);
+        Assert.False(found.Exists);
+        Assert.False(found.IsComplete);
     }
 
-    private Task<bool> FindAsync(IMigrationHistoryProbe probe, CancellationToken ct) =>
+    private Task<GetOutboxTableResponse> FindAsync(IMigrationHistoryProbe probe, CancellationToken ct) =>
         TestDdl.RunAsync(async () =>
         {
             await using var connection = await Fixture.OpenConnectionAsync(probe.ConnectionString, ct);
             await using var tx = await connection.BeginTransactionAsync(ct);
             var sql = new SqlResourceCatalog(Fixture.DialectToken, OutboxSchema(probe), Table);
-            var found = await new GetOutboxTableHandler(connection, sql, TimeoutSeconds).HandleAsync(new GetOutboxTableQuery(tx), ct);
-            return found.Exists;
+            return await new GetOutboxTableHandler(connection, sql, TimeoutSeconds).HandleAsync(new GetOutboxTableQuery(tx), ct);
         });
 
     /// <summary>The schema a producer's table is in: the probe's on a server, and on SQLite <c>main</c>, outside the ledger's prefix.</summary>

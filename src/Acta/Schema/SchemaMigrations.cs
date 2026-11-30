@@ -111,9 +111,9 @@ internal static partial class SchemaMigrations
         Operations(conn, schemaName, dialectToken).DropSchemaAsync(ct);
 
     /// <summary>
-    /// Creates a producer's outbox table when it is missing, in one <paramref name="install"/> transaction under the
-    /// database's outbox installer lock, and returns whether it did. <paramref name="script"/> is CreateOutboxScript's for
-    /// the same names.
+    /// Creates a producer's outbox table when it is missing, or repairs missing outbox indexes and table settings when
+    /// incomplete, in one <paramref name="install"/> transaction under the database's outbox installer lock, and returns
+    /// whether it ran <paramref name="script"/>. <paramref name="script"/> is CreateOutboxScript's for the same names.
     /// </summary>
     public static async Task<bool> ApplyOutboxAsync(
         DbConnection conn,
@@ -122,25 +122,70 @@ internal static partial class SchemaMigrations
         string? schema,
         string script,
         InstallTransaction install,
-        CancellationToken ct
+        CancellationToken ct,
+        Func<DbTransaction, CancellationToken, Task>? afterLockAsync = null,
+        Func<Exception, bool>? isTransientPostCommitRead = null
     )
     {
         var outbox = new SchemaOperations(conn, new SqlResourceCatalog(dialectToken, schema, table), CommandTimeoutSeconds);
-        await using var tx = await BeginInstallAsync(conn, install, ct);
-        await outbox.AcquireOutboxLockAsync(tx, ct);
-        if ((await outbox.GetOutboxTableAsync(tx, ct)).Exists)
+        var tx = await BeginInstallAsync(conn, install, ct);
+        try
         {
-            return false;
+            await outbox.AcquireOutboxLockAsync(tx, ct);
+            if (afterLockAsync is not null)
+            {
+                await afterLockAsync(tx, ct);
+            }
+
+            if ((await outbox.GetOutboxTableAsync(tx, ct)).IsComplete)
+            {
+                return false;
+            }
+
+            await using var create = conn.CreateCommand();
+            create.Transaction = tx;
+            create.CommandText = script;
+            create.CommandTimeout = CommandTimeoutSeconds;
+            await create.ExecuteNonQueryAsync(ct);
+
+            if (!install.VerifyAfterCommit && !(await outbox.GetOutboxTableAsync(tx, ct)).IsComplete)
+            {
+                throw IncompleteOutbox(table, schema);
+            }
+
+            await CommitInstallAsync(conn, tx, install, ct);
+        }
+        finally
+        {
+            await tx.DisposeAsync();
         }
 
-        await using var create = conn.CreateCommand();
-        create.Transaction = tx;
-        create.CommandText = script;
-        create.CommandTimeout = CommandTimeoutSeconds;
-        await create.ExecuteNonQueryAsync(ct);
-        await CommitInstallAsync(conn, tx, install, ct);
+        if (install.VerifyAfterCommit)
+        {
+            // CockroachDB materializes deferred schema mutations (including pg_index.indisvalid) at COMMIT. Isolate any
+            // transient conflict on this read so a committed install never re-enters an outer DDL retry loop.
+            var complete = isTransientPostCommitRead is null
+                ? (await outbox.GetOutboxTableAsync(transaction: null, ct)).IsComplete
+                : await DeadlockRetry.RunAsync(
+                    async token => (await outbox.GetOutboxTableAsync(transaction: null, token)).IsComplete,
+                    isTransientPostCommitRead,
+                    maxAttempts: 3,
+                    ct
+                );
+            if (!complete)
+            {
+                throw IncompleteOutbox(table, schema);
+            }
+        }
+
         return true;
     }
+
+    private static InvalidOperationException IncompleteOutbox(string table, string? schema) =>
+        new(
+            $"The outbox table '{OutboxIdentifier.Qualify(table, schema)}' is still incomplete after running the outbox DDL script; "
+                + "check for a conflicting view, materialized view, disabled or invalid index, or another table holding one of the outbox index names."
+        );
 
     private static async Task<DbTransaction> BeginInstallAsync(DbConnection conn, InstallTransaction install, CancellationToken ct)
     {

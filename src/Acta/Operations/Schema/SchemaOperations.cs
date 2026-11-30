@@ -25,8 +25,11 @@ internal sealed class SchemaOperations(DbConnection connection, SqlResourceCatal
     public Task AcquireOutboxLockAsync(DbTransaction transaction, CancellationToken ct) =>
         _acquireSchemaLock.HandleAsync(new AcquireSchemaLockCommand(transaction, AcquireSchemaLockHandler.OutboxLockKey), ct);
 
-    /// <summary>Whether the catalog's outbox table exists, read inside the outbox install transaction.</summary>
-    public Task<GetOutboxTableResponse> GetOutboxTableAsync(DbTransaction transaction, CancellationToken ct) =>
+    /// <summary>
+    /// Whether the catalog's outbox table exists and holds every required outbox index, read in
+    /// <paramref name="transaction"/> when one is given.
+    /// </summary>
+    public Task<GetOutboxTableResponse> GetOutboxTableAsync(DbTransaction? transaction, CancellationToken ct) =>
         _getOutboxTable.HandleAsync(new GetOutboxTableQuery(transaction), ct);
 
     /// <summary>

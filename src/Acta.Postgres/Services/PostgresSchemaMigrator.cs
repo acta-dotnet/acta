@@ -203,13 +203,33 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
     internal static async Task<InstallTransaction> PrepareInstallAsync(NpgsqlConnection connection, CancellationToken ct) =>
         CreateInstallTransaction(connection, await DetectServerAsync(connection, ct));
 
+    internal static async Task<string?> ResolveTableSchemaAsync(NpgsqlConnection conn, string tableRef, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT n.nspname
+            FROM pg_class c
+            INNER JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE
+                c.oid = to_regclass(@p_table_ref)
+                AND c.relkind IN ('r', 'p')
+            """,
+            conn
+        )
+        {
+            CommandTimeout = SchemaMigrations.CommandTimeoutSeconds,
+        };
+        cmd.Parameters.Add(new NpgsqlParameter("@p_table_ref", NpgsqlTypes.NpgsqlDbType.Text) { Value = tableRef });
+        return await cmd.ExecuteScalarAsync(ct) as string;
+    }
+
     internal static async Task<PostgresServer> DetectServerAsync(NpgsqlConnection connection, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand("SELECT version()", connection) { CommandTimeout = SchemaMigrations.CommandTimeoutSeconds };
         return ServerOf((string)(await cmd.ExecuteScalarAsync(ct))!);
     }
 
-    private static InstallTransaction CreateInstallTransaction(NpgsqlConnection connection, PostgresServer server) =>
+    internal static InstallTransaction CreateInstallTransaction(NpgsqlConnection connection, PostgresServer server) =>
         // CockroachDB commits an open transaction before each schema change while autocommit_before_ddl is on, which ends
         // the installer lock mid-install. With it off, a READ COMMITTED transaction answers DDL after any other statement
         // with "0A000: to use multi-statement transactions involving a schema change under weak isolation levels, enable
@@ -230,7 +250,8 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
                     };
                     await set.ExecuteNonQueryAsync(token);
                 },
-                CommitAsStatement: true
+                CommitAsStatement: true,
+                VerifyAfterCommit: true
             )
             : new(IsolationLevel.Unspecified, PrepareAsync: null, CommitAsStatement: true);
 

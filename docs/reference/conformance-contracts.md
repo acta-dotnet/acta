@@ -1662,12 +1662,14 @@
   - A row whose next attempt is in the future is not claimed
 
 ### Generated outbox DDL yields a working relay source table
-- **Contract:** The DDL API's table serves the real relay store's claim, reschedule, quarantine, and delete, and ApplyOutboxAsync creates it once under racing callers.
+- **Contract:** The existence-guarded outbox DDL serves the relay store, and ApplyOutboxAsync creates it once under race and repairs missing indexes.
 - **Guarantees:**
   - The generated canonical table supports claim, delete, reschedule, and quarantine
   - The DDL API honors a table override and the store round-trips against it
   - Eight concurrent installs create the outbox table once, and an install leaves an existing table as it is
   - An install with no schema creates the table where a relay source that names no schema reads it
+  - Re-running CreateOutboxScript over an existing table keeps its rows intact
+  - ApplyOutboxAsync repairs a missing outbox index while keeping existing rows intact
 
 ### The source removes a claimed row only under its token, a stale token no-ops
 - **Contract:** RemoveClaimed removes a claimed row only when the command token matches the row's claim token, and a stale token deletes nothing.
@@ -2887,9 +2889,9 @@
   - Rolled back with the migration transaction, the table it created is gone
 
 ### The outbox install's probe finds a table and nothing else
-- **Contract:** GetOutboxTable answers true for an existing table of the catalog's name, and false for a missing name or a view that carries it.
+- **Contract:** GetOutboxTable returns Exists for a table only (never missing or a view) and IsComplete only when every outbox index and setting exists.
 - **Guarantees:**
-  - A missing name is not found, and the table is once it exists
+  - A missing name is not found, and a bare table is found as incomplete until its outbox indexes exist
   - A view with the table's name is not the table
 
 ### The migration history reads back name by name

@@ -32,6 +32,28 @@ public sealed partial class PgConformanceFixture
     public Task DropOutboxAsync(string table, bool unqualified = false) =>
         RetryDdlAsync(() => ExecOutboxAsync($"DROP TABLE IF EXISTS {(unqualified ? table : $"{Schema}.{table}")};"));
 
+    public Task RunOutboxScriptAsync(string table) =>
+        RetryDdlAsync(() => ExecOutboxAsync(Acta.Postgres.PostgresMigrations.CreateOutboxScript(table, Schema)));
+
+    public async Task DropOutboxIndexAsync(string table, string indexName)
+    {
+        if (IntegrationConfig.PostgresServer == PgServer.CockroachDb)
+        {
+            await RetryDdlAsync(() => ExecOutboxAsync($"ALTER TABLE {Schema}.{table} SET (schema_locked = false);"));
+            try
+            {
+                await RetryDdlAsync(() => ExecOutboxAsync($"DROP INDEX IF EXISTS {Schema}.{table}@{indexName};"));
+            }
+            finally
+            {
+                await RetryDdlAsync(() => ExecOutboxAsync($"ALTER TABLE {Schema}.{table} SET (schema_locked = true);"));
+            }
+            return;
+        }
+
+        await RetryDdlAsync(() => ExecOutboxAsync($"DROP INDEX IF EXISTS {Schema}.{indexName};"));
+    }
+
     public async ValueTask StageInOneTransactionAsync(string outboxTable, IReadOnlyList<Acta.EnqueueJobRequest> requests)
     {
         await using var c = new NpgsqlConnection(Conn);

@@ -26,9 +26,10 @@ public static class PostgresMigrations
         );
 
     /// <summary>
-    /// Creates the outbox table in the producer's database when it is missing and returns whether it did; an existing table
-    /// is left as it is, and concurrent callers create it once. An unqualified table resolves through this login's
-    /// <c>search_path</c>, so name the schema whenever the relay's login differs.
+    /// Creates the outbox table in the producer's database when it is missing, or repairs missing outbox indexes when
+    /// incomplete, leaving existing rows intact, and returns whether it ran DDL; concurrent callers create it once. An
+    /// unqualified table resolves through this login's <c>search_path</c>, so name the schema whenever the relay's login
+    /// differs.
     /// </summary>
     public static async Task<bool> ApplyOutboxAsync(
         string connectionString,
@@ -39,36 +40,172 @@ public static class PostgresMigrations
     {
         var script = CreateOutboxScript(table, schema);
         PostgresSchemaMigrator.RequireDatabase(connectionString);
-        var replayable = true;
-        return await DeadlockRetry.RunAsync(
+        var hosts = YugabyteCatalogConvergence.ParseMultiHostEndpoints(connectionString);
+        var server = PostgresServer.PostgreSql;
+        long? targetCatalogVersion = null;
+        var convergeSchema = schema;
+        var retryAttempts = new SqlProviderOptions().DeadlockRetryAttempts;
+        var dialect = new PostgresDialect();
+
+        var applied = await DeadlockRetry.RunAsync(
             async token =>
             {
                 await using var connection = new NpgsqlConnection(connectionString);
                 await connection.OpenAsync(token);
-                // YugabyteDB commits each DDL statement on its own while transactional DDL is off, its default, so an install
-                // aborted part-way through the script keeps the table, and a replay would answer false over it.
-                replayable = !connection.ServerVersion.Contains("-YB-", StringComparison.Ordinal);
-                return await SchemaMigrations.ApplyOutboxAsync(
+                server = await PostgresSchemaMigrator.DetectServerAsync(connection, token);
+                var (effectiveSchema, effectiveScript, alreadyComplete) = await ResolveEffectiveOutboxAsync(
                     connection,
-                    PostgresSchemaMigrator.DialectToken,
                     table,
                     schema,
                     script,
-                    await PostgresSchemaMigrator.PrepareInstallAsync(connection, token),
                     token
                 );
+                if (alreadyComplete)
+                {
+                    convergeSchema = effectiveSchema;
+                    if (server == PostgresServer.YugabyteDb && hosts.Length > 1)
+                    {
+                        targetCatalogVersion = await YugabyteCatalogConvergence.ReadCatalogVersionWithRetryAsync(
+                            connection,
+                            retryAttempts,
+                            token
+                        );
+                    }
+
+                    return false;
+                }
+
+                var install = PostgresSchemaMigrator.CreateInstallTransaction(connection, server);
+                Func<System.Data.Common.DbTransaction, CancellationToken, Task>? afterLockAsync =
+                    server == PostgresServer.YugabyteDb && hosts.Length > 1
+                        ? (tx, ct) => YugabyteCatalogConvergence.WaitForLocalCatalogAsync(connection, tx, ct)
+                        : null;
+
+                Task<bool> ApplyAsync() =>
+                    SchemaMigrations.ApplyOutboxAsync(
+                        connection,
+                        PostgresSchemaMigrator.DialectToken,
+                        table,
+                        effectiveSchema,
+                        effectiveScript,
+                        install,
+                        token,
+                        afterLockAsync,
+                        isTransientPostCommitRead: dialect.IsTransientConflict
+                    );
+
+                var created =
+                    server == PostgresServer.CockroachDb
+                        ? await CockroachSchemaLock.RunWithUnlockedOutboxTableAsync(
+                            connectionString,
+                            connection,
+                            table,
+                            effectiveSchema,
+                            retryAttempts,
+                            ApplyAsync,
+                            token
+                        )
+                        : await ApplyAsync();
+
+                convergeSchema = effectiveSchema;
+                if (server == PostgresServer.YugabyteDb && hosts.Length > 1)
+                {
+                    if (convergeSchema is null)
+                    {
+                        try
+                        {
+                            var resolved = await PostgresSchemaMigrator.ResolveTableSchemaAsync(connection, table, token);
+                            if (resolved is not null && SqlIdentifierSyntax.IsBareIdentifier(resolved))
+                            {
+                                convergeSchema = resolved;
+                            }
+                        }
+                        catch (PostgresException ex) when (dialect.IsTransientConflict(ex)) { }
+                    }
+
+                    targetCatalogVersion = await YugabyteCatalogConvergence.ReadCatalogVersionWithRetryAsync(
+                        connection,
+                        retryAttempts,
+                        token
+                    );
+                }
+
+                return created;
             },
-            ex => replayable && new PostgresDialect().IsTransientConflict(ex),
-            new SqlProviderOptions().DeadlockRetryAttempts,
+            ex =>
+                dialect.IsTransientConflict(ex) || (server == PostgresServer.CockroachDb && CockroachSchemaLock.IsSchemaLockedConflict(ex)),
+            retryAttempts,
             cancellationToken
         );
+
+        if (server == PostgresServer.YugabyteDb && hosts.Length > 1)
+        {
+            var tableRef = OutboxIdentifier.Qualify(table, convergeSchema);
+            var catalog = new SqlResourceCatalog(PostgresSchemaMigrator.DialectToken, convergeSchema, table);
+            await YugabyteCatalogConvergence.WaitForClusterAsync(
+                connectionString,
+                hosts,
+                targetCatalogVersion,
+                async (peerConn, commandTimeoutSeconds, token) =>
+                    (
+                        await new SchemaOperations(peerConn, catalog, commandTimeoutSeconds).GetOutboxTableAsync(transaction: null, token)
+                    ).IsComplete,
+                $"outbox table '{tableRef}'",
+                cancellationToken
+            );
+        }
+
+        return applied;
+    }
+
+    private static async Task<(string? EffectiveSchema, string EffectiveScript, bool AlreadyComplete)> ResolveEffectiveOutboxAsync(
+        NpgsqlConnection conn,
+        string table,
+        string? schema,
+        string script,
+        CancellationToken ct
+    )
+    {
+        if (schema is not null)
+        {
+            return (schema, script, AlreadyComplete: false);
+        }
+
+        // Pin an unqualified repair to the existing table's physical schema so search_path cannot create a shadow table.
+        var existingSchema = await PostgresSchemaMigrator.ResolveTableSchemaAsync(conn, table, ct);
+        if (existingSchema is null)
+        {
+            return (null, script, AlreadyComplete: false);
+        }
+
+        if (!SqlIdentifierSyntax.IsBareIdentifier(existingSchema))
+        {
+            // An already-complete outbox in a custom search_path schema needs no DDL; only refuse when repair would run.
+            var probe = new SchemaOperations(
+                conn,
+                new SqlResourceCatalog(PostgresSchemaMigrator.DialectToken, schema: null, table),
+                SchemaMigrations.CommandTimeoutSeconds
+            );
+            if ((await probe.GetOutboxTableAsync(transaction: null, ct)).IsComplete)
+            {
+                return (null, script, AlreadyComplete: true);
+            }
+
+            throw new InvalidOperationException(
+                $"The unqualified outbox table '{table}' resolved through search_path to schema '{existingSchema}', "
+                    + "which does not match Acta's lowercase bare-identifier rule; move the outbox table to a lowercase bare-identifier schema."
+            );
+        }
+
+        return (existingSchema, CreateOutboxScript(table, existingSchema), AlreadyComplete: false);
     }
 
     /// <summary>
-    /// The outbox table's CREATE script, for the producer's own migrations (EF Core <c>migrationBuilder.Sql(...)</c>, DbUp,
-    /// Flyway, a DBA): a plain run-once script whose tool owns run-once semantics, with the keys, the three named claim
-    /// indexes, and the named checks. <c>ApplyOutboxAsync</c> runs it for a producer with no migration tool. The names take
-    /// the relay source's lowercase identifier rule; with no schema the table resolves through the database default.
+    /// The outbox table's existence-guarded CREATE script, for the producer's own migrations (EF Core
+    /// <c>migrationBuilder.Sql(...)</c>, DbUp, Flyway, a DBA), safe to replay over an interrupted or existing install:
+    /// keys, the three named claim indexes, and the named checks. <c>ApplyOutboxAsync</c> runs it for a producer with no
+    /// migration tool. The names take the relay source's lowercase identifier rule; with no schema the database default
+    /// applies.
     /// </summary>
     public static string CreateOutboxScript(string table = "acta_outbox", string? schema = null)
     {
@@ -87,7 +224,7 @@ public static class PostgresMigrations
         // collision-free objects; the default table yields exactly the canonical names. timestamptz spans more years
         // than DateTime, so the run instant the claim reads into one is a check.
         return $"""
-            CREATE TABLE {t} (
+            CREATE TABLE IF NOT EXISTS {t} (
                 id bigint GENERATED ALWAYS AS IDENTITY,
                 job_ref uuid NOT NULL,
                 namespace_name varchar(128) NOT NULL,
@@ -127,10 +264,10 @@ public static class PostgresMigrations
                     (outbox_status_code = 20 AND claim_token IS NOT NULL AND claim_until_utc IS NOT NULL)
                     OR (outbox_status_code <> 20 AND claim_token IS NULL AND claim_until_utc IS NULL))
             );
-            CREATE INDEX ix_{table}_due ON {t}
+            CREATE INDEX IF NOT EXISTS ix_{table}_due ON {t}
                 (outbox_status_code, next_attempt_at_utc, id);
-            CREATE INDEX ix_{table}_claims ON {t} (outbox_status_code, claim_until_utc);
-            CREATE INDEX ix_{table}_lane ON {t} (namespace_name, lane_name, id);
+            CREATE INDEX IF NOT EXISTS ix_{table}_claims ON {t} (outbox_status_code, claim_until_utc);
+            CREATE INDEX IF NOT EXISTS ix_{table}_lane ON {t} (namespace_name, lane_name, id);
             """;
     }
 }

@@ -18,9 +18,10 @@ public static class SqlServerMigrations
     ) => SqlServerSchemaMigrator.ApplyToDatabaseAsync(connectionString, schema, cancellationToken);
 
     /// <summary>
-    /// Creates the outbox table in the producer's database when it is missing and returns whether it did; an existing table
-    /// is left as it is, and concurrent callers create it once. An unqualified table resolves through this login's default
-    /// schema, so name the schema whenever the relay's login differs. It never changes the database's settings.
+    /// Creates the outbox table in the producer's database when it is missing, or repairs missing outbox indexes and
+    /// lock-escalation settings when incomplete, leaving existing rows intact, and returns whether it ran DDL; concurrent
+    /// callers create it once. An unqualified table resolves through this login's default schema, so name the schema
+    /// whenever the relay's login differs. It never changes the database's settings.
     /// </summary>
     public static async Task<bool> ApplyOutboxAsync(
         string connectionString,
@@ -45,10 +46,11 @@ public static class SqlServerMigrations
     }
 
     /// <summary>
-    /// The outbox table's CREATE script, for the producer's own migrations (EF Core <c>migrationBuilder.Sql(...)</c>, DbUp,
-    /// Flyway, a DBA): a plain run-once script whose tool owns run-once semantics, with the keys, the three named claim
-    /// indexes, the six named checks, and lock escalation off. <c>ApplyOutboxAsync</c> runs it for a producer with no
-    /// migration tool. The names take the relay source's lowercase identifier rule; with no schema the login default applies.
+    /// The outbox table's existence-guarded CREATE script, for the producer's own migrations (EF Core
+    /// <c>migrationBuilder.Sql(...)</c>, DbUp, Flyway, a DBA), safe to replay over an interrupted or existing install:
+    /// keys, the three named claim indexes, the six named checks, and lock escalation off. <c>ApplyOutboxAsync</c> runs
+    /// it for a producer with no migration tool. The names take the relay source's lowercase identifier rule; with no
+    /// schema the login default applies.
     /// </summary>
     public static string CreateOutboxScript(string table = "acta_outbox", string? schema = null)
     {
@@ -58,6 +60,7 @@ public static class SqlServerMigrations
         // tinyint, so its 0-255 range is enforced by the column type (no explicit check needed). Lock escalation
         // stays off (docs/sql-internals.md, "Outbox lock").
         return $"""
+            IF OBJECT_ID(N'{t}', N'U') IS NULL
             CREATE TABLE {t} (
                 id bigint IDENTITY(1,1) NOT NULL,
                 job_ref uniqueidentifier NOT NULL,
@@ -93,10 +96,14 @@ public static class SqlServerMigrations
                     (outbox_status_code = 20 AND claim_token IS NOT NULL AND claim_until_utc IS NOT NULL)
                     OR (outbox_status_code <> 20 AND claim_token IS NULL AND claim_until_utc IS NULL))
             );
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'{t}', N'U') AND name = N'ix_{table}_due')
             CREATE INDEX ix_{table}_due ON {t}
                 (outbox_status_code, next_attempt_at_utc, id);
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'{t}', N'U') AND name = N'ix_{table}_claims')
             CREATE INDEX ix_{table}_claims ON {t} (outbox_status_code, claim_until_utc);
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'{t}', N'U') AND name = N'ix_{table}_lane')
             CREATE INDEX ix_{table}_lane ON {t} (namespace_name, lane_name, id);
+            IF EXISTS (SELECT 1 FROM sys.tables WHERE object_id = OBJECT_ID(N'{t}', N'U') AND lock_escalation_desc <> N'DISABLE')
             ALTER TABLE {t} SET (LOCK_ESCALATION = DISABLE);
             """;
     }

@@ -12,6 +12,15 @@ internal sealed class GetOutboxTableHandler(DbConnection connection, SqlResource
         cmd.Transaction = query.Transaction;
         cmd.CommandTimeout = commandTimeoutSeconds;
         cmd.CommandText = sql.Load("GetOutboxTable");
-        return new GetOutboxTableResponse(Convert.ToBoolean(await cmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture));
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+        {
+            return new GetOutboxTableResponse(Exists: false, IsComplete: false);
+        }
+
+        return new GetOutboxTableResponse(
+            Exists: Convert.ToBoolean(reader.GetValue(0), CultureInfo.InvariantCulture),
+            IsComplete: Convert.ToBoolean(reader.GetValue(1), CultureInfo.InvariantCulture)
+        );
     }
 }

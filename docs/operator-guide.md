@@ -568,8 +568,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON SCHEMA::acta TO acta_app;
 
 The external outbox's table lives in the producer's database, so Acta never creates it on its own:
 
-- In the producer's own migrations, add `migrationBuilder.Sql(SqlServerMigrations.CreateOutboxScript(schema: "dbo"))` to one EF Core migration, or run the same script through DbUp, Flyway, or a DBA.
-- Without a migration tool, call `await SqlServerMigrations.ApplyOutboxAsync(ordersDb, schema: "dbo")` from the deploy step, or at startup in development. It creates the table when it is missing and returns `true`; an existing table is left as it is.
+- In the producer's own migrations, add `migrationBuilder.Sql(SqlServerMigrations.CreateOutboxScript(schema: "dbo"))` to one EF Core migration, or run the same existence-guarded script through DbUp, Flyway, or a DBA.
+- Without a migration tool, call `await SqlServerMigrations.ApplyOutboxAsync(ordersDb, schema: "dbo")` from the deploy step, or at startup in development. It creates the table when missing (and repairs missing outbox indexes or SQL Server lock-escalation settings when incomplete), returning `true` when it runs DDL and `false` when complete, while leaving existing rows intact.
 - Name the schema whenever the deploy login differs from the relay's: an unqualified table resolves through the login's default schema on SQL Server and `search_path` on PostgreSQL.
 - A table or schema other than the default must match `source.Table` and `source.Schema`.
 - Give the producer's and the relay's logins SELECT, INSERT, UPDATE, and DELETE on the table; neither needs DDL.

@@ -960,7 +960,7 @@ With EF Core outside a save, pass `transaction.GetDbTransaction()`.
 
 When the business database is not the Acta ledger, stage an Acta-shaped row in the business database inside your own transaction, and let an Acta relay carry it across. Staging needs no DI and no ledger connection: reference your database's provider package (`Acta.Postgres`, `Acta.SqlServer`, or `Acta.Sqlite`) and call the extension on the concrete provider transaction.
 
-1. Create the outbox table in the business database: add `PostgresMigrations.CreateOutboxScript()` (or `SqlServerMigrations` / `SqliteMigrations`) to your own migrations, where it runs once, or call `ApplyOutboxAsync` from your deploy step, which creates it when it is missing ([Migration ownership](operator-guide.md#migration-ownership)). Keep its three indexes and, on SQL Server, its lock escalation setting, since claims depend on them.
+1. Create the outbox table in the business database: add `PostgresMigrations.CreateOutboxScript()` (or `SqlServerMigrations` / `SqliteMigrations`) to your own migrations (every statement is existence-guarded, so replaying it is safe), or call `ApplyOutboxAsync` from your deploy step, which creates the table when missing and repairs missing indexes or SQL Server lock-escalation settings ([Migration ownership](operator-guide.md#migration-ownership)). Keep its claim indexes and, on SQL Server, its lock escalation setting, since claims depend on them.
 2. Stage inside the business transaction:
 
 ```csharp

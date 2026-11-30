@@ -136,10 +136,18 @@ internal static class YugabyteCatalogConvergence
                 or PostgresErrorCodes.SerializationFailure;
 
     /// <summary>
-    /// True for transport or server-shutdown failures that mean a peer host is down or restarting, and false for TLS,
-    /// authentication, or SQL errors so misconfiguration is never silently skipped.
+    /// True for transport or server-shutdown failures that mean a peer host is down or restarting during connect, and
+    /// false for TLS, authentication, or SQL errors so misconfiguration is never silently skipped.
     /// </summary>
-    internal static bool IsPeerUnavailable(Exception ex)
+    internal static bool IsPeerUnavailable(Exception ex) => IsPeerTransportFailure(ex, treatTimeoutAsUnavailable: true);
+
+    /// <summary>
+    /// True when an already-connected peer drops or shuts down mid-poll; query timeouts on a connected peer return false
+    /// so a slow or stuck stale host is never silently treated as unreachable.
+    /// </summary>
+    internal static bool IsPeerDisconnected(Exception ex) => IsPeerTransportFailure(ex, treatTimeoutAsUnavailable: false);
+
+    private static bool IsPeerTransportFailure(Exception ex, bool treatTimeoutAsUnavailable)
     {
         if (ex is PostgresException pg)
         {
@@ -151,7 +159,7 @@ internal static class YugabyteCatalogConvergence
 
         if (ex is TimeoutException)
         {
-            return true;
+            return treatTimeoutAsUnavailable;
         }
 
         if (ex is not NpgsqlException)
@@ -167,7 +175,15 @@ internal static class YugabyteCatalogConvergence
                 return false;
             }
 
-            if (current is SocketException or TimeoutException or EndOfStreamException or IOException)
+            if (!treatTimeoutAsUnavailable && (current is TimeoutException or SocketException { SocketErrorCode: SocketError.TimedOut }))
+            {
+                return false;
+            }
+
+            if (
+                current is SocketException or EndOfStreamException or IOException
+                || (treatTimeoutAsUnavailable && current is TimeoutException)
+            )
             {
                 sawTransport = true;
             }
@@ -176,17 +192,73 @@ internal static class YugabyteCatalogConvergence
         return sawTransport;
     }
 
+    /// <summary>
+    /// Reads the authoritative YugabyteDB catalog version on the connection that just applied DDL, inside its own
+    /// transient retry so a probe conflict never propagates back into an outer DDL retry loop.
+    /// </summary>
+    internal static async Task<long?> ReadCatalogVersionWithRetryAsync(NpgsqlConnection conn, int retryAttempts, CancellationToken ct)
+    {
+        try
+        {
+            return await DeadlockRetry.RunAsync(
+                async token =>
+                    await TryReadMasterCatalogVersionAsync(conn, SchemaMigrations.CommandTimeoutSeconds, token)
+                    ?? await TryReadLocalCatalogVersionAsync(conn, SchemaMigrations.CommandTimeoutSeconds, token),
+                new PostgresDialect().IsTransientConflict,
+                retryAttempts,
+                ct
+            );
+        }
+        catch (PostgresException ex) when (new PostgresDialect().IsTransientConflict(ex))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Waits on <paramref name="conn"/> until its backend local catalog version catches up to YB-Master's current version,
+    /// so a peer waking up from an installer lock on a multi-host YugabyteDB cluster never probes a stale catalog cache.
+    /// </summary>
+    internal static async Task WaitForLocalCatalogAsync(NpgsqlConnection conn, System.Data.Common.DbTransaction? tx, CancellationToken ct)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var master = await TryReadMasterCatalogVersionAsync(conn, SchemaMigrations.CommandTimeoutSeconds, ct, tx);
+        if (master is not { } expected)
+        {
+            return;
+        }
+
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            var local = await TryReadLocalCatalogVersionAsync(conn, SchemaMigrations.CommandTimeoutSeconds, ct, tx);
+            if (local is not { } actual || actual >= expected)
+            {
+                return;
+            }
+
+            if (Stopwatch.GetElapsedTime(started) >= Timeout)
+            {
+                return;
+            }
+
+            await Task.Delay(PollInterval, ct);
+        }
+    }
+
     internal static async Task<long?> TryReadLocalCatalogVersionAsync(
         NpgsqlConnection conn,
         int commandTimeoutSeconds,
-        CancellationToken ct
+        CancellationToken ct,
+        System.Data.Common.DbTransaction? tx = null
     )
     {
         try
         {
             await using var cmd = new NpgsqlCommand(
                 "SELECT local_catalog_version FROM yb_pg_stat_get_backend_local_catalog_version(pg_backend_pid())",
-                conn
+                conn,
+                tx as NpgsqlTransaction
             )
             {
                 CommandTimeout = commandTimeoutSeconds,
@@ -203,14 +275,16 @@ internal static class YugabyteCatalogConvergence
     internal static async Task<long?> TryReadMasterCatalogVersionAsync(
         NpgsqlConnection conn,
         int commandTimeoutSeconds,
-        CancellationToken ct
+        CancellationToken ct,
+        System.Data.Common.DbTransaction? tx = null
     )
     {
         try
         {
             await using var cmd = new NpgsqlCommand(
                 "SELECT COALESCE((SELECT current_version FROM pg_yb_catalog_version WHERE db_oid = (SELECT oid FROM pg_database WHERE datname = current_database())), (SELECT MAX(current_version) FROM pg_yb_catalog_version))",
-                conn
+                conn,
+                tx as NpgsqlTransaction
             )
             {
                 CommandTimeout = commandTimeoutSeconds,
@@ -290,7 +364,7 @@ internal static class YugabyteCatalogConvergence
                 }
             }
             catch (PostgresException ex) when (IsTransientCatalogLag(ex)) { }
-            catch (Exception ex) when (!peerCts.IsCancellationRequested && IsPeerUnavailable(ex))
+            catch (Exception ex) when (!peerCts.IsCancellationRequested && IsPeerDisconnected(ex))
             {
                 return (false, ex);
             }

@@ -149,6 +149,18 @@ public interface IConformanceFixture
     Task DropOutboxAsync(string table, bool unqualified = false);
 
     /// <summary>
+    /// Run the provider's <c>CreateOutboxScript</c> for <paramref name="table"/> in the test schema without dropping the
+    /// table first, to prove the script is idempotent over an existing table; the caller gates it.
+    /// </summary>
+    Task RunOutboxScriptAsync(string table);
+
+    /// <summary>
+    /// Drop the named outbox index <paramref name="indexName"/> on <paramref name="table"/> in the test schema (keeping
+    /// CockroachDB's <c>schema_locked = true</c> intact afterward), to simulate an interrupted install; the caller gates it.
+    /// </summary>
+    Task DropOutboxIndexAsync(string table, string indexName);
+
+    /// <summary>
     /// Open a native provider connection and transaction, insert one business probe row and stage
     /// <paramref name="request"/> through the provider's <c>AddToActaOutboxAsync</c> extension on that
     /// transaction, then commit or roll back the single transaction. Returns the business-row and

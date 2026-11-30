@@ -15,7 +15,7 @@ namespace Acta.Tests.Conformance.Operations.Outbox;
     "outbox-ddl.create-script",
     "Generated outbox DDL yields a working relay source table",
     Area = "Outbox",
-    Contract = "The DDL API's table serves the real relay store's claim, reschedule, quarantine, and delete, and ApplyOutboxAsync creates it once under racing callers."
+    Contract = "The existence-guarded outbox DDL serves the relay store, and ApplyOutboxAsync creates it once under race and repairs missing indexes."
 )]
 public sealed class OutboxDdlSpec : ActaTestBase<ConformanceFixture>
 {
@@ -69,6 +69,49 @@ public sealed class OutboxDdlSpec : ActaTestBase<ConformanceFixture>
         finally
         {
             await TestDdl.RunAsync(() => Fixture.DropOutboxAsync(table, unqualified: true));
+        }
+    }
+
+    [Fact(DisplayName = "Re-running CreateOutboxScript over an existing table keeps its rows intact")]
+    public async Task Create_outbox_script_is_idempotent_over_an_existing_table()
+    {
+        var table = "acta_outbox_" + TestId;
+        try
+        {
+            Assert.True(await TestDdl.RunAsync(() => Fixture.ApplyOutboxAsync(table)));
+            var kept = DueSeed();
+            await Fixture.SeedOutboxRowAsync(table, kept);
+
+            await TestDdl.RunAsync(() => Fixture.RunOutboxScriptAsync(table));
+            Assert.True((await Fixture.ReadOutboxRowAsync(table, kept.JobRef)).Exists);
+            Assert.False(await TestDdl.RunAsync(() => Fixture.ApplyOutboxAsync(table)));
+        }
+        finally
+        {
+            await TestDdl.RunAsync(() => Fixture.DropOutboxAsync(table));
+        }
+    }
+
+    [Fact(DisplayName = "ApplyOutboxAsync repairs a missing outbox index while keeping existing rows intact")]
+    public async Task Apply_outbox_repairs_a_missing_index_and_keeps_existing_rows()
+    {
+        var table = "acta_outbox_" + TestId;
+        try
+        {
+            Assert.True(await TestDdl.RunAsync(() => Fixture.ApplyOutboxAsync(table)));
+            var kept = DueSeed();
+            await Fixture.SeedOutboxRowAsync(table, kept);
+
+            // Simulate an interrupted install (or dropped index): table exists with rows, one required index is gone.
+            await TestDdl.RunAsync(() => Fixture.DropOutboxIndexAsync(table, $"ix_{table}_lane"));
+
+            Assert.True(await TestDdl.RunAsync(() => Fixture.ApplyOutboxAsync(table)));
+            Assert.False(await TestDdl.RunAsync(() => Fixture.ApplyOutboxAsync(table)));
+            Assert.True((await Fixture.ReadOutboxRowAsync(table, kept.JobRef)).Exists);
+        }
+        finally
+        {
+            await TestDdl.RunAsync(() => Fixture.DropOutboxAsync(table));
         }
     }
 

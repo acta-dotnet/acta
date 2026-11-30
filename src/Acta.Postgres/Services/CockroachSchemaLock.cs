@@ -54,6 +54,61 @@ internal static class CockroachSchemaLock
             return await applyAsync();
         }
 
+        return await RunWithUnlockedCoreAsync(connectionString, conn, schema, lockedTables, retryAttempts, applyAsync, ct);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="applyAsync"/> on CockroachDB, unlocking an existing locked outbox table when it is
+    /// incomplete (such as missing an index after an interrupted install) and restoring <c>schema_locked = true</c>
+    /// before returning.
+    /// </summary>
+    internal static async Task<bool> RunWithUnlockedOutboxTableAsync(
+        string connectionString,
+        NpgsqlConnection conn,
+        string table,
+        string? schema,
+        int retryAttempts,
+        Func<Task<bool>> applyAsync,
+        CancellationToken ct
+    )
+    {
+        var outbox = new SchemaOperations(
+            conn,
+            new SqlResourceCatalog(PostgresSchemaMigrator.DialectToken, schema, table),
+            SchemaMigrations.CommandTimeoutSeconds
+        );
+        var state = await outbox.GetOutboxTableAsync(transaction: null, ct);
+        if (!state.Exists || state.IsComplete)
+        {
+            return await applyAsync();
+        }
+
+        var resolvedSchema = schema
+            ?? await PostgresSchemaMigrator.ResolveTableSchemaAsync(conn, OutboxIdentifier.Qualify(table, schema), ct);
+        if (resolvedSchema is null || !SqlIdentifierSyntax.IsBareIdentifier(resolvedSchema))
+        {
+            return await applyAsync();
+        }
+
+        var lockedTables = await ListLockedTablesAsync(conn, resolvedSchema, [table], ct);
+        if (lockedTables.Count == 0)
+        {
+            return await applyAsync();
+        }
+
+        return await RunWithUnlockedCoreAsync(connectionString, conn, resolvedSchema, lockedTables, retryAttempts, applyAsync, ct);
+    }
+
+    private static async Task<T> RunWithUnlockedCoreAsync<T>(
+        string connectionString,
+        NpgsqlConnection conn,
+        string schema,
+        List<string> lockedTables,
+        int retryAttempts,
+        Func<Task<T>> applyAsync,
+        CancellationToken ct
+    )
+    {
         var unlocked = new List<string>(lockedTables.Count);
         Exception? applyError = null;
         try
@@ -253,7 +308,7 @@ internal static class CockroachSchemaLock
         if (failures.Count > 0 && !suppressErrors)
         {
             throw new InvalidOperationException(
-                $"Applied migrations in schema '{schema}' on CockroachDB, but failed to restore schema_locked = true on all unlocked tables.",
+                $"Applied schema changes in schema '{schema}' on CockroachDB, but failed to restore schema_locked = true on all unlocked tables.",
                 failures[0]
             );
         }

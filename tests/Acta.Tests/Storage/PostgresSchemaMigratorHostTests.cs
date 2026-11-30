@@ -142,4 +142,26 @@ public sealed class PostgresSchemaMigratorHostTests
         );
         Assert.False(YugabyteCatalogConvergence.IsPeerUnavailable(new NpgsqlException("generic")));
     }
+
+    [Fact]
+    public void Connected_peer_timeouts_are_not_treated_as_disconnects()
+    {
+        Assert.False(YugabyteCatalogConvergence.IsPeerDisconnected(new TimeoutException("read timed out")));
+        Assert.False(YugabyteCatalogConvergence.IsPeerDisconnected(new NpgsqlException("read", new TimeoutException("read timed out"))));
+        Assert.False(
+            YugabyteCatalogConvergence.IsPeerDisconnected(
+                new NpgsqlException("read", new IOException("io", new SocketException((int)SocketError.TimedOut)))
+            )
+        );
+        Assert.True(
+            YugabyteCatalogConvergence.IsPeerDisconnected(
+                new NpgsqlException("drop", new SocketException((int)SocketError.ConnectionReset))
+            )
+        );
+        Assert.True(
+            YugabyteCatalogConvergence.IsPeerDisconnected(
+                new PostgresException("shutdown", "FATAL", "FATAL", PostgresErrorCodes.AdminShutdown)
+            )
+        );
+    }
 }

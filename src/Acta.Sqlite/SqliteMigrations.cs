@@ -19,8 +19,8 @@ public static class SqliteMigrations
     ) => SqliteSchemaMigrator.ApplyToDatabaseAsync(connectionString, schema, cancellationToken);
 
     /// <summary>
-    /// Creates the outbox table in the producer's database file when it is missing and returns whether it did; an existing
-    /// table is left as it is, and concurrent callers create it once.
+    /// Creates the outbox table in the producer's database file when it is missing, or repairs missing outbox indexes
+    /// when incomplete, leaving existing rows intact, and returns whether it ran DDL; concurrent callers create it once.
     /// </summary>
     public static async Task<bool> ApplyOutboxAsync(
         string connectionString,
@@ -44,10 +44,10 @@ public static class SqliteMigrations
     }
 
     /// <summary>
-    /// The outbox table's CREATE script, for the producer's own migrations: a plain run-once script whose tool owns run-once
-    /// semantics, with SQLite storage affinities, ISO-text UTC clock defaults, the keys, the three named claim indexes, and
-    /// the named checks. <c>ApplyOutboxAsync</c> runs it for a producer with no migration tool. SQLite has no schema
-    /// namespace, so it takes a table name only, under the relay source's lowercase identifier rule.
+    /// The outbox table's existence-guarded CREATE script, for the producer's own migrations, safe to replay over an
+    /// interrupted or existing install: SQLite storage affinities, ISO-text UTC clock defaults, the keys, the four named
+    /// indexes, and the named checks. <c>ApplyOutboxAsync</c> runs it for a producer with no migration tool. SQLite has
+    /// no schema namespace, so it takes a table name only, under the relay source's lowercase identifier rule.
     /// </summary>
     public static string CreateOutboxScript(string table = "acta_outbox")
     {
@@ -65,7 +65,7 @@ public static class SqliteMigrations
         // id is the rowid under its own name and, with AUTOINCREMENT, the staging order: every index ends in it,
         // so ix_{table}_due serves the claim order and ix_{table}_lane the lane check as they stand.
         return $"""
-            CREATE TABLE {table} (
+            CREATE TABLE IF NOT EXISTS main.{table} (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 job_ref TEXT NOT NULL,
                 namespace_name TEXT NOT NULL,
@@ -109,11 +109,11 @@ public static class SqliteMigrations
                     (outbox_status_code = 20 AND claim_token IS NOT NULL AND claim_until_utc IS NOT NULL)
                     OR (outbox_status_code <> 20 AND claim_token IS NULL AND claim_until_utc IS NULL))
             ) STRICT;
-            CREATE UNIQUE INDEX ux_{table}_job_ref ON {table} (lower(replace(job_ref, '-', '')));
-            CREATE INDEX ix_{table}_due ON {table}
+            CREATE UNIQUE INDEX IF NOT EXISTS main.ux_{table}_job_ref ON {table} (lower(replace(job_ref, '-', '')));
+            CREATE INDEX IF NOT EXISTS main.ix_{table}_due ON {table}
                 (outbox_status_code, next_attempt_at_utc);
-            CREATE INDEX ix_{table}_claims ON {table} (outbox_status_code, claim_until_utc);
-            CREATE INDEX ix_{table}_lane ON {table} (namespace_name, lane_name);
+            CREATE INDEX IF NOT EXISTS main.ix_{table}_claims ON {table} (outbox_status_code, claim_until_utc);
+            CREATE INDEX IF NOT EXISTS main.ix_{table}_lane ON {table} (namespace_name, lane_name);
             """;
     }
 }

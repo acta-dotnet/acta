@@ -16,8 +16,9 @@ public sealed class PostgresOutboxScriptNameTests
     {
         var script = PostgresMigrations.CreateOutboxScript(new string('t', 41));
 
-        var names = Regex.Matches(script, @"(?:CONSTRAINT|INDEX) (\w+)").Select(m => m.Groups[1].Value).ToList();
-        Assert.NotEmpty(names);
+        var names = Regex.Matches(script, @"(?:CONSTRAINT|INDEX(?:\s+IF\s+NOT\s+EXISTS)?) (\w+)").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(13, names.Count);
+        Assert.Contains(names, name => name.StartsWith("ix_", StringComparison.Ordinal));
         Assert.All(names, name => Assert.True(name.Length <= 63, $"{name} is {name.Length} bytes"));
         Assert.Equal(names.Count, names.Distinct().Count());
     }

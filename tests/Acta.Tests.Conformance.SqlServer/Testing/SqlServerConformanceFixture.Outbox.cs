@@ -32,6 +32,10 @@ public sealed partial class SqlServerConformanceFixture
     public Task DropOutboxAsync(string table, bool unqualified = false) =>
         ExecOutboxAsync($"DROP TABLE IF EXISTS {(unqualified ? table : $"{Schema}.{table}")};");
 
+    public Task RunOutboxScriptAsync(string table) => ExecOutboxAsync(Acta.SqlServer.SqlServerMigrations.CreateOutboxScript(table, Schema));
+
+    public Task DropOutboxIndexAsync(string table, string indexName) => ExecOutboxAsync($"DROP INDEX {indexName} ON {Schema}.{table};");
+
     public async ValueTask StageInOneTransactionAsync(string outboxTable, IReadOnlyList<Acta.EnqueueJobRequest> requests)
     {
         await using var c = new SqlConnection(Conn);
