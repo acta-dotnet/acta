@@ -31,25 +31,6 @@ WHERE
     -- orphan their lineage. Only leaves delete in this pass; a fully-expired subtree drains bottom-up
     -- across successive batches.
     AND NOT EXISTS (SELECT 1 FROM {{schema}}.jobs c WHERE c.parent_job_id = r.job_id)
-    -- A finished child is kept until its parent has finished and the parent's own retention is due, because the parent's
-    -- replay reads the child's result from the child's row. Trees still drain from the leaves up.
-    AND NOT EXISTS (
-        SELECT 1 FROM {{schema}}.jobs_state p
-        WHERE p.job_id = j.parent_job_id
-          AND (p.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-               OR p.retention_until_utc IS NULL
-               OR p.retention_until_utc >= @p_cutoff_utc))
-    -- A job in a tree is also kept until the tree's root has finished and the root's own retention is due, so a middle
-    -- job the root still keeps never loses a child that restarting it would run again. Under a permanent root, which
-    -- never finishes, the direct parent alone decides.
-    AND NOT EXISTS (
-        SELECT 1 FROM {{schema}}.jobs_state rs
-        JOIN {{schema}}.jobs rj ON rj.job_id = rs.job_id
-        WHERE rs.job_id = j.lineage_root_job_id
-          AND rj.job_kind_code <> 20 /* JobKindCode.Permanent */
-          AND (rs.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-               OR rs.retention_until_utc IS NULL
-               OR rs.retention_until_utc >= @p_cutoff_utc))
     -- A stopped recurring job stays while its definition is live: the next deploy would register its
     -- declaration as a new job and undo the cancel or failure. Retiring the definition lets it drain.
     AND NOT EXISTS (
@@ -60,6 +41,53 @@ WHERE
     AND NOT EXISTS (
         SELECT 1 FROM {{schema}}.alerts a
         WHERE a.job_id = j.job_id AND a.delivery_status_code IN (10 /* AlertDeliveryStatusCode.Pending */, 20 /* AlertDeliveryStatusCode.Retrying */));
+
+-- A job in a tree stays until its direct parent and every non-permanent ancestor above it (its lineage root included,
+-- even across a missing middle row) have finished and are due.
+WITH RECURSIVE ancestors (candidate_job_id, ancestor_job_id, parent_job_id, job_kind_code, is_direct) AS (
+    SELECT p.job_id, a.job_id, a.parent_job_id, a.job_kind_code, 1
+    FROM temp._purge_jobs p
+    JOIN {{schema}}.jobs j ON j.job_id = p.job_id
+    JOIN {{schema}}.jobs a ON a.job_id = j.parent_job_id
+    WHERE j.parent_job_id IS NOT NULL
+    UNION
+    SELECT c.candidate_job_id, a.job_id, a.parent_job_id, a.job_kind_code, 0
+    FROM ancestors c
+    JOIN {{schema}}.jobs a ON a.job_id = c.parent_job_id
+    WHERE c.parent_job_id IS NOT NULL
+)
+DELETE FROM temp._purge_jobs
+WHERE
+    job_id IN (
+        SELECT c.candidate_job_id
+        FROM ancestors c
+        JOIN {{schema}}.jobs_state ar ON ar.job_id = c.ancestor_job_id
+        WHERE
+            (c.is_direct = 1 OR c.job_kind_code <> 20 /* JobKindCode.Permanent */)
+            AND (
+                ar.job_status_code NOT IN (
+                    100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+                )
+                OR ar.retention_until_utc IS NULL
+                OR ar.retention_until_utc >= @p_cutoff_utc
+            )
+    )
+    OR job_id IN (
+        SELECT j.job_id
+        FROM {{schema}}.jobs j
+        JOIN {{schema}}.jobs_state rs ON rs.job_id = j.lineage_root_job_id
+        JOIN {{schema}}.jobs rj ON rj.job_id = rs.job_id
+        WHERE
+            j.job_id IN (SELECT p.job_id FROM temp._purge_jobs p)
+            AND rj.job_kind_code <> 20 /* JobKindCode.Permanent */
+            AND (
+                rs.job_status_code NOT IN (
+                    100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+                )
+                OR rs.retention_until_utc IS NULL
+                OR rs.retention_until_utc >= @p_cutoff_utc
+            )
+    );
 
 DELETE FROM {{schema}}.tags WHERE entity_code = 4 /* EntityCode.Job */ AND entity_id IN (SELECT p.job_id FROM temp._purge_jobs p);
 

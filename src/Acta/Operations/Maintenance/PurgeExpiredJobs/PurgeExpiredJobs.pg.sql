@@ -17,6 +17,57 @@ SELECT FROM set_config('acta.purge_expired_jobs_candidates', COALESCE((SELECT js
     LIMIT @p_batch_size
 ) k), '[]'), true);
 
+-- A job in a tree stays until its direct parent and every non-permanent ancestor above it (its lineage root included,
+-- even across a missing middle row) have finished and are due. Filtered before locking so kept leaves take no lock.
+SELECT FROM set_config('acta.purge_expired_jobs_eligible', ARRAY(
+    WITH RECURSIVE ancestors (candidate_job_id, ancestor_job_id, parent_job_id, job_kind_code, is_direct) AS (
+        SELECT j.job_id, a.job_id, a.parent_job_id, a.job_kind_code, TRUE
+        FROM json_to_recordset(current_setting('acta.purge_expired_jobs_candidates')::json) AS k (job_id BIGINT)
+        INNER JOIN {{schema}}.jobs j ON j.job_id = k.job_id
+        INNER JOIN {{schema}}.jobs a ON a.job_id = j.parent_job_id
+        WHERE j.parent_job_id IS NOT NULL
+        UNION
+        SELECT c.candidate_job_id, a.job_id, a.parent_job_id, a.job_kind_code, FALSE
+        FROM ancestors c
+        INNER JOIN {{schema}}.jobs a ON a.job_id = c.parent_job_id
+        WHERE c.parent_job_id IS NOT NULL
+    )
+    SELECT k.job_id
+    FROM json_to_recordset(current_setting('acta.purge_expired_jobs_candidates')::json) AS k (job_id BIGINT)
+    INNER JOIN {{schema}}.jobs j ON j.job_id = k.job_id
+    WHERE
+        NOT EXISTS (
+            SELECT 1
+            FROM ancestors c
+            INNER JOIN {{schema}}.jobs_state ar ON ar.job_id = c.ancestor_job_id
+            WHERE
+                c.candidate_job_id = k.job_id
+                AND (c.is_direct OR c.job_kind_code <> 20 /* JobKindCode.Permanent */)
+                AND (
+                    ar.job_status_code NOT IN (
+                        100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+                    )
+                    OR ar.retention_until_utc IS NULL
+                    OR ar.retention_until_utc >= @p_cutoff_utc
+                )
+        )
+        AND NOT EXISTS (
+            SELECT 1
+            FROM {{schema}}.jobs_state rs
+            INNER JOIN {{schema}}.jobs rj ON rj.job_id = rs.job_id
+            WHERE
+                rs.job_id = j.lineage_root_job_id
+                AND rj.job_kind_code <> 20 /* JobKindCode.Permanent */
+                AND (
+                    rs.job_status_code NOT IN (
+                        100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+                    )
+                    OR rs.retention_until_utc IS NULL
+                    OR rs.retention_until_utc >= @p_cutoff_utc
+                )
+        )
+)::TEXT, true);
+
 -- Each candidate is locked through its state row, where the status and the deadline are read again, and then its own
 -- row, skipping a row another transaction holds. The batch is one array, so both rows are sought by job id.
 SELECT FROM set_config('acta.purge_expired_jobs_ids', ARRAY(SELECT purge_expired_jobs_lock.job_id FROM (
@@ -24,9 +75,7 @@ SELECT FROM set_config('acta.purge_expired_jobs_ids', ARRAY(SELECT purge_expired
     FROM {{schema}}.jobs_state r
     JOIN {{schema}}.jobs j ON j.job_id = r.job_id
     WHERE
-        r.job_id = ANY (ARRAY(
-            SELECT k.job_id FROM json_to_recordset(current_setting('acta.purge_expired_jobs_candidates')::json) AS k (job_id BIGINT)
-        ))
+        r.job_id = ANY (current_setting('acta.purge_expired_jobs_eligible')::BIGINT[])
         AND r.job_status_code IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
         AND r.retention_until_utc IS NOT NULL
         AND r.retention_until_utc < @p_cutoff_utc
@@ -34,27 +83,6 @@ SELECT FROM set_config('acta.purge_expired_jobs_ids', ARRAY(SELECT purge_expired
         -- exist would orphan their lineage. Only leaves delete; a fully-expired subtree drains
         -- bottom-up across iterations.
         AND NOT EXISTS (SELECT 1 FROM {{schema}}.jobs c WHERE c.parent_job_id = j.job_id)
-        -- A finished child is kept until its parent has finished and the parent's own retention is due, because the
-        -- parent's replay reads the child's result from the child's row. Trees still drain from the leaves up.
-        AND NOT EXISTS (
-            SELECT 1 FROM {{schema}}.jobs_state p
-            WHERE p.job_id = j.parent_job_id
-              AND (p.job_status_code NOT IN (
-                       100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-                   OR p.retention_until_utc IS NULL
-                   OR p.retention_until_utc >= @p_cutoff_utc))
-        -- A job in a tree is also kept until the tree's root has finished and the root's own retention is due, so a middle
-        -- job the root still keeps never loses a child that restarting it would run again. Under a permanent root, which
-        -- never finishes, the direct parent alone decides.
-        AND NOT EXISTS (
-            SELECT 1 FROM {{schema}}.jobs_state rs
-            JOIN {{schema}}.jobs rj ON rj.job_id = rs.job_id
-            WHERE rs.job_id = j.lineage_root_job_id
-              AND rj.job_kind_code <> 20 /* JobKindCode.Permanent */
-              AND (rs.job_status_code NOT IN (
-                       100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-                   OR rs.retention_until_utc IS NULL
-                   OR rs.retention_until_utc >= @p_cutoff_utc))
         -- A stopped recurring job stays while its definition is live: the next deploy would register
         -- its declaration as a new job and undo the cancel or failure. Retiring the definition lets
         -- it drain.

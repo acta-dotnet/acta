@@ -2326,17 +2326,21 @@
 - **Guarantees:**
   - The job delete racing landings past retention and restarts of finished jobs never deadlocks
 
-### Purge keeps a tree until its root has finished and is due
-- **Contract:** A job in a tree is purged only once its parent and its tree's root have finished and are due, and under a permanent root its parent alone decides.
+### Purge keeps a tree until its ancestors have finished and are due
+- **Contract:** A job in a tree is purged only once its parent and every non-permanent ancestor above it have finished and are due.
 - **Guarantees:**
   - A root that has not finished, or is not yet due, keeps its finished and due descendants
   - A finished, due root lets its tree drain, and an unfinished middle job still keeps its own child
   - A root or a parent due exactly at the cutoff keeps its descendants as it keeps itself
   - A finished child whose parent row is gone goes on its own retention, as it always did
-  - Under a permanent root the direct parent alone decides
+  - Under a permanent root its direct child stays while deeper descendants drain once their ancestors are due
+  - An unfinished or undue ancestor under a permanent root keeps deeper expired descendants until it is due
+  - An unfinished or undue middle ancestor keeps deeper expired descendants even when the root is due
+  - A surviving unfinished root still keeps its deeper expired descendants across a missing middle row
   - A per-occurrence root keeps its tree until it has finished and is due, like any root
   - A root in another namespace keeps its descendants until it has finished and is due
   - A root restarted while its tree drains keeps every descendant the sweep has not reached
+  - A hand-edited parent cycle terminates and still honours an unfinished member
 
 ### Purge deletes expired jobs with what they own, within batches
 - **Contract:** Purge deletes terminal jobs past their retention with what they own, keeps the jobs its guards hold, and stays within its batch bounds.

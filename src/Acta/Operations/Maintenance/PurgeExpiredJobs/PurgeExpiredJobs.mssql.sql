@@ -13,6 +13,7 @@ BEGIN TRY
     DECLARE @cutoff_utc DATETIME2(3) = @p_cutoff_utc;
     DECLARE @after_utc DATETIME2(3) = @p_after_retention_utc;
     DECLARE @candidates TABLE (job_id BIGINT NOT NULL PRIMARY KEY, retention_until_utc DATETIME2(3) NOT NULL);
+    DECLARE @candidate_links TABLE (job_id BIGINT NOT NULL PRIMARY KEY, parent_job_id BIGINT NULL, lineage_root_job_id BIGINT NULL);
     DECLARE @job_del TABLE (job_id BIGINT NOT NULL);
     DECLARE @alert_del TABLE (alert_id BIGINT NOT NULL PRIMARY KEY, deduplication_key VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL);
     DECLARE @alert_seen TABLE (alert_id BIGINT NOT NULL PRIMARY KEY);
@@ -36,12 +37,88 @@ BEGIN TRY
         FROM @candidates c
         ORDER BY c.retention_until_utc DESC, c.job_id DESC;
 
+    -- Read each candidate's immutable tree links once without blocking on a held jobs row (e.g. UpdateJobInput under
+    -- RCSI-off); a skipped candidate never reaches @job_del, so no candidate can bypass the ancestor check.
+    INSERT INTO @candidate_links (job_id, parent_job_id, lineage_root_job_id)
+    SELECT k.job_id, j.parent_job_id, j.lineage_root_job_id
+    FROM @candidates k
+    INNER JOIN {{schema}}.jobs j WITH (READCOMMITTEDLOCK, READPAST, FORCESEEK) ON j.job_id = k.job_id;
+
+    -- A job in a tree stays until its direct parent and every non-permanent ancestor above it (its lineage root
+    -- included, even across a missing middle row) have finished and are due. Ancestors are staged from jobs alone
+    -- before reading jobs_state, so RCSI-off never holds S on jobs while waiting on jobs_state or UPDLOCK on a leaf.
+    IF EXISTS (SELECT 1 FROM @candidate_links WHERE parent_job_id IS NOT NULL OR lineage_root_job_id IS NOT NULL)
+        BEGIN
+            DECLARE @ancestors TABLE (
+                candidate_job_id BIGINT NOT NULL,
+                ancestor_job_id BIGINT NOT NULL,
+                parent_job_id BIGINT NULL,
+                job_kind_code TINYINT NOT NULL,
+                is_direct BIT NOT NULL,
+                step INT NOT NULL,
+                PRIMARY KEY (candidate_job_id, ancestor_job_id)
+            );
+            INSERT INTO @ancestors (candidate_job_id, ancestor_job_id, parent_job_id, job_kind_code, is_direct, step)
+            SELECT l.job_id, a.job_id, a.parent_job_id, a.job_kind_code, 1, 1
+            FROM @candidate_links l
+            INNER JOIN {{schema}}.jobs a WITH (FORCESEEK) ON a.job_id = l.parent_job_id
+            WHERE l.parent_job_id IS NOT NULL;
+            DECLARE @added INT = @@ROWCOUNT;
+            DECLARE @step INT = 1;
+            WHILE @added > 0
+                BEGIN
+                    INSERT INTO @ancestors (candidate_job_id, ancestor_job_id, parent_job_id, job_kind_code, is_direct, step)
+                    SELECT c.candidate_job_id, a.job_id, a.parent_job_id, a.job_kind_code, 0, @step + 1
+                    FROM @ancestors c
+                    INNER JOIN {{schema}}.jobs a WITH (FORCESEEK) ON a.job_id = c.parent_job_id
+                    WHERE
+                        c.step = @step
+                        AND c.parent_job_id IS NOT NULL
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM @ancestors seen
+                            WHERE seen.candidate_job_id = c.candidate_job_id AND seen.ancestor_job_id = a.job_id
+                        );
+                    SET @added = @@ROWCOUNT;
+                    SET @step += 1;
+                END;
+            INSERT INTO @ancestors (candidate_job_id, ancestor_job_id, parent_job_id, job_kind_code, is_direct, step)
+            SELECT l.job_id, rj.job_id, rj.parent_job_id, rj.job_kind_code, 0, 0
+            FROM @candidate_links l
+            INNER JOIN {{schema}}.jobs rj WITH (FORCESEEK) ON rj.job_id = l.lineage_root_job_id
+            WHERE
+                l.lineage_root_job_id IS NOT NULL
+                AND rj.job_kind_code <> 20 /* JobKindCode.Permanent */
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM @ancestors seen
+                    WHERE seen.candidate_job_id = l.job_id AND seen.ancestor_job_id = rj.job_id
+                );
+            DELETE l
+            FROM @candidate_links l
+            WHERE EXISTS (
+                SELECT 1
+                FROM @ancestors a
+                INNER JOIN {{schema}}.jobs_state ar WITH (FORCESEEK) ON ar.job_id = a.ancestor_job_id
+                WHERE
+                    a.candidate_job_id = l.job_id
+                    AND (a.is_direct = 1 OR a.job_kind_code <> 20 /* JobKindCode.Permanent */)
+                    AND (
+                        ar.job_status_code NOT IN (
+                            100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */
+                        )
+                        OR ar.retention_until_utc IS NULL
+                        OR ar.retention_until_utc >= @cutoff_utc
+                    )
+            );
+        END;
+
     /* A locking read seeks (docs/sql-internals.md, "Locking reads seek"). The candidates were read without update locks,
        so the index holds none; a job is locked through its state row, where the status and the deadline are read
        again, and then its own row. */
     INSERT INTO @job_del (job_id)
     SELECT j.job_id
-    FROM @candidates k
+    FROM @candidate_links k
     INNER JOIN {{schema}}.jobs_state r WITH (UPDLOCK, READPAST, FORCESEEK) ON r.job_id = k.job_id
     INNER JOIN {{schema}}.jobs j WITH (UPDLOCK, READPAST, FORCESEEK) ON j.job_id = r.job_id
     WHERE
@@ -54,33 +131,6 @@ BEGIN TRY
         AND NOT EXISTS (
             SELECT 1 FROM {{schema}}.jobs c WITH (FORCESEEK (ix_jobs_parent (parent_job_id)))
             WHERE c.parent_job_id = j.job_id AND c.parent_job_id IS NOT NULL
-        )
-        -- A finished child is kept until its parent has finished and the parent's own retention is due, because the
-        -- parent's replay reads the child's result from the child's row. Trees still drain from the leaves up.
-        AND NOT EXISTS (
-            SELECT 1 FROM {{schema}}.jobs_state p WITH (FORCESEEK)
-            WHERE p.job_id = j.parent_job_id
-                AND (
-                    p.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-                    OR p.retention_until_utc IS NULL
-                    OR p.retention_until_utc >= @cutoff_utc
-                )
-        )
-        -- A job in a tree is also kept until the tree's root has finished and the root's own retention is due, so a middle
-        -- job the root still keeps never loses a child that restarting it would run again. Under a permanent root, which
-        -- never finishes, the direct parent alone decides. The state row first (docs/sql-internals.md, "Job lock order").
-        AND NOT EXISTS (
-            SELECT 1
-            FROM {{schema}}.jobs_state rs WITH (FORCESEEK)
-            INNER JOIN {{schema}}.jobs rj WITH (FORCESEEK) ON rj.job_id = rs.job_id
-            WHERE
-                rs.job_id = j.lineage_root_job_id
-                AND rj.job_kind_code <> 20 /* JobKindCode.Permanent */
-                AND (
-                    rs.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */)
-                    OR rs.retention_until_utc IS NULL
-                    OR rs.retention_until_utc >= @cutoff_utc
-                )
         )
         -- A stopped recurring job stays while its definition is live: the next deploy would register
         -- its declaration as a new job and undo the cancel or failure. Retiring the definition lets

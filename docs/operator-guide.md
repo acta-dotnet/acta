@@ -444,7 +444,7 @@ Acta keeps finished work and its history for a year; change it in one place, and
 
 While its definition is live, retention keeps a permanent job that a schedule names whatever its status, a cancelled or failed one too, since the next deploy would register its declaration as a new job and undo the stop. A retire leaves an `Idle` permanent job `Idle`, and retention deletes only finished jobs, so a retired definition's permanent job goes once it is cancelled or has failed: then, like any finished job, at its `retention_until_utc` and under the rules below. Like every job it holds at most one result: its latest successful firing's, cleared when the next firing is claimed.
 
-A job in a tree is kept until its parent and the tree's root have both finished and are due themselves, so a tree goes from the leaves up once its root is due, and a job restarted before then finds its children in place. A root in another namespace counts the same way. Under a permanent root the direct parent alone decides: a child goes once its parent has finished and is due, so the children of an `Idle` permanent job stay, and a stopped one's go at its `retention_until_utc` though the job itself stays while its definition is live.
+A job in a tree is kept until its direct parent and every non-permanent ancestor above it (its lineage root included) have finished and are due themselves, so a tree goes from the leaves up once those ancestors are due, and a job restarted before then finds its children in place. An ancestor in another namespace counts the same way. A permanent root holds only its own direct children: deeper descendants go once every non-permanent ancestor above them has finished and is due, while the children of an `Idle` permanent job stay, and a stopped one's go at its `retention_until_utc` though the job itself stays while its definition is live.
 
 A job is kept past its retention while one of its alerts is undelivered, since the failure it reports has reached nobody yet; its settled alerts are deleted with it, an open incident included, so no alert outlives its job and its reminders end there.
 
@@ -1621,8 +1621,8 @@ SELECT namespace_name, job_status, COUNT(*) AS jobs_to_purge, MIN(retention_unti
 
 `sys.retention` deletes expired terminal jobs and cascading substrate rows. Three kinds stay and still
 count here: a stopped permanent job whose definition is live (until the definition is retired), a job
-that still has children (the tree drains from the leaves), and a finished child whose parent or tree root is
-unfinished or not yet due itself (under a permanent root, the parent alone). Events and alerts age out on `Retention`
+that still has children (the tree drains from the leaves), and a finished child whose direct parent or any
+non-permanent ancestor above it is unfinished or not yet due itself. Events and alerts age out on `Retention`
 ([Retention](#retention)).
 
 ### Tags

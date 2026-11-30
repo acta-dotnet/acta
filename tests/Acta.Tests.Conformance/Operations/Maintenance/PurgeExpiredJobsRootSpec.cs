@@ -6,16 +6,16 @@ using Xunit;
 namespace Acta.Tests.Conformance.Operations.Maintenance;
 
 /// <summary>
-/// Conformance for the tree rule of <c>PurgeExpiredJobs</c>: a job in a tree goes only once its parent and the tree's
-/// root have finished and are due themselves, and under a permanent root, which never finishes, the parent alone
-/// decides. Each fact seeds its trees as bare rows in a namespace no worker serves, so nothing but the walk touches
-/// them, and walks with a cutoff a minute past the database clock until a whole walk deletes nothing more.
+/// Conformance for the tree rule of <c>PurgeExpiredJobs</c>: a job in a tree goes only once its direct parent and
+/// every non-permanent ancestor above it have finished and are due themselves. Each fact seeds its trees as bare rows
+/// in a namespace no worker serves, so nothing but the walk touches them, and walks with a cutoff a minute past the
+/// database clock until a whole walk deletes nothing more.
 /// </summary>
 [ConformanceSpec(
     "purge-expired-jobs.root",
-    "Purge keeps a tree until its root has finished and is due",
+    "Purge keeps a tree until its ancestors have finished and are due",
     Area = "Retention",
-    Contract = "A job in a tree is purged only once its parent and its tree's root have finished and are due, and under a permanent root its parent alone decides."
+    Contract = "A job in a tree is purged only once its parent and every non-permanent ancestor above it have finished and are due."
 )]
 public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFixture>
 {
@@ -72,7 +72,7 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         var root = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, cutoff, ct);
         var middle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, cutoff - (2 * Hour), ct, root);
         var leaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, cutoff - (3 * Hour), ct, middle);
-        // Under a permanent root the parent alone decides.
+        // Under a permanent root the non-permanent ancestors above a job decide.
         var permanent = await SeedAsync(
             TestNamespaceId,
             await DefinitionAsync(TestNamespaceId, ct, "slot-def"),
@@ -109,7 +109,7 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
         Assert.Empty(await JobsOfAsync(TestNamespaceId, ct));
     }
 
-    [Fact(DisplayName = "Under a permanent root the direct parent alone decides")]
+    [Fact(DisplayName = "Under a permanent root its direct child stays while deeper descendants drain once their ancestors are due")]
     public async Task Under_a_permanent_root_the_direct_parent_decides()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -130,6 +130,98 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
 
         // The grandchild goes once the child above it is due; the child stays as long as the permanent job.
         Assert.Equal(new[] { permanent.Id, child.Id }.Order(), await JobsOfAsync(TestNamespaceId, ct));
+    }
+
+    [Fact(DisplayName = "An unfinished or undue ancestor under a permanent root keeps deeper expired descendants until it is due")]
+    public async Task An_unfinished_or_undue_ancestor_under_a_permanent_root_keeps_deeper_descendants()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var now = await NowAsync(ct);
+        var permanent = await SeedAsync(
+            TestNamespaceId,
+            await DefinitionAsync(TestNamespaceId, ct, "slot-def"),
+            JobStatusCode.Idle,
+            null,
+            ct,
+            kind: JobKindCode.Permanent
+        );
+        var definition = await DefinitionAsync(TestNamespaceId, ct);
+        var waiting = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Suspended, null, ct, permanent);
+        var waitingMiddle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, waiting);
+        var waitingLeaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, waitingMiddle);
+        var undue = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now + (24 * Hour), ct, permanent);
+        var undueMiddle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, undue);
+        var undueLeaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, undueMiddle);
+
+        await DrainAsync(TestNamespaceId, ct);
+        Assert.Equal(
+            new[] { permanent.Id, waiting.Id, waitingMiddle.Id, waitingLeaf.Id, undue.Id, undueMiddle.Id, undueLeaf.Id }.Order(),
+            await JobsOfAsync(TestNamespaceId, ct)
+        );
+
+        // Once both non-permanent ancestors finish and become due, their deeper subtrees drain while direct children stay under the permanent job.
+        await FinishAsync(waiting, now - Hour, ct);
+        await FinishAsync(undue, now - Hour, ct);
+        await DrainAsync(TestNamespaceId, ct);
+        Assert.Equal(new[] { permanent.Id, waiting.Id, undue.Id }.Order(), await JobsOfAsync(TestNamespaceId, ct));
+    }
+
+    [Fact(DisplayName = "An unfinished or undue middle ancestor keeps deeper expired descendants even when the root is due")]
+    public async Task An_unfinished_or_undue_middle_ancestor_keeps_deeper_descendants()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var now = await NowAsync(ct);
+        var definition = await DefinitionAsync(TestNamespaceId, ct);
+        var waitingRoot = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - Hour, ct);
+        var waiting = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Suspended, null, ct, waitingRoot);
+        var waitingMiddle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, waiting);
+        var waitingLeaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, waitingMiddle);
+        var undueRoot = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - Hour, ct);
+        var undue = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now + (24 * Hour), ct, undueRoot);
+        var undueMiddle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, undue);
+        var undueLeaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, undueMiddle);
+
+        await DrainAsync(TestNamespaceId, ct);
+        Assert.Equal(
+            new[]
+            {
+                waitingRoot.Id,
+                waiting.Id,
+                waitingMiddle.Id,
+                waitingLeaf.Id,
+                undueRoot.Id,
+                undue.Id,
+                undueMiddle.Id,
+                undueLeaf.Id,
+            }.Order(),
+            await JobsOfAsync(TestNamespaceId, ct)
+        );
+
+        await FinishAsync(waiting, now - Hour, ct);
+        await FinishAsync(undue, now - Hour, ct);
+        await DrainAsync(TestNamespaceId, ct);
+        Assert.Empty(await JobsOfAsync(TestNamespaceId, ct));
+    }
+
+    [Fact(DisplayName = "A surviving unfinished root still keeps its deeper expired descendants across a missing middle row")]
+    public async Task A_surviving_root_keeps_descendants_across_a_missing_middle_row()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var now = await NowAsync(ct);
+        var definition = await DefinitionAsync(TestNamespaceId, ct);
+        var root = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Suspended, null, ct);
+        var missing = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, root);
+        var middle = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, missing);
+        var leaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (3 * Hour), ct, middle);
+        await Db.ExecuteRawAsync("DELETE FROM {schema}.jobs_state WHERE job_id = @p_id", ct, ("@p_id", missing.Id));
+        await Db.ExecuteRawAsync("DELETE FROM {schema}.jobs WHERE job_id = @p_id", ct, ("@p_id", missing.Id));
+
+        await DrainAsync(TestNamespaceId, ct);
+        Assert.Equal(new[] { root.Id, middle.Id, leaf.Id }.Order(), await JobsOfAsync(TestNamespaceId, ct));
+
+        await FinishAsync(root, now - Hour, ct);
+        await DrainAsync(TestNamespaceId, ct);
+        Assert.Empty(await JobsOfAsync(TestNamespaceId, ct));
     }
 
     [Fact(DisplayName = "A per-occurrence root keeps its tree until it has finished and is due, like any root")]
@@ -222,6 +314,32 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
 
         Assert.Equal(new[] { root.Id, first.Id, second.Id, reached.Id }.Order(), await JobsOfAsync(TestNamespaceId, ct));
         Assert.DoesNotContain(gone.Id, await JobsOfAsync(TestNamespaceId, ct));
+    }
+
+    [Fact(DisplayName = "A hand-edited parent cycle terminates and still honours an unfinished member")]
+    public async Task A_parent_cycle_terminates_and_honours_unfinished_members()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var now = await NowAsync(ct);
+        var definition = await DefinitionAsync(TestNamespaceId, ct);
+        // The cycle sits under a finished, due root so lineage_root_job_id cannot keep leaf on its own.
+        var dueRoot = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - Hour, ct);
+        var first = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Suspended, null, ct, dueRoot);
+        var second = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - Hour, ct, first);
+        var leaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, second);
+        await Db.From<JobEntity>().Where(j => j.Id == first.Id).UpdateOnlyAsync(() => new JobEntity { ParentJobId = second.Id }, ct);
+
+        var selfLoop = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - Hour, ct);
+        var selfLeaf = await SeedAsync(TestNamespaceId, definition, JobStatusCode.Succeeded, now - (2 * Hour), ct, selfLoop);
+        await Db.From<JobEntity>().Where(j => j.Id == selfLoop.Id).UpdateOnlyAsync(() => new JobEntity { ParentJobId = selfLoop.Id }, ct);
+
+        await DrainAsync(TestNamespaceId, ct);
+        Assert.Equal(new[] { first.Id, second.Id, leaf.Id, selfLoop.Id }.Order(), await JobsOfAsync(TestNamespaceId, ct));
+        Assert.DoesNotContain(selfLeaf.Id, await JobsOfAsync(TestNamespaceId, ct));
+
+        await FinishAsync(first, now - Hour, ct);
+        await DrainAsync(TestNamespaceId, ct);
+        Assert.Equal(new[] { first.Id, second.Id, selfLoop.Id }.Order(), await JobsOfAsync(TestNamespaceId, ct));
     }
 
     /// <summary>A job's place in its tree: its own id and its root's, which a root's children carry.</summary>
