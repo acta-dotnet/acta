@@ -1,6 +1,8 @@
 using System.Data.Common;
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -54,11 +56,7 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        Schema = await ActaSharedDatabase.EnsureReadyAsync(Fixture);
-        if (OwnSchema || OwnLedger)
-        {
-            Schema = await ClassSchema.EnsureReadyAsync(Fixture, Schema, GetType(), ownLedger: OwnLedger);
-        }
+        Schema = await EnsureSchemaAsync(Fixture);
 
         TestId = Random.Shared.NextInt64(1L << 48).ToString("x12", CultureInfo.InvariantCulture);
         TestNamespace = ActaTestNames.CreateNamespace(GetType(), TestContext.Current.TestMethod?.MethodName, TestId);
@@ -84,6 +82,55 @@ public abstract class ActaTestBase<TFixture> : IAsyncLifetime
         }
 
         // Intentionally no row cleanup.
+    }
+
+    /// <summary>
+    /// Installs the schema every concrete spec class in <paramref name="specs"/> runs on, through the call its facts make, so
+    /// its first fact finds the schema ready. Each class answers on an instance no constructor ran, so its
+    /// <see cref="OwnSchema"/> and <see cref="OwnLedger"/> answer from the class alone.
+    /// </summary>
+    internal static async ValueTask EnsureSchemasAsync(Assembly specs)
+    {
+        var classes = specs
+            .GetTypes()
+            .Where(t => !t.IsAbstract && !t.ContainsGenericParameters && t.IsSubclassOf(typeof(ActaTestBase<TFixture>)))
+            .Select(t => (ActaTestBase<TFixture>)RuntimeHelpers.GetUninitializedObject(t))
+            .ToList();
+        var fixture = new TFixture();
+        IIntegrationSchema shared;
+        try
+        {
+            shared = await ActaSharedDatabase.EnsureReadyAsync(fixture);
+        }
+        catch (Exception)
+        {
+            // A skip or an unreachable server ends the pass: each class installs on its first fact and reports there.
+            return;
+        }
+
+        // One at a time: TestDdl serializes each server's install anyway, and SQLite has one writer.
+        foreach (var spec in classes)
+        {
+            if (!spec.OwnSchema && !spec.OwnLedger)
+            {
+                continue;
+            }
+
+            try
+            {
+                await ClassSchema.EnsureReadyAsync(fixture, shared, spec.GetType(), ownLedger: spec.OwnLedger);
+            }
+            catch (Exception)
+            {
+                // This class installs again on its first fact and reports its failure there; the rest still warm up.
+            }
+        }
+    }
+
+    private async ValueTask<IIntegrationSchema> EnsureSchemaAsync(TFixture fixture)
+    {
+        var shared = await ActaSharedDatabase.EnsureReadyAsync(fixture);
+        return OwnSchema || OwnLedger ? await ClassSchema.EnsureReadyAsync(fixture, shared, GetType(), ownLedger: OwnLedger) : shared;
     }
 
     /// <summary>
