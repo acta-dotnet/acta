@@ -308,6 +308,7 @@ internal static class LockWaitProbe
     )
     {
         var lines = new List<string> { $" opStatus={operation.Status} blockerXid={blockerXid ?? "<null>"}" };
+        var loggedBlockers = false;
         for (var i = 0; i < connections.Count; i++)
         {
             var conn = connections[i];
@@ -334,6 +335,26 @@ internal static class LockWaitProbe
             catch (Exception ex)
             {
                 lines.Add($" node[{i}] diag-error={ex.Message}");
+            }
+
+            if (!loggedBlockers && blockerXid is not null)
+            {
+                try
+                {
+                    await using var lockCmd = conn.CreateCommand();
+                    lockCmd.CommandText =
+                        "SET yb_locks_min_txn_age = 0; SET yb_locks_max_transactions = 2147483647; "
+                        + "SELECT COALESCE(string_agg(COALESCE(l.locktype, '') || ':' || COALESCE(l.ybdetails->>'transactionid', ''), '; '), '') "
+                        + "FROM pg_locks l WHERE NOT l.granted AND l.ybdetails->'blocked_by' ? @p_blocker_xid";
+                    AddParameter(lockCmd, "@p_blocker_xid", blockerXid);
+                    var blocked = Convert.ToString(await lockCmd.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture);
+                    lines.Add($" blockerWaiters=[{blocked}]");
+                    loggedBlockers = true;
+                }
+                catch (Exception ex)
+                {
+                    lines.Add($" node[{i}] blocker-diag-error={ex.Message}");
+                }
             }
         }
 

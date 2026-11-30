@@ -20,6 +20,10 @@ namespace Acta.Tests.Conformance.Scenarios;
 [Deploys("lane-defined", "lane-doomed", "lane-step")]
 public sealed class LaneWaitSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<LaneWaitSpec>>
 {
+    // Facts hold jobs_state, workers, or lane rows locked until another session waits on them, which would
+    // stall parallel specs on those tables (and lets CockroachDB scope row probes by schema).
+    protected override bool OwnSchema => true;
+
     private int NamespaceId => Runtime.RegisteredNamespaceIds[TestNamespace];
 
     [Fact(DisplayName = "An enqueue that waited on a cancel of the lane's running member lands Ready")]
