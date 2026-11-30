@@ -1,4 +1,5 @@
 using System.Data;
+using Acta.Tests.Conformance.Schema;
 using Acta.Tests.Conformance.Sql;
 using Acta.Tests.Conformance.SqlServer.Testing;
 using Acta.Tests.Conformance.Testing;
@@ -7,6 +8,7 @@ using Xunit;
 
 namespace Acta.Tests.Conformance.SqlServer.Features.Locks;
 
+[Collection(SchemaDdlAlone.Name)]
 public sealed class SqlServerLockContentionTests
 {
     [Theory]

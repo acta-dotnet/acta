@@ -1,5 +1,6 @@
 using Acta.Postgres;
 using Acta.Tests.Conformance.Postgres.Testing;
+using Acta.Tests.Conformance.Schema;
 using Acta.Tests.Conformance.Testing;
 using Npgsql;
 using Xunit;
@@ -10,6 +11,7 @@ namespace Acta.Tests.Conformance.Postgres.Features.Schema;
 /// An install commits under the provisioning timeout, as the statements before its commit run, whatever Command Timeout
 /// the connection string sets. A deferred constraint trigger on the probe's history table holds the commit open past it.
 /// </summary>
+[Collection(SchemaDdlAlone.Name)]
 public sealed class PgInstallCommitSpec : IntegrationSpec<PgConformanceFixture>
 {
     [Fact(DisplayName = "An install whose commit outlasts the connection's command timeout still commits")]

@@ -1,5 +1,6 @@
 using Acta.Postgres;
 using Acta.Tests.Conformance.Postgres.Testing;
+using Acta.Tests.Conformance.Schema;
 using Acta.Tests.Conformance.Testing;
 using Npgsql;
 using Xunit;
@@ -11,6 +12,7 @@ namespace Acta.Tests.Conformance.Postgres.Features.Schema;
 /// migration once. PostgreSQL never answers the install 40001, which begins at READ COMMITTED there, so a trigger on the
 /// probe's history table raises it at the apply's first history row.
 /// </summary>
+[Collection(SchemaDdlAlone.Name)]
 public sealed class PgMigrationReplaySpec : IntegrationSpec<PgConformanceFixture>
 {
     [Fact(DisplayName = "An apply aborted with 40001 runs again from its start and records each migration once")]

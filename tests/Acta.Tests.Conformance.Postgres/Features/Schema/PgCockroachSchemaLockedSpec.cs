@@ -1,5 +1,6 @@
 using Acta.Postgres;
 using Acta.Tests.Conformance.Postgres.Testing;
+using Acta.Tests.Conformance.Schema;
 using Acta.Tests.Conformance.Testing;
 using Npgsql;
 using Xunit;
@@ -12,6 +13,7 @@ namespace Acta.Tests.Conformance.Postgres.Features.Schema;
 /// Acta tables (an interrupted install or a later upgrade), <see cref="PostgresMigrations.ApplyAsync"/> unlocks them,
 /// applies the migrations atomically, and restores <c>schema_locked = true</c> afterward.
 /// </summary>
+[Collection(SchemaDdlAlone.Name)]
 public sealed class PgCockroachSchemaLockedSpec : IntegrationSpec<PgConformanceFixture>
 {
     [Fact(DisplayName = "An interrupted CockroachDB install with schema_locked tables self-heals and restores schema_locked")]

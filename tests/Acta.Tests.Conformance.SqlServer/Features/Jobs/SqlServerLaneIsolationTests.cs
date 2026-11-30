@@ -1,4 +1,5 @@
 using System.Data;
+using Acta.Tests.Conformance.Schema;
 using Acta.Tests.Conformance.SqlServer.Testing;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Data.SqlClient;
@@ -15,6 +16,7 @@ namespace Acta.Tests.Conformance.SqlServer.Features.Jobs;
 /// job list's lane filter, which tells only once lanes is large enough for the engine to lock pages for a scan.
 /// </summary>
 [Deploys("lane-step")]
+[Collection(SchemaDdlAlone.Name)]
 public sealed class SqlServerLaneIsolationTests : ActaRuntimeTestBase<SqlServerConformanceFixture, JobsOf<SqlServerLaneIsolationTests>>
 {
     // Unpooled: SQL Server keeps a connection's isolation level across pool reuse, and these tests change it.

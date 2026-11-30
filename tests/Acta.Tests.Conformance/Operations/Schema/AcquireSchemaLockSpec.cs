@@ -1,4 +1,5 @@
 using Acta.Tests.Conformance.Contracts;
+using Acta.Tests.Conformance.Schema;
 using Acta.Tests.Conformance.Testing;
 using Xunit;
 
@@ -14,6 +15,7 @@ namespace Acta.Tests.Conformance.Operations.Schema;
     Area = "Schema",
     Contract = "AcquireSchemaLock, taken in the migration transaction, holds every other installer of the same schema off until that transaction ends."
 )]
+[Collection(SchemaDdlAlone.Name)]
 public sealed class AcquireSchemaLockSpec : IntegrationSpec<ConformanceFixture>
 {
     private const int TimeoutSeconds = 30;

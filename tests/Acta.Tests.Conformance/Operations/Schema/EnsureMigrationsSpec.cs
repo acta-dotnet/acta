@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Acta.Tests.Conformance.Contracts;
+using Acta.Tests.Conformance.Schema;
 using Acta.Tests.Conformance.Testing;
 using Xunit;
 
@@ -15,6 +16,7 @@ namespace Acta.Tests.Conformance.Operations.Schema;
     Area = "Schema",
     Contract = "EnsureMigrations creates the migration-history table inside the migration transaction when it is missing, and leaves an existing table and its rows alone."
 )]
+[Collection(SchemaDdlAlone.Name)]
 public sealed class EnsureMigrationsSpec : IntegrationSpec<ConformanceFixture>
 {
     private const int TimeoutSeconds = 30;

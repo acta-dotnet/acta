@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Acta.Tests.Conformance.Contracts;
+using Acta.Tests.Conformance.Schema;
 using Acta.Tests.Conformance.Testing;
 using Xunit;
 
@@ -15,6 +16,7 @@ namespace Acta.Tests.Conformance.Operations.Schema;
     Area = "Schema",
     Contract = "DropSchema removes every modelled table and the migration-history table, and dropping a schema that is already gone succeeds."
 )]
+[Collection(SchemaDdlAlone.Name)]
 public sealed class DropSchemaSpec : IntegrationSpec<ConformanceFixture>
 {
     private const int TimeoutSeconds = 30;

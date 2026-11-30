@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Engine.Catalog;
+using Acta.Tests.Conformance.Schema;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -15,6 +16,7 @@ namespace Acta.Tests.Conformance.Operations.Ledger;
     Area = "Reads",
     Contract = "ILedger.GetAsync answers the ledgers row or null, its aliases as names, and fails naming a stored value that breaks the name rule, and a second row is refused."
 )]
+[Collection(SchemaDdlAlone.Name)]
 public sealed class GetLedgerSpec : LedgerSpecBase
 {
     [Fact(DisplayName = "Applying the migrations alone leaves the ledgers table empty")]

@@ -16,6 +16,7 @@ namespace Acta.Tests.Conformance.Schema;
     Area = "Schema",
     Contract = "Provider bootstrap requires every migration this build ships and tolerates newer ones, and jobs migrate applies exactly what a schema lacks."
 )]
+[Collection(SchemaDdlAlone.Name)]
 public sealed class MigrationHistoryPreflightSpec : IntegrationSpec<ConformanceFixture>
 {
     [Fact(DisplayName = "A provisioned schema passes bootstrap with MigrateOnStartup false")]

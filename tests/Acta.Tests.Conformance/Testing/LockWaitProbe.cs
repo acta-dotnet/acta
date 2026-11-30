@@ -93,8 +93,9 @@ internal static class LockWaitProbe
                 await Task.Delay(TimeSpan.FromMilliseconds(20), ct);
             }
 
+            var detail = isYugabyte ? await DescribeYugabyteWaitAsync(connections, sqlFragment, blockerXid, operation, ct) : "";
             throw new TimeoutException(
-                $"Fewer than {sessions} sessions running '{sqlFragment}' waited on a {kind} lock within {SpecWaits.Gate.TotalSeconds:0} s."
+                $"Fewer than {sessions} sessions running '{sqlFragment}' waited on a {kind} lock within {SpecWaits.Gate.TotalSeconds:0} s.{detail}"
             );
         }
         finally
@@ -176,6 +177,10 @@ internal static class LockWaitProbe
         await first.DisposeAsync();
 
         builder["Database"] = database;
+        // Per-host probe pools open right after SchemasUpFront creates hundreds of tables; skip backend type loading
+        // (probe queries use built-in catalog views and text parameters only) and match the fixture's guarded open timeout.
+        builder["Timeout"] = (int)SpecWaits.Gate.TotalSeconds;
+        builder["Server Compatibility Mode"] = "NoTypeLoading";
         builder.Remove("Load Balance Hosts");
         builder.Remove("Target Session Attributes");
 
@@ -292,6 +297,47 @@ internal static class LockWaitProbe
         }
 
         return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<string> DescribeYugabyteWaitAsync(
+        List<DbConnection> connections,
+        string sqlFragment,
+        string? blockerXid,
+        Task operation,
+        CancellationToken ct
+    )
+    {
+        var lines = new List<string> { $" opStatus={operation.Status} blockerXid={blockerXid ?? "<null>"}" };
+        for (var i = 0; i < connections.Count; i++)
+        {
+            var conn = connections[i];
+            try
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText =
+                    "SET yb_locks_min_txn_age = 0; SET yb_locks_max_transactions = 2147483647; "
+                    + "SELECT a.pid, a.state, COALESCE(a.wait_event_type, ''), COALESCE(a.wait_event, ''), "
+                    + "COALESCE(a.yb_backend_xid::text, ''), left(a.query, 100), "
+                    + "COALESCE((SELECT string_agg(l.locktype || ':' || l.granted::text || ':' || COALESCE(l.ybdetails->>'blocked_by', ''), '; ') "
+                    + "FROM pg_locks l WHERE l.ybdetails->>'transactionid' = a.yb_backend_xid::text), '') "
+                    + "FROM pg_stat_activity a WHERE a.datname = current_database() AND a.pid <> pg_backend_pid() AND a.query LIKE @p_sql";
+                AddParameter(cmd, "@p_sql", $"%{sqlFragment}%");
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    lines.Add(
+                        $" node[{i}] pid={reader.GetValue(0)} state={reader.GetValue(1)} wait={reader.GetValue(2)}/{reader.GetValue(3)} "
+                            + $"xid={reader.GetValue(4)} locks=[{reader.GetValue(6)}] q={reader.GetValue(5)}"
+                    );
+                }
+            }
+            catch (Exception ex)
+            {
+                lines.Add($" node[{i}] diag-error={ex.Message}");
+            }
+        }
+
+        return string.Join(Environment.NewLine, lines);
     }
 
     private static void AddParameter(DbCommand cmd, string name, object value)

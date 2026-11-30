@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Acta.Tests.Conformance.Contracts;
+using Acta.Tests.Conformance.Schema;
 using Acta.Tests.Conformance.Testing;
 using Xunit;
 
@@ -15,6 +16,7 @@ namespace Acta.Tests.Conformance.Operations.Schema;
     Area = "Schema",
     Contract = "ListAppliedMigrations returns every recorded migration name, with or without the migration transaction, and fails on a schema without the history table."
 )]
+[Collection(SchemaDdlAlone.Name)]
 public sealed class ListAppliedMigrationsSpec : IntegrationSpec<ConformanceFixture>
 {
     private const int TimeoutSeconds = 30;

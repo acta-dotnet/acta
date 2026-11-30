@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Acta.Tests.Conformance.Postgres.Testing;
+using Acta.Tests.Conformance.Schema;
 using Acta.Tests.Conformance.Sql;
 using Acta.Tests.Conformance.Testing;
 using Npgsql;
@@ -14,6 +15,7 @@ namespace Acta.Tests.Conformance.Postgres.Features.Schema;
 /// the header's own "replace the schema name throughout" instruction) and inspects the result.
 /// </summary>
 [Deploys("add-numbers")]
+[Collection(SchemaDdlAlone.Name)]
 public sealed partial class PgProvisionScriptSpec
 {
     [Fact(DisplayName = "The published pg provision script provisions a fresh schema verbatim")]

@@ -1,8 +1,10 @@
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Scenarios;
+using Acta.Tests.Conformance.Testing;
 using Xunit;
 
 [assembly: AssemblyFixture(typeof(DeadlockCensusStart))]
+[assembly: TestCollectionOrderer(typeof(DeadlockCensusLastOrderer))]
 
 namespace Acta.Tests.Conformance.Scenarios;
 
@@ -26,7 +28,7 @@ public sealed class DeadlockCensusStart : IAsyncLifetime
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class DeadlockCensusLast
 {
-    public const string Name = "deadlock-census";
+    public const string Name = DeadlockCensusLastOrderer.DeadlockCensusCollectionName;
 }
 
 /// <summary>

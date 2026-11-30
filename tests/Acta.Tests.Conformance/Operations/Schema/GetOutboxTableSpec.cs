@@ -1,4 +1,5 @@
 using Acta.Tests.Conformance.Contracts;
+using Acta.Tests.Conformance.Schema;
 using Acta.Tests.Conformance.Testing;
 using Xunit;
 
@@ -14,6 +15,7 @@ namespace Acta.Tests.Conformance.Operations.Schema;
     Area = "Schema",
     Contract = "GetOutboxTable returns Exists for a table only (never missing or a view) and IsComplete only when every outbox index and setting exists."
 )]
+[Collection(SchemaDdlAlone.Name)]
 public sealed class GetOutboxTableSpec : IntegrationSpec<ConformanceFixture>
 {
     private const int TimeoutSeconds = 30;
