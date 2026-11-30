@@ -80,6 +80,12 @@ internal interface ISqlDialect
     DbConnection CreateConnection(string connectionString);
 
     /// <summary>
+    /// Verifies non-negotiable server invariants once on the session's first opened connection. The default is a no-op;
+    /// PostgreSQL checks that CockroachDB runs at READ COMMITTED, where execution fences and lanes hold.
+    /// </summary>
+    ValueTask VerifyOwnedConnectionAsync(DbConnection connection, CancellationToken ct) => ValueTask.CompletedTask;
+
+    /// <summary>
     /// Whether <paramref name="connection"/> is this provider's concrete ADO.NET connection type. Used
     /// to reject a caller-owned transaction from a different provider before any command executes. This
     /// is a structural check, not a database-identity probe.

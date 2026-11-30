@@ -22,6 +22,9 @@ internal sealed class DbSession : IDbSession
     /// <summary>The queue this session's owned writes wait their turn on (<see cref="ISqlDialect.OwnedWriteQueue"/>), or null.</summary>
     private readonly SemaphoreSlim? _writeQueue;
 
+    /// <summary>One once <see cref="ISqlDialect.VerifyOwnedConnectionAsync"/> has accepted this session's server.</summary>
+    private int _connectionVerified;
+
     public DbSession(
         SqlProviderOptions options,
         ISqlDialect dialect,
@@ -76,11 +79,17 @@ internal sealed class DbSession : IDbSession
         try
         {
             await connection.OpenAsync(ct);
+            if (Volatile.Read(ref _connectionVerified) == 0)
+            {
+                await _dialect.VerifyOwnedConnectionAsync(connection, ct);
+                Volatile.Write(ref _connectionVerified, 1);
+            }
+
             return connection;
         }
         catch
         {
-            await connection.DisposeAsync();
+            await DisposeFailedAttemptAsync(null, connection);
             throw;
         }
     }

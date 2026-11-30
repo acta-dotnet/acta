@@ -40,6 +40,12 @@ internal class OutboxSourceDialect(ISqlDialect inner) : ISqlDialect
 
     public DbConnection CreateConnection(string connectionString) => inner.CreateConnection(connectionString);
 
+    /// <summary>
+    /// Outbox source writes run inside <see cref="BeginInlineWriteTransaction"/> (READ COMMITTED on CockroachDB) and
+    /// reads take no row locks, so a producer's CockroachDB business database may stay at SERIALIZABLE.
+    /// </summary>
+    public ValueTask VerifyOwnedConnectionAsync(DbConnection connection, CancellationToken ct) => ValueTask.CompletedTask;
+
     public bool OwnsConnection(DbConnection connection) => inner.OwnsConnection(connection);
 
     public void PrepareCallerConnection(DbConnection connection) => inner.PrepareCallerConnection(connection);

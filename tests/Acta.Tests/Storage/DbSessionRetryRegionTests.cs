@@ -25,7 +25,7 @@ public class DbSessionRetryRegionTests
     private static readonly StoreCommand Command = new("CompleteJobStep");
     private static readonly StoreCommand InlineCommand = new("ClaimOutbox");
 
-    private static DbSession NewSession(FakeDialect dialect, int retryAttempts = 5, ILogger<DbSession>? log = null) =>
+    private static DbSession NewSession(ISqlDialect dialect, int retryAttempts = 5, ILogger<DbSession>? log = null) =>
         new(
             new SqlProviderOptions
             {
@@ -509,6 +509,44 @@ public class DbSessionRetryRegionTests
         Assert.DoesNotContain("commit", log);
     }
 
+    [Fact(DisplayName = "VerifyOwnedConnectionAsync runs once per session on success and never caches a failure")]
+    public async Task Verify_owned_connection_runs_once_per_session_and_does_not_cache_failures()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var log = new List<string>();
+        var okDialect = new FakeDialect(log) { FailVerifyCount = 0 };
+        var okSession = NewSession(okDialect);
+
+        await using (await okSession.OpenConnectionAsync(ct)) { }
+        await using (await okSession.OpenConnectionAsync(ct)) { }
+        Assert.Equal(1, okDialect.VerifyCalls);
+
+        log.Clear();
+        var failingDialect = new FakeDialect(log) { FailVerifyCount = 2 };
+        var failingSession = NewSession(failingDialect);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => failingSession.OpenConnectionAsync(ct));
+        Assert.Equal(1, failingDialect.VerifyCalls);
+        Assert.Contains("conn-dispose", log);
+
+        // A failure is never cached; once the invariant holds, verification caches on that success.
+        log.Clear();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => failingSession.OpenConnectionAsync(ct));
+        Assert.Equal(2, failingDialect.VerifyCalls);
+        Assert.Contains("conn-dispose", log);
+
+        await using (await failingSession.OpenConnectionAsync(ct)) { }
+        await using (await failingSession.OpenConnectionAsync(ct)) { }
+        Assert.Equal(3, failingDialect.VerifyCalls);
+
+        // OutboxSourceDialect does not forward VerifyOwnedConnectionAsync: outbox source writes open
+        // READ COMMITTED blocks themselves, so a CockroachDB producer database may remain SERIALIZABLE.
+        var outboxInner = new FakeDialect(log) { FailVerifyCount = int.MaxValue };
+        var outboxSession = NewSession(new OutboxSourceDialect(outboxInner));
+        await using (await outboxSession.OpenConnectionAsync(ct)) { }
+        Assert.Equal(0, outboxInner.VerifyCalls);
+    }
+
     // The provider catalog selects the command form. This fake records execution boundaries and
     // injects failures at points that are difficult to trigger deterministically with real drivers.
     private sealed class FakeDialect(List<string> log) : ISqlDialect
@@ -546,6 +584,10 @@ public class DbSessionRetryRegionTests
 
         public int RoutineCalls { get; private set; }
 
+        public int FailVerifyCount { get; init; }
+
+        public int VerifyCalls { get; private set; }
+
         public DbCommand? LastCommand { get; set; }
 
         public int Executions { get; private set; }
@@ -563,6 +605,17 @@ public class DbSessionRetryRegionTests
         public bool IsTransientConflict(Exception exception) => exception is TransientException;
 
         public DbConnection CreateConnection(string connectionString) => new FakeConnection(this, log);
+
+        public ValueTask VerifyOwnedConnectionAsync(DbConnection connection, CancellationToken ct)
+        {
+            VerifyCalls++;
+            if (VerifyCalls <= FailVerifyCount)
+            {
+                throw new InvalidOperationException("Server isolation rejected.");
+            }
+
+            return ValueTask.CompletedTask;
+        }
 
         public bool OwnsConnection(DbConnection connection) => connection is FakeConnection;
 

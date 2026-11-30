@@ -65,6 +65,7 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
             {
                 await using var conn = new NpgsqlConnection(connectionString);
                 await conn.OpenAsync(token);
+                await PostgresDialect.EnsureCockroachReadCommittedAsync(conn, token);
                 server = await DetectServerAsync(conn, token);
                 var install = CreateInstallTransaction(conn, server);
                 var result =
@@ -299,6 +300,7 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
             exists.Parameters.Add(new NpgsqlParameter("@db", NpgsqlTypes.NpgsqlDbType.Text) { Value = databaseName });
             if (await exists.ExecuteScalarAsync(ct) is null)
             {
+                await PostgresDialect.EnsureCockroachReadCommittedAsync(maintenance, ct);
                 try
                 {
                     await using var create = maintenance.CreateCommand();
@@ -332,6 +334,7 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
 
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync(ct);
+        await PostgresDialect.EnsureCockroachReadCommittedAsync(conn, ct);
         await SchemaMigrations.PreflightAsync(conn, schemaName, DialectToken, ProviderAssembly, ct);
     }
 

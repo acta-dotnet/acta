@@ -23,6 +23,35 @@ internal sealed class PostgresDialect : ISqlDialect
 
     public DbConnection CreateConnection(string connectionString) => new NpgsqlConnection(connectionString);
 
+    public ValueTask VerifyOwnedConnectionAsync(DbConnection connection, CancellationToken ct) =>
+        EnsureCockroachReadCommittedAsync((NpgsqlConnection)connection, ct);
+
+    /// <summary>
+    /// Refuses a CockroachDB session whose default isolation level is not READ COMMITTED: under SERIALIZABLE,
+    /// CockroachDB ignores <c>FOR SHARE</c> row locks (silently breaking execution fences) and rejects laned enqueues.
+    /// Non-CockroachDB servers return immediately with zero round trips.
+    /// </summary>
+    internal static async ValueTask EnsureCockroachReadCommittedAsync(NpgsqlConnection connection, CancellationToken ct)
+    {
+        if (!IsCockroachDb(connection))
+        {
+            return;
+        }
+
+        await using var cmd = new NpgsqlCommand("SHOW transaction_isolation", connection);
+        var isolation = await cmd.ExecuteScalarAsync(ct) as string;
+        if (!string.Equals(isolation, "read committed", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"CockroachDB session transaction_isolation is '{isolation ?? "(unknown)"}', "
+                    + "but Acta requires READ COMMITTED on CockroachDB (SERIALIZABLE ignores FOR SHARE execution "
+                    + "fences and refuses laned enqueues). Add 'Options=-c default_transaction_isolation=read\\ committed' "
+                    + "to the connection string, or set default_transaction_isolation = 'read committed' on the database "
+                    + "or role (with cluster setting sql.txn.read_committed_isolation.enabled = true)."
+            );
+        }
+    }
+
     public bool OwnsConnection(DbConnection connection) => connection is NpgsqlConnection;
 
     /// <summary>
