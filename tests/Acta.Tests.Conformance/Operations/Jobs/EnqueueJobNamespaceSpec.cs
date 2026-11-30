@@ -1,5 +1,4 @@
 using Acta.Tests.Conformance.Contracts;
-using Acta.Tests.Conformance.Operations.Namespaces;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using TestJobs;
@@ -108,19 +107,14 @@ public sealed class EnqueueJobNamespaceSpec : ActaRuntimeTestBase<ConformanceFix
         // Holding the lane stops the batch after its gate and before it stages; the suspend commits in between.
         var namespaceId = Runtime.RegisteredNamespaceIds[TestNamespace];
         await using var connection = await Db.OpenConnectionAsync(ct);
-        await using var blocker = await connection.BeginTransactionAsync(ct);
-        await using (var cmd = connection.CreateCommand())
+        long laneId;
+        await using (var lookup = connection.CreateCommand())
         {
-            // By its key, as the batch locks it: a lock taken through the name index alone would not stop it.
-            cmd.Transaction = blocker;
-            cmd.CommandText = $"SELECT lane_id FROM {Db.Qualify("lanes")} WHERE namespace_id = {namespaceId} AND lane_name = '{lane}'";
-            var laneId = Convert.ToInt64(await cmd.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture);
-            cmd.CommandText =
-                Db.Provider == DbProvider.SqlServer
-                    ? $"SELECT lane_id FROM {Db.Qualify("lanes")} WITH (UPDLOCK, ROWLOCK) WHERE lane_id = {laneId}"
-                    : $"SELECT lane_id FROM {Db.Qualify("lanes")} WHERE lane_id = {laneId} FOR UPDATE";
-            Assert.NotNull(await cmd.ExecuteScalarAsync(ct));
+            lookup.CommandText = $"SELECT lane_id FROM {Db.Qualify("lanes")} WHERE namespace_id = {namespaceId} AND lane_name = '{lane}'";
+            laneId = Convert.ToInt64(await lookup.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture);
         }
+        // By its key, as the batch locks it: a lock taken through the name index alone would not stop it.
+        await using var blocker = await RowLockGate.HoldAsync(Db, connection, "lanes", "lane_id", laneId, ct);
 
         var before = await CountJobsAsync(ct);
         var batch = Jobs.EnqueueJobsAsync(

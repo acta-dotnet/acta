@@ -28,13 +28,7 @@ public sealed class PgAdmitScheduleFiringsSpec : ActaRuntimeTestBase<PgConforman
         );
 
         await using var connection = await Db.OpenConnectionAsync(ct);
-        await using var holder = await connection.BeginTransactionAsync(ct);
-        await using (var cmd = connection.CreateCommand())
-        {
-            cmd.Transaction = holder;
-            cmd.CommandText = $"SELECT schedule_id FROM {Db.Qualify("schedules_state")} WHERE schedule_id = {scheduleId} FOR UPDATE";
-            Assert.NotNull(await cmd.ExecuteScalarAsync(ct));
-        }
+        await using var holder = await RowLockGate.HoldAsync(Db, connection, "schedules_state", "schedule_id", scheduleId, ct);
 
         var read = AdmitScheduleFiringsValues.Check(0, scheduleId, schedule.ScheduleName, schedule.Cursor.Version, schedule.Version);
         var admitted = await AdmitAsync([Fire(0, slotId, slotVersion)], [read], ct).WaitAsync(SpecWaits.Gate, ct);

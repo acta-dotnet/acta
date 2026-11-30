@@ -100,16 +100,7 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
 
         // Holding the head's state row stops its completion after the lane lock, which the completion takes first.
         await using var connection = await Db.OpenConnectionAsync(ct);
-        await using var blocker = await connection.BeginTransactionAsync(ct);
-        await using (var cmd = connection.CreateCommand())
-        {
-            cmd.Transaction = blocker;
-            cmd.CommandText =
-                Db.Provider == DbProvider.SqlServer
-                    ? $"SELECT job_id FROM {Db.Qualify("jobs_state")} WITH (UPDLOCK, ROWLOCK) WHERE job_id = {head.JobId}"
-                    : $"SELECT job_id FROM {Db.Qualify("jobs_state")} WHERE job_id = {head.JobId} FOR UPDATE";
-            Assert.NotNull(await cmd.ExecuteScalarAsync(ct));
-        }
+        await using var blocker = await RowLockGate.HoldAsync(Db, connection, "jobs_state", "job_id", head.JobId, ct);
         var completion = complete();
         await LockWaitProbe.WaitAsync(Db, "complete_executions", LockWait.Row, completion, blocker, ct);
         // A batch of one runs as a single enqueue, so the batch carries two rows; "enqueue_job" names both routines.

@@ -28,14 +28,12 @@ public sealed class PgUpsertTagLockSpec : ActaStorageTestBase<PgConformanceFixtu
 
         // The holder is a tag write in flight: it holds the target's row and has added the last tag the cap allows.
         await using var holderConnection = await Db.OpenConnectionAsync(ct);
-        await using var holder = await holderConnection.BeginTransactionAsync(ct);
+        await using var holder = await RowLockGate.HoldAsync(Db, holderConnection, "namespaces", "namespace_id", TestNamespaceId, ct);
         await using (var cmd = holderConnection.CreateCommand())
         {
             cmd.Transaction = holder;
             cmd.CommandText =
-                $"SELECT FROM (SELECT n.namespace_id FROM {Db.Qualify("namespaces")} n "
-                + $"WHERE n.namespace_id = {TestNamespaceId} FOR UPDATE) n; "
-                + $"INSERT INTO {Db.Qualify("tags")} (entity_code, entity_id, tag_name) "
+                $"INSERT INTO {Db.Qualify("tags")} (entity_code, entity_id, tag_name) "
                 + $"VALUES ({(byte)EntityCode.Namespace}, {TestNamespaceId}, 'last')";
             await cmd.ExecuteNonQueryAsync(ct);
         }

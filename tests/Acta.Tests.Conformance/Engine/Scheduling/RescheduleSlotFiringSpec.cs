@@ -231,16 +231,7 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
 
         // Holding the slot's row stops the reschedule after its schedule lock is granted and before it writes.
         await using var connection = await Db.OpenConnectionAsync(ct);
-        await using var blocker = await connection.BeginTransactionAsync(ct);
-        await using (var cmd = connection.CreateCommand())
-        {
-            cmd.Transaction = blocker;
-            cmd.CommandText =
-                Db.Provider == DbProvider.SqlServer
-                    ? $"SELECT job_id FROM {Db.Qualify("jobs_state")} WITH (UPDLOCK, ROWLOCK) WHERE job_id = {slotId}"
-                    : $"SELECT job_id FROM {Db.Qualify("jobs_state")} WHERE job_id = {slotId} FOR UPDATE";
-            Assert.NotNull(await cmd.ExecuteScalarAsync(ct));
-        }
+        await using var blocker = await RowLockGate.HoldAsync(Db, connection, "jobs_state", "job_id", slotId, ct);
 
         var reschedule = Jobs.RescheduleAsync(JobLookup.ById(slotId), ct: ct);
         await LockWaitProbe.WaitAsync(Db, RescheduleSql, LockWait.Row, reschedule, blocker, ct);
