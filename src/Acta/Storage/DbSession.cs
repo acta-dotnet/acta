@@ -115,7 +115,7 @@ internal sealed class DbSession : IDbSession
         ExecuteThenCommitAsync(
             command,
             bind,
-            (cmd, kind, token) => ReadPrimaryRowsAsync(cmd, mapRow, kind, command.ReturnsPayload, token),
+            (cmd, kind, statements, token) => ReadPrimaryRowsAsync(cmd, mapRow, kind, command.ReturnsPayload, statements, token),
             ct
         );
 
@@ -130,7 +130,7 @@ internal sealed class DbSession : IDbSession
         var rows = await ExecuteThenCommitAsync(
             command,
             bind,
-            (cmd, kind, token) => ReadPrimaryRowsAsync(cmd, mapRow, kind, command.ReturnsPayload, token),
+            (cmd, kind, statements, token) => ReadPrimaryRowsAsync(cmd, mapRow, kind, command.ReturnsPayload, statements, token),
             ct
         );
         return rows.Count > 0 ? rows[^1] : null;
@@ -152,6 +152,7 @@ internal sealed class DbSession : IDbSession
         var kind = _sql.Resolve(command);
         var connection = ValidateCallerTransaction(transaction);
         _dialect.PrepareCallerConnection(connection);
+        var statements = LoadSplitStatements(connection, command, kind);
         // Single attempt (Acta never retries inside the caller's transaction) but through the same
         // IsCancellation funnel the owned paths use: a token-cancelled provider command (SqlClient surfaces
         // it as SqlException 3980/0, not OperationCanceledException) is translated here too.
@@ -160,7 +161,9 @@ internal sealed class DbSession : IDbSession
                 async token =>
                 {
                     var cmd = CreateBoundWriteCommand(connection, transaction, command, kind, bind);
-                    return await UseWriteResourceAsync(cmd, c => ReadPrimaryRowsAsync(c, mapRow, kind, command.ReturnsPayload, token));
+                    return await UseWriteResourceAsync(cmd, c =>
+                        ReadPrimaryRowsAsync(c, mapRow, kind, command.ReturnsPayload, statements, token)
+                    );
                 },
                 static _ => false,
                 maxAttempts: 1,
@@ -190,9 +193,21 @@ internal sealed class DbSession : IDbSession
         ExecuteThenCommitAsync<object?>(
             command,
             bind,
-            async (cmd, _, token) =>
+            async (cmd, _, statements, token) =>
             {
-                await cmd.ExecuteNonQueryAsync(token);
+                if (statements is { Count: > 1 })
+                {
+                    foreach (var statement in statements)
+                    {
+                        cmd.CommandText = statement;
+                        await cmd.ExecuteNonQueryAsync(token);
+                    }
+                }
+                else
+                {
+                    await cmd.ExecuteNonQueryAsync(token);
+                }
+
                 return null;
             },
             ct
@@ -202,7 +217,7 @@ internal sealed class DbSession : IDbSession
     private async Task<T> ExecuteThenCommitAsync<T>(
         StoreCommand command,
         Action<DbCommand> bind,
-        Func<DbCommand, StoreExecutionKind, CancellationToken, Task<T>> execute,
+        Func<DbCommand, StoreExecutionKind, IReadOnlyList<string>?, CancellationToken, Task<T>> execute,
         CancellationToken ct
     )
     {
@@ -231,11 +246,12 @@ internal sealed class DbSession : IDbSession
     private async Task<T> ExecuteThenCommitCoreAsync<T>(
         StoreCommand command,
         Action<DbCommand> bind,
-        Func<DbCommand, StoreExecutionKind, CancellationToken, Task<T>> execute,
+        Func<DbCommand, StoreExecutionKind, IReadOnlyList<string>?, CancellationToken, Task<T>> execute,
         CancellationToken ct
     )
     {
         var kind = _sql.Resolve(command);
+        IReadOnlyList<string>? cachedStatements = null;
         var executed = await Run(
             async token =>
             {
@@ -244,10 +260,13 @@ internal sealed class DbSession : IDbSession
                 try
                 {
                     tx = _dialect.BeginOwnedWriteTransaction(conn);
-                    var block = tx is null && kind == StoreExecutionKind.Inline ? _dialect.BeginInlineWriteTransaction(conn) : null;
+                    var statements = cachedStatements ??= LoadSplitStatements(conn, command, kind);
+                    var multiStatement = statements is { Count: > 1 };
+                    var block =
+                        tx is null && kind == StoreExecutionKind.Inline ? _dialect.BeginInlineWriteTransaction(conn, multiStatement) : null;
                     tx ??= block;
                     var cmd = CreateBoundWriteCommand(conn, tx, command, kind, bind);
-                    var value = await UseWriteResourceAsync(cmd, c => execute(c, kind, token));
+                    var value = await UseWriteResourceAsync(cmd, c => execute(c, kind, multiStatement ? statements : null, token));
                     if (block is not null)
                     {
                         // A conflict at this commit aborted the batch, so the batch runs again. A lost connection is
@@ -382,6 +401,17 @@ internal sealed class DbSession : IDbSession
         }
     }
 
+    private IReadOnlyList<string>? LoadSplitStatements(DbConnection conn, StoreCommand command, StoreExecutionKind kind)
+    {
+        if (kind != StoreExecutionKind.Inline || !_dialect.SplitInlineStatements(conn))
+        {
+            return null;
+        }
+
+        var statements = SqlStatementSplitter.Split(_sql.Load(command.Operation));
+        return statements.Count > 1 ? statements : null;
+    }
+
     /// <summary>
     /// Server commands expose one business result set, after any that select no column. SQLite and outbox inline batches
     /// select the final result set. Drain completely before reporting success or committing a session-owned transaction.
@@ -391,11 +421,63 @@ internal sealed class DbSession : IDbSession
         Func<DbDataReader, T> mapRow,
         StoreExecutionKind kind,
         bool returnsPayload,
+        IReadOnlyList<string>? statements,
         CancellationToken ct
     )
     {
         ValueTask<bool> NextRowAsync(DbDataReader reader) =>
             returnsPayload ? _dialect.ReadPayloadRowAsync(reader, ct) : new(reader.ReadAsync(ct));
+
+        if (statements is { Count: > 1 })
+        {
+            var rows = new List<T>();
+            var readPrimary = false;
+            foreach (var statement in statements)
+            {
+                cmd.CommandText = statement;
+                var partReader = await cmd.ExecuteReaderAsync(ct);
+                await UseWriteResourceAsync(partReader, async reader =>
+                {
+                    if (kind == StoreExecutionKind.Inline && _dialect.ResultSetIsLast)
+                    {
+                        do
+                        {
+                            if (reader.FieldCount > 0)
+                            {
+                                rows.Clear();
+                                while (await NextRowAsync(reader))
+                                {
+                                    rows.Add(MapRow(reader, mapRow));
+                                }
+                            }
+                        } while (await reader.NextResultAsync(ct));
+                    }
+                    else
+                    {
+                        do
+                        {
+                            if (!readPrimary && reader.FieldCount > 0)
+                            {
+                                while (await NextRowAsync(reader))
+                                {
+                                    rows.Add(MapRow(reader, mapRow));
+                                }
+
+                                readPrimary = true;
+                            }
+                            else
+                            {
+                                while (await reader.ReadAsync(ct)) { }
+                            }
+                        } while (await reader.NextResultAsync(ct));
+                    }
+
+                    return 0;
+                });
+            }
+
+            return rows;
+        }
 
         var dataReader = await cmd.ExecuteReaderAsync(ct);
         return await UseWriteResourceAsync(dataReader, async reader =>

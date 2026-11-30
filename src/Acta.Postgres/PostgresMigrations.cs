@@ -76,10 +76,6 @@ public static class PostgresMigrations
                 }
 
                 var install = PostgresSchemaMigrator.CreateInstallTransaction(connection, server);
-                Func<System.Data.Common.DbTransaction, CancellationToken, Task>? afterLockAsync =
-                    server == PostgresServer.YugabyteDb && hosts.Length > 1
-                        ? (tx, ct) => YugabyteCatalogConvergence.WaitForLocalCatalogAsync(connection, tx, ct)
-                        : null;
 
                 Task<bool> ApplyAsync() =>
                     SchemaMigrations.ApplyOutboxAsync(
@@ -90,7 +86,6 @@ public static class PostgresMigrations
                         effectiveScript,
                         install,
                         token,
-                        afterLockAsync,
                         isTransientPostCommitRead: dialect.IsTransientConflict
                     );
 

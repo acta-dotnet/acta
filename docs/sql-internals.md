@@ -39,7 +39,7 @@ separate calls one transaction.
 | --- | --- |
 | Owned PostgreSQL ledger call | One function invocation, atomic in the database statement transaction. |
 | Owned SQL Server ledger call | One procedure invocation; the procedure begins and commits its transaction inside the call. |
-| Owned inline mutation | On SQLite `DbSession` starts an immediate transaction, executes and reads the file, then commits. On SQL Server and PostgreSQL the batch is one transaction in the database. On CockroachDB, which keeps a transaction-local setting only in a transaction block, `DbSession` opens a block around the batch. |
+| Owned inline mutation | On SQLite `DbSession` starts an immediate transaction, executes and reads the file, then commits. On SQL Server and PostgreSQL the batch is one transaction in the database. On CockroachDB (which keeps a transaction-local setting only in a transaction block) and on YugabyteDB for multi-statement batches (which runs each statement separately inside a block so query-layer retries cover every statement), `DbSession` opens a block around the batch. |
 | Caller-transaction enqueue | All three providers join the supplied transaction. Acta never commits, disposes, or retries it. |
 | Ordinary read | No additional write transaction. |
 
@@ -59,14 +59,14 @@ rethrowing errors. An outer transaction remains the owner's responsibility. SQL 
 provide independent nested commits: a database error can invalidate or abort the caller's transaction.
 
 Normal server mutations require one operation command, with no separate C# begin/commit calls; an
-inline write on CockroachDB adds the begin and commit of its block.
+inline write on CockroachDB (and a multi-statement inline write on YugabyteDB) adds the begin and commit of its block.
 Do not equate ADO.NET method counts with measured network round trips; driver batching and protocol
 behavior matter. SQLite's immediate transaction is an in-process database operation.
 
 The session consumes the intended business result and drains the reader, including trailing errors,
 before reporting success. A statement that selects no column, as a batch's lock statement does, answers
 nothing, and the session passes over it to the business result. A C# mapping failure cannot promise
-rollback of an already committed server operation. SQLite, and a CockroachDB statement batch's block,
+rollback of an already committed server operation. SQLite, and a CockroachDB or split YugabyteDB statement batch's block,
 roll back a mapping failure while the transaction remains uncommitted.
 
 Owned execution retries only confirmed aborted conflicts: PostgreSQL deadlock `40P01` and serialization
@@ -75,7 +75,7 @@ installed routine changed under a concurrent bootstrap), and SQLite busy/locked 
 resources before another attempt opens. Binding, mapping, and disposal failures are not database-abort
 evidence and never trigger replay. Connection failures or uncertain commit outcomes are not automatically
 replayed. SQLite's session-owned commit and final teardown remain outside the retry region. The commit of a
-CockroachDB statement batch's block is inside it, as the server's commit of a batch's implicit transaction
+CockroachDB or split YugabyteDB statement batch's block is inside it, as the server's commit of a batch's implicit transaction
 is: a conflict there aborted the batch, which then runs again.
 
 ## Explicit exceptions and maintenance

@@ -123,7 +123,6 @@ internal static partial class SchemaMigrations
         string script,
         InstallTransaction install,
         CancellationToken ct,
-        Func<DbTransaction, CancellationToken, Task>? afterLockAsync = null,
         Func<Exception, bool>? isTransientPostCommitRead = null
     )
     {
@@ -132,10 +131,6 @@ internal static partial class SchemaMigrations
         try
         {
             await outbox.AcquireOutboxLockAsync(tx, ct);
-            if (afterLockAsync is not null)
-            {
-                await afterLockAsync(tx, ct);
-            }
 
             if ((await outbox.GetOutboxTableAsync(tx, ct)).IsComplete)
             {

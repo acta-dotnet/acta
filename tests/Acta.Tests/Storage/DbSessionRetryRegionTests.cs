@@ -412,6 +412,103 @@ public class DbSessionRetryRegionTests
         Assert.Equal(new[] { "open", "begin", "execute", "commit", "tx-dispose", "conn-dispose" }, log);
     }
 
+    [Fact]
+    public async Task Split_inline_batch_runs_each_statement_in_a_retried_block_and_single_statement_opens_none()
+    {
+        var log = new List<string>();
+        var ct = TestContext.Current.CancellationToken;
+        var dialect = new FakeDialect(log)
+        {
+            OwnsWriteTransaction = false,
+            OpensInlineTransactionOnlyWhenMultiStatement = true,
+            SplitsInlineStatements = true,
+            // Statement 2 of attempt 1 fails transiently; the whole block rolls back and replays from statement 1.
+            FailExecuteWhile = n => n == 2,
+        };
+
+        await NewSession(dialect).ExecuteAsync(InlineCommand, static _ => { }, ct);
+        Assert.Equal(
+            new[]
+            {
+                "open",
+                "begin-block",
+                "execute",
+                "tx-dispose",
+                "conn-dispose",
+                "open",
+                "begin-block",
+                "execute",
+                "execute",
+                "commit",
+                "tx-dispose",
+                "conn-dispose",
+            },
+            log
+        );
+
+        log.Clear();
+        var singleDialect = new FakeDialect(log)
+        {
+            OwnsWriteTransaction = false,
+            OpensInlineTransactionOnlyWhenMultiStatement = true,
+            SplitsInlineStatements = true,
+        };
+        await NewSession(singleDialect).ExecuteAsync(new StoreCommand("MarkDeadWorkers"), static _ => { }, ct);
+        Assert.Equal(new[] { "open", "execute", "conn-dispose" }, log);
+    }
+
+    [Fact]
+    public async Task Split_inline_reader_picks_primary_or_last_column_result_and_splits_in_caller_transaction()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        // ResultSetIsLast = false: leading zero-column statement skipped, first column-bearing statement mapped.
+        var log = new List<string>();
+        var firstDialect = new FakeDialect(log)
+        {
+            OwnsWriteTransaction = false,
+            OpensInlineTransactionOnlyWhenMultiStatement = true,
+            SplitsInlineStatements = true,
+            SplitResultForExecution = n => n == 1 ? (0, 0) : (1, 42),
+        };
+        var firstRows = await NewSession(firstDialect).ExecuteAsync(InlineCommand, static _ => { }, static r => r.GetInt32(0), ct);
+        Assert.Equal(new[] { 42 }, firstRows);
+        Assert.Equal(2, firstDialect.Executions);
+
+        // ResultSetIsLast = true (OutboxSourceDialect): takes the last column-bearing statement's rows.
+        log.Clear();
+        var lastDialect = new FakeDialect(log)
+        {
+            OwnsWriteTransaction = false,
+            OpensInlineTransactionOnlyWhenMultiStatement = true,
+            SplitsInlineStatements = true,
+            ResultSetIsLastFlag = true,
+            SplitResultForExecution = n => n == 1 ? (1, 11) : (1, 22),
+        };
+        var lastRows = await NewSession(lastDialect).ExecuteAsync(InlineCommand, static _ => { }, static r => r.GetInt32(0), ct);
+        Assert.Equal(new[] { 22 }, lastRows);
+        Assert.Equal(2, lastDialect.Executions);
+
+        // ExecuteInTransactionAsync: splits inside the caller's transaction without opening or committing one.
+        log.Clear();
+        var callerDialect = new FakeDialect(log)
+        {
+            OwnsWriteTransaction = false,
+            OpensInlineTransactionOnlyWhenMultiStatement = true,
+            SplitsInlineStatements = true,
+            SplitResultForExecution = n => n == 1 ? (0, 0) : (1, 99),
+        };
+        await using var conn = new FakeConnection(callerDialect, log);
+        await conn.OpenAsync(ct);
+        await using var callerTx = new FakeTransaction(callerDialect, conn, log, 1);
+        var callerRows = await NewSession(callerDialect)
+            .ExecuteInTransactionAsync(callerTx, InlineCommand, static _ => { }, static r => r.GetInt32(0), ct);
+        Assert.Equal(new[] { 99 }, callerRows);
+        Assert.Equal(2, callerDialect.Executions);
+        Assert.DoesNotContain("begin-block", log);
+        Assert.DoesNotContain("commit", log);
+    }
+
     // The provider catalog selects the command form. This fake records execution boundaries and
     // injects failures at points that are difficult to trigger deterministically with real drivers.
     private sealed class FakeDialect(List<string> log) : ISqlDialect
@@ -425,6 +522,16 @@ public class DbSessionRetryRegionTests
         public bool LoseConnectionAtCommit { get; init; }
 
         public bool OpensInlineTransaction { get; init; }
+
+        public bool OpensInlineTransactionOnlyWhenMultiStatement { get; init; }
+
+        public bool SplitsInlineStatements { get; init; }
+
+        public bool ResultSetIsLastFlag { get; init; }
+
+        public Func<int, (int Fields, int Value)>? SplitResultForExecution { get; init; }
+
+        public bool ResultSetIsLast => ResultSetIsLastFlag;
 
         // Result sets with no column ahead of the answer, as a batch's lock statements return them.
         public int LockStatements { get; init; }
@@ -461,8 +568,10 @@ public class DbSessionRetryRegionTests
 
         public DbTransaction? BeginOwnedWriteTransaction(DbConnection connection) => Begin(OwnsWriteTransaction, "begin", connection);
 
-        public DbTransaction? BeginInlineWriteTransaction(DbConnection connection) =>
-            Begin(OpensInlineTransaction, "begin-block", connection);
+        public DbTransaction? BeginInlineWriteTransaction(DbConnection connection, bool multiStatement) =>
+            Begin(OpensInlineTransaction || (OpensInlineTransactionOnlyWhenMultiStatement && multiStatement), "begin-block", connection);
+
+        public bool SplitInlineStatements(DbConnection connection) => SplitsInlineStatements;
 
         private FakeTransaction? Begin(bool opens, string entry, DbConnection connection)
         {
@@ -671,10 +780,23 @@ public class DbSessionRetryRegionTests
         private int _result;
         private bool _read;
 
-        private bool OnLock => _result < dialect.LockStatements;
+        private readonly (int Fields, int Value)? _splitResult = dialect.SplitResultForExecution?.Invoke(dialect.Executions);
+
+        private bool OnLock => _splitResult is { Fields: 0 } || (_splitResult is null && _result < dialect.LockStatements);
 
         public override bool Read()
         {
+            if (_splitResult is { } split)
+            {
+                if (_read || split.Fields == 0)
+                {
+                    return false;
+                }
+
+                _read = true;
+                return true;
+            }
+
             if (_read || (_result == dialect.LockStatements && dialect.EmptyAnswer))
             {
                 return false;
@@ -685,6 +807,12 @@ public class DbSessionRetryRegionTests
 
         public override bool NextResult()
         {
+            if (_splitResult is not null)
+            {
+                log.Add("reader-drained");
+                return false;
+            }
+
             if (dialect.FailTrailingWhile(dialect.Executions))
             {
                 throw new TransientException();
@@ -699,7 +827,9 @@ public class DbSessionRetryRegionTests
         }
 
         public override object GetValue(int ordinal) =>
-            OnLock ? throw new InvalidOperationException("A lock statement selects no column.")
+            _splitResult is { } split
+                ? (split.Fields == 0 ? throw new InvalidOperationException("Statement selects no column.") : split.Value)
+            : OnLock ? throw new InvalidOperationException("A lock statement selects no column.")
             : _result == dialect.LockStatements ? 7
             : "different trailing shape";
 

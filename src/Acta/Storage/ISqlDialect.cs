@@ -33,9 +33,15 @@ internal interface ISqlDialect
 
     /// <summary>
     /// Begins a transaction block around an owned statement batch, where no owned write transaction holds it, when the
-    /// server keeps a value one statement hands the next only inside a block.
+    /// server requires an explicit block to preserve transaction-local state or run split statements atomically.
     /// </summary>
-    DbTransaction? BeginInlineWriteTransaction(DbConnection connection) => null;
+    DbTransaction? BeginInlineWriteTransaction(DbConnection connection, bool multiStatement) => null;
+
+    /// <summary>
+    /// Whether an inline multi-statement write runs one statement per round trip inside its transaction block, so
+    /// YugabyteDB can apply transparent query-layer retries to every statement rather than only the first.
+    /// </summary>
+    bool SplitInlineStatements(DbConnection connection) => false;
 
     /// <summary>
     /// The queue every session on this database shares for its owned write transactions, which then run one at a time in

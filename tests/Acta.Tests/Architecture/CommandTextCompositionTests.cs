@@ -84,6 +84,10 @@ public sealed class CommandTextCompositionTests
             1,
             "embedded SQL with catch-alls folded to 1 or their own filter"
         ),
+        // Split inline execution on YugabyteDB. Each statement is a top-level semicolon-delimited slice of
+        // an embedded .sql file loaded through SqlResourceCatalog.Load; no runtime value enters the text.
+        ["Acta/Storage/DbSession.cs::ExecuteAsync"] = (1, "embedded SQL split on top-level semicolons"),
+        ["Acta/Storage/DbSession.cs::ReadPrimaryRowsAsync"] = (1, "embedded SQL split on top-level semicolons"),
         // Migration apply. The text is an embedded DDL resource (a provider's migration script), split
         // into GO batches on SQL Server; the substitutions are {{schema}} and {{content_hash}}, which
         // takes the file's own SHA-256 in hex digits.

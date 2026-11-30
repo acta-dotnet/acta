@@ -80,9 +80,9 @@ public sealed partial class AotPolicyTests
         new("RuntimeParam", new Regex(@"\bRuntimeParam\b", RegexOptions.Compiled), Allow()),
         new("P parameter catalog", new Regex(@"\bP\.", RegexOptions.Compiled), Allow()),
         // Only schema migration, the session's unit of work (a deploy), SQLite, and the PostgreSQL dialect begin
-        // transactions in C#. Server operations establish atomicity inside their SQL command, except a statement batch on
-        // CockroachDB, which keeps a transaction-local setting only inside a transaction block; shared stores never open
-        // transactions directly.
+        // transactions in C#. Server operations establish atomicity inside their SQL command, except an inline batch on
+        // CockroachDB (transaction-local settings require a block) or a multi-statement inline batch on YugabyteDB
+        // (separate statements inside a block keep query-layer retries); shared stores never open transactions directly.
         new(
             "C# transaction begin/open",
             new Regex(@"\b(BeginTransaction(Async)?|OpenTransaction)\b", RegexOptions.Compiled),

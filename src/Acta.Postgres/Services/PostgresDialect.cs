@@ -26,11 +26,21 @@ internal sealed class PostgresDialect : ISqlDialect
     public bool OwnsConnection(DbConnection connection) => connection is NpgsqlConnection;
 
     /// <summary>
-    /// A block on CockroachDB, which refuses a transaction-local setting in a batch's implicit transaction; none on the
-    /// others. CockroachDB names itself in the <c>crdb_version</c> startup parameter, so the choice costs no round trip.
+    /// A block on CockroachDB (which refuses a transaction-local setting in an implicit batch) and on YugabyteDB for
+    /// multi-statement inline writes (so each split statement runs with query-layer retries inside one transaction);
+    /// none on PostgreSQL. Both servers identify themselves in startup parameters, so the check costs no round trip.
     /// </summary>
-    public DbTransaction? BeginInlineWriteTransaction(DbConnection connection) =>
-        ((NpgsqlConnection)connection).PostgresParameters.ContainsKey("crdb_version") ? connection.BeginTransaction() : null;
+    public DbTransaction? BeginInlineWriteTransaction(DbConnection connection, bool multiStatement) =>
+        IsCockroachDb(connection) || (multiStatement && IsYugabyteDb(connection)) ? connection.BeginTransaction() : null;
+
+    public bool SplitInlineStatements(DbConnection connection) => IsYugabyteDb(connection);
+
+    private static bool IsCockroachDb(DbConnection connection) =>
+        ((NpgsqlConnection)connection).PostgresParameters.ContainsKey("crdb_version");
+
+    private static bool IsYugabyteDb(DbConnection connection) =>
+        ((NpgsqlConnection)connection).PostgresParameters.TryGetValue("server_version", out var version)
+        && version.Contains("-YB-", StringComparison.OrdinalIgnoreCase);
 
     public DbParameter CreateParameter(DbParameterSpec spec)
     {

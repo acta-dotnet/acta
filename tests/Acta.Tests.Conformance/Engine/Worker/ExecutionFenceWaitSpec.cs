@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Diagnostics;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
 using TestJobs;
@@ -53,8 +54,7 @@ public sealed class ExecutionFenceWaitSpec : ActaRuntimeTestBase<ConformanceFixt
         var before = await HandlerRows.RenderAsync(Services, job.JobId, withState: false, ct);
 
         await using var connection = await Db.OpenConnectionAsync(ct);
-        await using var reclaim = await connection.BeginTransactionAsync(ct);
-        await ReclaimAsync(connection, reclaim, ct);
+        await using var reclaim = await BeginReclaimAsync(connection, ct);
         var writing = act();
         await LockWaitProbe.WaitAsync(Db, statement, LockWait.Row, writing, reclaim, ct);
         await reclaim.CommitAsync(ct);
@@ -122,6 +122,33 @@ public sealed class ExecutionFenceWaitSpec : ActaRuntimeTestBase<ConformanceFixt
     }
 
     // The recovery pass's reclaim, on the caller's open transaction, which then holds the job's row it moved.
+    // On CockroachDB and YugabyteDB a transient 40001 on the setup call retries before the fenced write starts;
+    // PostgreSQL and SQL Server never retry here so the deadlock census counts every conflict.
+    private async Task<DbTransaction> BeginReclaimAsync(DbConnection connection, CancellationToken ct)
+    {
+        var retrySerialization = Db.Provider == DbProvider.Postgres && IntegrationConfig.PostgresServer != PgServer.PostgreSql;
+        var waited = Stopwatch.StartNew();
+        while (true)
+        {
+            var transaction = await connection.BeginTransactionAsync(ct);
+            try
+            {
+                await ReclaimAsync(connection, transaction, ct);
+                return transaction;
+            }
+            catch (DbException ex) when (retrySerialization && ex.SqlState == "40001" && waited.Elapsed < SpecWaits.Converge)
+            {
+                await transaction.DisposeAsync();
+                await Task.Delay(TimeSpan.FromMilliseconds(25), ct);
+            }
+            catch
+            {
+                await transaction.DisposeAsync();
+                throw;
+            }
+        }
+    }
+
     private async Task ReclaimAsync(DbConnection connection, DbTransaction transaction, CancellationToken ct)
     {
         await using var cmd = connection.CreateCommand();

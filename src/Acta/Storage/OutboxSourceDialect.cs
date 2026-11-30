@@ -27,6 +27,11 @@ internal class OutboxSourceDialect(ISqlDialect inner) : ISqlDialect
     /// </summary>
     public DbTransaction? BeginOwnedWriteTransaction(DbConnection connection) => inner.BeginOwnedWriteTransaction(connection);
 
+    public DbTransaction? BeginInlineWriteTransaction(DbConnection connection, bool multiStatement) =>
+        inner.BeginInlineWriteTransaction(connection, multiStatement);
+
+    public bool SplitInlineStatements(DbConnection connection) => inner.SplitInlineStatements(connection);
+
     public SemaphoreSlim? OwnedWriteQueue(string connectionString) => inner.OwnedWriteQueue(connectionString);
 
     public bool IsTransientConflict(Exception exception) => inner.IsTransientConflict(exception);

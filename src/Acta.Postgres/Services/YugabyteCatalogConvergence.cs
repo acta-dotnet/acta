@@ -215,50 +215,17 @@ internal static class YugabyteCatalogConvergence
         }
     }
 
-    /// <summary>
-    /// Waits on <paramref name="conn"/> until its backend local catalog version catches up to YB-Master's current version,
-    /// so a peer waking up from an installer lock on a multi-host YugabyteDB cluster never probes a stale catalog cache.
-    /// </summary>
-    internal static async Task WaitForLocalCatalogAsync(NpgsqlConnection conn, System.Data.Common.DbTransaction? tx, CancellationToken ct)
-    {
-        var started = Stopwatch.GetTimestamp();
-        var master = await TryReadMasterCatalogVersionAsync(conn, SchemaMigrations.CommandTimeoutSeconds, ct, tx);
-        if (master is not { } expected)
-        {
-            return;
-        }
-
-        while (true)
-        {
-            ct.ThrowIfCancellationRequested();
-            var local = await TryReadLocalCatalogVersionAsync(conn, SchemaMigrations.CommandTimeoutSeconds, ct, tx);
-            if (local is not { } actual || actual >= expected)
-            {
-                return;
-            }
-
-            if (Stopwatch.GetElapsedTime(started) >= Timeout)
-            {
-                return;
-            }
-
-            await Task.Delay(PollInterval, ct);
-        }
-    }
-
     internal static async Task<long?> TryReadLocalCatalogVersionAsync(
         NpgsqlConnection conn,
         int commandTimeoutSeconds,
-        CancellationToken ct,
-        System.Data.Common.DbTransaction? tx = null
+        CancellationToken ct
     )
     {
         try
         {
             await using var cmd = new NpgsqlCommand(
                 "SELECT local_catalog_version FROM yb_pg_stat_get_backend_local_catalog_version(pg_backend_pid())",
-                conn,
-                tx as NpgsqlTransaction
+                conn
             )
             {
                 CommandTimeout = commandTimeoutSeconds,
@@ -275,16 +242,14 @@ internal static class YugabyteCatalogConvergence
     internal static async Task<long?> TryReadMasterCatalogVersionAsync(
         NpgsqlConnection conn,
         int commandTimeoutSeconds,
-        CancellationToken ct,
-        System.Data.Common.DbTransaction? tx = null
+        CancellationToken ct
     )
     {
         try
         {
             await using var cmd = new NpgsqlCommand(
                 "SELECT COALESCE((SELECT current_version FROM pg_yb_catalog_version WHERE db_oid = (SELECT oid FROM pg_database WHERE datname = current_database())), (SELECT MAX(current_version) FROM pg_yb_catalog_version))",
-                conn,
-                tx as NpgsqlTransaction
+                conn
             )
             {
                 CommandTimeout = commandTimeoutSeconds,
