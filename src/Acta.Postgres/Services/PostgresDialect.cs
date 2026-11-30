@@ -17,9 +17,20 @@ internal sealed class PostgresDialect : ISqlDialect
 
     public string DialectToken => "pg";
 
-    /// <summary>YugabyteDB and CockroachDB answer a serialization failure in normal running, also under READ COMMITTED.</summary>
+    /// <summary>
+    /// YugabyteDB and CockroachDB answer a serialization failure in normal running, also under READ COMMITTED.
+    /// YugabyteDB can also refuse COMMIT with XX000 when a read-restart reaches commit. The server does not
+    /// apply the transaction, so retrying the owned attempt is safe.
+    /// </summary>
     public bool IsTransientConflict(Exception exception) =>
-        exception is PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure };
+        exception is PostgresException pg
+        && (
+            pg.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure
+            || (
+                pg.SqlState == PostgresErrorCodes.InternalError
+                && pg.MessageText?.Contains("Commit of transaction that requires restart is not allowed", StringComparison.Ordinal) == true
+            )
+        );
 
     public DbConnection CreateConnection(string connectionString) => new NpgsqlConnection(connectionString);
 

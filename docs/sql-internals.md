@@ -69,9 +69,10 @@ nothing, and the session passes over it to the business result. A C# mapping fai
 rollback of an already committed server operation. SQLite, and a CockroachDB or split YugabyteDB statement batch's block,
 roll back a mapping failure while the transaction remains uncommitted.
 
-Owned execution retries only confirmed aborted conflicts: PostgreSQL deadlock `40P01` and serialization
-failure `40001`, SQL Server deadlock victim `1205`, a refused application lock `51205`, and `2801` (an
-installed routine changed under a concurrent bootstrap), and SQLite busy/locked conflicts after cleanup. Failed attempts release their
+Owned execution retries only confirmed aborted conflicts: PostgreSQL deadlock `40P01`, serialization
+failure `40001`, and YugabyteDB's `XX000` commit-restart refusal (`Commit of transaction that requires restart is not allowed`,
+where the server rejects the commit without applying it); SQL Server deadlock victim `1205`, a refused application lock `51205`, and `2801` (an
+installed routine changed under a concurrent bootstrap); and SQLite busy/locked conflicts after cleanup. Failed attempts release their
 resources before another attempt opens. Binding, mapping, and disposal failures are not database-abort
 evidence and never trigger replay. Connection failures or uncertain commit outcomes are not automatically
 replayed. SQLite's session-owned commit and final teardown remain outside the retry region. The commit of a

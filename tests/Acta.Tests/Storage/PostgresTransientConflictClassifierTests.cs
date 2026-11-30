@@ -5,8 +5,9 @@ using Xunit;
 namespace Acta.Tests.Storage;
 
 /// <summary>
-/// <see cref="PostgresDialect.IsTransientConflict"/> answers true for the two aborts a whole replay cures, a deadlock
-/// victim and a serialization failure, and false for any other failure, a cancellation included.
+/// <see cref="PostgresDialect.IsTransientConflict"/> answers true for the three aborts a whole replay cures (a deadlock
+/// victim, a serialization failure, and YugabyteDB's XX000 commit-restart refusal), and false for any other failure, a
+/// cancellation included.
 /// </summary>
 public class PostgresTransientConflictClassifierTests
 {
@@ -17,6 +18,27 @@ public class PostgresTransientConflictClassifierTests
     [InlineData(PostgresErrorCodes.SerializationFailure)]
     public void A_deadlock_victim_and_a_serialization_failure_are_transient(string sqlState) =>
         Assert.True(Dialect.IsTransientConflict(Server(sqlState)));
+
+    [Theory]
+    [InlineData("Commit of transaction that requires restart is not allowed")]
+    [InlineData("Transaction aborted: Commit of transaction that requires restart is not allowed")]
+    public void A_yugabyte_commit_restart_refusal_is_transient(string message) =>
+        Assert.True(Dialect.IsTransientConflict(Server(PostgresErrorCodes.InternalError, message)));
+
+    [Fact]
+    public void Other_internal_errors_are_not_transient()
+    {
+        Assert.False(Dialect.IsTransientConflict(Server(PostgresErrorCodes.InternalError, "internal error")));
+        Assert.False(Dialect.IsTransientConflict(Server(PostgresErrorCodes.InternalError, null!)));
+    }
+
+    [Fact]
+    public void A_yugabyte_commit_restart_message_with_another_sqlstate_is_not_transient() =>
+        Assert.False(
+            Dialect.IsTransientConflict(
+                Server(PostgresErrorCodes.RaiseException, "Commit of transaction that requires restart is not allowed")
+            )
+        );
 
     [Fact]
     public void Another_sqlstate_is_not_transient() =>
@@ -34,5 +56,5 @@ public class PostgresTransientConflictClassifierTests
         Assert.False(Dialect.IsTransientConflict(cancelled));
     }
 
-    private static PostgresException Server(string sqlState) => new("message", "ERROR", "ERROR", sqlState);
+    private static PostgresException Server(string sqlState, string message = "message") => new(message, "ERROR", "ERROR", sqlState);
 }
