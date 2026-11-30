@@ -1,0 +1,16 @@
+{
+  "title": "Cross-node failure and success stamps",
+  "question": "When a job fails attempt 1 through one cluster member and succeeds attempt 2 through another, how do the failure and success events' database timestamps and event ids order across nodes for alert projection?",
+  "runner": "cross-node-stamps",
+  "jobs": {
+    "cockroach-cluster": 60,
+    "yugabyte-cluster": 60
+  },
+  "skip": {
+    "pg": "Single-node PostgreSQL has no second cluster member to write a cross-node pair.",
+    "mssql": "Single-node SQL Server has no second cluster member to write a cross-node pair.",
+    "sqlite": "SQLite is embedded; there is no second cluster member to write a cross-node pair.",
+    "cockroach": "Single-node CockroachDB has no second cluster member to write a cross-node pair.",
+    "yugabyte": "Single-node YugabyteDB has no second cluster member to write a cross-node pair."
+  }
+}

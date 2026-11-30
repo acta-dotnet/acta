@@ -40,7 +40,7 @@ internal static class RuntimeHost
         builder.Services.AddSingleton(_ => effects is null ? new EffectClient() : new EffectClient(effects.Endpoint, effects.Token));
         builder.Services.UseActa(j =>
         {
-            switch (provider)
+            switch (Protocol.Dialect(provider))
             {
                 case "sqlite":
                     j.UseSqlite(o =>

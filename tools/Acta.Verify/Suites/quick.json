@@ -37,6 +37,18 @@
         ],
         "sqlite": [
           25
+        ],
+        "cockroach": [
+          100
+        ],
+        "yugabyte": [
+          100
+        ],
+        "cockroach-cluster": [
+          100
+        ],
+        "yugabyte-cluster": [
+          50
         ]
       }
     }

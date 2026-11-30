@@ -6,12 +6,20 @@
   "workers": {
     "pg": 4,
     "sqlite": 1,
-    "mssql": 4
+    "mssql": 4,
+    "cockroach": 4,
+    "yugabyte": 4,
+    "cockroach-cluster": 4,
+    "yugabyte-cluster": 4
   },
   "namespaces": {
     "pg": 2,
     "sqlite": 1,
-    "mssql": 2
+    "mssql": 2,
+    "cockroach": 2,
+    "yugabyte": 2,
+    "cockroach-cluster": 2,
+    "yugabyte-cluster": 2
   },
   "rates": {
     "pg": [
@@ -35,6 +43,30 @@
       500,
       1000,
       2000
+    ],
+    "cockroach": [
+      100,
+      250,
+      500,
+      1000
+    ],
+    "yugabyte": [
+      100,
+      250,
+      500,
+      1000
+    ],
+    "cockroach-cluster": [
+      100,
+      250,
+      500,
+      1000
+    ],
+    "yugabyte-cluster": [
+      50,
+      75,
+      100,
+      250
     ]
   },
   "p99_ms": 2000

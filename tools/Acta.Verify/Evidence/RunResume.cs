@@ -182,7 +182,7 @@ public static class RunResume
 
     // Trial names, components and files lead with their provider: "pg-throughput-measure-1-10000/worker", "sqlite-settings.json".
     private static string? Owner(string name, IEnumerable<string> providers) =>
-        providers.FirstOrDefault(p => name == p || name.StartsWith(p + "-", StringComparison.Ordinal));
+        providers.Where(p => name == p || name.StartsWith(p + "-", StringComparison.Ordinal)).MaxBy(p => p.Length);
 
     private static string? Text(JsonElement root, string name) =>
         root.ValueKind == JsonValueKind.Object && root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String

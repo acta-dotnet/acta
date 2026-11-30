@@ -28,6 +28,10 @@ public static class CoveragePolicy
                 }
                 continue;
             }
+            if (ScenarioRunner.Unwritten(scenario, provider) is not null)
+            {
+                continue;
+            }
             switch (scenario.Runner)
             {
                 case "rate-ladder":

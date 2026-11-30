@@ -55,6 +55,7 @@
     "compatible-contract",
     "incompatible-contract",
     "schema-upgrade",
+    "cross-node-stamps",
     "crash-after-checkpoint",
     "crash-after-effect",
     "check-step",
@@ -71,6 +72,7 @@
     "pause-beyond-lease",
     "database-disconnect",
     "database-crash",
+    "node-stop",
     "lost-completion-reply",
     "lost-enqueue-reply",
     "wakeup-transport-down",
@@ -99,7 +101,10 @@
       }
     },
     "drain-16-workers": {
-      "jobs": 200000
+      "jobs": {
+        "pg": 200000,
+        "mssql": 200000
+      }
     },
     "soak": {
       "seconds": 60
@@ -122,7 +127,11 @@
       "workers": {
         "pg": 8,
         "mssql": 8,
-        "sqlite": 3
+        "sqlite": 3,
+        "cockroach": 6,
+        "yugabyte": 6,
+        "cockroach-cluster": 6,
+        "yugabyte-cluster": 6
       },
       "executors": null,
       "settings.step_ms": 1000,

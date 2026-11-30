@@ -126,6 +126,11 @@ internal static class DryRun
                 );
             case "chaos":
                 return (1, scenario.Jobs[provider], scenario.Seconds ?? 0);
+            case "node-stop":
+                var reps = ScenarioRunner.Repetitions(plan, scenario);
+                return (reps, (long)reps * scenario.Jobs[provider], 0);
+            case "cross-node-stamps":
+                return (1, scenario.Jobs[provider], 0);
             case "verify":
                 return (1, ScenarioRunner.VerificationJobs(plan, scenario, provider), 0);
             case "storage" when scenario.Settings.ContainsKey("populations"):

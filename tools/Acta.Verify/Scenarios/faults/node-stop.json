@@ -1,0 +1,24 @@
+{
+  "title": "Cluster member stop during work",
+  "question": "When one member of a three-node cluster is killed while multi-step and laned work runs across sessions spread over all three members, do the surviving members recover, keep making progress, and finish every accepted job with no lost work and no replayed completed step?",
+  "runner": "node-stop",
+  "jobs": {
+    "cockroach-cluster": 160,
+    "yugabyte-cluster": 160
+  },
+  "workers": {
+    "cockroach-cluster": 6,
+    "yugabyte-cluster": 6
+  },
+  "executors": 4,
+  "settings": {
+    "step_ms": 250
+  },
+  "skip": {
+    "pg": "Single-node PostgreSQL has no cluster member to stop without stopping the whole database.",
+    "mssql": "Single-node SQL Server has no cluster member to stop without stopping the whole database.",
+    "sqlite": "SQLite is embedded; there is no cluster member to stop.",
+    "cockroach": "Single-node CockroachDB has no cluster member to stop without stopping the whole database.",
+    "yugabyte": "Single-node YugabyteDB has no cluster member to stop without stopping the whole database."
+  }
+}

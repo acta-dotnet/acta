@@ -23,13 +23,14 @@ internal sealed class CutProxy : IAsyncDisposable
     {
         _listener.Start();
         var port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-        if (provider == "pg")
+        if (Protocol.IsPostgresProtocol(provider))
         {
             var builder = new NpgsqlConnectionStringBuilder(connectionString);
-            _host = builder.Host!;
-            _port = builder.Port;
+            var first = builder.Host!.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)[0];
+            (_host, _port) = SplitHostAndPort(first, builder.Port);
             builder.Host = "127.0.0.1";
             builder.Port = port;
+            builder.LoadBalanceHosts = false;
             ConnectionString = builder.ToString();
         }
         else
@@ -42,6 +43,47 @@ internal sealed class CutProxy : IAsyncDisposable
             ConnectionString = builder.ToString();
         }
         _accept = AcceptAsync();
+    }
+
+    private static (string Host, int Port) SplitHostAndPort(string endpoint, int fallbackPort)
+    {
+        if (endpoint.StartsWith('['))
+        {
+            var close = endpoint.IndexOf(']', StringComparison.Ordinal);
+            if (close > 1)
+            {
+                var host = endpoint[1..close];
+                if (
+                    close + 2 < endpoint.Length
+                    && endpoint[close + 1] == ':'
+                    && int.TryParse(
+                        endpoint[(close + 2)..],
+                        System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out var parsed
+                    )
+                )
+                {
+                    return (host, parsed);
+                }
+                return (host, fallbackPort);
+            }
+        }
+        var colon = endpoint.IndexOf(':', StringComparison.Ordinal);
+        if (
+            colon > 0
+            && colon == endpoint.LastIndexOf(':')
+            && int.TryParse(
+                endpoint[(colon + 1)..],
+                System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var port
+            )
+        )
+        {
+            return (endpoint[..colon], port);
+        }
+        return (endpoint, fallbackPort);
     }
 
     public void Cut()

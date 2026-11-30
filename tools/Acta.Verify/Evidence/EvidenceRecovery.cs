@@ -53,7 +53,7 @@ public static class EvidenceRecovery
                     cases.Count(c => c.Status == "FAIL"),
                     cases.Count(c => c.Status == "INCONCLUSIVE")
                 ),
-                new("single_node_durable", false, false),
+                new(Protocol.DurabilityTrack(plan.Providers), false, false),
                 cases,
                 []
             )

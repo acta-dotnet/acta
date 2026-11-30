@@ -36,6 +36,9 @@ internal static class BundleComparison
         "fsync",
         "full_page_writes",
         "synchronous_commit",
+        "default_transaction_isolation",
+        "durable_wal_write",
+        "cluster_nodes",
         "journal_mode",
         "synchronous",
         "delayed_durability",
@@ -49,13 +52,13 @@ internal static class BundleComparison
         var (a, b) = (BundleVerifier.Load(before), BundleVerifier.Load(after));
         var (pa, pb) = (Plan(before), Plan(after));
         var (ja, jb) = (PlanNode(before), PlanNode(after));
-        var providers = Protocol.AllProviders.Where(p => pa.Providers.Contains(p) && pb.Providers.Contains(p)).ToArray();
+        var providers = Protocol.KnownProviders.Where(p => pa.Providers.Contains(p) && pb.Providers.Contains(p)).ToArray();
         var differences = RunDifferences(a, b, pa, pb, before, after, providers).ToArray();
 
         List<string> notCompared =
         [
             .. Protocol
-                .AllProviders.Where(p => pa.Providers.Contains(p) != pb.Providers.Contains(p))
+                .KnownProviders.Where(p => pa.Providers.Contains(p) != pb.Providers.Contains(p))
                 .Select(p => $"**{Report.Name(p)}**: ran only {(pa.Providers.Contains(p) ? "before" : "after")}."),
         ];
         List<string> rows = [];
@@ -178,7 +181,12 @@ internal static class BundleComparison
         {
             yield return "the seed";
         }
-        if (a.Durability != b.Durability)
+        if (
+            a.Durability.SettingsVerified != b.Durability.SettingsVerified
+            || a.Durability.PhysicalPowerLossTested != b.Durability.PhysicalPowerLossTested
+            || a.Durability.Track != Protocol.DurabilityTrack(pa.Providers)
+            || b.Durability.Track != Protocol.DurabilityTrack(pb.Providers)
+        )
         {
             yield return "the durability track";
         }
@@ -241,7 +249,7 @@ internal static class BundleComparison
     private static JsonNode? Narrow(JsonNode? node, string provider) =>
         node switch
         {
-            JsonObject map when map.All(p => Protocol.AllProviders.Contains(p.Key)) => Narrow(map[provider], provider),
+            JsonObject map when map.All(p => Protocol.KnownProviders.Contains(p.Key)) => Narrow(map[provider], provider),
             JsonObject fields => new JsonObject(
                 fields.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, Narrow(p.Value, provider)))
             ),

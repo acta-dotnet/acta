@@ -243,7 +243,7 @@ internal static class SuiteRunner
                 ["physical_power_loss", "vm_crash", "multi_region_failover"]
             ),
             coverage,
-            new("single_node_durable", settingsVerified, false),
+            new(Protocol.DurabilityTrack(plan.Providers), settingsVerified, false),
             [.. results],
             [],
             harnessError

@@ -7,6 +7,10 @@
   "jobs": {
     "pg": 200000,
     "mssql": 200000,
-    "sqlite": 50000
+    "sqlite": 50000,
+    "cockroach": 10000,
+    "yugabyte": 10000,
+    "cockroach-cluster": 10000,
+    "yugabyte-cluster": 10000
   }
 }

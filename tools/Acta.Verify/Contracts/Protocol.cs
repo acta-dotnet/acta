@@ -12,8 +12,46 @@ public static class Protocol
 {
     public const string Id = "acta-verify/2";
 
-    /// <summary>Every database, fastest first: a run measures them in this order.</summary>
+    /// <summary>The default release databases, fastest first: <c>--db all</c> runs them in this order.</summary>
     public static readonly string[] AllProviders = ["pg", "mssql", "sqlite"];
+
+    /// <summary>Every database target Acta Verify knows how to provision and run, in display order.</summary>
+    public static readonly string[] KnownProviders =
+    [
+        "pg",
+        "mssql",
+        "sqlite",
+        "cockroach",
+        "yugabyte",
+        "cockroach-cluster",
+        "yugabyte-cluster",
+    ];
+
+    /// <summary>Whether <paramref name="provider"/> speaks the PostgreSQL wire protocol and runs Acta's PostgreSQL store.</summary>
+    public static bool IsPostgresProtocol(string provider) =>
+        provider is "pg" or "cockroach" or "yugabyte" or "cockroach-cluster" or "yugabyte-cluster";
+
+    /// <summary>Whether <paramref name="provider"/> targets CockroachDB.</summary>
+    public static bool IsCockroach(string provider) => provider is "cockroach" or "cockroach-cluster";
+
+    /// <summary>Whether <paramref name="provider"/> targets YugabyteDB.</summary>
+    public static bool IsYugabyte(string provider) => provider is "yugabyte" or "yugabyte-cluster";
+
+    /// <summary>Whether <paramref name="provider"/> provisions a multi-node cluster.</summary>
+    public static bool IsCluster(string provider) => provider is "cockroach-cluster" or "yugabyte-cluster";
+
+    /// <summary>The Acta storage dialect (<c>pg</c>, <c>mssql</c>, or <c>sqlite</c>) for <paramref name="provider"/>.</summary>
+    public static string Dialect(string provider) => IsPostgresProtocol(provider) ? "pg" : provider;
+
+    /// <summary>The durability track label for <paramref name="providers"/>.</summary>
+    public static string DurabilityTrack(IEnumerable<string> providers)
+    {
+        ArgumentNullException.ThrowIfNull(providers);
+        var all = providers.ToArray();
+        return all.Length > 0 && all.All(IsCluster) ? "multi_node_durable"
+            : all.Any(IsCluster) ? "mixed_durable"
+            : "single_node_durable";
+    }
 
     public static string Read(string name) => Resource($"Acta.Verify.Protocol.{name}");
 
@@ -30,9 +68,13 @@ public static class Protocol
         {
             throw new ArgumentException($"Unknown suite {suiteName}; choose {string.Join(", ", ScenarioFiles.SuiteNames())}.");
         }
-        if (providers.Length == 0 || providers.Any(p => !AllProviders.Contains(p)))
+        if (providers.Length == 0 || providers.Any(p => !KnownProviders.Contains(p)))
         {
-            throw new ArgumentException("Choose sqlite, pg, mssql, or all.");
+            throw new ArgumentException($"Choose {string.Join(", ", KnownProviders)}, or all.");
+        }
+        if (providers.Length != providers.Distinct(StringComparer.Ordinal).Count())
+        {
+            throw new ArgumentException("Each database may be named at most once.");
         }
         var suite = ScenarioFiles.Suite(suiteName);
         using var constants = JsonDocument.Parse(Read("verify.json"));

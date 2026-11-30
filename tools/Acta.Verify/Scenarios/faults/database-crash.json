@@ -8,6 +8,8 @@
     }
   ],
   "skip": {
-    "sqlite": "SQLite is embedded; there is no separate database process to crash."
+    "sqlite": "SQLite is embedded; there is no separate database process to crash.",
+    "cockroach-cluster": "Cluster member failure is covered by node-stop; database-crash targets a single database process.",
+    "yugabyte-cluster": "Cluster member failure is covered by node-stop; database-crash targets a single database process."
   }
 }

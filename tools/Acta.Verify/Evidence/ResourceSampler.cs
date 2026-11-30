@@ -278,7 +278,8 @@ internal sealed class ResourceSampler : IAsyncDisposable
 
     private async Task ContainerAsync(CancellationToken ct)
     {
-        if (_provider.ContainerId is null)
+        var containers = _provider.OwnedContainerIds;
+        if (containers.Count == 0)
         {
             lock (_summaryLock)
             {
@@ -288,88 +289,62 @@ internal sealed class ResourceSampler : IAsyncDisposable
         }
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(5));
-            using var process = new Process
+            double totalCpu = 0;
+            double totalMemory = 0;
+            double totalWorking = 0;
+            var sampled = 0;
+            foreach (var containerId in containers)
             {
-                StartInfo = new("docker")
+                var reading = await ReadContainerCgroupAsync(containerId, ct);
+                if (reading is null)
                 {
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    CreateNoWindow = true,
-                },
-            };
-            foreach (
-                var argument in new[]
-                {
-                    "exec",
-                    _provider.ContainerId,
-                    "cat",
-                    "/sys/fs/cgroup/cpu.stat",
-                    "/sys/fs/cgroup/memory.stat",
-                    "/sys/fs/cgroup/memory.current",
+                    continue;
                 }
-            )
-            {
-                process.StartInfo.ArgumentList.Add(argument);
+                totalCpu += reading.Value.Cpu;
+                totalMemory += reading.Value.Memory;
+                totalWorking += reading.Value.Working;
+                sampled++;
             }
-            process.Start();
-            var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var error = process.StandardError.ReadToEndAsync(timeout.Token);
-            try
+            if (sampled < containers.Count)
             {
-                await process.WaitForExitAsync(timeout.Token);
+                var reason =
+                    sampled == 0
+                        ? "Container counters unavailable."
+                        : $"Only {sampled} of {containers.Count} cluster containers reported cgroup counters; partial sum omitted.";
+                lock (_summaryLock)
+                {
+                    _containerUnavailable = reason;
+                }
+                Write("database_container", "cpu_seconds", null, "seconds", reason);
+                return;
             }
-            finally
-            {
-                if (!process.HasExited)
-                    process.Kill(entireProcessTree: true);
-            }
-            await error;
-            if (process.ExitCode != 0)
-                throw new InvalidOperationException("Container counters unavailable.");
-            var lines = (await output).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            var usage = lines.FirstOrDefault(l => l.StartsWith("usage_usec ", StringComparison.Ordinal));
-            if (
-                usage is null
-                || !double.TryParse(usage.AsSpan("usage_usec ".Length), CultureInfo.InvariantCulture, out var microseconds)
-                || !double.TryParse(lines.LastOrDefault(), CultureInfo.InvariantCulture, out var memory)
-            )
-            {
-                throw new InvalidOperationException("Supported cgroup v2 counters are absent.");
-            }
-            // File cache is reclaimable except shared memory, which memory.stat counts inside "file": PostgreSQL's
-            // shared_buffers live there and must stay counted.
-            var working = memory - Math.Max(0, Stat(lines, "file") - Stat(lines, "shmem"));
-            var cpu = microseconds / 1000000;
             bool reset;
             lock (_summaryLock)
             {
-                reset = _containerCpuLast is { } previous && cpu < previous;
+                reset = _containerCpuLast is { } previous && totalCpu < previous;
                 if (reset)
                 {
                     _containerResetObserved = true;
                     _containerCpuFirst = null;
                     _containerCpuSamples = 0;
                 }
-                _containerCpuFirst ??= cpu;
-                _containerCpuLast = cpu;
+                _containerCpuFirst ??= totalCpu;
+                _containerCpuLast = totalCpu;
                 _containerCpuSamples++;
-                _containerPeakMemory = Math.Max(_containerPeakMemory ?? 0, memory);
-                _containerPeakWorkingMemory = Math.Max(_containerPeakWorkingMemory ?? 0, working);
+                _containerPeakMemory = Math.Max(_containerPeakMemory ?? 0, totalMemory);
+                _containerPeakWorkingMemory = Math.Max(_containerPeakWorkingMemory ?? 0, totalWorking);
                 _containerUnavailable = "No complete trial-lifecycle interval is implied by sampled endpoints.";
             }
             Write(
                 "database_container",
                 "cpu_seconds",
-                cpu,
+                totalCpu,
                 "seconds",
                 "Whole-container counter, including other databases on a shared server.",
                 reset
             );
-            Write("database_container", "memory_current", memory, "bytes", "Whole-container memory, not per-database memory.");
-            Write("database_container", "memory_working", working, "bytes", "Whole-container memory less reclaimable file cache.");
+            Write("database_container", "memory_current", totalMemory, "bytes", "Whole-container memory, not per-database memory.");
+            Write("database_container", "memory_working", totalWorking, "bytes", "Whole-container memory less reclaimable file cache.");
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -378,6 +353,76 @@ internal sealed class ResourceSampler : IAsyncDisposable
                 _containerUnavailable = $"Container counter unavailable ({ex.GetType().Name}); it is not zero.";
             }
             Write("database_container", "cpu_seconds", null, "seconds", _containerUnavailable);
+        }
+    }
+
+    private static async Task<(double Cpu, double Memory, double Working)?> ReadContainerCgroupAsync(
+        string containerId,
+        CancellationToken ct
+    )
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        using var process = new Process
+        {
+            StartInfo = new("docker")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            },
+        };
+        foreach (
+            var argument in new[]
+            {
+                "exec",
+                containerId,
+                "cat",
+                "/sys/fs/cgroup/cpu.stat",
+                "/sys/fs/cgroup/memory.stat",
+                "/sys/fs/cgroup/memory.current",
+            }
+        )
+        {
+            process.StartInfo.ArgumentList.Add(argument);
+        }
+        process.Start();
+        try
+        {
+            var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var error = process.StandardError.ReadToEndAsync(timeout.Token);
+            await process.WaitForExitAsync(timeout.Token);
+            await error;
+            if (process.ExitCode != 0)
+            {
+                return null;
+            }
+            var lines = (await output).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var usage = lines.FirstOrDefault(l => l.StartsWith("usage_usec ", StringComparison.Ordinal));
+            if (
+                usage is null
+                || !double.TryParse(usage.AsSpan("usage_usec ".Length), CultureInfo.InvariantCulture, out var microseconds)
+                || !double.TryParse(lines.LastOrDefault(), CultureInfo.InvariantCulture, out var memory)
+            )
+            {
+                return null;
+            }
+            // File cache is reclaimable except shared memory, which memory.stat counts inside "file": PostgreSQL's
+            // shared_buffers live there and must stay counted.
+            var working = memory - Math.Max(0, Stat(lines, "file") - Stat(lines, "shmem"));
+            return (microseconds / 1000000, memory, working);
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            return null;
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
         }
     }
 
@@ -402,8 +447,52 @@ internal sealed class ResourceSampler : IAsyncDisposable
         }
         try
         {
+            if (Protocol.IsYugabyte(_provider.Provider) && _provider.NodeConnectionStrings.Count > 0)
+            {
+                var sessions = await ReadYugabyteClusterSessionsAsync(ct);
+                lock (_summaryLock)
+                {
+                    _peakConnections = Math.Max(_peakConnections, sessions);
+                }
+                Write(
+                    "database",
+                    "io_bytes",
+                    null,
+                    "bytes",
+                    "YugabyteDB durable writes go through DocDB Raft WAL; pg_stat_wal does not report cluster storage I/O."
+                );
+                return;
+            }
             await using var connection = await _provider.OpenAsync(ct);
             await using var command = connection.CreateCommand();
+            if (Protocol.IsCockroach(_provider.Provider))
+            {
+                command.CommandText = "SELECT COUNT(*) FROM [SHOW CLUSTER SESSIONS];";
+                var sessions = Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+                lock (_summaryLock)
+                {
+                    _peakConnections = Math.Max(_peakConnections, sessions);
+                }
+                Write("database", "io_bytes", null, "bytes", "CockroachDB does not report pg_stat_wal; storage I/O counter unavailable.");
+                return;
+            }
+            if (Protocol.IsYugabyte(_provider.Provider))
+            {
+                command.CommandText = "SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend';";
+                var sessions = Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+                lock (_summaryLock)
+                {
+                    _peakConnections = Math.Max(_peakConnections, sessions);
+                }
+                Write(
+                    "database",
+                    "io_bytes",
+                    null,
+                    "bytes",
+                    "YugabyteDB durable writes go through DocDB Raft WAL; pg_stat_wal does not report cluster storage I/O."
+                );
+                return;
+            }
             command.CommandText =
                 _provider.Provider == "pg"
                     ? "SELECT (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend'), wal_bytes FROM pg_stat_wal;"
@@ -430,6 +519,32 @@ internal sealed class ResourceSampler : IAsyncDisposable
         {
             Write("database", "io_bytes", null, "bytes", $"Counter unavailable ({ex.GetType().Name}); never interpreted as zero.");
         }
+    }
+
+    private async Task<long> ReadYugabyteClusterSessionsAsync(CancellationToken ct)
+    {
+        long sessions = 0;
+        foreach (var node in _provider.NodeConnectionStrings)
+        {
+            try
+            {
+                sessions += await ReadYugabyteNodeSessionsAsync(node, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // A stopped cluster member cannot report local YSQL sessions.
+            }
+        }
+        return sessions;
+    }
+
+    private async Task<long> ReadYugabyteNodeSessionsAsync(string nodeConnectionString, CancellationToken ct)
+    {
+        await using var nodeConnection = await _provider.OpenDirectAsync(nodeConnectionString, ct, pooling: false);
+        await using var nodeCommand = nodeConnection.CreateCommand();
+        nodeCommand.CommandText =
+            "SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid();";
+        return Convert.ToInt64(await nodeCommand.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
 
     private void Counter(string component, string name, double value)

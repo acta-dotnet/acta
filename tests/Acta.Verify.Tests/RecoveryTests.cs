@@ -527,7 +527,7 @@ public sealed class RecoveryTests : IDisposable
                 ),
                 new(plan.Providers, [], []),
                 new(cases.Count, 0, 0, 0),
-                new("single_node_durable", true, false),
+                new(Protocol.DurabilityTrack(plan.Providers), true, false),
                 cases,
                 [],
                 harnessError
@@ -642,6 +642,54 @@ public sealed class RecoveryTests : IDisposable
         Assert.False(File.Exists(bundle.Resolve("histories/pg-checkpoint-depths-verify-1-0-checks.json")));
         Assert.True(Directory.Exists(bundle.Resolve("repro/state/pg-performance")));
         Assert.False(Directory.Exists(bundle.Resolve("repro/state/pg-correctness")));
+    }
+
+    [Fact]
+    public void Resume_distinguishes_a_provider_prefix_from_its_cluster_name()
+    {
+        var plan = Protocol.Plan("check", ["cockroach", "cockroach-cluster"], 1729, ["node-stop", "checkpoint-depths"]);
+        var bundle = new EvidenceBundle(_root, plan.RunId);
+        bundle.Write("resolved-plan.json", plan, VerifyJson.Default.RunPlan);
+        foreach (var row in HarnessControls.Run(plan, bundle))
+        {
+            bundle.AppendCase(row);
+        }
+        File.WriteAllText(bundle.Resolve("histories/cockroach-checkpoint-depths-verify-1-checks.json"), "{}");
+        File.WriteAllText(bundle.Resolve("histories/cockroach-cluster-node-stop-fault-1-checks.json"), "{}");
+        File.WriteAllLines(
+            bundle.Resolve("metrics.jsonl"),
+            [
+                "{\"Component\":\"cockroach-checkpoint-depths-verify-1/worker\"}",
+                "{\"Component\":\"cockroach-cluster-node-stop-fault-1/worker\"}",
+            ]
+        );
+        Directory.CreateDirectory(bundle.Resolve("repro/state/cockroach-correctness"));
+        Directory.CreateDirectory(bundle.Resolve("repro/state/cockroach-cluster-correctness"));
+        RunResume.MarkFinished(bundle, "cockroach-correctness", complete: true, settingsVerified: true, wallSeconds: 10);
+
+        var kept = RunResume.Load(bundle, plan);
+
+        Assert.Equal(["cockroach-correctness"], kept.Finished);
+        Assert.True(File.Exists(bundle.Resolve("histories/cockroach-checkpoint-depths-verify-1-checks.json")));
+        Assert.False(File.Exists(bundle.Resolve("histories/cockroach-cluster-node-stop-fault-1-checks.json")));
+        Assert.Equal(
+            ["{\"Component\":\"cockroach-checkpoint-depths-verify-1/worker\"}"],
+            File.ReadAllLines(bundle.Resolve("metrics.jsonl"))
+        );
+        Assert.True(Directory.Exists(bundle.Resolve("repro/state/cockroach-correctness")));
+        Assert.False(Directory.Exists(bundle.Resolve("repro/state/cockroach-cluster-correctness")));
+    }
+
+    [Fact]
+    public async Task Compare_accepts_a_shared_provider_across_single_node_and_mixed_cluster_runs()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var single = Measured(Protocol.Plan("quick", ["pg"], 1729, ["three-steps"]), "PASS", (50, "VALID", 900));
+        var mixed = Measured(Protocol.Plan("quick", ["pg", "cockroach-cluster"], 1729, ["three-steps"]), "PASS", (50, "VALID", 900));
+        Assert.Equal(0, await VerifyCommand.RunAsync(["compare", single, mixed], ct));
+        var report = File.ReadAllText(Path.Combine(mixed, "compare.md"));
+        Assert.Contains("CockroachDB (3-node)", report, StringComparison.Ordinal);
+        Assert.Contains("no regression", report, StringComparison.Ordinal);
     }
 
     public void Dispose()

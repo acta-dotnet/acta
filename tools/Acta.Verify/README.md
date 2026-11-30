@@ -12,7 +12,7 @@ dotnet run -c Release --project tools/Acta.Verify -- run throughput --db pg
 ```
 
 - Running with no arguments prints help; `list` prints every scenario's title and question.
-- `--db` takes `pg`, `mssql`, `sqlite`, or `all` (the default), and `all` runs them in that order, fastest first.
+- `--db` takes `pg`, `mssql`, `sqlite`, `cockroach`, `yugabyte`, `cockroach-cluster`, `yugabyte-cluster`, a comma-separated list of them, or `all` (the default, which runs `pg`, `mssql`, `sqlite` in that order, fastest first).
 - `--scenario NAME` narrows a suite; `run NAME...` runs named scenarios with the release suite's timings unless `--suite` says otherwise. A narrowed run establishes only its own scope.
 - `--dry-run` prints each scenario's most trials and jobs per database and an estimated time, from the newest bundle under `--output` where it ran the scenario, and stops.
 - `--use-compose-servers` runs PostgreSQL and SQL Server on the `acta-dev` Compose services instead of owned containers.
@@ -93,9 +93,9 @@ acta-verify learn
 ## Databases and resources
 
 - **SQLite:** each trial gets a fresh file.
-- **PostgreSQL and SQL Server:**
-  - A run starts its own loopback-bound container with random credentials and an ownership label, and creates a fresh `b_` database in it.
-  - The container's memory cap is 2/3 of the Docker VM's memory, at most 32 GB; a run refuses to start below 8 GB. The two server containers of the correctness phase run side by side and split that cap. `Protocol/verify.json` (`provisioning.owned_server`) holds the server settings sized from it.
+- **PostgreSQL, SQL Server, CockroachDB, and YugabyteDB:**
+  - A run starts its own loopback-bound container (or three-node cluster on a labelled Docker bridge network for `cockroach-cluster` and `yugabyte-cluster`, splitting the cap evenly across members) with random credentials (insecure local mode on CockroachDB; default local `yugabyte` credentials on YugabyteDB) and an ownership label, and creates a fresh `b_` database in it.
+  - The container's memory cap is 2/3 of the Docker VM's memory, at most 32 GB; a run refuses to start below 8 GB. Server containers of the correctness phase run side by side and split that cap. `Protocol/verify.json` (`provisioning.owned_server`) holds the server settings sized from it.
   - After setup the run reads the effective server settings back; any difference from what it requested is a harness error before any scenario runs. `environment.json` and the report record the Docker VM, the cap, and the readback.
   - Database-crash scenarios always use their own container.
 - **Never touched:** existing databases are never reset, and shared containers are never stopped or restarted.

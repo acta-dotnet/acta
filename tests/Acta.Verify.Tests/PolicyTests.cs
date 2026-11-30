@@ -23,6 +23,28 @@ public sealed class PolicyTests
             ScenarioFiles.All(null).Select(s => s.Id).Order(StringComparer.Ordinal),
             Protocol.Plan("release", ["pg"], 1729).Scenarios.Select(s => s.Id).Order(StringComparer.Ordinal)
         );
+        foreach (var name in ScenarioFiles.SuiteNames())
+        {
+            var distributed = Protocol.Plan(name, ["cockroach", "yugabyte", "cockroach-cluster", "yugabyte-cluster"], 1729);
+            Protocol.Validate(distributed);
+            Assert.NotEmpty(distributed.Scenarios);
+        }
+        var checkDistributed = Protocol.Plan("check", ["cockroach", "yugabyte", "cockroach-cluster", "yugabyte-cluster"], 1729);
+        Assert.NotNull(ScenarioRunner.Unwritten(checkDistributed.Scenario("drain-16-workers"), "cockroach"));
+        Assert.NotNull(ScenarioRunner.Unwritten(checkDistributed.Scenario("drain-16-workers"), "yugabyte"));
+        Assert.Null(ScenarioRunner.Unwritten(checkDistributed.Scenario("node-stop"), "cockroach-cluster"));
+        Assert.Null(ScenarioRunner.Unwritten(checkDistributed.Scenario("node-stop"), "yugabyte-cluster"));
+        Assert.NotNull(ScenarioRunner.Unwritten(checkDistributed.Scenario("node-stop"), "pg"));
+        Assert.NotNull(ScenarioRunner.Unwritten(checkDistributed.Scenario("node-stop"), "cockroach"));
+        Assert.Null(ScenarioRunner.Unwritten(checkDistributed.Scenario("cross-node-stamps"), "cockroach-cluster"));
+        Assert.Null(ScenarioRunner.Unwritten(checkDistributed.Scenario("cross-node-stamps"), "yugabyte-cluster"));
+        Assert.NotNull(ScenarioRunner.Unwritten(checkDistributed.Scenario("cross-node-stamps"), "pg"));
+        Assert.NotNull(ScenarioRunner.Unwritten(checkDistributed.Scenario("cross-node-stamps"), "cockroach"));
+        Assert.NotNull(ScenarioRunner.Unwritten(checkDistributed.Scenario("cross-node-stamps"), "yugabyte"));
+        Assert.NotNull(ScenarioRunner.Unwritten(checkDistributed.Scenario("database-crash"), "cockroach-cluster"));
+        Assert.NotNull(ScenarioRunner.Unwritten(checkDistributed.Scenario("database-crash"), "yugabyte-cluster"));
+        Assert.Throws<ArgumentException>(() => Protocol.Plan("quick", ["pg", "pg"], 1729));
+        Assert.Throws<ArgumentException>(() => Protocol.Plan("quick", ["pg", ""], 1729));
     }
 
     [Fact]
@@ -49,6 +71,189 @@ public sealed class PolicyTests
         Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(scenario with { Runner = "nonesuch" }));
         var three = Release.Scenario("throughput") with { Namespaces = new Dictionary<string, int> { ["pg"] = 3 } };
         Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(three));
+        var missingWorkers = Release.Scenario("throughput") with { Workers = new Dictionary<string, int> { ["pg"] = 4 } };
+        Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(missingWorkers));
+        var emptyRates = Release.Scenario("throughput") with { Rates = new Dictionary<string, int[]> { ["pg"] = [] } };
+        Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(emptyRates));
+        var unwrittenChaos = Protocol.Plan("release", ["cockroach"], 1729, ["chaos"]).Scenario("chaos") with
+        {
+            Jobs = new Dictionary<string, int>(),
+        };
+        Assert.NotNull(ScenarioRunner.Unwritten(unwrittenChaos, "cockroach"));
+        var overload = Protocol.Plan("release", ["pg"], 1729, ["overload-then-recover"]).Scenario("overload-then-recover");
+        Assert.Null(overload.SettingOrNull("overload_rate", "cockroach"));
+        var incompleteOverload = overload with { Rates = new Dictionary<string, int[]> { ["cockroach"] = [100] } };
+        Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(incompleteOverload));
+        var zeroWorkers = Release.Scenario("throughput") with
+        {
+            Workers = new Dictionary<string, int>(Release.Scenario("throughput").Workers) { ["pg"] = 0 },
+        };
+        Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(zeroWorkers));
+        var nodeStop = Protocol.Plan("check", ["cockroach-cluster"], 1729, ["node-stop"]).Scenario("node-stop");
+        ScenarioRunner.Validate(nodeStop with { Namespaces = new Dictionary<string, int>() });
+        Assert.Throws<InvalidOperationException>(() =>
+            ScenarioRunner.Validate(nodeStop with { Settings = new Dictionary<string, JsonElement>() })
+        );
+        Assert.Throws<InvalidOperationException>(() =>
+            ScenarioRunner.Validate(
+                nodeStop with
+                {
+                    Jobs = new Dictionary<string, int> { ["cockroach"] = 160 },
+                    Workers = new Dictionary<string, int> { ["cockroach"] = 6 },
+                    Skip = new Dictionary<string, string>(),
+                }
+            )
+        );
+        Assert.Throws<InvalidOperationException>(() =>
+            ScenarioRunner.Validate(
+                nodeStop with
+                {
+                    Workers = new Dictionary<string, int> { ["cockroach-cluster"] = 0, ["yugabyte-cluster"] = 6 },
+                }
+            )
+        );
+        var stamps = Protocol.Plan("check", ["cockroach-cluster"], 1729, ["cross-node-stamps"]).Scenario("cross-node-stamps");
+        ScenarioRunner.Validate(stamps with { Workers = new Dictionary<string, int>(), Namespaces = new Dictionary<string, int>() });
+        ScenarioRunner.Validate(
+            stamps with
+            {
+                Jobs = new Dictionary<string, int> { ["cockroach-cluster"] = 3, ["yugabyte-cluster"] = 3 },
+            }
+        );
+        Assert.False(ScenarioRunner.Reads("cross-node-stamps", "workers"));
+        Assert.False(ScenarioRunner.Reads("cross-node-stamps", "settings"));
+        Assert.Throws<InvalidOperationException>(() =>
+            ScenarioRunner.Validate(
+                stamps with
+                {
+                    Jobs = new Dictionary<string, int> { ["cockroach"] = 60 },
+                    Skip = new Dictionary<string, string>(),
+                }
+            )
+        );
+        Assert.Throws<InvalidOperationException>(() =>
+            ScenarioRunner.Validate(
+                stamps with
+                {
+                    Jobs = new Dictionary<string, int> { ["cockroach-cluster"] = 2, ["yugabyte-cluster"] = 60 },
+                }
+            )
+        );
+    }
+
+    [Fact]
+    public void Cross_node_stamp_observations_order_timestamps_alert_tiebreakers_and_event_ids()
+    {
+        Assert.Equal((3, 0), CrossNodeStampCase.SplitCounts(3));
+        Assert.Equal((4, 0), CrossNodeStampCase.SplitCounts(4));
+        Assert.Equal((5, 0), CrossNodeStampCase.SplitCounts(5));
+        Assert.Equal((3, 3), CrossNodeStampCase.SplitCounts(6));
+        Assert.Equal((30, 30), CrossNodeStampCase.SplitCounts(60));
+        Assert.Equal(5.0, CrossNodeStampCase.Median([1.0, 5.0, 9.0]));
+        Assert.Equal(4.0, CrossNodeStampCase.Median([1.0, 3.0, 5.0, 9.0]));
+
+        var t0 = new DateTime(2026, 11, 30, 12, 0, 0, DateTimeKind.Utc);
+        Dictionary<int, int> nodes = new()
+        {
+            [10] = 1,
+            [20] = 2,
+            [30] = 3,
+        };
+        Dictionary<string, string> phases = new(StringComparer.Ordinal)
+        {
+            ["mono"] = "sequential",
+            ["tie"] = "concurrent",
+            ["backstep"] = "concurrent",
+            ["unknown-worker"] = "sequential",
+        };
+        List<CrossNodeStampCase.EventStampRow> rows =
+        [
+            // Monotonic timestamp with inverted event_id (node 2 -> node 1)
+            new(1, "mono", 200, 9, 1, 20, t0),
+            new(1, "mono", 50, 11, 2, 10, t0.AddMilliseconds(25)),
+            // Equal timestamp: execution_number 1 < 2 preserves alert order even with inverted event_id
+            new(2, "tie", 300, 9, 1, 30, t0),
+            new(2, "tie", 10, 11, 2, 10, t0),
+            // Backstep timestamp: alert order fails even with growing event_id
+            new(3, "backstep", 10, 9, 1, 10, t0.AddMilliseconds(15)),
+            new(3, "backstep", 200, 11, 2, 20, t0),
+            // Missing attempt 2 -> omitted from paired observations
+            new(4, "incomplete", 400, 9, 1, 10, t0),
+            // Unknown worker id -> attributed to node 0
+            new(5, "unknown-worker", 500, 9, 1, 99, t0),
+            new(5, "unknown-worker", 501, 11, 2, 20, t0.AddMilliseconds(5)),
+        ];
+
+        var observations = CrossNodeStampCase.BuildObservations(rows, nodes, phases);
+        Assert.Equal(4, observations.Length);
+
+        var mono = Assert.Single(observations, o => o.Key == "mono");
+        Assert.Equal(2, mono.FailNode);
+        Assert.Equal(1, mono.SucceedNode);
+        Assert.Equal(25.0, mono.StampDeltaMs);
+        Assert.True(mono.AlertOrderPreserved);
+        Assert.True(mono.EventIdInverted);
+
+        var tie = Assert.Single(observations, o => o.Key == "tie");
+        Assert.Equal(0.0, tie.StampDeltaMs);
+        Assert.True(tie.AlertOrderPreserved);
+        Assert.True(tie.EventIdInverted);
+
+        var backstep = Assert.Single(observations, o => o.Key == "backstep");
+        Assert.Equal(-15.0, backstep.StampDeltaMs);
+        Assert.False(backstep.AlertOrderPreserved);
+        Assert.False(backstep.EventIdInverted);
+
+        var unknown = Assert.Single(observations, o => o.Key == "unknown-worker");
+        Assert.Equal(0, unknown.FailNode);
+        Assert.Equal(2, unknown.SucceedNode);
+
+        // Source-generated JSON round-trip for NativeAOT evidence serialization.
+        var json = JsonSerializer.Serialize(observations, VerifyJson.Default.CrossNodeStampObservationArray);
+        var roundTrip = JsonSerializer.Deserialize(json, VerifyJson.Default.CrossNodeStampObservationArray);
+        Assert.Equal(observations, roundTrip);
+
+        // CoveragePolicy requires a recorded result on cluster providers and accepts NotApplicable on single-node providers.
+        var clusterPlan = Protocol.Plan("check", ["cockroach-cluster", "pg"], 1729, ["cross-node-stamps"]);
+        Assert.Single(CoveragePolicy.Missing(clusterPlan, "cockroach-cluster", []));
+        Assert.Empty(
+            CoveragePolicy.Missing(
+                clusterPlan,
+                "cockroach-cluster",
+                [
+                    new(
+                        "cross-node-stamps",
+                        "cockroach-cluster",
+                        "verify",
+                        1,
+                        "PASS",
+                        null,
+                        "PASS",
+                        "PASS",
+                        "COMPLETE",
+                        "NOT_MEASURED",
+                        [],
+                        []
+                    ),
+                ]
+            )
+        );
+        Assert.Empty(CoveragePolicy.Missing(clusterPlan, "pg", [CaseResult.NotApplicable("cross-node-stamps", "pg", "skipped")]));
+    }
+
+    [Fact]
+    public void Interrupted_unwritten_scenarios_do_not_crash_coverage_reconciliation()
+    {
+        var plan = Protocol.Plan("quick", ["cockroach"], 1729, ["enqueue-one-per-call", "throughput"]);
+        var gaps = CoveragePolicy.Missing(
+            plan,
+            "cockroach",
+            [
+                CaseResult.Incomplete("enqueue-one-per-call", "cockroach", "verify", "Provider setup failed."),
+                CaseResult.Incomplete("throughput", "cockroach", "verify", "Provider setup failed."),
+            ]
+        );
+        Assert.DoesNotContain(gaps, g => g.Id == "enqueue-one-per-call");
     }
 
     [Fact]

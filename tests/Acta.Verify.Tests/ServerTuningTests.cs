@@ -113,4 +113,39 @@ public sealed class ServerTuningTests
     {
         Protocol.Validate(Plan with { UseComposeServers = true });
     }
+
+    [Fact]
+    public void Cockroach_and_yugabyte_size_memory_and_connections_from_the_protocol()
+    {
+        var quick = Protocol.Plan("quick", ["cockroach", "yugabyte"], 1729);
+        Assert.Equal((8008, 8008), ServerTuning.CockroachMemoryMb(quick, 32032));
+        Assert.Equal((256, 256), ServerTuning.CockroachMemoryMb(quick, 512));
+        Assert.Equal((1024, 544), ServerTuning.YugabyteSettings(quick, "yugabyte"));
+        var singleWorker = Protocol.Plan("quick", ["yugabyte"], 1729, ["drain-one-worker"]);
+        Assert.Equal((1024, 500), ServerTuning.YugabyteSettings(singleWorker, "yugabyte"));
+        var check = Protocol.Plan("check", ["yugabyte"], 1729);
+        Assert.Equal((1024, 744), ServerTuning.YugabyteSettings(check, "yugabyte"));
+        var release = Protocol.Plan("release", ["yugabyte"], 1729);
+        Assert.Equal((1024, 944), ServerTuning.YugabyteSettings(release, "yugabyte"));
+        Assert.Equal("pg", Protocol.Dialect("cockroach"));
+        Assert.Equal("pg", Protocol.Dialect("yugabyte"));
+        Assert.Equal("pg", Protocol.Dialect("cockroach-cluster"));
+        Assert.Equal("pg", Protocol.Dialect("yugabyte-cluster"));
+        Assert.True(Protocol.IsCluster("cockroach-cluster"));
+        Assert.True(Protocol.IsCluster("yugabyte-cluster"));
+        Assert.False(Protocol.IsCluster("cockroach"));
+        Assert.Equal("single_node_durable", Protocol.DurabilityTrack(["pg", "cockroach"]));
+        Assert.Equal("multi_node_durable", Protocol.DurabilityTrack(["cockroach-cluster", "yugabyte-cluster"]));
+        Assert.Equal("mixed_durable", Protocol.DurabilityTrack(["pg", "cockroach-cluster"]));
+        var clusterQuick = Protocol.Plan("quick", ["yugabyte-cluster"], 1729);
+        Assert.Equal((1024, 544), ServerTuning.YugabyteSettings(clusterQuick, "yugabyte-cluster"));
+        var clusterCheck = Protocol.Plan("check", ["yugabyte-cluster"], 1729);
+        Assert.Equal((1024, 744), ServerTuning.YugabyteSettings(clusterCheck, "yugabyte-cluster"));
+        Assert.Equal(10922, ServerTuning.ClusterNodeMemoryCapMb(quick, 32768, 3));
+        Assert.Throws<ServerSetupException>(() => ServerTuning.ClusterNodeMemoryCapMb(quick, 6000, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ServerTuning.ClusterNodeMemoryCapMb(quick, 32768, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ServerTuning.ClusterNodeMemoryCapMb(quick, 32768, -1));
+        Assert.Equal("mssql", Protocol.Dialect("mssql"));
+        Assert.Equal("sqlite", Protocol.Dialect("sqlite"));
+    }
 }

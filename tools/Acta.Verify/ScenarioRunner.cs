@@ -37,6 +37,9 @@ public static class ScenarioRunner
         ["stale-attempt"] = r => RepeatAsync(r, n => StaleAttemptCase.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, r.Ct, n)),
         ["timeout-wakeup"] = r => RepeatAsync(r, n => TimeoutAndWakeupCases.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, r.Ct, n)),
         ["outbox"] = r => RepeatAsync(r, n => OutboxCase.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, r.Ct, n)),
+        ["node-stop"] = r => RepeatAsync(r, n => NodeStopCase.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, n, r.Ct)),
+        ["cross-node-stamps"] = async r =>
+            await r.Record(await CrossNodeStampCase.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, r.Ct)),
     };
 
     // Every scenario writes these; a runner missing from the tables below reads nothing else.
@@ -63,6 +66,8 @@ public static class ScenarioRunner
         ["verify"] = ["work", "jobs", "lanes", "lane", "concurrency_key", "settings"],
         ["fault"] = ["work"],
         ["chaos"] = ["jobs", "workers", "executors", "seconds", "settings"],
+        ["node-stop"] = ["jobs", "workers", "executors", "settings"],
+        ["cross-node-stamps"] = ["jobs"],
         ["storage"] = ["settings"],
     };
 
@@ -73,6 +78,7 @@ public static class ScenarioRunner
         ["overload"] = ["overload_rate", "recovery_rate"],
         ["verify"] = ["send_signal", "signal_copies"],
         ["chaos"] = ["step_ms", "busy_kills"],
+        ["node-stop"] = ["step_ms"],
         ["storage"] = ["populations"],
     };
 
@@ -87,8 +93,8 @@ public static class ScenarioRunner
     public static IReadOnlyCollection<string> Names => Runners.Keys;
 
     /// <summary>
-    /// Refuses a scenario whose runner does not exist, that writes a setting its runner does not read, or that asks for
-    /// more namespaces than the harness registers.
+    /// Refuses a scenario whose runner does not exist, that writes a setting its runner does not read, that asks for
+    /// more namespaces than the harness registers, or that writes load without matching topology or overload settings.
     /// </summary>
     public static void Validate(Scenario scenario)
     {
@@ -108,6 +114,74 @@ public static class ScenarioRunner
             throw new InvalidOperationException(
                 $"Scenario {scenario.Id} writes namespaces the harness does not register: one or two, and children in {string.Join(" or ", ChildNamespaces)}."
             );
+        }
+        var active = scenario.Runner switch
+        {
+            "rate-ladder" or "overload" => scenario.Rates.Keys,
+            "drain" or "chaos" or "node-stop" or "cross-node-stamps" => scenario.Jobs.Keys,
+            _ => [],
+        };
+        foreach (var provider in active.Where(p => !scenario.Skip.ContainsKey(p)))
+        {
+            if (scenario.Runner is "rate-ladder" or "overload" && scenario.Rates[provider].Length == 0)
+            {
+                throw new InvalidOperationException($"Scenario {scenario.Id} writes an empty rate list for {provider}.");
+            }
+            if (scenario.Runner == "cross-node-stamps")
+            {
+                if (!Protocol.IsCluster(provider))
+                {
+                    throw new InvalidOperationException(
+                        $"Scenario {scenario.Id} targets {provider}, but cross-node-stamps requires a cluster provider."
+                    );
+                }
+                if (scenario.Jobs[provider] < 3)
+                {
+                    throw new InvalidOperationException(
+                        $"Scenario {scenario.Id} writes cross-node-stamps for {provider} with fewer than 3 jobs."
+                    );
+                }
+                continue;
+            }
+            if (scenario.Runner == "node-stop")
+            {
+                if (!Protocol.IsCluster(provider))
+                {
+                    throw new InvalidOperationException(
+                        $"Scenario {scenario.Id} targets {provider}, but node-stop requires a cluster provider."
+                    );
+                }
+                if (!scenario.Workers.TryGetValue(provider, out var clusterWorkers) || clusterWorkers <= 0)
+                {
+                    throw new InvalidOperationException($"Scenario {scenario.Id} writes load for {provider} without positive workers.");
+                }
+                if (scenario.Jobs[provider] <= 0)
+                {
+                    throw new InvalidOperationException($"Scenario {scenario.Id} writes node-stop for {provider} without positive jobs.");
+                }
+                if (scenario.SettingOrNull("step_ms", provider) is not > 0)
+                {
+                    throw new InvalidOperationException(
+                        $"Scenario {scenario.Id} writes node-stop for {provider} without positive step_ms."
+                    );
+                }
+                continue;
+            }
+            if (!scenario.Workers.TryGetValue(provider, out var workers) || workers <= 0 || !scenario.Namespaces.ContainsKey(provider))
+            {
+                throw new InvalidOperationException(
+                    $"Scenario {scenario.Id} writes load for {provider} without workers and namespaces for it."
+                );
+            }
+            if (
+                scenario.Runner == "overload"
+                && (scenario.SettingOrNull("overload_rate", provider) is null || scenario.SettingOrNull("recovery_rate", provider) is null)
+            )
+            {
+                throw new InvalidOperationException(
+                    $"Scenario {scenario.Id} writes an overload rate for {provider} without overload_rate and recovery_rate."
+                );
+            }
         }
     }
 
@@ -297,7 +371,8 @@ public static class ScenarioRunner
         scenario.Skip.TryGetValue(provider, out var skipped) ? skipped
         : scenario.Runner is "rate-ladder" or "overload" && !scenario.Rates.ContainsKey(provider)
             ? $"The scenario writes no rate for {provider}."
-        : scenario.Runner == "drain" && !scenario.Jobs.ContainsKey(provider) ? $"The scenario writes no cohort for {provider}."
+        : scenario.Runner is "drain" or "chaos" or "node-stop" or "cross-node-stamps" && !scenario.Jobs.ContainsKey(provider)
+            ? $"The scenario writes no cohort for {provider}."
         : null;
 
     /// <summary>How many times its floor a single written rate is probed at once it holds.</summary>

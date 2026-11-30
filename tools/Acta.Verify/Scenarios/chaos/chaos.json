@@ -5,12 +5,20 @@
   "jobs": {
     "pg": 1000000,
     "mssql": 1000000,
-    "sqlite": 10000
+    "sqlite": 10000,
+    "cockroach": 10000,
+    "yugabyte": 10000,
+    "cockroach-cluster": 10000,
+    "yugabyte-cluster": 10000
   },
   "workers": {
     "pg": 24,
     "mssql": 24,
-    "sqlite": 3
+    "sqlite": 3,
+    "cockroach": 8,
+    "yugabyte": 8,
+    "cockroach-cluster": 8,
+    "yugabyte-cluster": 8
   },
   "executors": 64,
   "seconds": 420,

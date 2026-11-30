@@ -33,7 +33,7 @@ public static partial class Report
         var plan = Read(directory, "resolved-plan.json", VerifyJson.Default.RunPlan)
             ?? throw new InvalidDataException("The bundle has no readable plan.");
         var environment = Read(directory, "environment.json", VerifyJson.Default.DictionaryStringString) ?? [];
-        var providers = Protocol.AllProviders.Where(plan.Providers.Contains).ToArray();
+        var providers = Protocol.KnownProviders.Where(plan.Providers.Contains).ToArray();
         var cases = result.Cases.Where(c => c.Provider != "harness").ToArray();
         var held = HeldOnRerun(result, reruns);
         var text = new StringBuilder();
@@ -376,10 +376,12 @@ public static partial class Report
         text.Append('\n');
         if (scenario.Runner == "rate-ladder")
         {
-            text.Append(
-                CultureInfo.InvariantCulture,
-                $"Highest rate held in every pass: {string.Join("; ", providers.Where(p => ScenarioRunner.Unwritten(scenario, p) is null).Select(p => $"{Name(p)} {HighestText(plan, scenario, cases, p)}"))}.\n\n"
-            );
+            var written = providers.Where(p => ScenarioRunner.Unwritten(scenario, p) is null).ToArray();
+            if (written.Length > 0)
+            {
+                var summary = string.Join("; ", written.Select(p => $"{Name(p)} {HighestText(plan, scenario, cases, p)}"));
+                text.Append(CultureInfo.InvariantCulture, $"Highest rate held in every pass: {summary}.\n\n");
+            }
         }
     }
 
@@ -630,7 +632,7 @@ public static partial class Report
                     ? $"acta-verify {plan.SuiteName}"
                     : $"acta-verify run {string.Join(' ', plan.Scenarios.Select(s => s.Id))} --suite {plan.SuiteName}"
             )
-            + $" --db {(providers.Length == Protocol.AllProviders.Length ? "all" : string.Join(",", providers))}"
+            + $" --db {(providers.SequenceEqual(Protocol.AllProviders) ? "all" : string.Join(",", providers))}"
             + (plan.Seed == 1729 ? "" : $" --seed {plan.Seed}");
         text.Append("## How this run was made\n\n");
         text.Append(CultureInfo.InvariantCulture, $"- Command: `{command}`.\n");
@@ -649,7 +651,11 @@ public static partial class Report
         {
             var containers = providers
                 .Where(p => environment.ContainsKey($"{p}_container_memory_mb"))
-                .Select(p => $"{Name(p)} {environment[$"{p}_container_memory_mb"]} MB");
+                .Select(p =>
+                    environment.TryGetValue($"{p}_cluster_nodes", out var nodes)
+                        ? $"{Name(p)} {nodes} x {environment[$"{p}_container_memory_mb"]} MB"
+                        : $"{Name(p)} {environment[$"{p}_container_memory_mb"]} MB"
+                );
             text.Append(
                 CultureInfo.InvariantCulture,
                 $"- Docker VM: {environment.GetValueOrDefault("docker_vm_cpus", "?")} CPUs, {vmBytes / 1073741824.0:F1} GB; measured containers capped at {string.Join(", ", containers)}.\n"
@@ -752,6 +758,10 @@ public static partial class Report
             "pg" => "PostgreSQL",
             "mssql" => "SQL Server",
             "sqlite" => "SQLite",
+            "cockroach" => "CockroachDB",
+            "yugabyte" => "YugabyteDB",
+            "cockroach-cluster" => "CockroachDB (3-node)",
+            "yugabyte-cluster" => "YugabyteDB (3-node)",
             _ => provider,
         };
 

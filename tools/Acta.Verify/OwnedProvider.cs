@@ -16,6 +16,9 @@ internal sealed class OwnedProvider : IAsyncDisposable
     public string ConnectionString { get; private set; } = "";
     public string Schema { get; } = "b_" + Guid.NewGuid().ToString("N");
 
+    /// <summary>The Acta storage dialect (<c>pg</c>, <c>mssql</c>, or <c>sqlite</c>) for <see cref="Provider"/>.</summary>
+    public string Dialect => Protocol.Dialect(Provider);
+
     /// <summary>
     /// The schema the trial's ledger is in: <see cref="Schema"/> on a server, and on SQLite, where a trial has a file of its
     /// own, the default prefix the runtime host leaves in place.
@@ -23,9 +26,19 @@ internal sealed class OwnedProvider : IAsyncDisposable
     public string LedgerSchema => Provider == "sqlite" ? new SqlProviderOptions().Schema : Schema;
 
     /// <summary>Acta's table or view <paramref name="name"/> as a statement on this trial names it.</summary>
-    public string Table(string name) => SchemaQualifier.Qualify(Provider, LedgerSchema, name);
+    public string Table(string name) => SchemaQualifier.Qualify(Dialect, LedgerSchema, name);
 
     public string? ContainerId { get; private set; }
+    public IReadOnlyList<string> ClusterContainerIds => _clusterContainers;
+    public IReadOnlyList<string> NodeConnectionStrings => _nodeConnectionStrings;
+    public bool IsCluster => Protocol.IsCluster(Provider);
+
+    /// <summary>Every container owned or observed by this provider (all cluster members, else the single container).</summary>
+    public IReadOnlyList<string> OwnedContainerIds =>
+        _clusterContainers.Count > 0 ? _clusterContainers
+        : ContainerId is not null ? [ContainerId]
+        : [];
+
     public string Ownership { get; } = Guid.NewGuid().ToString("N");
     public bool SettingsVerified { get; private set; }
     public bool RetainState { get; set; } = true;
@@ -37,6 +50,9 @@ internal sealed class OwnedProvider : IAsyncDisposable
     public double CapShare { get; private set; } = 1;
     private readonly string _stateDirectory;
     private readonly List<OwnedProvider> _trials = [];
+    private readonly List<string> _clusterContainers = [];
+    private readonly List<string> _nodeConnectionStrings = [];
+    private string? _networkId;
     private bool _ownsContainer;
     private bool _ownsDatabase;
     private string? _administrationConnection;
@@ -95,10 +111,19 @@ internal sealed class OwnedProvider : IAsyncDisposable
         ServerSpecs["docker_vm_memory_bytes"] = vm[0];
         ServerSpecs["docker_vm_cpus"] = vm[1];
         UsesComposeServer = useComposeServer;
-        ServerSpecs[$"{Provider}_server_mode"] = useComposeServer ? "compose_server" : "owned_container";
+        ServerSpecs[$"{Provider}_server_mode"] =
+            useComposeServer ? "compose_server"
+            : IsCluster ? "owned_cluster"
+            : "owned_container";
         Dictionary<string, string> requested;
         if (useComposeServer)
         {
+            if (Provider is not ("pg" or "mssql"))
+            {
+                throw new ServerSetupException(
+                    $"--use-compose-servers is only supported for pg and mssql; {Provider} runs in an owned container or cluster."
+                );
+            }
             var service = Provider == "pg" ? "postgres" : "sqlserver";
             (ContainerId, ConnectionString) = await FindDevServerAsync(Provider, ct)
                 ?? throw new ServerSetupException(
@@ -106,6 +131,10 @@ internal sealed class OwnedProvider : IAsyncDisposable
                 );
             Console.WriteLine($"  Using the acta-dev Compose {service}; creating isolated database {Schema}.");
             requested = new(StringComparer.Ordinal);
+        }
+        else if (IsCluster)
+        {
+            requested = await StartClusterAsync(plan, ServerTuning.MemoryCapMb(plan, vmMemoryBytes, capShare), ct);
         }
         else
         {
@@ -140,25 +169,30 @@ internal sealed class OwnedProvider : IAsyncDisposable
     private async Task<Dictionary<string, string>> StartContainerAsync(RunPlan plan, int capMb, CancellationToken ct)
     {
         var password = "B!" + Guid.NewGuid().ToString("N") + "9z";
-        var image = Provider == "pg" ? "postgres:18" : "mcr.microsoft.com/mssql/server:2022-latest";
-        var port = Provider == "pg" ? 5432 : 1433;
-        var environment =
-            Provider == "pg"
-                ? new Dictionary<string, string> { ["POSTGRES_PASSWORD"] = password }
-                : new Dictionary<string, string>
-                {
-                    ["MSSQL_SA_PASSWORD"] = password,
-                    ["ACCEPT_EULA"] = "Y",
-                    ["MSSQL_MEMORY_LIMIT_MB"] = capMb.ToString(CultureInfo.InvariantCulture),
-                };
+        var (image, port) = Provider switch
+        {
+            "pg" => ("postgres:18", 5432),
+            "mssql" => ("mcr.microsoft.com/mssql/server:2022-latest", 1433),
+            "cockroach" => ("cockroachdb/cockroach:v26.4.1", 26257),
+            "yugabyte" => ("yugabytedb/yugabyte:2026.1.3.1-b6", 5433),
+            _ => throw new InvalidOperationException($"Unsupported server provider {Provider}."),
+        };
+        var environment = Provider switch
+        {
+            "pg" => new Dictionary<string, string> { ["POSTGRES_PASSWORD"] = password },
+            "mssql" => new Dictionary<string, string>
+            {
+                ["MSSQL_SA_PASSWORD"] = password,
+                ["ACCEPT_EULA"] = "Y",
+                ["MSSQL_MEMORY_LIMIT_MB"] = capMb.ToString(CultureInfo.InvariantCulture),
+            },
+            _ => new Dictionary<string, string>(),
+        };
         var requested = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["container_memory_mb"] = capMb.ToString(CultureInfo.InvariantCulture),
         };
-        using var reservation = new TcpListener(IPAddress.Loopback, 0);
-        reservation.Start();
-        var hostPort = ((IPEndPoint)reservation.LocalEndpoint).Port;
-        reservation.Stop();
+        var hostPort = ReserveLoopbackPort();
         // An automatically assigned Docker port can change on restart. Pin the owned
         // endpoint so the unchanged worker processes reconnect to the same address.
         List<string> arguments =
@@ -178,33 +212,73 @@ internal sealed class OwnedProvider : IAsyncDisposable
             arguments.AddRange(["--shm-size", $"{shmMb}m"]);
             requested["container_shm_mb"] = shmMb.ToString(CultureInfo.InvariantCulture);
         }
+        else if (Provider == "yugabyte")
+        {
+            var (shmMb, _) = ServerTuning.YugabyteSettings(plan, Provider);
+            arguments.AddRange(["--shm-size", $"{shmMb}m", "--hostname", $"yb-{Ownership[..8]}"]);
+            requested["container_shm_mb"] = shmMb.ToString(CultureInfo.InvariantCulture);
+        }
         foreach (var key in environment.Keys)
         {
             arguments.AddRange(["-e", key]);
         }
-        arguments.AddRange(["--mount", $"type=volume,destination={(Provider == "pg" ? "/var/lib/postgresql" : "/var/opt/mssql")}", image]);
-        if (Provider == "pg")
+        switch (Provider)
         {
-            arguments.Add("postgres");
-            foreach (var (name, value) in ServerTuning.PostgresFlags(plan, capMb))
-            {
-                arguments.AddRange(["-c", $"{name}={value}"]);
-                requested[name] = value;
-            }
-            requested["autovacuum"] = "on";
+            case "pg":
+                arguments.AddRange(["--mount", "type=volume,destination=/var/lib/postgresql", image, "postgres"]);
+                foreach (var (name, value) in ServerTuning.PostgresFlags(plan, capMb))
+                {
+                    arguments.AddRange(["-c", $"{name}={value}"]);
+                    requested[name] = value;
+                }
+                requested["autovacuum"] = "on";
+                break;
+            case "mssql":
+                arguments.AddRange(["--mount", "type=volume,destination=/var/opt/mssql", image]);
+                // -T3979 drops the Linux-only forced flush, an extra fsync per log write; commits still flush through
+                // writethrough, as on Windows SQL Server. The repository's Compose file starts SQL Server the same way.
+                arguments.AddRange(["/opt/mssql/bin/sqlservr", $"-T{(int)ServerTuning.Term(plan, "sqlserver", "trace_flag")}"]);
+                break;
+            case "cockroach":
+                var (cacheMb, sqlMb) = ServerTuning.CockroachMemoryMb(plan, capMb);
+                arguments.AddRange([
+                    "--mount",
+                    "type=volume,destination=/cockroach/cockroach-data",
+                    image,
+                    "start-single-node",
+                    "--insecure",
+                    $"--cache={cacheMb}MiB",
+                    $"--max-sql-memory={sqlMb}MiB",
+                ]);
+                requested["cache_mb"] = cacheMb.ToString(CultureInfo.InvariantCulture);
+                requested["max_sql_memory_mb"] = sqlMb.ToString(CultureInfo.InvariantCulture);
+                requested["default_transaction_isolation"] = "read committed";
+                requested["synchronous_commit"] = "on";
+                break;
+            case "yugabyte":
+                var (_, maxConnections) = ServerTuning.YugabyteSettings(plan, Provider);
+                // The yugabyte image runs as non-root uid 10001 and has no pre-created /home/yugabyte/var directory, so
+                // mounting a fresh anonymous volume there fails with permission denied; matching docker-compose.yml,
+                // yugabyted stores var in the container writable layer while docker rm -f -v cleans both it and /mnt/disk*.
+                arguments.AddRange([
+                    image,
+                    "bin/yugabyted",
+                    "start",
+                    "--background=false",
+                    "--master_flags=durable_wal_write=true",
+                    $"--tserver_flags=ysql_max_connections={maxConnections},durable_wal_write=true",
+                ]);
+                requested["max_connections"] = maxConnections.ToString(CultureInfo.InvariantCulture);
+                requested["durable_wal_write"] = "true";
+                requested["default_transaction_isolation"] = "read committed";
+                break;
         }
-        else
-        {
-            // -T3979 drops the Linux-only forced flush, an extra fsync per log write; commits still flush through
-            // writethrough, as on Windows SQL Server. The repository's Compose file starts SQL Server the same way.
-            arguments.AddRange(["/opt/mssql/bin/sqlservr", $"-T{(int)ServerTuning.Term(plan, "sqlserver", "trace_flag")}"]);
-        }
+        _ownsContainer = true;
         ContainerId = (await DockerAsync(arguments, environment, ct)).Trim();
         if (ContainerId.Length != 64 || !ContainerId.All(Uri.IsHexDigit))
         {
             throw new InvalidOperationException("Docker did not return an owned container identity.");
         }
-        _ownsContainer = true;
         Console.WriteLine($"  Starting owned {Provider} database container; loopback port {hostPort}.");
         await DockerAsync(["start", ContainerId], null, ct);
         var binding = (await DockerAsync(["port", ContainerId, $"{port}/tcp"], null, ct)).Trim();
@@ -212,33 +286,321 @@ internal sealed class OwnedProvider : IAsyncDisposable
         {
             throw new InvalidOperationException("Owned database endpoint did not match its pinned port.");
         }
-        ConnectionString =
-            Provider == "pg"
-                ? new NpgsqlConnectionStringBuilder
-                {
-                    Host = "127.0.0.1",
-                    Port = hostPort,
-                    Username = "postgres",
-                    Password = password,
-                    Database = "postgres",
-                    Timeout = 2,
-                }.ToString()
-                : new SqlConnectionStringBuilder
-                {
-                    DataSource = $"127.0.0.1,{hostPort}",
-                    UserID = "sa",
-                    Password = password,
-                    InitialCatalog = "master",
-                    TrustServerCertificate = true,
-                    ConnectTimeout = 2,
-                    Pooling = true,
-                }.ToString();
+        ConnectionString = Provider switch
+        {
+            "pg" => new NpgsqlConnectionStringBuilder
+            {
+                Host = "127.0.0.1",
+                Port = hostPort,
+                Username = "postgres",
+                Password = password,
+                Database = "postgres",
+                Timeout = 2,
+            }.ToString(),
+            "cockroach" => new NpgsqlConnectionStringBuilder
+            {
+                Host = "127.0.0.1",
+                Port = hostPort,
+                Username = "root",
+                Database = "defaultdb",
+                Timeout = 2,
+                Options = "-c default_transaction_isolation=read\\ committed",
+            }.ToString(),
+            "yugabyte" => new NpgsqlConnectionStringBuilder
+            {
+                Host = "127.0.0.1",
+                Port = hostPort,
+                Username = "yugabyte",
+                Password = "yugabyte",
+                Database = "yugabyte",
+                Timeout = 2,
+            }.ToString(),
+            _ => new SqlConnectionStringBuilder
+            {
+                DataSource = $"127.0.0.1,{hostPort}",
+                UserID = "sa",
+                Password = password,
+                InitialCatalog = "master",
+                TrustServerCertificate = true,
+                ConnectTimeout = 2,
+                Pooling = true,
+            }.ToString(),
+        };
         await WaitUntilAcceptingAsync(ct);
         if (Provider == "mssql")
         {
             await ConfigureSqlServerAsync(plan, capMb, requested, ct);
         }
         return requested;
+    }
+
+    private static int ReserveLoopbackPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    /// <summary>
+    /// Starts an owned three-node cluster on a dedicated labelled bridge network, splitting <paramref name="capMb"/>
+    /// evenly across its members, and returns the requested settings for readback verification.
+    /// </summary>
+    private async Task<Dictionary<string, string>> StartClusterAsync(RunPlan plan, int capMb, CancellationToken ct)
+    {
+        const int nodeCount = 3;
+        var nodeCapMb = ServerTuning.ClusterNodeMemoryCapMb(plan, capMb, nodeCount);
+        _ownsContainer = true;
+        _networkId = (
+            await DockerAsync(
+                ["network", "create", "--label", $"acta.verify.owner={Ownership}", $"acta-verify-{Ownership[..12]}"],
+                null,
+                ct
+            )
+        ).Trim();
+        return Protocol.IsCockroach(Provider)
+            ? await StartCockroachClusterAsync(plan, nodeCapMb, nodeCount, ct)
+            : await StartYugabyteClusterAsync(plan, nodeCapMb, nodeCount, ct);
+    }
+
+    private async Task<Dictionary<string, string>> StartCockroachClusterAsync(
+        RunPlan plan,
+        int nodeCapMb,
+        int nodeCount,
+        CancellationToken ct
+    )
+    {
+        var (cacheMb, sqlMb) = ServerTuning.CockroachMemoryMb(plan, nodeCapMb);
+        var names = Enumerable.Range(1, nodeCount).Select(i => $"crdb-{Ownership[..8]}-n{i}").ToArray();
+        var join = string.Join(',', names);
+        List<int> hostPorts = [];
+        Console.WriteLine($"  Starting owned {nodeCount}-node {Provider} cluster ({nodeCapMb} MB/node).");
+        for (var i = 0; i < names.Length; i++)
+        {
+            var hostPort = ReserveLoopbackPort();
+            var id = (
+                await DockerAsync(
+                    [
+                        "create",
+                        "--label",
+                        $"acta.verify.owner={Ownership}",
+                        "--network",
+                        _networkId!,
+                        "--name",
+                        names[i],
+                        "--hostname",
+                        names[i],
+                        "-p",
+                        $"127.0.0.1:{hostPort}:26257",
+                        "--memory",
+                        $"{nodeCapMb}m",
+                        "--mount",
+                        "type=volume,destination=/cockroach/cockroach-data",
+                        "cockroachdb/cockroach:v26.4.1",
+                        "start",
+                        "--insecure",
+                        $"--advertise-addr={names[i]}",
+                        $"--join={join}",
+                        $"--cache={cacheMb}MiB",
+                        $"--max-sql-memory={sqlMb}MiB",
+                    ],
+                    null,
+                    ct
+                )
+            ).Trim();
+            if (id.Length != 64 || !id.All(Uri.IsHexDigit))
+            {
+                throw new InvalidOperationException("Docker did not return an owned cluster container identity.");
+            }
+            _clusterContainers.Add(id);
+            ContainerId ??= id;
+            Console.WriteLine($"  Starting owned {Provider} member {i + 1}/{nodeCount}; loopback port {hostPort}.");
+            await DockerAsync(["start", id], null, ct);
+            var binding = (await DockerAsync(["port", id, "26257/tcp"], null, ct)).Trim();
+            if (int.Parse(binding.Split(':')[^1], CultureInfo.InvariantCulture) != hostPort)
+            {
+                throw new InvalidOperationException("Owned cluster endpoint did not match its pinned port.");
+            }
+            hostPorts.Add(hostPort);
+            _nodeConnectionStrings.Add(
+                new NpgsqlConnectionStringBuilder
+                {
+                    Host = "127.0.0.1",
+                    Port = hostPort,
+                    Username = "root",
+                    Database = "defaultdb",
+                    Timeout = 2,
+                    Options = "-c default_transaction_isolation=read\\ committed",
+                }.ToString()
+            );
+        }
+        await InitializeCockroachClusterAsync(_clusterContainers[0], ct);
+        for (var i = 0; i < _nodeConnectionStrings.Count; i++)
+        {
+            await WaitUntilDirectAcceptingAsync(_nodeConnectionStrings[i], $"{Provider} n{i + 1}", ct);
+        }
+        ConnectionString = new NpgsqlConnectionStringBuilder
+        {
+            Host = string.Join(',', hostPorts.Select(p => $"127.0.0.1:{p}")),
+            Username = "root",
+            Database = "defaultdb",
+            Timeout = 2,
+            LoadBalanceHosts = true,
+            Options = "-c default_transaction_isolation=read\\ committed",
+        }.ToString();
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["cluster_nodes"] = nodeCount.ToString(CultureInfo.InvariantCulture),
+            ["container_memory_mb"] = nodeCapMb.ToString(CultureInfo.InvariantCulture),
+            ["cache_mb"] = cacheMb.ToString(CultureInfo.InvariantCulture),
+            ["max_sql_memory_mb"] = sqlMb.ToString(CultureInfo.InvariantCulture),
+            ["default_transaction_isolation"] = "read committed",
+            ["synchronous_commit"] = "on",
+        };
+    }
+
+    private static async Task InitializeCockroachClusterAsync(string firstContainerId, CancellationToken ct)
+    {
+        var deadline = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                await DockerAsync(
+                    [
+                        "exec",
+                        firstContainerId,
+                        "sh",
+                        "-c",
+                        "./cockroach init --insecure --host=localhost:26257 2>/dev/null; curl -fsS http://localhost:8080/health?ready=1",
+                    ],
+                    null,
+                    ct
+                );
+                return;
+            }
+            catch (InvalidOperationException) when (deadline.Elapsed < TimeSpan.FromSeconds(60))
+            {
+                await Task.Delay(1000, ct);
+            }
+        }
+    }
+
+    private async Task<Dictionary<string, string>> StartYugabyteClusterAsync(
+        RunPlan plan,
+        int nodeCapMb,
+        int nodeCount,
+        CancellationToken ct
+    )
+    {
+        var (shmMb, maxConnections) = ServerTuning.YugabyteSettings(plan, Provider);
+        var names = Enumerable.Range(1, nodeCount).Select(i => $"yb-{Ownership[..8]}-n{i}").ToArray();
+        List<int> hostPorts = [];
+        Console.WriteLine($"  Starting owned {nodeCount}-node {Provider} cluster ({nodeCapMb} MB/node).");
+        for (var i = 0; i < names.Length; i++)
+        {
+            var hostPort = ReserveLoopbackPort();
+            // One node joins at a time: concurrent joins contend on master addition and exit (docker-compose.yml).
+            List<string> arguments =
+            [
+                "create",
+                "--label",
+                $"acta.verify.owner={Ownership}",
+                "--network",
+                _networkId!,
+                "--name",
+                names[i],
+                "--hostname",
+                names[i],
+                "-p",
+                $"127.0.0.1:{hostPort}:5433",
+                "--memory",
+                $"{nodeCapMb}m",
+                "--shm-size",
+                $"{shmMb}m",
+                "yugabytedb/yugabyte:2026.1.3.1-b6",
+                "bin/yugabyted",
+                "start",
+                "--background=false",
+            ];
+            if (i > 0)
+            {
+                arguments.Add($"--join={names[0]}");
+            }
+            arguments.AddRange([
+                "--master_flags=durable_wal_write=true",
+                $"--tserver_flags=ysql_max_connections={maxConnections},durable_wal_write=true",
+            ]);
+            var id = (await DockerAsync(arguments, null, ct)).Trim();
+            if (id.Length != 64 || !id.All(Uri.IsHexDigit))
+            {
+                throw new InvalidOperationException("Docker did not return an owned cluster container identity.");
+            }
+            _clusterContainers.Add(id);
+            ContainerId ??= id;
+            Console.WriteLine($"  Starting owned {Provider} member {i + 1}/{nodeCount}; loopback port {hostPort}.");
+            await DockerAsync(["start", id], null, ct);
+            var binding = (await DockerAsync(["port", id, "5433/tcp"], null, ct)).Trim();
+            if (int.Parse(binding.Split(':')[^1], CultureInfo.InvariantCulture) != hostPort)
+            {
+                throw new InvalidOperationException("Owned cluster endpoint did not match its pinned port.");
+            }
+            hostPorts.Add(hostPort);
+            var nodeConnection = new NpgsqlConnectionStringBuilder
+            {
+                Host = "127.0.0.1",
+                Port = hostPort,
+                Username = "yugabyte",
+                Password = "yugabyte",
+                Database = "yugabyte",
+                Timeout = 2,
+            }.ToString();
+            _nodeConnectionStrings.Add(nodeConnection);
+            await WaitUntilDirectAcceptingAsync(nodeConnection, $"{Provider} n{i + 1}", ct);
+        }
+        await WaitForYugabyteServersAsync(_nodeConnectionStrings[0], nodeCount, ct);
+        ConnectionString = new NpgsqlConnectionStringBuilder
+        {
+            Host = string.Join(',', hostPorts.Select(p => $"127.0.0.1:{p}")),
+            Username = "yugabyte",
+            Password = "yugabyte",
+            Database = "yugabyte",
+            Timeout = 2,
+            LoadBalanceHosts = true,
+        }.ToString();
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["cluster_nodes"] = nodeCount.ToString(CultureInfo.InvariantCulture),
+            ["container_memory_mb"] = nodeCapMb.ToString(CultureInfo.InvariantCulture),
+            ["container_shm_mb"] = shmMb.ToString(CultureInfo.InvariantCulture),
+            ["max_connections"] = maxConnections.ToString(CultureInfo.InvariantCulture),
+            ["durable_wal_write"] = "true",
+            ["default_transaction_isolation"] = "read committed",
+        };
+    }
+
+    private async Task WaitForYugabyteServersAsync(string connectionString, int expectedCount, CancellationToken ct)
+    {
+        var deadline = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                await using var connection = await OpenDirectAsync(connectionString, ct, pooling: false);
+                await using var command = connection.CreateCommand();
+                command.CommandText = "SELECT COUNT(*) FROM yb_servers();";
+                var count = Convert.ToInt32(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+                if (count >= expectedCount)
+                {
+                    return;
+                }
+            }
+            catch (Exception ex) when (ex is DbException or TimeoutException or SocketException or IOException) { }
+            if (deadline.Elapsed >= TimeSpan.FromSeconds(60))
+            {
+                throw new TimeoutException($"Timed out waiting for {expectedCount} YugabyteDB servers to join.");
+            }
+            await Task.Delay(500, ct);
+        }
     }
 
     /// <summary>
@@ -290,7 +652,7 @@ internal sealed class OwnedProvider : IAsyncDisposable
                     ct
                 );
             }
-            await VerifyOwnershipAsync(ct);
+            await VerifyOwnershipAsync(ContainerId, ct);
             Console.WriteLine($"  Restarting owned {Provider} database container to apply its settings.");
             await DockerAsync(["restart", "--time", "60", ContainerId!], null, ct);
             await WaitUntilAcceptingAsync(ct);
@@ -390,17 +752,29 @@ internal sealed class OwnedProvider : IAsyncDisposable
         {
             ["container_image_digest"] = (await DockerAsync(["inspect", "--format", "{{.Image}}", ContainerId!], null, ct)).Trim(),
         };
-        var limits = (await DockerAsync(["inspect", "--format", "{{.HostConfig.Memory}} {{.HostConfig.ShmSize}}", ContainerId!], null, ct))
-            .Trim()
-            .Split(' ');
-        var memoryBytes = long.Parse(limits[0], CultureInfo.InvariantCulture);
-        readback["container_memory_mb"] = memoryBytes == 0 ? "unlimited" : (memoryBytes / 1048576).ToString(CultureInfo.InvariantCulture);
+        if (IsCluster)
+        {
+            readback["cluster_nodes"] = _clusterContainers.Count.ToString(CultureInfo.InvariantCulture);
+        }
+        var containers = OwnedContainerIds;
+        var memoryValues = new HashSet<string>(StringComparer.Ordinal);
+        var shmValues = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var containerId in containers)
+        {
+            var limits = (
+                await DockerAsync(["inspect", "--format", "{{.HostConfig.Memory}} {{.HostConfig.ShmSize}}", containerId], null, ct)
+            )
+                .Trim()
+                .Split(' ');
+            var memoryBytes = long.Parse(limits[0], CultureInfo.InvariantCulture);
+            memoryValues.Add(memoryBytes == 0 ? "unlimited" : (memoryBytes / 1048576).ToString(CultureInfo.InvariantCulture));
+            shmValues.Add((long.Parse(limits[1], CultureInfo.InvariantCulture) / 1048576).ToString(CultureInfo.InvariantCulture));
+        }
+        readback["container_memory_mb"] = memoryValues.Count == 1 ? memoryValues.First() : string.Join(",", memoryValues);
         await using var c = await OpenAsync(ct);
         if (Provider == "pg")
         {
-            readback["container_shm_mb"] = (long.Parse(limits[1], CultureInfo.InvariantCulture) / 1048576).ToString(
-                CultureInfo.InvariantCulture
-            );
+            readback["container_shm_mb"] = shmValues.Count == 1 ? shmValues.First() : string.Join(",", shmValues);
             foreach (var name in ServerTuning.PostgresFlags(plan, 0).Keys.Append("autovacuum"))
             {
                 await using var show = c.CreateCommand();
@@ -410,6 +784,43 @@ internal sealed class OwnedProvider : IAsyncDisposable
                     : $"SELECT (pg_size_bytes(current_setting('{name}')) / 1048576)::text || 'MB';";
                 readback[name] = Convert.ToString(await show.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture)!;
             }
+            return readback;
+        }
+        if (Protocol.IsCockroach(Provider))
+        {
+            foreach (var (key, prefix) in new[] { ("cache_mb", "--cache="), ("max_sql_memory_mb", "--max-sql-memory=") })
+            {
+                var found = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var containerId in containers)
+                {
+                    var args = (await DockerAsync(["inspect", "--format", "{{range .Args}}{{.}}\n{{end}}", containerId], null, ct)).Split(
+                        ['\r', '\n'],
+                        StringSplitOptions.RemoveEmptyEntries
+                    );
+                    var arg = args.FirstOrDefault(a => a.StartsWith(prefix, StringComparison.Ordinal));
+                    found.Add(arg is not null ? arg[prefix.Length..].Replace("MiB", "", StringComparison.Ordinal) : "missing");
+                }
+                readback[key] = found.Count == 1 ? found.First() : string.Join(",", found);
+            }
+            foreach (var name in new[] { "default_transaction_isolation", "synchronous_commit" })
+            {
+                readback[name] = await ReadSqlAcrossNodesAsync(c, $"SHOW {name};", ct);
+            }
+            return readback;
+        }
+        if (Protocol.IsYugabyte(Provider))
+        {
+            readback["container_shm_mb"] = shmValues.Count == 1 ? shmValues.First() : string.Join(",", shmValues);
+            foreach (var name in new[] { "max_connections", "default_transaction_isolation" })
+            {
+                readback[name] = await ReadSqlAcrossNodesAsync(c, $"SHOW {name};", ct);
+            }
+            var walFlags = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var containerId in containers)
+            {
+                walFlags.Add(await ReadYugabyteFlagAsync(containerId, "durable_wal_write", ct));
+            }
+            readback["durable_wal_write"] = walFlags.Count == 1 ? walFlags.First() : string.Join(",", walFlags);
             return readback;
         }
         var flag = (int)ServerTuning.Term(plan, "sqlserver", "trace_flag");
@@ -450,8 +861,10 @@ internal sealed class OwnedProvider : IAsyncDisposable
         return readback;
     }
 
-    /// <summary>Waits until the database accepts a fresh connection, for at most 90 seconds.</summary>
-    private async Task WaitUntilAcceptingAsync(CancellationToken ct)
+    /// <summary>Waits until the database accepts a fresh connection, for at most 120 seconds.</summary>
+    private Task WaitUntilAcceptingAsync(CancellationToken ct) => WaitUntilDirectAcceptingAsync(ConnectionString, Provider, ct);
+
+    private async Task WaitUntilDirectAcceptingAsync(string connectionString, string label, CancellationToken ct)
     {
         var deadline = Stopwatch.StartNew();
         var nextProgress = 5.0;
@@ -459,17 +872,20 @@ internal sealed class OwnedProvider : IAsyncDisposable
         {
             try
             {
-                await using var connection = await OpenAsync(ct, pooling: false);
+                await using var connection = await OpenDirectAsync(connectionString, ct, pooling: false);
                 await using var probe = connection.CreateCommand();
                 probe.CommandText = "SELECT 1";
                 await probe.ExecuteScalarAsync(ct);
                 return;
             }
-            catch (DbException) when (deadline.Elapsed < TimeSpan.FromSeconds(90))
+            catch (Exception ex)
+                when (ex is DbException or TimeoutException or SocketException or IOException
+                    && deadline.Elapsed < TimeSpan.FromSeconds(120)
+                )
             {
                 if (deadline.Elapsed.TotalSeconds >= nextProgress)
                 {
-                    Console.WriteLine($"  Waiting for owned {Provider} database | {deadline.Elapsed.TotalSeconds:F0}s");
+                    Console.WriteLine($"  Waiting for owned {label} database | {deadline.Elapsed.TotalSeconds:F0}s");
                     nextProgress += 5;
                 }
                 await Task.Delay(500, ct);
@@ -559,10 +975,9 @@ internal sealed class OwnedProvider : IAsyncDisposable
         // Read-committed snapshot is switched on as EF Core's database creator does, in the creating batch, while no other
         // session is in the database: the readers here take one statement as one snapshot, which on SQL Server only that
         // option gives, and an install never switches a database it did not create.
-        command.CommandText =
-            Provider == "pg"
-                ? $"CREATE DATABASE \"{Schema}\";"
-                : $"CREATE DATABASE [{Schema}]; EXEC (N'ALTER DATABASE [{Schema}] SET READ_COMMITTED_SNAPSHOT ON');";
+        command.CommandText = Protocol.IsPostgresProtocol(Provider)
+            ? $"CREATE DATABASE \"{Schema}\";"
+            : $"CREATE DATABASE [{Schema}]; EXEC (N'ALTER DATABASE [{Schema}] SET READ_COMMITTED_SNAPSHOT ON');";
         await command.ExecuteNonQueryAsync(ct);
         if (Provider == "mssql")
         {
@@ -578,30 +993,43 @@ internal sealed class OwnedProvider : IAsyncDisposable
         // The run's workers and calls log in within the drivers' default 15 s, as an application's do; the short
         // administration timeout only paces the wait for a starting server, and a worker started under chaos load
         // needs longer.
-        ConnectionString =
-            Provider == "pg"
-                ? new NpgsqlConnectionStringBuilder(ConnectionString) { Database = Schema, Timeout = 15 }.ToString()
-                : new SqlConnectionStringBuilder(ConnectionString) { InitialCatalog = Schema, ConnectTimeout = 15 }.ToString();
+        ConnectionString = Protocol.IsPostgresProtocol(Provider)
+            ? new NpgsqlConnectionStringBuilder(ConnectionString) { Database = Schema, Timeout = 15 }.ToString()
+            : new SqlConnectionStringBuilder(ConnectionString) { InitialCatalog = Schema, ConnectTimeout = 15 }.ToString();
+        for (var i = 0; i < _nodeConnectionStrings.Count; i++)
+        {
+            _nodeConnectionStrings[i] = new NpgsqlConnectionStringBuilder(_nodeConnectionStrings[i])
+            {
+                Database = Schema,
+                Timeout = 15,
+            }.ToString();
+        }
+        if (IsCluster)
+        {
+            // Ensure catalog metadata for the freshly created database has propagated to every cluster member.
+            for (var i = 0; i < _nodeConnectionStrings.Count; i++)
+            {
+                await WaitUntilDirectAcceptingAsync(_nodeConnectionStrings[i], $"{Provider} n{i + 1} ({Schema})", ct);
+            }
+        }
         await using var database = await OpenAsync(ct);
         await using var marker = database.CreateCommand();
-        marker.CommandText =
-            Provider == "pg"
-                ? $"COMMENT ON DATABASE \"{Schema}\" IS 'acta.verify.owner={Ownership}';"
-                : $"EXEC sys.sp_addextendedproperty @name=N'acta.verify.owner', @value=N'{Ownership}';";
+        marker.CommandText = Protocol.IsPostgresProtocol(Provider)
+            ? $"COMMENT ON DATABASE \"{Schema}\" IS 'acta.verify.owner={Ownership}';"
+            : $"EXEC sys.sp_addextendedproperty @name=N'acta.verify.owner', @value=N'{Ownership}';";
         await marker.ExecuteNonQueryAsync(ct);
         _ownsDatabase = true;
     }
 
     private async Task DropOwnedDatabaseAsync(CancellationToken ct)
     {
-        await using (var database = await OpenAsync(ct))
+        await using (var database = await OpenAsync(ct, pooling: false))
         await using (var marker = database.CreateCommand())
         {
-            marker.CommandText =
-                Provider == "pg"
-                    ? "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname=current_database();"
-                    : "SELECT CAST(value AS nvarchar(100)) FROM sys.extended_properties WHERE class=0 AND name=N'acta.verify.owner';";
-            var expected = Provider == "pg" ? "acta.verify.owner=" + Ownership : Ownership;
+            marker.CommandText = Protocol.IsPostgresProtocol(Provider)
+                ? "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname=current_database();"
+                : "SELECT CAST(value AS nvarchar(100)) FROM sys.extended_properties WHERE class=0 AND name=N'acta.verify.owner';";
+            var expected = Protocol.IsPostgresProtocol(Provider) ? "acta.verify.owner=" + Ownership : Ownership;
             if (
                 !string.Equals(
                     Convert.ToString(await marker.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture),
@@ -613,16 +1041,32 @@ internal sealed class OwnedProvider : IAsyncDisposable
                 throw new InvalidOperationException("Database ownership marker mismatch; cleanup refused.");
             }
         }
+        if (Protocol.IsPostgresProtocol(Provider))
+        {
+            NpgsqlConnection.ClearAllPools();
+        }
         var saved = ConnectionString;
         ConnectionString = _administrationConnection!;
         try
         {
-            await using var admin = await OpenAsync(ct);
+            await using var admin = await OpenAsync(ct, pooling: false);
+            if (Protocol.IsYugabyte(Provider))
+            {
+                await using var terminate = admin.CreateCommand();
+                terminate.CommandText =
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = @db AND pid <> pg_backend_pid();";
+                var dbParam = terminate.CreateParameter();
+                dbParam.ParameterName = "@db";
+                dbParam.Value = Schema;
+                terminate.Parameters.Add(dbParam);
+                await terminate.ExecuteNonQueryAsync(ct);
+            }
             await using var drop = admin.CreateCommand();
             drop.CommandText =
-                Provider == "pg"
-                    ? $"DROP DATABASE \"{Schema}\" WITH (FORCE);"
-                    : $"ALTER DATABASE [{Schema}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{Schema}];";
+                Protocol.IsCockroach(Provider) ? $"DROP DATABASE \"{Schema}\" CASCADE;"
+                : Protocol.IsYugabyte(Provider) ? $"DROP DATABASE \"{Schema}\";"
+                : Provider == "pg" ? $"DROP DATABASE \"{Schema}\" WITH (FORCE);"
+                : $"ALTER DATABASE [{Schema}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{Schema}];";
             await drop.ExecuteNonQueryAsync(ct);
         }
         finally
@@ -638,6 +1082,7 @@ internal sealed class OwnedProvider : IAsyncDisposable
         settings["provisioning"] =
             ContainerId is null ? "owned_sqlite_file"
             : UsesComposeServer ? "existing_acta_docker_owned_database"
+            : IsCluster ? "owned_cluster_and_database"
             : "owned_container_and_database";
         settings["owned_database"] =
             _ownsDatabase ? Schema
@@ -646,54 +1091,119 @@ internal sealed class OwnedProvider : IAsyncDisposable
         if (ContainerId is not null)
         {
             settings["container_id"] = ContainerId;
-            settings["container_image_digest"] = (await DockerAsync(["inspect", "--format", "{{.Image}}", ContainerId], null, ct)).Trim();
-            settings["persistent_volumes"] = (
-                await DockerAsync(
-                    ["inspect", "--format", "{{range .Mounts}}{{if eq .Type \"volume\"}}{{.Name}} {{end}}{{end}}", ContainerId],
-                    null,
-                    ct
-                )
-            ).Trim();
-        }
-        foreach (
-            var (name, query) in Provider switch
+            if (IsCluster)
             {
-                "sqlite" => new[]
-                {
+                settings["cluster_nodes"] = _clusterContainers.Count.ToString(CultureInfo.InvariantCulture);
+                settings["container_ids"] = string.Join(" ", _clusterContainers);
+            }
+            settings["container_image_digest"] = (await DockerAsync(["inspect", "--format", "{{.Image}}", ContainerId], null, ct)).Trim();
+            List<string> volumes = [];
+            foreach (var containerId in OwnedContainerIds)
+            {
+                var mounted = (
+                    await DockerAsync(
+                        ["inspect", "--format", "{{range .Mounts}}{{if eq .Type \"volume\"}}{{.Name}} {{end}}{{end}}", containerId],
+                        null,
+                        ct
+                    )
+                ).Split([' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+                volumes.AddRange(mounted);
+            }
+            settings["persistent_volumes"] = string.Join(' ', volumes);
+        }
+        (string Name, string Query)[] settingQueries =
+            Provider == "sqlite"
+                ?
+                [
                     ("journal_mode", "PRAGMA journal_mode;"),
                     ("synchronous", "PRAGMA synchronous;"),
                     ("version", "SELECT sqlite_version();"),
-                },
-                "pg" =>
+                ]
+            : Provider == "pg"
+                ?
                 [
                     ("fsync", "SHOW fsync;"),
                     ("full_page_writes", "SHOW full_page_writes;"),
                     ("synchronous_commit", "SHOW synchronous_commit;"),
                     ("version", "SELECT version();"),
-                ],
-                _ =>
+                ]
+            : Protocol.IsCockroach(Provider)
+                ?
                 [
-                    ("delayed_durability", "SELECT delayed_durability_desc FROM sys.databases WHERE name=DB_NAME();"),
-                    (
-                        "read_committed_snapshot",
-                        "SELECT CASE is_read_committed_snapshot_on WHEN 1 THEN 'ON' ELSE 'OFF' END FROM sys.databases WHERE name=DB_NAME();"
-                    ),
-                    ("version", "SELECT @@VERSION;"),
-                ],
-            }
-        )
+                    ("synchronous_commit", "SHOW synchronous_commit;"),
+                    ("default_transaction_isolation", "SHOW default_transaction_isolation;"),
+                    ("version", "SELECT version();"),
+                ]
+            : Protocol.IsYugabyte(Provider)
+                ? [("default_transaction_isolation", "SHOW default_transaction_isolation;"), ("version", "SELECT version();")]
+            :
+            [
+                ("delayed_durability", "SELECT delayed_durability_desc FROM sys.databases WHERE name=DB_NAME();"),
+                (
+                    "read_committed_snapshot",
+                    "SELECT CASE is_read_committed_snapshot_on WHEN 1 THEN 'ON' ELSE 'OFF' END FROM sys.databases WHERE name=DB_NAME();"
+                ),
+                ("version", "SELECT @@VERSION;"),
+            ];
+        foreach (var (name, query) in settingQueries)
         {
-            await using var command = c.CreateCommand();
-            command.CommandText = query;
-            settings[name] = Convert.ToString(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) ?? "unavailable";
+            settings[name] = await ReadSqlAcrossNodesAsync(c, query, ct);
         }
-        SettingsVerified = Provider switch
+        if (Protocol.IsYugabyte(Provider) && OwnedContainerIds.Count > 0)
         {
-            "sqlite" => settings["journal_mode"] == "wal" && settings["synchronous"] == "2",
-            "pg" => settings["fsync"] == "on" && settings["full_page_writes"] == "on" && settings["synchronous_commit"] == "on",
-            _ => settings["delayed_durability"] == "DISABLED" && settings["read_committed_snapshot"] == "ON",
-        };
+            var walFlags = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var containerId in OwnedContainerIds)
+            {
+                walFlags.Add(await ReadYugabyteFlagAsync(containerId, "durable_wal_write", ct));
+            }
+            settings["durable_wal_write"] = walFlags.Count == 1 ? walFlags.First() : string.Join(",", walFlags);
+        }
+        SettingsVerified =
+            Provider == "sqlite" ? settings["journal_mode"] == "wal" && settings["synchronous"] == "2"
+            : Provider == "pg" ? settings["fsync"] == "on" && settings["full_page_writes"] == "on" && settings["synchronous_commit"] == "on"
+            : Protocol.IsCockroach(Provider)
+                ? settings["synchronous_commit"] == "on" && settings["default_transaction_isolation"] == "read committed"
+            : Protocol.IsYugabyte(Provider)
+                ? settings.GetValueOrDefault("durable_wal_write") == "true" && settings["default_transaction_isolation"] == "read committed"
+            : settings["delayed_durability"] == "DISABLED" && settings["read_committed_snapshot"] == "ON";
         return settings;
+    }
+
+    private async Task<string> ReadSqlAcrossNodesAsync(DbConnection fallback, string query, CancellationToken ct)
+    {
+        if (!IsCluster || _nodeConnectionStrings.Count == 0)
+        {
+            await using var command = fallback.CreateCommand();
+            command.CommandText = query;
+            return Convert.ToString(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) ?? "unavailable";
+        }
+        var values = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var node in _nodeConnectionStrings)
+        {
+            values.Add(await ReadSqlScalarDirectAsync(node, query, ct));
+        }
+        return values.Count == 1 ? values.First() : string.Join(",", values);
+    }
+
+    private async Task<string> ReadSqlScalarDirectAsync(string nodeConnectionString, string query, CancellationToken ct)
+    {
+        await using var connection = await OpenDirectAsync(nodeConnectionString, ct, pooling: false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = query;
+        return Convert.ToString(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) ?? "unavailable";
+    }
+
+    private static async Task<string> ReadYugabyteFlagAsync(string containerId, string flagName, CancellationToken ct)
+    {
+        var output = await DockerAsync(["exec", containerId, "sh", "-c", "curl -fsS \"http://$(hostname):9000/varz?raw\""], null, ct);
+        var prefix = $"--{flagName}=";
+        return
+            output
+                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+                .FirstOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal))
+                is { } match
+            ? match[prefix.Length..].Trim()
+            : "unavailable";
     }
 
     /// <summary>The trials created since the last call, which the ledger validation of their case reads.</summary>
@@ -722,6 +1232,8 @@ internal sealed class OwnedProvider : IAsyncDisposable
             DrainRate = DrainRate,
             UsesComposeServer = UsesComposeServer,
         };
+        trial._clusterContainers.AddRange(_clusterContainers);
+        trial._nodeConnectionStrings.AddRange(_nodeConnectionStrings);
         _trials.Add(trial);
         return trial;
     }
@@ -748,10 +1260,9 @@ internal sealed class OwnedProvider : IAsyncDisposable
         await using var c = await OpenAsync(ct);
         await using var command = c.CreateCommand();
         command.CommandTimeout = 600;
-        command.CommandText =
-            Provider == "pg"
-                ? $"DROP SCHEMA IF EXISTS \"{Schema}\" CASCADE;"
-                : DropSqlServerSchema.Replace("{schema}", Schema, StringComparison.Ordinal);
+        command.CommandText = Protocol.IsPostgresProtocol(Provider)
+            ? $"DROP SCHEMA IF EXISTS \"{Schema}\" CASCADE;"
+            : DropSqlServerSchema.Replace("{schema}", Schema, StringComparison.Ordinal);
         await command.ExecuteNonQueryAsync(ct);
     }
 
@@ -780,7 +1291,7 @@ internal sealed class OwnedProvider : IAsyncDisposable
     /// never waits for a connection and the observer's reads never queue behind the calls.
     /// </summary>
     public string EnqueueConnectionString(int calls) =>
-        Provider switch
+        Dialect switch
         {
             "pg" => new NpgsqlConnectionStringBuilder(ConnectionString)
             {
@@ -800,11 +1311,12 @@ internal sealed class OwnedProvider : IAsyncDisposable
 
     /// <summary>
     /// Flushes the server's dirty pages before a measured window, so the window never pays for the writes of the trial
-    /// or the seeding before it. SQLite trials start from a fresh file and need none. Returns whether one ran.
+    /// or the seeding before it. SQLite starts from a fresh file, CockroachDB has no CHECKPOINT statement, and
+    /// YugabyteDB ignores CHECKPOINT as a no-op. Returns whether one ran.
     /// </summary>
     public async Task<bool> CheckpointAsync(CancellationToken ct)
     {
-        if (Provider == "sqlite")
+        if (Provider is not ("pg" or "mssql"))
         {
             return false;
         }
@@ -816,17 +1328,20 @@ internal sealed class OwnedProvider : IAsyncDisposable
         return true;
     }
 
-    public async Task<DbConnection> OpenAsync(CancellationToken ct, bool pooling = true)
+    public Task<DbConnection> OpenAsync(CancellationToken ct, bool pooling = true) => OpenDirectAsync(ConnectionString, ct, pooling);
+
+    /// <summary>Opens a connection to <paramref name="targetConnectionString"/> using this provider's storage dialect.</summary>
+    public async Task<DbConnection> OpenDirectAsync(string targetConnectionString, CancellationToken ct, bool pooling = true)
     {
         var connectionString = pooling
-            ? ConnectionString
-            : Provider switch
+            ? targetConnectionString
+            : Dialect switch
             {
-                "pg" => new NpgsqlConnectionStringBuilder(ConnectionString) { Pooling = false }.ToString(),
-                "mssql" => new SqlConnectionStringBuilder(ConnectionString) { Pooling = false }.ToString(),
-                _ => new SqliteConnectionStringBuilder(ConnectionString) { Pooling = false }.ToString(),
+                "pg" => new NpgsqlConnectionStringBuilder(targetConnectionString) { Pooling = false }.ToString(),
+                "mssql" => new SqlConnectionStringBuilder(targetConnectionString) { Pooling = false }.ToString(),
+                _ => new SqliteConnectionStringBuilder(targetConnectionString) { Pooling = false }.ToString(),
             };
-        DbConnection connection = Provider switch
+        DbConnection connection = Dialect switch
         {
             "sqlite" => new SqliteConnection(connectionString),
             "pg" => new NpgsqlConnection(connectionString),
@@ -846,7 +1361,11 @@ internal sealed class OwnedProvider : IAsyncDisposable
 
     public async Task RestartDatabaseAsync(CancellationToken ct)
     {
-        await VerifyOwnershipAsync(ct);
+        if (IsCluster)
+        {
+            throw new InvalidOperationException("Use StopClusterMemberAsync/StartClusterMemberAsync on multi-node clusters.");
+        }
+        await VerifyOwnershipAsync(ContainerId, ct);
         await DockerAsync(["kill", ContainerId!], null, ct);
         await DockerAsync(["start", ContainerId!], null, ct);
         await WaitUntilAcceptingAsync(ct);
@@ -855,13 +1374,43 @@ internal sealed class OwnedProvider : IAsyncDisposable
         SqlConnection.ClearAllPools();
     }
 
-    private async Task VerifyOwnershipAsync(CancellationToken ct)
+    /// <summary>Abruptly kills one owned cluster member container while leaving the surviving members running.</summary>
+    public async Task StopClusterMemberAsync(int index, CancellationToken ct)
     {
-        if (ContainerId is null || !_ownsContainer)
+        if (!IsCluster || index < 0 || index >= _clusterContainers.Count)
+        {
+            throw new InvalidOperationException("No owned cluster member at the requested index.");
+        }
+        var id = _clusterContainers[index];
+        await VerifyOwnershipAsync(id, ct);
+        await DockerAsync(["kill", id], null, ct);
+    }
+
+    /// <summary>Starts a previously stopped owned cluster member container and waits until it accepts SQL again.</summary>
+    public async Task StartClusterMemberAsync(int index, CancellationToken ct)
+    {
+        if (!IsCluster || index < 0 || index >= _clusterContainers.Count)
+        {
+            throw new InvalidOperationException("No owned cluster member at the requested index.");
+        }
+        var id = _clusterContainers[index];
+        await VerifyOwnershipAsync(id, ct);
+        await DockerAsync(["start", id], null, ct);
+        await WaitUntilDirectAcceptingAsync(_nodeConnectionStrings[index], $"{Provider} n{index + 1}", ct);
+        if (Protocol.IsYugabyte(Provider))
+        {
+            await WaitForYugabyteServersAsync(_nodeConnectionStrings[0], _clusterContainers.Count, ct);
+        }
+        NpgsqlConnection.ClearAllPools();
+    }
+
+    private async Task VerifyOwnershipAsync(string? containerId, CancellationToken ct)
+    {
+        if (containerId is null || !_ownsContainer)
         {
             throw new InvalidOperationException("This provider has no owned database process.");
         }
-        var label = await DockerAsync(["inspect", "--format", "{{index .Config.Labels \"acta.verify.owner\"}}", ContainerId], null, ct);
+        var label = await DockerAsync(["inspect", "--format", "{{index .Config.Labels \"acta.verify.owner\"}}", containerId], null, ct);
         if (label.Trim() != Ownership)
         {
             throw new InvalidOperationException("Database ownership marker mismatch.");
@@ -875,12 +1424,82 @@ internal sealed class OwnedProvider : IAsyncDisposable
             using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             await DropOwnedDatabaseAsync(cleanup.Token);
         }
-        if (ContainerId is not null && _ownsContainer)
+        if (_ownsContainer)
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            await VerifyOwnershipAsync(timeout.Token);
-            // Successful trials release their anonymous owned volumes; failures retain forensic state.
-            await DockerAsync(RetainState ? ["stop", "--time", "5", ContainerId] : ["rm", "-f", "-v", ContainerId], null, timeout.Token);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            List<Exception> errors = [];
+            var containers = new HashSet<string>(OwnedContainerIds, StringComparer.Ordinal);
+            try
+            {
+                var discovered = await DockerAsync(
+                    ["ps", "-aq", "--no-trunc", "--filter", $"label=acta.verify.owner={Ownership}"],
+                    null,
+                    timeout.Token
+                );
+                foreach (var id in discovered.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+                {
+                    containers.Add(id.Trim());
+                }
+            }
+            catch (Exception ex)
+            {
+                errors.Add(ex);
+            }
+            foreach (var id in containers)
+            {
+                try
+                {
+                    await VerifyOwnershipAsync(id, timeout.Token);
+                    // Successful trials release their anonymous owned volumes; failures retain forensic state.
+                    await DockerAsync(RetainState ? ["stop", "--time", "5", id] : ["rm", "-f", "-v", id], null, timeout.Token);
+                }
+                catch (Exception ex)
+                {
+                    errors.Add(ex);
+                }
+            }
+            if (!RetainState || containers.Count == 0)
+            {
+                var networks = new HashSet<string>(StringComparer.Ordinal);
+                if (_networkId is not null)
+                {
+                    networks.Add(_networkId);
+                }
+                if (IsCluster)
+                {
+                    try
+                    {
+                        var discovered = await DockerAsync(
+                            ["network", "ls", "-q", "--no-trunc", "--filter", $"label=acta.verify.owner={Ownership}"],
+                            null,
+                            timeout.Token
+                        );
+                        foreach (var id in discovered.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            networks.Add(id.Trim());
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(ex);
+                    }
+                }
+                foreach (var networkId in networks)
+                {
+                    try
+                    {
+                        await DockerAsync(["network", "rm", networkId], null, timeout.Token);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(ex);
+                    }
+                }
+            }
+            if (errors.Count > 0)
+            {
+                throw new AggregateException("One or more owned Docker resources failed to dispose.", errors);
+            }
         }
     }
 
@@ -919,6 +1538,20 @@ internal sealed class OwnedProvider : IAsyncDisposable
                 if (remove)
                 {
                     failed |= !await RemoveAsync(id, DockerAsync(["rm", "-f", "-v", id], null, ct));
+                }
+            }
+            var networks = await DockerAsync(["network", "ls", "--filter", "label=" + label, "--format", "{{.ID}}\t{{.Name}}"], null, ct);
+            if (!string.IsNullOrWhiteSpace(networks))
+            {
+                Console.WriteLine($"Networks labelled {label}:");
+                foreach (var line in networks.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+                {
+                    Console.WriteLine("  " + line);
+                    var id = line.Split('\t')[0];
+                    if (remove)
+                    {
+                        failed |= !await RemoveAsync(id, DockerAsync(["network", "rm", id], null, ct));
+                    }
                 }
             }
         }

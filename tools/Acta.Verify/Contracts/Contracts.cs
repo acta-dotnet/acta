@@ -207,6 +207,20 @@ public sealed record Durability(string Track, bool SettingsVerified, bool Physic
 
 public sealed record Artifact(string Path, string Sha256);
 
+public sealed record CrossNodeStampObservation(
+    string Key,
+    string Phase,
+    int FailNode,
+    int SucceedNode,
+    long FailEventId,
+    long SucceedEventId,
+    string FailCreatedAtUtc,
+    string SucceedCreatedAtUtc,
+    double StampDeltaMs,
+    bool AlertOrderPreserved,
+    bool EventIdInverted
+);
+
 public sealed record RunResult(
     string SchemaVersion,
     string RunId,
@@ -236,4 +250,5 @@ public sealed record RunResult(
 [JsonSerializable(typeof(Check[]))]
 [JsonSerializable(typeof(HistogramSnapshot))]
 [JsonSerializable(typeof(FaultEvidence))]
+[JsonSerializable(typeof(CrossNodeStampObservation[]))]
 public partial class VerifyJson : JsonSerializerContext;

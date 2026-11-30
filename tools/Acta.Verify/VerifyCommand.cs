@@ -131,7 +131,8 @@ public static class VerifyCommand
             Console.WriteLine(
                 """
                 Acta Verify runs the written scenarios in Scenarios/ and judges them by the rules in README.md.
-                  acta-verify quick|check|release [--db pg|mssql|sqlite|all] [--scenario NAME]... [--seed N] [--output DIR] [--use-compose-servers] [--dry-run]
+                  acta-verify quick|check|release [--db DB[,DB...]|all] [--scenario NAME]... [--seed N] [--output DIR] [--use-compose-servers] [--dry-run]
+                    DB: pg, mssql, sqlite, cockroach, yugabyte, cockroach-cluster, yugabyte-cluster (all = pg,mssql,sqlite)
                     quick: a few minutes while changing code; check: every scenario, short; release: the certification record
                   acta-verify run NAME... [--suite quick|check|release] [same options]: the named scenarios, with the release suite's timings unless --suite says otherwise
                   acta-verify list: every scenario's title and question
@@ -274,8 +275,9 @@ public static class VerifyCommand
                     throw new ArgumentException("Unknown option: " + args[i]);
             }
         }
+        var providers = db == "all" ? Protocol.AllProviders : db.Split(',', StringSplitOptions.TrimEntries);
         var plan = replay is null
-            ? Protocol.Plan(suite!, db == "all" ? Protocol.AllProviders : [db], seed, [.. scenarios]) with
+            ? Protocol.Plan(suite!, providers, seed, [.. scenarios]) with
             {
                 UseComposeServers = useComposeServers,
             }
@@ -283,6 +285,10 @@ public static class VerifyCommand
             {
                 RunId = $"{DateTime.UtcNow:yyyyMMddTHHmmssfffZ}-{Guid.NewGuid():N}",
             };
+        if (plan.UseComposeServers && plan.Providers.Any(p => Protocol.IsCockroach(p) || Protocol.IsYugabyte(p)))
+        {
+            throw new ArgumentException("--use-compose-servers is only supported for pg and mssql.");
+        }
         // A replay runs a plan another process wrote; this build must plan exactly the same.
         if (replay is not null)
         {

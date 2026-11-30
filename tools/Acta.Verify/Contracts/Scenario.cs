@@ -52,20 +52,33 @@ public sealed record Scenario(
 
     /// <summary>The number the runner setting <paramref name="name"/> holds for <paramref name="provider"/>, or null when it writes none.</summary>
     public double? SettingOrNull(string name, string provider) =>
-        Settings.ContainsKey(name) && For(name, provider) is { ValueKind: JsonValueKind.Number } value ? value.GetDouble() : null;
+        TryFor(name, provider, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetDouble() : null;
 
     /// <summary>The text the runner setting <paramref name="name"/> holds for <paramref name="provider"/>, or null when it writes none.</summary>
-    public string? SettingText(string name, string provider) => Settings.ContainsKey(name) ? For(name, provider).GetString() : null;
+    public string? SettingText(string name, string provider) => TryFor(name, provider, out var value) ? value.GetString() : null;
 
     /// <summary>The numbers the runner setting <paramref name="name"/> holds for <paramref name="provider"/>.</summary>
     public int[] SettingList(string name, string provider) => [.. For(name, provider).EnumerateArray().Select(e => e.GetInt32())];
 
+    private bool TryFor(string name, string provider, out JsonElement element)
+    {
+        if (!Settings.TryGetValue(name, out var value))
+        {
+            element = default;
+            return false;
+        }
+        if (value.ValueKind != JsonValueKind.Object)
+        {
+            element = value;
+            return true;
+        }
+        return value.TryGetProperty(provider, out element);
+    }
+
     private JsonElement For(string name, string provider) =>
-        Settings.TryGetValue(name, out var value)
-            ? value.ValueKind == JsonValueKind.Object
-                ? value.GetProperty(provider)
-                : value
-            : throw new InvalidOperationException($"Scenario {Id} writes no setting {name}.");
+        TryFor(name, provider, out var value)
+            ? value
+            : throw new InvalidOperationException($"Scenario {Id} writes no setting {name} for {provider}.");
 }
 
 /// <summary>One job shape a scenario's arrivals take in turn; a payload is written as its size and generated from the arrival.</summary>
@@ -202,13 +215,13 @@ public static class ScenarioFiles
         {
             if (!Has(field, out var value))
             {
-                return fallback is null ? [] : Protocol.AllProviders.ToDictionary(p => p, _ => fallback(), StringComparer.Ordinal);
+                return fallback is null ? [] : Protocol.KnownProviders.ToDictionary(p => p, _ => fallback(), StringComparer.Ordinal);
             }
             if (value.ValueKind != JsonValueKind.Object)
             {
-                return Protocol.AllProviders.ToDictionary(p => p, _ => read(value), StringComparer.Ordinal);
+                return Protocol.KnownProviders.ToDictionary(p => p, _ => read(value), StringComparer.Ordinal);
             }
-            if (value.EnumerateObject().Select(p => p.Name).FirstOrDefault(n => !Protocol.AllProviders.Contains(n)) is { } stray)
+            if (value.EnumerateObject().Select(p => p.Name).FirstOrDefault(n => !Protocol.KnownProviders.Contains(n)) is { } stray)
             {
                 throw new InvalidOperationException($"Scenario {group}/{name} writes {field} for {stray}, which is not a database.");
             }

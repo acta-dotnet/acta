@@ -5,6 +5,7 @@
       "memory_cap_fraction_of_docker_vm": 0.6667,
       "memory_cap_max_mb": 32768,
       "memory_cap_min_mb": 8192,
+      "cluster_node_memory_cap_min_mb": 2048,
       "postgres": {
         "shared_buffers_fraction_of_cap": 0.25,
         "effective_cache_size_fraction_of_cap": 0.75,
@@ -26,6 +27,14 @@
         "tempdb_data_growth_mb": 256,
         "tempdb_log_mb": 1024,
         "tempdb_log_growth_mb": 256
+      },
+      "cockroach": {
+        "cache_fraction_of_cap": 0.25,
+        "max_sql_memory_fraction_of_cap": 0.25
+      },
+      "yugabyte": {
+        "shm_size_mb": 1024,
+        "max_connections_floor": 500
       }
     },
     "verify_database": {
@@ -42,7 +51,15 @@
     "observer_poll_ms": 25,
     "preload_producers": 8,
     "generator_lag_tolerance_ms": 100,
-    "producer_calls": { "sqlite": 8, "pg": 256, "mssql": 256 },
+    "producer_calls": {
+      "sqlite": 8,
+      "pg": 256,
+      "mssql": 256,
+      "cockroach": 64,
+      "yugabyte": 64,
+      "cockroach-cluster": 64,
+      "yugabyte-cluster": 64
+    },
     "default_p99_ms": 2000,
     "minimum_p99_samples": 10000,
     "verification_jobs": 12,

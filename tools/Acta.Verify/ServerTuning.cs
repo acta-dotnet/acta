@@ -3,8 +3,8 @@ using System.Globalization;
 namespace Acta.Verify;
 
 /// <summary>
-/// The settings an owned PostgreSQL or SQL Server container runs with, resolved from the protocol's
-/// <c>provisioning</c> terms and the Docker VM, and the check of what the server reads back against them.
+/// The settings an owned database container runs with, resolved from the protocol's <c>provisioning</c> terms and the
+/// Docker VM, and the check of what the server reads back against them.
 /// </summary>
 public static class ServerTuning
 {
@@ -49,17 +49,49 @@ public static class ServerTuning
         };
 
     /// <summary>
-    /// The connections an owned PostgreSQL server allows: the most worker processes a planned scenario runs at once, each
-    /// on the driver's default pool of 100, the controller's enqueue pool for the most calls a scenario keeps in flight,
-    /// and a margin for the observer, the ledger checks and the readback. A normal trial opens a fraction of it.
+    /// The connections an owned PostgreSQL-protocol server allows: the most worker processes a planned scenario runs at
+    /// once, each on the driver's default pool of 100, the controller's enqueue pool for the most calls a scenario keeps
+    /// in flight, and a margin for the observer, the ledger checks and the readback. A normal trial opens a fraction of it.
     /// </summary>
-    public static int MaxConnections(RunPlan plan)
+    public static int MaxConnections(RunPlan plan, string provider = "pg")
     {
         ArgumentNullException.ThrowIfNull(plan);
-        var workers = plan.Scenarios.Select(s => s.Workers.GetValueOrDefault("pg", 1)).DefaultIfEmpty(1).Max();
-        var calls = plan.Scenarios.Select(s => ScenarioRunner.Calls(plan, s, "pg")).DefaultIfEmpty(0).Max();
+        var active = plan.Scenarios.Where(s => ScenarioRunner.Unwritten(s, provider) is null).ToArray();
+        var workers = active.Select(s => s.Workers.GetValueOrDefault(provider, 1)).DefaultIfEmpty(1).Max();
+        var calls = active.Select(s => ScenarioRunner.Calls(plan, s, provider)).DefaultIfEmpty(0).Max();
         return workers * 100 + OwnedProvider.EnqueuePoolSize(calls) + 64;
     }
+
+    /// <summary>The memory cap in MB for each member of an owned cluster, splitting <paramref name="totalCapMb"/> evenly.</summary>
+    public static int ClusterNodeMemoryCapMb(RunPlan plan, int totalCapMb, int nodes)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(nodes);
+        var minimum = (int)Owned(plan, "cluster_node_memory_cap_min_mb");
+        var perNode = totalCapMb / nodes;
+        if (perNode < minimum)
+        {
+            throw new ServerSetupException(
+                $"A {nodes}-node cluster capped at {totalCapMb} MB leaves {perNode} MB per member and needs at least "
+                    + $"{minimum} MB per member. Give Docker more memory."
+            );
+        }
+        return perNode;
+    }
+
+    /// <summary>The cache and SQL memory budgets in MiB an owned CockroachDB node starts with, sized from its cap.</summary>
+    public static (int CacheMb, int MaxSqlMemoryMb) CockroachMemoryMb(RunPlan plan, int capMb) =>
+        (
+            Math.Max(256, (int)Math.Floor(capMb * Term(plan, "cockroach", "cache_fraction_of_cap"))),
+            Math.Max(256, (int)Math.Floor(capMb * Term(plan, "cockroach", "max_sql_memory_fraction_of_cap")))
+        );
+
+    /// <summary>The shared memory size in MB and YSQL connection limit an owned YugabyteDB node starts with.</summary>
+    public static (int ShmMb, int MaxConnections) YugabyteSettings(RunPlan plan, string provider = "yugabyte") =>
+        (
+            (int)Term(plan, "yugabyte", "shm_size_mb"),
+            Math.Max((int)Term(plan, "yugabyte", "max_connections_floor"), MaxConnections(plan, provider))
+        );
 
     /// <summary>The server settings an owned SQL Server container is configured with, as its readback names them.</summary>
     public static Dictionary<string, string> SqlServerSettings(RunPlan plan, int capMb, int cpus) =>
