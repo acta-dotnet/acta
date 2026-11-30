@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using System.Reflection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -53,18 +54,144 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
         RequireDatabase(connectionString);
         SqlIdentifierSyntax.ValidateBareIdentifier(schema, nameof(schema));
 
-        return await DeadlockRetry.RunAsync(
+        var hosts = YugabyteCatalogConvergence.ParseMultiHostEndpoints(connectionString);
+        var shipped = SchemaMigrations.Discover(ProviderAssembly);
+        var server = PostgresServer.PostgreSql;
+        long? targetCatalogVersion = null;
+        long? expectedRoutines = null;
+
+        var applied = await DeadlockRetry.RunAsync(
             async token =>
             {
                 await using var conn = new NpgsqlConnection(connectionString);
                 await conn.OpenAsync(token);
-                var install = await PrepareInstallAsync(conn, token);
-                return await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, install, token);
+                server = await DetectServerAsync(conn, token);
+                var install = CreateInstallTransaction(conn, server);
+                var result =
+                    server == PostgresServer.CockroachDb
+                        ? await CockroachSchemaLock.RunWithUnlockedTablesAsync(
+                            connectionString,
+                            conn,
+                            schema,
+                            shipped,
+                            retryAttempts,
+                            () => SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, install, token),
+                            token
+                        )
+                        : await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, install, token);
+
+                if (server == PostgresServer.YugabyteDb && hosts.Length > 1)
+                {
+                    // Read post-apply state on the exact node that applied DDL, with its own transient retry so a
+                    // probe conflict never re-runs ApplyAsync.
+                    (targetCatalogVersion, expectedRoutines) = await ReadYugabytePostApplyTargetAsync(
+                        conn,
+                        schema,
+                        readRoutineCount: result.Count > 0,
+                        retryAttempts,
+                        token
+                    );
+                }
+
+                return result;
             },
-            new PostgresDialect().IsTransientConflict,
+            ex =>
+                new PostgresDialect().IsTransientConflict(ex)
+                || (server == PostgresServer.CockroachDb && CockroachSchemaLock.IsSchemaLockedConflict(ex)),
             retryAttempts,
             ct
         );
+
+        if (server == PostgresServer.YugabyteDb && hosts.Length > 1)
+        {
+            var expectedMigration = applied.Count > 0 ? applied[^1] : SchemaMigrations.Discover(ProviderAssembly)[^1].Name;
+            await YugabyteCatalogConvergence.WaitForClusterAsync(
+                connectionString,
+                hosts,
+                targetCatalogVersion,
+                async (peerConn, commandTimeoutSeconds, token) =>
+                {
+                    if (
+                        expectedRoutines is { } routines
+                        && await CountSchemaRoutinesAsync(peerConn, schema, commandTimeoutSeconds, token) < routines
+                    )
+                    {
+                        return false;
+                    }
+
+                    var names = (
+                        await new SchemaOperations(
+                            peerConn,
+                            new SqlResourceCatalog(DialectToken, schema),
+                            commandTimeoutSeconds
+                        ).ListAppliedMigrationsAsync(transaction: null, token)
+                    ).Names;
+                    return names.Contains(expectedMigration);
+                },
+                $"schema '{schema}' migration '{expectedMigration}'",
+                ct
+            );
+        }
+
+        return applied;
+    }
+
+    private static async Task<(long? TargetCatalogVersion, long? ExpectedRoutines)> ReadYugabytePostApplyTargetAsync(
+        NpgsqlConnection conn,
+        string schema,
+        bool readRoutineCount,
+        int retryAttempts,
+        CancellationToken ct
+    )
+    {
+        try
+        {
+            return await DeadlockRetry.RunAsync(
+                async token =>
+                {
+                    var target = await YugabyteCatalogConvergence.TryReadMasterCatalogVersionAsync(
+                        conn,
+                        SchemaMigrations.CommandTimeoutSeconds,
+                        token
+                    )
+                        ?? await YugabyteCatalogConvergence.TryReadLocalCatalogVersionAsync(
+                            conn,
+                            SchemaMigrations.CommandTimeoutSeconds,
+                            token
+                        );
+                    long? routines = readRoutineCount
+                        ? await CountSchemaRoutinesAsync(conn, schema, SchemaMigrations.CommandTimeoutSeconds, token)
+                        : null;
+                    return (target, routines);
+                },
+                new PostgresDialect().IsTransientConflict,
+                retryAttempts,
+                ct
+            );
+        }
+        catch (PostgresException ex) when (new PostgresDialect().IsTransientConflict(ex))
+        {
+            // Never let an exhausted probe conflict propagate into the outer ApplyAsync retry loop after commit.
+            return (null, null);
+        }
+    }
+
+    private static async Task<long> CountSchemaRoutinesAsync(
+        NpgsqlConnection conn,
+        string schema,
+        int commandTimeoutSeconds,
+        CancellationToken ct
+    )
+    {
+        await using var cmd = new NpgsqlCommand(
+            "SELECT count(*) FROM pg_proc p INNER JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = @p_schema",
+            conn
+        )
+        {
+            CommandTimeout = commandTimeoutSeconds,
+        };
+        cmd.Parameters.Add(new NpgsqlParameter("@p_schema", NpgsqlTypes.NpgsqlDbType.Text) { Value = schema });
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -73,15 +200,22 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
     /// timeout, as every statement before it runs: Npgsql bounds a transaction's own commit by the connection string's
     /// Command Timeout, and CockroachDB runs the install's schema changes at the commit.
     /// </summary>
-    internal static async Task<InstallTransaction> PrepareInstallAsync(NpgsqlConnection connection, CancellationToken ct)
+    internal static async Task<InstallTransaction> PrepareInstallAsync(NpgsqlConnection connection, CancellationToken ct) =>
+        CreateInstallTransaction(connection, await DetectServerAsync(connection, ct));
+
+    internal static async Task<PostgresServer> DetectServerAsync(NpgsqlConnection connection, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand("SELECT version()", connection) { CommandTimeout = SchemaMigrations.CommandTimeoutSeconds };
+        return ServerOf((string)(await cmd.ExecuteScalarAsync(ct))!);
+    }
+
+    private static InstallTransaction CreateInstallTransaction(NpgsqlConnection connection, PostgresServer server) =>
         // CockroachDB commits an open transaction before each schema change while autocommit_before_ddl is on, which ends
         // the installer lock mid-install. With it off, a READ COMMITTED transaction answers DDL after any other statement
         // with "0A000: to use multi-statement transactions involving a schema change under weak isolation levels, enable
         // the autocommit_before_ddl setting" and turns SERIALIZABLE when DDL comes first, so the install runs SERIALIZABLE
         // there. SET LOCAL ends with the transaction, so a pooled session never carries it on, No Reset On Close or not.
-        return ServerOf((string)(await cmd.ExecuteScalarAsync(ct))!) == PostgresServer.CockroachDb
+        server == PostgresServer.CockroachDb
             ? new(
                 IsolationLevel.Serializable,
                 async (transaction, token) =>
@@ -99,7 +233,6 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
                 CommitAsStatement: true
             )
             : new(IsolationLevel.Unspecified, PrepareAsync: null, CommitAsStatement: true);
-    }
 
     /// <summary>The server that answers <paramref name="version"/> to <c>SELECT version()</c>.</summary>
     internal static PostgresServer ServerOf(string version) =>

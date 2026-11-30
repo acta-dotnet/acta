@@ -67,6 +67,13 @@ public sealed class CommandTextCompositionTests
         // before the connection is opened.
         ["Acta.Postgres/Services/PostgresSchemaMigrator.cs::EnsureDatabaseAndApplyAsync"] = (1, "database name, ValidateDatabaseName"),
         ["Acta.SqlServer/Services/SqlServerSchemaMigrator.cs::EnsureDatabaseAndApplyAsync"] = (1, "database name, ValidateDatabaseName"),
+        // CockroachDB schema_locked toggle around atomic migrations. ALTER TABLE takes no parameters for
+        // identifiers; database is double-quote escaped, schema and table pass ValidateBareIdentifier on
+        // the lines above, and the boolean value is chosen from two compile-time literals.
+        ["Acta.Postgres/Services/CockroachSchemaLock.cs::SetSchemaLockedAsync"] = (
+            1,
+            "database escaped + schema and table bare-identifier validated"
+        ),
         // The unparented enqueue. The loaded script loses its marked child-only statement and gains
         // nothing: the result is a substring of embedded SQL, so no runtime value can enter it.
         ["Acta.Sqlite/Services/SqliteDialect.cs::BindEnqueueJob"] = (1, "embedded SQL with a marked section removed"),
@@ -217,6 +224,13 @@ public sealed class CommandTextCompositionTests
             // The database name the bootstrap DDL interpolates into quoted and bracketed contexts.
             ("src/Acta.Postgres/Services/PostgresSchemaMigrator.cs", "SqlIdentifierSyntax.ValidateDatabaseName(databaseName"),
             ("src/Acta.SqlServer/Services/SqlServerSchemaMigrator.cs", "SqlIdentifierSyntax.ValidateDatabaseName(databaseName"),
+            // The database, schema, and table names CockroachDB schema_locked DDL interpolates.
+            ("src/Acta.Postgres/Services/CockroachSchemaLock.cs", "SqlIdentifierSyntax.ValidateBareIdentifier(schema"),
+            ("src/Acta.Postgres/Services/CockroachSchemaLock.cs", "SqlIdentifierSyntax.ValidateBareIdentifier(table"),
+            (
+                "src/Acta.Postgres/Services/CockroachSchemaLock.cs",
+                "conn.Database.Replace(\"\\\"\", \"\\\"\\\"\", StringComparison.Ordinal)"
+            ),
             // The schema the SQLite earlier-candidate probe renders, validated before the file opens.
             ("src/Acta.Sqlite/Services/SqliteSchemaMigrator.cs", "SqlIdentifierSyntax.ValidateBareIdentifier(schema, paramName)"),
         ];
