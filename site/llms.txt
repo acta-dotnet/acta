@@ -151,7 +151,7 @@ public static class ShippingHandlers
   one real job, exactly as above.
 - Existing app: inspect its hosting and database first and preserve both. Add the matching
   provider package (`Acta.Postgres` / `Acta.SqlServer` / `Acta.Sqlite`) and register with the
-  existing connection string; do not change the host type to add Acta.
+  existing connection string; do not change the host type to add Acta. `Acta.Postgres` (`UsePostgres`) also runs on CockroachDB and YugabyteDB with automatic server detection and no separate registration (conformance on one node + 3-node failover verified locally per release; release chaos validation and the published benchmark stay on PostgreSQL, SQL Server, and SQLite). CockroachDB requires `READ COMMITTED` (`Options=-c default_transaction_isolation=read\ committed` or database/role default; startup and owned sessions refuse `SERIALIZABLE`), and YugabyteDB requires `yb_enable_read_committed_isolation = true` (default in v2025.2+) and `durable_wal_write = true`.
 - Producer and worker in the same assembly: typed `EnqueueAsync` plus `j.Run<TManifest>(...)`, as
   above. This is the default.
 - A manifest is per assembly: every `[Job]` in a project lands in its one manifest, and `j.Run<TManifest>("ns")` registers

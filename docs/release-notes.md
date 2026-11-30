@@ -47,6 +47,8 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 ### Additions
 
 - PostgreSQL 16 is supported. CI runs the conformance suite on 16, 17, 18 and 19.
+- `Acta.Postgres` (`UsePostgres`) now runs on CockroachDB and YugabyteDB with automatic server detection and no separate registration. Verified locally with the PostgreSQL conformance suite on one node (named-argument `=>` direct-SQL recipes skipped on CockroachDB in favor of positional direct-SQL tests) and 3-node cluster member-stop failover and cross-node stamp checks in Acta Verify; release chaos validation and the published benchmark stay on PostgreSQL, SQL Server, and SQLite ([compatibility and support](./compatibility-and-support.md)).
+- On CockroachDB, `Acta.Postgres` verifies effective `transaction_isolation = 'read committed'` once per session on first open and during migration and startup preflight, failing fast on `SERIALIZABLE` (under which CockroachDB ignores `FOR SHARE` execution fences and refuses laned enqueues). An external outbox source on CockroachDB may remain `SERIALIZABLE`.
 - Acta's PostgreSQL SQL creates no temp table, so the workers' login needs no `TEMPORARY` privilege on the database.
 - On PostgreSQL, `DeadlockRetryAttempts` also replays an operation the server aborted with a serialization failure, `40001`, as it replays a deadlock victim. A caller's own transaction still gets one attempt.
 - `JobsOptions.Retention` takes any whole number of hours from 1 hour to 24,855 days, where it took whole days from 1 to 3,650.

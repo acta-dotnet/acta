@@ -53,7 +53,9 @@ Ask these in order and stop at the first yes.
 - Work for one customer, order, or device must run one job at a time, in order. Lanes give you the
   semantics of SQS FIFO message groups on your own database.
 - SQL Server or PostgreSQL, in a [supported version](./compatibility-and-support.md), is already part
-  of the system and can own the durable state, or the deployment is one process and SQLite can.
+  of the system and can own the durable state (`Acta.Postgres` also runs on CockroachDB and YugabyteDB;
+  see the support tier in [compatibility and support](./compatibility-and-support.md)), or the deployment
+  is one process and SQLite can.
 - You want background work to be inspectable as rows, events, schedules, leases, and checkpoints.
 
 ## Do not use Acta when

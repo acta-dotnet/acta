@@ -58,6 +58,8 @@ Execution is at-least-once, and a handler re-enters from the top with its comple
 - **`OnFinalFailure` and `Info` never alert on a permanent job's ordinary failures**, which return it to `Idle` instead of landing Failed. Use `OnFailure` for recurring work.
 - **A permanent job whose firing fails for good keeps its automatic alert open at `Failures`** after its next healthy firing, restarted or not: admission resets the failure count that marks a success as a recovery. A firing that recovers on a retry within its budget does resolve. Otherwise resolve the alert by hand, or run the definition at `Audit`, where every success is recorded. One-shot jobs auto-resolve at every level.
 - **The alert projector assumes the database clock never steps backwards.** After a step, failures stamped below the cursor are missed. Repair by setting the `alerts-cursor` variable of the namespace's `sys.alerts` job in `checkpoints` to `{"Ticks":<UTC ticks of an instant before the step>,"ExecutionNumber":0,"EventId":0}`, no further back than `Retention`.
+- **On multi-node CockroachDB and YugabyteDB, event timestamps reflect each node's clock and `event_id` does not order across nodes.** `created_at_utc` comes from `now()` on the node executing the transaction, and `jobs.job_id` and `events.event_id` sequences cache per node or session (`CACHE 100`), so sequential transitions written through different nodes frequently carry inverted `event_id` values (observed in 40 of 60 cross-node pairs on 3-node CockroachDB under synchronized container clocks, while timestamps remained monotonic and alert order held). Keep node clocks tightly synchronized: clock skew wider than the cluster's uncertainty bound can still stamp a later transition on a slower node ahead of an earlier one. Events written inside one transaction also list in no fixed id order on these servers.
+- **On CockroachDB at `READ COMMITTED`, a `complete_executions` call that waited behind a concurrent deploy, retire, or definition override applies the definition's previous settings (failure policy, retirement status, or alert profile) to that one completion.** CockroachDB takes a PL/pgSQL routine's snapshot when the call starts, before the routine acquires its shared schedule advisory lock; the next completion reads the updated definition.
 - **A writer that freezes past twice the command timeout** can commit an event the projector already passed, which is then missed (never wrong). Keep command timeouts the same across the fleet.
 - **A stuck alert projector holds back retention in its namespace.** Retention judges a namespace's finished jobs and its events at the earlier of their cutoff and the instant the namespace's `sys.alerts` projector has read to, one instant for the whole namespace. A projector that is paused, cancelled, or held at an event it skipped as poison therefore keeps every job and event of its namespace from that instant on, however old, until it moves again; alerts, workers, locks, and lanes are swept as usual. Find why the projector stopped: resume `sys.alerts`, or fix the definition whose event it skipped (the `alerts-skip-` variables of the namespace's `sys.alerts` job name the events), or turn that definition's alerts off. The next hourly passes then catch up.
 - **A requeue command can requeue a row a second time.** A relay pass that stalls between planning the command and requeueing its rows, while another pass finishes it and the row is quarantined again, requeues that row once more and records no event for it. The row retries as the operator asked; nothing else changes.
@@ -152,8 +154,8 @@ parallelism, never reproduced in isolation, and 1.0 deliberately changes nothing
 fault sits in the driver's pool, and `Pooling=false` would trade it for a fresh native open per
 connection, a real cost that would need benchmarking first.
 
-Acta requires no ambient isolation level: every mutation is guarded by explicit lock hints or a
-compare-and-swap predicate, so job correctness does not depend on snapshot isolation. On SQL Server it
+Acta does not depend on snapshot isolation: every mutation is guarded by explicit lock hints or a
+compare-and-swap predicate, and its SQL is written for `READ COMMITTED`. On SQL Server it
 runs and is tested with READ_COMMITTED_SNAPSHOT on and off: no Acta statement waits on an
 application's open transaction, except the write-write waits RCSI has too (the same lane, parent
 row, or idempotency key), a lookup of the very job that transaction is still enqueuing, and a
@@ -164,10 +166,21 @@ for a transaction that holds the row, such as a hand edit left open, up to the c
 transaction is changing, and a retire can leave a job another transaction holds at that instant
 unfinished under the retired definition. Acta turns READ_COMMITTED_SNAPSHOT on only in a database its
 development flag has just created, and leaves the setting as it is everywhere else.
-PostgreSQL runs plain Read Committed and SQLite WAL journal
-mode; reverting SQLite to a rollback journal reintroduces a global write lock. An application-imposed Serializable level makes the signal-wait arming race surface as a
-serialization retry rather than resolving in place: safe, but untested. Only the preferred
-configuration is exercised by the conformance suites.
+PostgreSQL runs plain `READ COMMITTED` and SQLite runs WAL journal mode; reverting SQLite to a rollback
+journal reintroduces a global write lock. An application-imposed `SERIALIZABLE` level on PostgreSQL is
+untested and refuses laned enqueues. On **CockroachDB**, **`READ COMMITTED` is required**: CockroachDB
+ignores `FOR SHARE` row locks under `SERIALIZABLE`, which breaks Acta's execution fences, and refuses
+laned enqueues. Acta checks effective `transaction_isolation` once per session on first CockroachDB open
+and during migration and preflight, refusing `SERIALIZABLE` (an external outbox source on CockroachDB may
+remain `SERIALIZABLE` because its inline writes open `READ COMMITTED` blocks). A CockroachDB application
+that keeps `SERIALIZABLE` on its own business connections may still call non-laned root
+`IJobs.EnqueueAsync(tx, ...)` inside its own transaction (laned enqueues throw `EnqueueRejectedException`
+with `Reason = EnqueueRejectionReason.LaneIsolation`; direct SQL sees `ACTA:ENQ_LANE_ISOLATION`); any
+serialization failure (`40001`) inside a caller-owned transaction reaches
+the application, because Acta never retries a caller-owned transaction, and direct-SQL child enqueues
+require `READ COMMITTED`. On **YugabyteDB**, `yb_enable_read_committed_isolation = true` (default from
+v2025.2) is required, and `durable_wal_write = true` is required for durability. Only the supported
+configurations are exercised by the conformance suites.
 
 On SQL Server, sixteen worker processes enqueuing and claiming at about 4,000 jobs a second see short
 stalls, up to about 0.4 s, in which enqueues wait, mostly on SQL Server's throttle for inserts into the

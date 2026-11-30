@@ -12,6 +12,8 @@ What is supported, on what, and how fixes ship.
 | .NET 10 | Build target | Every package targets `net10.0`, the latest .NET LTS, and no other framework, as a policy choice. The release validation, the benchmark, and the Native AOT publish run on it. |
 | .NET 11 | Runs, tested in CI | A `net11.0` application takes the same `net10.0` packages. CI runs the test suites, built for `net10.0`, on the .NET 11 runtime, and builds a `net11.0` application with the .NET 11 SDK that runs a job from the packed packages. The release validation, the benchmark, and Native AOT are .NET 10 only. |
 | PostgreSQL 16+ | Production | Server provider; the right default when multiple processes claim work. CI runs the conformance suite on 16, 17, 18 and 19; the release validation and the benchmark run on 18. Majors before 16 are not supported. |
+| CockroachDB | Runs via `Acta.Postgres` (conformance + 3-node failover) | Uses `Acta.Postgres` (`UsePostgres`) with automatic server detection and no separate registration. Requires `READ COMMITTED` (`Options=-c default_transaction_isolation=read\ committed`, or database/role default with `sql.txn.read_committed_isolation.enabled = true`); startup and owned sessions refuse `SERIALIZABLE`. Verified locally on v26.4 with the PostgreSQL conformance suite on one node (named-argument `=>` direct-SQL recipes skipped; positional direct-SQL calls tested) and 3-node cluster member-stop failover and cross-node stamp checks per release. Release chaos validation and the published benchmark stay on PostgreSQL, SQL Server, and SQLite. |
+| YugabyteDB | Runs via `Acta.Postgres` (conformance + 3-node failover) | Uses `Acta.Postgres` (`UsePostgres`) with automatic server detection and no separate registration. Requires `yb_enable_read_committed_isolation = true` (default in v2025.2+) and `durable_wal_write = true` for durability. Verified locally on v2026.1 with the PostgreSQL conformance suite on one node (transactional DDL rollback, deadlock-counter, and PostgreSQL-only plan/replay specs skipped) and 3-node cluster member-stop failover and cross-node stamp checks per release. Release chaos validation and the published benchmark stay on PostgreSQL, SQL Server, and SQLite. |
 | SQL Server 2019+ | Production | Server provider; the right default when multiple processes claim work. The floor comes from `OPTIMIZE_FOR_SEQUENTIAL_KEY`, which the schema uses. |
 | SQLite 3.51+ | Production | Single node, one process by design; several processes on one machine work but are discouraged. The floor comes from `jsonb_each`, which batch completion uses; the provider checks the engine version at startup and refuses to start below it, and the engine `Microsoft.Data.Sqlite` bundles clears it. For the concurrency ceiling, see [provider choice](./operator-guide.md#provider-choice) and [known limitations](./known-limitations.md). |
 | Redis | Optional | Wakeup transport only, never required. SQL remains the only durable truth. |
@@ -88,12 +90,14 @@ Everything that supports Acta's reliability and performance claims today is firs
 produced by the project, on the project's machine, and published in this repository.
 
 - The test suites: a fast unit gate and a conformance suite run against PostgreSQL, SQL Server, and
-  SQLite on every change ([CONTRIBUTING.md](../CONTRIBUTING.md)).
+  SQLite in CI on every change, and locally against CockroachDB and YugabyteDB ([CONTRIBUTING.md](../CONTRIBUTING.md)).
+- Cluster failover and stamp checks: [Acta Verify](../tools/Acta.Verify/README.md) runs owned 3-node CockroachDB and YugabyteDB member-stop
+  failover (`node-stop`) and cross-node timestamp comparison (`cross-node-stamps`) locally for each release.
 - The release validation: chaos runs that kill a worker every five seconds, then reconcile every job with
-  its expected outcome and judge the database's own events; each release's notes record the scale that ran
+  its expected outcome and judge the database's own events, on PostgreSQL, SQL Server, and SQLite; each release's notes record the scale that ran
   and the verdicts
   ([release notes](./release-notes.md)).
-- The benchmark round: an [Acta Verify](../tools/Acta.Verify/README.md) run on one machine, the latest
+- The benchmark round: an [Acta Verify](../tools/Acta.Verify/README.md) run on one machine on PostgreSQL, SQL Server, and SQLite, the latest
   kept in [benchmark.md](./reference/benchmark.md).
 
 ### What to test first, and where it is already tested

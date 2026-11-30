@@ -76,7 +76,14 @@ resources before another attempt opens. Binding, mapping, and disposal failures 
 evidence and never trigger replay. Connection failures or uncertain commit outcomes are not automatically
 replayed. SQLite's session-owned commit and final teardown remain outside the retry region. The commit of a
 CockroachDB or split YugabyteDB statement batch's block is inside it, as the server's commit of a batch's implicit transaction
-is: a conflict there aborted the batch, which then runs again.
+is: a conflict there aborted the batch, which then runs again. A caller-owned transaction still gets one attempt, so a
+serialization failure (`40001`) inside it surfaces to the caller.
+
+On CockroachDB, `DbSession` verifies effective `transaction_isolation = 'read committed'` once on its first opened
+connection (and PostgreSQL migration and startup preflight check the same), refusing `SERIALIZABLE` because CockroachDB
+ignores `FOR SHARE` row locks there; PostgreSQL and YugabyteDB skip the probe with zero round trips via startup
+parameters. `OutboxSourceDialect` does not enforce it on a CockroachDB outbox source because outbox source writes open
+explicit `READ COMMITTED` transaction blocks and its reads take no row locks.
 
 ## Explicit exceptions and maintenance
 
@@ -655,7 +662,10 @@ Each namespace has one schedule lock, held until its transaction ends: `sp_getap
     registration that waits on that row.
 - A statement that starts after the grant reads committed schedule config, because a read-committed-snapshot statement
   and a PostgreSQL read-committed statement take their snapshot when they start. The config joins therefore take no row
-  locks, and the retirement and orphan filters stay in every reader and writer.
+  locks, and the retirement and orphan filters stay in every reader and writer. On CockroachDB at `READ COMMITTED`, a
+  `complete_executions` routine call keeps its call-start snapshot across the shared schedule lock wait, so a completion
+  that waited behind a concurrent deploy, retire, or definition override applies the definition's previous settings to
+  that one completion ([known limitations](./known-limitations.md#execution-model)).
 - Rows inside it still lock in order: `jobs_state` rows first (own batch and any released parents in id order), then
   `sys.firing` checkpoints and every affected `schedules_state` row in one ascending `schedule_id` pass, then
   `schedules` rows, slots and schedules in id order. Every shared-schedule-lock writer that touches both

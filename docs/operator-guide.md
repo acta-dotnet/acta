@@ -503,6 +503,28 @@ Use SQL Server or PostgreSQL when more than one process will claim work from the
 They are the server providers and the right default for service deployments. A PostgreSQL database
 must keep a deterministic collation, which is the default, so that keys compare exactly.
 
+`Acta.Postgres` (`UsePostgres`) also runs on **CockroachDB** and **YugabyteDB** with automatic server
+detection and no separate registration. Both are tested locally with the PostgreSQL conformance suite
+on one node and with 3-node cluster member-stop failover and cross-node stamp checks per release, while
+CI, release chaos validation, and the published benchmark stay on PostgreSQL, SQL Server, and SQLite
+([compatibility and support](./compatibility-and-support.md)):
+
+- **CockroachDB** requires `READ COMMITTED` (`default_transaction_isolation = 'read committed'`, with
+  cluster setting `sql.txn.read_committed_isolation.enabled = true`, which defaults to `true`). Set
+  `Options=-c default_transaction_isolation=read\ committed` in the Acta connection string, or set the
+  database or role default (`ALTER DATABASE <db> SET default_transaction_isolation = 'read committed'`
+  or `ALTER ROLE <role> SET default_transaction_isolation = 'read committed'`). Acta checks effective
+  `transaction_isolation` once per session on first CockroachDB open and during migration and startup
+  preflight, refusing `SERIALIZABLE` with an error naming the session's isolation level and how to enable
+  `READ COMMITTED` because CockroachDB ignores `FOR SHARE` execution fences and refuses laned enqueues
+  under `SERIALIZABLE`. An external outbox source on
+  CockroachDB may remain `SERIALIZABLE` because its inline writes open `READ COMMITTED` blocks.
+- **YugabyteDB** requires `yb_enable_read_committed_isolation = true` (default in v2025.2+) and
+  `durable_wal_write = true` for durability.
+- On a multi-node CockroachDB or YugabyteDB cluster where the connection string lists node hosts, add
+  `Load Balance Hosts=true;Host Recheck Seconds=0` so sessions spread across nodes and reconnect without
+  Npgsql's 10-second host-recheck delay after a node failure.
+
 Use SQLite when the database is embedded in one process. SQLite is useful for how-tos, local
 exploration, tests, and small single-process tools. Several processes can share one SQLite file on one
 machine, as the demos do, but it is discouraged: they take turns at its one write lock, and an enqueue
@@ -713,8 +735,10 @@ latency, failure rate, and downstream saturation.
 
 ### Database server settings
 
-Acta runs on the server's defaults. Under sustained load these settings help, and Acta's bootstrap
-leaves them to you because each one applies to the whole database or server.
+Acta runs on PostgreSQL and SQL Server defaults (for CockroachDB's required `READ COMMITTED` setting and
+YugabyteDB's `yb_enable_read_committed_isolation` and `durable_wal_write`, see [Provider choice](#provider-choice)).
+Under sustained load these settings help, and Acta's bootstrap leaves them to you because each one applies
+to the whole database or server.
 
 PostgreSQL:
 
@@ -1362,7 +1386,7 @@ Creating work from SQL is a write, so call the installed `enqueue_job` routine i
 resolves the definition, stamps the job ready, and writes the `jobs` and `jobs_state` rows in one
 transaction.
 
-**Postgres**: a set-returning function; call it with named arguments:
+**Postgres** (and **YugabyteDB**): a set-returning function; call it with named arguments:
 
 ```sql
 SELECT job_id, job_ref, action  /* action: 1 inserted, 2 idempotency-deduped */
@@ -1372,6 +1396,24 @@ SELECT job_id, job_ref, action  /* action: 1 inserted, 2 idempotency-deduped */
     p_input          => convert_to('{"invoiceId":42}', 'UTF8')
   );
 ```
+
+**CockroachDB**: named arguments (`=>`) are not supported in function calls, so pass arguments
+positionally with `p_job_ref` first (`gen_random_uuid()` or a specific UUID), followed by namespace,
+job name, and trailing optional parameters in the routine's parameter order:
+
+```sql
+SELECT job_id, job_ref, action  /* action: 1 inserted, 2 idempotency-deduped */
+  FROM acta.enqueue_job(
+    gen_random_uuid(),
+    'billing',
+    'send-invoice',
+    NULL, NULL, NULL, NULL,
+    convert_to('{"invoiceId":42}', 'UTF8')
+  );
+```
+
+On CockroachDB, direct-SQL calls for a laned job (whether the call or the definition names the lane)
+or a child (`p_parent_job_id` / `p_parent_execution_number`) require a `READ COMMITTED` session or transaction.
 
 **SQL Server**, a stored procedure; tags arrive through a table-valued parameter that has no default,
 so declare an empty one even for a tag-free enqueue:
