@@ -47,11 +47,14 @@ internal static class ScheduleReader
             string? timeZone = "UTC";
             string? description = null;
             byte misfireStrategyId = 10;
+            string? misfireStrategyName = "Skip";
             var environments = ImmutableArray<string>.Empty;
             var maxOutstanding = 1;
             byte fullBehaviorId = 10;
+            string? fullBehaviorName = "Wait";
             int? expireAfterSeconds = null;
             byte expireActionId = 0;
+            string? expireActionName = null;
             string? calendar = null;
             string? availability = null;
             string? startAtUtc = null;
@@ -71,6 +74,7 @@ internal static class ScheduleReader
                     // `is int` pattern that never matches a boxed byte and silently drops the value.
                     case "MisfireStrategy" when TryGetEnumByte(named.Value, out var mf):
                         misfireStrategyId = mf;
+                        misfireStrategyName = DeclarableCodeName(named.Value);
                         break;
                     case "Environments" when !named.Value.IsNull:
                         environments = [.. named.Value.Values.Select(v => v.Value as string ?? "")];
@@ -80,12 +84,14 @@ internal static class ScheduleReader
                         break;
                     case "FullBehavior" when TryGetEnumByte(named.Value, out var fb):
                         fullBehaviorId = fb;
+                        fullBehaviorName = DeclarableCodeName(named.Value);
                         break;
                     case "ExpireAfter":
                         expireAfterSeconds = ReadDurationSeconds(named, diagnostics, location, "[Schedule]");
                         break;
                     case "ExpireAction" when TryGetEnumByte(named.Value, out var ea):
                         expireActionId = ea;
+                        expireActionName = DeclarableCodeName(named.Value);
                         break;
                     case "Calendar" when !named.Value.IsNull:
                         calendar = named.Value.Value as string ?? "";
@@ -111,13 +117,16 @@ internal static class ScheduleReader
                     expression,
                     timeZone,
                     misfireStrategyId,
+                    misfireStrategyName,
                     kindName,
                     description,
                     environments,
                     maxOutstanding,
                     fullBehaviorId,
+                    fullBehaviorName,
                     expireAfterSeconds,
                     expireActionId,
+                    expireActionName,
                     calendar,
                     availability,
                     startAtUtc,
@@ -227,13 +236,13 @@ internal static class ScheduleReader
                 ok = false;
             }
 
-            if (ScheduleFullBehaviorIdToName(schedule.FullBehaviorId) is null)
+            if (schedule.FullBehaviorName is null)
             {
                 ReportDiagnostic(spc, ManifestDiagnostics.InvalidScheduleFullBehavior(job, schedule.ScheduleName, schedule.FullBehaviorId));
                 ok = false;
             }
 
-            if (MisfireStrategyIdToName(schedule.MisfireStrategyId) is null)
+            if (schedule.MisfireStrategyName is null)
             {
                 ReportDiagnostic(
                     spc,
@@ -277,7 +286,7 @@ internal static class ScheduleReader
     private static bool ValidateExpiration(SourceProductionContext spc, DiscoveredJob job, DiscoveredSchedule schedule)
     {
         var ok = true;
-        if (schedule.ExpireActionId != 0 && ScheduleExpireActionIdToName(schedule.ExpireActionId) is null)
+        if (schedule.ExpireActionId != 0 && schedule.ExpireActionName is null)
         {
             ReportDiagnostic(spc, ManifestDiagnostics.InvalidScheduleExpireAction(job, schedule.ScheduleName, schedule.ExpireActionId));
             ok = false;
@@ -377,87 +386,10 @@ internal static class ScheduleReader
     internal static bool IsValidScheduleExpression(string expression, string kindName)
     {
         return kindName == "Interval"
-            ? TryParseInterval(expression.Trim(), out var span)
+            ? BackoffExpressionValidator.TryParseDuration(expression, out var span, out _, interval: true)
                 && span >= TimeSpan.FromSeconds(1)
                 && span.Ticks % TimeSpan.TicksPerMillisecond == 0
             : CronExpressionValidator.IsValid(expression);
-    }
-
-    internal static bool TryParseInterval(string e, out TimeSpan span)
-    {
-        span = TimeSpan.Zero;
-        if (e.Length == 0)
-        {
-            return false;
-        }
-        if (e[0] is 'P' or 'p')
-        {
-            // Years and months have no fixed length, and XmlConvert would read them as 365 and 30 days.
-            var time = e.IndexOf('T');
-            var date = time < 0 ? e : e.Substring(0, time);
-            if (date.IndexOf('Y') >= 0 || date.IndexOf('M') >= 0)
-            {
-                return false;
-            }
-
-            try
-            {
-                span = System.Xml.XmlConvert.ToTimeSpan(e);
-                return true;
-            }
-            catch (Exception ex) when (ex is FormatException or OverflowException)
-            {
-                return false;
-            }
-        }
-
-        var i = 0;
-        while (i < e.Length && (char.IsDigit(e[i]) || e[i] == '.'))
-        {
-            i++;
-        }
-        if (i == 0 || i == e.Length || e[i - 1] == '.')
-        {
-            return false;
-        }
-        if (
-            !double.TryParse(
-                e.Substring(0, i),
-                System.Globalization.NumberStyles.AllowDecimalPoint,
-                System.Globalization.CultureInfo.InvariantCulture,
-                out var n
-            )
-        )
-        {
-            return false;
-        }
-        try
-        {
-            switch (e.Substring(i))
-            {
-                case "ms":
-                    span = TimeSpan.FromMilliseconds(n);
-                    return true;
-                case "s":
-                    span = TimeSpan.FromSeconds(n);
-                    return true;
-                case "m":
-                    span = TimeSpan.FromMinutes(n);
-                    return true;
-                case "h":
-                    span = TimeSpan.FromHours(n);
-                    return true;
-                case "d":
-                    span = TimeSpan.FromDays(n);
-                    return true;
-                default:
-                    return false;
-            }
-        }
-        catch (OverflowException)
-        {
-            return false;
-        }
     }
 }
 

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using static Acta.Generators.ActaSchemaGenerator;
+using static Acta.Generators.GeneratorText;
 
 namespace Acta.Generators;
 
@@ -28,13 +29,9 @@ internal static class SchemaSourceWriter
         foreach (var e in entities)
         {
             sb.AppendLine("    /// <summary>");
-            sb.Append("    /// Strongly-typed accessor for <see cref=\"")
-                .Append(e.EntityFqn)
-                .Append("\"/> (<c>")
-                .Append(e.TableName)
-                .AppendLine("</c>).");
+            sb.AppendLine($"    /// Strongly-typed accessor for <see cref=\"{e.EntityFqn}\"/> (<c>{e.TableName}</c>).");
             sb.AppendLine("    /// </summary>");
-            sb.Append("    public static ").Append(Accessor(e)).Append("Table ").Append(Accessor(e)).AppendLine(" { get; } = new();");
+            sb.AppendLine($"    public static {Accessor(e)}Table {Accessor(e)} {{ get; }} = new();");
             sb.AppendLine();
         }
 
@@ -47,7 +44,7 @@ internal static class SchemaSourceWriter
         var byTable = entities.Sort(static (a, b) => string.CompareOrdinal(a.TableName, b.TableName));
         foreach (var e in byTable)
         {
-            sb.Append("        ").Append(Accessor(e)).AppendLine(".Entity,");
+            sb.AppendLine($"        {Accessor(e)}.Entity,");
         }
         sb.AppendLine("    };");
         sb.AppendLine();
@@ -66,11 +63,7 @@ internal static class SchemaSourceWriter
         sb.AppendLine("    {");
         foreach (var e in entities)
         {
-            sb.Append("        if (entityType == typeof(")
-                .Append(e.EntityFqn)
-                .Append(")) return ")
-                .Append(Accessor(e))
-                .AppendLine(".Entity;");
+            sb.AppendLine($"        if (entityType == typeof({e.EntityFqn})) return {Accessor(e)}.Entity;");
         }
         sb.AppendLine("        throw new InvalidOperationException(");
         sb.AppendLine("            $\"Type {entityType.FullName} is not a [DbTable] entity in the Acta assembly.\");");
@@ -95,17 +88,13 @@ internal static class SchemaSourceWriter
 
     internal static void EmitTableClass(StringBuilder sb, EntityInfo e)
     {
-        sb.Append("    public sealed class ").Append(Accessor(e)).AppendLine("Table");
+        sb.AppendLine($"    public sealed class {Accessor(e)}Table");
         sb.AppendLine("    {");
 
         // Column properties (pre-declared so the entity literal below can reference them)
         foreach (var c in e.Columns)
         {
-            sb.Append("        public DbColumnSpec<")
-                .Append(c.ClrPropertyTypeFqn)
-                .Append("> ")
-                .Append(c.AccessorName)
-                .AppendLine(" { get; }");
+            sb.AppendLine($"        public DbColumnSpec<{c.ClrPropertyTypeFqn}> {c.AccessorName} {{ get; }}");
         }
         sb.AppendLine();
 
@@ -113,7 +102,7 @@ internal static class SchemaSourceWriter
         sb.AppendLine("        public DbEntitySpec Entity { get; }");
         sb.AppendLine();
 
-        sb.Append("        public ").Append(Accessor(e)).AppendLine("Table()");
+        sb.AppendLine($"        public {Accessor(e)}Table()");
         sb.AppendLine("        {");
 
         // Column literals
@@ -126,8 +115,8 @@ internal static class SchemaSourceWriter
         // Entity literal
         sb.AppendLine("            Entity = new DbEntitySpec");
         sb.AppendLine("            {");
-        sb.Append("                ClrType = typeof(").Append(e.EntityFqn).AppendLine("),");
-        sb.Append("                TableName = \"").Append(e.TableName).AppendLine("\",");
+        sb.AppendLine($"                ClrType = typeof({e.EntityFqn}),");
+        sb.AppendLine($"                TableName = \"{e.TableName}\",");
         if (e.PageCompression)
         {
             sb.AppendLine("                PageCompression = true,");
@@ -144,20 +133,13 @@ internal static class SchemaSourceWriter
         sb.AppendLine("                {");
         foreach (var c in e.Columns)
         {
-            sb.Append("                    ").Append(c.AccessorName).AppendLine(",");
+            sb.AppendLine($"                    {c.AccessorName},");
         }
         sb.AppendLine("                },");
         // PK
-        sb.Append("                PrimaryKey = new DbPrimaryKeySpec(\"").Append(e.PrimaryKeyName).Append("\", new string[] { ");
-        for (int i = 0; i < e.PrimaryKeyColumns.Length; i++)
-        {
-            if (i > 0)
-            {
-                sb.Append(", ");
-            }
-            sb.Append('"').Append(e.PrimaryKeyColumns[i]).Append('"');
-        }
-        sb.Append(" }, ").Append(e.PrimaryKeyManual ? "true" : "false").Append(')');
+        sb.Append(
+            $"                PrimaryKey = new DbPrimaryKeySpec(\"{e.PrimaryKeyName}\", new string[] {{ {QuotedList(e.PrimaryKeyColumns)} }}, {Bool(e.PrimaryKeyManual)})"
+        );
         var pkInits = new List<string>();
         if (e.PrimaryKeyIdentity is not null)
         {
@@ -185,11 +167,7 @@ internal static class SchemaSourceWriter
         sb.AppendLine("                {");
         foreach (var ck in e.Checks)
         {
-            sb.Append("                    new DbCheckSpec(\"")
-                .Append(ck.Name)
-                .Append("\", ")
-                .Append(StringLiteral(ck.Sql))
-                .AppendLine("),");
+            sb.AppendLine($"                    new DbCheckSpec(\"{ck.Name}\", {StringLiteral(ck.Sql)}),");
         }
         sb.AppendLine("                },");
         // FKs
@@ -197,17 +175,9 @@ internal static class SchemaSourceWriter
         sb.AppendLine("                {");
         foreach (var fk in e.ForeignKeys)
         {
-            sb.Append("                    new DbForeignKeySpec(\"")
-                .Append(fk.Name)
-                .Append("\", \"")
-                .Append(fk.Column)
-                .Append("\", typeof(")
-                .Append(fk.TargetFqn)
-                .Append("), \"")
-                .Append(fk.TargetColumn)
-                .Append("\", DbForeignKeyAction.")
-                .Append(fk.OnDeleteName)
-                .AppendLine("),");
+            sb.AppendLine(
+                $"                    new DbForeignKeySpec(\"{fk.Name}\", \"{fk.Column}\", typeof({fk.TargetFqn}), \"{fk.TargetColumn}\", DbForeignKeyAction.{fk.OnDeleteName}),"
+            );
         }
         sb.AppendLine("                },");
         sb.AppendLine("            };");
@@ -219,46 +189,36 @@ internal static class SchemaSourceWriter
 
     internal static void EmitColumnLiteral(StringBuilder sb, ColumnInfo c)
     {
-        sb.Append("            ").Append(c.AccessorName).Append(" = new DbColumnSpec<").Append(c.ClrPropertyTypeFqn).AppendLine(">(");
+        sb.AppendLine($"            {c.AccessorName} = new DbColumnSpec<{c.ClrPropertyTypeFqn}>(");
         sb.AppendLine("                new DbColumnSpec(");
-        sb.Append("                    Name: \"").Append(c.ColumnName).AppendLine("\",");
-        sb.Append("                    Kind: DbKind.").Append(c.KindName).AppendLine(",");
-        sb.Append("                    Size: ").Append(c.Size?.ToString(CultureInfo.InvariantCulture) ?? "null").AppendLine(",");
-        sb.Append("                    IsNullable: ").Append(c.IsNullable ? "true" : "false").AppendLine(",");
-        sb.Append("                    Default: DbDefault.").Append(c.DefaultName).AppendLine(",");
-        sb.Append("                    IsCoded: ").Append(c.IsCoded ? "true" : "false").AppendLine(",");
-        sb.Append("                    IsPrimaryKey: ").Append(c.IsPrimaryKey ? "true" : "false").AppendLine(",");
-        sb.Append("                    IsIdentity: ").Append(c.IsIdentity ? "true" : "false").AppendLine(",");
-        sb.Append("                    IdentityCache: ").Append(c.IdentityCache.ToString(CultureInfo.InvariantCulture)).AppendLine(",");
-        sb.Append("                    IsConcurrencyToken: ").Append(c.IsConcurrencyToken ? "true" : "false").AppendLine(",");
-        sb.Append("                    EnumTypeName: ").Append(StringLiteral(c.EnumTypeName)).AppendLine(",");
-        sb.Append("                    CodeKind: ").Append(StringLiteral(c.CodeKind)).AppendLine(",");
-        sb.Append("                    ClrPropertyName: ").Append(StringLiteral(c.ClrPropertyName)).AppendLine(",");
-        sb.Append("                    Generated: ").Append(StringLiteral(c.Generated)).AppendLine(",");
-        sb.Append("                    CaseExact: ").Append(c.CaseExact ? "true" : "false").AppendLine("),");
-        sb.Append("                \"p_").Append(c.ColumnName).AppendLine("\");");
+        sb.AppendLine($"                    Name: \"{c.ColumnName}\",");
+        sb.AppendLine($"                    Kind: DbKind.{c.KindName},");
+        sb.AppendLine($"                    Size: {c.Size?.ToString(CultureInfo.InvariantCulture) ?? "null"},");
+        sb.AppendLine($"                    IsNullable: {Bool(c.IsNullable)},");
+        sb.AppendLine($"                    Default: DbDefault.{c.DefaultName},");
+        sb.AppendLine($"                    IsCoded: {Bool(c.IsCoded)},");
+        sb.AppendLine($"                    IsPrimaryKey: {Bool(c.IsPrimaryKey)},");
+        sb.AppendLine($"                    IsIdentity: {Bool(c.IsIdentity)},");
+        sb.AppendLine($"                    IdentityCache: {c.IdentityCache.ToString(CultureInfo.InvariantCulture)},");
+        sb.AppendLine($"                    IsConcurrencyToken: {Bool(c.IsConcurrencyToken)},");
+        sb.AppendLine($"                    EnumTypeName: {StringLiteral(c.EnumTypeName)},");
+        sb.AppendLine($"                    CodeKind: {StringLiteral(c.CodeKind)},");
+        sb.AppendLine($"                    ClrPropertyName: {StringLiteral(c.ClrPropertyName)},");
+        sb.AppendLine($"                    Generated: {StringLiteral(c.Generated)},");
+        sb.AppendLine($"                    CaseExact: {Bool(c.CaseExact)}),");
+        sb.AppendLine($"                \"p_{c.ColumnName}\");");
     }
 
     internal static void EmitIndexLiteral(StringBuilder sb, IndexInfo ix)
     {
-        sb.Append("                    new DbIndexSpec(");
-        sb.AppendLine();
-        sb.Append("                        Name: \"").Append(ix.Name).AppendLine("\",");
-        sb.Append("                        Columns: new string[] { ");
-        for (int i = 0; i < ix.Columns.Length; i++)
-        {
-            if (i > 0)
-            {
-                sb.Append(", ");
-            }
-            sb.Append('"').Append(ix.Columns[i]).Append('"');
-        }
-        sb.AppendLine(" },");
-        sb.Append("                        Descending: ").Append(StringArrayLiteralOrNull(ix.Descending)).AppendLine(",");
-        sb.Append("                        Include: ").Append(StringArrayLiteralOrNull(ix.Include)).AppendLine(",");
-        sb.Append("                        Filter: ").Append(StringLiteral(ix.Filter)).AppendLine(",");
-        sb.Append("                        Usage: ").Append(StringLiteral(ix.Usage)).AppendLine(",");
-        sb.Append("                        IsUnique: ").Append(ix.IsUnique ? "true" : "false").Append(')');
+        sb.AppendLine("                    new DbIndexSpec(");
+        sb.AppendLine($"                        Name: \"{ix.Name}\",");
+        sb.AppendLine($"                        Columns: new string[] {{ {QuotedList(ix.Columns)} }},");
+        sb.AppendLine($"                        Descending: {StringArrayLiteralOrNull(ix.Descending)},");
+        sb.AppendLine($"                        Include: {StringArrayLiteralOrNull(ix.Include)},");
+        sb.AppendLine($"                        Filter: {StringLiteral(ix.Filter)},");
+        sb.AppendLine($"                        Usage: {StringLiteral(ix.Usage)},");
+        sb.Append($"                        IsUnique: {Bool(ix.IsUnique)})");
         if (ix.OptimizeForSequentialKey)
         {
             sb.Append(" { OptimizeForSequentialKey = true }");
@@ -266,20 +226,13 @@ internal static class SchemaSourceWriter
         sb.AppendLine(",");
     }
 
-    internal static string StringArrayLiteralOrNull(ImmutableArray<string> arr)
-    {
-        if (arr.IsDefaultOrEmpty)
-        {
-            return "null";
-        }
-        var inner = string.Join(", ", arr.Select(s => "\"" + s + "\""));
-        return "new string[] { " + inner + " }";
-    }
+    internal static string StringArrayLiteralOrNull(EquatableArray<string> arr) =>
+        arr.Length == 0 ? "null" : "new string[] { " + QuotedList(arr) + " }";
 
-    internal static string StringLiteral(string? s)
-    {
-        return s is null ? "null" : "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
-    }
+    /// <summary>The names quoted as they are and joined by commas.</summary>
+    private static string QuotedList(EquatableArray<string> names) => string.Join(", ", names.Select(s => "\"" + s + "\""));
+
+    private static string Bool(bool value) => value ? "true" : "false";
 
     internal static string EmitEntityBinder(ImmutableArray<EntityInfo> entities)
     {
@@ -300,11 +253,7 @@ internal static class SchemaSourceWriter
         sb.AppendLine("    {");
         foreach (var e in entities)
         {
-            sb.Append("        if (typeof(TEntity) == typeof(")
-                .Append(e.EntityFqn)
-                .Append(")) return (TEntity)(object)Bind")
-                .Append(e.EntityName)
-                .AppendLine("(reader);");
+            sb.AppendLine($"        if (typeof(TEntity) == typeof({e.EntityFqn})) return (TEntity)(object)Bind{e.EntityName}(reader);");
         }
         sb.AppendLine("        throw new InvalidOperationException(");
         sb.AppendLine("            $\"No generated binder for {typeof(TEntity).FullName}\");");
@@ -323,14 +272,14 @@ internal static class SchemaSourceWriter
 
     internal static void EmitBinder(StringBuilder sb, EntityInfo e)
     {
-        sb.Append("    private static ").Append(e.EntityFqn).Append(" Bind").Append(e.EntityName).AppendLine("(DbDataReader r)");
+        sb.AppendLine($"    private static {e.EntityFqn} Bind{e.EntityName}(DbDataReader r)");
         sb.AppendLine("    {");
-        sb.Append("        return new ").Append(e.EntityFqn).AppendLine();
+        sb.AppendLine($"        return new {e.EntityFqn}");
         sb.AppendLine("        {");
         for (int i = 0; i < e.Columns.Length; i++)
         {
             var c = e.Columns[i];
-            sb.Append("            ").Append(c.ClrPropertyName).Append(" = ").Append(BindExpression(c, i)).AppendLine(",");
+            sb.AppendLine($"            {c.ClrPropertyName} = {BindExpression(c, i)},");
         }
         sb.AppendLine("        };");
         sb.AppendLine("    }");

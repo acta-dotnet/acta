@@ -28,7 +28,7 @@ internal static class CodeFamilyReader
         {
             diagnostics.Add(
                 new DiagnosticRecord(
-                    "ACTA0201",
+                    CodeFamilyDeclaration,
                     $"Enum `{enumType.Name}` declares `[Code]` members but is missing `[CodeKind(\"...\")]`. "
                         + $"Add `[CodeKind(\"kebab-name\")]` to the enum, where the kebab name matches the "
                         + $"stable `code_kind` discriminator documented in docs/reference/code-families.md.",
@@ -42,7 +42,7 @@ internal static class CodeFamilyReader
         {
             diagnostics.Add(
                 new DiagnosticRecord(
-                    "ACTA0201",
+                    CodeFamilyDeclaration,
                     $"`[CodeKind(\"{declaredKind}\")]` on `{enumType.Name}` must match kebab "
                         + $"(`[a-z][a-z0-9-]*`) optionally dotted (`.<kebab>`).",
                     Fatal: true
@@ -69,7 +69,7 @@ internal static class CodeFamilyReader
             {
                 diagnostics.Add(
                     new DiagnosticRecord(
-                        "ACTA0202",
+                        CodeValue,
                         $"`{enumType.Name}.{hit.MemberName}` value `{hit.Id}` is outside the closed-byte assignment range 0..254; 255 is permanently invalid."
                     )
                 );
@@ -78,7 +78,7 @@ internal static class CodeFamilyReader
             {
                 diagnostics.Add(
                     new DiagnosticRecord(
-                        "ACTA0202",
+                        CodeValue,
                         $"`{enumType.Name}.{hit.MemberName}` Code `{hit.Code}` must match kebab (`[a-z][a-z0-9-]*`) optionally dotted (`.<kebab>`)."
                     )
                 );
@@ -88,7 +88,7 @@ internal static class CodeFamilyReader
             {
                 diagnostics.Add(
                     new DiagnosticRecord(
-                        "ACTA0203",
+                        DuplicateCodeValue,
                         $"`{enumType.Name}.{hit.MemberName}` Code `{hit.Code}` duplicates another member in the same family."
                     )
                 );
@@ -98,7 +98,7 @@ internal static class CodeFamilyReader
             {
                 diagnostics.Add(
                     new DiagnosticRecord(
-                        "ACTA0203",
+                        DuplicateCodeValue,
                         $"`{enumType.Name}.{hit.MemberName}` value `{hit.Id}` duplicates another member in the same family."
                     )
                 );
@@ -123,7 +123,7 @@ internal static class CodeFamilyReader
                 || attr.ConstructorArguments[1].Value is not string code
             )
             {
-                diagnostics.Add(new DiagnosticRecord("ACTA0204", $"`{enumType.Name}` has an invalid `[ReservedCode]` declaration."));
+                diagnostics.Add(new DiagnosticRecord(ReservedCodeValue, $"`{enumType.Name}` has an invalid `[ReservedCode]` declaration."));
                 continue;
             }
 
@@ -132,7 +132,7 @@ internal static class CodeFamilyReader
             {
                 diagnostics.Add(
                     new DiagnosticRecord(
-                        "ACTA0204",
+                        ReservedCodeValue,
                         $"`{enumType.Name}` reserved code `{code}` / `{id}` must use a valid textual code and an id in 0..254."
                     )
                 );
@@ -156,14 +156,17 @@ internal static class CodeFamilyReader
             if (!reservedIds.Add(reservation.Id) || !reservedCodes.Add(reservation.Code))
             {
                 diagnostics.Add(
-                    new DiagnosticRecord("ACTA0204", $"`{enumName}` repeats reserved id `{reservation.Id}` or code `{reservation.Code}`.")
+                    new DiagnosticRecord(
+                        ReservedCodeValue,
+                        $"`{enumName}` repeats reserved id `{reservation.Id}` or code `{reservation.Code}`."
+                    )
                 );
             }
             if (codes.Any(c => c.Id == reservation.Id || string.Equals(c.Code, reservation.Code, StringComparison.Ordinal)))
             {
                 diagnostics.Add(
                     new DiagnosticRecord(
-                        "ACTA0204",
+                        ReservedCodeValue,
                         $"`{enumName}` reuses reserved id `{reservation.Id}` or textual code `{reservation.Code}`. Tombstones are immutable."
                     )
                 );

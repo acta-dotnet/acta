@@ -329,6 +329,42 @@ public sealed class DbProjectionGeneratorTests
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
     }
 
+    [Fact]
+    public void An_edit_to_another_file_reruns_no_output()
+    {
+        var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+        var compilation = CSharpCompilation.Create(
+            "DbProjectionGeneratorTests",
+            [
+                CSharpSyntaxTree.ParseText(Stubs, parseOptions, cancellationToken: TestContext.Current.CancellationToken),
+                CSharpSyntaxTree.ParseText(
+                    """
+                    namespace GenTests;
+                    using Acta;
+
+                    [DbProjection]
+                    internal sealed record PositionalRow(int Id, string Name);
+
+                    internal sealed record ExternalOutcome(int Id, string DisplayName);
+
+                    internal static class Caller
+                    {
+                        internal static object Read() => DbProjectionResolver.Resolve<ExternalOutcome>();
+                    }
+                    """,
+                    parseOptions,
+                    cancellationToken: TestContext.Current.CancellationToken
+                ),
+            ],
+            ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+                .Split(Path.PathSeparator)
+                .Select(p => MetadataReference.CreateFromFile(p)),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)
+        );
+
+        GeneratorRerun.AssertNoOutputReruns(new DbProjectionGenerator(), compilation);
+    }
+
     private static (GeneratorDriverRunResult Result, Compilation Compilation) RunGenerator(string projectionSource)
     {
         var referencePaths = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);

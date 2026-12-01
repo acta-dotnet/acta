@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using static Acta.Generators.ActaManifestGenerator;
+using static Acta.Generators.ManifestDiagnostics;
 
 namespace Acta.Generators;
 
@@ -17,7 +18,13 @@ internal static class JobSignatureReader
         {
             if (ByReferenceModifier(p.RefKind) is { } modifier)
             {
-                diagnostics.Add(ManifestDiagnostics.ByReferenceParameter(method, p, modifier, location));
+                diagnostics.Add(
+                    new(
+                        InvalidSignature,
+                        $"`[Job]` method `{method.Name}` declares parameter `{modifier} {p.Type.ToDisplayString()} {p.Name}` by reference. The generated manifest passes every argument by value; remove the `{modifier}` modifier.",
+                        location
+                    )
+                );
             }
         }
 
@@ -50,7 +57,13 @@ internal static class JobSignatureReader
                     }
                     else if (hasCancellationToken)
                     {
-                        diagnostics.Add(ManifestDiagnostics.InvalidParameterOrder(method, location));
+                        diagnostics.Add(
+                            new(
+                                InvalidSignature,
+                                $"`[Job]` method `{method.Name}` has an invalid parameter order. Canonical order is `Handle(TIn, JobContext?, CancellationToken?)`; `JobContext` must precede `CancellationToken`.",
+                                location
+                            )
+                        );
                     }
                     hasJobContext = true;
                     break;
@@ -64,7 +77,13 @@ internal static class JobSignatureReader
                     break;
 
                 default:
-                    diagnostics.Add(ManifestDiagnostics.ExtraParameter(method, p, location));
+                    diagnostics.Add(
+                        new(
+                            InvalidSignature,
+                            $"`[Job]` method `{method.Name}` declares parameter `{p.Type.ToDisplayString()} {p.Name}` after `JobContext` or `CancellationToken`. Input parameters come first, then the optional `JobContext` and `CancellationToken`; resolve dependencies through constructor injection.",
+                            location
+                        )
+                    );
                     break;
             }
         }
@@ -102,11 +121,23 @@ internal static class JobSignatureReader
         {
             if (IsForbiddenInputType(p.Type))
             {
-                diagnostics.Add(ManifestDiagnostics.ForbiddenInputType(method, p.Type, location));
+                diagnostics.Add(
+                    new(
+                        InvalidSignature,
+                        $"`[Job]` method `{method.Name}` declares its input as `{p.Type.ToDisplayString()}`, which is a forbidden framework type. The first parameter is `TIn` (use a parameterless record, e.g. `record Reconcile;`, for payload-less jobs); `JobContext`, `CancellationToken`, `IServiceProvider`, `Task`/`ValueTask`, and ref-like types are reserved.",
+                        location
+                    )
+                );
             }
             else if (parameters.InputParameters.Length > 1 && p.Type.TypeKind == TypeKind.Interface && !IsEnumerable(p.Type))
             {
-                diagnostics.Add(ManifestDiagnostics.InterfaceArgument(method, p, location));
+                diagnostics.Add(
+                    new(
+                        InvalidSignature,
+                        $"`[Job]` method `{method.Name}` takes `{p.Type.ToDisplayString()} {p.Name}` among several input parameters, which the generated argument record serializes as one input, and an interface reads as a dependency rather than a value. Resolve dependencies through constructor injection, or take one input record.",
+                        location
+                    )
+                );
             }
         }
     }
@@ -173,7 +204,13 @@ internal static class JobSignatureReader
     {
         if (parameters?.HasJobContext == true)
         {
-            diagnostics.Add(ManifestDiagnostics.SyncWithJobContext(method, location));
+            diagnostics.Add(
+                new(
+                    InvalidSignature,
+                    $"`[Job]` method `{method.Name}` declares `JobContext` but returns synchronously. The calls on `JobContext` are asynchronous; return `Task`/`Task<TResult>`/`ValueTask`/`ValueTask<TResult>`.",
+                    location
+                )
+            );
         }
     }
 
@@ -213,7 +250,13 @@ internal static class JobSignatureReader
             )
         )
         {
-            diagnostics.Add(ManifestDiagnostics.NestedAwaitableReturn(method, resultType, location));
+            diagnostics.Add(
+                new(
+                    InvalidSignature,
+                    $"`[Job]` method `{method.Name}` returns a nested awaitable (`{resultType.ToDisplayString()}`). Unwrap the inner task: return `Task<T>` / `ValueTask<T>` where `T` is the durable result.",
+                    location
+                )
+            );
         }
 
         return new ReturnTypeModel(resultType, invocationKind);
@@ -269,16 +312,12 @@ internal static class JobSignatureReader
             return false;
         }
 
-        for (var t = (ITypeSymbol?)nt; t is not null && t.SpecialType != SpecialType.System_Object; t = t.BaseType)
-        {
-            // A get-only property is state too: a constructor can set it, and a type from a
-            // referenced assembly shows no private backing field.
-            if (t.GetMembers().Any(m => m is IFieldSymbol or IPropertySymbol && !m.IsStatic && !m.IsImplicitlyDeclared))
-            {
-                return false;
-            }
-        }
-        return true;
+        // A get-only property is state too: a constructor can set it, and a type from a
+        // referenced assembly shows no private backing field.
+        return !GeneratorSymbols
+            .SelfAndBaseTypes(nt)
+            .TakeWhile(t => t.SpecialType != SpecialType.System_Object)
+            .Any(t => t.GetMembers().Any(m => m is IFieldSymbol or IPropertySymbol && !m.IsStatic && !m.IsImplicitlyDeclared));
     }
 
     /// <summary>

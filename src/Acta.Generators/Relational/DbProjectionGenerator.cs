@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Text;
+using static Acta.Generators.GeneratorSymbols;
 using static Acta.Generators.ProjectionReader;
 using static Acta.Generators.ProjectionSourceWriter;
 
@@ -75,7 +75,7 @@ public sealed class DbProjectionGenerator : IIncrementalGenerator
 
     internal static void Emit(SourceProductionContext spc, ImmutableArray<ProjectionInfo> projections)
     {
-        var emittable = projections.Where(static p => p.Diagnostics.IsDefaultOrEmpty).ToArray();
+        var emittable = projections.Where(static p => p.Diagnostics.Length == 0).ToArray();
         if (emittable.Length == 0)
         {
             return;
@@ -96,8 +96,8 @@ public sealed class DbProjectionGenerator : IIncrementalGenerator
         string TypeFqn,
         string MethodName,
         bool ByName,
-        ImmutableArray<ProjectionMemberInfo> Members,
-        ImmutableArray<DiagnosticInfo> Diagnostics
+        EquatableArray<ProjectionMemberInfo> Members,
+        EquatableArray<DiagnosticInfo> Diagnostics
     )
     {
         public string ColumnsName => TypeName + "Columns";
@@ -153,11 +153,9 @@ public sealed class DbProjectionGenerator : IIncrementalGenerator
             if (kind == ProjectionMemberKind.Unsupported)
             {
                 diagnostics.Add(
-                    new DiagnosticInfo(
-                        ProjectionDeclaration.Id,
-                        location,
-                        $"[DbProjection] parameter '{parameter.Name}' has unsupported type '{parameter.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}'."
-                    )
+                    ProjectionDeclaration,
+                    location,
+                    $"[DbProjection] parameter '{parameter.Name}' has unsupported type '{parameter.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}'."
                 );
                 return null;
             }
@@ -167,63 +165,25 @@ public sealed class DbProjectionGenerator : IIncrementalGenerator
             return new ProjectionMemberInfo(parameter.Name, isNullable, kind, enumTypeFqn, decoderFqn, refTypeFqn);
         }
 
-        internal static (bool IsNullable, ITypeSymbol NonNullableType) AnalyzeType(ITypeSymbol type)
-        {
-            if (type is INamedTypeSymbol nt && nt.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+        internal static ProjectionMemberKind KindOf(ITypeSymbol type) =>
+            type.SpecialType switch
             {
-                return (true, nt.TypeArguments[0]);
-            }
-
-            if (type.IsValueType)
-            {
-                return (false, type);
-            }
-
-            return (type.NullableAnnotation == NullableAnnotation.Annotated, type);
-        }
-
-        internal static ProjectionMemberKind KindOf(ITypeSymbol type)
-        {
-            if (type.SpecialType == SpecialType.System_Boolean)
-            {
-                return ProjectionMemberKind.Boolean;
-            }
-            if (type.SpecialType == SpecialType.System_Byte)
-            {
-                return ProjectionMemberKind.Byte;
-            }
-            if (type.SpecialType == SpecialType.System_Int32)
-            {
-                return ProjectionMemberKind.Int32;
-            }
-            if (type.SpecialType == SpecialType.System_Int64)
-            {
-                return ProjectionMemberKind.Int64;
-            }
-            if (type.SpecialType == SpecialType.System_String)
-            {
-                return ProjectionMemberKind.String;
-            }
-            if (type.ToDisplayString() == "System.Guid")
-            {
-                return ProjectionMemberKind.Guid;
-            }
-            if (type.ToDisplayString() == "System.DateTime")
-            {
-                return ProjectionMemberKind.UtcInstant;
-            }
-            if (IsRef(type))
-            {
-                return ProjectionMemberKind.Ref;
-            }
-            if (IsByteArray(type))
-            {
-                return ProjectionMemberKind.Bytes;
-            }
-            return IsNamedGeneric(type, "System.ReadOnlyMemory<T>") && IsByteType(((INamedTypeSymbol)type).TypeArguments[0])
-                ? ProjectionMemberKind.ReadOnlyMemoryBytes
-                : ProjectionMemberKind.Unsupported;
-        }
+                SpecialType.System_Boolean => ProjectionMemberKind.Boolean,
+                SpecialType.System_Byte => ProjectionMemberKind.Byte,
+                SpecialType.System_Int32 => ProjectionMemberKind.Int32,
+                SpecialType.System_Int64 => ProjectionMemberKind.Int64,
+                SpecialType.System_String => ProjectionMemberKind.String,
+                _ => type.ToDisplayString() switch
+                {
+                    "System.Guid" => ProjectionMemberKind.Guid,
+                    "System.DateTime" => ProjectionMemberKind.UtcInstant,
+                    _ when IsRef(type) => ProjectionMemberKind.Ref,
+                    _ when IsByteArray(type) => ProjectionMemberKind.Bytes,
+                    _ when IsNamedGeneric(type, "System.ReadOnlyMemory<T>") && IsByteType(((INamedTypeSymbol)type).TypeArguments[0]) =>
+                        ProjectionMemberKind.ReadOnlyMemoryBytes,
+                    _ => ProjectionMemberKind.Unsupported,
+                },
+            };
 
         // A ref is a struct built from a Guid and the ledger it is addressed to: JobRef, AlertRef, WorkerRef.
         internal static bool IsRef(ITypeSymbol type) =>
@@ -256,29 +216,5 @@ public sealed class DbProjectionGenerator : IIncrementalGenerator
         String,
         Bytes,
         ReadOnlyMemoryBytes,
-    }
-
-    internal readonly record struct DiagnosticInfo(string DescriptorId, LocationInfo Location, string Message)
-    {
-        public Diagnostic ToDiagnostic()
-        {
-            var descriptor = DescriptorId switch
-            {
-                "ACTA0501" => ProjectionDeclaration,
-                _ => throw new InvalidOperationException($"Unknown ACTA05xx descriptor '{DescriptorId}'."),
-            };
-            return Diagnostic.Create(descriptor, Location.ToLocation(), Message);
-        }
-    }
-
-    internal readonly record struct LocationInfo(string FilePath, TextSpan TextSpan, LinePositionSpan LineSpan)
-    {
-        public static LocationInfo From(Location location)
-        {
-            var line = location.GetLineSpan();
-            return new LocationInfo(line.Path, location.SourceSpan, line.Span);
-        }
-
-        public Location ToLocation() => string.IsNullOrEmpty(FilePath) ? Location.None : Location.Create(FilePath, TextSpan, LineSpan);
     }
 }

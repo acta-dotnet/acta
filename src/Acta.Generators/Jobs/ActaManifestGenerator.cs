@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using static Acta.Generators.JobPolicyReader;
@@ -535,7 +534,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
 
     internal static void ReportDiagnostic(SourceProductionContext spc, DiagnosticRecord record)
     {
-        spc.ReportDiagnostic(Diagnostic.Create(ManifestDiagnostics.For(record.Id), record.Location, record.Message));
+        spc.ReportDiagnostic(Diagnostic.Create(record.Descriptor, record.Location, record.Message));
     }
 
     internal static bool HasBlockingDiagnostics(DiscoveredJob job) => job.Diagnostics.Any();
@@ -553,7 +552,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
 
     internal sealed record ReturnTypeModel(ITypeSymbol? ResultType, JobInvocationKind InvocationKind);
 
-    internal sealed record DiagnosticRecord(string Id, string Message, Location Location);
+    internal sealed record DiagnosticRecord(DiagnosticDescriptor Descriptor, string Message, Location Location);
 
     internal readonly record struct CustomPayloadFormat(byte Id, string Name, bool ImplementsSerializer, Location Location);
 
@@ -570,92 +569,4 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         ValueTask = 5,
         ValueTaskOfT = 6,
     }
-
-    internal sealed record DiscoveredJob(
-        string JobName,
-        INamedTypeSymbol? HandlerType,
-        string MethodName,
-        string DurableNamesMember,
-        bool IsStaticMethod,
-        ITypeSymbol? InputType,
-        ImmutableArray<IParameterSymbol> InputParameters,
-        ITypeSymbol? ResultType,
-        string InputPayloadFormatName,
-        string? ResultPayloadFormatName,
-        JobInvocationKind InvocationKind,
-        bool RequiresJobContext,
-        bool RequiresCancellationToken,
-        string PriorityName,
-        int MaxAttempts,
-        int? ConcurrencyLimit,
-        string? RateLimit,
-        string? RateName,
-        string? Lane,
-        string EventRecordingName,
-        // This and StatesJobRetention: whether the [Job] names the argument, whatever its value, which EventRecordingName
-        // cannot tell once it folds an omitted one into the default.
-        bool StatesEventRecording,
-        string AlertProfileName,
-        string FiringFailurePolicyName,
-        string ScheduledDeliveryName,
-        byte TenantRequirementId,
-        string? InputTemplateJson,
-        string? Backoff,
-        int? ExecutionTimeoutSeconds,
-        int? DeadlineSeconds,
-        byte DeadlineBehaviorId,
-        int? JobRetentionSeconds,
-        bool StatesJobRetention,
-        string? AlertChannelName,
-        string? RunbookUrl,
-        string? DisplayName,
-        string? Description,
-        ImmutableArray<DiscoveredSchedule> Schedules,
-        Location Location,
-        ImmutableArray<DiagnosticRecord> Diagnostics
-    )
-    {
-        /// <summary>
-        /// Several input parameters: the job's input is a generated argument record of them, named at emit.
-        /// </summary>
-        public bool TakesArguments => InputParameters.Length > 1;
-
-        /// <summary>The global-qualified name of the generated argument record, set at emit when <see cref="TakesArguments"/>.</summary>
-        public string? ArgumentsTypeName { get; init; }
-
-        /// <summary>
-        /// The suffix of this job's dispatch members. The job's index in the sorted job array keeps
-        /// apart names that map to one identifier, such as `send.mail` and `send-mail`.
-        /// </summary>
-        public string DispatchSuffix(int index)
-        {
-            var sb = new StringBuilder().Append(index).Append('_');
-            foreach (var c in JobName)
-            {
-                sb.Append(char.IsLetterOrDigit(c) ? c : '_');
-            }
-            return sb.ToString();
-        }
-    }
-
-    internal sealed record DiscoveredSchedule(
-        string JobName,
-        string ScheduleName,
-        string Expression,
-        string? TimeZoneId,
-        byte MisfireStrategyId,
-        string ExpressionKindName,
-        string? Description,
-        ImmutableArray<string> Environments,
-        int MaxOutstanding,
-        byte FullBehaviorId,
-        int? ExpireAfterSeconds,
-        byte ExpireActionId,
-        string? CalendarName,
-        string? AvailabilityName,
-        string? StartAtUtcText,
-        string? EndBeforeUtcText,
-        DateTime? StartAtUtc,
-        DateTime? EndBeforeUtc
-    );
 }

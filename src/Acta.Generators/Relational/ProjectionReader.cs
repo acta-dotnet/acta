@@ -43,16 +43,14 @@ internal static class ProjectionReader
 
         if (type.IsGenericType)
         {
-            diagnostics.Add(new DiagnosticInfo(ProjectionDeclaration.Id, typeLoc, $"[DbProjection] type '{type.Name}' cannot be generic."));
+            diagnostics.Add(ProjectionDeclaration, typeLoc, $"[DbProjection] type '{type.Name}' cannot be generic.");
         }
 
         // The binder is a class in the type's namespace: it cannot reach a private nested type, and two nested types of one
         // name would get the same Bind method.
         if (type.ContainingType is not null)
         {
-            diagnostics.Add(
-                new DiagnosticInfo(ProjectionDeclaration.Id, typeLoc, $"[DbProjection] type '{type.Name}' must be a top-level type.")
-            );
+            diagnostics.Add(ProjectionDeclaration, typeLoc, $"[DbProjection] type '{type.Name}' must be a top-level type.");
         }
 
         var ctor = SelectConstructor(type, diagnostics, typeLoc);
@@ -62,11 +60,9 @@ internal static class ProjectionReader
             if (!IsCallableFromNamespaceBinder(ctor))
             {
                 diagnostics.Add(
-                    new DiagnosticInfo(
-                        ProjectionDeclaration.Id,
-                        typeLoc,
-                        $"[DbProjection] type '{type.Name}' must expose an internal or public constructor."
-                    )
+                    ProjectionDeclaration,
+                    typeLoc,
+                    $"[DbProjection] type '{type.Name}' must expose an internal or public constructor."
                 );
             }
 
@@ -114,11 +110,9 @@ internal static class ProjectionReader
         }
 
         diagnostics.Add(
-            new DiagnosticInfo(
-                ProjectionDeclaration.Id,
-                typeLoc,
-                $"[DbProjection] type '{type.Name}' must have exactly one non-copy constructor; found {declaredOrPositional.Length}."
-            )
+            ProjectionDeclaration,
+            typeLoc,
+            $"[DbProjection] type '{type.Name}' must have exactly one non-copy constructor; found {declaredOrPositional.Length}."
         );
         return null;
     }

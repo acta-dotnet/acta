@@ -137,17 +137,7 @@ internal sealed class ControlFlowCatchAnalyzer : DiagnosticAnalyzer
                     )
                 );
 
-        private bool IsJobContext(ITypeSymbol? type)
-        {
-            for (var current = type; current is not null; current = current.BaseType)
-            {
-                if (SymbolEqualityComparer.Default.Equals(current, jobContext))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
+        private bool IsJobContext(ITypeSymbol? type) => GeneratorSymbols.IsOrDerives(type, jobContext);
 
         // Every park derives from JobControlException; RescheduleJobException and HandlerPauseException are the public ones.
         private bool AllParksAre(ITypeSymbol type) => compilation.HasImplicitConversion(control, type);

@@ -15,7 +15,7 @@ internal static class CodeSourceWriter
     {
         foreach (var diag in family.Diagnostics)
         {
-            spc.ReportDiagnostic(Diagnostic.Create(DescriptorFor(diag.Id), Location.None, diag.Message));
+            spc.ReportDiagnostic(Diagnostic.Create(diag.Descriptor, Location.None, diag.Message));
         }
         if (family.Diagnostics.Any(d => d.Fatal))
         {
@@ -36,11 +36,11 @@ internal static class CodeSourceWriter
         sb.AppendLine();
         if (family.ContainingNamespace is not null)
         {
-            sb.Append("namespace ").Append(family.ContainingNamespace).AppendLine(";");
+            sb.AppendLine($"namespace {family.ContainingNamespace};");
             sb.AppendLine();
         }
 
-        sb.Append("public static partial class ").AppendLine(extName);
+        sb.AppendLine($"public static partial class {extName}");
         sb.AppendLine("{");
 
         sb.AppendLine(
@@ -49,24 +49,14 @@ internal static class CodeSourceWriter
         sb.AppendLine("    {");
         foreach (var c in family.Codes)
         {
-            sb.Append("        new(\"")
-                .Append(family.CodeKind)
-                .Append("\", (byte)")
-                .Append(c.Id)
-                .Append(", \"")
-                .Append(c.Code)
-                .Append("\", ")
-                .Append(EscapeStringLiteral(c.Description))
-                .Append(", global::Acta.CodeLifecycle.")
-                .Append(c.Lifecycle)
-                .AppendLine("),");
+            AppendManifestEntry(sb, family.CodeKind, c);
         }
         sb.AppendLine("    };");
         sb.AppendLine();
 
-        sb.Append("    extension(").Append(typeName).AppendLine(")");
+        sb.AppendLine($"    extension({typeName})");
         sb.AppendLine("    {");
-        sb.Append("        public static string CodeKind => \"").Append(family.CodeKind).AppendLine("\";");
+        sb.AppendLine($"        public static string CodeKind => \"{family.CodeKind}\";");
         sb.AppendLine();
         sb.AppendLine(
             "        public static global::System.Collections.Generic.IReadOnlyList<global::Acta.CodeManifestEntry> Manifest => _manifest;"
@@ -74,32 +64,31 @@ internal static class CodeSourceWriter
         sb.AppendLine();
         if (family.Codes.Length == 0)
         {
-            sb.Append("        public static bool IsKnownId(").Append(storageName).AppendLine(" id) => false;");
+            sb.AppendLine($"        public static bool IsKnownId({storageName} id) => false;");
         }
         else
         {
-            sb.Append("        public static bool IsKnownId(").Append(storageName).Append(" id) => id is ");
-            sb.Append(string.Join(" or ", family.Codes.Select(c => c.Id.ToString(CultureInfo.InvariantCulture))));
-            sb.AppendLine(";");
+            var ids = string.Join(" or ", family.Codes.Select(c => c.Id.ToString(CultureInfo.InvariantCulture)));
+            sb.AppendLine($"        public static bool IsKnownId({storageName} id) => id is {ids};");
         }
         sb.AppendLine();
 
-        sb.Append("        public static bool IsWritableId(").Append(storageName).AppendLine(" id) => id switch");
+        sb.AppendLine($"        public static bool IsWritableId({storageName} id) => id switch");
         sb.AppendLine("        {");
         foreach (var c in family.Codes)
         {
-            sb.Append("            ").Append(c.Id).Append(" => ").Append(c.Lifecycle == "Retired" ? "false" : "true").AppendLine(",");
+            sb.AppendLine($"            {c.Id} => {(c.Lifecycle == "Retired" ? "false" : "true")},");
         }
 
         sb.AppendLine("            _ => false,");
         sb.AppendLine("        };");
         sb.AppendLine();
 
-        sb.Append("        public static ").Append(typeName).Append(" FromId(").Append(storageName).AppendLine(" id) => id switch");
+        sb.AppendLine($"        public static {typeName} FromId({storageName} id) => id switch");
         sb.AppendLine("        {");
         foreach (var c in family.Codes)
         {
-            sb.Append("            ").Append(c.Id).Append(" => ").Append(typeName).Append('.').Append(c.MemberName).AppendLine(",");
+            sb.AppendLine($"            {c.Id} => {typeName}.{c.MemberName},");
         }
 
         // An id this build does not know was written by a newer Acta, and a forward read must not throw,
@@ -111,24 +100,24 @@ internal static class CodeSourceWriter
         sb.AppendLine("        };");
         sb.AppendLine();
 
-        sb.Append("        public static ").Append(typeName).AppendLine(" FromCode(string code) => code switch");
+        sb.AppendLine($"        public static {typeName} FromCode(string code) => code switch");
         sb.AppendLine("        {");
         foreach (var c in family.Codes)
         {
-            sb.Append("            \"").Append(c.Code).Append("\" => ").Append(typeName).Append('.').Append(c.MemberName).AppendLine(",");
+            sb.AppendLine($"            \"{c.Code}\" => {typeName}.{c.MemberName},");
         }
         AppendDefaultArm(sb, typeName, "code", fallback: null);
         sb.AppendLine("        };");
         sb.AppendLine("    }");
         sb.AppendLine();
 
-        sb.Append("    extension(").Append(typeName).AppendLine(" value)");
+        sb.AppendLine($"    extension({typeName} value)");
         sb.AppendLine("    {");
         sb.AppendLine("        public byte ToId => value switch");
         sb.AppendLine("        {");
         foreach (var c in family.Codes)
         {
-            sb.Append("            ").Append(typeName).Append('.').Append(c.MemberName).Append(" => ").Append(c.Id).AppendLine(",");
+            sb.AppendLine($"            {typeName}.{c.MemberName} => {c.Id},");
         }
         AppendDefaultArm(sb, typeName, "value", fallback: null);
         sb.AppendLine("        };");
@@ -137,7 +126,7 @@ internal static class CodeSourceWriter
         sb.AppendLine("        {");
         foreach (var c in family.Codes)
         {
-            sb.Append("            ").Append(typeName).Append('.').Append(c.MemberName).Append(" => \"").Append(c.Code).AppendLine("\",");
+            sb.AppendLine($"            {typeName}.{c.MemberName} => \"{c.Code}\",");
         }
 
         // A value this build does not know is named by the id-0 member, so the JSON writer (which calls
@@ -149,13 +138,7 @@ internal static class CodeSourceWriter
         sb.AppendLine("        {");
         foreach (var c in family.Codes)
         {
-            sb.Append("            ")
-                .Append(typeName)
-                .Append('.')
-                .Append(c.MemberName)
-                .Append(" => ")
-                .Append(EscapeStringLiteral(c.Description))
-                .AppendLine(",");
+            sb.AppendLine($"            {typeName}.{c.MemberName} => {GeneratorText.StringLiteral(c.Description)},");
         }
 
         AppendDefaultArm(sb, typeName, "value", fallback: null);
@@ -173,19 +156,13 @@ internal static class CodeSourceWriter
     {
         if (fallback is not null)
         {
-            sb.Append("            _ => ").Append(fallback).AppendLine(",");
+            sb.AppendLine($"            _ => {fallback},");
             return;
         }
 
-        sb.Append("            _ => throw new global::System.ArgumentOutOfRangeException(nameof(")
-            .Append(input)
-            .Append("), ")
-            .Append(input)
-            .Append(", \"Unknown ")
-            .Append(typeName)
-            .Append(' ')
-            .Append(input)
-            .AppendLine(".\"),");
+        sb.AppendLine(
+            $"            _ => throw new global::System.ArgumentOutOfRangeException(nameof({input}), {input}, \"Unknown {typeName} {input}.\"),"
+        );
     }
 
     /// <summary>
@@ -196,26 +173,18 @@ internal static class CodeSourceWriter
     internal static void AppendJsonConverter(StringBuilder sb, FamilyModel family, string typeName)
     {
         sb.AppendLine();
-        sb.Append("/// <summary>Reads / writes <see cref=\"")
-            .Append(typeName)
-            .AppendLine("\"/> as its kebab <c>Code</c> string. Numeric JSON is not accepted.</summary>");
-        sb.Append("public sealed class ")
-            .Append(typeName)
-            .Append("JsonConverter : global::System.Text.Json.Serialization.JsonConverter<")
-            .Append(typeName)
-            .AppendLine(">");
+        sb.AppendLine(
+            $"/// <summary>Reads / writes <see cref=\"{typeName}\"/> as its kebab <c>Code</c> string. Numeric JSON is not accepted.</summary>"
+        );
+        sb.AppendLine($"public sealed class {typeName}JsonConverter : global::System.Text.Json.Serialization.JsonConverter<{typeName}>");
         sb.AppendLine("{");
-        sb.Append("    public override ")
-            .Append(typeName)
-            .AppendLine(
-                " Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)"
-            );
+        sb.AppendLine(
+            $"    public override {typeName} Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)"
+        );
         sb.AppendLine("    {");
         sb.AppendLine("        if (reader.TokenType != global::System.Text.Json.JsonTokenType.String)");
         sb.AppendLine("        {");
-        sb.Append("            throw new global::System.Text.Json.JsonException(\"")
-            .Append(typeName)
-            .AppendLine(" expects a JSON string.\");");
+        sb.AppendLine($"            throw new global::System.Text.Json.JsonException(\"{typeName} expects a JSON string.\");");
         sb.AppendLine("        }");
         sb.AppendLine();
         sb.AppendLine("        var s = reader.GetString();");
@@ -223,7 +192,7 @@ internal static class CodeSourceWriter
         sb.AppendLine("        {");
         foreach (var c in family.Codes)
         {
-            sb.Append("            \"").Append(c.Code).Append("\" => ").Append(typeName).Append('.').Append(c.MemberName).AppendLine(",");
+            sb.AppendLine($"            \"{c.Code}\" => {typeName}.{c.MemberName},");
         }
 
         sb.Append("            _ => throw new global::System.Text.Json.JsonException($\"Unknown ")
@@ -232,9 +201,9 @@ internal static class CodeSourceWriter
         sb.AppendLine("        };");
         sb.AppendLine("    }");
         sb.AppendLine();
-        sb.Append("    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, ")
-            .Append(typeName)
-            .AppendLine(" value, global::System.Text.Json.JsonSerializerOptions options)");
+        sb.AppendLine(
+            $"    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, {typeName} value, global::System.Text.Json.JsonSerializerOptions options)"
+        );
         sb.AppendLine("        => writer.WriteStringValue(value.Code);");
         sb.AppendLine("}");
     }
@@ -265,17 +234,7 @@ internal static class CodeSourceWriter
         {
             foreach (var c in f.Codes)
             {
-                src.Append("        new(\"")
-                    .Append(f.CodeKind)
-                    .Append("\", (byte)")
-                    .Append(c.Id)
-                    .Append(", \"")
-                    .Append(c.Code)
-                    .Append("\", ")
-                    .Append(EscapeStringLiteral(c.Description))
-                    .Append(", global::Acta.CodeLifecycle.")
-                    .Append(c.Lifecycle)
-                    .AppendLine("),");
+                AppendManifestEntry(src, f.CodeKind, c);
             }
         }
         src.AppendLine("    };");
@@ -287,9 +246,9 @@ internal static class CodeSourceWriter
         spc.AddSource("CodeManifests.g.cs", src.ToString());
     }
 
-    internal static string EscapeStringLiteral(string s)
-    {
-        var escaped = s.Replace("\\", "\\\\").Replace("\"", "\\\"");
-        return "\"" + escaped + "\"";
-    }
+    /// <summary>One <c>CodeManifestEntry</c> of a family's manifest or of the manifest of every family.</summary>
+    private static void AppendManifestEntry(StringBuilder sb, string codeKind, CodeModel c) =>
+        sb.AppendLine(
+            $"        new(\"{codeKind}\", (byte){c.Id}, \"{c.Code}\", {GeneratorText.StringLiteral(c.Description)}, global::Acta.CodeLifecycle.{c.Lifecycle}),"
+        );
 }

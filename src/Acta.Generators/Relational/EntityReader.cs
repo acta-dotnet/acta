@@ -6,6 +6,7 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using static Acta.Generators.ActaSchemaGenerator;
 using static Acta.Generators.EntityReader;
+using static Acta.Generators.GeneratorSymbols;
 
 namespace Acta.Generators;
 
@@ -126,7 +127,7 @@ internal static class EntityReader
         var generated = ReadNamedArg(colAttr, "Generated") as string;
 
         // Property type analysis
-        var (isNullable, nonNullableType) = AnalyzeProperty(prop);
+        var (isNullable, nonNullableType) = AnalyzeType(prop.Type);
         var propTypeFqn = prop.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var nonNullableFqn = nonNullableType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 
@@ -200,11 +201,9 @@ internal static class EntityReader
             if (!hasExplicitKind)
             {
                 diagnostics.Add(
-                    new DiagnosticInfo(
-                        ColumnMapping.Id,
-                        propLoc,
-                        $"[DbColumn] '{colName}' on '{cls.Name}' is a non-enum property and must specify a DbKind"
-                    )
+                    ColumnMapping,
+                    propLoc,
+                    $"[DbColumn] '{colName}' on '{cls.Name}' is a non-enum property and must specify a DbKind"
                 );
                 return null;
             }
@@ -222,11 +221,9 @@ internal static class EntityReader
         if (hasExplicitKind)
         {
             diagnostics.Add(
-                new DiagnosticInfo(
-                    ColumnMapping.Id,
-                    propLoc,
-                    $"[DbColumn] '{colName}' on '{cls.Name}' is an enum property; omit the DbKind argument (it is inferred from the enum's underlying type)"
-                )
+                ColumnMapping,
+                propLoc,
+                $"[DbColumn] '{colName}' on '{cls.Name}' is an enum property; omit the DbKind argument (it is inferred from the enum's underlying type)"
             );
             return null;
         }
@@ -235,11 +232,9 @@ internal static class EntityReader
         if (codeKind is null || enumType.EnumUnderlyingType?.SpecialType != SpecialType.System_Byte)
         {
             diagnostics.Add(
-                new DiagnosticInfo(
-                    ColumnMapping.Id,
-                    propLoc,
-                    $"[DbColumn] '{colName}' on '{cls.Name}' is enum-backed but '{enumTypeName}' is not a byte-backed [CodeKind] family"
-                )
+                ColumnMapping,
+                propLoc,
+                $"[DbColumn] '{colName}' on '{cls.Name}' is enum-backed but '{enumTypeName}' is not a byte-backed [CodeKind] family"
             );
             return null;
         }
@@ -360,23 +355,6 @@ internal static class EntityReader
         return null;
     }
 
-    internal static string? EnumMemberName(TypedConstant c)
-    {
-        if (c.Type is not INamedTypeSymbol enumType || enumType.TypeKind != TypeKind.Enum)
-        {
-            return null;
-        }
-        var value = c.Value;
-        foreach (var member in enumType.GetMembers())
-        {
-            if (member is IFieldSymbol f && f.HasConstantValue && Equals(f.ConstantValue, value))
-            {
-                return f.Name;
-            }
-        }
-        return null;
-    }
-
     internal static ImmutableArray<string> ReadArrayNamedArg(AttributeData a, string name)
     {
         foreach (var kv in a.NamedArguments)
@@ -398,25 +376,6 @@ internal static class EntityReader
     }
 
     internal static bool HasAttr(ISymbol symbol, string metadataName) => symbol.GetAttributes().Any(a => Match(a, metadataName));
-
-    internal static bool Match(AttributeData a, string metadataName) => a.AttributeClass?.ToDisplayString() == metadataName;
-
-    internal static (bool IsNullable, ITypeSymbol NonNullableType) AnalyzeProperty(IPropertySymbol prop)
-    {
-        var t = prop.Type;
-        // Nullable value type: System.Nullable<T>
-        if (t is INamedTypeSymbol nt && nt.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
-        {
-            return (true, nt.TypeArguments[0]);
-        }
-        // Value type, not nullable
-        if (t.IsValueType)
-        {
-            return (false, t);
-        }
-        // Reference type: read NRT annotation. NullableAnnotation.Annotated means `T?`.
-        return (t.NullableAnnotation == NullableAnnotation.Annotated, t);
-    }
 
     /// <summary>
     /// snake_case -&gt; PascalCase: status_code -&gt; StatusCode
@@ -460,41 +419,33 @@ internal static class EntityChecks
         if ((kindName == "AsciiString" || kindName == "UnicodeString") && c.Size is null)
         {
             diagnostics.Add(
-                new DiagnosticInfo(
-                    ColumnMapping.Id,
-                    propLoc,
-                    $"[DbColumn] '{colName}' on '{cls.Name}' uses DbKind.{kindName} but specifies no Size; runtime parameter binding requires explicit Size"
-                )
+                ColumnMapping,
+                propLoc,
+                $"[DbColumn] '{colName}' on '{cls.Name}' uses DbKind.{kindName} but specifies no Size; runtime parameter binding requires explicit Size"
             );
         }
         if (!c.IsCoded && !KindMatchesClr(kindName, nonNullableType))
         {
             diagnostics.Add(
-                new DiagnosticInfo(
-                    ColumnMapping.Id,
-                    propLoc,
-                    $"[DbColumn] '{colName}' on '{cls.Name}' declares DbKind.{kindName} but the property CLR type is '{c.NonNullableTypeFqn}'"
-                )
+                ColumnMapping,
+                propLoc,
+                $"[DbColumn] '{colName}' on '{cls.Name}' declares DbKind.{kindName} but the property CLR type is '{c.NonNullableTypeFqn}'"
             );
         }
         if (c.IdentityCache != 0 && !c.IsIdentity)
         {
             diagnostics.Add(
-                new DiagnosticInfo(
-                    ColumnMapping.Id,
-                    propLoc,
-                    $"[DbColumn] '{colName}' on '{cls.Name}' sets IdentityCache but is not an identity column; no sequence would take it"
-                )
+                ColumnMapping,
+                propLoc,
+                $"[DbColumn] '{colName}' on '{cls.Name}' sets IdentityCache but is not an identity column; no sequence would take it"
             );
         }
         else if (c.IdentityCache < 0)
         {
             diagnostics.Add(
-                new DiagnosticInfo(
-                    ColumnMapping.Id,
-                    propLoc,
-                    $"[DbColumn] '{colName}' on '{cls.Name}' sets IdentityCache to {c.IdentityCache}; a cache counts at least one value"
-                )
+                ColumnMapping,
+                propLoc,
+                $"[DbColumn] '{colName}' on '{cls.Name}' sets IdentityCache to {c.IdentityCache}; a cache counts at least one value"
             );
         }
 
@@ -514,22 +465,18 @@ internal static class EntityChecks
         if (!compatible)
         {
             diagnostics.Add(
-                new DiagnosticInfo(
-                    ColumnDefault.Id,
-                    propLoc,
-                    $"[DbColumn] '{colName}' on '{cls.Name}' pairs DbDefault.{defaultName} with DbKind.{kindName}; the default is incompatible with the column type"
-                )
+                ColumnDefault,
+                propLoc,
+                $"[DbColumn] '{colName}' on '{cls.Name}' pairs DbDefault.{defaultName} with DbKind.{kindName}; the default is incompatible with the column type"
             );
         }
 
         if (c.IsIdentity)
         {
             diagnostics.Add(
-                new DiagnosticInfo(
-                    ColumnDefault.Id,
-                    propLoc,
-                    $"[DbColumn] '{colName}' on '{cls.Name}' carries DbDefault.{defaultName} but the value is provider-allocated (identity); the DEFAULT clause would never fire"
-                )
+                ColumnDefault,
+                propLoc,
+                $"[DbColumn] '{colName}' on '{cls.Name}' carries DbDefault.{defaultName} but the value is provider-allocated (identity); the DEFAULT clause would never fire"
             );
         }
     }
@@ -543,11 +490,9 @@ internal static class EntityChecks
         if (!pkDeclared)
         {
             diagnostics.Add(
-                new DiagnosticInfo(
-                    SchemaDeclaration.Id,
-                    classLoc,
-                    $"[DbTable] '{e.TableName}' entity '{e.EntityName}' declares no [DbPrimaryKey]; every entity carries an explicit primary key"
-                )
+                SchemaDeclaration,
+                classLoc,
+                $"[DbTable] '{e.TableName}' entity '{e.EntityName}' declares no [DbPrimaryKey]; every entity carries an explicit primary key"
             );
         }
         else
@@ -555,31 +500,25 @@ internal static class EntityChecks
             if (!e.PrimaryKeyName.StartsWith("pk_", StringComparison.Ordinal))
             {
                 diagnostics.Add(
-                    new DiagnosticInfo(
-                        SchemaDeclaration.Id,
-                        classLoc,
-                        $"[DbPrimaryKey] '{e.PrimaryKeyName}' on '{e.EntityName}' must carry the 'pk_' prefix"
-                    )
+                    SchemaDeclaration,
+                    classLoc,
+                    $"[DbPrimaryKey] '{e.PrimaryKeyName}' on '{e.EntityName}' must carry the 'pk_' prefix"
                 );
             }
             foreach (var col in e.PrimaryKeyColumns.Where(c => !columnNames.Contains(c)))
             {
                 diagnostics.Add(
-                    new DiagnosticInfo(
-                        SchemaDeclaration.Id,
-                        classLoc,
-                        $"[DbPrimaryKey] '{e.PrimaryKeyName}' on '{e.EntityName}' references unknown column '{col}'"
-                    )
+                    SchemaDeclaration,
+                    classLoc,
+                    $"[DbPrimaryKey] '{e.PrimaryKeyName}' on '{e.EntityName}' references unknown column '{col}'"
                 );
             }
             if (e.PrimaryKeyIdentity is { } identity && !e.Columns.Any(c => c.ColumnName == identity && c.IsIdentity))
             {
                 diagnostics.Add(
-                    new DiagnosticInfo(
-                        SchemaDeclaration.Id,
-                        classLoc,
-                        $"[DbPrimaryKey] '{e.PrimaryKeyName}' on '{e.EntityName}' names Identity '{identity}', which is not an integer column of its key"
-                    )
+                    SchemaDeclaration,
+                    classLoc,
+                    $"[DbPrimaryKey] '{e.PrimaryKeyName}' on '{e.EntityName}' names Identity '{identity}', which is not an integer column of its key"
                 );
             }
         }
@@ -589,53 +528,31 @@ internal static class EntityChecks
             var prefix = ix.IsUnique ? "ux_" : "ix_";
             if (!ix.Name.StartsWith(prefix, StringComparison.Ordinal))
             {
-                diagnostics.Add(
-                    new DiagnosticInfo(
-                        SchemaDeclaration.Id,
-                        classLoc,
-                        $"Index '{ix.Name}' on '{e.EntityName}' must carry the '{prefix}' prefix"
-                    )
-                );
+                diagnostics.Add(SchemaDeclaration, classLoc, $"Index '{ix.Name}' on '{e.EntityName}' must carry the '{prefix}' prefix");
             }
             foreach (var col in ix.Columns.Concat(ix.Include).Where(c => !columnNames.Contains(c)))
             {
-                diagnostics.Add(
-                    new DiagnosticInfo(
-                        SchemaDeclaration.Id,
-                        classLoc,
-                        $"Index '{ix.Name}' on '{e.EntityName}' references unknown column '{col}'"
-                    )
-                );
+                diagnostics.Add(SchemaDeclaration, classLoc, $"Index '{ix.Name}' on '{e.EntityName}' references unknown column '{col}'");
             }
         }
 
         foreach (var ck in e.Checks.Where(c => !c.Name.StartsWith("ck_", StringComparison.Ordinal)))
         {
-            diagnostics.Add(
-                new DiagnosticInfo(SchemaDeclaration.Id, classLoc, $"[DbCheck] '{ck.Name}' on '{e.EntityName}' must carry the 'ck_' prefix")
-            );
+            diagnostics.Add(SchemaDeclaration, classLoc, $"[DbCheck] '{ck.Name}' on '{e.EntityName}' must carry the 'ck_' prefix");
         }
 
         foreach (var fk in e.ForeignKeys)
         {
             if (!fk.Name.StartsWith("fk_", StringComparison.Ordinal))
             {
-                diagnostics.Add(
-                    new DiagnosticInfo(
-                        SchemaDeclaration.Id,
-                        classLoc,
-                        $"[DbForeignKey] '{fk.Name}' on '{e.EntityName}' must carry the 'fk_' prefix"
-                    )
-                );
+                diagnostics.Add(SchemaDeclaration, classLoc, $"[DbForeignKey] '{fk.Name}' on '{e.EntityName}' must carry the 'fk_' prefix");
             }
             if (!columnNames.Contains(fk.Column))
             {
                 diagnostics.Add(
-                    new DiagnosticInfo(
-                        SchemaDeclaration.Id,
-                        classLoc,
-                        $"[DbForeignKey] '{fk.Name}' on '{e.EntityName}' references unknown local column '{fk.Column}'"
-                    )
+                    SchemaDeclaration,
+                    classLoc,
+                    $"[DbForeignKey] '{fk.Name}' on '{e.EntityName}' references unknown local column '{fk.Column}'"
                 );
             }
         }
@@ -672,11 +589,9 @@ internal static class EntityChecks
             if (byteCount > MaxIdentifierLength)
             {
                 diagnostics.Add(
-                    new DiagnosticInfo(
-                        SchemaDeclaration.Id,
-                        e.Location,
-                        $"Identifier '{name}' on '{e.EntityName}' is {byteCount} bytes; the cross-provider limit is {MaxIdentifierLength} (PostgreSQL NAMEDATALEN)"
-                    )
+                    SchemaDeclaration,
+                    e.Location,
+                    $"Identifier '{name}' on '{e.EntityName}' is {byteCount} bytes; the cross-provider limit is {MaxIdentifierLength} (PostgreSQL NAMEDATALEN)"
                 );
             }
         }

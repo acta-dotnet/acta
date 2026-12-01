@@ -359,4 +359,41 @@ public class CodeGeneratorDiagnosticTests
         Assert.Contains("""new("sample", (byte)1, "one", "First value.", global::Acta.CodeLifecycle.Active),""", generated);
         Assert.Contains("""new("sample", (byte)2, "gone", "Superseded value.", global::Acta.CodeLifecycle.Deprecated),""", generated);
     }
+
+    [Fact]
+    public void An_edit_to_another_file_reruns_no_output()
+    {
+        var compilation = CSharpCompilation.Create(
+            "CodeGeneratorDiagnosticTests",
+            [
+                CSharpSyntaxTree.ParseText(
+                    """
+                    using Acta;
+                    namespace GenTests;
+
+                    [ReservedCode(42, "legacy")]
+                    [CodeKind("sample")]
+                    public enum SampleCode : byte
+                    {
+                        [Code("unspecified", "Not known to this build.")]
+                        Unspecified = 0,
+                        [Code("one", "First value.")]
+                        One = 1,
+                    }
+                    """,
+                    cancellationToken: TestContext.Current.CancellationToken
+                ),
+            ],
+            new HashSet<string>(
+                ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator),
+                StringComparer.OrdinalIgnoreCase
+            )
+            {
+                typeof(JobAttribute).Assembly.Location,
+            }.Select(p => MetadataReference.CreateFromFile(p)),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+
+        GeneratorRerun.AssertNoOutputReruns(new CodeGenerator(), compilation);
+    }
 }

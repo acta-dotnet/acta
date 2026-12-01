@@ -153,85 +153,27 @@ internal static class ManifestSourceWriter
     }
 
     /// <summary>The descriptor's init lines for every policy the attribute set away from its default.</summary>
-    private static List<string> PolicyLines(DiscoveredJob j)
-    {
-        var policyLines = new List<string>();
-        if (j.TenantRequirementId != 10)
+    private static IEnumerable<string> PolicyLines(DiscoveredJob j) =>
+        new[]
         {
-            policyLines.Add($"TenantRequirement = (global::Acta.TenantRequirementCode){j.TenantRequirementId},");
-        }
+            j.TenantRequirementId != 10 ? $"TenantRequirement = (global::Acta.TenantRequirementCode){j.TenantRequirementId}," : null,
+            j.ConcurrencyLimit is { } concurrencyLimit ? $"ConcurrencyLimit = {concurrencyLimit}," : null,
+            StringPolicyLine("RateLimit", j.RateLimit),
+            StringPolicyLine("RateName", j.RateName),
+            StringPolicyLine("Lane", j.Lane),
+            StringPolicyLine("Backoff", j.Backoff),
+            j.ExecutionTimeoutSeconds is { } timeout ? $"ExecutionTimeoutSeconds = {timeout}," : null,
+            j.DeadlineSeconds is { } deadline ? $"DeadlineSeconds = {deadline}," : null,
+            j.DeadlineBehaviorId != 10 ? $"DeadlineBehavior = (global::Acta.DeadlineBehaviorCode){j.DeadlineBehaviorId}," : null,
+            j.JobRetentionSeconds is { } retention ? $"JobRetentionSeconds = {retention}," : null,
+            StringPolicyLine("AlertChannelName", j.AlertChannelName),
+            StringPolicyLine("RunbookUrl", j.RunbookUrl),
+            StringPolicyLine("DisplayName", j.DisplayName),
+            StringPolicyLine("Description", j.Description),
+            StringPolicyLine("InputTemplateJson", j.InputTemplateJson),
+        }.OfType<string>();
 
-        if (j.ConcurrencyLimit is { } concurrencyLimit)
-        {
-            policyLines.Add($"ConcurrencyLimit = {concurrencyLimit},");
-        }
-
-        if (j.RateLimit is { } rateLimitRaw)
-        {
-            policyLines.Add($"RateLimit = {FormatString(rateLimitRaw)},");
-        }
-
-        if (j.RateName is { } rateNameRaw)
-        {
-            policyLines.Add($"RateName = {FormatString(rateNameRaw)},");
-        }
-
-        if (j.Lane is { } laneRaw)
-        {
-            policyLines.Add($"Lane = {FormatString(laneRaw)},");
-        }
-
-        if (j.Backoff is { } backoffRaw)
-        {
-            policyLines.Add($"Backoff = {FormatString(backoffRaw)},");
-        }
-
-        if (j.ExecutionTimeoutSeconds is { } timeout)
-        {
-            policyLines.Add($"ExecutionTimeoutSeconds = {timeout},");
-        }
-
-        if (j.DeadlineSeconds is { } deadline)
-        {
-            policyLines.Add($"DeadlineSeconds = {deadline},");
-        }
-
-        if (j.DeadlineBehaviorId != 10)
-        {
-            policyLines.Add($"DeadlineBehavior = (global::Acta.DeadlineBehaviorCode){j.DeadlineBehaviorId},");
-        }
-
-        if (j.JobRetentionSeconds is { } retention)
-        {
-            policyLines.Add($"JobRetentionSeconds = {retention},");
-        }
-
-        if (j.AlertChannelName is { } channel)
-        {
-            policyLines.Add($"AlertChannelName = {FormatString(channel)},");
-        }
-
-        if (j.RunbookUrl is { } runbook)
-        {
-            policyLines.Add($"RunbookUrl = {FormatString(runbook)},");
-        }
-
-        if (j.DisplayName is { } displayName)
-        {
-            policyLines.Add($"DisplayName = {FormatString(displayName)},");
-        }
-
-        if (j.Description is { } description)
-        {
-            policyLines.Add($"Description = {FormatString(description)},");
-        }
-
-        if (j.InputTemplateJson is { } inputTemplate)
-        {
-            policyLines.Add($"InputTemplateJson = {FormatString(inputTemplate)},");
-        }
-        return policyLines;
-    }
+    private static string? StringPolicyLine(string member, string? value) => value is null ? null : $"{member} = {FormatString(value)},";
 
     /// <summary>
     /// One factory per job, taking the handler's input parameters and returning the job's call: its contract with the
@@ -299,21 +241,17 @@ internal static class ManifestSourceWriter
             sb.AppendLine($"                            ScheduleName: {FormatString(s.ScheduleName)},");
             sb.AppendLine($"                            Expression: {FormatString(s.Expression)},");
             sb.AppendLine($"                            TimeZoneId: {LitOrNull(s.TimeZoneId)},");
-            sb.AppendLine(
-                $"                            MisfireStrategy: global::Acta.MisfireStrategyCode.{JobPolicyValues.MisfireStrategyIdToName(s.MisfireStrategyId)},"
-            );
+            sb.AppendLine($"                            MisfireStrategy: global::Acta.MisfireStrategyCode.{s.MisfireStrategyName},");
             sb.AppendLine($"                            ExpressionKind: global::Acta.ScheduleExpressionKindCode.{s.ExpressionKindName},");
             sb.AppendLine($"                            Description: {LitOrNull(s.Description)},");
             sb.AppendLine($"                            Environments: {envExpr},");
             sb.AppendLine($"                            MaxOutstanding: {s.MaxOutstanding},");
-            sb.AppendLine(
-                $"                            FullBehavior: global::Acta.ScheduleFullBehaviorCode.{JobPolicyValues.ScheduleFullBehaviorIdToName(s.FullBehaviorId)},"
-            );
+            sb.AppendLine($"                            FullBehavior: global::Acta.ScheduleFullBehaviorCode.{s.FullBehaviorName},");
             sb.AppendLine(
                 $"                            ExpireAfterSeconds: {s.ExpireAfterSeconds?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null"},"
             );
             sb.AppendLine(
-                $"                            ExpireAction: global::Acta.ScheduleExpireActionCode.{JobPolicyValues.ScheduleExpireActionIdToName(s.ExpireActionId) ?? "Unspecified"},"
+                $"                            ExpireAction: global::Acta.ScheduleExpireActionCode.{s.ExpireActionName ?? "Unspecified"},"
             );
             sb.Append($"                            AvailabilityCalendarName: {LitOrNull(s.AvailabilityName)}");
             AppendBound(sb, "StartAtUtc", s.StartAtUtc);

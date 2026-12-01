@@ -26,7 +26,8 @@ internal static class InputTemplateJson
     /// </summary>
     public static string? Build(ITypeSymbol inputType)
     {
-        if (RootStandIn(inputType) is { } standIn)
+        // Unlike a member, the root cannot be null, because a null input fails deserialization.
+        if (StandIn(inputType, emptyString: "\"\"") is { } standIn)
         {
             return standIn;
         }
@@ -55,10 +56,10 @@ internal static class InputTemplateJson
     }
 
     /// <summary>
-    /// A scalar or collection input has no members to seed, so the editor starts from the empty value of its JSON
-    /// kind; unlike a member, the root cannot be null, because a null input fails deserialization. Null for an object.
+    /// A scalar or collection has no members to seed, so the editor starts from the empty value of its JSON kind, a
+    /// string-shaped value as <paramref name="emptyString"/>. Null for an object.
     /// </summary>
-    private static string? RootStandIn(ITypeSymbol type)
+    private static string? StandIn(ITypeSymbol type, string emptyString)
     {
         switch (type.SpecialType)
         {
@@ -79,13 +80,16 @@ internal static class InputTemplateJson
             case SpecialType.System_String:
             case SpecialType.System_Char:
             case SpecialType.System_DateTime:
-                return "\"\"";
+                return emptyString;
         }
 
         if (type.TypeKind == TypeKind.Enum || IsStringShaped(type))
         {
-            return "\"\"";
+            return emptyString;
         }
+
+        // A dictionary is an IEnumerable of pairs but serializes as a JSON object, so it must not fall
+        // into the array branch below.
         if (IsDictionary(type))
         {
             return "{}";
@@ -135,48 +139,9 @@ internal static class InputTemplateJson
             return;
         }
 
-        switch (type.SpecialType)
+        if (StandIn(type, emptyString: "null") is { } standIn)
         {
-            case SpecialType.System_Boolean:
-                sb.Append("false");
-                return;
-            case SpecialType.System_SByte:
-            case SpecialType.System_Byte:
-            case SpecialType.System_Int16:
-            case SpecialType.System_UInt16:
-            case SpecialType.System_Int32:
-            case SpecialType.System_UInt32:
-            case SpecialType.System_Int64:
-            case SpecialType.System_UInt64:
-            case SpecialType.System_Single:
-            case SpecialType.System_Double:
-            case SpecialType.System_Decimal:
-                sb.Append('0');
-                return;
-            case SpecialType.System_String:
-            case SpecialType.System_Char:
-            case SpecialType.System_DateTime:
-                sb.Append("null");
-                return;
-        }
-
-        if (IsStringShaped(type))
-        {
-            sb.Append("null");
-            return;
-        }
-
-        // A dictionary is an IEnumerable of pairs but serializes as a JSON object, so it must not fall
-        // into the array branch below.
-        if (IsDictionary(type))
-        {
-            sb.Append("{}");
-            return;
-        }
-
-        if (IsCollection(type))
-        {
-            sb.Append("[]");
+            sb.Append(standIn);
             return;
         }
 
@@ -196,27 +161,22 @@ internal static class InputTemplateJson
     /// Public instance properties carrying a setter or init, base types first. Record positional
     /// parameters arrive here as the init-only properties the compiler synthesizes for them.
     /// </summary>
-    private static IEnumerable<IPropertySymbol> Members(ITypeSymbol type)
-    {
-        var chain = new List<ITypeSymbol>();
-        for (var t = type; t is not null && t.SpecialType != SpecialType.System_Object; t = t.BaseType)
-        {
-            chain.Insert(0, t);
-        }
-
-        return chain.SelectMany(t =>
-            t.GetMembers()
-                .OfType<IPropertySymbol>()
-                .Where(p =>
-                    !p.IsStatic
-                    && !p.IsIndexer
-                    && p.DeclaredAccessibility == Accessibility.Public
-                    && p.SetMethod is { DeclaredAccessibility: Accessibility.Public }
-                    && !p.GetAttributes()
-                        .Any(a => a.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonIgnoreAttribute")
-                )
-        );
-    }
+    private static IEnumerable<IPropertySymbol> Members(ITypeSymbol type) =>
+        GeneratorSymbols
+            .SelfAndBaseTypes(type)
+            .TakeWhile(t => t.SpecialType != SpecialType.System_Object)
+            .Reverse()
+            .SelectMany(t =>
+                t.GetMembers()
+                    .OfType<IPropertySymbol>()
+                    .Where(p =>
+                        !p.IsStatic
+                        && !p.IsIndexer
+                        && p.DeclaredAccessibility == Accessibility.Public
+                        && p.SetMethod is { DeclaredAccessibility: Accessibility.Public }
+                        && !p.GetAttributes().Any(a => GeneratorSymbols.Match(a, "System.Text.Json.Serialization.JsonIgnoreAttribute"))
+                    )
+            );
 
     private static bool IsStringShaped(ITypeSymbol type) =>
         type.OriginalDefinition.ToDisplayString()
@@ -243,7 +203,7 @@ internal static class InputTemplateJson
     {
         var attribute = property
             .GetAttributes()
-            .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonPropertyNameAttribute");
+            .FirstOrDefault(a => GeneratorSymbols.Match(a, "System.Text.Json.Serialization.JsonPropertyNameAttribute"));
         return attribute?.ConstructorArguments.FirstOrDefault().Value is string explicitName && explicitName.Length > 0
             ? explicitName
             : CamelCase(property.Name);

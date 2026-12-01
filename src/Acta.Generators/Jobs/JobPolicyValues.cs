@@ -133,8 +133,16 @@ internal static class JobPolicyValues
     {
         diagnostics.Add(
             error.Kind == BackoffExpressionValidator.ErrorKind.InvalidUnit
-                ? ManifestDiagnostics.InvalidDurationUnit(error.Unit ?? value, location)
-                : ManifestDiagnostics.InvalidDuration(argument, value, location, attribute)
+                ? new(
+                    ManifestDiagnostics.InvalidDurationUnitDescriptor,
+                    $"Unit '{error.Unit ?? value}' is not valid. Use '1m' for minutes. (Acta durations have no calendar units.)",
+                    location
+                )
+                : new(
+                    ManifestDiagnostics.InvalidPolicy,
+                    $"`{attribute}` argument `{argument}` value `\"{value}\"` is not a valid non-negative Acta duration (e.g. `\"30s\"`, `\"1m\"`, `\"2h\"`). The framework default is used until corrected.",
+                    location
+                )
         );
     }
 
@@ -161,94 +169,12 @@ internal static class JobPolicyValues
         }
     }
 
-    /// <summary>The declarable priorities; <c>Unspecified</c> only reads back a newer Acta's row.</summary>
-    internal static string? PriorityIdToName(byte id) =>
-        id switch
-        {
-            10 => "Bulk",
-            50 => "Normal",
-            70 => "High",
-            90 => "Critical",
-            100 => "Realtime",
-            _ => null,
-        };
-
-    /// <summary>The declarable levels; <c>Unspecified</c> only reads back a newer Acta's row.</summary>
-    internal static string? EventRecordingIdToName(byte id) =>
-        id switch
-        {
-            10 => "Failures",
-            20 => "Audit",
-            _ => null,
-        };
-
-    /// <summary>The declarable profiles; <c>Unspecified</c> only reads back a newer Acta's row.</summary>
-    internal static string? AlertProfileIdToName(byte id) =>
-        id switch
-        {
-            10 => "None",
-            20 => "OnFailure",
-            30 => "Info",
-            40 => "OnFinalFailure",
-            50 => "SysCritical",
-            _ => null,
-        };
-
-    /// <summary>The declarable policies; <c>Unspecified</c> only reads back a newer Acta's row.</summary>
-    internal static string? FiringFailurePolicyIdToName(byte id) =>
-        id switch
-        {
-            10 => "Continue",
-            20 => "Pause",
-            _ => null,
-        };
-
-    /// <summary>The declarable deliveries; <c>Unspecified</c> only reads back a newer Acta's row.</summary>
-    internal static string? ScheduledDeliveryIdToName(byte id) =>
-        id switch
-        {
-            10 => "Permanent",
-            20 => "PerOccurrence",
-            _ => null,
-        };
-
-    /// <summary>The declarable behaviors; <c>Unspecified</c> only reads back a newer Acta's row.</summary>
-    internal static string? ScheduleFullBehaviorIdToName(byte id) =>
-        id switch
-        {
-            10 => "Wait",
-            20 => "Skip",
-            _ => null,
-        };
-
-    /// <summary>The declarable strategies; <c>Unspecified</c> only reads back a newer Acta's row.</summary>
-    internal static string? MisfireStrategyIdToName(byte id) =>
-        id switch
-        {
-            10 => "Skip",
-            20 => "CatchUpOnce",
-            30 => "CatchUpLatest",
-            40 => "CatchUpAll",
-            _ => null,
-        };
-
-    /// <summary>The declarable actions; <c>Unspecified</c> means the schedule declares no expiry.</summary>
-    internal static string? ScheduleExpireActionIdToName(byte id) =>
-        id switch
-        {
-            10 => "Continue",
-            20 => "Pause",
-            _ => null,
-        };
-
-    internal static string? TenantRequirementIdToName(byte id) =>
-        id switch
-        {
-            10 => "Optional",
-            20 => "Required",
-            30 => "Forbidden",
-            _ => null,
-        };
+    /// <summary>
+    /// The name of the code member an argument holds, or null when it holds none or <c>Unspecified</c> (id 0), which only
+    /// reads back a newer Acta's row; on a schedule's <c>ExpireAction</c> it means no expiry.
+    /// </summary>
+    internal static string? DeclarableCodeName(TypedConstant constant) =>
+        TryGetEnumByte(constant, out var id) && id != 0 ? GeneratorSymbols.EnumMemberName(constant) : null;
 }
 
 internal static class BackoffExpressionValidator
@@ -310,36 +236,39 @@ internal static class BackoffExpressionValidator
         return true;
     }
 
-    public static bool TryParseDuration(string text, out TimeSpan span, out Error error)
+    /// <summary>
+    /// Parses an Acta duration: a number with <c>ms</c>, <c>s</c>, <c>m</c>, <c>h</c>, or <c>d</c>, or an ISO 8601 duration
+    /// of time only. A schedule's <paramref name="interval"/> also takes ISO days, and reads an ISO value too large for a
+    /// <see cref="TimeSpan"/> as no interval.
+    /// </summary>
+    public static bool TryParseDuration(string text, out TimeSpan span, out Error error, bool interval = false)
     {
         var s = text.Trim();
         span = default;
-        error = default;
+        error = new Error(ErrorKind.Invalid);
         if (s.Length == 0)
         {
-            error = new Error(ErrorKind.Invalid);
             return false;
         }
 
         if (s[0] is 'P' or 'p')
         {
+            // Years and months have no fixed length, and XmlConvert would read them as 365 and 30 days.
+            var time = s.IndexOf('T');
+            var date = time < 0 ? s : s.Substring(0, time);
+            if (interval ? date.IndexOf('Y') >= 0 || date.IndexOf('M') >= 0 : time != 1)
+            {
+                return false;
+            }
+
             try
             {
-                if (!IsoIsTimeOnly(s))
-                {
-                    throw new FormatException();
-                }
                 span = XmlConvert.ToTimeSpan(s);
-                if (span < TimeSpan.Zero)
-                {
-                    error = new Error(ErrorKind.Invalid);
-                    return false;
-                }
+                error = default;
                 return true;
             }
-            catch (FormatException)
+            catch (Exception ex) when (ex is FormatException || (interval && ex is OverflowException))
             {
-                error = new Error(ErrorKind.Invalid);
                 return false;
             }
         }
@@ -446,22 +375,5 @@ internal static class BackoffExpressionValidator
             }
         }
         return false;
-    }
-
-    private static bool IsoIsTimeOnly(string s)
-    {
-        var t = s.IndexOf('T');
-        if (t < 0)
-        {
-            return false;
-        }
-        for (var i = 1; i < t; i++)
-        {
-            if (!char.IsDigit(s[i]) && s[i] != '.' && s[i] != '+' && s[i] != '-')
-            {
-                return false;
-            }
-        }
-        return true;
     }
 }

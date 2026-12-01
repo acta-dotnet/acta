@@ -644,6 +644,42 @@ public class SchemaGeneratorDiagnosticTests
     }
 
     [Fact]
+    public void An_edit_to_another_file_reruns_no_output()
+    {
+        var compilation = CSharpCompilation.Create(
+            "SchemaGeneratorDiagnosticTests",
+            [
+                CSharpSyntaxTree.ParseText(
+                    Stubs
+                        + """
+                        namespace GenTests;
+                        using Acta;
+
+                        [DbTable("widget")]
+                        [DbPrimaryKey(Name = "pk_widget", Columns = ["id"])]
+                        [DbIndex(Name = "ix_widget_name", Columns = ["name"], Descending = ["name"])]
+                        internal sealed class Widget
+                        {
+                            [DbColumn("id", DbKind.Int64)]
+                            public long Id { get; set; }
+
+                            [DbColumn("name", DbKind.AsciiString, Size = 64)]
+                            public string Name { get; set; } = "";
+                        }
+                        """,
+                    cancellationToken: TestContext.Current.CancellationToken
+                ),
+            ],
+            ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+                .Split(Path.PathSeparator)
+                .Select(p => MetadataReference.CreateFromFile(p)),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+
+        GeneratorRerun.AssertNoOutputReruns(new ActaSchemaGenerator(), compilation);
+    }
+
+    [Fact]
     public void Index_name_longer_than_63_chars_errors_ACTA0401()
     {
         var longName = "ix_widget_" + new string('a', 60); // 70 chars > 63

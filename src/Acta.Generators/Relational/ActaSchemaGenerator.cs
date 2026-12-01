@@ -3,7 +3,6 @@ using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Text;
 using static Acta.Generators.EntityReader;
 using static Acta.Generators.SchemaSourceWriter;
 
@@ -97,7 +96,7 @@ public sealed class ActaSchemaGenerator : IIncrementalGenerator
             {
                 spc.ReportDiagnostic(
                     new DiagnosticInfo(
-                        SchemaDeclaration.Id,
+                        SchemaDeclaration,
                         entity.Location,
                         $"[DbTable] '{group.Key}' is declared by multiple entities; table names are unique"
                     ).ToDiagnostic()
@@ -114,7 +113,7 @@ public sealed class ActaSchemaGenerator : IIncrementalGenerator
                 {
                     spc.ReportDiagnostic(
                         new DiagnosticInfo(
-                            SchemaDeclaration.Id,
+                            SchemaDeclaration,
                             entity.Location,
                             $"[DbForeignKey] '{fk.Name}' on '{entity.EntityName}' targets '{fk.TargetFqn}', which is not a [DbTable] entity"
                         ).ToDiagnostic()
@@ -124,7 +123,7 @@ public sealed class ActaSchemaGenerator : IIncrementalGenerator
                 {
                     spc.ReportDiagnostic(
                         new DiagnosticInfo(
-                            SchemaDeclaration.Id,
+                            SchemaDeclaration,
                             entity.Location,
                             $"[DbForeignKey] '{fk.Name}' on '{entity.EntityName}' references unknown column '{fk.TargetColumn}' on '{target.EntityName}'"
                         ).ToDiagnostic()
@@ -134,7 +133,7 @@ public sealed class ActaSchemaGenerator : IIncrementalGenerator
         }
 
         // A PK-less entity already carries its ACTA0401; emitting accessors for it would not compile.
-        var emittable = sorted.Where(e => !e.PrimaryKeyColumns.IsDefaultOrEmpty).ToImmutableArray();
+        var emittable = sorted.Where(e => e.PrimaryKeyColumns.Length > 0).ToImmutableArray();
         if (emittable.IsDefaultOrEmpty)
         {
             return;
@@ -152,50 +151,17 @@ public sealed class ActaSchemaGenerator : IIncrementalGenerator
         bool DisableLockEscalation,
         bool DisablePageLocks,
         string PrimaryKeyName,
-        ImmutableArray<string> PrimaryKeyColumns,
+        EquatableArray<string> PrimaryKeyColumns,
         bool PrimaryKeyManual,
         string? PrimaryKeyIdentity,
         bool PrimaryKeyOptimizeForSequentialKey,
-        ImmutableArray<ColumnInfo> Columns,
-        ImmutableArray<IndexInfo> Indexes,
-        ImmutableArray<CheckInfo> Checks,
-        ImmutableArray<ForeignKeyInfo> ForeignKeys,
-        ImmutableArray<DiagnosticInfo> Diagnostics,
+        EquatableArray<ColumnInfo> Columns,
+        EquatableArray<IndexInfo> Indexes,
+        EquatableArray<CheckInfo> Checks,
+        EquatableArray<ForeignKeyInfo> ForeignKeys,
+        EquatableArray<DiagnosticInfo> Diagnostics,
         LocationInfo Location
     );
-
-    /// <summary>
-    /// Equatable diagnostic payload: the incremental pipeline replays it on cache hits.
-    /// </summary>
-    internal readonly record struct DiagnosticInfo(string DescriptorId, LocationInfo Location, string Message)
-    {
-        public Diagnostic ToDiagnostic()
-        {
-            var descriptor = DescriptorId switch
-            {
-                "ACTA0401" => SchemaDeclaration,
-                "ACTA0402" => ColumnMapping,
-                "ACTA0403" => ColumnDefault,
-                _ => throw new InvalidOperationException($"Unknown ACTA04xx descriptor '{DescriptorId}'."),
-            };
-            return Diagnostic.Create(descriptor, Location.ToLocation(), Message);
-        }
-    }
-
-    /// <summary>
-    /// Equatable snapshot of <see cref="Location"/>; raw <see cref="Location"/> references the
-    /// host compilation and breaks incremental caching.
-    /// </summary>
-    internal readonly record struct LocationInfo(string FilePath, TextSpan TextSpan, LinePositionSpan LineSpan)
-    {
-        public static LocationInfo From(Location location)
-        {
-            var line = location.GetLineSpan();
-            return new LocationInfo(line.Path, location.SourceSpan, line.Span);
-        }
-
-        public Location ToLocation() => string.IsNullOrEmpty(FilePath) ? Location.None : Location.Create(FilePath, TextSpan, LineSpan);
-    }
 
     internal readonly record struct ColumnInfo(
         string AccessorName,
@@ -221,9 +187,9 @@ public sealed class ActaSchemaGenerator : IIncrementalGenerator
 
     internal readonly record struct IndexInfo(
         string Name,
-        ImmutableArray<string> Columns,
-        ImmutableArray<string> Descending,
-        ImmutableArray<string> Include,
+        EquatableArray<string> Columns,
+        EquatableArray<string> Descending,
+        EquatableArray<string> Include,
         string? Filter,
         string Usage,
         bool IsUnique,

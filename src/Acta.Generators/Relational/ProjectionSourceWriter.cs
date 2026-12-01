@@ -52,7 +52,7 @@ internal static class ProjectionSourceWriter
         sb.AppendLine("    {");
         foreach (var target in targets)
         {
-            sb.Append("        ").Append(target).Append('.').Append(ResolverMethodName).AppendLine("(ref read, ledger);");
+            sb.AppendLine($"        {target}.{ResolverMethodName}(ref read, ledger);");
         }
         sb.AppendLine("    }");
         sb.AppendLine();
@@ -156,7 +156,7 @@ internal static class ProjectionSourceWriter
     {
         if (!string.IsNullOrEmpty(namespaceName))
         {
-            sb.Append("namespace ").Append(namespaceName).AppendLine(";");
+            sb.AppendLine($"namespace {namespaceName};");
             sb.AppendLine();
         }
     }
@@ -164,17 +164,9 @@ internal static class ProjectionSourceWriter
     internal static void AppendBindMethod(StringBuilder sb, ProjectionInfo projection)
     {
         var columns = projection.Members.Select(static m => "\"" + m.Column + "\"");
-        sb.Append("    internal static readonly string[] ")
-            .Append(projection.ColumnsName)
-            .Append(" = [")
-            .Append(string.Join(", ", columns))
-            .AppendLine("];");
+        sb.AppendLine($"    internal static readonly string[] {projection.ColumnsName} = [{string.Join(", ", columns)}];");
         sb.AppendLine();
-        sb.Append("    public static ")
-            .Append(projection.TypeFqn)
-            .Append(' ')
-            .Append(projection.MethodName)
-            .AppendLine("(DbDataReader r, int[] o, string? l) =>");
+        sb.AppendLine($"    public static {projection.TypeFqn} {projection.MethodName}(DbDataReader r, int[] o, string? l) =>");
 
         if (projection.Members.Length == 0)
         {
@@ -187,7 +179,7 @@ internal static class ProjectionSourceWriter
         for (var i = 0; i < projection.Members.Length; i++)
         {
             var member = projection.Members[i];
-            sb.Append("            ").Append(GeneratorText.EscapeIdentifier(member.Name)).Append(": ").Append(BindExpression(member, i));
+            sb.Append($"            {GeneratorText.EscapeIdentifier(member.Name)}: {BindExpression(member, i)}");
             sb.AppendLine(i == projection.Members.Length - 1 ? "" : ",");
         }
         sb.AppendLine("        );");
@@ -196,9 +188,7 @@ internal static class ProjectionSourceWriter
 
     internal static void AppendResolverMethod(StringBuilder sb, ImmutableArray<ProjectionInfo> projections)
     {
-        sb.Append("    internal static void ")
-            .Append(ResolverMethodName)
-            .AppendLine("<T>(ref Func<DbDataReader, T>? read, string? ledger)");
+        sb.AppendLine($"    internal static void {ResolverMethodName}<T>(ref Func<DbDataReader, T>? read, string? ledger)");
         sb.AppendLine("    {");
         sb.AppendLine("        if (read is not null)");
         sb.AppendLine("        {");
@@ -208,16 +198,14 @@ internal static class ProjectionSourceWriter
 
         foreach (var projection in projections)
         {
-            sb.Append("        if (typeof(T) == typeof(").Append(projection.TypeFqn).AppendLine("))");
+            var binder = projection.ByName
+                ? $"ByName<{projection.TypeFqn}>(\"{projection.TypeName}\", {projection.ColumnsName}, "
+                : $"ByPosition<{projection.TypeFqn}>({projection.ColumnsName}.Length, ";
+            sb.AppendLine($"        if (typeof(T) == typeof({projection.TypeFqn}))");
             sb.AppendLine("        {");
-            sb.Append("            read = (Func<DbDataReader, T>)(object)global::Acta.DbProjectionResolver.")
-                .Append(projection.ByName ? "ByName<" : "ByPosition<")
-                .Append(projection.TypeFqn)
-                .Append(projection.ByName ? ">(\"" + projection.TypeName + "\", " : ">(")
-                .Append(projection.ColumnsName)
-                .Append(projection.ByName ? ", " : ".Length, ")
-                .Append(projection.MethodName)
-                .AppendLine(", ledger);");
+            sb.AppendLine(
+                $"            read = (Func<DbDataReader, T>)(object)global::Acta.DbProjectionResolver.{binder}{projection.MethodName}, ledger);"
+            );
             sb.AppendLine("            return;");
             sb.AppendLine("        }");
             sb.AppendLine();
@@ -260,18 +248,5 @@ internal static class ProjectionSourceWriter
         return member.EnumTypeFqn is null ? readExpr : "(" + member.EnumTypeFqn + ")" + readExpr;
     }
 
-    internal static string HintPart(string value)
-    {
-        if (string.IsNullOrEmpty(value))
-        {
-            return "Global";
-        }
-
-        var sb = new StringBuilder(value.Length);
-        foreach (var ch in value)
-        {
-            sb.Append(char.IsLetterOrDigit(ch) ? ch : '_');
-        }
-        return sb.ToString();
-    }
+    internal static string HintPart(string value) => string.IsNullOrEmpty(value) ? "Global" : GeneratorText.Sanitize(value);
 }

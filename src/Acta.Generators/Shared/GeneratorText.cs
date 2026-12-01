@@ -28,4 +28,22 @@ internal static class GeneratorText
         SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None && SyntaxFacts.GetContextualKeywordKind(name) == SyntaxKind.None
             ? name
             : "@" + name;
+
+    /// <summary>
+    /// <paramref name="value"/> as a C# string literal with only its backslashes and quotes escaped, or <c>null</c>.
+    /// The manifest writes its literals with <c>SymbolDisplay.FormatLiteral</c>, which escapes control characters too.
+    /// </summary>
+    public static string StringLiteral(string? value) =>
+        value is null ? "null" : "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+
+    /// <summary><paramref name="text"/> with every character that is not a letter or a digit replaced by <c>_</c>.</summary>
+    public static string Sanitize(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        foreach (var c in text)
+        {
+            sb.Append(char.IsLetterOrDigit(c) ? c : '_');
+        }
+        return sb.ToString();
+    }
 }

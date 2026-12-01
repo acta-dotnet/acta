@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using static Acta.Generators.ActaManifestGenerator;
 
@@ -31,7 +32,7 @@ internal static class ScheduleRate
         {
             if (
                 schedule.ExpressionKindName == "Interval"
-                && ScheduleReader.TryParseInterval(schedule.Expression.Trim(), out var span)
+                && BackoffExpressionValidator.TryParseDuration(schedule.Expression, out var span, out _, interval: true)
                 && span < shortest
             )
             {
@@ -44,11 +45,29 @@ internal static class ScheduleRate
             }
         }
 
-        return interval is not null
-                ? ManifestDiagnostics.FrequentInterval(job, interval, MillisecondsPerYear / (long)shortest.TotalMilliseconds)
-            : cron is not null ? ManifestDiagnostics.FrequentCron(job, cron)
-            : null;
+        if (interval is not null)
+        {
+            var firingsPerYear = MillisecondsPerYear / (long)shortest.TotalMilliseconds;
+            return new DiagnosticRecord(
+                ManifestDiagnostics.FrequentSchedule,
+                $"`[Schedule(\"{interval.ScheduleName}\")]` on `[Job(\"{job.JobName}\")]` fires every `{interval.Expression}`, {firingsPerYear.ToString("N0", CultureInfo.InvariantCulture)} times a year, {WhatFiringsKeep(job)}",
+                job.Location
+            );
+        }
+
+        return cron is null
+            ? null
+            : new DiagnosticRecord(
+                ManifestDiagnostics.FrequentSchedule,
+                $"`[Schedule(\"{cron.ScheduleName}\")]` on `[Job(\"{job.JobName}\")]` has the cron `{cron.Expression}`, which can fire more than once a minute, {WhatFiringsKeep(job)}",
+                job.Location
+            );
     }
+
+    private static string WhatFiringsKeep(DiscoveredJob job) =>
+        job.ScheduledDeliveryName == "Permanent"
+            ? "and every firing writes events, kept for `JobsOptions.Retention`. State `EventRecording` on the job to say which events to keep, for example `EventRecording = EventRecordingCode.Failures`."
+            : "and every firing makes a new job, kept for its `JobRetention`, and writes events, kept for `JobsOptions.Retention`. State both on the job, for example `EventRecording = EventRecordingCode.Failures, JobRetention = \"1d\"`.";
 
     /// <summary>
     /// A cron with a seconds field can fire more than once a minute unless that field is one plain number, and so

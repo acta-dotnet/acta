@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Microsoft.CodeAnalysis;
 using static Acta.Generators.ActaManifestGenerator;
@@ -31,12 +30,7 @@ internal static class JobPolicyReader
         var draft = new PolicyDraft();
         foreach (var named in attr.NamedArguments)
         {
-            // Each key belongs to exactly one group, so the arguments are still read once each, in order.
-            _ =
-                ReadFormatArgument(named, draft)
-                || ReadCodeArgument(named, draft, diagnostics, location)
-                || ReadLimitArgument(named, draft, diagnostics, location)
-                || ReadOperatorArgument(named, draft, diagnostics, location);
+            ReadArgument(named, draft, diagnostics, location);
         }
 
         // ACTA0132: `Format` is the both-sides shorthand; pairing it with a per-side override is
@@ -85,43 +79,12 @@ internal static class JobPolicyReader
         public string? Description { get; set; }
     }
 
-    private static bool ReadFormatArgument(KeyValuePair<string, TypedConstant> named, PolicyDraft draft)
-    {
-        switch (named.Key)
-        {
-            case "Format":
-                if (named.Value.Value is string fmt && !string.IsNullOrWhiteSpace(fmt))
-                {
-                    draft.Format = fmt;
-                }
-                return true;
-
-            case "InputFormat":
-                if (named.Value.Value is string ifmt && !string.IsNullOrWhiteSpace(ifmt))
-                {
-                    draft.InputFormat = ifmt;
-                }
-                return true;
-
-            case "ResultFormat":
-                if (named.Value.Value is string ofmt && !string.IsNullOrWhiteSpace(ofmt))
-                {
-                    draft.ResultFormat = ofmt;
-                }
-                return true;
-
-            default:
-                return false;
-        }
-    }
-
     /// <summary>
     /// A code argument by its byte: the member's name, or the family's default with an ACTA0105 when the byte names no
     /// member; a value the reader cannot read as a byte leaves <paramref name="current"/> as it was.
     /// </summary>
     private static string ReadCode(
         KeyValuePair<string, TypedConstant> named,
-        Func<byte, string?> idToName,
         string fallback,
         string requirement,
         string current,
@@ -134,7 +97,7 @@ internal static class JobPolicyReader
             return current;
         }
 
-        var name = idToName(id);
+        var name = DeclarableCodeName(named.Value);
         if (name is null)
         {
             diagnostics.Add(
@@ -150,7 +113,7 @@ internal static class JobPolicyReader
         return name ?? fallback;
     }
 
-    private static bool ReadCodeArgument(
+    private static void ReadArgument(
         KeyValuePair<string, TypedConstant> named,
         PolicyDraft draft,
         List<DiagnosticRecord> diagnostics,
@@ -159,34 +122,44 @@ internal static class JobPolicyReader
     {
         switch (named.Key)
         {
+            case "Format":
+                draft.Format = NonBlank(named) ?? draft.Format;
+                break;
+
+            case "InputFormat":
+                draft.InputFormat = NonBlank(named) ?? draft.InputFormat;
+                break;
+
+            case "ResultFormat":
+                draft.ResultFormat = NonBlank(named) ?? draft.ResultFormat;
+                break;
+
             case "Priority":
                 draft.PriorityName = ReadCode(
                     named,
-                    PriorityIdToName,
                     DefaultPriorityName,
                     "The value is not a defined `JobPriorityCode`.",
                     draft.PriorityName,
                     diagnostics,
                     location
                 );
-                return true;
+                break;
 
             case "EventRecording":
                 draft.EventRecordingName = ReadCode(
                     named,
-                    EventRecordingIdToName,
                     DefaultEventRecordingName,
                     "The level is `EventRecordingCode.Failures` or `EventRecordingCode.Audit`.",
                     draft.EventRecordingName,
                     diagnostics,
                     location
                 );
-                return true;
+                break;
 
             case "TenantRequirement":
                 if (TryGetEnumByte(named.Value, out var tr))
                 {
-                    if (TenantRequirementIdToName(tr) is null)
+                    if (DeclarableCodeName(named.Value) is null)
                     {
                         diagnostics.Add(
                             ManifestDiagnostics.InvalidPolicyValue(
@@ -202,65 +175,48 @@ internal static class JobPolicyReader
                         draft.TenantRequirementId = tr;
                     }
                 }
-                return true;
+                break;
 
             case "AlertProfile":
                 draft.AlertProfileName = ReadCode(
                     named,
-                    AlertProfileIdToName,
                     DefaultAlertProfileName,
                     "The value is not a defined `AlertProfileCode`.",
                     draft.AlertProfileName,
                     diagnostics,
                     location
                 );
-                return true;
+                break;
 
             case "FiringFailurePolicy":
                 draft.FiringFailurePolicyName = ReadCode(
                     named,
-                    FiringFailurePolicyIdToName,
                     DefaultFiringFailurePolicyName,
                     "The policy is `FiringFailurePolicyCode.Continue` or `FiringFailurePolicyCode.Pause`.",
                     draft.FiringFailurePolicyName,
                     diagnostics,
                     location
                 );
-                return true;
+                break;
 
             case "ScheduledDelivery":
                 draft.ScheduledDeliveryName = ReadCode(
                     named,
-                    ScheduledDeliveryIdToName,
                     DefaultScheduledDeliveryName,
                     "The delivery is `ScheduledDeliveryCode.Permanent` or `ScheduledDeliveryCode.PerOccurrence`.",
                     draft.ScheduledDeliveryName,
                     diagnostics,
                     location
                 );
-                return true;
+                break;
 
             case "DeadlineBehavior":
                 if (TryGetEnumByte(named.Value, out var db))
                 {
                     draft.DeadlineBehaviorId = db;
                 }
-                return true;
+                break;
 
-            default:
-                return false;
-        }
-    }
-
-    private static bool ReadLimitArgument(
-        KeyValuePair<string, TypedConstant> named,
-        PolicyDraft draft,
-        List<DiagnosticRecord> diagnostics,
-        Location location
-    )
-    {
-        switch (named.Key)
-        {
             case "MaxAttempts":
                 if (named.Value.Value is int m)
                 {
@@ -280,7 +236,7 @@ internal static class JobPolicyReader
                         );
                     }
                 }
-                return true;
+                break;
 
             case "ConcurrencyLimit":
                 if (named.Value.Value is int cl)
@@ -301,23 +257,23 @@ internal static class JobPolicyReader
                         );
                     }
                 }
-                return true;
+                break;
 
             case "RateLimit":
                 draft.RateLimit = ReadRateLimit(named, diagnostics, location);
-                return true;
+                break;
 
             case "Backoff":
                 draft.BackoffExpression = ReadBackoff(named, diagnostics, location);
-                return true;
+                break;
 
             case "ExecutionTimeout":
                 draft.ExecutionTimeoutSeconds = ReadDurationSeconds(named, diagnostics, location);
-                return true;
+                break;
 
             case "Deadline":
                 draft.DeadlineSeconds = ReadDurationSeconds(named, diagnostics, location);
-                return true;
+                break;
 
             case "JobRetention":
                 // "never" is the largest retention the column holds, about 68 years. The duration reader the other
@@ -326,42 +282,16 @@ internal static class JobPolicyReader
                     named.Value.Value is string retention && retention.Trim() == "never"
                         ? int.MaxValue
                         : ReadDurationSeconds(named, diagnostics, location);
-                return true;
+                break;
 
-            default:
-                return false;
-        }
-    }
-
-    private static bool ReadOperatorArgument(
-        KeyValuePair<string, TypedConstant> named,
-        PolicyDraft draft,
-        List<DiagnosticRecord> diagnostics,
-        Location location
-    )
-    {
-        switch (named.Key)
-        {
             case "RateName":
-                if (named.Value.Value is string rk && !string.IsNullOrWhiteSpace(rk))
-                {
-                    if (KebabName.IsValid(rk, maxLength: 128, allowSystemPrefix: false))
-                    {
-                        draft.RateName = rk;
-                    }
-                    else
-                    {
-                        diagnostics.Add(
-                            ManifestDiagnostics.InvalidPolicyValue(
-                                named.Key,
-                                $"\"{rk}\"",
-                                "Rate names are lowercase kebab-case (`[a-z][a-z0-9-]*`), at most 128 chars.",
-                                location
-                            )
-                        );
-                    }
-                }
-                return true;
+                draft.RateName = ReadKebabName(
+                    named,
+                    "Rate names are lowercase kebab-case (`[a-z][a-z0-9-]*`), at most 128 chars.",
+                    diagnostics,
+                    location
+                ) ?? draft.RateName;
+                break;
 
             case "Lane":
                 if (named.Value.Value is string ln)
@@ -382,52 +312,54 @@ internal static class JobPolicyReader
                         );
                     }
                 }
-                return true;
+                break;
 
             case "AlertChannelName":
-                if (named.Value.Value is string ch && !string.IsNullOrWhiteSpace(ch))
-                {
-                    if (KebabName.IsValid(ch, maxLength: 128, allowSystemPrefix: false))
-                    {
-                        draft.AlertChannelName = ch;
-                    }
-                    else
-                    {
-                        diagnostics.Add(
-                            ManifestDiagnostics.InvalidPolicyValue(
-                                named.Key,
-                                $"\"{ch}\"",
-                                "Alert channel names are lowercase kebab-case (`[a-z][a-z0-9-]*`), at most 128 chars.",
-                                location
-                            )
-                        );
-                    }
-                }
-                return true;
+                draft.AlertChannelName = ReadKebabName(
+                    named,
+                    "Alert channel names are lowercase kebab-case (`[a-z][a-z0-9-]*`), at most 128 chars.",
+                    diagnostics,
+                    location
+                ) ?? draft.AlertChannelName;
+                break;
 
             case "RunbookUrl":
-                if (named.Value.Value is string rb && !string.IsNullOrWhiteSpace(rb))
-                {
-                    draft.RunbookUrl = rb;
-                }
-                return true;
+                draft.RunbookUrl = NonBlank(named) ?? draft.RunbookUrl;
+                break;
 
             case "DisplayName":
-                if (named.Value.Value is string dn && !string.IsNullOrWhiteSpace(dn))
-                {
-                    draft.DisplayName = dn;
-                }
-                return true;
+                draft.DisplayName = NonBlank(named) ?? draft.DisplayName;
+                break;
 
             case "Description":
-                if (named.Value.Value is string desc && !string.IsNullOrWhiteSpace(desc))
-                {
-                    draft.Description = desc;
-                }
-                return true;
-
-            default:
-                return false;
+                draft.Description = NonBlank(named) ?? draft.Description;
+                break;
         }
     }
+
+    /// <summary>A name argument, or null when it is blank or, with an ACTA0105, not a kebab name.</summary>
+    private static string? ReadKebabName(
+        KeyValuePair<string, TypedConstant> named,
+        string requirement,
+        List<DiagnosticRecord> diagnostics,
+        Location location
+    )
+    {
+        if (NonBlank(named) is not { } name)
+        {
+            return null;
+        }
+
+        if (KebabName.IsValid(name, maxLength: 128, allowSystemPrefix: false))
+        {
+            return name;
+        }
+
+        diagnostics.Add(ManifestDiagnostics.InvalidPolicyValue(named.Key, $"\"{name}\"", requirement, location));
+        return null;
+    }
+
+    /// <summary>The argument's text, or null when it is not a string or is blank.</summary>
+    private static string? NonBlank(KeyValuePair<string, TypedConstant> named) =>
+        named.Value.Value is string text && !string.IsNullOrWhiteSpace(text) ? text : null;
 }

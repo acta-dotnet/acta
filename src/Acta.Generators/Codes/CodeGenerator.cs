@@ -136,7 +136,7 @@ public sealed class CodeGenerator : IIncrementalGenerator
             {
                 diagnostics.Add(
                     new DiagnosticRecord(
-                        "ACTA0201",
+                        CodeFamilyDeclaration,
                         $"Persisted code family `{enumType.Name}` must use the `byte` underlying type.",
                         Fatal: true
                     )
@@ -157,7 +157,7 @@ public sealed class CodeGenerator : IIncrementalGenerator
             {
                 diagnostics.Add(
                     new DiagnosticRecord(
-                        "ACTA0201",
+                        CodeFamilyDeclaration,
                         $"`{enumType.Name}` requires a member with id 0, the family's default or `Unspecified`, "
                             + $"which unknown persisted ids read back as.",
                         Fatal: true
@@ -167,7 +167,7 @@ public sealed class CodeGenerator : IIncrementalGenerator
 
             codes.Sort((a, b) => a.Id.CompareTo(b.Id));
 
-            yield return new FamilyModel(ns, enumType.Name, codeKind, [.. codes], diagnostics.ToImmutable());
+            yield return new FamilyModel(ns, enumType.Name, codeKind, codes.ToImmutableArray(), diagnostics.ToImmutable());
         }
     }
 
@@ -211,20 +211,10 @@ public sealed class CodeGenerator : IIncrementalGenerator
         isEnabledByDefault: true
     );
 
-    internal static DiagnosticDescriptor DescriptorFor(string id) =>
-        id switch
-        {
-            "ACTA0201" => CodeFamilyDeclaration,
-            "ACTA0202" => CodeValue,
-            "ACTA0203" => DuplicateCodeValue,
-            "ACTA0204" => ReservedCodeValue,
-            _ => throw new InvalidOperationException($"Unknown ACTA02xx descriptor '{id}'."),
-        };
-
     /// <summary>
     /// Fatal marks family-level breakage that suppresses emission for the whole family.
     /// </summary>
-    internal sealed record DiagnosticRecord(string Id, string Message, bool Fatal = false);
+    internal sealed record DiagnosticRecord(DiagnosticDescriptor Descriptor, string Message, bool Fatal = false);
 
     internal sealed record FieldHit(
         INamedTypeSymbol EnumType,
@@ -240,8 +230,8 @@ public sealed class CodeGenerator : IIncrementalGenerator
         string? ContainingNamespace,
         string StructName,
         string CodeKind,
-        ImmutableArray<CodeModel> Codes,
-        ImmutableArray<DiagnosticRecord> Diagnostics
+        EquatableArray<CodeModel> Codes,
+        EquatableArray<DiagnosticRecord> Diagnostics
     );
 
     internal sealed record CodeModel(string MemberName, short Id, string Code, string Description, string Lifecycle);

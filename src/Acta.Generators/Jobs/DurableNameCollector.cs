@@ -8,6 +8,7 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
+using static Acta.Generators.GeneratorSymbols;
 
 namespace Acta.Generators;
 
@@ -261,19 +262,6 @@ internal static class DurableNameCollector
                 {
                     Parent: IInvocationOperation { TargetMethod: { Name: "ThrowIfNull", ContainingType.Name: "ArgumentNullException" } }
                 };
-
-    private static bool IsOrDerives(ITypeSymbol? type, INamedTypeSymbol? jobContext)
-    {
-        for (var current = type; current is not null; current = current.BaseType)
-        {
-            if (SymbolEqualityComparer.Default.Equals(current, jobContext))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     private static bool ReceivesContext(ImmutableArray<IArgumentOperation> arguments, INamedTypeSymbol? jobContext) =>
         arguments.Any(argument => IsOrDerives(argument.Parameter?.Type, jobContext));
