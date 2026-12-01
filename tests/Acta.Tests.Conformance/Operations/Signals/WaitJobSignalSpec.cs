@@ -18,6 +18,9 @@ namespace Acta.Tests.Conformance.Operations.Signals;
 [Deploys("job-wait-signal")]
 public sealed class WaitJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<WaitJobSignalSpec>>
 {
+    // A fact holds an open raise or wait on a checkpoint row until another verb waits on it, which would stall any spec that scans checkpoints.
+    protected override bool OwnSchema => true;
+
     private SignalsOperations Signals => Services.GetRequiredService<SignalsOperations>();
 
     // The wait of the execution EnqueueAsync stages, bounded by a length or by an instant.

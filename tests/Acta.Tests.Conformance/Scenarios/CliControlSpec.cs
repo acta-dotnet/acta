@@ -21,6 +21,9 @@ namespace Acta.Tests.Conformance.Scenarios;
 [Deploys("add-numbers", "lane-step")]
 public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<CliControlSpec>>
 {
+    // A fact holds the job's state row until the debug verb has skipped it, which would stall any spec that scans jobs_state.
+    protected override bool OwnSchema => true;
+
     protected override bool RunAsWorker => true;
 
     [Fact(DisplayName = "Pause and resume verbs map to IJobs, exit zero, and apply the transitions")]

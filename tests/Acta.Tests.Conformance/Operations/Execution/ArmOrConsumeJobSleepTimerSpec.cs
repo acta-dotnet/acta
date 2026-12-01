@@ -18,6 +18,9 @@ namespace Acta.Tests.Conformance.Operations.Execution;
 [Deploys("add-numbers")]
 public sealed class ArmOrConsumeJobSleepTimerSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<ArmOrConsumeJobSleepTimerSpec>>
 {
+    // A fact holds a steps row, or an open arm's checkpoint, until a sleep waits on it, which would stall any spec that scans those tables.
+    protected override bool OwnSchema => true;
+
     private const string TimerName = "t.nap";
 
     private ExecutionOperations Execution => Services.GetRequiredService<ExecutionOperations>();

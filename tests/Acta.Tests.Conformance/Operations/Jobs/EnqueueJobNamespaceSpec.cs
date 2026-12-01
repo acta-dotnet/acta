@@ -23,6 +23,9 @@ namespace Acta.Tests.Conformance.Operations.Jobs;
 [Deploys("add-numbers")]
 public sealed class EnqueueJobNamespaceSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<EnqueueJobNamespaceSpec>>
 {
+    // A fact holds a lane's row until a batch waits on it, which would stall any spec that scans lanes.
+    protected override bool OwnSchema => true;
+
     protected override bool RunAsWorker => true;
 
     private (IDbSession Db, ISqlDialect Dialect) Store() => (Db, Services.GetRequiredService<ISqlDialect>());

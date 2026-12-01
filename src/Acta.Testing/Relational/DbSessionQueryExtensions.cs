@@ -103,8 +103,13 @@ internal sealed class DbFrom<TEntity>
                 await using var cmd = conn.CreateCommand();
                 var sb = new StringBuilder();
 
-                sb.Append("UPDATE ").Append(QualifyTable()).Append(" SET ");
+                var seek = SeeksKeys();
+                sb.Append("UPDATE ").Append(seek ? SeekAlias : QualifyTable()).Append(" SET ");
                 DbSetClauseBuilder.Append(set.Body, _entity, _session.Provider, sb, cmd);
+                if (seek)
+                {
+                    sb.Append(" FROM ").Append(QualifyTable()).Append(SeekHint);
+                }
                 AppendWhere(sb, cmd);
 
                 cmd.CommandText = sb.ToString();
@@ -128,7 +133,8 @@ internal sealed class DbFrom<TEntity>
                 await using var cmd = conn.CreateCommand();
                 var sb = new StringBuilder();
 
-                sb.Append("DELETE FROM ").Append(QualifyTable());
+                var seek = SeeksKeys();
+                sb.Append(seek ? $"DELETE {SeekAlias} FROM " : "DELETE FROM ").Append(QualifyTable()).Append(seek ? SeekHint : "");
                 AppendWhere(sb, cmd);
 
                 cmd.CommandText = sb.ToString();
@@ -304,6 +310,29 @@ internal sealed class DbFrom<TEntity>
             counter = visitor.ParamCounter;
         }
     }
+
+    /// <summary>The name a write gives its table when it asks SQL Server to seek, which the server refuses on the target itself.</summary>
+    private const string SeekAlias = "t0";
+
+    private const string SeekHint = " " + SeekAlias + " WITH (FORCESEEK)";
+
+    /// <summary>
+    /// Whether a write asks SQL Server to seek: when a filter ANDs in a key list on the primary key's leading column,
+    /// which the server can plan as a scan of the shared table under update locks, waiting behind rows other specs hold.
+    /// A key list always has that index to seek, so the hint cannot fail the statement; any other filter gets none.
+    /// </summary>
+    private bool SeeksKeys() =>
+        _session.Provider == DbProvider.SqlServer && _where.Exists(w => Conjuncts(w.Body).Any(c => IsKeyList(c, w.Parameters[0])));
+
+    private static IEnumerable<Expression> Conjuncts(Expression e) =>
+        e is BinaryExpression { NodeType: ExpressionType.AndAlso } both ? Conjuncts(both.Left).Concat(Conjuncts(both.Right)) : [e];
+
+    private bool IsKeyList(Expression e, ParameterExpression row) =>
+        e is MethodCallExpression { Method.Name: "Contains" } call
+        && (call.Object is null ? call.Arguments.Count == 2 : call.Arguments.Count == 1)
+        && (call.Object is null ? call.Arguments[1] : call.Arguments[0]) is MemberExpression { Expression: var owner } member
+        && owner == row
+        && _entity.FindByClrProperty(member.Member.Name)?.Name == _entity.PrimaryKey.Columns[0];
 
     private string QualifyTable() => SchemaQualifier.Qualify(_session.Provider, _session.Schema, _entity.TableName);
 }

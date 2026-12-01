@@ -32,6 +32,9 @@ namespace Acta.Tests.Conformance.Scenarios;
 )]
 public sealed class ChildRestartSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<ChildRestartSpec>>
 {
+    // A fact holds a latch's checkpoint row until a restart waits on it, which would stall any spec that scans checkpoints.
+    protected override bool OwnSchema => true;
+
     [Fact(
         DisplayName = "A parent with one attempt survives a restart of its child, charged nothing, and succeeds with the child's second result"
     )]
