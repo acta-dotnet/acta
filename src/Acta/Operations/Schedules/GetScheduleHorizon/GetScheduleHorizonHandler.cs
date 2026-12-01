@@ -4,12 +4,12 @@ namespace Acta;
 /// <see cref="SchedulesOperations.GetScheduleHorizonAsync"/>: the earliest instant the namespace's engine next has
 /// anything to do, one seek on the due index, which is how long the admitter may sleep.
 /// </summary>
-internal sealed class GetScheduleHorizonHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class GetScheduleHorizonHandler(IDbSession session)
 {
     public async Task<GetScheduleHorizonResponse> HandleAsync(GetScheduleHorizonQuery query, CancellationToken ct) =>
         await session.QuerySingleAsync(
             "GetScheduleHorizon",
-            cmd => cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, query.NamespaceId)),
+            cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, query.NamespaceId)),
             DbProjectionResolver.Resolve<GetScheduleHorizonResponse>(),
             ct
         ) ?? throw new InvalidOperationException("The schedule horizon read returned no row; an aggregate returns one.");

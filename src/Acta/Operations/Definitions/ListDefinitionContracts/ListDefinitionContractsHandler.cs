@@ -3,7 +3,7 @@ using System.Data.Common;
 namespace Acta;
 
 /// <summary><see cref="DefinitionsOperations.ListDefinitionContractsAsync(int, CancellationToken)"/>: one read.</summary>
-internal sealed class ListDefinitionContractsHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ListDefinitionContractsHandler(IDbSession session)
 {
     public async Task<ListDefinitionContractsResponse> HandleAsync(ListDefinitionContractsQuery query, CancellationToken ct)
     {
@@ -14,7 +14,8 @@ internal sealed class ListDefinitionContractsHandler(IDbSession session, ISqlDia
             : await session.QueryListAsync("ListDefinitionContracts", Bind, Map, ct);
         return new ListDefinitionContractsResponse(contracts);
 
-        void Bind(DbCommand cmd) => cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.NamespaceId, query.NamespaceId));
+        void Bind(DbCommand cmd) =>
+            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.NamespaceId, query.NamespaceId));
         StoredDefinitionContract Map(DbDataReader reader) => read(reader).ToContract();
     }
 }

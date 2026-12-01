@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="INamespaces.GetAsync"/>: canonicalizes the name, then one point read.</summary>
-internal sealed class GetNamespaceHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class GetNamespaceHandler(IDbSession session)
 {
     public Task<GetNamespaceResponse?> HandleAsync(GetNamespaceQuery query, CancellationToken ct)
     {
@@ -9,7 +9,7 @@ internal sealed class GetNamespaceHandler(IDbSession session, ISqlDialect dialec
 
         return session.QuerySingleAsync(
             "GetNamespace",
-            cmd => cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Namespace.NamespaceName, name)),
+            cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceName, name)),
             DbProjectionResolver.Resolve<GetNamespaceResponse>(),
             ct
         );

@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Acta;
 
 /// <summary><see cref="IDefinitions.ListAsync"/>: definitions by namespace, then name, one keyset page at a time.</summary>
-internal sealed class ListDefinitionsHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ListDefinitionsHandler(IDbSession session)
 {
     public async Task<ListDefinitionsResponse> HandleAsync(ListDefinitionsQuery query, CancellationToken ct)
     {
@@ -37,7 +37,7 @@ internal sealed class ListDefinitionsHandler(IDbSession session, ISqlDialect dia
             cmd =>
                 Bind(
                     cmd,
-                    dialect,
+                    session.Dialect,
                     jobNamespace,
                     nameContains is null ? null : "%" + nameContains + "%",
                     query.Status,

@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="ICalendars.ListDependentsAsync"/>: one keyset page of the schedules naming the family.</summary>
-internal sealed class ListCalendarDependentsHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ListCalendarDependentsHandler(IDbSession session)
 {
     public async Task<ListCalendarDependentsResponse> HandleAsync(ListCalendarDependentsQuery query, CancellationToken ct)
     {
@@ -20,14 +20,16 @@ internal sealed class ListCalendarDependentsHandler(IDbSession session, ISqlDial
             "ListCalendarDependents",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorNamespaceName, (string?)paging.After?[0]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorJobName, (string?)paging.After?[1]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorScheduleName, (string?)paging.After?[2]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorBinding, (int?)paging.After?[3]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorNamespaceName, (string?)paging.After?[0]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorJobName, (string?)paging.After?[1]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorScheduleName, (string?)paging.After?[2]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorBinding, (int?)paging.After?[3]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
+                );
             },
             DbProjectionResolver.Resolve<ListCalendarDependentsItem>(),
             ct

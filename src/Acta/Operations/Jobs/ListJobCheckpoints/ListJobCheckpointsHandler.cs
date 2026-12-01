@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Acta;
 
 /// <summary><see cref="IJobs.ListCheckpointsAsync"/>: resolves the lookup, then one keyset page of the job's checkpoints.</summary>
-internal sealed class ListJobCheckpointsHandler(GetJobIdHandler getJobId, IDbSession session, ISqlDialect dialect)
+internal sealed class ListJobCheckpointsHandler(GetJobIdHandler getJobId, IDbSession session)
 {
     public async Task<ListJobCheckpointsResponse> HandleAsync(ListJobCheckpointsQuery query, CancellationToken ct)
     {
@@ -33,11 +33,13 @@ internal sealed class ListJobCheckpointsHandler(GetJobIdHandler getJobId, IDbSes
             "ListJobCheckpoints",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Checkpoint.JobId, id));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorCheckpointKind, (int?)paging.After?[0]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorCheckpointName, (string?)paging.After?[1]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.JobId, id));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorCheckpointKind, (int?)paging.After?[0]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorCheckpointName, (string?)paging.After?[1]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
+                );
             },
             DbProjectionResolver.Resolve<ListJobCheckpointsRow>(),
             ct

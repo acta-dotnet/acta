@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="IJobs.GetStatusAsync"/>: resolves the lookup, then reads the status alone.</summary>
-internal sealed class GetJobStatusHandler(GetJobIdHandler getJobId, IDbSession session, ISqlDialect dialect)
+internal sealed class GetJobStatusHandler(GetJobIdHandler getJobId, IDbSession session)
 {
     public async Task<GetJobStatusResponse?> HandleAsync(GetJobStatusQuery query, CancellationToken ct) =>
         await getJobId.HandleAsync(new GetJobIdQuery(query.Job), ct) is { JobId: var jobId } && await ReadAsync(jobId, ct) is { } status
@@ -12,7 +12,7 @@ internal sealed class GetJobStatusHandler(GetJobIdHandler getJobId, IDbSession s
     internal async ValueTask<JobStatusCode?> ReadAsync(long jobId, CancellationToken ct) =>
         await session.QueryAsync<JobStatusCode?>(
             "GetJobStatus",
-            cmd => cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId)),
+            cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId)),
             static async (reader, token) =>
                 await reader.ReadAsync(token) ? JobStatusCodeExtensions.FromId(reader.GetByteFromNumeric(0)) : (JobStatusCode?)null,
             ct

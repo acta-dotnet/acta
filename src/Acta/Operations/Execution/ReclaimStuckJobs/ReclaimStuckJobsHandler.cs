@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="ExecutionOperations.ReclaimStuckJobsAsync"/>: one routine call per namespace, its rows folded into the reclaim result.</summary>
-internal sealed class ReclaimStuckJobsHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ReclaimStuckJobsHandler(IDbSession session)
 {
     public async Task<ReclaimStuckJobsResponse> HandleAsync(ReclaimStuckJobsCommand command, CancellationToken ct) =>
         Map(
@@ -9,19 +9,19 @@ internal sealed class ReclaimStuckJobsHandler(IDbSession session, ISqlDialect di
                 new StoreCommand("ReclaimStuckJobs"),
                 cmd =>
                 {
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.NamespaceId, command.NamespaceId));
-                    if (dialect.Provider == DbProvider.Postgres)
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.NamespaceId, command.NamespaceId));
+                    if (session.Dialect.Provider == DbProvider.Postgres)
                     {
                         cmd.Parameters.Add(
-                            dialect.CreateParameter(ActaSchema.Sql.ScheduleLockKey, AdvisoryLockKey.Schedules(session.Schema))
+                            session.Dialect.CreateParameter(ActaSchema.Sql.ScheduleLockKey, AdvisoryLockKey.Schedules(session.Schema))
                         );
                     }
 
                     // Only a start on SQLite releases workers, so only its statement reads them.
-                    if (dialect.Provider == DbProvider.Sqlite)
+                    if (session.Dialect.Provider == DbProvider.Sqlite)
                     {
                         cmd.Parameters.Add(
-                            dialect.CreateParameter(ActaSchema.Sql.WorkerIdsJson, DbParams.JsonIdArray(command.ReleasedWorkerIds))
+                            session.Dialect.CreateParameter(ActaSchema.Sql.WorkerIdsJson, DbParams.JsonIdArray(command.ReleasedWorkerIds))
                         );
                     }
                 },

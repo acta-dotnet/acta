@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Acta;
 
 /// <summary><see cref="ITenants.ListAsync"/>: tenants by name ascending, one keyset page at a time.</summary>
-internal sealed class ListTenantsHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ListTenantsHandler(IDbSession session)
 {
     public async Task<ListTenantsResponse> HandleAsync(ListTenantsQuery query, CancellationToken ct)
     {
@@ -25,12 +25,14 @@ internal sealed class ListTenantsHandler(IDbSession session, ISqlDialect dialect
             "ListTenants",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.TenantSearch, search));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Tenant.TenantStatusCode, query.Status));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.TagFiltersJson, tags));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorTenantName, (string?)paging.After?[0]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.TenantSearch, search));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Tenant.TenantStatusCode, query.Status));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.TagFiltersJson, tags));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorTenantName, (string?)paging.After?[0]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
+                );
             },
             DbProjectionResolver.Resolve<ListTenantsItem>(),
             ct

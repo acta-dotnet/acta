@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="ICalendars.ListVersionsAsync"/>: one keyset page of the family's versions, newest first.</summary>
-internal sealed class ListCalendarVersionsHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ListCalendarVersionsHandler(IDbSession session)
 {
     public async Task<ListCalendarVersionsResponse> HandleAsync(ListCalendarVersionsQuery query, CancellationToken ct)
     {
@@ -20,11 +20,13 @@ internal sealed class ListCalendarVersionsHandler(IDbSession session, ISqlDialec
             "ListCalendarVersions",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorVersion, (int?)paging.After?[0]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorVersion, (int?)paging.After?[0]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
+                );
             },
             DbProjectionResolver.Resolve<ListCalendarVersionsItem>(),
             ct

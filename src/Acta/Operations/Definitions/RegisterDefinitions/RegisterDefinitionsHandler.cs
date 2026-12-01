@@ -10,7 +10,6 @@ namespace Acta;
 /// </summary>
 internal sealed class RegisterDefinitionsHandler(
     IDbSession session,
-    ISqlDialect dialect,
     IJobPayloadSerializerRegistry serializers,
     ListDefinitionManifestsHandler listDefinitionManifests
 )
@@ -92,8 +91,8 @@ internal sealed class RegisterDefinitionsHandler(
 
         void Bind(DbCommand cmd)
         {
-            dialect.BindRegisterDefinitions(cmd, command.NamespaceId, rows, session.Schema);
-            cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.CreatedDeploymentVersion, command.DeploymentVersion));
+            session.Dialect.BindRegisterDefinitions(cmd, command.NamespaceId, rows, session.Schema);
+            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.CreatedDeploymentVersion, command.DeploymentVersion));
         }
     }
 

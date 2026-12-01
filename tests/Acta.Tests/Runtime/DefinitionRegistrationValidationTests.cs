@@ -44,7 +44,7 @@ public sealed class DefinitionRegistrationValidationTests
     private static Task RegisterAsync(JobDescriptor[] descriptors, StoredDefinitionContract[] stored)
     {
         var store = new DbSessionStub();
-        return new RegisterDefinitionsHandler(store, null!, null!, new ListDefinitionManifestsHandler(store, null!)).HandleAsync(
+        return new RegisterDefinitionsHandler(store, null!, new ListDefinitionManifestsHandler(store)).HandleAsync(
             new RegisterDefinitionsCommand(1, [.. descriptors], stored, "test", new JobsOptions().Retention),
             TestContext.Current.CancellationToken
         );

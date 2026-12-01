@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="ITenants.ResumeAsync"/>: canonicalizes the name and stamps the operator; the SQL does the rest.</summary>
-internal sealed class ResumeTenantHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ResumeTenantHandler(IDbSession session)
 {
     public async Task<ResumeTenantResponse> HandleAsync(ResumeTenantCommand command, CancellationToken ct)
     {
@@ -11,8 +11,8 @@ internal sealed class ResumeTenantHandler(IDbSession session, ISqlDialect dialec
             new StoreCommand("ResumeTenant"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Tenant.TenantName, name));
-                cmd.AddOperatorAudit(dialect, command.Actor, command.ReasonMessage);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Tenant.TenantName, name));
+                cmd.AddOperatorAudit(session.Dialect, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<ResumeTenantResponse>(),
             ct

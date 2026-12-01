@@ -187,7 +187,7 @@ public interface IConformanceFixture
     ValueTask<OutboxProducer> BeginOutboxProducerAsync(string outboxTable);
 
     /// <summary>
-    /// Build the provider's external-outbox source connection (an internal <c>OutboxSourceConnection</c>, returned
+    /// Build the provider's external-outbox source connection (an internal <c>IDbSession</c>, returned
     /// as <see cref="object"/> so the public fixture surface does not leak the internal type) over
     /// <paramref name="table"/>, in the test schema or, when <paramref name="unqualified"/>, with no schema, as a relay
     /// source that names none; the outbox operations open the source over it.

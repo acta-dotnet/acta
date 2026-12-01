@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Acta;
 
 /// <summary><see cref="ILedger.ListJobsAsync"/>: resolves the parent filter, then jobs newest first, one keyset page at a time.</summary>
-internal sealed class ListJobsHandler(GetJobIdHandler getJobId, IDbSession session, ISqlDialect dialect)
+internal sealed class ListJobsHandler(GetJobIdHandler getJobId, IDbSession session)
 {
     public async Task<ListJobsResponse> HandleAsync(ListJobsQuery query, CancellationToken ct)
     {
@@ -51,21 +51,23 @@ internal sealed class ListJobsHandler(GetJobIdHandler getJobId, IDbSession sessi
             "ListJobs",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.JobState.JobStatusCode, query.Status));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.JobNameFilter, jobName));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ParentJobIdFilter, parentJobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.TenantId, query.TenantId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.TenantNameFilter, tenantName));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CorrelationKeyFilter, correlationKey));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.TagFiltersJson, tags));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.FinishedFilter, query.Finished));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobKindCode, query.Kind));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.LaneFilter, lane));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorCreatedAtUtc, (DateTime?)paging.After?[0]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorId, (long?)paging.After?[1]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.JobState.JobStatusCode, query.Status));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.JobNameFilter, jobName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ParentJobIdFilter, parentJobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.TenantId, query.TenantId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.TenantNameFilter, tenantName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CorrelationKeyFilter, correlationKey));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.TagFiltersJson, tags));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.FinishedFilter, query.Finished));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobKindCode, query.Kind));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LaneFilter, lane));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorCreatedAtUtc, (DateTime?)paging.After?[0]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorId, (long?)paging.After?[1]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
+                );
             },
             read,
             ct

@@ -4,14 +4,14 @@ namespace Acta;
 /// <see cref="IAlerts.AcknowledgeAsync"/>: after the ref's ledger check, one routine call answering the action and the
 /// alert's timestamps.
 /// </summary>
-internal sealed class AcknowledgeAlertHandler(GetLedgerHandler getLedger, IDbSession session, ISqlDialect dialect)
+internal sealed class AcknowledgeAlertHandler(GetLedgerHandler getLedger, IDbSession session)
 {
     public async Task<AcknowledgeAlertResponse> HandleAsync(AcknowledgeAlertCommand command, CancellationToken ct)
     {
         await getLedger.CheckAsync(command.AlertRef, ct);
         var row = await session.ExecuteOneAsync(
             new StoreCommand("AcknowledgeAlert"),
-            cmd => AlertControl.Bind(cmd, dialect, command.AlertRef, command.ReasonMessage, command.Actor),
+            cmd => AlertControl.Bind(cmd, session.Dialect, command.AlertRef, command.ReasonMessage, command.Actor),
             DbProjectionResolver.Resolve<AcknowledgeAlertRow>(),
             ct
         );

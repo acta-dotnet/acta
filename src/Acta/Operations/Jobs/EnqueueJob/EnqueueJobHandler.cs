@@ -8,12 +8,7 @@ namespace Acta;
 /// ref in C#, and inserts it. An owned enqueue wakes the namespace; one in the caller's transaction never does,
 /// since Acta cannot know whether or when the caller commits.
 /// </summary>
-internal sealed class EnqueueJobHandler(
-    IDbSession session,
-    ISqlDialect dialect,
-    WorkerWakeupPublisher wakeup,
-    IOptions<JobsOptions> options
-)
+internal sealed class EnqueueJobHandler(IDbSession session, WorkerWakeupPublisher wakeup, IOptions<JobsOptions> options)
 {
     private readonly int _maxInlinePayloadBytes = options.Value.MaxInlinePayloadBytes;
 
@@ -61,9 +56,9 @@ internal sealed class EnqueueJobHandler(
         // Bound after the dialect's row, as the routine's two last arguments.
         void Bind(DbCommand cmd)
         {
-            dialect.BindEnqueueJob(cmd, row, jobRef, session.Schema);
-            cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ParentExecutionNumber, parentFence?.ExecutionNumber));
-            cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ParentWorkerId, parentFence?.WorkerId));
+            session.Dialect.BindEnqueueJob(cmd, row, jobRef, session.Schema);
+            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ParentExecutionNumber, parentFence?.ExecutionNumber));
+            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ParentWorkerId, parentFence?.WorkerId));
         }
     }
 }

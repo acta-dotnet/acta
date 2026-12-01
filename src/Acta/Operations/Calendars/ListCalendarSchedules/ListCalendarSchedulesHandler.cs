@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary>Reads the schedules a publication retimes, in the admitter's row shape so the plan evaluates them the same way.</summary>
-internal sealed class ListCalendarSchedulesHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ListCalendarSchedulesHandler(IDbSession session)
 {
     public async Task<ListCalendarSchedulesResponse> HandleAsync(ListCalendarSchedulesQuery query, CancellationToken ct) =>
         new(
@@ -9,8 +9,8 @@ internal sealed class ListCalendarSchedulesHandler(IDbSession session, ISqlDiale
                 "ListCalendarSchedules",
                 cmd =>
                 {
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, query.NamespaceId));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.CalendarName, query.CalendarName));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, query.NamespaceId));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarName, query.CalendarName));
                 },
                 DbProjectionResolver.Resolve<DueSchedule>(),
                 ct

@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="IJobs.ResumeAsync"/>: moves a paused job to Ready, or a recurring job's paused slot with no firing outstanding back to Idle.</summary>
-internal sealed class ResumeJobHandler(GetJobIdHandler getJobId, IDbSession session, ISqlDialect dialect, WorkerWakeupPublisher wakeup)
+internal sealed class ResumeJobHandler(GetJobIdHandler getJobId, IDbSession session, WorkerWakeupPublisher wakeup)
 {
     public async Task<ResumeJobResponse> HandleAsync(ResumeJobCommand command, CancellationToken ct)
     {
@@ -22,9 +22,9 @@ internal sealed class ResumeJobHandler(GetJobIdHandler getJobId, IDbSession sess
             new StoreCommand("ResumeJob"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                JobControl.BindEvent(cmd, dialect, input);
-                JobControl.BindExpectedVersion(cmd, dialect, input);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
+                JobControl.BindEvent(cmd, session.Dialect, input);
+                JobControl.BindExpectedVersion(cmd, session.Dialect, input);
             },
             DbProjectionResolver.Resolve<ResumeJobRow>(),
             ct

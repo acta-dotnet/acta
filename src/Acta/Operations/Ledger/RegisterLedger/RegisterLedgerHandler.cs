@@ -4,7 +4,7 @@ namespace Acta;
 /// The deploy's first statement: adds the database's ledger row when it has none and names an unnamed one, every
 /// statement on the deploy's own connection. A ledger that needs neither costs one read and no lock.
 /// </summary>
-internal sealed class RegisterLedgerHandler(IDbSession session, ISqlDialect dialect, SqlResourceCatalog sql, GetLedgerHandler getLedger)
+internal sealed class RegisterLedgerHandler(IDbSession session, SqlResourceCatalog sql, GetLedgerHandler getLedger)
 {
     public async Task<RegisterLedgerResponse> HandleAsync(RegisterLedgerCommand command, CancellationToken ct)
     {
@@ -28,8 +28,8 @@ internal sealed class RegisterLedgerHandler(IDbSession session, ISqlDialect dial
             new StoreCommand("RegisterLedger"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Ledger.LedgerRef, command.LedgerRef.Value));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Ledger.LedgerName, command.LedgerName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Ledger.LedgerRef, command.LedgerRef.Value));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Ledger.LedgerName, command.LedgerName));
             },
             GetLedgerHandler.Read,
             ct

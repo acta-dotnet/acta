@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="ISchedules.GetAsync"/>: canonicalizes the path, then one point read in any status.</summary>
-internal sealed class GetScheduleHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class GetScheduleHandler(IDbSession session)
 {
     public Task<GetScheduleResponse?> HandleAsync(GetScheduleQuery query, CancellationToken ct)
     {
@@ -19,9 +19,9 @@ internal sealed class GetScheduleHandler(IDbSession session, ISqlDialect dialect
             "GetSchedule",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.JobNameFilter, jobName));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Schedule.ScheduleName, scheduleName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.JobNameFilter, jobName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Schedule.ScheduleName, scheduleName));
             },
             DbProjectionResolver.Resolve<GetScheduleResponse>(session.LedgerName),
             ct

@@ -4,7 +4,7 @@ namespace Acta;
 /// <see cref="IJobs.GetVariableOrDefaultAsync{T}"/>: canonicalizes the name as a handler's own read does, resolves the
 /// lookup, then reads the one variable. Null when no job matches or the variable is not set.
 /// </summary>
-internal sealed class GetJobVariableOrDefaultHandler(GetJobIdHandler getJobId, IDbSession session, ISqlDialect dialect)
+internal sealed class GetJobVariableOrDefaultHandler(GetJobIdHandler getJobId, IDbSession session)
 {
     public async ValueTask<GetJobVariableOrDefaultResponse?> HandleAsync(GetJobVariableOrDefaultQuery query, CancellationToken ct)
     {
@@ -15,12 +15,11 @@ internal sealed class GetJobVariableOrDefaultHandler(GetJobIdHandler getJobId, I
         }
 
         var variable = await session.QueryPayloadAsync(
-            dialect,
             "GetJobVariableOrDefault",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Checkpoint.JobId, jobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, name));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.JobId, jobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, name));
             },
             DbProjectionResolver.Resolve<CheckpointValue>(),
             ct

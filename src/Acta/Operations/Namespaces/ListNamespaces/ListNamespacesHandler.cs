@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Acta;
 
 /// <summary><see cref="INamespaces.ListAsync"/>: namespaces by name ascending, one keyset page at a time.</summary>
-internal sealed class ListNamespacesHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ListNamespacesHandler(IDbSession session)
 {
     public async Task<ListNamespacesResponse> HandleAsync(ListNamespacesQuery query, CancellationToken ct)
     {
@@ -25,12 +25,14 @@ internal sealed class ListNamespacesHandler(IDbSession session, ISqlDialect dial
             "ListNamespaces",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NameSearchFilter, pattern));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Namespace.NamespaceStatusCode, query.Status));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.TagFiltersJson, tags));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorNamespaceName, (string?)paging.After?[0]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NameSearchFilter, pattern));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceStatusCode, query.Status));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.TagFiltersJson, tags));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorNamespaceName, (string?)paging.After?[0]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
+                );
             },
             DbProjectionResolver.Resolve<ListNamespacesItem>(),
             ct

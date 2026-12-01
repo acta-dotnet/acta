@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="OutboxOperations.ConsumeOutboxSignalAsync"/>: one delete of the command read, with its evidence event.</summary>
-internal sealed class ConsumeOutboxSignalHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ConsumeOutboxSignalHandler(IDbSession session)
 {
     public async Task<ConsumeOutboxSignalResponse> HandleAsync(ConsumeOutboxSignalCommand command, CancellationToken ct)
     {
@@ -9,12 +9,12 @@ internal sealed class ConsumeOutboxSignalHandler(IDbSession session, ISqlDialect
             new StoreCommand("ConsumeOutboxSignal"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Checkpoint.JobId, command.JobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, command.Name));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Checkpoint.Value, command.Value));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.EventCode, command.EventCode));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.JobId, command.JobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, command.Name));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.Value, command.Value));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Event.EventCode, command.EventCode));
                 // Written as stored: ParkOutboxSignalHandler.ParkAsync validated the actor.
-                cmd.AddEventFields(dialect, command.ReasonMessage, command.Actor, null);
+                cmd.AddEventFields(session.Dialect, command.ReasonMessage, command.Actor, null);
             },
             DbProjectionResolver.Resolve<ConsumeOutboxSignalRow>(),
             ct

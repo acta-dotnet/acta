@@ -7,7 +7,7 @@ namespace Acta;
 /// <see cref="IWorkers.ListAsync"/>: workers most recently seen first, one keyset page at a time, each judged stale against
 /// this deployment's lease window, the one the overview counts stale workers by.
 /// </summary>
-internal sealed class ListWorkersHandler(IDbSession session, ISqlDialect dialect, IOptions<JobsOptions> options)
+internal sealed class ListWorkersHandler(IDbSession session, IOptions<JobsOptions> options)
 {
     public async Task<ListWorkersResponse> HandleAsync(ListWorkersQuery query, CancellationToken ct)
     {
@@ -28,13 +28,15 @@ internal sealed class ListWorkersHandler(IDbSession session, ISqlDialect dialect
             "ListWorkers",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Worker.WorkerStatusCode, query.Status));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.StaleAfterSeconds, options.Value.LeaseTtlSeconds));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorLastSeenAtUtc, (DateTime?)paging.After?[0]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorIntId, (int?)paging.After?[1]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Worker.WorkerStatusCode, query.Status));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.StaleAfterSeconds, options.Value.LeaseTtlSeconds));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorLastSeenAtUtc, (DateTime?)paging.After?[0]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorIntId, (int?)paging.After?[1]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
+                );
             },
             DbProjectionResolver.Resolve<ListWorkersItem>(session.LedgerName),
             ct

@@ -6,7 +6,7 @@ namespace Acta;
 /// schedules of the slot keep their own cursors. One routine call writes the schedule and its state and records
 /// <c>schedule.paused</c> against the slot job, or against the definition when the schedule has no slot.
 /// </summary>
-internal sealed class PauseScheduleHandler(GetScheduleTargetHandler getScheduleTarget, IDbSession session, ISqlDialect dialect)
+internal sealed class PauseScheduleHandler(GetScheduleTargetHandler getScheduleTarget, IDbSession session)
 {
     private static readonly PauseScheduleResponse NotFound = new(ControlAction.NotFound, null, null, null, null);
     private static readonly PauseScheduleResponse Rejected = new(ControlAction.Rejected, null, null, null, null);
@@ -28,12 +28,12 @@ internal sealed class PauseScheduleHandler(GetScheduleTargetHandler getScheduleT
             new StoreCommand("PauseSchedule"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Schedule.ScheduleId, target.ScheduleId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Schedule.PausedUntilUtc, command.UntilUtc));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Schedule.ScheduleId, target.ScheduleId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Schedule.PausedUntilUtc, command.UntilUtc));
                 cmd.Parameters.Add(
-                    dialect.CreateParameter(ActaSchema.Schedule.PauseMessage, ScheduleControl.Reason(command.ReasonMessage))
+                    session.Dialect.CreateParameter(ActaSchema.Schedule.PauseMessage, ScheduleControl.Reason(command.ReasonMessage))
                 );
-                ScheduleControl.BindTail(cmd, dialect, name, command.Actor, command.ReasonMessage);
+                ScheduleControl.BindTail(cmd, session.Dialect, name, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<PauseScheduleResponse>(),
             ct

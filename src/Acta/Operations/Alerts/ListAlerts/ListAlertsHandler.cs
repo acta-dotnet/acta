@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Acta;
 
 /// <summary><see cref="IAlerts.ListAsync"/>: resolves the job filter, then alerts newest first, one keyset page at a time.</summary>
-internal sealed class ListAlertsHandler(GetJobIdHandler getJobId, IDbSession session, ISqlDialect dialect)
+internal sealed class ListAlertsHandler(GetJobIdHandler getJobId, IDbSession session)
 {
     public async Task<ListAlertsResponse> HandleAsync(ListAlertsQuery query, CancellationToken ct)
     {
@@ -46,16 +46,18 @@ internal sealed class ListAlertsHandler(GetJobIdHandler getJobId, IDbSession ses
             "ListAlerts",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.JobId, jobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.UnresolvedOnlyFlag, unresolvedOnly));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.AlertSeverityCode, query.SeverityAtLeast));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.DeliveryStatusCode, query.DeliveryStatus));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.AcknowledgedFilter, query.AcknowledgedOnly));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorCreatedAtUtc, (DateTime?)paging.After?[0]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorId, (long?)paging.After?[1]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.JobId, jobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.UnresolvedOnlyFlag, unresolvedOnly));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.AlertSeverityCode, query.SeverityAtLeast));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.DeliveryStatusCode, query.DeliveryStatus));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.AcknowledgedFilter, query.AcknowledgedOnly));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorCreatedAtUtc, (DateTime?)paging.After?[0]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorId, (long?)paging.After?[1]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
+                );
             },
             DbProjectionResolver.Resolve<ListAlertsItem>(session.LedgerName),
             ct

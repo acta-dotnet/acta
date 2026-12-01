@@ -5,13 +5,7 @@ namespace Acta;
 /// permanent slot, or a Paused one with no firing outstanding, takes a manual firing at the instant instead, with the
 /// envelope a schedule trigger writes; the routine uses it only then.
 /// </summary>
-internal sealed class RescheduleJobHandler(
-    GetJobIdHandler getJobId,
-    IDbSession session,
-    ISqlDialect dialect,
-    WorkerWakeupPublisher wakeup,
-    IActaClock clock
-)
+internal sealed class RescheduleJobHandler(GetJobIdHandler getJobId, IDbSession session, WorkerWakeupPublisher wakeup, IActaClock clock)
 {
     public async Task<RescheduleJobResponse> HandleAsync(RescheduleJobCommand command, CancellationToken ct)
     {
@@ -31,11 +25,11 @@ internal sealed class RescheduleJobHandler(
             new StoreCommand("RescheduleJob"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.JobState.NextRunAtUtc, command.NextRunAtUtc));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.FiringEnvelope, envelope));
-                JobControl.BindEvent(cmd, dialect, input);
-                JobControl.BindExpectedVersion(cmd, dialect, input);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.JobState.NextRunAtUtc, command.NextRunAtUtc));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.FiringEnvelope, envelope));
+                JobControl.BindEvent(cmd, session.Dialect, input);
+                JobControl.BindExpectedVersion(cmd, session.Dialect, input);
             },
             DbProjectionResolver.Resolve<RescheduleJobRow>(),
             ct

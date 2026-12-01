@@ -133,6 +133,8 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
 
         public DbProvider Provider => inner.Provider;
 
+        public ISqlDialect Dialect => inner.Dialect;
+
         public string Schema => inner.Schema;
 
         public string? LedgerName => inner.LedgerName;

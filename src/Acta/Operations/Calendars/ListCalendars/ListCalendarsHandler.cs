@@ -6,7 +6,7 @@ namespace Acta;
 /// <see cref="ICalendars.ListAsync"/>: calendar families by name and then namespace, one keyset page at a time; a namespace's
 /// list includes the shared families in <c>sys</c>.
 /// </summary>
-internal sealed class ListCalendarsHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ListCalendarsHandler(IDbSession session)
 {
     public async Task<ListCalendarsResponse> HandleAsync(ListCalendarsQuery query, CancellationToken ct)
     {
@@ -35,14 +35,16 @@ internal sealed class ListCalendarsHandler(IDbSession session, ISqlDialect diale
             "ListCalendars",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.CalendarRoleCode, query.Role));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NameSearchFilter, pattern));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.CalendarStatusCode, query.LatestStatus));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorCalendarName, (string?)paging.After?[0]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorNamespaceName, (string?)paging.After?[1]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarRoleCode, query.Role));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NameSearchFilter, pattern));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarStatusCode, query.LatestStatus));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorCalendarName, (string?)paging.After?[0]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorNamespaceName, (string?)paging.After?[1]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
+                );
             },
             DbProjectionResolver.Resolve<ListCalendarsItem>(),
             ct

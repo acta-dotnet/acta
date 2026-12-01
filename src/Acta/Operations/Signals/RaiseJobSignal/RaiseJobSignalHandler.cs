@@ -8,7 +8,6 @@ namespace Acta;
 /// </summary>
 internal sealed class RaiseJobSignalHandler(
     IDbSession session,
-    ISqlDialect dialect,
     GetJobIdHandler getJobId,
     ListJobCheckpointsHandler listJobCheckpoints,
     WorkerWakeupPublisher wakeup,
@@ -91,14 +90,14 @@ internal sealed class RaiseJobSignalHandler(
             new StoreCommand("RaiseJobSignal"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Checkpoint.JobId, raise.JobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointKindCode, raise.Kind));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, raise.Name));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Checkpoint.ValueFormatId, raise.ValueFormatId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Checkpoint.Value, raise.Value));
-                JobControl.BindEvent(cmd, dialect, raise.Input);
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ChildJobRef, raise.ChildJobRef));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ChildStatus, (byte?)raise.ChildStatus));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.JobId, raise.JobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointKindCode, raise.Kind));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, raise.Name));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.ValueFormatId, raise.ValueFormatId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.Value, raise.Value));
+                JobControl.BindEvent(cmd, session.Dialect, raise.Input);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ChildJobRef, raise.ChildJobRef));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ChildStatus, (byte?)raise.ChildStatus));
             },
             DbProjectionResolver.Resolve<RaiseJobSignalRow>(),
             ct

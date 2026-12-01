@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="ITenants.GetAsync"/>: canonicalizes the name, then one point read.</summary>
-internal sealed class GetTenantHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class GetTenantHandler(IDbSession session)
 {
     public Task<GetTenantResponse?> HandleAsync(GetTenantQuery query, CancellationToken ct)
     {
@@ -9,7 +9,7 @@ internal sealed class GetTenantHandler(IDbSession session, ISqlDialect dialect)
 
         return session.QuerySingleAsync(
             "GetTenant",
-            cmd => cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Tenant.TenantName, name)),
+            cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Tenant.TenantName, name)),
             DbProjectionResolver.Resolve<GetTenantResponse>(),
             ct
         );

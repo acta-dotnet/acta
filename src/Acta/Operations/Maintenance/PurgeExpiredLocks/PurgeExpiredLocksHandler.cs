@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="MaintenanceOperations.PurgeExpiredLocksAsync"/>: one batch, one round trip.</summary>
-internal sealed class PurgeExpiredLocksHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class PurgeExpiredLocksHandler(IDbSession session)
 {
     public async Task<PurgeExpiredLocksResponse> HandleAsync(PurgeExpiredLocksCommand command, CancellationToken ct)
     {
@@ -10,8 +10,8 @@ internal sealed class PurgeExpiredLocksHandler(IDbSession session, ISqlDialect d
             new StoreCommand("PurgeExpiredLocks"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PurgeCutoffUtc, command.CutoffUtc));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PurgeBatchSize, command.BatchSize));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PurgeCutoffUtc, command.CutoffUtc));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PurgeBatchSize, command.BatchSize));
             },
             static reader => new PurgeExpiredLocksResponse(reader.GetInt32(0)),
             ct

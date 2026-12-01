@@ -12,7 +12,6 @@ namespace Acta;
 internal sealed class RetireDefinitionHandler(
     GetDefinitionIdHandler getDefinitionId,
     IDbSession session,
-    ISqlDialect dialect,
     CancelDefinitionJobsHandler cancelDefinitionJobs,
     IOptions<JobsOptions> options
 )
@@ -45,9 +44,9 @@ internal sealed class RetireDefinitionHandler(
             new StoreCommand("RetireDefinition"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.DefinitionId, definitionId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.Version, command.ExpectedVersion));
-                cmd.AddOperatorAudit(dialect, command.Actor, command.ReasonMessage);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.DefinitionId, definitionId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.Version, command.ExpectedVersion));
+                cmd.AddOperatorAudit(session.Dialect, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<RetireDefinitionRow>(),
             ct

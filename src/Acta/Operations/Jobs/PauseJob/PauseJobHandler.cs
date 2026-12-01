@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="IJobs.PauseAsync"/>: pauses a claimable job, waking the claim loops when its lane promoted the next member.</summary>
-internal sealed class PauseJobHandler(GetJobIdHandler getJobId, IDbSession session, ISqlDialect dialect, WorkerWakeupPublisher wakeup)
+internal sealed class PauseJobHandler(GetJobIdHandler getJobId, IDbSession session, WorkerWakeupPublisher wakeup)
 {
     public async Task<PauseJobResponse> HandleAsync(PauseJobCommand command, CancellationToken ct)
     {
@@ -21,9 +21,9 @@ internal sealed class PauseJobHandler(GetJobIdHandler getJobId, IDbSession sessi
             new StoreCommand("PauseJob"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                JobControl.BindEvent(cmd, dialect, input);
-                JobControl.BindExpectedVersion(cmd, dialect, input);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
+                JobControl.BindEvent(cmd, session.Dialect, input);
+                JobControl.BindExpectedVersion(cmd, session.Dialect, input);
             },
             DbProjectionResolver.Resolve<PauseJobRow>(),
             ct

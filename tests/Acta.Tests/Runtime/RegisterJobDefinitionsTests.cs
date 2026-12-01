@@ -39,7 +39,7 @@ public class RegisterDefinitionsTests
         var descriptors = ImmutableArray.Create(Desc("bad-job", "garbage"));
 
         var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
-            new RegisterDefinitionsHandler(null!, null!, null!, null!).HandleAsync(
+            new RegisterDefinitionsHandler(null!, null!, null!).HandleAsync(
                 new RegisterDefinitionsCommand(1, descriptors, [], "test", new JobsOptions().Retention),
                 TestContext.Current.CancellationToken
             )
@@ -56,7 +56,7 @@ public class RegisterDefinitionsTests
         var descriptors = ImmutableArray.Create(Desc("bad-length", tooLong));
 
         var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
-            new RegisterDefinitionsHandler(null!, null!, null!, null!).HandleAsync(
+            new RegisterDefinitionsHandler(null!, null!, null!).HandleAsync(
                 new RegisterDefinitionsCommand(1, descriptors, [], "test", new JobsOptions().Retention),
                 TestContext.Current.CancellationToken
             )

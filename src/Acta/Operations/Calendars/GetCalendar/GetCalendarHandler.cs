@@ -6,7 +6,7 @@ namespace Acta;
 /// <see cref="ICalendars.GetAsync"/>: the family's head, then the shown version's definition. No row is ever deleted and a
 /// version's content never changes, so a write between the reads can only add a version or move a status.
 /// </summary>
-internal sealed class GetCalendarHandler(GetCalendarVersionHandler getCalendarVersion, IDbSession session, ISqlDialect dialect)
+internal sealed class GetCalendarHandler(GetCalendarVersionHandler getCalendarVersion, IDbSession session)
 {
     public async Task<GetCalendarResponse?> HandleAsync(GetCalendarQuery query, CancellationToken ct)
     {
@@ -15,8 +15,8 @@ internal sealed class GetCalendarHandler(GetCalendarVersionHandler getCalendarVe
             "GetCalendar",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
             },
             DbProjectionResolver.Resolve<GetCalendarRow>(),
             ct

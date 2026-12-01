@@ -6,7 +6,7 @@ namespace Acta;
 /// <c>_</c>), so it already matches exactly; the ordinal check on the returned rows is a second defense, so a prefix
 /// sibling (<c>invoice</c> beside <c>invoice-retry</c>) never resolves in another's place.
 /// </summary>
-internal sealed class GetDefinitionIdHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class GetDefinitionIdHandler(IDbSession session)
 {
     public async ValueTask<GetDefinitionIdResponse?> HandleAsync(GetDefinitionIdQuery query, CancellationToken ct)
     {
@@ -19,7 +19,18 @@ internal sealed class GetDefinitionIdHandler(IDbSession session, ISqlDialect dia
 
         var (rows, _) = await session.QueryPageAsync(
             "ListDefinitions",
-            cmd => ListDefinitionsHandler.Bind(cmd, dialect, ns, name, status: null, tags: null, after: null, take: 2, includeTotal: false),
+            cmd =>
+                ListDefinitionsHandler.Bind(
+                    cmd,
+                    session.Dialect,
+                    ns,
+                    name,
+                    status: null,
+                    tags: null,
+                    after: null,
+                    take: 2,
+                    includeTotal: false
+                ),
             DbProjectionResolver.Resolve<ListDefinitionsItem>(),
             ct
         );

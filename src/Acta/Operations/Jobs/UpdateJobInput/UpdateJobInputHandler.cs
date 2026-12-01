@@ -3,12 +3,7 @@ using Microsoft.Extensions.Options;
 namespace Acta;
 
 /// <summary><see cref="IJobs.UpdateInputAsync"/>: caps the payload, then replaces the input of a job that is not in flight, compare-and-set when an expected version is given.</summary>
-internal sealed class UpdateJobInputHandler(
-    GetJobIdHandler getJobId,
-    IDbSession session,
-    ISqlDialect dialect,
-    IOptions<JobsOptions> options
-)
+internal sealed class UpdateJobInputHandler(GetJobIdHandler getJobId, IDbSession session, IOptions<JobsOptions> options)
 {
     private readonly int _maxInlinePayloadBytes = options.Value.MaxInlinePayloadBytes;
 
@@ -30,11 +25,11 @@ internal sealed class UpdateJobInputHandler(
             new StoreCommand("UpdateJobInput"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.InputFormatId, input.Format.Id));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.Input, input.IsNone ? null : input.Data.ToArray()));
-                JobControl.BindEvent(cmd, dialect, control);
-                JobControl.BindExpectedVersion(cmd, dialect, control);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.InputFormatId, input.Format.Id));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.Input, input.IsNone ? null : input.Data.ToArray()));
+                JobControl.BindEvent(cmd, session.Dialect, control);
+                JobControl.BindExpectedVersion(cmd, session.Dialect, control);
             },
             DbProjectionResolver.Resolve<UpdateJobInputRow>(),
             ct

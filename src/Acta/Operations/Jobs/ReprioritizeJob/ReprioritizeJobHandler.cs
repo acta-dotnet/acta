@@ -1,12 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="IJobs.ReprioritizeAsync"/>: changes a non-terminal job's claim priority.</summary>
-internal sealed class ReprioritizeJobHandler(
-    GetJobIdHandler getJobId,
-    IDbSession session,
-    ISqlDialect dialect,
-    WorkerWakeupPublisher wakeup
-)
+internal sealed class ReprioritizeJobHandler(GetJobIdHandler getJobId, IDbSession session, WorkerWakeupPublisher wakeup)
 {
     public async Task<ReprioritizeJobResponse> HandleAsync(ReprioritizeJobCommand command, CancellationToken ct)
     {
@@ -22,10 +17,10 @@ internal sealed class ReprioritizeJobHandler(
             new StoreCommand("ReprioritizeJob"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.JobState.JobPriorityCode, command.Priority));
-                JobControl.BindEvent(cmd, dialect, input);
-                JobControl.BindExpectedVersion(cmd, dialect, input);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.JobState.JobPriorityCode, command.Priority));
+                JobControl.BindEvent(cmd, session.Dialect, input);
+                JobControl.BindExpectedVersion(cmd, session.Dialect, input);
             },
             DbProjectionResolver.Resolve<ReprioritizeJobRow>(),
             ct

@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="WorkersOperations.ExtendWorkerLeasesAsync"/>: one round trip.</summary>
-internal sealed class ExtendWorkerLeasesHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ExtendWorkerLeasesHandler(IDbSession session)
 {
     public async Task<ExtendWorkerLeasesResponse> HandleAsync(ExtendWorkerLeasesCommand command, CancellationToken ct)
     {
@@ -9,13 +9,13 @@ internal sealed class ExtendWorkerLeasesHandler(IDbSession session, ISqlDialect 
             new StoreCommand("ExtendWorkerLeases"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, command.WorkerId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.Draining, command.Draining));
-                dialect.BindHeldLeases(cmd, command.Executions, command.Locks);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, command.WorkerId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.Draining, command.Draining));
+                session.Dialect.BindHeldLeases(cmd, command.Executions, command.Locks);
                 // Last: PostgreSQL routine arguments are positional and this one ends extend_worker_leases' list.
                 cmd.Parameters.Add(
-                    dialect.CreateParameter(
+                    session.Dialect.CreateParameter(
                         new DbParameterSpec("p_recovery_interval_seconds", command.RecoveryIntervalSeconds, DbKind.Int32)
                     )
                 );

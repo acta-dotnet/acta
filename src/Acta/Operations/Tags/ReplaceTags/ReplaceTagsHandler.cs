@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="ITags.ReplaceAsync"/>: normalizes the set, resolves the target, then one replace.</summary>
-internal sealed class ReplaceTagsHandler(GetTagTargetHandler getTagTarget, IDbSession session, ISqlDialect dialect)
+internal sealed class ReplaceTagsHandler(GetTagTargetHandler getTagTarget, IDbSession session)
 {
     public async Task<ReplaceTagsResponse> HandleAsync(ReplaceTagsCommand command, CancellationToken ct)
     {
@@ -13,7 +13,7 @@ internal sealed class ReplaceTagsHandler(GetTagTargetHandler getTagTarget, IDbSe
             ? new ReplaceTagsResponse(ControlAction.NotFound)
             : await session.ExecuteOneAsync(
                 new StoreCommand("ReplaceTags"),
-                cmd => TagWrites.Bind(cmd, dialect, target, json),
+                cmd => TagWrites.Bind(cmd, session.Dialect, target, json),
                 DbProjectionResolver.Resolve<ReplaceTagsResponse>(),
                 ct
             );

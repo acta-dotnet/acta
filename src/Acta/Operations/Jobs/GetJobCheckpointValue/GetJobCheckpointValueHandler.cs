@@ -4,7 +4,7 @@ namespace Acta;
 /// <see cref="IJobs.GetCheckpointValueAsync"/>: resolves the lookup, then reads one checkpoint's value by its kind and its
 /// stored name. Null when no job matches, or the checkpoint does not exist or holds no value.
 /// </summary>
-internal sealed class GetJobCheckpointValueHandler(GetJobIdHandler getJobId, IDbSession session, ISqlDialect dialect)
+internal sealed class GetJobCheckpointValueHandler(GetJobIdHandler getJobId, IDbSession session)
 {
     public async Task<GetJobCheckpointValueResponse?> HandleAsync(GetJobCheckpointValueQuery query, CancellationToken ct) =>
         await ReadAsync(query.Job, query.Kind, query.Name, ct) is { } row ? new GetJobCheckpointValueResponse(row.Payload) : null;
@@ -23,13 +23,12 @@ internal sealed class GetJobCheckpointValueHandler(GetJobIdHandler getJobId, IDb
         }
 
         return await session.QueryPayloadAsync(
-            dialect,
             "GetJobCheckpointValue",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Checkpoint.JobId, jobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointKindCode, kind));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, name));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.JobId, jobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointKindCode, kind));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, name));
             },
             DbProjectionResolver.Resolve<GetJobCheckpointValueRow>(),
             ct

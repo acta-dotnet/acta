@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="OutboxOperations.Source.ClaimAsync"/>: one statement claims the batch and returns it.</summary>
-internal sealed class ClaimOutboxHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ClaimOutboxHandler(IDbSession session)
 {
     public async Task<ClaimOutboxResponse> HandleAsync(ClaimOutboxCommand command, CancellationToken ct)
     {
@@ -9,9 +9,9 @@ internal sealed class ClaimOutboxHandler(IDbSession session, ISqlDialect dialect
             new StoreCommand("ClaimOutbox"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(OutboxSchema.Sql.ClaimToken, command.ClaimToken));
-                cmd.Parameters.Add(dialect.CreateParameter(OutboxSchema.Sql.ClaimBatchSize, command.BatchSize));
-                cmd.Parameters.Add(dialect.CreateParameter(OutboxSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(OutboxSchema.Sql.ClaimToken, command.ClaimToken));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(OutboxSchema.Sql.ClaimBatchSize, command.BatchSize));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(OutboxSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds));
             },
             DbProjectionResolver.Resolve<ClaimOutboxRow>(),
             ct

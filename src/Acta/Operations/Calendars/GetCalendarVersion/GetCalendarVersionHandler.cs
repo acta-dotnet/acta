@@ -6,7 +6,7 @@ namespace Acta;
 /// <see cref="CalendarsOperations.GetCalendarVersionAsync"/>: one seek by the family's key, whatever the version's status,
 /// so a read of a superseded or archived version, or of a draft, still finds it.
 /// </summary>
-internal sealed class GetCalendarVersionHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class GetCalendarVersionHandler(IDbSession session)
 {
     public async Task<GetCalendarVersionResponse?> HandleAsync(GetCalendarVersionQuery query, CancellationToken ct)
     {
@@ -19,9 +19,9 @@ internal sealed class GetCalendarVersionHandler(IDbSession session, ISqlDialect 
 
         void Bind(DbCommand cmd)
         {
-            cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.NamespaceId, query.NamespaceId));
-            cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.CalendarName, query.CalendarName));
-            cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.Version, query.Version));
+            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.NamespaceId, query.NamespaceId));
+            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarName, query.CalendarName));
+            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.Version, query.Version));
         }
     }
 }

@@ -10,6 +10,9 @@ internal class DbSessionStub : IDbSession
 {
     public virtual DbProvider Provider => DbProvider.Sqlite;
 
+    /// <summary>SQLite's; a test whose handler binds through another SQLite dialect sets that one.</summary>
+    public ISqlDialect Dialect { get; init; } = new SqliteDialect();
+
     public virtual string Schema => "main";
 
     public virtual string? LedgerName => null;

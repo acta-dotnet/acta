@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="IJobs.GetAsync"/>: resolves the lookup, then reads the full snapshot.</summary>
-internal sealed class GetJobHandler(GetJobIdHandler getJobId, IDbSession session, ISqlDialect dialect)
+internal sealed class GetJobHandler(GetJobIdHandler getJobId, IDbSession session)
 {
     public async Task<GetJobResponse?> HandleAsync(GetJobQuery query, CancellationToken ct) =>
         await getJobId.HandleAsync(new GetJobIdQuery(query.Job), ct) is { JobId: var jobId } ? await ReadAsync(jobId, ct) : null;
@@ -12,7 +12,7 @@ internal sealed class GetJobHandler(GetJobIdHandler getJobId, IDbSession session
         var read = DbProjectionResolver.Resolve<GetJobResponse>(session.LedgerName);
         return await session.QuerySingleAsync(
             "GetJob",
-            cmd => cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId)),
+            cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId)),
             read,
             ct
         );

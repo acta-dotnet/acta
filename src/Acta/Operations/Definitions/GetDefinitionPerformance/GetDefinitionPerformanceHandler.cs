@@ -5,7 +5,7 @@ namespace Acta;
 /// events per interval, outcome and duration, and again per wait, and takes the percentiles and the histogram bins from
 /// those counts.
 /// </summary>
-internal sealed class GetDefinitionPerformanceHandler(GetDefinitionIdHandler getDefinitionId, IDbSession session, ISqlDialect dialect)
+internal sealed class GetDefinitionPerformanceHandler(GetDefinitionIdHandler getDefinitionId, IDbSession session)
 {
     /// <summary>The most intervals a range may hold.</summary>
     internal const int IntervalLimit = 60;
@@ -73,11 +73,11 @@ internal sealed class GetDefinitionPerformanceHandler(GetDefinitionIdHandler get
             "GetDefinitionPerformance",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.DefinitionId, definitionId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.EventCreatedFromUtc, query.FromUtc));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.EventCreatedToUtc, query.ToUtc));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IntervalSeconds, query.IntervalSeconds));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ExecutionFetchLimit, executionLimit));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.DefinitionId, definitionId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.EventCreatedFromUtc, query.FromUtc));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.EventCreatedToUtc, query.ToUtc));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.IntervalSeconds, query.IntervalSeconds));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ExecutionFetchLimit, executionLimit));
             },
             DbProjectionResolver.Resolve<GetDefinitionPerformanceRow>(),
             ct

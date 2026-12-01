@@ -4,7 +4,7 @@ namespace Acta;
 /// The operator clear behind <c>IJobs.ClearSignalAsync</c>: canonicalizes the name, resolves the job, refuses a system job,
 /// and deletes the signal's checkpoint in one round trip while the job is finished or a permanent job between firings.
 /// </summary>
-internal sealed class ClearJobSignalHandler(IDbSession session, ISqlDialect dialect, GetJobHandler getJob)
+internal sealed class ClearJobSignalHandler(IDbSession session, GetJobHandler getJob)
 {
     public async Task<ClearJobSignalResponse> HandleAsync(ClearJobSignalCommand command, CancellationToken ct)
     {
@@ -26,9 +26,9 @@ internal sealed class ClearJobSignalHandler(IDbSession session, ISqlDialect dial
             new StoreCommand("ClearJobSignal"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, name));
-                JobControl.BindEvent(cmd, dialect, input);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, name));
+                JobControl.BindEvent(cmd, session.Dialect, input);
             },
             DbProjectionResolver.Resolve<ClearJobSignalRow>(),
             ct

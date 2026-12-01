@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Acta;
 
 /// <summary><see cref="ITags.ListAsync"/>: resolves the target, then one keyset page of its tags by name.</summary>
-internal sealed class ListTagsHandler(GetTagTargetHandler getTagTarget, IDbSession session, ISqlDialect dialect)
+internal sealed class ListTagsHandler(GetTagTargetHandler getTagTarget, IDbSession session)
 {
     public async Task<ListTagsResponse> HandleAsync(ListTagsQuery query, CancellationToken ct)
     {
@@ -32,10 +32,12 @@ internal sealed class ListTagsHandler(GetTagTargetHandler getTagTarget, IDbSessi
             "ListTags",
             cmd =>
             {
-                target.Bind(cmd, dialect);
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorTagName, (string?)paging.After?[0]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
+                target.Bind(cmd, session.Dialect);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorTagName, (string?)paging.After?[0]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
+                );
             },
             DbProjectionResolver.Resolve<ListTagsItem>(),
             ct

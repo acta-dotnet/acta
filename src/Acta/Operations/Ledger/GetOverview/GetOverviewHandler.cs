@@ -8,7 +8,7 @@ namespace Acta;
 /// deployment's lease window, the one the worker list judges by: past it a worker's jobs are already reclaimable, so
 /// its executors are not capacity, and a host that widens the lease widens both readings with it.
 /// </summary>
-internal sealed class GetOverviewHandler(IDbSession session, ISqlDialect dialect, IOptions<JobsOptions> options)
+internal sealed class GetOverviewHandler(IDbSession session, IOptions<JobsOptions> options)
 {
     public async Task<GetOverviewResponse> HandleAsync(GetOverviewQuery query, CancellationToken ct)
     {
@@ -20,9 +20,9 @@ internal sealed class GetOverviewHandler(IDbSession session, ISqlDialect dialect
             "GetOverview",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.StaleAfterSeconds, options.Value.LeaseTtlSeconds));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.DueSoonSeconds, query.DueSoonWindowSeconds));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.StaleAfterSeconds, options.Value.LeaseTtlSeconds));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.DueSoonSeconds, query.DueSoonWindowSeconds));
             },
             static reader => new GetOverviewResponse(
                 ReadyCount: reader.GetInt64(0),

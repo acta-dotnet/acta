@@ -5,12 +5,7 @@ namespace Acta;
 /// after the command's cursor, in one transaction that hands their lanes on, then wakes what the pass left waiting: a
 /// completion wake per cancelled job, and the child latch of every cancelled job that has a parent.
 /// </summary>
-internal sealed class CancelDefinitionJobsHandler(
-    IDbSession session,
-    ISqlDialect dialect,
-    WorkerWakeupPublisher wakeupPublisher,
-    SignalsOperations signals
-)
+internal sealed class CancelDefinitionJobsHandler(IDbSession session, WorkerWakeupPublisher wakeupPublisher, SignalsOperations signals)
 {
     public async Task<CancelDefinitionJobsResponse> HandleAsync(CancelDefinitionJobsCommand command, CancellationToken ct)
     {
@@ -19,12 +14,12 @@ internal sealed class CancelDefinitionJobsHandler(
             new StoreCommand("CancelDefinitionJobs"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.DefinitionId, command.DefinitionId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.NamespaceId, command.NamespaceId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.RetirePassAfterJobId, command.AfterJobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.RetirePassSize, command.PassSize));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.DefinitionId, command.DefinitionId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.NamespaceId, command.NamespaceId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.RetirePassAfterJobId, command.AfterJobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.RetirePassSize, command.PassSize));
                 cmd.AddEventFields(
-                    dialect,
+                    session.Dialect,
                     command.ReasonMessage.Truncate(ActaTextLimits.EventMessage),
                     JobControlActor.Operator(command.Actor),
                     EventDetails.Write(("reason", EventReason.DefinitionRetired))

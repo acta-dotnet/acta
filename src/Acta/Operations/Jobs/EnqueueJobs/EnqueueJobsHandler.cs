@@ -12,7 +12,6 @@ namespace Acta;
 internal sealed class EnqueueJobsHandler(
     EnqueueJobHandler enqueueJob,
     IDbSession session,
-    ISqlDialect dialect,
     WorkerWakeupPublisher wakeup,
     IOptions<JobsOptions> options
 )
@@ -91,7 +90,7 @@ internal sealed class EnqueueJobsHandler(
             ? session.ExecuteAsync(command, Bind, map, ct)
             : session.ExecuteInTransactionAsync(transaction, command, Bind, map, ct);
 
-        void Bind(DbCommand cmd) => dialect.BindEnqueueJobs(cmd, rows, jobRefs, session.Schema);
+        void Bind(DbCommand cmd) => session.Dialect.BindEnqueueJobs(cmd, rows, jobRefs, session.Schema);
     }
 
     /// <summary>Prepares every row against the batch limits, then rejects same-batch duplicate keys.</summary>

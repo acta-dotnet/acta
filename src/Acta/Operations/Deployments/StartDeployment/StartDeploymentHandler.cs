@@ -4,7 +4,7 @@ namespace Acta;
 /// <see cref="DeploymentsOperations.StartDeploymentAsync"/>: ensures every namespace's row, takes their schedule locks
 /// for the rest of the caller's transaction, and reads what the deploy decides on.
 /// </summary>
-internal sealed class StartDeploymentHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class StartDeploymentHandler(IDbSession session)
 {
     public async Task<StartDeploymentResponse> HandleAsync(StartDeploymentCommand command, CancellationToken ct)
     {
@@ -14,10 +14,10 @@ internal sealed class StartDeploymentHandler(IDbSession session, ISqlDialect dia
             cmd =>
             {
                 cmd.Parameters.Add(
-                    dialect.CreateParameter(ActaSchema.Sql.NamespaceNamesJson, DbParams.JsonStringArray(command.NamespaceNames))
+                    session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceNamesJson, DbParams.JsonStringArray(command.NamespaceNames))
                 );
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Namespace.NamespaceStatusCode, NamespaceStatusCode.Active));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Deployment.DeploymentVersion, command.DeploymentVersion));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceStatusCode, NamespaceStatusCode.Active));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Deployment.DeploymentVersion, command.DeploymentVersion));
             },
             DbProjectionResolver.Resolve<StartDeploymentRow>(),
             ct

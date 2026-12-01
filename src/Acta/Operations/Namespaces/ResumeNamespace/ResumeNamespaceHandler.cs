@@ -4,7 +4,7 @@ namespace Acta;
 /// <see cref="INamespaces.ResumeAsync"/>: checks the name and stamps the operator; the SQL does the rest. An applied
 /// resume wakes the admitters, whose schedules the suspension held.
 /// </summary>
-internal sealed class ResumeNamespaceHandler(IDbSession session, ISqlDialect dialect, WorkerWakeupPublisher wakeup)
+internal sealed class ResumeNamespaceHandler(IDbSession session, WorkerWakeupPublisher wakeup)
 {
     public async Task<ResumeNamespaceResponse> HandleAsync(ResumeNamespaceCommand command, CancellationToken ct)
     {
@@ -14,8 +14,8 @@ internal sealed class ResumeNamespaceHandler(IDbSession session, ISqlDialect dia
             new StoreCommand("ResumeNamespace"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceName, name));
-                cmd.AddOperatorAudit(dialect, command.Actor, command.ReasonMessage);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, name));
+                cmd.AddOperatorAudit(session.Dialect, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<ResumeNamespaceResponse>(),
             ct

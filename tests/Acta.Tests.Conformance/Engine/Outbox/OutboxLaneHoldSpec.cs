@@ -96,7 +96,7 @@ public sealed class OutboxLaneHoldSpec : OutboxRelayIntegrationBase
         var head = Assert.Single(await ClaimRowsAsync(token, ct));
 
         // Another relay's finalize of the head, held open and then rolled back, so the head stays Claimed throughout.
-        var session = SourceConnection.Session;
+        var session = SourceConnection;
         var dialect = SourceConnection.Dialect;
         await using var connection = await session.OpenConnectionAsync(ct);
         await using var move = await connection.BeginTransactionAsync(ct);

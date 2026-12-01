@@ -58,7 +58,7 @@ public sealed class OutboxProducer(DbConnection connection, DbTransaction transa
 internal static class OutboxFixtureExtensions
 {
     public static OutboxOperations.Source OpenOutboxSource(this IConformanceFixture fixture, string table, bool unqualified = false) =>
-        OutboxOperations.OpenSource((OutboxSourceConnection)fixture.CreateOutboxConnection(table, unqualified));
+        OutboxOperations.OpenSource((IDbSession)fixture.CreateOutboxConnection(table, unqualified));
 }
 
 /// <summary>
@@ -67,14 +67,13 @@ internal static class OutboxFixtureExtensions
 /// </summary>
 internal sealed class HookedOutboxStore
 {
-    public HookedOutboxStore(OutboxSourceConnection inner) =>
-        Source = OutboxOperations.OpenSource(inner with { Session = new HookedSession(inner.Session, stem => stem switch
-                    {
-                        "RemoveClaimedOutbox" when BeforeRemove is { } hook => hook(),
-                        "ListQuarantinedOutboxIds" when BeforeListIds is { } hook => hook(),
-                        "RequeueQuarantinedOutbox" when BeforeRequeue is { } hook => hook(),
-                        _ => Task.CompletedTask,
-                    }) });
+    public HookedOutboxStore(IDbSession inner) => Source = OutboxOperations.OpenSource(new HookedSession(inner, stem => stem switch
+                {
+                    "RemoveClaimedOutbox" when BeforeRemove is { } hook => hook(),
+                    "ListQuarantinedOutboxIds" when BeforeListIds is { } hook => hook(),
+                    "RequeueQuarantinedOutbox" when BeforeRequeue is { } hook => hook(),
+                    _ => Task.CompletedTask,
+                }));
 
     /// <summary>When set, awaited just before the claimed rows are removed (models a crash after the target commit).</summary>
     public Func<Task>? BeforeRemove { get; set; }
@@ -105,15 +104,14 @@ internal sealed class HookedJobSubmission
             }
             return FailInstead is { } make && stem.StartsWith("Enqueue", StringComparison.Ordinal) ? throw make() : Task.CompletedTask;
         });
-        var dialect = services.GetRequiredService<ISqlDialect>();
         var wakeup = services.GetRequiredService<WorkerWakeupPublisher>();
         var options = services.GetRequiredService<IOptions<JobsOptions>>();
-        var enqueueJob = new EnqueueJobHandler(session, dialect, wakeup, options);
+        var enqueueJob = new EnqueueJobHandler(session, wakeup, options);
         Jobs = ActivatorUtilities.CreateInstance<JobsOperations>(
             services,
             enqueueJob,
-            new EnqueueJobsHandler(enqueueJob, session, dialect, wakeup, options),
-            new ListJobsByRefHandler(session, dialect)
+            new EnqueueJobsHandler(enqueueJob, session, wakeup, options),
+            new ListJobsByRefHandler(session)
         );
     }
 
@@ -130,6 +128,8 @@ internal sealed class HookedJobSubmission
 internal sealed class HookedSession(IDbSession inner, Func<string, Task> before) : IDbSession
 {
     public DbProvider Provider => inner.Provider;
+
+    public ISqlDialect Dialect => inner.Dialect;
 
     public string Schema => inner.Schema;
 

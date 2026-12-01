@@ -18,7 +18,7 @@ public abstract class OutboxRelayIntegrationBase : ActaRuntimeTestBase<Conforman
 {
     private protected string SourceTable { get; private set; } = null!;
 
-    private protected OutboxSourceConnection SourceConnection { get; private set; } = null!;
+    private protected IDbSession SourceConnection { get; private set; } = null!;
 
     private protected OutboxOperations.Source SourceStore { get; private set; } = null!;
 
@@ -29,7 +29,7 @@ public abstract class OutboxRelayIntegrationBase : ActaRuntimeTestBase<Conforman
         await base.AfterInitializeAsync();
         SourceTable = "acta_outbox_hb_" + TestId;
         await Fixture.ApplyOutboxDdlAsync(SourceTable);
-        SourceConnection = (OutboxSourceConnection)Fixture.CreateOutboxConnection(SourceTable);
+        SourceConnection = (IDbSession)Fixture.CreateOutboxConnection(SourceTable);
         SourceStore = OutboxOperations.OpenSource(SourceConnection);
     }
 

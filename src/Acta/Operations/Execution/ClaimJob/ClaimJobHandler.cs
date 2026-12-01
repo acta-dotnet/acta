@@ -4,7 +4,7 @@ namespace Acta;
 /// <see cref="ExecutionOperations.ClaimJobAsync"/>: claims the Ready job the command names, or delegates to the claim scan
 /// with a batch of one when it names none.
 /// </summary>
-internal sealed class ClaimJobHandler(ClaimJobsHandler claimJobs, IDbSession session, ISqlDialect dialect)
+internal sealed class ClaimJobHandler(ClaimJobsHandler claimJobs, IDbSession session)
 {
     public async Task<ClaimJobResponse> HandleAsync(ClaimJobCommand command, CancellationToken ct)
     {
@@ -19,10 +19,10 @@ internal sealed class ClaimJobHandler(ClaimJobsHandler claimJobs, IDbSession ses
             new StoreCommand("ClaimJob"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.NamespaceId, options.NamespaceId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, options.WorkerId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.NamespaceId, options.NamespaceId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, options.WorkerId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
             },
             DbProjectionResolver.Resolve<ClaimJobRow>(session.LedgerName),
             ct

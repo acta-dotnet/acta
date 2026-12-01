@@ -6,12 +6,7 @@ namespace Acta;
 /// schedule and its state and records <c>schedule.resumed</c> against the slot job, or against the definition when the
 /// schedule has no slot.
 /// </summary>
-internal sealed class ResumeScheduleHandler(
-    GetScheduleTargetHandler getScheduleTarget,
-    IDbSession session,
-    ISqlDialect dialect,
-    WorkerWakeupPublisher wakeup
-)
+internal sealed class ResumeScheduleHandler(GetScheduleTargetHandler getScheduleTarget, IDbSession session, WorkerWakeupPublisher wakeup)
 {
     private static readonly ResumeScheduleResponse NotFound = new(ControlAction.NotFound, null, null, null, null);
 
@@ -27,8 +22,8 @@ internal sealed class ResumeScheduleHandler(
             new StoreCommand("ResumeSchedule"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Schedule.ScheduleId, target.ScheduleId));
-                ScheduleControl.BindTail(cmd, dialect, name, command.Actor, command.ReasonMessage);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Schedule.ScheduleId, target.ScheduleId));
+                ScheduleControl.BindTail(cmd, session.Dialect, name, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<ResumeScheduleResponse>(),
             ct

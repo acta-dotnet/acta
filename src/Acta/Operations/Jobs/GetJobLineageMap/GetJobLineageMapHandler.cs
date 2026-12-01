@@ -4,7 +4,7 @@ namespace Acta;
 /// <see cref="IJobs.GetLineageMapAsync"/>: resolves the lookup, reads the focus, ancestors, steps, checkpoints,
 /// and children in one round trip, and maps them.
 /// </summary>
-internal sealed class GetJobLineageMapHandler(GetJobIdHandler getJobId, IDbSession session, ISqlDialect dialect)
+internal sealed class GetJobLineageMapHandler(GetJobIdHandler getJobId, IDbSession session)
 {
     /// <summary>The nearest ancestors a map carries.</summary>
     internal const int AncestorLimit = 50;
@@ -34,10 +34,10 @@ internal sealed class GetJobLineageMapHandler(GetJobIdHandler getJobId, IDbSessi
             "GetJobLineageMap",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ChildFetchLimit, childFetchLimit));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.StepFetchLimit, StepLimit + 1));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.AncestorFetchLimit, AncestorLimit + 1));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ChildFetchLimit, childFetchLimit));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.StepFetchLimit, StepLimit + 1));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.AncestorFetchLimit, AncestorLimit + 1));
             },
             async (reader, token) =>
             {

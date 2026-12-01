@@ -5,7 +5,7 @@ namespace Acta;
 /// then writes only the override columns, version-guarded, with the policy-changed event. When the
 /// definition is on a rate meter, the routine carries the same rate override to every definition sharing it.
 /// </summary>
-internal sealed class UpdateDefinitionOverridesHandler(GetDefinitionIdHandler getDefinitionId, IDbSession session, ISqlDialect dialect)
+internal sealed class UpdateDefinitionOverridesHandler(GetDefinitionIdHandler getDefinitionId, IDbSession session)
 {
     public async Task<UpdateDefinitionOverridesResponse> HandleAsync(UpdateDefinitionOverridesCommand command, CancellationToken ct)
     {
@@ -22,26 +22,41 @@ internal sealed class UpdateDefinitionOverridesHandler(GetDefinitionIdHandler ge
             new StoreCommand("UpdateDefinitionOverrides"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.DefinitionId, definitionId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.Version, command.ExpectedVersion));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.JobPriorityCodeOverride, overrides.Priority));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.MaxAttemptsOverride, overrides.MaxAttempts));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.ConcurrencyLimitOverride, overrides.ConcurrencyLimit));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.RateLimitOverride, overrides.RateLimit));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.BackoffOverride, overrides.Backoff));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.DefinitionId, definitionId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.Version, command.ExpectedVersion));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.JobPriorityCodeOverride, overrides.Priority));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.MaxAttemptsOverride, overrides.MaxAttempts));
                 cmd.Parameters.Add(
-                    dialect.CreateParameter(ActaSchema.Definition.ExecutionTimeoutSecondsOverride, overrides.ExecutionTimeoutSeconds)
+                    session.Dialect.CreateParameter(ActaSchema.Definition.ConcurrencyLimitOverride, overrides.ConcurrencyLimit)
                 );
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.DeadlineSecondsOverride, overrides.DeadlineSeconds));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.DeadlineBehaviorCodeOverride, overrides.DeadlineBehavior));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.RetentionSecondsOverride, overrides.JobRetentionSeconds));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.EventRecordingCodeOverride, overrides.EventRecording));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.AlertProfileCodeOverride, overrides.AlertProfile));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.AlertChannelNameOverride, overrides.AlertChannelName));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.RunbookUrlOverride, overrides.RunbookUrl));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.DisplayNameOverride, overrides.DisplayName));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.DescriptionOverride, overrides.Description));
-                cmd.AddOperatorAudit(dialect, command.Actor, command.ReasonMessage);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.RateLimitOverride, overrides.RateLimit));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.BackoffOverride, overrides.Backoff));
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(
+                        ActaSchema.Definition.ExecutionTimeoutSecondsOverride,
+                        overrides.ExecutionTimeoutSeconds
+                    )
+                );
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Definition.DeadlineSecondsOverride, overrides.DeadlineSeconds)
+                );
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Definition.DeadlineBehaviorCodeOverride, overrides.DeadlineBehavior)
+                );
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Definition.RetentionSecondsOverride, overrides.JobRetentionSeconds)
+                );
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Definition.EventRecordingCodeOverride, overrides.EventRecording)
+                );
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.AlertProfileCodeOverride, overrides.AlertProfile));
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Definition.AlertChannelNameOverride, overrides.AlertChannelName)
+                );
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.RunbookUrlOverride, overrides.RunbookUrl));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.DisplayNameOverride, overrides.DisplayName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.DescriptionOverride, overrides.Description));
+                cmd.AddOperatorAudit(session.Dialect, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<UpdateDefinitionOverridesRow>(),
             ct

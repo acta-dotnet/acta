@@ -36,8 +36,7 @@ public sealed class OutboxRelaySignalReplaySpec : OutboxRelayIntegrationBase
         var crashing = ActivatorUtilities.CreateInstance<OutboxOperations>(
             Services,
             new ConsumeOutboxSignalHandler(
-                new HookedSession(Services.GetRequiredService<IDbSession>(), _ => throw new InvalidOperationException("crashed")),
-                Services.GetRequiredService<ISqlDialect>()
+                new HookedSession(Services.GetRequiredService<IDbSession>(), _ => throw new InvalidOperationException("crashed"))
             )
         );
         await Assert.ThrowsAsync<InvalidOperationException>(() => new OutboxSignalApplier(SourceStore, crashing).ApplyAsync(slotJobId, ct));
@@ -73,8 +72,7 @@ public sealed class OutboxRelaySignalReplaySpec : OutboxRelayIntegrationBase
         var crashing = ActivatorUtilities.CreateInstance<OutboxOperations>(
             Services,
             new ConsumeOutboxSignalHandler(
-                new HookedSession(Services.GetRequiredService<IDbSession>(), _ => throw new InvalidOperationException("crashed")),
-                Services.GetRequiredService<ISqlDialect>()
+                new HookedSession(Services.GetRequiredService<IDbSession>(), _ => throw new InvalidOperationException("crashed"))
             )
         );
         await Assert.ThrowsAsync<InvalidOperationException>(() => new OutboxSignalApplier(SourceStore, crashing).ApplyAsync(slotJobId, ct));

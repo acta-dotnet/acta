@@ -5,7 +5,7 @@ namespace Acta;
 /// the family between the dependents count and the archive. An archive with no expected version goes against the current
 /// version the store answers.
 /// </summary>
-internal sealed class ArchiveCalendarHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ArchiveCalendarHandler(IDbSession session)
 {
     private const int MaxReplans = 3;
 
@@ -43,11 +43,11 @@ internal sealed class ArchiveCalendarHandler(IDbSession session, ISqlDialect dia
             new StoreCommand("ArchiveCalendar"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ExpectedCurrentVersion, DbParams.Int32Version(expected)));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ExpectedCurrentVersion, DbParams.Int32Version(expected)));
                 cmd.AddEventFields(
-                    dialect,
+                    session.Dialect,
                     command.ReasonMessage.Truncate(ActaTextLimits.EventMessage),
                     JobControlActor.Operator(command.Actor),
                     CalendarControl.Details(calendarName, expected, null)

@@ -40,7 +40,7 @@ public sealed class SqliteOutboxPrefixTests : IDisposable
 
         // The relay's source as source.UseSqlite builds it, with no schema or table override.
         var source = new OutboxSourceFactory(ConnectionString, new SqliteOutboxDialect(), "main").Create(schema: null, table: null);
-        var backlog = await source.Session.QueryAsync(
+        var backlog = await source.QueryAsync(
             "CountOutboxBacklog",
             static _ => { },
             static async (reader, token) => await reader.ReadAsync(token) ? reader.GetInt64(0) : -1,

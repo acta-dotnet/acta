@@ -9,7 +9,6 @@ namespace Acta;
 internal sealed class CancelJobHandler(
     GetJobIdHandler getJobId,
     IDbSession session,
-    ISqlDialect dialect,
     ExecutionOperations execution,
     SignalsOperations signals,
     WorkerWakeupPublisher wakeup
@@ -78,13 +77,13 @@ internal sealed class CancelJobHandler(
                 new StoreCommand("CancelJob"),
                 cmd =>
                 {
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.FenceJobId, fence?.JobId));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.FenceExecutionNumber, fence?.ExecutionNumber));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.FenceWorkerId, fence?.WorkerId));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.WalkRootJobId, walkRootJobId));
-                    JobControl.BindEvent(cmd, dialect, input);
-                    JobControl.BindExpectedVersion(cmd, dialect, input);
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.FenceJobId, fence?.JobId));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.FenceExecutionNumber, fence?.ExecutionNumber));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.FenceWorkerId, fence?.WorkerId));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.WalkRootJobId, walkRootJobId));
+                    JobControl.BindEvent(cmd, session.Dialect, input);
+                    JobControl.BindExpectedVersion(cmd, session.Dialect, input);
                 },
                 DbProjectionResolver.Resolve<CancelJobRow>(),
                 ct

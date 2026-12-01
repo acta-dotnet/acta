@@ -6,7 +6,7 @@ namespace Acta;
 /// envelope of the firing that replaced its own. Null when the attempt no longer holds the job or the job has no
 /// envelope, which is an ordinary job.
 /// </summary>
-internal sealed class GetScheduleFiringHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class GetScheduleFiringHandler(IDbSession session)
 {
     public async Task<GetScheduleFiringResponse?> HandleAsync(GetScheduleFiringQuery query, CancellationToken ct)
     {
@@ -15,9 +15,9 @@ internal sealed class GetScheduleFiringHandler(IDbSession session, ISqlDialect d
             "GetScheduleFiring",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, fence.JobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.JobState.ExecutionNumber, fence.ExecutionNumber));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, fence.WorkerId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, fence.JobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.JobState.ExecutionNumber, fence.ExecutionNumber));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, fence.WorkerId));
             },
             DbProjectionResolver.Resolve<GetScheduleFiringRow>(),
             ct

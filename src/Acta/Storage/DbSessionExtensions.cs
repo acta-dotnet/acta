@@ -22,7 +22,6 @@ internal static class DbSessionExtensions
     /// </summary>
     public static Task<T?> QueryPayloadAsync<T>(
         this IDbSession session,
-        ISqlDialect dialect,
         string stem,
         Action<DbCommand> bind,
         Func<DbDataReader, T> mapRow,
@@ -32,7 +31,7 @@ internal static class DbSessionExtensions
         session.QueryAsync(
             stem,
             bind,
-            async (reader, token) => await dialect.ReadPayloadRowAsync(reader, token) ? mapRow(reader) : null,
+            async (reader, token) => await session.Dialect.ReadPayloadRowAsync(reader, token) ? mapRow(reader) : null,
             ct
         );
 

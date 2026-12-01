@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Acta;
 
 /// <summary><see cref="ILedger.ListEventsAsync"/>: resolves the job and worker filters, then one keyset page, newest first.</summary>
-internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandler getWorker, IDbSession session, ISqlDialect dialect)
+internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandler getWorker, IDbSession session)
 {
     public async Task<ListEventsResponse> HandleAsync(ListEventsQuery query, CancellationToken ct)
     {
@@ -76,22 +76,24 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
             "ListEvents",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.JobIdFilter, jobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.LineageRootJobId, lineageRootJobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.EventCode, query.EventCode));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.EntityCode, query.Entity));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.EntityId, query.EntityId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.DefinitionId, query.DefinitionId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.TenantId, query.TenantId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.TenantNameFilter, tenantName));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.WorkerId, workerId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.EventCreatedFromUtc, query.CreatedFromUtc));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.EventCreatedToUtc, query.CreatedToUtc));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorCreatedAtUtc, (DateTime?)paging.After?[0]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorId, (long?)paging.After?[1]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.JobIdFilter, jobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Event.LineageRootJobId, lineageRootJobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Event.EventCode, query.EventCode));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Event.EntityCode, query.Entity));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Event.EntityId, query.EntityId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Event.DefinitionId, query.DefinitionId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Event.TenantId, query.TenantId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.TenantNameFilter, tenantName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Event.WorkerId, workerId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.EventCreatedFromUtc, query.CreatedFromUtc));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.EventCreatedToUtc, query.CreatedToUtc));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorCreatedAtUtc, (DateTime?)paging.After?[0]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorId, (long?)paging.After?[1]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
+                );
             },
             reader => read(reader).ToItem(),
             ct

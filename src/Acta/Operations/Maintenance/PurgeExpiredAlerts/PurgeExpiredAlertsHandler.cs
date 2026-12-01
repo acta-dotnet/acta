@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="MaintenanceOperations.PurgeExpiredAlertsAsync"/>: one batch, one round trip.</summary>
-internal sealed class PurgeExpiredAlertsHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class PurgeExpiredAlertsHandler(IDbSession session)
 {
     public async Task<PurgeExpiredAlertsResponse> HandleAsync(PurgeExpiredAlertsCommand command, CancellationToken ct)
     {
@@ -10,9 +10,9 @@ internal sealed class PurgeExpiredAlertsHandler(IDbSession session, ISqlDialect 
             new StoreCommand("PurgeExpiredAlerts"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.NamespaceId, command.NamespaceId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PurgeCutoffUtc, command.CutoffUtc));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PurgeBatchSize, command.BatchSize));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.NamespaceId, command.NamespaceId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PurgeCutoffUtc, command.CutoffUtc));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PurgeBatchSize, command.BatchSize));
             },
             static reader => new PurgeExpiredAlertsResponse(reader.GetInt32(0), reader.GetInt32(1)),
             ct

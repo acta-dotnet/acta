@@ -53,6 +53,8 @@ internal sealed class DbSession : IDbSession
 
     public DbProvider Provider { get; }
 
+    public ISqlDialect Dialect => _dialect;
+
     public string Schema { get; }
 
     public string? LedgerName => _ledgers?.Current?.Ledger?.LedgerName;

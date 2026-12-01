@@ -3,7 +3,7 @@ using System.Data.Common;
 namespace Acta;
 
 /// <summary><see cref="CalendarsOperations.ListCurrentCalendarsAsync"/>: one read of the namespace's Published rows.</summary>
-internal sealed class ListCurrentCalendarsHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ListCurrentCalendarsHandler(IDbSession session)
 {
     public async Task<ListCurrentCalendarsResponse> HandleAsync(ListCurrentCalendarsQuery query, CancellationToken ct)
     {
@@ -14,6 +14,6 @@ internal sealed class ListCurrentCalendarsHandler(IDbSession session, ISqlDialec
                 : await session.QueryListAsync("ListCurrentCalendars", Bind, map, ct)
         );
 
-        void Bind(DbCommand cmd) => cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.NamespaceId, query.NamespaceId));
+        void Bind(DbCommand cmd) => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.NamespaceId, query.NamespaceId));
     }
 }

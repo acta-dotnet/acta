@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="INamespaces.SuspendAsync"/>: checks the name and stamps the operator; the SQL does the rest.</summary>
-internal sealed class SuspendNamespaceHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class SuspendNamespaceHandler(IDbSession session)
 {
     public async Task<SuspendNamespaceResponse> HandleAsync(SuspendNamespaceCommand command, CancellationToken ct)
     {
@@ -11,8 +11,8 @@ internal sealed class SuspendNamespaceHandler(IDbSession session, ISqlDialect di
             new StoreCommand("SuspendNamespace"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceName, name));
-                cmd.AddOperatorAudit(dialect, command.Actor, command.ReasonMessage);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, name));
+                cmd.AddOperatorAudit(session.Dialect, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<SuspendNamespaceResponse>(),
             ct

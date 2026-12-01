@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="ITenants.RegisterAsync"/>: canonicalizes the name, checks the text fields, then one insert-or-get.</summary>
-internal sealed class RegisterTenantHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class RegisterTenantHandler(IDbSession session)
 {
     public async Task<RegisterTenantResponse> HandleAsync(RegisterTenantCommand command, CancellationToken ct)
     {
@@ -12,9 +12,9 @@ internal sealed class RegisterTenantHandler(IDbSession session, ISqlDialect dial
             new StoreCommand("RegisterTenant"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Tenant.TenantName, name));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Tenant.DisplayName, command.DisplayName));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Tenant.Description, command.Description));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Tenant.TenantName, name));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Tenant.DisplayName, command.DisplayName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Tenant.Description, command.Description));
             },
             DbProjectionResolver.Resolve<RegisterTenantResponse>(),
             ct

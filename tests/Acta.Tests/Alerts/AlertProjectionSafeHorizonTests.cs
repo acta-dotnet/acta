@@ -34,7 +34,6 @@ public sealed class AlertProjectionSafeHorizonTests
         var session = new BindCapturingSession();
         var handler = new ListAlertableEventsHandler(
             session,
-            new SqliteDialect(),
             new SqlProviderOptions { ConnectionString = "Data Source=:memory:", CommandTimeout = TimeSpan.FromSeconds(45) }
         );
 
@@ -71,6 +70,8 @@ public sealed class AlertProjectionSafeHorizonTests
         public string? Stem { get; private set; }
 
         public DbProvider Provider => DbProvider.Sqlite;
+
+        public ISqlDialect Dialect { get; } = new SqliteDialect();
 
         public string Schema => "main";
 

@@ -6,7 +6,7 @@ namespace Acta;
 /// The manifests a deploy compares the next build's names with: one read, kept apart from
 /// <see cref="ListDefinitionContractsHandler"/>, which every worker makes at start and reload.
 /// </summary>
-internal sealed class ListDefinitionManifestsHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ListDefinitionManifestsHandler(IDbSession session)
 {
     public async Task<ListDefinitionManifestsResponse> HandleAsync(ListDefinitionManifestsQuery query, CancellationToken ct)
     {
@@ -19,9 +19,9 @@ internal sealed class ListDefinitionManifestsHandler(IDbSession session, ISqlDia
 
         void Bind(DbCommand cmd)
         {
-            cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.NamespaceId, query.NamespaceId));
+            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.NamespaceId, query.NamespaceId));
             cmd.Parameters.Add(
-                dialect.CreateParameter(ActaSchema.Sql.DefinitionNamesJson, DbParams.JsonStringArray(query.DefinitionNames))
+                session.Dialect.CreateParameter(ActaSchema.Sql.DefinitionNamesJson, DbParams.JsonStringArray(query.DefinitionNames))
             );
         }
     }

@@ -6,7 +6,7 @@ namespace Acta;
 /// <see cref="SchedulesOperations.RegisterSchedulesAsync"/>: one call that ensures each permanent definition's slot job
 /// and refreshes its input, upserts the schedules, retimes one whose timing changed, and sweeps orphans.
 /// </summary>
-internal sealed class RegisterSchedulesHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class RegisterSchedulesHandler(IDbSession session)
 {
     public async Task<RegisterSchedulesResponse> HandleAsync(RegisterSchedulesCommand command, CancellationToken ct)
     {
@@ -21,8 +21,8 @@ internal sealed class RegisterSchedulesHandler(IDbSession session, ISqlDialect d
 
         void Bind(DbCommand cmd)
         {
-            cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, command.NamespaceId));
-            dialect.BindRegisterSchedules(cmd, command.Definitions, command.SlotRefs, session.Schema);
+            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, command.NamespaceId));
+            session.Dialect.BindRegisterSchedules(cmd, command.Definitions, command.SlotRefs, session.Schema);
         }
     }
 }

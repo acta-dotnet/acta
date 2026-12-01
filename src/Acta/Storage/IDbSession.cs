@@ -11,6 +11,9 @@ internal interface IDbSession
 {
     DbProvider Provider { get; }
 
+    /// <summary>The dialect of the database this session reaches, which a handler built over the session binds with.</summary>
+    ISqlDialect Dialect { get; }
+
     string Schema { get; }
 
     /// <summary>

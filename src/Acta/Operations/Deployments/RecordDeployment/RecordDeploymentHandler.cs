@@ -5,7 +5,7 @@ namespace Acta;
 /// namespace's current one, keeps a row for it, and leaves a <c>namespace.deployed</c> event; with no version it
 /// writes the declared owner and description alone.
 /// </summary>
-internal sealed class RecordDeploymentHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class RecordDeploymentHandler(IDbSession session)
 {
     public Task HandleAsync(RecordDeploymentCommand command, CancellationToken ct) =>
         session.ExecuteInTransactionAsync(
@@ -13,15 +13,15 @@ internal sealed class RecordDeploymentHandler(IDbSession session, ISqlDialect di
             new StoreCommand("RecordDeployment"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Deployment.NamespaceId, command.NamespaceId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Namespace.DeploymentVersion, command.DeploymentVersion));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Namespace.OwnerTeam, command.OwnerTeam));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Namespace.Description, command.Description));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Deployment.NamespaceId, command.NamespaceId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.DeploymentVersion, command.DeploymentVersion));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.OwnerTeam, command.OwnerTeam));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.Description, command.Description));
                 cmd.Parameters.Add(
-                    dialect.CreateParameter(ActaSchema.Event.EventMessage, Message(command).Truncate(ActaTextLimits.EventMessage))
+                    session.Dialect.CreateParameter(ActaSchema.Event.EventMessage, Message(command).Truncate(ActaTextLimits.EventMessage))
                 );
                 cmd.AddEventDetails(
-                    dialect,
+                    session.Dialect,
                     command.DeploymentVersion is null
                         ? null
                         : EventDetails.Write(

@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary>Reads the family's current version and the asked-for one; an unknown namespace or family answers neither.</summary>
-internal sealed class GetCalendarPublicationHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class GetCalendarPublicationHandler(IDbSession session)
 {
     public async Task<GetCalendarPublicationResponse> HandleAsync(GetCalendarPublicationQuery query, CancellationToken ct)
     {
@@ -9,9 +9,9 @@ internal sealed class GetCalendarPublicationHandler(IDbSession session, ISqlDial
             "GetCalendarPublication",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceName, query.JobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.CalendarName, query.CalendarName));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.Version, DbParams.Int32Version(query.Version)));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, query.JobNamespace));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarName, query.CalendarName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.Version, DbParams.Int32Version(query.Version)));
             },
             DbProjectionResolver.Resolve<FamilyVersion>(),
             ct

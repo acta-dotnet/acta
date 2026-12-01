@@ -4,13 +4,13 @@ namespace Acta;
 /// <see cref="AlertsOperations.GetAlertFloorAsync"/>: reads the namespace's <c>sys.alerts</c> cursor and skip records in
 /// one query and decodes them with the serializer the projector wrote them with.
 /// </summary>
-internal sealed class GetAlertFloorHandler(IDbSession session, ISqlDialect dialect, IJobPayloadSerializerRegistry serializers)
+internal sealed class GetAlertFloorHandler(IDbSession session, IJobPayloadSerializerRegistry serializers)
 {
     public async Task<GetAlertFloorResponse> HandleAsync(GetAlertFloorQuery query, CancellationToken ct)
     {
         var rows = await session.QueryListAsync(
             "GetAlertFloor",
-            cmd => cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.NamespaceId, query.NamespaceId)),
+            cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.NamespaceId, query.NamespaceId)),
             DbProjectionResolver.Resolve<GetAlertFloorRow>(),
             ct
         );

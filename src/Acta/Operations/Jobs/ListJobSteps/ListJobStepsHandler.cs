@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Acta;
 
 /// <summary><see cref="IJobs.ListStepsAsync"/>: resolves the lookup, then one keyset page of the job's steps, newest first.</summary>
-internal sealed class ListJobStepsHandler(GetJobIdHandler getJobId, IDbSession session, ISqlDialect dialect)
+internal sealed class ListJobStepsHandler(GetJobIdHandler getJobId, IDbSession session)
 {
     public async Task<ListJobStepsResponse> HandleAsync(ListJobStepsQuery query, CancellationToken ct)
     {
@@ -33,11 +33,13 @@ internal sealed class ListJobStepsHandler(GetJobIdHandler getJobId, IDbSession s
             "ListJobSteps",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Step.JobId, id));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorCreatedAtUtc, (DateTime?)paging.After?[0]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorStepName, (string?)paging.After?[1]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Step.JobId, id));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorCreatedAtUtc, (DateTime?)paging.After?[0]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorStepName, (string?)paging.After?[1]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
+                );
             },
             DbProjectionResolver.Resolve<ListJobStepsRow>(session.LedgerName),
             ct

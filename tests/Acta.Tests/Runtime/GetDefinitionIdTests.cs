@@ -39,7 +39,7 @@ public sealed class GetDefinitionIdTests
     // resolver that over- or under-matched in either direction lands on the wrong row.
     private static readonly ListDefinitionsItem[] Catalog = [Row(1, "invoice"), Row(2, "invoice-retry"), Row(3, "bulk-invoice")];
 
-    private static GetDefinitionIdHandler Resolver(IDbSession session) => new(session, null!);
+    private static GetDefinitionIdHandler Resolver(IDbSession session) => new(session);
 
     private static async Task<int?> ResolveAsync(IDbSession session, string jobName, CancellationToken ct) =>
         (await Resolver(session).HandleAsync(new GetDefinitionIdQuery(Namespace, jobName), ct))?.DefinitionId;
@@ -71,7 +71,7 @@ public sealed class GetDefinitionIdTests
     {
         // The stub session throws on any write, so an answer at all proves nothing was written.
         var session = new OverMatchingSession(Catalog);
-        var handler = new UpdateDefinitionOverridesHandler(Resolver(session), session, null!);
+        var handler = new UpdateDefinitionOverridesHandler(Resolver(session), session);
 
         var outcome = await handler.HandleAsync(
             new UpdateDefinitionOverridesCommand(

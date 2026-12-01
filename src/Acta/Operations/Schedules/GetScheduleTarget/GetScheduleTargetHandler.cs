@@ -5,7 +5,7 @@ namespace Acta;
 /// verb decides against. Null when the namespace, the definition, or the live schedule is absent; each surfaces as
 /// NotFound.
 /// </summary>
-internal sealed class GetScheduleTargetHandler(IDbSession session, ISqlDialect dialect, IActaClock clock)
+internal sealed class GetScheduleTargetHandler(IDbSession session, IActaClock clock)
 {
     public async ValueTask<GetScheduleTargetResponse?> HandleAsync(GetScheduleTargetQuery query, CancellationToken ct)
     {
@@ -23,9 +23,9 @@ internal sealed class GetScheduleTargetHandler(IDbSession session, ISqlDialect d
             "GetScheduleTarget",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.JobNameFilter, jobName));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Schedule.ScheduleName, scheduleName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.JobNameFilter, jobName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Schedule.ScheduleName, scheduleName));
             },
             DbProjectionResolver.Resolve<GetScheduleTargetRow>(),
             ct

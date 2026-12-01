@@ -7,7 +7,7 @@ namespace Acta;
 /// and narrates them against the database clock, so "lease expired 2m ago" measures against the clock that stamped the
 /// rows rather than this process's.
 /// </summary>
-internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession session, ISqlDialect dialect, IActaClock clock)
+internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession session, IActaClock clock)
 {
     /// <summary>The newest steps an explanation narrates; <see cref="IJobs.ListStepsAsync"/> pages every step.</summary>
     internal const int StepLimit = 50;
@@ -22,7 +22,7 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
             return null;
         }
 
-        return Explain(data, await clock.GetUtcNowAsync(ct), dialect.Provider == DbProvider.Sqlite);
+        return Explain(data, await clock.GetUtcNowAsync(ct), session.Dialect.Provider == DbProvider.Sqlite);
     }
 
     /// <summary>The explanation header plus its step and checkpoint sets by job id, or null when no row matches.</summary>
@@ -31,8 +31,8 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
             "ExplainJob",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.StepFetchLimit, StepLimit + 1));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.StepFetchLimit, StepLimit + 1));
             },
             async (reader, token) =>
             {

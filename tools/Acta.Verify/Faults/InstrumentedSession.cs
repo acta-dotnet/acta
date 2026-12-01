@@ -14,6 +14,7 @@ internal sealed class InstrumentedSession(IDbSession inner, StoreInjection injec
     private int _fired;
     private int _repeated;
     public DbProvider Provider => inner.Provider;
+    public ISqlDialect Dialect => inner.Dialect;
     public string Schema => inner.Schema;
     public string? LedgerName => inner.LedgerName;
 

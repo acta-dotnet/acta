@@ -3,7 +3,7 @@ using System.Data.Common;
 namespace Acta;
 
 /// <summary><see cref="ITags.UpsertAsync"/>: normalizes the tag, resolves the target, then one upsert.</summary>
-internal sealed class UpsertTagHandler(GetTagTargetHandler getTagTarget, IDbSession session, ISqlDialect dialect)
+internal sealed class UpsertTagHandler(GetTagTargetHandler getTagTarget, IDbSession session)
 {
     // The UpsertTag SQL raises this when a new name would pass the cap.
     private const string CapRaised = "may carry at most 32 tags";
@@ -22,7 +22,7 @@ internal sealed class UpsertTagHandler(GetTagTargetHandler getTagTarget, IDbSess
         {
             return await session.ExecuteOneAsync(
                 new StoreCommand("UpsertTag"),
-                cmd => TagWrites.Bind(cmd, dialect, target, json),
+                cmd => TagWrites.Bind(cmd, session.Dialect, target, json),
                 DbProjectionResolver.Resolve<UpsertTagResponse>(),
                 ct
             );

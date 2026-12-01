@@ -11,7 +11,6 @@ internal sealed class TriggerScheduleHandler(
     GetScheduleTargetHandler getScheduleTarget,
     AdmitScheduleFiringsHandler admitScheduleFirings,
     IDbSession session,
-    ISqlDialect dialect,
     WorkerWakeupPublisher wakeup
 )
 {
@@ -101,11 +100,11 @@ internal sealed class TriggerScheduleHandler(
             new StoreCommand("TriggerSchedule"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Schedule.JobId, slotId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Schedule.ScheduleId, target.ScheduleId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.FiringEnvelope, envelope));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Schedule.JobId, slotId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Schedule.ScheduleId, target.ScheduleId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.FiringEnvelope, envelope));
                 cmd.AddEventFields(
-                    dialect,
+                    session.Dialect,
                     command.ReasonMessage.Truncate(ActaTextLimits.EventMessage),
                     JobControlActor.Operator(command.Actor),
                     ScheduleControl.Details(name)

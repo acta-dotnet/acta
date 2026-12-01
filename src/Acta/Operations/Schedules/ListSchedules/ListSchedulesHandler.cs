@@ -4,7 +4,7 @@ namespace Acta;
 /// <see cref="ISchedules.ListAsync"/>: the live list pages by next occurrence; the full list, which includes schedules
 /// with no next occurrence, pages by schedule id.
 /// </summary>
-internal sealed class ListSchedulesHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ListSchedulesHandler(IDbSession session)
 {
     public async Task<ListSchedulesResponse> HandleAsync(ListSchedulesQuery query, CancellationToken ct)
     {
@@ -31,15 +31,20 @@ internal sealed class ListSchedulesHandler(IDbSession session, ISqlDialect diale
             "ListSchedules",
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.JobNameFilter, jobName));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.LiveOnlyFlag, liveOnly));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.JobNameFilter, jobName));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LiveOnlyFlag, liveOnly));
                 cmd.Parameters.Add(
-                    dialect.CreateParameter(ActaSchema.Sql.CursorNextOccurrenceAtUtc, liveOnly is true ? (DateTime?)after?[0] : null)
+                    session.Dialect.CreateParameter(
+                        ActaSchema.Sql.CursorNextOccurrenceAtUtc,
+                        liveOnly is true ? (DateTime?)after?[0] : null
+                    )
                 );
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorId, (long?)after?[keyOffset]));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorId, (long?)after?[keyOffset]));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
+                cmd.Parameters.Add(
+                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
+                );
             },
             DbProjectionResolver.Resolve<ListSchedulesItem>(session.LedgerName),
             ct

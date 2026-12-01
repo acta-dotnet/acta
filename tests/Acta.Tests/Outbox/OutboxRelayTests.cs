@@ -488,7 +488,7 @@ public sealed class OutboxRelayTests
 
     // The real outbox source over a scripted session, binding through the SQLite source dialect.
     private static OutboxOperations.Source Source(Func<BoundCall, object?> answer) =>
-        OutboxOperations.OpenSource(new(new ScriptedSession(answer), new SqliteOutboxDialect()));
+        OutboxOperations.OpenSource(new ScriptedSession(answer) { Dialect = new SqliteOutboxDialect() });
 
     /// <summary>
     /// The due rows in memory behind the real source: a claim takes up to the bound batch size in staging

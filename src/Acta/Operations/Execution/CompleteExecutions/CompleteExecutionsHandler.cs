@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="ExecutionOperations.CompleteExecutionsAsync"/>: one routine call writes the whole batch.</summary>
-internal sealed class CompleteExecutionsHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class CompleteExecutionsHandler(IDbSession session)
 {
     public async Task<CompleteExecutionsResponse> HandleAsync(CompleteExecutionsCommand command, CancellationToken ct) =>
         new(
@@ -9,8 +9,8 @@ internal sealed class CompleteExecutionsHandler(IDbSession session, ISqlDialect 
                 new StoreCommand("CompleteExecutions"),
                 cmd =>
                 {
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, command.WorkerId));
-                    dialect.BindCompleteExecutions(cmd, command, session.Schema);
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, command.WorkerId));
+                    session.Dialect.BindCompleteExecutions(cmd, command, session.Schema);
                 },
                 DbProjectionResolver.Resolve<CompleteExecutionsRow>(),
                 ct

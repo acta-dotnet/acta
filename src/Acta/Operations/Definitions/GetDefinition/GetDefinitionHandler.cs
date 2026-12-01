@@ -4,7 +4,7 @@ namespace Acta;
 /// <see cref="IDefinitions.GetAsync"/>: resolves the natural key, then reads the row by id and gathers its override columns into
 /// the one overrides value the update takes.
 /// </summary>
-internal sealed class GetDefinitionHandler(GetDefinitionIdHandler getDefinitionId, IDbSession session, ISqlDialect dialect)
+internal sealed class GetDefinitionHandler(GetDefinitionIdHandler getDefinitionId, IDbSession session)
 {
     public async Task<GetDefinitionResponse?> HandleAsync(GetDefinitionQuery query, CancellationToken ct)
     {
@@ -18,7 +18,7 @@ internal sealed class GetDefinitionHandler(GetDefinitionIdHandler getDefinitionI
 
         var row = await session.QuerySingleAsync(
             "GetDefinition",
-            cmd => cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.DefinitionId, definitionId)),
+            cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.DefinitionId, definitionId)),
             DbProjectionResolver.Resolve<GetDefinitionRow>(),
             ct
         );

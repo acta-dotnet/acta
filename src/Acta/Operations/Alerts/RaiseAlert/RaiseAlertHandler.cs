@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Acta;
 
 /// <summary><see cref="AlertsOperations.RaiseAlertAsync"/>: one batch answering the post-raise occurrence.</summary>
-internal sealed class RaiseAlertHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class RaiseAlertHandler(IDbSession session)
 {
     public async Task<RaiseAlertResponse> HandleAsync(RaiseAlertCommand command, CancellationToken ct)
     {
@@ -14,17 +14,19 @@ internal sealed class RaiseAlertHandler(IDbSession session, ISqlDialect dialect)
                 new StoreCommand("RaiseAlert"),
                 cmd =>
                 {
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceName, command.JobNamespace));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.JobId, command.JobId));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.AlertSeverityCode, (short)command.Severity));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.AlertKindCode, (short)command.Kind));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.Title, command.Title));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.AlertMessage, command.Message));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.ChannelName, command.ChannelName));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.DeliveryStatusCode, (short)command.DeliveryStatus));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.DeduplicationKey, command.DeduplicationKey));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.SourceExecutionNumber, command.SourceExecutionNumber));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.AlertRef, command.AlertRef));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, command.JobNamespace));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.JobId, command.JobId));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.AlertSeverityCode, (short)command.Severity));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.AlertKindCode, (short)command.Kind));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.Title, command.Title));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.AlertMessage, command.Message));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.ChannelName, command.ChannelName));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.DeliveryStatusCode, (short)command.DeliveryStatus));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.DeduplicationKey, command.DeduplicationKey));
+                    cmd.Parameters.Add(
+                        session.Dialect.CreateParameter(ActaSchema.Sql.SourceExecutionNumber, command.SourceExecutionNumber)
+                    );
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.AlertRef, command.AlertRef));
                 },
                 static reader =>
                     reader.IsDBNull(0)

@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="IJobs.RestartAsync"/>: reruns a job that is not executing; a recurring job's slot with no firing outstanding returns to Idle instead.</summary>
-internal sealed class RestartJobHandler(GetJobIdHandler getJobId, IDbSession session, ISqlDialect dialect, WorkerWakeupPublisher wakeup)
+internal sealed class RestartJobHandler(GetJobIdHandler getJobId, IDbSession session, WorkerWakeupPublisher wakeup)
 {
     public async Task<RestartJobResponse> HandleAsync(RestartJobCommand command, CancellationToken ct)
     {
@@ -22,10 +22,10 @@ internal sealed class RestartJobHandler(GetJobIdHandler getJobId, IDbSession ses
             new StoreCommand("RestartJob"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                JobControl.BindEvent(cmd, dialect, input);
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.JobState.NextRunAtUtc, nextRunAtUtc));
-                JobControl.BindExpectedVersion(cmd, dialect, input);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
+                JobControl.BindEvent(cmd, session.Dialect, input);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.JobState.NextRunAtUtc, nextRunAtUtc));
+                JobControl.BindExpectedVersion(cmd, session.Dialect, input);
             },
             DbProjectionResolver.Resolve<RestartJobRow>(),
             ct

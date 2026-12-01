@@ -7,7 +7,7 @@ namespace Acta;
 /// the family's next version in one batch under the namespace's exclusive schedule lock, which orders it with every other
 /// catalog write and with registration. A save with no expected version goes against the latest version the store answers.
 /// </summary>
-internal sealed class SaveCalendarDraftHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class SaveCalendarDraftHandler(IDbSession session)
 {
     private const int MaxReplans = 3;
 
@@ -48,19 +48,19 @@ internal sealed class SaveCalendarDraftHandler(IDbSession session, ISqlDialect d
             new StoreCommand("SaveCalendarDraft"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
-                if (dialect.Provider == DbProvider.Postgres)
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
+                if (session.Dialect.Provider == DbProvider.Postgres)
                 {
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CalendarLockKey, AdvisoryLockKey.Of(calendarName)));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CalendarLockKey, AdvisoryLockKey.Of(calendarName)));
                 }
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.CalendarRoleCode, command.Role));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ExpectedLatestVersion, DbParams.Int32Version(expected)));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.DefinitionFormatId, JobPayloadFormat.Json.Id));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.Definition, compiled.CanonicalJson.ToArray()));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.ContentHash, compiled.ContentHash));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarRoleCode, command.Role));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ExpectedLatestVersion, DbParams.Int32Version(expected)));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.DefinitionFormatId, JobPayloadFormat.Json.Id));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.Definition, compiled.CanonicalJson.ToArray()));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.ContentHash, compiled.ContentHash));
                 cmd.AddEventFields(
-                    dialect,
+                    session.Dialect,
                     command.ReasonMessage.Truncate(ActaTextLimits.EventMessage),
                     JobControlActor.Operator(command.Actor),
                     CalendarControl.Details(calendarName, expected + 1, command.Role)

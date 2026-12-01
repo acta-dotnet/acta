@@ -11,7 +11,6 @@ namespace Acta;
 /// </summary>
 internal sealed class PublishCalendarHandler(
     IDbSession session,
-    ISqlDialect dialect,
     IActaClock clock,
     GetCalendarPublicationHandler family,
     ListCalendarSchedulesHandler dependents,
@@ -168,13 +167,13 @@ internal sealed class PublishCalendarHandler(
                 new StoreCommand("PublishCalendar"),
                 cmd =>
                 {
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, candidate.NamespaceId));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, candidate.NamespaceId));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
                     // The apply fences the current version the plan read, which is the caller's when it named one.
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ExpectedCurrentVersion, current?.Version ?? 0));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CandidateVersion, candidate.Version));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ExpectedCurrentVersion, current?.Version ?? 0));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CandidateVersion, candidate.Version));
                     cmd.AddEventFields(
-                        dialect,
+                        session.Dialect,
                         command.ReasonMessage.Truncate(ActaTextLimits.EventMessage),
                         JobControlActor.Operator(command.Actor),
                         EventDetails.Write(
@@ -185,7 +184,7 @@ internal sealed class PublishCalendarHandler(
                             ("affected", retimed.Count.ToString(CultureInfo.InvariantCulture))
                         )
                     );
-                    dialect.BindPublishCalendar(cmd, plan);
+                    session.Dialect.BindPublishCalendar(cmd, plan);
                 },
                 DbProjectionResolver.Resolve<PublishCalendarRow>(),
                 ct

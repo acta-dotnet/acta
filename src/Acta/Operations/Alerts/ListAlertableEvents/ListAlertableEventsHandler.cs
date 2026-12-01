@@ -4,7 +4,7 @@ namespace Acta;
 /// <see cref="AlertsOperations.ListAlertableEventsAsync"/>: one read of the next alertable events, and the
 /// safe horizon that read stops behind: two command timeouts, so it needs no option of its own.
 /// </summary>
-internal sealed class ListAlertableEventsHandler(IDbSession session, ISqlDialect dialect, SqlProviderOptions options)
+internal sealed class ListAlertableEventsHandler(IDbSession session, SqlProviderOptions options)
 {
     public TimeSpan SafeHorizonLag { get; } = TimeSpan.FromSeconds(SafeHorizonLagSeconds(options.CommandTimeout));
 
@@ -14,12 +14,12 @@ internal sealed class ListAlertableEventsHandler(IDbSession session, ISqlDialect
                 "ListAlertableEvents",
                 cmd =>
                 {
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.NamespaceId, query.NamespaceId));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.AlertCursorUtc, query.Cursor.Utc));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorExecutionNumber, query.Cursor.ExecutionNumber));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorEventId, query.Cursor.EventId));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.AlertHorizonUtc, query.HorizonUtc));
-                    cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.AlertBatchSize, query.BatchSize));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Event.NamespaceId, query.NamespaceId));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.AlertCursorUtc, query.Cursor.Utc));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorExecutionNumber, query.Cursor.ExecutionNumber));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorEventId, query.Cursor.EventId));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.AlertHorizonUtc, query.HorizonUtc));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.AlertBatchSize, query.BatchSize));
                 },
                 DbProjectionResolver.Resolve<AlertableEvent>(),
                 ct

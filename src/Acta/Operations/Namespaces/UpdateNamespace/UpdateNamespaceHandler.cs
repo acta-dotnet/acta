@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="INamespaces.UpdateAsync"/>: checks the name and the text fields and stamps the operator; the SQL does the rest.</summary>
-internal sealed class UpdateNamespaceHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class UpdateNamespaceHandler(IDbSession session)
 {
     public async Task<UpdateNamespaceResponse> HandleAsync(UpdateNamespaceCommand command, CancellationToken ct)
     {
@@ -12,11 +12,11 @@ internal sealed class UpdateNamespaceHandler(IDbSession session, ISqlDialect dia
             new StoreCommand("UpdateNamespace"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceName, name));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Namespace.OwnerTeam, command.OwnerTeam));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Namespace.Description, command.Description));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ExpectedRowVersion, command.ExpectedVersion));
-                cmd.AddOperatorAudit(dialect, command.Actor, command.ReasonMessage);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, name));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.OwnerTeam, command.OwnerTeam));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.Description, command.Description));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ExpectedRowVersion, command.ExpectedVersion));
+                cmd.AddOperatorAudit(session.Dialect, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<UpdateNamespaceResponse>(),
             ct

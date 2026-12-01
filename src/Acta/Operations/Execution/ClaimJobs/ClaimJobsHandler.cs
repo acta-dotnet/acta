@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary><see cref="ExecutionOperations.ClaimJobsAsync"/>: one routine call claims up to the batch; a batch of none claims nothing.</summary>
-internal sealed class ClaimJobsHandler(IDbSession session, ISqlDialect dialect)
+internal sealed class ClaimJobsHandler(IDbSession session)
 {
     public async Task<ClaimJobsResponse> HandleAsync(ClaimJobsCommand command, CancellationToken ct)
     {
@@ -15,12 +15,12 @@ internal sealed class ClaimJobsHandler(IDbSession session, ISqlDialect dialect)
             new StoreCommand("ClaimJobs"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Job.NamespaceId, options.NamespaceId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, options.WorkerId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ClaimLimit, options.MaxBatch));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds));
-                dialect.BindExcludedDefinitionIds(cmd, options.ExcludedDefinitionIds);
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ClaimFromUtc, options.ClaimFromUtc));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.NamespaceId, options.NamespaceId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, options.WorkerId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ClaimLimit, options.MaxBatch));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds));
+                session.Dialect.BindExcludedDefinitionIds(cmd, options.ExcludedDefinitionIds);
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ClaimFromUtc, options.ClaimFromUtc));
             },
             DbProjectionResolver.Resolve<ClaimJobsRow>(session.LedgerName),
             ct

@@ -62,28 +62,28 @@ internal sealed class OutboxOperations(
     internal Task<ConsumeOutboxSignalResponse> ConsumeOutboxSignalAsync(ConsumeOutboxSignalCommand command, CancellationToken ct) =>
         consumeOutboxSignal.HandleAsync(command, ct);
 
-    /// <summary>Opens a producer's outbox table over the connection its provider package built; opening contacts no database.</summary>
-    internal static Source OpenSource(OutboxSourceConnection connection) => new(connection.Session, connection.Dialect);
+    /// <summary>Opens a producer's outbox table over the session its provider package built; opening contacts no database.</summary>
+    internal static Source OpenSource(IDbSession session) => new(session);
 
     /// <summary>
     /// One producer's outbox table as the relay (<c>sys.outbox</c>) and the quarantine listing reach it, over a
-    /// session and dialect bound to that source database rather than the ledger: a worker may relay a source on
+    /// session bound to that source database rather than the ledger: a worker may relay a source on
     /// another provider. Every claim and finalize is token-CAS, so a stale execution cannot finalize work another
-    /// relay reclaimed. <see cref="OpenSource"/> opens one over the connection a provider package builds.
+    /// relay reclaimed. <see cref="OpenSource"/> opens one over the session a provider package builds.
     /// </summary>
-    internal sealed class Source(IDbSession session, ISqlDialect dialect)
+    internal sealed class Source(IDbSession session)
     {
-        private readonly ClaimOutboxHandler _claim = new(session, dialect);
-        private readonly RemoveClaimedOutboxHandler _removeClaimed = new(session, dialect);
-        private readonly RescheduleOutboxHandler _reschedule = new(session, dialect);
-        private readonly QuarantineOutboxHandler _quarantine = new(session, dialect);
-        private readonly ReleaseClaimedOutboxHandler _releaseClaimed = new(session, dialect);
+        private readonly ClaimOutboxHandler _claim = new(session);
+        private readonly RemoveClaimedOutboxHandler _removeClaimed = new(session);
+        private readonly RescheduleOutboxHandler _reschedule = new(session);
+        private readonly QuarantineOutboxHandler _quarantine = new(session);
+        private readonly ReleaseClaimedOutboxHandler _releaseClaimed = new(session);
         private readonly CountOutboxBacklogHandler _countBacklog = new(session);
         private readonly CountQuarantinedOutboxHandler _countQuarantined = new(session);
-        private readonly ListQuarantinedOutboxRowsHandler _listQuarantinedRows = new(session, dialect);
-        private readonly RequeueQuarantinedOutboxHandler _requeueQuarantined = new(session, dialect);
-        private readonly DiscardQuarantinedOutboxHandler _discardQuarantined = new(session, dialect);
-        private readonly ListQuarantinedOutboxIdsHandler _listQuarantinedIds = new(session, dialect);
+        private readonly ListQuarantinedOutboxRowsHandler _listQuarantinedRows = new(session);
+        private readonly RequeueQuarantinedOutboxHandler _requeueQuarantined = new(session);
+        private readonly DiscardQuarantinedOutboxHandler _discardQuarantined = new(session);
+        private readonly ListQuarantinedOutboxIdsHandler _listQuarantinedIds = new(session);
 
         /// <summary>
         /// One short source transaction: expired Claimed leases back to Pending, then a bounded batch of due
