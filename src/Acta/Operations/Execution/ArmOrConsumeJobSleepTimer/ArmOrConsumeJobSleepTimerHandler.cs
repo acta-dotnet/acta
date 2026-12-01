@@ -11,7 +11,7 @@ internal sealed class ArmOrConsumeJobSleepTimerHandler(IDbSession session)
                 {
                     cmd.Add(session.Dialect, ActaSchema.Checkpoint.JobId, command.Fence.JobId);
                     cmd.Add(session.Dialect, ActaSchema.JobState.ExecutionNumber, command.Fence.ExecutionNumber);
-                    cmd.Add(session.Dialect, ActaSchema.Sql.LeasedByWorkerId, command.Fence.WorkerId);
+                    cmd.Add(session.Dialect, ActaSchema.JobState.LeasedByWorkerId, command.Fence.WorkerId);
                     cmd.Add(session.Dialect, ActaSchema.Checkpoint.CheckpointName, command.Name);
                     cmd.Add(session.Dialect, ActaSchema.Sql.SleepDelaySeconds, command.DelaySeconds);
                     cmd.Add(session.Dialect, ActaSchema.Sql.SleepResumeAtUtc, command.ResumeAtUtc);

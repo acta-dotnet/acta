@@ -9,7 +9,7 @@ internal sealed class GetCalendarPublicationHandler(IDbSession session)
             "GetCalendarPublication",
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceName, query.JobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, query.JobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Calendar.CalendarName, query.CalendarName);
                 cmd.Add(session.Dialect, ActaSchema.Calendar.Version, DbParams.Int32Version(query.Version));
             },

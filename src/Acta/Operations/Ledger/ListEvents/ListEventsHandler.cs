@@ -77,15 +77,15 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
             "ListEvents",
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.JobIdFilter, jobId);
+                cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId);
                 cmd.Add(session.Dialect, ActaSchema.Event.LineageRootJobId, lineageRootJobId);
-                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceFilter, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Event.EventCode, query.EventCode);
                 cmd.Add(session.Dialect, ActaSchema.Event.EntityCode, query.Entity);
                 cmd.Add(session.Dialect, ActaSchema.Event.EntityId, query.EntityId);
                 cmd.Add(session.Dialect, ActaSchema.Event.DefinitionId, query.DefinitionId);
                 cmd.Add(session.Dialect, ActaSchema.Event.TenantId, query.TenantId);
-                cmd.Add(session.Dialect, ActaSchema.Sql.TenantNameFilter, tenantName);
+                cmd.Add(session.Dialect, ActaSchema.Tenant.TenantName, tenantName);
                 cmd.Add(session.Dialect, ActaSchema.Event.WorkerId, workerId);
                 cmd.Add(session.Dialect, ActaSchema.Sql.EventCreatedFromUtc, query.CreatedFromUtc);
                 cmd.Add(session.Dialect, ActaSchema.Sql.EventCreatedToUtc, query.CreatedToUtc);

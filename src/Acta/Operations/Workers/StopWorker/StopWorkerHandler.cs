@@ -9,7 +9,7 @@ internal sealed class StopWorkerHandler(IDbSession session)
             cmd =>
             {
                 cmd.Add(session.Dialect, ActaSchema.Job.NamespaceId, command.NamespaceId);
-                cmd.Add(session.Dialect, ActaSchema.Sql.WorkerId, command.WorkerId);
+                cmd.Add(session.Dialect, ActaSchema.Worker.WorkerId, command.WorkerId);
             },
             ct
         );

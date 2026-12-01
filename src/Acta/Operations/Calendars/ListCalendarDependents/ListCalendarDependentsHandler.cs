@@ -20,7 +20,7 @@ internal sealed class ListCalendarDependentsHandler(IDbSession session)
             "ListCalendarDependents",
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceName, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Calendar.CalendarName, calendarName);
                 cmd.Add(session.Dialect, ActaSchema.Sql.CursorNamespaceName, (string?)paging.After?[0]);
                 cmd.Add(session.Dialect, ActaSchema.Sql.CursorJobName, (string?)paging.After?[1]);

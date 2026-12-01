@@ -16,7 +16,7 @@ internal sealed class ClaimJobsHandler(IDbSession session)
             cmd =>
             {
                 cmd.Add(session.Dialect, ActaSchema.Job.NamespaceId, options.NamespaceId);
-                cmd.Add(session.Dialect, ActaSchema.Sql.LeasedByWorkerId, options.WorkerId);
+                cmd.Add(session.Dialect, ActaSchema.JobState.LeasedByWorkerId, options.WorkerId);
                 cmd.Add(session.Dialect, ActaSchema.Sql.ClaimLimit, options.MaxBatch);
                 cmd.Add(session.Dialect, ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds);
                 session.Dialect.BindExcludedDefinitionIds(cmd, options.ExcludedDefinitionIds);

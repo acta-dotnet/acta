@@ -51,13 +51,13 @@ internal sealed class ListJobsHandler(GetJobIdHandler getJobId, IDbSession sessi
             "ListJobs",
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceFilter, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.JobState.JobStatusCode, query.Status);
                 cmd.Add(session.Dialect, ActaSchema.Sql.JobNameFilter, jobName);
-                cmd.Add(session.Dialect, ActaSchema.Sql.ParentJobIdFilter, parentJobId);
+                cmd.Add(session.Dialect, ActaSchema.Job.ParentJobId, parentJobId);
                 cmd.Add(session.Dialect, ActaSchema.Job.TenantId, query.TenantId);
-                cmd.Add(session.Dialect, ActaSchema.Sql.TenantNameFilter, tenantName);
-                cmd.Add(session.Dialect, ActaSchema.Sql.CorrelationKeyFilter, correlationKey);
+                cmd.Add(session.Dialect, ActaSchema.Tenant.TenantName, tenantName);
+                cmd.Add(session.Dialect, ActaSchema.Job.CorrelationKey, correlationKey);
                 cmd.Add(session.Dialect, ActaSchema.Sql.TagFiltersJson, tags);
                 cmd.Add(session.Dialect, ActaSchema.Sql.FinishedFilter, query.Finished);
                 cmd.Add(session.Dialect, ActaSchema.Job.JobKindCode, query.Kind);

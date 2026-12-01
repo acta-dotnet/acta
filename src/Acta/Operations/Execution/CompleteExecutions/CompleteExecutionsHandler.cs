@@ -9,7 +9,7 @@ internal sealed class CompleteExecutionsHandler(IDbSession session)
                 new StoreCommand("CompleteExecutions"),
                 cmd =>
                 {
-                    cmd.Add(session.Dialect, ActaSchema.Sql.LeasedByWorkerId, command.WorkerId);
+                    cmd.Add(session.Dialect, ActaSchema.JobState.LeasedByWorkerId, command.WorkerId);
                     session.Dialect.BindCompleteExecutions(cmd, command, session.Schema);
                 },
                 DbProjectionResolver.Resolve<CompleteExecutionsRow>(),

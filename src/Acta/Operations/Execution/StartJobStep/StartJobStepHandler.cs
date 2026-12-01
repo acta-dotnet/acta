@@ -11,7 +11,7 @@ internal sealed class StartJobStepHandler(IDbSession session)
                 {
                     cmd.Add(session.Dialect, ActaSchema.Step.JobId, command.Fence.JobId);
                     cmd.Add(session.Dialect, ActaSchema.JobState.ExecutionNumber, command.Fence.ExecutionNumber);
-                    cmd.Add(session.Dialect, ActaSchema.Sql.LeasedByWorkerId, command.Fence.WorkerId);
+                    cmd.Add(session.Dialect, ActaSchema.JobState.LeasedByWorkerId, command.Fence.WorkerId);
                     cmd.Add(session.Dialect, ActaSchema.Step.StepName, command.Name);
                     cmd.Add(session.Dialect, ActaSchema.Sql.AtMostOnce, command.AtMostOnce);
                 },

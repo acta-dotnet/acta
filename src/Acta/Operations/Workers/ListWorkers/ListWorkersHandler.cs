@@ -28,7 +28,7 @@ internal sealed class ListWorkersHandler(IDbSession session, IOptions<JobsOption
             "ListWorkers",
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceFilter, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Worker.WorkerStatusCode, query.Status);
                 cmd.Add(session.Dialect, ActaSchema.Sql.StaleAfterSeconds, options.Value.LeaseTtlSeconds);
                 cmd.Add(session.Dialect, ActaSchema.Sql.CursorLastSeenAtUtc, (DateTime?)paging.After?[0]);

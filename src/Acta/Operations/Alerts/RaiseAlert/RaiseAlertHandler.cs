@@ -14,7 +14,7 @@ internal sealed class RaiseAlertHandler(IDbSession session)
                 new StoreCommand("RaiseAlert"),
                 cmd =>
                 {
-                    cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceName, command.JobNamespace);
+                    cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, command.JobNamespace);
                     cmd.Add(session.Dialect, ActaSchema.Alert.JobId, command.JobId);
                     cmd.Add(session.Dialect, ActaSchema.Alert.AlertSeverityCode, (short)command.Severity);
                     cmd.Add(session.Dialect, ActaSchema.Alert.AlertKindCode, (short)command.Kind);

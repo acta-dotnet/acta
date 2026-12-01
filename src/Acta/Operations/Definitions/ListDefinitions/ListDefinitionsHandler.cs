@@ -71,7 +71,7 @@ internal sealed class ListDefinitionsHandler(IDbSession session)
         bool includeTotal
     )
     {
-        cmd.Add(dialect, ActaSchema.Sql.NamespaceFilter, jobNamespace);
+        cmd.Add(dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
         cmd.Add(dialect, ActaSchema.Sql.NameSearchFilter, nameSearch);
         cmd.Add(dialect, ActaSchema.Definition.DefinitionStatusCode, status);
         cmd.Add(dialect, ActaSchema.Sql.TagFiltersJson, tags);

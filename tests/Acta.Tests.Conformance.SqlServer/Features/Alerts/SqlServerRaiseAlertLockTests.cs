@@ -27,7 +27,7 @@ public sealed class SqlServerRaiseAlertLockTests : ActaStorageTestBase<SqlServer
             new StoreCommand("RaiseAlert"),
             cmd =>
             {
-                cmd.Add(dialect, ActaSchema.Sql.NamespaceName, held.JobNamespace);
+                cmd.Add(dialect, ActaSchema.Namespace.NamespaceName, held.JobNamespace);
                 cmd.Add(dialect, ActaSchema.Alert.JobId, held.JobId);
                 cmd.Add(dialect, ActaSchema.Alert.AlertSeverityCode, (short)held.Severity);
                 cmd.Add(dialect, ActaSchema.Alert.AlertKindCode, (short)held.Kind);

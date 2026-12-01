@@ -13,8 +13,6 @@ internal static partial class ActaSchema
 
         public static readonly DbValueSpec<DateTime?> ClaimFromUtc = new("p_claim_from_utc", DbKind.UtcInstant);
 
-        public static readonly DbValueSpec<string> NamespaceName = new("p_namespace_name", DbKind.AsciiString, 128);
-
         /// <summary>
         /// Worker start: whether a namespace with a recorded deployment admits only the versions that deployed there.
         /// False for <c>jobs debug</c>, which runs a stored job from any build.
@@ -35,8 +33,6 @@ internal static partial class ActaSchema
 
         /// <summary>The refs a lookup reads, as a JSON array of uuids. The operation SQL parses it provider-locally.</summary>
         public static readonly DbValueSpec<string> JobRefsJson = new("p_job_refs", DbKind.UnicodeString, -1);
-
-        public static readonly DbValueSpec<string?> TenantNameFilter = new("p_tenant_name", DbKind.AsciiString, 128);
 
         /// <summary>
         /// start_job_step at-most-once switch: when true, a re-entered pending step is terminalized
@@ -66,10 +62,6 @@ internal static partial class ActaSchema
         public static readonly DbValueSpec<int> RateGraceSeconds = new("p_grace_seconds", DbKind.Int32);
 
         public static readonly DbValueSpec<int> DeadAfterSeconds = new("p_dead_after_seconds", DbKind.Int32);
-
-        public static readonly DbValueSpec<int> LeasedByWorkerId = new("p_leased_by_worker_id", DbKind.Int32);
-
-        public static readonly DbValueSpec<int> WorkerId = new("p_worker_id", DbKind.Int32);
 
         /// <summary>
         /// enqueue_job's parent fence: the execution number and worker of the parent attempt starting the child, both
@@ -126,12 +118,6 @@ internal static partial class ActaSchema
         /// re-entry never re-reads it, which is what makes replay unable to extend the expiration.
         /// </summary>
         public static readonly DbValueSpec<int?> WaitTimeoutSeconds = new("p_timeout_seconds", DbKind.Int32);
-
-        /// <summary>
-        /// wait_job_signal: the bound as an instant, a group's stored deadline, armed exactly instead of a length. A wait
-        /// first armed at or past it is stored Expired and the wait times out at once.
-        /// </summary>
-        public static readonly DbValueSpec<DateTime?> WaitDueAtUtc = new("p_due_at_utc", DbKind.UtcInstant);
 
         /// <summary>
         /// Step completion's outcome discriminator: a success records the result, and a failure, which only an
@@ -236,15 +222,7 @@ internal static partial class ActaSchema
         /// <summary>Window ahead of the database clock for the due-soon schedule count.</summary>
         public static readonly DbValueSpec<int> DueSoonSeconds = new("p_due_soon_seconds", DbKind.Int32);
 
-        public static readonly DbValueSpec<string?> NamespaceFilter = new("p_namespace_name", DbKind.AsciiString, 128);
-
         public static readonly DbValueSpec<string?> JobNameFilter = new("p_job_name", DbKind.AsciiString, 128);
-
-        /// <summary>
-        /// List-read correlation filter: non-null restricts to jobs whose correlation_key matches exactly.
-        /// Sized to the correlation_key column (64); the handler canonicalizes it as a key, so it matches bytewise.
-        /// </summary>
-        public static readonly DbValueSpec<string?> CorrelationKeyFilter = new("p_correlation_key", DbKind.AsciiString, 64);
 
         /// <summary>
         /// List-read lane filter: non-null restricts to jobs in lanes of this name. Sized to lanes.lane_name
@@ -258,18 +236,11 @@ internal static partial class ActaSchema
         /// </summary>
         public static readonly DbValueSpec<string?> TagFiltersJson = new("p_tag_filters", DbKind.UnicodeString, -1);
 
-        public static readonly DbValueSpec<byte> TagTargetEntityCode = new("p_entity_code", DbKind.Byte);
-
         public static readonly DbValueSpec<long?> TagTargetLookupId = new("p_lookup_id", DbKind.Int64);
 
         public static readonly DbValueSpec<string?> TagTargetLookupName = new("p_lookup_name", DbKind.AsciiString, 128);
 
         public static readonly DbValueSpec<string> TagItemsJson = new("p_items_json", DbKind.UnicodeString, -1);
-
-        /// <summary>
-        /// List-read parent filter: non-null restricts to the direct children of one job (ix_jobs_parent).
-        /// </summary>
-        public static readonly DbValueSpec<long?> ParentJobIdFilter = new("p_parent_job_id", DbKind.Int64);
 
         /// <summary>
         /// List-read keyset cursors: the last returned row's order-key values; all NULL on page one.
@@ -410,9 +381,6 @@ internal static partial class ActaSchema
 
         /// <summary>The job id a pass of a retire reads the definition's parked jobs on from; a drain starts at 0.</summary>
         public static readonly DbValueSpec<long> RetirePassAfterJobId = new("p_after_job_id", DbKind.Int64);
-
-        /// <summary>ListEvents job filter: the job-subject events of one job id; NULL skips it.</summary>
-        public static readonly DbValueSpec<long?> JobIdFilter = new("p_job_id", DbKind.Int64);
 
         /// <summary>
         /// A JSON array of <c>{"event_id", "job_id"}</c> objects naming every unresolved skip for the replay read.

@@ -8,7 +8,7 @@ internal sealed class GetJobIdByIdempotencyKeyHandler(IDbSession session)
             "GetJobIdByIdempotencyKey",
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceName, query.JobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, query.JobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Job.IdempotencyKey, query.IdempotencyKey);
             },
             static async (reader, token) => await reader.ReadAsync(token) ? new GetJobIdByIdempotencyKeyResponse(reader.GetInt64(0)) : null,

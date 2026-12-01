@@ -12,7 +12,7 @@ internal sealed class UpdateNamespaceHandler(IDbSession session)
             new StoreCommand("UpdateNamespace"),
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceName, name);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, name);
                 cmd.Add(session.Dialect, ActaSchema.Namespace.OwnerTeam, command.OwnerTeam);
                 cmd.Add(session.Dialect, ActaSchema.Namespace.Description, command.Description);
                 cmd.Add(session.Dialect, ActaSchema.Sql.ExpectedRowVersion, command.ExpectedVersion);

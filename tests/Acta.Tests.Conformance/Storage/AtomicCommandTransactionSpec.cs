@@ -20,7 +20,7 @@ public sealed class AtomicCommandTransactionSpec : ActaStorageTestBase<Conforman
         cmd =>
         {
             var dialect = Services.GetRequiredService<ISqlDialect>();
-            cmd.Add(dialect, ActaSchema.Sql.NamespaceName, TestNamespace);
+            cmd.Add(dialect, ActaSchema.Namespace.NamespaceName, TestNamespace);
             cmd.Add(dialect, ActaSchema.Namespace.OwnerTeam, "inline-updated");
             cmd.Add(dialect, ActaSchema.Namespace.Description, "inline-description");
             cmd.Add(dialect, ActaSchema.Sql.ExpectedRowVersion, version);

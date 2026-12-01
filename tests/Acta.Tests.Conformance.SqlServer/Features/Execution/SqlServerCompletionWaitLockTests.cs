@@ -117,7 +117,7 @@ public sealed class SqlServerCompletionWaitLockTests
             new StoreCommand("CompleteExecutions"),
             cmd =>
             {
-                cmd.Add(dialect, ActaSchema.Sql.LeasedByWorkerId, workerId);
+                cmd.Add(dialect, ActaSchema.JobState.LeasedByWorkerId, workerId);
                 dialect.BindCompleteExecutions(cmd, command, Db.Schema);
             },
             DbProjectionResolver.Resolve<CompleteExecutionsRow>(),

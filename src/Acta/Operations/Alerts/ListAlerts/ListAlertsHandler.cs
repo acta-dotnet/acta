@@ -46,7 +46,7 @@ internal sealed class ListAlertsHandler(GetJobIdHandler getJobId, IDbSession ses
             "ListAlerts",
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceFilter, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Alert.JobId, jobId);
                 cmd.Add(session.Dialect, ActaSchema.Sql.UnresolvedOnlyFlag, unresolvedOnly);
                 cmd.Add(session.Dialect, ActaSchema.Alert.AlertSeverityCode, query.SeverityAtLeast);

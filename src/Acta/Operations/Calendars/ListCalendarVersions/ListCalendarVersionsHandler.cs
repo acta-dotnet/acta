@@ -20,7 +20,7 @@ internal sealed class ListCalendarVersionsHandler(IDbSession session)
             "ListCalendarVersions",
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceName, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Calendar.CalendarName, calendarName);
                 cmd.Add(session.Dialect, ActaSchema.Sql.CursorVersion, (int?)paging.After?[0]);
                 cmd.Add(session.Dialect, ActaSchema.Sql.PageTake, paging.Fetch);

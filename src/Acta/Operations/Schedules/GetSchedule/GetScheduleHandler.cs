@@ -10,7 +10,7 @@ internal sealed class GetScheduleHandler(IDbSession session)
             "GetSchedule",
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceName, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Sql.JobNameFilter, jobName);
                 cmd.Add(session.Dialect, ActaSchema.Schedule.ScheduleName, scheduleName);
             },

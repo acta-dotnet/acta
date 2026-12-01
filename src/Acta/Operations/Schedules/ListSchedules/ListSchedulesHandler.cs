@@ -31,7 +31,7 @@ internal sealed class ListSchedulesHandler(IDbSession session)
             "ListSchedules",
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceFilter, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Sql.JobNameFilter, jobName);
                 cmd.Add(session.Dialect, ActaSchema.Sql.LiveOnlyFlag, liveOnly);
                 cmd.Add(session.Dialect, ActaSchema.Sql.CursorNextOccurrenceAtUtc, liveOnly is true ? (DateTime?)after?[0] : null);

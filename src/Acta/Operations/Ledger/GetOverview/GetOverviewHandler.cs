@@ -20,7 +20,7 @@ internal sealed class GetOverviewHandler(IDbSession session, IOptions<JobsOption
             "GetOverview",
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceFilter, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Sql.StaleAfterSeconds, options.Value.LeaseTtlSeconds);
                 cmd.Add(session.Dialect, ActaSchema.Sql.DueSoonSeconds, query.DueSoonWindowSeconds);
             },

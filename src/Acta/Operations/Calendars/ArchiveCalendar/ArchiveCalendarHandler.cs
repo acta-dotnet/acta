@@ -43,7 +43,7 @@ internal sealed class ArchiveCalendarHandler(IDbSession session)
             new StoreCommand("ArchiveCalendar"),
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceName, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Calendar.CalendarName, calendarName);
                 cmd.Add(session.Dialect, ActaSchema.Sql.ExpectedCurrentVersion, DbParams.Int32Version(expected));
                 cmd.AddEventFields(

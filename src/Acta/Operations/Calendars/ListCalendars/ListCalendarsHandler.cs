@@ -35,7 +35,7 @@ internal sealed class ListCalendarsHandler(IDbSession session)
             "ListCalendars",
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceFilter, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Calendar.CalendarRoleCode, query.Role);
                 cmd.Add(session.Dialect, ActaSchema.Sql.NameSearchFilter, pattern);
                 cmd.Add(session.Dialect, ActaSchema.Calendar.CalendarStatusCode, query.LatestStatus);

@@ -14,7 +14,7 @@ internal sealed class ResetJobStateHandler(IDbSession session)
                 {
                     cmd.Add(session.Dialect, ActaSchema.Job.JobId, command.Fence.JobId);
                     cmd.Add(session.Dialect, ActaSchema.JobState.ExecutionNumber, command.Fence.ExecutionNumber);
-                    cmd.Add(session.Dialect, ActaSchema.Sql.LeasedByWorkerId, command.Fence.WorkerId);
+                    cmd.Add(session.Dialect, ActaSchema.JobState.LeasedByWorkerId, command.Fence.WorkerId);
                 },
                 static reader =>
                     reader.GetInt32(0) == 1

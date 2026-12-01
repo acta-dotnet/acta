@@ -14,7 +14,7 @@ internal sealed class ResumeNamespaceHandler(IDbSession session, WorkerWakeupPub
             new StoreCommand("ResumeNamespace"),
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceName, name);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, name);
                 cmd.AddOperatorAudit(session.Dialect, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<ResumeNamespaceResponse>(),

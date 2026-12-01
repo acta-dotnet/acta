@@ -9,7 +9,7 @@ internal sealed class ExtendWorkerLeasesHandler(IDbSession session)
             new StoreCommand("ExtendWorkerLeases"),
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.LeasedByWorkerId, command.WorkerId);
+                cmd.Add(session.Dialect, ActaSchema.JobState.LeasedByWorkerId, command.WorkerId);
                 cmd.Add(session.Dialect, ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds);
                 cmd.Add(session.Dialect, ActaSchema.Sql.Draining, command.Draining);
                 session.Dialect.BindHeldLeases(cmd, command.Executions, command.Locks);

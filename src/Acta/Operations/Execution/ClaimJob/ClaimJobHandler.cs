@@ -20,7 +20,7 @@ internal sealed class ClaimJobHandler(ClaimJobsHandler claimJobs, IDbSession ses
             cmd =>
             {
                 cmd.Add(session.Dialect, ActaSchema.Job.NamespaceId, options.NamespaceId);
-                cmd.Add(session.Dialect, ActaSchema.Sql.LeasedByWorkerId, options.WorkerId);
+                cmd.Add(session.Dialect, ActaSchema.JobState.LeasedByWorkerId, options.WorkerId);
                 cmd.Add(session.Dialect, ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds);
                 cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId);
             },
