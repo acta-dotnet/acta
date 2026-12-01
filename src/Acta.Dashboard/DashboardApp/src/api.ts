@@ -763,16 +763,16 @@ export interface JobStepItem {
 }
 
 // GET /definitions/{ns}/{name}/input-template: the compile-time shape of a job's input. `templateJson`
-// is the skeleton as JSON text, null when the input is not json-formatted. A job this host has no
-// descriptor for is a 404, which getDefinitionInputTemplate() below answers as null.
+// is the skeleton as JSON text, null when the input is not json-formatted. A job with no definition
+// stored in the namespace is a 404, which getDefinitionInputTemplate() below answers as null.
 export interface DefinitionInputTemplate {
   inputTypeName: string;
   inputFormatName: string;
   templateJson: string | null;
 }
 
-// The input template, or null when this host does not know the job: a dashboard can point at a shared
-// ledger it has no job assembly for, and the form then keeps its empty editor.
+// The input template, or null when no definition of that name is stored in the namespace: the form then
+// keeps its empty editor.
 export async function getDefinitionInputTemplate(
   jobNamespace: string,
   jobName: string,

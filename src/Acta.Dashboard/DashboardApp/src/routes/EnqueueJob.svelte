@@ -112,8 +112,9 @@
     }
   });
 
-  // Compile-time input shape from the generated manifest (no descriptor on this host -> null, and
-  // the editor keeps its {} default). Serves both the contract line and the editor seed.
+  // The input shape stored with the job's definition: null when no definition of that name is stored in the
+  // namespace, and the editor keeps its {} default. A deploy changes it, so it goes stale on the definitions
+  // list's interval. Serves both the contract line and the editor seed.
   const templateQuery = createQuery(() => {
     const jobNamespace = namespace.trim();
     const name = jobName.trim();
@@ -121,7 +122,7 @@
       queryKey: keys.detail('enqueue-input-template', `${jobNamespace}/${name}`),
       queryFn: ({ signal }: { signal: AbortSignal }) => getDefinitionInputTemplate(jobNamespace, name, { signal }),
       enabled: canControlNow && jobNamespace.length > 0 && name.length > 0,
-      staleTime: Infinity
+      staleTime: 60_000
     };
   });
   let inputContract = $derived(inputContractLabel(templateQuery.data));
