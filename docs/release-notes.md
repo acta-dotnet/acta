@@ -44,6 +44,8 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 
 **Run a relocated PostgreSQL script only while no application migrates that schema**: the published script's installer lock is a number computed for the schema it was generated for, so a copy with the schema name replaced still excludes another run of itself, and no longer a migration of the schema it names. The script's header says so.
 
+**Match an oversized request by its status, 413, not by its title**: enqueue job, update job input and raise job signal answered with titles of their own, `Input too large.` and `Signal value too large.`. Every route now answers `Request body too large.`, the title the OpenAPI document already gave for all of them. The status and the detail are unchanged.
+
 ### Additions
 
 - PostgreSQL 16 is supported. CI runs the conformance suite on 16, 17, 18 and 19.

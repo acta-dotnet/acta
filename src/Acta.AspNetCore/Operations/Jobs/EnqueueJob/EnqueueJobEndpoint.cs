@@ -78,10 +78,6 @@ internal static class EnqueueJobEndpoint
                         statusCode: created ? StatusCodes.Status201Created : StatusCodes.Status200OK
                     );
                 }
-                catch (PayloadTooLargeException ex)
-                {
-                    return ControlEndpointValidation.Problem(StatusCodes.Status413PayloadTooLarge, "Input too large.", ex.Message);
-                }
                 catch (ArgumentException ex)
                 {
                     return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid request.", ex.Message);

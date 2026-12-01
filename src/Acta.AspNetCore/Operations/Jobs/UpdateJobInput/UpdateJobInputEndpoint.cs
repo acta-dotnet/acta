@@ -82,15 +82,8 @@ internal static class UpdateJobInputEndpoint
 
                 // Operator identity for the audit trail comes from the authenticated principal, never the body.
                 var actor = http.User?.Identity?.Name;
-                try
-                {
-                    var result = await jobs.UpdateInputAsync(JobLookup.ByRef(parsed), payload, reason, actor, body.ExpectedVersion, ct);
-                    return RouteTable.Control(result, status);
-                }
-                catch (PayloadTooLargeException ex)
-                {
-                    return ControlEndpointValidation.Problem(StatusCodes.Status413PayloadTooLarge, "Input too large.", ex.Message);
-                }
+                var result = await jobs.UpdateInputAsync(JobLookup.ByRef(parsed), payload, reason, actor, body.ExpectedVersion, ct);
+                return RouteTable.Control(result, status);
             })
             .WithMetadata(new ActaOperationAttribute("updateJobInput", ActaPermissions.Control))
             .WithSummary("Replace the stored input of a job that is not executing")

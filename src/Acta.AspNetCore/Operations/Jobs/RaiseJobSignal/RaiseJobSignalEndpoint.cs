@@ -69,19 +69,8 @@ internal static class RaiseJobSignalEndpoint
                     // Operator identity for the audit trail comes from the authenticated principal, never the body.
                     var actor = http.User?.Identity?.Name;
 
-                    try
-                    {
-                        var result = await jobs.RaiseSignalAsync(JobLookup.ByRef(parsed), signalName, payload, actor, ct);
-                        return RouteTable.Control(result, ControlStatus.Job<RaiseJobSignalResponse>());
-                    }
-                    catch (PayloadTooLargeException ex)
-                    {
-                        return ControlEndpointValidation.Problem(
-                            StatusCodes.Status413PayloadTooLarge,
-                            "Signal value too large.",
-                            ex.Message
-                        );
-                    }
+                    var result = await jobs.RaiseSignalAsync(JobLookup.ByRef(parsed), signalName, payload, actor, ct);
+                    return RouteTable.Control(result, ControlStatus.Job<RaiseJobSignalResponse>());
                 }
             )
             .WithMetadata(new ActaOperationAttribute("raiseJobSignal", ActaPermissions.Control))
