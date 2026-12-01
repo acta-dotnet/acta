@@ -20,13 +20,11 @@ internal sealed class ListCalendarVersionsHandler(IDbSession session)
             "ListCalendarVersions",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorVersion, (int?)paging.After?[0]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
-                );
+                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceName, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Calendar.CalendarName, calendarName);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorVersion, (int?)paging.After?[0]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PageTake, paging.Fetch);
+                cmd.Add(session.Dialect, ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null);
             },
             DbProjectionResolver.Resolve<ListCalendarVersionsItem>(),
             ct

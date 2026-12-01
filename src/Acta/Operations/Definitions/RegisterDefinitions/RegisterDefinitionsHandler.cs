@@ -92,7 +92,7 @@ internal sealed class RegisterDefinitionsHandler(
         void Bind(DbCommand cmd)
         {
             session.Dialect.BindRegisterDefinitions(cmd, command.NamespaceId, rows, session.Schema);
-            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.CreatedDeploymentVersion, command.DeploymentVersion));
+            cmd.Add(session.Dialect, ActaSchema.Definition.CreatedDeploymentVersion, command.DeploymentVersion);
         }
     }
 
@@ -180,10 +180,7 @@ internal sealed class RegisterDefinitionsHandler(
         IJobPayloadSerializerRegistry serializers
     )
     {
-        var priorityCode = (byte)descriptor.Priority;
         var (defaultInputFormatId, defaultInput) = JobDefinitionRegistration.DefaultInputOf(descriptor, serializers);
-        var maxAttempts = descriptor.MaxAttempts;
-        var concurrencyLimit = descriptor.ConcurrencyLimit;
         // Stored canonical so two spellings of one rate ("10/s" and " 10/s") are one value on a shared
         // key and one hash. Null stays null: no rate is a real state, not a rate of zero.
         var rateLimit = descriptor.Rate?.Text;
@@ -196,17 +193,7 @@ internal sealed class RegisterDefinitionsHandler(
         var backoff = descriptor.Backoff ?? JobDefinitionRegistration.DefaultBackoffExpression;
         var executionTimeout = descriptor.ExecutionTimeoutSeconds ?? JobDefinitionRegistration.DefaultExecutionTimeoutSeconds;
         var deadlineSeconds = descriptor.DeadlineSeconds ?? 0;
-        var deadlineBehaviorCode = (byte)descriptor.DeadlineBehavior;
         var jobRetention = descriptor.JobRetentionSeconds ?? retentionSeconds;
-        var eventRecordingCode = (byte)descriptor.EventRecording;
-        var alertProfileCode = (byte)descriptor.AlertProfile;
-        var firingFailurePolicyCode = (byte)descriptor.FiringFailurePolicy;
-        var scheduledDeliveryCode = (byte)descriptor.ScheduledDelivery;
-        var tenantRequirementCode = (byte)descriptor.TenantRequirement;
-        var alertChannelName = descriptor.AlertChannelName;
-        var runbookUrl = descriptor.RunbookUrl;
-        var displayName = descriptor.DisplayName;
-        var description = descriptor.Description;
         var contract = JobDefinitionRegistration.ContractOf(descriptor);
         var manifest = DurableNameManifest.Of(descriptor);
 
@@ -219,27 +206,27 @@ internal sealed class RegisterDefinitionsHandler(
         var c = CultureInfo.InvariantCulture;
         List<string?> declared =
         [
-            priorityCode.ToString(c),
-            maxAttempts.ToString(c),
-            concurrencyLimit?.ToString(c),
+            ((byte)descriptor.Priority).ToString(c),
+            descriptor.MaxAttempts.ToString(c),
+            descriptor.ConcurrencyLimit?.ToString(c),
             rateLimit,
             rateName,
             backoff,
             executionTimeout.ToString(c),
             deadlineSeconds.ToString(c),
-            deadlineBehaviorCode.ToString(c),
+            ((byte)descriptor.DeadlineBehavior).ToString(c),
             jobRetention.ToString(c),
-            eventRecordingCode.ToString(c),
-            alertProfileCode.ToString(c),
-            firingFailurePolicyCode.ToString(c),
-            scheduledDeliveryCode.ToString(c),
+            ((byte)descriptor.EventRecording).ToString(c),
+            ((byte)descriptor.AlertProfile).ToString(c),
+            ((byte)descriptor.FiringFailurePolicy).ToString(c),
+            ((byte)descriptor.ScheduledDelivery).ToString(c),
             defaultInputFormatId.ToString(c),
             Convert.ToBase64String(defaultInput.Span),
-            tenantRequirementCode.ToString(c),
-            alertChannelName,
-            runbookUrl,
-            displayName,
-            description,
+            ((byte)descriptor.TenantRequirement).ToString(c),
+            descriptor.AlertChannelName,
+            descriptor.RunbookUrl,
+            descriptor.DisplayName,
+            descriptor.Description,
             contract.InputTypeName,
             contract.ResultTypeName,
             contract.InputFormatId.ToString(c),
@@ -278,16 +265,16 @@ internal sealed class RegisterDefinitionsHandler(
 
         return new DefinitionValues(
             DefinitionName: descriptor.JobName,
-            JobPriorityCode: priorityCode,
-            MaxAttempts: maxAttempts,
-            ConcurrencyLimit: concurrencyLimit,
+            JobPriorityCode: (byte)descriptor.Priority,
+            MaxAttempts: descriptor.MaxAttempts,
+            ConcurrencyLimit: descriptor.ConcurrencyLimit,
             RateLimit: rateLimit,
             RateName: rateName,
             LaneName: lane,
             Backoff: backoff,
             ExecutionTimeoutSeconds: executionTimeout,
             DeadlineSeconds: deadlineSeconds,
-            DeadlineBehaviorCode: deadlineBehaviorCode,
+            DeadlineBehaviorCode: (byte)descriptor.DeadlineBehavior,
             JobRetentionSeconds: jobRetention,
             InputTypeName: contract.InputTypeName,
             ResultTypeName: contract.ResultTypeName,
@@ -295,17 +282,17 @@ internal sealed class RegisterDefinitionsHandler(
             InputFormatName: contract.InputFormatName,
             ResultFormatId: contract.ResultFormatId,
             ResultFormatName: contract.ResultFormatName,
-            EventRecordingCode: eventRecordingCode,
-            AlertProfileCode: alertProfileCode,
-            FiringFailurePolicyCode: firingFailurePolicyCode,
-            ScheduledDeliveryCode: scheduledDeliveryCode,
+            EventRecordingCode: (byte)descriptor.EventRecording,
+            AlertProfileCode: (byte)descriptor.AlertProfile,
+            FiringFailurePolicyCode: (byte)descriptor.FiringFailurePolicy,
+            ScheduledDeliveryCode: (byte)descriptor.ScheduledDelivery,
             DefaultInputFormatId: defaultInputFormatId,
             DefaultInput: defaultInput,
-            TenantRequirementCode: tenantRequirementCode,
-            AlertChannelName: alertChannelName,
-            RunbookUrl: runbookUrl,
-            DisplayName: displayName,
-            Description: description,
+            TenantRequirementCode: (byte)descriptor.TenantRequirement,
+            AlertChannelName: descriptor.AlertChannelName,
+            RunbookUrl: descriptor.RunbookUrl,
+            DisplayName: descriptor.DisplayName,
+            Description: descriptor.Description,
             DefinitionHash: definitionHash,
             Manifest: manifest,
             InputTemplateJson: descriptor.InputTemplateJson

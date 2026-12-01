@@ -21,7 +21,7 @@ internal sealed class PauseJobHandler(GetJobIdHandler getJobId, IDbSession sessi
             new StoreCommand("PauseJob"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
+                cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId);
                 JobControl.BindEvent(cmd, session.Dialect, input);
                 JobControl.BindExpectedVersion(cmd, session.Dialect, input);
             },

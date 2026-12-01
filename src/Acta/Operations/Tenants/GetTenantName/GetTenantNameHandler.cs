@@ -13,7 +13,7 @@ internal sealed class GetTenantNameHandler(IDbSession session)
     private async ValueTask<GetTenantNameResponse?> ReadAsync(int tenantId, CancellationToken ct) =>
         await session.QuerySingleAsync(
             "GetTenantName",
-            cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.TenantId, tenantId)),
+            cmd => cmd.Add(session.Dialect, ActaSchema.Job.TenantId, tenantId),
             static reader => reader.GetString(0),
             ct
         )

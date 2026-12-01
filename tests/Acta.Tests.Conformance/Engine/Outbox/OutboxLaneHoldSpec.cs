@@ -105,7 +105,7 @@ public sealed class OutboxLaneHoldSpec : OutboxRelayIntegrationBase
             new StoreCommand(finalize),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(OutboxSchema.Sql.ClaimToken, token));
+                cmd.Add(dialect, OutboxSchema.Sql.ClaimToken, token);
                 cmd.Parameters.Add(
                     finalize switch
                     {

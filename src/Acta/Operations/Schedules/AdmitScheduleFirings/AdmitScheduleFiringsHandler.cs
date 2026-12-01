@@ -12,7 +12,7 @@ internal sealed class AdmitScheduleFiringsHandler(IDbSession session)
                 new StoreCommand("AdmitScheduleFirings"),
                 cmd =>
                 {
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, command.NamespaceId));
+                    cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceId, command.NamespaceId);
                     session.Dialect.BindAdmitScheduleFirings(cmd, command);
                 },
                 DbProjectionResolver.Resolve<AdmitScheduleFiringsRow>(),

@@ -11,7 +11,7 @@ internal sealed class SuspendNamespaceHandler(IDbSession session)
             new StoreCommand("SuspendNamespace"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, name));
+                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceName, name);
                 cmd.AddOperatorAudit(session.Dialect, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<SuspendNamespaceResponse>(),

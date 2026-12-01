@@ -17,8 +17,8 @@ internal sealed class ReprioritizeJobHandler(GetJobIdHandler getJobId, IDbSessio
             new StoreCommand("ReprioritizeJob"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.JobState.JobPriorityCode, command.Priority));
+                cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId);
+                cmd.Add(session.Dialect, ActaSchema.JobState.JobPriorityCode, command.Priority);
                 JobControl.BindEvent(cmd, session.Dialect, input);
                 JobControl.BindExpectedVersion(cmd, session.Dialect, input);
             },

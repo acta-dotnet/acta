@@ -73,11 +73,11 @@ internal sealed class GetDefinitionPerformanceHandler(GetDefinitionIdHandler get
             "GetDefinitionPerformance",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.DefinitionId, definitionId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.EventCreatedFromUtc, query.FromUtc));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.EventCreatedToUtc, query.ToUtc));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.IntervalSeconds, query.IntervalSeconds));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ExecutionFetchLimit, executionLimit));
+                cmd.Add(session.Dialect, ActaSchema.Definition.DefinitionId, definitionId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.EventCreatedFromUtc, query.FromUtc);
+                cmd.Add(session.Dialect, ActaSchema.Sql.EventCreatedToUtc, query.ToUtc);
+                cmd.Add(session.Dialect, ActaSchema.Sql.IntervalSeconds, query.IntervalSeconds);
+                cmd.Add(session.Dialect, ActaSchema.Sql.ExecutionFetchLimit, executionLimit);
             },
             DbProjectionResolver.Resolve<GetDefinitionPerformanceRow>(),
             ct

@@ -9,7 +9,7 @@ internal sealed class GetNamespaceHandler(IDbSession session)
 
         return session.QuerySingleAsync(
             "GetNamespace",
-            cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceName, name)),
+            cmd => cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, name),
             DbProjectionResolver.Resolve<GetNamespaceResponse>(),
             ct
         );

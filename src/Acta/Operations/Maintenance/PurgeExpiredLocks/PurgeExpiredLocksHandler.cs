@@ -10,8 +10,8 @@ internal sealed class PurgeExpiredLocksHandler(IDbSession session)
             new StoreCommand("PurgeExpiredLocks"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PurgeCutoffUtc, command.CutoffUtc));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PurgeBatchSize, command.BatchSize));
+                cmd.Add(session.Dialect, ActaSchema.Sql.PurgeCutoffUtc, command.CutoffUtc);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PurgeBatchSize, command.BatchSize);
             },
             static reader => new PurgeExpiredLocksResponse(reader.GetInt32(0)),
             ct

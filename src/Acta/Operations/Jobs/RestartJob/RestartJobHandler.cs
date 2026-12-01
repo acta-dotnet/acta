@@ -22,9 +22,9 @@ internal sealed class RestartJobHandler(GetJobIdHandler getJobId, IDbSession ses
             new StoreCommand("RestartJob"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
+                cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId);
                 JobControl.BindEvent(cmd, session.Dialect, input);
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.JobState.NextRunAtUtc, nextRunAtUtc));
+                cmd.Add(session.Dialect, ActaSchema.JobState.NextRunAtUtc, nextRunAtUtc);
                 JobControl.BindExpectedVersion(cmd, session.Dialect, input);
             },
             DbProjectionResolver.Resolve<RestartJobRow>(),

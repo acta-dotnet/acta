@@ -12,11 +12,11 @@ internal sealed class UpdateAlertDeliveryHandler(IDbSession session)
             new StoreCommand("UpdateAlertDelivery"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.AlertId, command.AlertId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.Version, command.ExpectedVersion));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.DeliveryStatusCode, (short)command.Status));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.RetryCount, command.RetryCount));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.RetryAfterUtc, command.RetryAfterUtc));
+                cmd.Add(session.Dialect, ActaSchema.Alert.AlertId, command.AlertId);
+                cmd.Add(session.Dialect, ActaSchema.Alert.Version, command.ExpectedVersion);
+                cmd.Add(session.Dialect, ActaSchema.Alert.DeliveryStatusCode, (short)command.Status);
+                cmd.Add(session.Dialect, ActaSchema.Alert.RetryCount, command.RetryCount);
+                cmd.Add(session.Dialect, ActaSchema.Alert.RetryAfterUtc, command.RetryAfterUtc);
             },
             static _ => true,
             ct

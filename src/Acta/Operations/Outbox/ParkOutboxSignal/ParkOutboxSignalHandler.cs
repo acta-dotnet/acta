@@ -22,12 +22,12 @@ internal sealed class ParkOutboxSignalHandler(
             new StoreCommand("ParkOutboxSignal"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.JobId, command.JobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, command.Name));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.ValueFormatId, command.ValueFormatId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.Value, command.Value));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.StaleBefore, command.StaleBeforeUtc));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ReplaceableValue, command.ReplaceableValue));
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.JobId, command.JobId);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.CheckpointName, command.Name);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.ValueFormatId, command.ValueFormatId);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.Value, command.Value);
+                cmd.Add(session.Dialect, ActaSchema.Sql.StaleBefore, command.StaleBeforeUtc);
+                cmd.Add(session.Dialect, ActaSchema.Sql.ReplaceableValue, command.ReplaceableValue);
             },
             DbProjectionResolver.Resolve<ParkOutboxSignalResponse>(),
             ct

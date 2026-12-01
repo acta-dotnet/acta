@@ -57,8 +57,8 @@ internal sealed class EnqueueJobHandler(IDbSession session, WorkerWakeupPublishe
         void Bind(DbCommand cmd)
         {
             session.Dialect.BindEnqueueJob(cmd, row, jobRef, session.Schema);
-            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ParentExecutionNumber, parentFence?.ExecutionNumber));
-            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ParentWorkerId, parentFence?.WorkerId));
+            cmd.Add(session.Dialect, ActaSchema.Sql.ParentExecutionNumber, parentFence?.ExecutionNumber);
+            cmd.Add(session.Dialect, ActaSchema.Sql.ParentWorkerId, parentFence?.WorkerId);
         }
     }
 }

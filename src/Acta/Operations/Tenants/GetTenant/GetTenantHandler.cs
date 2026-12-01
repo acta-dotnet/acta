@@ -9,7 +9,7 @@ internal sealed class GetTenantHandler(IDbSession session)
 
         return session.QuerySingleAsync(
             "GetTenant",
-            cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Tenant.TenantName, name)),
+            cmd => cmd.Add(session.Dialect, ActaSchema.Tenant.TenantName, name),
             DbProjectionResolver.Resolve<GetTenantResponse>(),
             ct
         );

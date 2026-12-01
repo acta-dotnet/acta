@@ -126,23 +126,19 @@ internal sealed class SqlServerDialect : ISqlDialect
     public void BindEnqueueJobs(DbCommand command, IReadOnlyList<JobEnqueueValues> rows, IReadOnlyList<Guid> jobRefs, string schema)
     {
         var sql = (SqlCommand)command;
-        sql.Parameters.Add(
-            new SqlParameter
-            {
-                ParameterName = "@p_batch",
-                SqlDbType = SqlDbType.Structured,
-                TypeName = $"{schema}.enqueue_jobs",
-                Value = SqlServerTableParameters.BuildBatchRecords(rows, jobRefs),
-            }
+        AddParameter(
+            sql,
+            "@p_batch",
+            SqlDbType.Structured,
+            SqlServerTableParameters.BuildBatchRecords(rows, jobRefs),
+            typeName: $"{schema}.enqueue_jobs"
         );
-        sql.Parameters.Add(
-            new SqlParameter
-            {
-                ParameterName = "@p_tags",
-                SqlDbType = SqlDbType.Structured,
-                TypeName = $"{schema}.enqueue_tags",
-                Value = SqlServerTableParameters.BuildTagRecords(rows),
-            }
+        AddParameter(
+            sql,
+            "@p_tags",
+            SqlDbType.Structured,
+            SqlServerTableParameters.BuildTagRecords(rows),
+            typeName: $"{schema}.enqueue_tags"
         );
     }
 
@@ -169,14 +165,12 @@ internal sealed class SqlServerDialect : ISqlDialect
         AddScalar(sql, "@p_tenant_name", SqlDbType.VarChar, (object?)row.TenantName ?? DBNull.Value);
         AddScalar(sql, "@p_tenant_override", SqlDbType.Bit, row.OverrideParentTenant);
         AddScalar(sql, "@p_lane_name", SqlDbType.VarChar, (object?)row.Lane ?? DBNull.Value);
-        sql.Parameters.Add(
-            new SqlParameter
-            {
-                ParameterName = "@p_tags",
-                SqlDbType = SqlDbType.Structured,
-                TypeName = $"{schema}.enqueue_tags",
-                Value = SqlServerTableParameters.BuildTagRecords([row]),
-            }
+        AddParameter(
+            sql,
+            "@p_tags",
+            SqlDbType.Structured,
+            SqlServerTableParameters.BuildTagRecords([row]),
+            typeName: $"{schema}.enqueue_tags"
         );
     }
 
@@ -193,15 +187,13 @@ internal sealed class SqlServerDialect : ISqlDialect
     public void BindRegisterDefinitions(DbCommand command, int namespaceId, IReadOnlyList<DefinitionValues> rows, string schema)
     {
         var sql = (SqlCommand)command;
-        sql.Parameters.Add(new SqlParameter("@p_namespace_id", SqlDbType.Int) { Value = namespaceId });
-        sql.Parameters.Add(
-            new SqlParameter
-            {
-                ParameterName = "@p_definitions",
-                SqlDbType = SqlDbType.Structured,
-                TypeName = $"{schema}.register_definitions",
-                Value = SqlServerTableParameters.BuildDefinitionRecords(rows),
-            }
+        AddParameter(sql, "@p_namespace_id", SqlDbType.Int, namespaceId);
+        AddParameter(
+            sql,
+            "@p_definitions",
+            SqlDbType.Structured,
+            SqlServerTableParameters.BuildDefinitionRecords(rows),
+            typeName: $"{schema}.register_definitions"
         );
     }
 
@@ -213,23 +205,19 @@ internal sealed class SqlServerDialect : ISqlDialect
     )
     {
         var sql = (SqlCommand)command;
-        sql.Parameters.Add(
-            new SqlParameter
-            {
-                ParameterName = "@p_definitions",
-                SqlDbType = SqlDbType.Structured,
-                TypeName = $"{schema}.register_slots",
-                Value = SqlServerTableParameters.BuildSlotRecords(definitions, slotRefs),
-            }
+        AddParameter(
+            sql,
+            "@p_definitions",
+            SqlDbType.Structured,
+            SqlServerTableParameters.BuildSlotRecords(definitions, slotRefs),
+            typeName: $"{schema}.register_slots"
         );
-        sql.Parameters.Add(
-            new SqlParameter
-            {
-                ParameterName = "@p_schedules",
-                SqlDbType = SqlDbType.Structured,
-                TypeName = $"{schema}.register_schedules",
-                Value = SqlServerTableParameters.BuildScheduleUpsertRecords(definitions),
-            }
+        AddParameter(
+            sql,
+            "@p_schedules",
+            SqlDbType.Structured,
+            SqlServerTableParameters.BuildScheduleUpsertRecords(definitions),
+            typeName: $"{schema}.register_schedules"
         );
     }
 
@@ -267,7 +255,7 @@ internal sealed class SqlServerDialect : ISqlDialect
         SqlCommand command,
         string name,
         SqlDbType type,
-        object value,
+        object? value,
         int? size = null,
         string? typeName = null
     )

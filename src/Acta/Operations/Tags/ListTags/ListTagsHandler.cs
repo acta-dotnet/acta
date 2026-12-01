@@ -33,11 +33,9 @@ internal sealed class ListTagsHandler(GetTagTargetHandler getTagTarget, IDbSessi
             cmd =>
             {
                 target.Bind(cmd, session.Dialect);
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorTagName, (string?)paging.After?[0]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
-                );
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorTagName, (string?)paging.After?[0]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PageTake, paging.Fetch);
+                cmd.Add(session.Dialect, ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null);
             },
             DbProjectionResolver.Resolve<ListTagsItem>(),
             ct

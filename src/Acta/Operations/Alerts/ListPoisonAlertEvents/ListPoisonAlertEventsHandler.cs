@@ -12,8 +12,8 @@ internal sealed class ListPoisonAlertEventsHandler(IDbSession session)
                 "ListPoisonAlertEvents",
                 cmd =>
                 {
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Event.NamespaceId, query.NamespaceId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.AlertPoisonEvents, query.PoisonJson));
+                    cmd.Add(session.Dialect, ActaSchema.Event.NamespaceId, query.NamespaceId);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.AlertPoisonEvents, query.PoisonJson);
                 },
                 DbProjectionResolver.Resolve<AlertableEvent>(),
                 ct

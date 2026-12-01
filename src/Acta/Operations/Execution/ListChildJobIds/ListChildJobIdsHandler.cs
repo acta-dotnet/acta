@@ -7,7 +7,7 @@ internal sealed class ListChildJobIdsHandler(IDbSession session)
         new(
             await session.QueryListAsync(
                 "ListChildJobIds",
-                cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.ParentJobId, query.ParentJobId)),
+                cmd => cmd.Add(session.Dialect, ActaSchema.Job.ParentJobId, query.ParentJobId),
                 static reader => reader.GetInt64(0),
                 ct
             )

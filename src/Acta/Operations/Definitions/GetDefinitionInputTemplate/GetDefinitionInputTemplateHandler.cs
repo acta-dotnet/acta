@@ -19,8 +19,8 @@ internal sealed class GetDefinitionInputTemplateHandler(IDbSession session)
             "GetDefinitionInputTemplate",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceName, jobNamespace));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.DefinitionName, jobName));
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Definition.DefinitionName, jobName);
             },
             DbProjectionResolver.Resolve<GetDefinitionInputTemplateRow>(),
             ct

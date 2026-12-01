@@ -304,12 +304,10 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
             new StoreCommand("PublishCalendar"),
             cmd =>
             {
-                cmd.Parameters.Add(
-                    dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, Runtime.RegisteredNamespaceIds[TestNamespace])
-                );
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Calendar.CalendarName, Days.CalendarName));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ExpectedCurrentVersion, 1));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CandidateVersion, (int)candidate));
+                cmd.Add(dialect, ActaSchema.Namespace.NamespaceId, Runtime.RegisteredNamespaceIds[TestNamespace]);
+                cmd.Add(dialect, ActaSchema.Calendar.CalendarName, Days.CalendarName);
+                cmd.Add(dialect, ActaSchema.Sql.ExpectedCurrentVersion, 1);
+                cmd.Add(dialect, ActaSchema.Sql.CandidateVersion, (int)candidate);
                 cmd.AddEventFields(dialect, null, null, null);
                 dialect.BindPublishCalendar(cmd, []);
             },

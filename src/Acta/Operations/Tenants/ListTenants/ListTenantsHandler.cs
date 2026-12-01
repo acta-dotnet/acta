@@ -25,14 +25,12 @@ internal sealed class ListTenantsHandler(IDbSession session)
             "ListTenants",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.TenantSearch, search));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Tenant.TenantStatusCode, query.Status));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.TagFiltersJson, tags));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorTenantName, (string?)paging.After?[0]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
-                );
+                cmd.Add(session.Dialect, ActaSchema.Sql.TenantSearch, search);
+                cmd.Add(session.Dialect, ActaSchema.Tenant.TenantStatusCode, query.Status);
+                cmd.Add(session.Dialect, ActaSchema.Sql.TagFiltersJson, tags);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorTenantName, (string?)paging.After?[0]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PageTake, paging.Fetch);
+                cmd.Add(session.Dialect, ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null);
             },
             DbProjectionResolver.Resolve<ListTenantsItem>(),
             ct

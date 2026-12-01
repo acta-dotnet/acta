@@ -19,10 +19,10 @@ internal sealed class ClaimJobHandler(ClaimJobsHandler claimJobs, IDbSession ses
             new StoreCommand("ClaimJob"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.NamespaceId, options.NamespaceId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, options.WorkerId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
+                cmd.Add(session.Dialect, ActaSchema.Job.NamespaceId, options.NamespaceId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.LeasedByWorkerId, options.WorkerId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds);
+                cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId);
             },
             DbProjectionResolver.Resolve<ClaimJobRow>(session.LedgerName),
             ct

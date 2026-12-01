@@ -13,13 +13,11 @@ internal sealed class RecordDeploymentHandler(IDbSession session)
             new StoreCommand("RecordDeployment"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Deployment.NamespaceId, command.NamespaceId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.DeploymentVersion, command.DeploymentVersion));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.OwnerTeam, command.OwnerTeam));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.Description, command.Description));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Event.EventMessage, Message(command).Truncate(ActaTextLimits.EventMessage))
-                );
+                cmd.Add(session.Dialect, ActaSchema.Deployment.NamespaceId, command.NamespaceId);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.DeploymentVersion, command.DeploymentVersion);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.OwnerTeam, command.OwnerTeam);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.Description, command.Description);
+                cmd.Add(session.Dialect, ActaSchema.Event.EventMessage, Message(command).Truncate(ActaTextLimits.EventMessage));
                 cmd.AddEventDetails(
                     session.Dialect,
                     command.DeploymentVersion is null

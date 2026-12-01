@@ -299,104 +299,41 @@ internal sealed class PostgresDialect : ISqlDialect
     public void BindRegisterDefinitions(DbCommand command, int namespaceId, IReadOnlyList<DefinitionValues> rows, string schema)
     {
         var postgres = (NpgsqlCommand)command;
-        var count = rows.Count;
-        var names = new string[count];
-        var priorityCodes = new short[count];
-        var maxAttempts = new int[count];
-        var concurrencyLimits = new int?[count];
-        var rateLimits = new string?[count];
-        var rateNames = new string?[count];
-        var backoff = new string[count];
-        var executionTimeout = new int[count];
-        var deadlineSeconds = new int[count];
-        var deadlineBehavior = new short[count];
-        var jobRetention = new int[count];
-        var inputTypeNames = new string[count];
-        var resultTypeNames = new string?[count];
-        var inputFormatIds = new short[count];
-        var inputFormatNames = new string[count];
-        var resultFormatIds = new short[count];
-        var resultFormatNames = new string[count];
-        var eventRecordingCodes = new short[count];
-        var alertProfileCodes = new short[count];
-        var firingFailurePolicyCodes = new short[count];
-        var scheduledDeliveryCodes = new short[count];
-        var defaultInputFormatIds = new short[count];
-        var defaultInputs = new byte[]?[count];
-        var tenantRequirementCodes = new short[count];
-        var alertChannelNames = new string?[count];
-        var runbookUrls = new string?[count];
-        var displayNames = new string?[count];
-        var descriptions = new string?[count];
-        var definitionHashes = new string[count];
-
-        for (var i = 0; i < count; i++)
-        {
-            var row = rows[i];
-            names[i] = row.DefinitionName;
-            priorityCodes[i] = row.JobPriorityCode;
-            maxAttempts[i] = row.MaxAttempts;
-            concurrencyLimits[i] = row.ConcurrencyLimit;
-            rateLimits[i] = row.RateLimit;
-            rateNames[i] = row.RateName;
-            backoff[i] = row.Backoff;
-            executionTimeout[i] = row.ExecutionTimeoutSeconds;
-            deadlineSeconds[i] = row.DeadlineSeconds;
-            deadlineBehavior[i] = row.DeadlineBehaviorCode;
-            jobRetention[i] = row.JobRetentionSeconds;
-            inputTypeNames[i] = row.InputTypeName;
-            resultTypeNames[i] = row.ResultTypeName;
-            inputFormatIds[i] = row.InputFormatId;
-            inputFormatNames[i] = row.InputFormatName;
-            resultFormatIds[i] = row.ResultFormatId;
-            resultFormatNames[i] = row.ResultFormatName;
-            eventRecordingCodes[i] = row.EventRecordingCode;
-            alertProfileCodes[i] = row.AlertProfileCode;
-            firingFailurePolicyCodes[i] = row.FiringFailurePolicyCode;
-            scheduledDeliveryCodes[i] = row.ScheduledDeliveryCode;
-            defaultInputFormatIds[i] = row.DefaultInputFormatId;
-            defaultInputs[i] = row.DefaultInputFormatId == 0 ? null : row.DefaultInput.ToArray();
-            tenantRequirementCodes[i] = row.TenantRequirementCode;
-            alertChannelNames[i] = row.AlertChannelName;
-            runbookUrls[i] = row.RunbookUrl;
-            displayNames[i] = row.DisplayName;
-            descriptions[i] = row.Description;
-            definitionHashes[i] = row.DefinitionHash;
-        }
-
         AddScalar(postgres, "@p_namespace_id", NpgsqlDbType.Integer, namespaceId);
-        AddArray(postgres, "@p_d_definition_name", NpgsqlDbType.Varchar, names);
-        AddArray(postgres, "@p_d_job_priority_code", NpgsqlDbType.Smallint, priorityCodes);
-        AddArray(postgres, "@p_d_max_attempts", NpgsqlDbType.Integer, maxAttempts);
-        AddArray(postgres, "@p_d_concurrency_limit", NpgsqlDbType.Integer, concurrencyLimits);
-        AddArray(postgres, "@p_d_rate_limit", NpgsqlDbType.Varchar, rateLimits);
-        AddArray(postgres, "@p_d_rate_name", NpgsqlDbType.Varchar, rateNames);
-        AddArray(postgres, "@p_d_backoff", NpgsqlDbType.Varchar, backoff);
-        AddArray(postgres, "@p_d_execution_timeout", NpgsqlDbType.Integer, executionTimeout);
-        AddArray(postgres, "@p_d_deadline_seconds", NpgsqlDbType.Integer, deadlineSeconds);
-        AddArray(postgres, "@p_d_deadline_behavior", NpgsqlDbType.Smallint, deadlineBehavior);
-        AddArray(postgres, "@p_d_job_retention", NpgsqlDbType.Integer, jobRetention);
-        AddArray(postgres, "@p_d_input_type_name", NpgsqlDbType.Varchar, inputTypeNames);
-        AddArray(postgres, "@p_d_result_type_name", NpgsqlDbType.Varchar, resultTypeNames);
-        AddArray(postgres, "@p_d_input_format_id", NpgsqlDbType.Smallint, inputFormatIds);
-        AddArray(postgres, "@p_d_input_format_name", NpgsqlDbType.Varchar, inputFormatNames);
-        AddArray(postgres, "@p_d_result_format_id", NpgsqlDbType.Smallint, resultFormatIds);
-        AddArray(postgres, "@p_d_result_format_name", NpgsqlDbType.Varchar, resultFormatNames);
-        AddArray(postgres, "@p_d_event_recording_code", NpgsqlDbType.Smallint, eventRecordingCodes);
-        AddArray(postgres, "@p_d_alert_profile_code", NpgsqlDbType.Smallint, alertProfileCodes);
-        AddArray(postgres, "@p_d_firing_failure_policy_code", NpgsqlDbType.Smallint, firingFailurePolicyCodes);
-        AddArray(postgres, "@p_d_scheduled_delivery_code", NpgsqlDbType.Smallint, scheduledDeliveryCodes);
-        AddArray(postgres, "@p_d_default_input_format_id", NpgsqlDbType.Smallint, defaultInputFormatIds);
-        AddArray(postgres, "@p_d_default_input", NpgsqlDbType.Bytea, defaultInputs);
-        AddArray(postgres, "@p_d_tenant_requirement", NpgsqlDbType.Smallint, tenantRequirementCodes);
-        AddArray(postgres, "@p_d_alert_channel_name", NpgsqlDbType.Varchar, alertChannelNames);
-        AddArray(postgres, "@p_d_runbook_url", NpgsqlDbType.Varchar, runbookUrls);
-        AddArray(postgres, "@p_d_display_name", NpgsqlDbType.Varchar, displayNames);
-        AddArray(postgres, "@p_d_description", NpgsqlDbType.Varchar, descriptions);
-        AddArray(postgres, "@p_d_definition_hash", NpgsqlDbType.Varchar, definitionHashes);
-        AddArray(postgres, "@p_d_lane_name", NpgsqlDbType.Varchar, rows.Select(row => row.LaneName).ToArray());
-        AddArray(postgres, "@p_d_manifest", NpgsqlDbType.Text, rows.Select(row => row.Manifest).ToArray());
-        AddArray(postgres, "@p_d_input_template_json", NpgsqlDbType.Text, rows.Select(row => row.InputTemplateJson).ToArray());
+        AddColumn(postgres, "@p_d_definition_name", NpgsqlDbType.Varchar, rows, row => row.DefinitionName);
+        AddColumn(postgres, "@p_d_job_priority_code", NpgsqlDbType.Smallint, rows, row => (short)row.JobPriorityCode);
+        AddColumn(postgres, "@p_d_max_attempts", NpgsqlDbType.Integer, rows, row => row.MaxAttempts);
+        AddColumn(postgres, "@p_d_concurrency_limit", NpgsqlDbType.Integer, rows, row => row.ConcurrencyLimit);
+        AddColumn(postgres, "@p_d_rate_limit", NpgsqlDbType.Varchar, rows, row => row.RateLimit);
+        AddColumn(postgres, "@p_d_rate_name", NpgsqlDbType.Varchar, rows, row => row.RateName);
+        AddColumn(postgres, "@p_d_backoff", NpgsqlDbType.Varchar, rows, row => row.Backoff);
+        AddColumn(postgres, "@p_d_execution_timeout", NpgsqlDbType.Integer, rows, row => row.ExecutionTimeoutSeconds);
+        AddColumn(postgres, "@p_d_deadline_seconds", NpgsqlDbType.Integer, rows, row => row.DeadlineSeconds);
+        AddColumn(postgres, "@p_d_deadline_behavior", NpgsqlDbType.Smallint, rows, row => (short)row.DeadlineBehaviorCode);
+        AddColumn(postgres, "@p_d_job_retention", NpgsqlDbType.Integer, rows, row => row.JobRetentionSeconds);
+        AddColumn(postgres, "@p_d_input_type_name", NpgsqlDbType.Varchar, rows, row => row.InputTypeName);
+        AddColumn(postgres, "@p_d_result_type_name", NpgsqlDbType.Varchar, rows, row => row.ResultTypeName);
+        AddColumn(postgres, "@p_d_input_format_id", NpgsqlDbType.Smallint, rows, row => (short)row.InputFormatId);
+        AddColumn(postgres, "@p_d_input_format_name", NpgsqlDbType.Varchar, rows, row => row.InputFormatName);
+        AddColumn(postgres, "@p_d_result_format_id", NpgsqlDbType.Smallint, rows, row => (short)row.ResultFormatId);
+        AddColumn(postgres, "@p_d_result_format_name", NpgsqlDbType.Varchar, rows, row => row.ResultFormatName);
+        AddColumn(postgres, "@p_d_event_recording_code", NpgsqlDbType.Smallint, rows, row => (short)row.EventRecordingCode);
+        AddColumn(postgres, "@p_d_alert_profile_code", NpgsqlDbType.Smallint, rows, row => (short)row.AlertProfileCode);
+        AddColumn(postgres, "@p_d_firing_failure_policy_code", NpgsqlDbType.Smallint, rows, row => (short)row.FiringFailurePolicyCode);
+        AddColumn(postgres, "@p_d_scheduled_delivery_code", NpgsqlDbType.Smallint, rows, row => (short)row.ScheduledDeliveryCode);
+        AddColumn(postgres, "@p_d_default_input_format_id", NpgsqlDbType.Smallint, rows, row => (short)row.DefaultInputFormatId);
+        AddColumn(postgres, "@p_d_default_input", NpgsqlDbType.Bytea, rows, row =>
+            row.DefaultInputFormatId == 0 ? null : row.DefaultInput.ToArray()
+        );
+        AddColumn(postgres, "@p_d_tenant_requirement", NpgsqlDbType.Smallint, rows, row => (short)row.TenantRequirementCode);
+        AddColumn(postgres, "@p_d_alert_channel_name", NpgsqlDbType.Varchar, rows, row => row.AlertChannelName);
+        AddColumn(postgres, "@p_d_runbook_url", NpgsqlDbType.Varchar, rows, row => row.RunbookUrl);
+        AddColumn(postgres, "@p_d_display_name", NpgsqlDbType.Varchar, rows, row => row.DisplayName);
+        AddColumn(postgres, "@p_d_description", NpgsqlDbType.Varchar, rows, row => row.Description);
+        AddColumn(postgres, "@p_d_definition_hash", NpgsqlDbType.Varchar, rows, row => row.DefinitionHash);
+        AddColumn(postgres, "@p_d_lane_name", NpgsqlDbType.Varchar, rows, row => row.LaneName);
+        AddColumn(postgres, "@p_d_manifest", NpgsqlDbType.Text, rows, row => row.Manifest);
+        AddColumn(postgres, "@p_d_input_template_json", NpgsqlDbType.Text, rows, row => row.InputTemplateJson);
     }
 
     public void BindRegisterSchedules(
@@ -407,89 +344,33 @@ internal sealed class PostgresDialect : ISqlDialect
     )
     {
         var postgres = (NpgsqlCommand)command;
-        var definitionCount = definitions.Count;
-        var jobRefs = new Guid[definitionCount];
-        var definitionIds = new int[definitionCount];
-        var inputFormatIds = new short[definitionCount];
-        byte[]?[] inputs = new byte[definitionCount][];
-        var scheduledDeliveries = new short[definitionCount];
-        var scheduleCount = 0;
-        for (var i = 0; i < definitionCount; i++)
-        {
-            var definition = definitions[i];
-            jobRefs[i] = slotRefs[i];
-            definitionIds[i] = definition.DefinitionId;
-            inputFormatIds[i] = definition.InputFormatId;
-            inputs[i] = definition.InputFormatId == JobPayloadFormat.None.Id ? null : definition.Input.ToArray();
-            scheduledDeliveries[i] = (short)definition.ScheduledDelivery;
-            scheduleCount += definition.Schedules.Count;
-        }
-
-        var scheduleDefinitionIds = new int[scheduleCount];
-        var scheduleNames = new string[scheduleCount];
-        var expressions = new string[scheduleCount];
-        var timeZones = new string[scheduleCount];
-        var expressionKinds = new short[scheduleCount];
-        var misfires = new short[scheduleCount];
-        var nextRuns = new DateTime?[scheduleCount];
-        var descriptions = new string?[scheduleCount];
-        var anchors = new DateTime?[scheduleCount];
-        var fingerprints = new string[scheduleCount];
-        var maxOutstandings = new int[scheduleCount];
-        var fullBehaviors = new short[scheduleCount];
-        var expireAfters = new int?[scheduleCount];
-        var expireActions = new short?[scheduleCount];
-        var availabilityNames = new string?[scheduleCount];
-        var startAts = new DateTime?[scheduleCount];
-        var endBefores = new DateTime?[scheduleCount];
-        var scheduleIndex = 0;
-        foreach (var definition in definitions)
-        {
-            foreach (var schedule in definition.Schedules)
-            {
-                scheduleDefinitionIds[scheduleIndex] = definition.DefinitionId;
-                scheduleNames[scheduleIndex] = schedule.ScheduleName;
-                expressions[scheduleIndex] = schedule.Expression;
-                timeZones[scheduleIndex] = string.IsNullOrWhiteSpace(schedule.TimeZoneId) ? "UTC" : schedule.TimeZoneId;
-                expressionKinds[scheduleIndex] = (short)schedule.ExpressionKind;
-                misfires[scheduleIndex] = (short)schedule.MisfireStrategy;
-                nextRuns[scheduleIndex] = schedule.NextOccurrenceAtUtc;
-                descriptions[scheduleIndex] = schedule.Description;
-                anchors[scheduleIndex] = schedule.IntervalAnchorAtUtc;
-                fingerprints[scheduleIndex] = schedule.TimingFingerprint;
-                maxOutstandings[scheduleIndex] = schedule.MaxOutstanding;
-                fullBehaviors[scheduleIndex] = (short)schedule.FullBehavior;
-                expireAfters[scheduleIndex] = schedule.ExpireAfterSeconds;
-                expireActions[scheduleIndex] = (short?)schedule.ExpireAction;
-                availabilityNames[scheduleIndex] = schedule.AvailabilityCalendarName;
-                startAts[scheduleIndex] = schedule.StartAtUtc;
-                endBefores[scheduleIndex] = schedule.EndBeforeUtc;
-                scheduleIndex++;
-            }
-        }
-
-        AddArray(postgres, "@p_d_job_ref", NpgsqlDbType.Uuid, jobRefs);
-        AddArray(postgres, "@p_d_definition_id", NpgsqlDbType.Integer, definitionIds);
-        AddArray(postgres, "@p_d_input_format_id", NpgsqlDbType.Smallint, inputFormatIds);
-        AddArray(postgres, "@p_d_input", NpgsqlDbType.Bytea, inputs);
-        AddArray(postgres, "@p_d_scheduled_delivery_code", NpgsqlDbType.Smallint, scheduledDeliveries);
-        AddArray(postgres, "@p_s_definition_id", NpgsqlDbType.Integer, scheduleDefinitionIds);
-        AddArray(postgres, "@p_s_schedule_name", NpgsqlDbType.Varchar, scheduleNames);
-        AddArray(postgres, "@p_s_expression", NpgsqlDbType.Varchar, expressions);
-        AddArray(postgres, "@p_s_time_zone", NpgsqlDbType.Varchar, timeZones);
-        AddArray(postgres, "@p_s_expression_kind", NpgsqlDbType.Smallint, expressionKinds);
-        AddArray(postgres, "@p_s_misfire", NpgsqlDbType.Smallint, misfires);
-        AddArray(postgres, "@p_s_next_occurrence_at_utc", NpgsqlDbType.TimestampTz, nextRuns);
-        AddArray(postgres, "@p_s_description", NpgsqlDbType.Varchar, descriptions);
-        AddArray(postgres, "@p_s_interval_anchor_at_utc", NpgsqlDbType.TimestampTz, anchors);
-        AddArray(postgres, "@p_s_timing_fingerprint", NpgsqlDbType.Varchar, fingerprints);
-        AddArray(postgres, "@p_s_max_outstanding", NpgsqlDbType.Integer, maxOutstandings);
-        AddArray(postgres, "@p_s_full_behavior_code", NpgsqlDbType.Smallint, fullBehaviors);
-        AddArray(postgres, "@p_s_expire_after_seconds", NpgsqlDbType.Integer, expireAfters);
-        AddArray(postgres, "@p_s_expire_action_code", NpgsqlDbType.Smallint, expireActions);
-        AddArray(postgres, "@p_s_availability_calendar_name", NpgsqlDbType.Varchar, availabilityNames);
-        AddArray(postgres, "@p_s_start_at_utc", NpgsqlDbType.TimestampTz, startAts);
-        AddArray(postgres, "@p_s_end_before_utc", NpgsqlDbType.TimestampTz, endBefores);
+        var schedules = definitions.SelectMany(d => d.Schedules, (d, s) => (d.DefinitionId, Schedule: s)).ToList();
+        AddArray(postgres, "@p_d_job_ref", NpgsqlDbType.Uuid, definitions.Select((_, i) => slotRefs[i]).ToArray());
+        AddColumn(postgres, "@p_d_definition_id", NpgsqlDbType.Integer, definitions, d => d.DefinitionId);
+        AddColumn(postgres, "@p_d_input_format_id", NpgsqlDbType.Smallint, definitions, d => (short)d.InputFormatId);
+        AddColumn(postgres, "@p_d_input", NpgsqlDbType.Bytea, definitions, d =>
+            d.InputFormatId == JobPayloadFormat.None.Id ? null : d.Input.ToArray()
+        );
+        AddColumn(postgres, "@p_d_scheduled_delivery_code", NpgsqlDbType.Smallint, definitions, d => (short)d.ScheduledDelivery);
+        AddColumn(postgres, "@p_s_definition_id", NpgsqlDbType.Integer, schedules, s => s.DefinitionId);
+        AddColumn(postgres, "@p_s_schedule_name", NpgsqlDbType.Varchar, schedules, s => s.Schedule.ScheduleName);
+        AddColumn(postgres, "@p_s_expression", NpgsqlDbType.Varchar, schedules, s => s.Schedule.Expression);
+        AddColumn(postgres, "@p_s_time_zone", NpgsqlDbType.Varchar, schedules, s =>
+            string.IsNullOrWhiteSpace(s.Schedule.TimeZoneId) ? "UTC" : s.Schedule.TimeZoneId
+        );
+        AddColumn(postgres, "@p_s_expression_kind", NpgsqlDbType.Smallint, schedules, s => (short)s.Schedule.ExpressionKind);
+        AddColumn(postgres, "@p_s_misfire", NpgsqlDbType.Smallint, schedules, s => (short)s.Schedule.MisfireStrategy);
+        AddColumn(postgres, "@p_s_next_occurrence_at_utc", NpgsqlDbType.TimestampTz, schedules, s => s.Schedule.NextOccurrenceAtUtc);
+        AddColumn(postgres, "@p_s_description", NpgsqlDbType.Varchar, schedules, s => s.Schedule.Description);
+        AddColumn(postgres, "@p_s_interval_anchor_at_utc", NpgsqlDbType.TimestampTz, schedules, s => s.Schedule.IntervalAnchorAtUtc);
+        AddColumn(postgres, "@p_s_timing_fingerprint", NpgsqlDbType.Varchar, schedules, s => s.Schedule.TimingFingerprint);
+        AddColumn(postgres, "@p_s_max_outstanding", NpgsqlDbType.Integer, schedules, s => s.Schedule.MaxOutstanding);
+        AddColumn(postgres, "@p_s_full_behavior_code", NpgsqlDbType.Smallint, schedules, s => (short)s.Schedule.FullBehavior);
+        AddColumn(postgres, "@p_s_expire_after_seconds", NpgsqlDbType.Integer, schedules, s => s.Schedule.ExpireAfterSeconds);
+        AddColumn(postgres, "@p_s_expire_action_code", NpgsqlDbType.Smallint, schedules, s => (short?)s.Schedule.ExpireAction);
+        AddColumn(postgres, "@p_s_availability_calendar_name", NpgsqlDbType.Varchar, schedules, s => s.Schedule.AvailabilityCalendarName);
+        AddColumn(postgres, "@p_s_start_at_utc", NpgsqlDbType.TimestampTz, schedules, s => s.Schedule.StartAtUtc);
+        AddColumn(postgres, "@p_s_end_before_utc", NpgsqlDbType.TimestampTz, schedules, s => s.Schedule.EndBeforeUtc);
     }
 
     public void BindPublishCalendar(DbCommand command, IReadOnlyList<PublishCalendarValues> rows) =>
@@ -598,4 +479,13 @@ internal sealed class PostgresDialect : ISqlDialect
                 Value = value,
             }
         );
+
+    /// <summary>One column of <paramref name="rows"/> as an array parameter, for the deploy binders, which run cold.</summary>
+    private static void AddColumn<TRow, TValue>(
+        NpgsqlCommand command,
+        string name,
+        NpgsqlDbType elementType,
+        IReadOnlyList<TRow> rows,
+        Func<TRow, TValue> value
+    ) => AddArray(command, name, elementType, rows.Select(value).ToArray());
 }

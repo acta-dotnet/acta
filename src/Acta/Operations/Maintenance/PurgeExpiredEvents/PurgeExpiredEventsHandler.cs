@@ -10,11 +10,11 @@ internal sealed class PurgeExpiredEventsHandler(IDbSession session)
             new StoreCommand("PurgeExpiredEvents"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Event.NamespaceId, command.NamespaceId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PurgeCutoffUtc, command.CutoffUtc));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PurgeBatchSize, command.BatchSize));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PurgeAfterCreatedUtc, command.AfterCreatedUtc));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PurgeAfterEventId, command.AfterEventId));
+                cmd.Add(session.Dialect, ActaSchema.Event.NamespaceId, command.NamespaceId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PurgeCutoffUtc, command.CutoffUtc);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PurgeBatchSize, command.BatchSize);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PurgeAfterCreatedUtc, command.AfterCreatedUtc);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PurgeAfterEventId, command.AfterEventId);
             },
             static reader => new PurgeExpiredEventsResponse(
                 reader.GetInt32(0),

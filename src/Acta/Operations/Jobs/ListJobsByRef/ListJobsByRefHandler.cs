@@ -11,11 +11,10 @@ internal sealed class ListJobsByRefHandler(IDbSession session)
             await session.QueryListAsync(
                 "ListJobsByRef",
                 cmd =>
-                    cmd.Parameters.Add(
-                        session.Dialect.CreateParameter(
-                            ActaSchema.Sql.JobRefsJson,
-                            DbParams.JsonStringArray([.. query.JobRefs.Select(static jobRef => jobRef.ToString())])
-                        )
+                    cmd.Add(
+                        session.Dialect,
+                        ActaSchema.Sql.JobRefsJson,
+                        DbParams.JsonStringArray([.. query.JobRefs.Select(static jobRef => jobRef.ToString())])
                     ),
                 DbProjectionResolver.Resolve<ListJobsByRefItem>(),
                 ct

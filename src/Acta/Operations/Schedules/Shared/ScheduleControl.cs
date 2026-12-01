@@ -5,6 +5,17 @@ namespace Acta;
 /// <summary>What the schedule control verbs share.</summary>
 internal static class ScheduleControl
 {
+    /// <summary>The lookup's namespace, job name, and schedule name canonicalized; a bad name throws <see cref="ArgumentException"/>.</summary>
+    public static (string JobNamespace, string JobName, string ScheduleName) Names(ScheduleLookup schedule)
+    {
+        ArgumentNullException.ThrowIfNull(schedule);
+        return (
+            NameSyntax.Canonicalize(schedule.JobNamespace, nameof(schedule.JobNamespace)),
+            NameSyntax.Canonicalize(schedule.JobName, nameof(schedule.JobName), NameSyntax.ExtendedMaxLength),
+            NameSyntax.Canonicalize(schedule.ScheduleName, nameof(schedule.ScheduleName), maxLength: NameSyntax.ExtendedMaxLength)
+        );
+    }
+
     /// <summary>An operator's reason as the schedule row and the event store it, cut to the row's column.</summary>
     public static string? Reason(string? reasonMessage) => reasonMessage.Truncate(ActaTextLimits.SchedulePauseMessage);
 

@@ -6,7 +6,7 @@ namespace Acta;
 internal static class PublishCalendarJson
 {
     public static string Rows(IReadOnlyList<PublishCalendarValues> rows, Action<Utf8JsonWriter, string, DateTime?> writeInstant) =>
-        JsonRows.Array(rows, (writer, r) =>
+        JsonRows.Array(rows, (writer, r, _) =>
         {
             writer.WriteNumber("schedule_id", r.ScheduleId);
             writer.WriteNumber("expected_version", r.ExpectedVersion);

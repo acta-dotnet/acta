@@ -12,7 +12,7 @@ internal sealed class GetJobStatusHandler(GetJobIdHandler getJobId, IDbSession s
     internal async ValueTask<JobStatusCode?> ReadAsync(long jobId, CancellationToken ct) =>
         await session.QueryAsync<JobStatusCode?>(
             "GetJobStatus",
-            cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId)),
+            cmd => cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId),
             static async (reader, token) =>
                 await reader.ReadAsync(token) ? JobStatusCodeExtensions.FromId(reader.GetByteFromNumeric(0)) : (JobStatusCode?)null,
             ct

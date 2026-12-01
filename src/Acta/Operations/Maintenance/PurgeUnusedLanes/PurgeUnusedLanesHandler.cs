@@ -10,8 +10,8 @@ internal sealed class PurgeUnusedLanesHandler(IDbSession session)
             new StoreCommand("PurgeUnusedLanes"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lane.NamespaceId, command.NamespaceId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PurgeBatchSize, command.BatchSize));
+                cmd.Add(session.Dialect, ActaSchema.Lane.NamespaceId, command.NamespaceId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PurgeBatchSize, command.BatchSize);
             },
             static reader => new PurgeUnusedLanesResponse(reader.GetInt32(0)),
             ct

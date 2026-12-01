@@ -19,9 +19,9 @@ internal sealed class GetCalendarVersionHandler(IDbSession session)
 
         void Bind(DbCommand cmd)
         {
-            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.NamespaceId, query.NamespaceId));
-            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarName, query.CalendarName));
-            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.Version, query.Version));
+            cmd.Add(session.Dialect, ActaSchema.Calendar.NamespaceId, query.NamespaceId);
+            cmd.Add(session.Dialect, ActaSchema.Calendar.CalendarName, query.CalendarName);
+            cmd.Add(session.Dialect, ActaSchema.Calendar.Version, query.Version);
         }
     }
 }

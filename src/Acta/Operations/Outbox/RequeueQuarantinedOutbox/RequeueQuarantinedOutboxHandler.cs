@@ -7,10 +7,7 @@ internal sealed class RequeueQuarantinedOutboxHandler(IDbSession session)
     {
         var affected = await session.ExecuteAsync(
             new StoreCommand("RequeueQuarantinedOutbox"),
-            cmd =>
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(OutboxSchema.Sql.JobRefsOptional, OutboxJson.OptionalIdArray(command.JobRefs))
-                ),
+            cmd => cmd.Add(session.Dialect, OutboxSchema.Sql.JobRefsOptional, OutboxJson.OptionalIdArray(command.JobRefs)),
             DbProjectionResolver.Resolve<RequeueQuarantinedOutboxRow>(),
             ct
         );

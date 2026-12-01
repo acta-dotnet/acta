@@ -14,8 +14,7 @@ internal sealed class ListDefinitionContractsHandler(IDbSession session)
             : await session.QueryListAsync("ListDefinitionContracts", Bind, Map, ct);
         return new ListDefinitionContractsResponse(contracts);
 
-        void Bind(DbCommand cmd) =>
-            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.NamespaceId, query.NamespaceId));
+        void Bind(DbCommand cmd) => cmd.Add(session.Dialect, ActaSchema.Definition.NamespaceId, query.NamespaceId);
         StoredDefinitionContract Map(DbDataReader reader) => read(reader).ToContract();
     }
 }

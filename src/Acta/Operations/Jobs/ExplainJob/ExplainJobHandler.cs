@@ -31,8 +31,8 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
             "ExplainJob",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.StepFetchLimit, StepLimit + 1));
+                cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.StepFetchLimit, StepLimit + 1);
             },
             async (reader, token) =>
             {
@@ -377,20 +377,8 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
         );
     }
 
-    private static List<ExplainJobStep> BuildSteps(IReadOnlyList<ExplainJobStepRow> rows)
-    {
-        if (rows.Count == 0)
-        {
-            return [];
-        }
-
-        var list = new List<ExplainJobStep>(rows.Count);
-        foreach (var s in rows)
-        {
-            list.Add(new ExplainJobStep(s.StepName, s.StepStatus, StepPhrase(s)));
-        }
-        return list;
-    }
+    private static List<ExplainJobStep> BuildSteps(IReadOnlyList<ExplainJobStepRow> rows) =>
+        [.. rows.Select(static s => new ExplainJobStep(s.StepName, s.StepStatus, StepPhrase(s)))];
 
     private static string StepPhrase(ExplainJobStepRow s) =>
         s.StepStatus switch

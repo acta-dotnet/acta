@@ -21,7 +21,7 @@ internal sealed class RegisterSchedulesHandler(IDbSession session)
 
         void Bind(DbCommand cmd)
         {
-            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, command.NamespaceId));
+            cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceId, command.NamespaceId);
             session.Dialect.BindRegisterSchedules(cmd, command.Definitions, command.SlotRefs, session.Schema);
         }
     }

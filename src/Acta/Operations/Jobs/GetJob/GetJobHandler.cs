@@ -10,11 +10,6 @@ internal sealed class GetJobHandler(GetJobIdHandler getJobId, IDbSession session
     internal async ValueTask<GetJobResponse?> ReadAsync(long jobId, CancellationToken ct)
     {
         var read = DbProjectionResolver.Resolve<GetJobResponse>(session.LedgerName);
-        return await session.QuerySingleAsync(
-            "GetJob",
-            cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId)),
-            read,
-            ct
-        );
+        return await session.QuerySingleAsync("GetJob", cmd => cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId), read, ct);
     }
 }

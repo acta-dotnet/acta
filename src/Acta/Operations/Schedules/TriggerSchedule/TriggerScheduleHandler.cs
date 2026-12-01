@@ -100,9 +100,9 @@ internal sealed class TriggerScheduleHandler(
             new StoreCommand("TriggerSchedule"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Schedule.JobId, slotId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Schedule.ScheduleId, target.ScheduleId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.FiringEnvelope, envelope));
+                cmd.Add(session.Dialect, ActaSchema.Schedule.JobId, slotId);
+                cmd.Add(session.Dialect, ActaSchema.Schedule.ScheduleId, target.ScheduleId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.FiringEnvelope, envelope);
                 cmd.AddEventFields(
                     session.Dialect,
                     command.ReasonMessage.Truncate(ActaTextLimits.EventMessage),

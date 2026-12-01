@@ -8,8 +8,8 @@ internal sealed class ReleaseClaimedOutboxHandler(IDbSession session)
             new StoreCommand("ReleaseClaimedOutbox"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(OutboxSchema.Sql.ClaimToken, command.ClaimToken));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(OutboxSchema.Sql.JobRefs, OutboxJson.IdArray(command.JobRefs)));
+                cmd.Add(session.Dialect, OutboxSchema.Sql.ClaimToken, command.ClaimToken);
+                cmd.Add(session.Dialect, OutboxSchema.Sql.JobRefs, OutboxJson.IdArray(command.JobRefs));
             },
             ct
         );

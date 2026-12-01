@@ -11,7 +11,7 @@ internal sealed class SuspendTenantHandler(IDbSession session)
             new StoreCommand("SuspendTenant"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Tenant.TenantName, name));
+                cmd.Add(session.Dialect, ActaSchema.Tenant.TenantName, name);
                 cmd.AddOperatorAudit(session.Dialect, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<SuspendTenantResponse>(),

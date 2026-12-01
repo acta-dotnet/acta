@@ -11,7 +11,7 @@ internal sealed class ResumeTenantHandler(IDbSession session)
             new StoreCommand("ResumeTenant"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Tenant.TenantName, name));
+                cmd.Add(session.Dialect, ActaSchema.Tenant.TenantName, name);
                 cmd.AddOperatorAudit(session.Dialect, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<ResumeTenantResponse>(),

@@ -11,8 +11,8 @@ internal sealed record GetTagTargetResponse(EntityCode EntityCode, long? LookupI
     /// <summary>Binds the target parameters every tag statement takes.</summary>
     public void Bind(DbCommand cmd, ISqlDialect dialect)
     {
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.TagTargetEntityCode, (byte)EntityCode));
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.TagTargetLookupId, LookupId));
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.TagTargetLookupName, LookupName));
+        cmd.Add(dialect, ActaSchema.Sql.TagTargetEntityCode, (byte)EntityCode);
+        cmd.Add(dialect, ActaSchema.Sql.TagTargetLookupId, LookupId);
+        cmd.Add(dialect, ActaSchema.Sql.TagTargetLookupName, LookupName);
     }
 }

@@ -18,8 +18,8 @@ internal sealed class GetJobVariableOrDefaultHandler(GetJobIdHandler getJobId, I
             "GetJobVariableOrDefault",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.JobId, jobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, name));
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.JobId, jobId);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.CheckpointName, name);
             },
             DbProjectionResolver.Resolve<CheckpointValue>(),
             ct

@@ -51,23 +51,21 @@ internal sealed class ListJobsHandler(GetJobIdHandler getJobId, IDbSession sessi
             "ListJobs",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.JobState.JobStatusCode, query.Status));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.JobNameFilter, jobName));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ParentJobIdFilter, parentJobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.TenantId, query.TenantId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.TenantNameFilter, tenantName));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CorrelationKeyFilter, correlationKey));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.TagFiltersJson, tags));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.FinishedFilter, query.Finished));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobKindCode, query.Kind));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LaneFilter, lane));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorCreatedAtUtc, (DateTime?)paging.After?[0]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorId, (long?)paging.After?[1]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
-                );
+                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceFilter, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.JobState.JobStatusCode, query.Status);
+                cmd.Add(session.Dialect, ActaSchema.Sql.JobNameFilter, jobName);
+                cmd.Add(session.Dialect, ActaSchema.Sql.ParentJobIdFilter, parentJobId);
+                cmd.Add(session.Dialect, ActaSchema.Job.TenantId, query.TenantId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.TenantNameFilter, tenantName);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CorrelationKeyFilter, correlationKey);
+                cmd.Add(session.Dialect, ActaSchema.Sql.TagFiltersJson, tags);
+                cmd.Add(session.Dialect, ActaSchema.Sql.FinishedFilter, query.Finished);
+                cmd.Add(session.Dialect, ActaSchema.Job.JobKindCode, query.Kind);
+                cmd.Add(session.Dialect, ActaSchema.Sql.LaneFilter, lane);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorCreatedAtUtc, (DateTime?)paging.After?[0]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorId, (long?)paging.After?[1]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PageTake, paging.Fetch);
+                cmd.Add(session.Dialect, ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null);
             },
             read,
             ct

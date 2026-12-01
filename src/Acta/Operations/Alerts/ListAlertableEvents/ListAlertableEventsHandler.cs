@@ -14,12 +14,12 @@ internal sealed class ListAlertableEventsHandler(IDbSession session, SqlProvider
                 "ListAlertableEvents",
                 cmd =>
                 {
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Event.NamespaceId, query.NamespaceId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.AlertCursorUtc, query.Cursor.Utc));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorExecutionNumber, query.Cursor.ExecutionNumber));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorEventId, query.Cursor.EventId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.AlertHorizonUtc, query.HorizonUtc));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.AlertBatchSize, query.BatchSize));
+                    cmd.Add(session.Dialect, ActaSchema.Event.NamespaceId, query.NamespaceId);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.AlertCursorUtc, query.Cursor.Utc);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.CursorExecutionNumber, query.Cursor.ExecutionNumber);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.CursorEventId, query.Cursor.EventId);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.AlertHorizonUtc, query.HorizonUtc);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.AlertBatchSize, query.BatchSize);
                 },
                 DbProjectionResolver.Resolve<AlertableEvent>(),
                 ct

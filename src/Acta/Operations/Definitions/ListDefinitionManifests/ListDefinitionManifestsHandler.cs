@@ -19,10 +19,8 @@ internal sealed class ListDefinitionManifestsHandler(IDbSession session)
 
         void Bind(DbCommand cmd)
         {
-            cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.NamespaceId, query.NamespaceId));
-            cmd.Parameters.Add(
-                session.Dialect.CreateParameter(ActaSchema.Sql.DefinitionNamesJson, DbParams.JsonStringArray(query.DefinitionNames))
-            );
+            cmd.Add(session.Dialect, ActaSchema.Definition.NamespaceId, query.NamespaceId);
+            cmd.Add(session.Dialect, ActaSchema.Sql.DefinitionNamesJson, DbParams.JsonStringArray(query.DefinitionNames));
         }
     }
 }

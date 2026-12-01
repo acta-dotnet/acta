@@ -48,17 +48,17 @@ internal sealed class SaveCalendarDraftHandler(IDbSession session)
             new StoreCommand("SaveCalendarDraft"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
+                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceName, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Calendar.CalendarName, calendarName);
                 if (session.Dialect.Provider == DbProvider.Postgres)
                 {
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CalendarLockKey, AdvisoryLockKey.Of(calendarName)));
+                    cmd.Add(session.Dialect, ActaSchema.Sql.CalendarLockKey, AdvisoryLockKey.Of(calendarName));
                 }
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarRoleCode, command.Role));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ExpectedLatestVersion, DbParams.Int32Version(expected)));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.DefinitionFormatId, JobPayloadFormat.Json.Id));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.Definition, compiled.CanonicalJson.ToArray()));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.ContentHash, compiled.ContentHash));
+                cmd.Add(session.Dialect, ActaSchema.Calendar.CalendarRoleCode, command.Role);
+                cmd.Add(session.Dialect, ActaSchema.Sql.ExpectedLatestVersion, DbParams.Int32Version(expected));
+                cmd.Add(session.Dialect, ActaSchema.Calendar.DefinitionFormatId, JobPayloadFormat.Json.Id);
+                cmd.Add(session.Dialect, ActaSchema.Calendar.Definition, compiled.CanonicalJson.ToArray());
+                cmd.Add(session.Dialect, ActaSchema.Calendar.ContentHash, compiled.ContentHash);
                 cmd.AddEventFields(
                     session.Dialect,
                     command.ReasonMessage.Truncate(ActaTextLimits.EventMessage),

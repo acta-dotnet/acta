@@ -14,10 +14,10 @@ internal sealed class CancelDefinitionJobsHandler(IDbSession session, WorkerWake
             new StoreCommand("CancelDefinitionJobs"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.DefinitionId, command.DefinitionId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.NamespaceId, command.NamespaceId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.RetirePassAfterJobId, command.AfterJobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.RetirePassSize, command.PassSize));
+                cmd.Add(session.Dialect, ActaSchema.Definition.DefinitionId, command.DefinitionId);
+                cmd.Add(session.Dialect, ActaSchema.Definition.NamespaceId, command.NamespaceId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.RetirePassAfterJobId, command.AfterJobId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.RetirePassSize, command.PassSize);
                 cmd.AddEventFields(
                     session.Dialect,
                     command.ReasonMessage.Truncate(ActaTextLimits.EventMessage),

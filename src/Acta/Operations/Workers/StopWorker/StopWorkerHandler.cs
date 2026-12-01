@@ -8,8 +8,8 @@ internal sealed class StopWorkerHandler(IDbSession session)
             new StoreCommand("StopWorker"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.NamespaceId, command.NamespaceId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.WorkerId, command.WorkerId));
+                cmd.Add(session.Dialect, ActaSchema.Job.NamespaceId, command.NamespaceId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.WorkerId, command.WorkerId);
             },
             ct
         );

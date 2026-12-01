@@ -9,10 +9,10 @@ internal sealed class ConsumeOutboxSignalHandler(IDbSession session)
             new StoreCommand("ConsumeOutboxSignal"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.JobId, command.JobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, command.Name));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.Value, command.Value));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Event.EventCode, command.EventCode));
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.JobId, command.JobId);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.CheckpointName, command.Name);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.Value, command.Value);
+                cmd.Add(session.Dialect, ActaSchema.Event.EventCode, command.EventCode);
                 // Written as stored: ParkOutboxSignalHandler.ParkAsync validated the actor.
                 cmd.AddEventFields(session.Dialect, command.ReasonMessage, command.Actor, null);
             },

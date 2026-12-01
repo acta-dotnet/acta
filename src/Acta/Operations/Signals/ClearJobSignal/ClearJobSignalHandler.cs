@@ -26,8 +26,8 @@ internal sealed class ClearJobSignalHandler(IDbSession session, GetJobHandler ge
             new StoreCommand("ClearJobSignal"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, name));
+                cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.CheckpointName, name);
                 JobControl.BindEvent(cmd, session.Dialect, input);
             },
             DbProjectionResolver.Resolve<ClearJobSignalRow>(),

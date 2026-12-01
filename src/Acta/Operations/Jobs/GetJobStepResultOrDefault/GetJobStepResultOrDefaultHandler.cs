@@ -18,8 +18,8 @@ internal sealed class GetJobStepResultOrDefaultHandler(GetJobIdHandler getJobId,
             "GetJobStepResultOrDefault",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Step.JobId, jobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Step.StepName, name));
+                cmd.Add(session.Dialect, ActaSchema.Step.JobId, jobId);
+                cmd.Add(session.Dialect, ActaSchema.Step.StepName, name);
             },
             DbProjectionResolver.Resolve<GetJobStepResultOrDefaultRow>(),
             ct

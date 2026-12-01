@@ -9,9 +9,9 @@ internal sealed class ExtendWorkerLeasesHandler(IDbSession session)
             new StoreCommand("ExtendWorkerLeases"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, command.WorkerId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.Draining, command.Draining));
+                cmd.Add(session.Dialect, ActaSchema.Sql.LeasedByWorkerId, command.WorkerId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds);
+                cmd.Add(session.Dialect, ActaSchema.Sql.Draining, command.Draining);
                 session.Dialect.BindHeldLeases(cmd, command.Executions, command.Locks);
                 // Last: PostgreSQL routine arguments are positional and this one ends extend_worker_leases' list.
                 cmd.Parameters.Add(

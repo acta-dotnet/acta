@@ -13,11 +13,9 @@ internal sealed class StartDeploymentHandler(IDbSession session)
             new StoreCommand("StartDeployment"),
             cmd =>
             {
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceNamesJson, DbParams.JsonStringArray(command.NamespaceNames))
-                );
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceStatusCode, NamespaceStatusCode.Active));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Deployment.DeploymentVersion, command.DeploymentVersion));
+                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceNamesJson, DbParams.JsonStringArray(command.NamespaceNames));
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceStatusCode, NamespaceStatusCode.Active);
+                cmd.Add(session.Dialect, ActaSchema.Deployment.DeploymentVersion, command.DeploymentVersion);
             },
             DbProjectionResolver.Resolve<StartDeploymentRow>(),
             ct

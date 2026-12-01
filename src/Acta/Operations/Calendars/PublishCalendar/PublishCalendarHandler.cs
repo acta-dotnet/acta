@@ -167,11 +167,11 @@ internal sealed class PublishCalendarHandler(
                 new StoreCommand("PublishCalendar"),
                 cmd =>
                 {
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, candidate.NamespaceId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
+                    cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceId, candidate.NamespaceId);
+                    cmd.Add(session.Dialect, ActaSchema.Calendar.CalendarName, calendarName);
                     // The apply fences the current version the plan read, which is the caller's when it named one.
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ExpectedCurrentVersion, current?.Version ?? 0));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CandidateVersion, candidate.Version));
+                    cmd.Add(session.Dialect, ActaSchema.Sql.ExpectedCurrentVersion, current?.Version ?? 0);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.CandidateVersion, candidate.Version);
                     cmd.AddEventFields(
                         session.Dialect,
                         command.ReasonMessage.Truncate(ActaTextLimits.EventMessage),

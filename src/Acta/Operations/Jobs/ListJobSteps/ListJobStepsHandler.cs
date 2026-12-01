@@ -33,13 +33,11 @@ internal sealed class ListJobStepsHandler(GetJobIdHandler getJobId, IDbSession s
             "ListJobSteps",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Step.JobId, id));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorCreatedAtUtc, (DateTime?)paging.After?[0]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorStepName, (string?)paging.After?[1]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
-                );
+                cmd.Add(session.Dialect, ActaSchema.Step.JobId, id);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorCreatedAtUtc, (DateTime?)paging.After?[0]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorStepName, (string?)paging.After?[1]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PageTake, paging.Fetch);
+                cmd.Add(session.Dialect, ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null);
             },
             DbProjectionResolver.Resolve<ListJobStepsRow>(session.LedgerName),
             ct

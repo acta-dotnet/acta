@@ -31,20 +31,13 @@ internal sealed class ListSchedulesHandler(IDbSession session)
             "ListSchedules",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.JobNameFilter, jobName));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LiveOnlyFlag, liveOnly));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(
-                        ActaSchema.Sql.CursorNextOccurrenceAtUtc,
-                        liveOnly is true ? (DateTime?)after?[0] : null
-                    )
-                );
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorId, (long?)after?[keyOffset]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
-                );
+                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceFilter, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Sql.JobNameFilter, jobName);
+                cmd.Add(session.Dialect, ActaSchema.Sql.LiveOnlyFlag, liveOnly);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorNextOccurrenceAtUtc, liveOnly is true ? (DateTime?)after?[0] : null);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorId, (long?)after?[keyOffset]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PageTake, paging.Fetch);
+                cmd.Add(session.Dialect, ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null);
             },
             DbProjectionResolver.Resolve<ListSchedulesItem>(session.LedgerName),
             ct

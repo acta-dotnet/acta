@@ -44,8 +44,8 @@ internal sealed class RetireDefinitionHandler(
             new StoreCommand("RetireDefinition"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.DefinitionId, definitionId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.Version, command.ExpectedVersion));
+                cmd.Add(session.Dialect, ActaSchema.Definition.DefinitionId, definitionId);
+                cmd.Add(session.Dialect, ActaSchema.Definition.Version, command.ExpectedVersion);
                 cmd.AddOperatorAudit(session.Dialect, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<RetireDefinitionRow>(),

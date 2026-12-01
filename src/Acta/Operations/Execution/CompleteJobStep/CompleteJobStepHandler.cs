@@ -9,15 +9,15 @@ internal sealed class CompleteJobStepHandler(IDbSession session)
                 new StoreCommand("CompleteJobStep"),
                 cmd =>
                 {
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Step.JobId, command.Fence.JobId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.JobState.ExecutionNumber, command.Fence.ExecutionNumber));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, command.Fence.WorkerId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Step.StepName, command.Name));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.StepSucceeded, command.Succeeded));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Step.ResultFormatId, command.ResultFormatId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Step.Result, command.Result));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Step.FailureMessage, command.FailureMessage));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Step.Version, command.ExpectedVersion));
+                    cmd.Add(session.Dialect, ActaSchema.Step.JobId, command.Fence.JobId);
+                    cmd.Add(session.Dialect, ActaSchema.JobState.ExecutionNumber, command.Fence.ExecutionNumber);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.LeasedByWorkerId, command.Fence.WorkerId);
+                    cmd.Add(session.Dialect, ActaSchema.Step.StepName, command.Name);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.StepSucceeded, command.Succeeded);
+                    cmd.Add(session.Dialect, ActaSchema.Step.ResultFormatId, command.ResultFormatId);
+                    cmd.Add(session.Dialect, ActaSchema.Step.Result, command.Result);
+                    cmd.Add(session.Dialect, ActaSchema.Step.FailureMessage, command.FailureMessage);
+                    cmd.Add(session.Dialect, ActaSchema.Step.Version, command.ExpectedVersion);
                 },
                 DbProjectionResolver.Resolve<CompleteJobStepResponse>(),
                 ct

@@ -14,6 +14,6 @@ internal sealed class ListCurrentCalendarsHandler(IDbSession session)
                 : await session.QueryListAsync("ListCurrentCalendars", Bind, map, ct)
         );
 
-        void Bind(DbCommand cmd) => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.NamespaceId, query.NamespaceId));
+        void Bind(DbCommand cmd) => cmd.Add(session.Dialect, ActaSchema.Calendar.NamespaceId, query.NamespaceId);
     }
 }

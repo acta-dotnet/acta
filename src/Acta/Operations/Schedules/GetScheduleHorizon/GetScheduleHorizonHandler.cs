@@ -9,7 +9,7 @@ internal sealed class GetScheduleHorizonHandler(IDbSession session)
     public async Task<GetScheduleHorizonResponse> HandleAsync(GetScheduleHorizonQuery query, CancellationToken ct) =>
         await session.QuerySingleAsync(
             "GetScheduleHorizon",
-            cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, query.NamespaceId)),
+            cmd => cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceId, query.NamespaceId),
             DbProjectionResolver.Resolve<GetScheduleHorizonResponse>(),
             ct
         ) ?? throw new InvalidOperationException("The schedule horizon read returned no row; an aggregate returns one.");

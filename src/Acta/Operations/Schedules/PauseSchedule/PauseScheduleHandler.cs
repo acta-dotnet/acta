@@ -28,11 +28,9 @@ internal sealed class PauseScheduleHandler(GetScheduleTargetHandler getScheduleT
             new StoreCommand("PauseSchedule"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Schedule.ScheduleId, target.ScheduleId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Schedule.PausedUntilUtc, command.UntilUtc));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Schedule.PauseMessage, ScheduleControl.Reason(command.ReasonMessage))
-                );
+                cmd.Add(session.Dialect, ActaSchema.Schedule.ScheduleId, target.ScheduleId);
+                cmd.Add(session.Dialect, ActaSchema.Schedule.PausedUntilUtc, command.UntilUtc);
+                cmd.Add(session.Dialect, ActaSchema.Schedule.PauseMessage, ScheduleControl.Reason(command.ReasonMessage));
                 ScheduleControl.BindTail(cmd, session.Dialect, name, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<PauseScheduleResponse>(),

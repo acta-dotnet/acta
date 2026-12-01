@@ -22,7 +22,7 @@ internal sealed class ResumeScheduleHandler(GetScheduleTargetHandler getSchedule
             new StoreCommand("ResumeSchedule"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Schedule.ScheduleId, target.ScheduleId));
+                cmd.Add(session.Dialect, ActaSchema.Schedule.ScheduleId, target.ScheduleId);
                 ScheduleControl.BindTail(cmd, session.Dialect, name, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<ResumeScheduleResponse>(),

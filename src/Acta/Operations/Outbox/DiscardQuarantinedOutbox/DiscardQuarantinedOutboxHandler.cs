@@ -7,10 +7,7 @@ internal sealed class DiscardQuarantinedOutboxHandler(IDbSession session)
     {
         var affected = await session.ExecuteAsync(
             new StoreCommand("DiscardQuarantinedOutbox"),
-            cmd =>
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(OutboxSchema.Sql.JobRefsOptional, OutboxJson.OptionalIdArray(command.JobRefs))
-                ),
+            cmd => cmd.Add(session.Dialect, OutboxSchema.Sql.JobRefsOptional, OutboxJson.OptionalIdArray(command.JobRefs)),
             DbProjectionResolver.Resolve<DiscardQuarantinedOutboxRow>(),
             ct
         );

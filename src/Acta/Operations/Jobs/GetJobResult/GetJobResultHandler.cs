@@ -19,8 +19,8 @@ internal sealed class GetJobResultHandler(GetJobIdHandler getJobId, IDbSession s
             "GetJobResult",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.JobState.JobId, jobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.JobState.ExecutionNumber, executionNumber));
+                cmd.Add(session.Dialect, ActaSchema.JobState.JobId, jobId);
+                cmd.Add(session.Dialect, ActaSchema.JobState.ExecutionNumber, executionNumber);
             },
             DbProjectionResolver.Resolve<GetJobResultRow>(),
             ct

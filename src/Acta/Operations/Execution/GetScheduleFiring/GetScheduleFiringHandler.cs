@@ -15,9 +15,9 @@ internal sealed class GetScheduleFiringHandler(IDbSession session)
             "GetScheduleFiring",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, fence.JobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.JobState.ExecutionNumber, fence.ExecutionNumber));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, fence.WorkerId));
+                cmd.Add(session.Dialect, ActaSchema.Job.JobId, fence.JobId);
+                cmd.Add(session.Dialect, ActaSchema.JobState.ExecutionNumber, fence.ExecutionNumber);
+                cmd.Add(session.Dialect, ActaSchema.Sql.LeasedByWorkerId, fence.WorkerId);
             },
             DbProjectionResolver.Resolve<GetScheduleFiringRow>(),
             ct

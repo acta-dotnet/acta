@@ -20,16 +20,14 @@ public sealed class AtomicCommandTransactionSpec : ActaStorageTestBase<Conforman
         cmd =>
         {
             var dialect = Services.GetRequiredService<ISqlDialect>();
-            cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceName, TestNamespace));
-            cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Namespace.OwnerTeam, "inline-updated"));
-            cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Namespace.Description, "inline-description"));
-            cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ExpectedRowVersion, version));
-            cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.EventMessage, "inline-transaction"));
-            cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.Actor, "inline-test"));
-            cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.DetailsFormatId, JobPayloadFormat.Json.Id));
-            cmd.Parameters.Add(
-                dialect.CreateParameter(ActaSchema.Event.Details, validDetails ? EventDetails.Write(("reason", "inline-test")) : null)
-            );
+            cmd.Add(dialect, ActaSchema.Sql.NamespaceName, TestNamespace);
+            cmd.Add(dialect, ActaSchema.Namespace.OwnerTeam, "inline-updated");
+            cmd.Add(dialect, ActaSchema.Namespace.Description, "inline-description");
+            cmd.Add(dialect, ActaSchema.Sql.ExpectedRowVersion, version);
+            cmd.Add(dialect, ActaSchema.Event.EventMessage, "inline-transaction");
+            cmd.Add(dialect, ActaSchema.Event.Actor, "inline-test");
+            cmd.Add(dialect, ActaSchema.Event.DetailsFormatId, JobPayloadFormat.Json.Id);
+            cmd.Add(dialect, ActaSchema.Event.Details, validDetails ? EventDetails.Write(("reason", "inline-test")) : null);
         };
 
     private async Task<NamespaceEntity> ReadAsync(CancellationToken ct) =>

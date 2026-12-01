@@ -9,23 +9,14 @@ internal sealed class GetScheduleTargetHandler(IDbSession session, IActaClock cl
 {
     public async ValueTask<GetScheduleTargetResponse?> HandleAsync(GetScheduleTargetQuery query, CancellationToken ct)
     {
-        var schedule = query.Schedule;
-        ArgumentNullException.ThrowIfNull(schedule);
-        var jobNamespace = NameSyntax.Canonicalize(schedule.JobNamespace, nameof(schedule.JobNamespace));
-        var jobName = NameSyntax.Canonicalize(schedule.JobName, nameof(schedule.JobName), NameSyntax.ExtendedMaxLength);
-        var scheduleName = NameSyntax.Canonicalize(
-            schedule.ScheduleName,
-            nameof(schedule.ScheduleName),
-            maxLength: NameSyntax.ExtendedMaxLength
-        );
-
+        var (jobNamespace, jobName, scheduleName) = ScheduleControl.Names(query.Schedule);
         var row = await session.QuerySingleAsync(
             "GetScheduleTarget",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.JobNameFilter, jobName));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Schedule.ScheduleName, scheduleName));
+                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceName, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Sql.JobNameFilter, jobName);
+                cmd.Add(session.Dialect, ActaSchema.Schedule.ScheduleName, scheduleName);
             },
             DbProjectionResolver.Resolve<GetScheduleTargetRow>(),
             ct

@@ -17,7 +17,7 @@ internal static class JobControl
         cmd.AddEventFields(dialect, input.Message, input.Actor, input.Details);
 
     public static void BindExpectedVersion(DbCommand cmd, ISqlDialect dialect, JobControlInput input) =>
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.ExpectedRowVersionOptional, input.ExpectedVersion));
+        cmd.Add(dialect, ActaSchema.Sql.ExpectedRowVersionOptional, input.ExpectedVersion);
 
     /// <summary>
     /// Announces new work (a job left Ready, a promoted lane member, a released parent). The routines know no

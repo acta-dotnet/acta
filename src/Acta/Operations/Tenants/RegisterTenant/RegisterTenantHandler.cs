@@ -12,9 +12,9 @@ internal sealed class RegisterTenantHandler(IDbSession session)
             new StoreCommand("RegisterTenant"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Tenant.TenantName, name));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Tenant.DisplayName, command.DisplayName));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Tenant.Description, command.Description));
+                cmd.Add(session.Dialect, ActaSchema.Tenant.TenantName, name);
+                cmd.Add(session.Dialect, ActaSchema.Tenant.DisplayName, command.DisplayName);
+                cmd.Add(session.Dialect, ActaSchema.Tenant.Description, command.Description);
             },
             DbProjectionResolver.Resolve<RegisterTenantResponse>(),
             ct

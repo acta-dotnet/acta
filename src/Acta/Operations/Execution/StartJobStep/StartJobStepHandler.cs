@@ -9,11 +9,11 @@ internal sealed class StartJobStepHandler(IDbSession session)
                 new StoreCommand("StartJobStep", ReturnsPayload: true),
                 cmd =>
                 {
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Step.JobId, command.Fence.JobId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.JobState.ExecutionNumber, command.Fence.ExecutionNumber));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, command.Fence.WorkerId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Step.StepName, command.Name));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.AtMostOnce, command.AtMostOnce));
+                    cmd.Add(session.Dialect, ActaSchema.Step.JobId, command.Fence.JobId);
+                    cmd.Add(session.Dialect, ActaSchema.JobState.ExecutionNumber, command.Fence.ExecutionNumber);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.LeasedByWorkerId, command.Fence.WorkerId);
+                    cmd.Add(session.Dialect, ActaSchema.Step.StepName, command.Name);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.AtMostOnce, command.AtMostOnce);
                 },
                 DbProjectionResolver.Resolve<StartJobStepResponse>(),
                 ct

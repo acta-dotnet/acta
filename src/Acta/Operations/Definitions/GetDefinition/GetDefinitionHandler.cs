@@ -18,7 +18,7 @@ internal sealed class GetDefinitionHandler(GetDefinitionIdHandler getDefinitionI
 
         var row = await session.QuerySingleAsync(
             "GetDefinition",
-            cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.DefinitionId, definitionId)),
+            cmd => cmd.Add(session.Dialect, ActaSchema.Definition.DefinitionId, definitionId),
             DbProjectionResolver.Resolve<GetDefinitionRow>(),
             ct
         );

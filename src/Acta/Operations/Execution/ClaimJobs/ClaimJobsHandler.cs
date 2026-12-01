@@ -15,12 +15,12 @@ internal sealed class ClaimJobsHandler(IDbSession session)
             new StoreCommand("ClaimJobs"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.NamespaceId, options.NamespaceId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeasedByWorkerId, options.WorkerId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ClaimLimit, options.MaxBatch));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds));
+                cmd.Add(session.Dialect, ActaSchema.Job.NamespaceId, options.NamespaceId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.LeasedByWorkerId, options.WorkerId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.ClaimLimit, options.MaxBatch);
+                cmd.Add(session.Dialect, ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds);
                 session.Dialect.BindExcludedDefinitionIds(cmd, options.ExcludedDefinitionIds);
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ClaimFromUtc, options.ClaimFromUtc));
+                cmd.Add(session.Dialect, ActaSchema.Sql.ClaimFromUtc, options.ClaimFromUtc);
             },
             DbProjectionResolver.Resolve<ClaimJobsRow>(session.LedgerName),
             ct

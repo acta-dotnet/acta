@@ -14,6 +14,6 @@ internal sealed class ListScheduleStatesHandler(IDbSession session)
                 : await session.QueryListAsync("ListScheduleStates", Bind, map, ct)
         );
 
-        void Bind(DbCommand cmd) => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Schedule.NamespaceId, query.NamespaceId));
+        void Bind(DbCommand cmd) => cmd.Add(session.Dialect, ActaSchema.Schedule.NamespaceId, query.NamespaceId);
     }
 }

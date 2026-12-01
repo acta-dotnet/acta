@@ -15,8 +15,8 @@ internal sealed class GetCalendarHandler(GetCalendarVersionHandler getCalendarVe
             "GetCalendar",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, jobNamespace));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarName, calendarName));
+                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceName, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Calendar.CalendarName, calendarName);
             },
             DbProjectionResolver.Resolve<GetCalendarRow>(),
             ct

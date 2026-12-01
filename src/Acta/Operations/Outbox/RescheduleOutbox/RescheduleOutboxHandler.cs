@@ -8,8 +8,8 @@ internal sealed class RescheduleOutboxHandler(IDbSession session)
             new StoreCommand("RescheduleOutbox"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(OutboxSchema.Sql.ClaimToken, command.ClaimToken));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(OutboxSchema.Sql.RowRecords, OutboxJson.Reschedules(command.Rows)));
+                cmd.Add(session.Dialect, OutboxSchema.Sql.ClaimToken, command.ClaimToken);
+                cmd.Add(session.Dialect, OutboxSchema.Sql.RowRecords, OutboxJson.Reschedules(command.Rows));
             },
             ct
         );

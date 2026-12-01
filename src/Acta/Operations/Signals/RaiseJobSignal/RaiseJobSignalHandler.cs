@@ -90,14 +90,14 @@ internal sealed class RaiseJobSignalHandler(
             new StoreCommand("RaiseJobSignal"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.JobId, raise.JobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointKindCode, raise.Kind));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, raise.Name));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.ValueFormatId, raise.ValueFormatId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.Value, raise.Value));
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.JobId, raise.JobId);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.CheckpointKindCode, raise.Kind);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.CheckpointName, raise.Name);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.ValueFormatId, raise.ValueFormatId);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.Value, raise.Value);
                 JobControl.BindEvent(cmd, session.Dialect, raise.Input);
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ChildJobRef, raise.ChildJobRef));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ChildStatus, (byte?)raise.ChildStatus));
+                cmd.Add(session.Dialect, ActaSchema.Sql.ChildJobRef, raise.ChildJobRef);
+                cmd.Add(session.Dialect, ActaSchema.Sql.ChildStatus, (byte?)raise.ChildStatus);
             },
             DbProjectionResolver.Resolve<RaiseJobSignalRow>(),
             ct

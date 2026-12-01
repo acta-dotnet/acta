@@ -8,17 +8,15 @@ internal sealed class StartWorkerHandler(IDbSession session)
             new StoreCommand("StartWorker"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceName, command.NamespaceName));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Worker.DeploymentVersion, command.DeploymentVersion));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.RequiresDeployment, command.RequiresDeployment));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Worker.HostName, command.HostName));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Worker.EngineVersion, command.EngineVersion));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Worker.DotnetVersion, command.DotnetVersion));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Worker.ProcessId, command.ProcessId));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Worker.MaxConcurrentExecutors, command.MaxConcurrentExecutors)
-                );
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Worker.WorkerRef, command.WorkerRef));
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, command.NamespaceName);
+                cmd.Add(session.Dialect, ActaSchema.Worker.DeploymentVersion, command.DeploymentVersion);
+                cmd.Add(session.Dialect, ActaSchema.Sql.RequiresDeployment, command.RequiresDeployment);
+                cmd.Add(session.Dialect, ActaSchema.Worker.HostName, command.HostName);
+                cmd.Add(session.Dialect, ActaSchema.Worker.EngineVersion, command.EngineVersion);
+                cmd.Add(session.Dialect, ActaSchema.Worker.DotnetVersion, command.DotnetVersion);
+                cmd.Add(session.Dialect, ActaSchema.Worker.ProcessId, command.ProcessId);
+                cmd.Add(session.Dialect, ActaSchema.Worker.MaxConcurrentExecutors, command.MaxConcurrentExecutors);
+                cmd.Add(session.Dialect, ActaSchema.Worker.WorkerRef, command.WorkerRef);
             },
             DbProjectionResolver.Resolve<StartWorkerResponse>(),
             ct

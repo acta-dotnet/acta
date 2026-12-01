@@ -77,11 +77,11 @@ internal sealed class CancelJobHandler(
                 new StoreCommand("CancelJob"),
                 cmd =>
                 {
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.FenceJobId, fence?.JobId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.FenceExecutionNumber, fence?.ExecutionNumber));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.FenceWorkerId, fence?.WorkerId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.WalkRootJobId, walkRootJobId));
+                    cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.FenceJobId, fence?.JobId);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.FenceExecutionNumber, fence?.ExecutionNumber);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.FenceWorkerId, fence?.WorkerId);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.WalkRootJobId, walkRootJobId);
                     JobControl.BindEvent(cmd, session.Dialect, input);
                     JobControl.BindExpectedVersion(cmd, session.Dialect, input);
                 },

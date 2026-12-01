@@ -25,14 +25,12 @@ internal sealed class ListNamespacesHandler(IDbSession session)
             "ListNamespaces",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NameSearchFilter, pattern));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceStatusCode, query.Status));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.TagFiltersJson, tags));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorNamespaceName, (string?)paging.After?[0]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
-                );
+                cmd.Add(session.Dialect, ActaSchema.Sql.NameSearchFilter, pattern);
+                cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceStatusCode, query.Status);
+                cmd.Add(session.Dialect, ActaSchema.Sql.TagFiltersJson, tags);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorNamespaceName, (string?)paging.After?[0]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PageTake, paging.Fetch);
+                cmd.Add(session.Dialect, ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null);
             },
             DbProjectionResolver.Resolve<ListNamespacesItem>(),
             ct

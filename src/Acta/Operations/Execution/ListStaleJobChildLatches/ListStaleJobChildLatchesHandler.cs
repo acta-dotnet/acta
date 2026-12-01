@@ -10,7 +10,7 @@ internal sealed class ListStaleJobChildLatchesHandler(IDbSession session)
         new(
             await session.QueryListAsync(
                 "ListStaleJobChildLatches",
-                cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.NamespaceId, query.NamespaceId)),
+                cmd => cmd.Add(session.Dialect, ActaSchema.Job.NamespaceId, query.NamespaceId),
                 DbProjectionResolver.Resolve<ListStaleJobChildLatchesItem>(),
                 ct
             )

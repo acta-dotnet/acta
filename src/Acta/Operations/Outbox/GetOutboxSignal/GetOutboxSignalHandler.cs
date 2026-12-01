@@ -8,8 +8,8 @@ internal sealed class GetOutboxSignalHandler(IDbSession session)
             "GetOutboxSignal",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.JobId, query.JobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, query.Name));
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.JobId, query.JobId);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.CheckpointName, query.Name);
             },
             DbProjectionResolver.Resolve<CheckpointValue>(),
             ct

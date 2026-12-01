@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 namespace Acta;
 
 /// <summary>
@@ -34,10 +36,10 @@ internal sealed class GetJobLineageMapHandler(GetJobIdHandler getJobId, IDbSessi
             "GetJobLineageMap",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ChildFetchLimit, childFetchLimit));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.StepFetchLimit, StepLimit + 1));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.AncestorFetchLimit, AncestorLimit + 1));
+                cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.ChildFetchLimit, childFetchLimit);
+                cmd.Add(session.Dialect, ActaSchema.Sql.StepFetchLimit, StepLimit + 1);
+                cmd.Add(session.Dialect, ActaSchema.Sql.AncestorFetchLimit, AncestorLimit + 1);
             },
             async (reader, token) =>
             {
@@ -52,43 +54,25 @@ internal sealed class GetJobLineageMapHandler(GetJobIdHandler getJobId, IDbSessi
                     focus = readJob(reader);
                 }
 
-                var ancestors = new List<GetJobLineageMapNode>();
-                if (await reader.NextResultAsync(token))
-                {
-                    while (await reader.ReadAsync(token))
-                    {
-                        ancestors.Add(readJob(reader));
-                    }
-                }
-
-                var steps = new List<GetJobLineageMapStepRow>();
-                if (await reader.NextResultAsync(token))
-                {
-                    while (await reader.ReadAsync(token))
-                    {
-                        steps.Add(readStep(reader));
-                    }
-                }
-
-                var checkpoints = new List<GetJobLineageMapCheckpointRow>();
-                if (await reader.NextResultAsync(token))
-                {
-                    while (await reader.ReadAsync(token))
-                    {
-                        checkpoints.Add(readCheckpoint(reader));
-                    }
-                }
-
-                var children = new List<GetJobLineageMapChild>();
-                if (await reader.NextResultAsync(token))
-                {
-                    while (await reader.ReadAsync(token))
-                    {
-                        children.Add(readChild(reader));
-                    }
-                }
-
+                var ancestors = await ReadNextAsync(readJob);
+                var steps = await ReadNextAsync(readStep);
+                var checkpoints = await ReadNextAsync(readCheckpoint);
+                var children = await ReadNextAsync(readChild);
                 return focus is null ? null : new GetJobLineageMapRows(focus, ancestors, steps, checkpoints, children);
+
+                async Task<List<T>> ReadNextAsync<T>(Func<DbDataReader, T> read)
+                {
+                    var rows = new List<T>();
+                    if (await reader.NextResultAsync(token))
+                    {
+                        while (await reader.ReadAsync(token))
+                        {
+                            rows.Add(read(reader));
+                        }
+                    }
+
+                    return rows;
+                }
             },
             ct
         );

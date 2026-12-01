@@ -7,10 +7,7 @@ internal sealed class ListQuarantinedOutboxIdsHandler(IDbSession session)
     {
         var rows = await session.QueryListAsync(
             "ListQuarantinedOutboxIds",
-            cmd =>
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(OutboxSchema.Sql.JobRefsOptional, OutboxJson.OptionalIdArray(query.JobRefs))
-                ),
+            cmd => cmd.Add(session.Dialect, OutboxSchema.Sql.JobRefsOptional, OutboxJson.OptionalIdArray(query.JobRefs)),
             DbProjectionResolver.Resolve<ListQuarantinedOutboxIdsRow>(),
             ct
         );

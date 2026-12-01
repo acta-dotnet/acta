@@ -46,18 +46,16 @@ internal sealed class ListAlertsHandler(GetJobIdHandler getJobId, IDbSession ses
             "ListAlerts",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.JobId, jobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.UnresolvedOnlyFlag, unresolvedOnly));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.AlertSeverityCode, query.SeverityAtLeast));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.DeliveryStatusCode, query.DeliveryStatus));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.AcknowledgedFilter, query.AcknowledgedOnly));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorCreatedAtUtc, (DateTime?)paging.After?[0]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorId, (long?)paging.After?[1]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
-                );
+                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceFilter, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Alert.JobId, jobId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.UnresolvedOnlyFlag, unresolvedOnly);
+                cmd.Add(session.Dialect, ActaSchema.Alert.AlertSeverityCode, query.SeverityAtLeast);
+                cmd.Add(session.Dialect, ActaSchema.Alert.DeliveryStatusCode, query.DeliveryStatus);
+                cmd.Add(session.Dialect, ActaSchema.Sql.AcknowledgedFilter, query.AcknowledgedOnly);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorCreatedAtUtc, (DateTime?)paging.After?[0]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorId, (long?)paging.After?[1]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PageTake, paging.Fetch);
+                cmd.Add(session.Dialect, ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null);
             },
             DbProjectionResolver.Resolve<ListAlertsItem>(session.LedgerName),
             ct

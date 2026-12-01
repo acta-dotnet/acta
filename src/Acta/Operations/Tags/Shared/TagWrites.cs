@@ -8,6 +8,6 @@ internal static class TagWrites
     public static void Bind(DbCommand cmd, ISqlDialect dialect, GetTagTargetResponse target, string itemsJson)
     {
         target.Bind(cmd, dialect);
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.TagItemsJson, itemsJson));
+        cmd.Add(dialect, ActaSchema.Sql.TagItemsJson, itemsJson);
     }
 }

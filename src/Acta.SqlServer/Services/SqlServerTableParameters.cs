@@ -44,14 +44,7 @@ internal static class SqlServerTableParameters
             record.SetString(3, row.JobName);
             SetNullableString(record, 4, row.IdempotencyKey);
             SetNullableString(record, 5, row.CorrelationKey);
-            if (row.PriorityOverride is { } priority)
-            {
-                record.SetByte(6, (byte)priority);
-            }
-            else
-            {
-                record.SetDBNull(6);
-            }
+            SetNullableByte(record, 6, (byte?)row.PriorityOverride);
             record.SetByte(7, row.Input.Format.Id);
             SetBytesOrNull(record, 8, row.Input.Data, !row.Input.Format.IsNone);
             SetNullableString(record, 9, row.ConcurrencyKey);

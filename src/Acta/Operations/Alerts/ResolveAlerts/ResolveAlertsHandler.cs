@@ -8,9 +8,9 @@ internal sealed class ResolveAlertsHandler(IDbSession session)
             new StoreCommand("ResolveAlerts"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.NamespaceId, command.NamespaceId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.JobId, command.JobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.SourceExecutionNumber, command.SourceExecutionNumber));
+                cmd.Add(session.Dialect, ActaSchema.Alert.NamespaceId, command.NamespaceId);
+                cmd.Add(session.Dialect, ActaSchema.Alert.JobId, command.JobId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.SourceExecutionNumber, command.SourceExecutionNumber);
             },
             ct
         );

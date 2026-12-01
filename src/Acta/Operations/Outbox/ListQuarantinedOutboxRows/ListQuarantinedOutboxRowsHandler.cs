@@ -9,8 +9,8 @@ internal sealed class ListQuarantinedOutboxRowsHandler(IDbSession session)
                 "ListQuarantinedOutboxRows",
                 cmd =>
                 {
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(OutboxSchema.Sql.PageSize, query.PageSize));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(OutboxSchema.Sql.AfterJobRef, query.AfterJobRef));
+                    cmd.Add(session.Dialect, OutboxSchema.Sql.PageSize, query.PageSize);
+                    cmd.Add(session.Dialect, OutboxSchema.Sql.AfterJobRef, query.AfterJobRef);
                 },
                 DbProjectionResolver.Resolve<ListQuarantinedOutboxItem>(),
                 ct

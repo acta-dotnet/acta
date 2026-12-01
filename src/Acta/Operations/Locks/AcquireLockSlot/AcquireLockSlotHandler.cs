@@ -17,12 +17,12 @@ internal sealed class AcquireLockSlotHandler(IDbSession session)
             new StoreCommand("AcquireLockSlot"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.NamespaceId, command.NamespaceId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.LockKey, command.Key));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LockSlotCount, command.Limit));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.JobId, command.OwnerJobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeaseTtlSeconds, (int)command.Ttl.TotalSeconds));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.HoldToken, holdToken));
+                cmd.Add(session.Dialect, ActaSchema.Lock.NamespaceId, command.NamespaceId);
+                cmd.Add(session.Dialect, ActaSchema.Lock.LockKey, command.Key);
+                cmd.Add(session.Dialect, ActaSchema.Sql.LockSlotCount, command.Limit);
+                cmd.Add(session.Dialect, ActaSchema.Lock.JobId, command.OwnerJobId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.LeaseTtlSeconds, (int)command.Ttl.TotalSeconds);
+                cmd.Add(session.Dialect, ActaSchema.Lock.HoldToken, holdToken);
             },
             // The SQL picks the slot, so the taken slot comes back; extend and release then work on it like any other lock.
             static reader =>

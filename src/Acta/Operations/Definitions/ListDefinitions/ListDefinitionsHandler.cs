@@ -71,14 +71,14 @@ internal sealed class ListDefinitionsHandler(IDbSession session)
         bool includeTotal
     )
     {
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NameSearchFilter, nameSearch));
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Definition.DefinitionStatusCode, status));
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.TagFiltersJson, tags));
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorNamespaceName, (string?)after?[0]));
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorJobName, (string?)after?[1]));
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.CursorIntId, (int?)after?[2]));
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.PageTake, take));
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, includeTotal ? true : (bool?)null));
+        cmd.Add(dialect, ActaSchema.Sql.NamespaceFilter, jobNamespace);
+        cmd.Add(dialect, ActaSchema.Sql.NameSearchFilter, nameSearch);
+        cmd.Add(dialect, ActaSchema.Definition.DefinitionStatusCode, status);
+        cmd.Add(dialect, ActaSchema.Sql.TagFiltersJson, tags);
+        cmd.Add(dialect, ActaSchema.Sql.CursorNamespaceName, (string?)after?[0]);
+        cmd.Add(dialect, ActaSchema.Sql.CursorJobName, (string?)after?[1]);
+        cmd.Add(dialect, ActaSchema.Sql.CursorIntId, (int?)after?[2]);
+        cmd.Add(dialect, ActaSchema.Sql.PageTake, take);
+        cmd.Add(dialect, ActaSchema.Sql.IncludeTotalFlag, includeTotal ? true : (bool?)null);
     }
 }

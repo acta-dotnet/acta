@@ -28,15 +28,13 @@ internal sealed class ListWorkersHandler(IDbSession session, IOptions<JobsOption
             "ListWorkers",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Worker.WorkerStatusCode, query.Status));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.StaleAfterSeconds, options.Value.LeaseTtlSeconds));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorLastSeenAtUtc, (DateTime?)paging.After?[0]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorIntId, (int?)paging.After?[1]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
-                );
+                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceFilter, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Worker.WorkerStatusCode, query.Status);
+                cmd.Add(session.Dialect, ActaSchema.Sql.StaleAfterSeconds, options.Value.LeaseTtlSeconds);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorLastSeenAtUtc, (DateTime?)paging.After?[0]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorIntId, (int?)paging.After?[1]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PageTake, paging.Fetch);
+                cmd.Add(session.Dialect, ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null);
             },
             DbProjectionResolver.Resolve<ListWorkersItem>(session.LedgerName),
             ct

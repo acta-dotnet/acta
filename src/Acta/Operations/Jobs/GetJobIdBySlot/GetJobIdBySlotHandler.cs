@@ -12,8 +12,8 @@ internal sealed class GetJobIdBySlotHandler(IDbSession session)
             "GetJobIdBySlot",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceName, query.JobNamespace));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.JobNameFilter, query.JobName));
+                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceName, query.JobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Sql.JobNameFilter, query.JobName);
             },
             static async (reader, token) => await reader.ReadAsync(token) ? new GetJobIdBySlotResponse(reader.GetInt64(0)) : null,
             ct

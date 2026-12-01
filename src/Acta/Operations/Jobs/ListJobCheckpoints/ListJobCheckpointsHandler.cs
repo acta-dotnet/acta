@@ -33,13 +33,11 @@ internal sealed class ListJobCheckpointsHandler(GetJobIdHandler getJobId, IDbSes
             "ListJobCheckpoints",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.JobId, id));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorCheckpointKind, (int?)paging.After?[0]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorCheckpointName, (string?)paging.After?[1]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
-                );
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.JobId, id);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorCheckpointKind, (int?)paging.After?[0]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorCheckpointName, (string?)paging.After?[1]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PageTake, paging.Fetch);
+                cmd.Add(session.Dialect, ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null);
             },
             DbProjectionResolver.Resolve<ListJobCheckpointsRow>(),
             ct

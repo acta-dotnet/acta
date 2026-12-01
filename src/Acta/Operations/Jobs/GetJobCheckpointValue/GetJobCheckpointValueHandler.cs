@@ -26,9 +26,9 @@ internal sealed class GetJobCheckpointValueHandler(GetJobIdHandler getJobId, IDb
             "GetJobCheckpointValue",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.JobId, jobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointKindCode, kind));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, name));
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.JobId, jobId);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.CheckpointKindCode, kind);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.CheckpointName, name);
             },
             DbProjectionResolver.Resolve<GetJobCheckpointValueRow>(),
             ct

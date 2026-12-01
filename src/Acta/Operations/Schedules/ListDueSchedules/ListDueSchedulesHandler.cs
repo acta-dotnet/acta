@@ -9,9 +9,9 @@ internal sealed class ListDueSchedulesHandler(IDbSession session)
                 "ListDueSchedules",
                 cmd =>
                 {
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, query.NamespaceId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NowUtc, query.NowUtc));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, query.Take));
+                    cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceId, query.NamespaceId);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.NowUtc, query.NowUtc);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.PageTake, query.Take);
                 },
                 DbProjectionResolver.Resolve<DueSchedule>(),
                 ct

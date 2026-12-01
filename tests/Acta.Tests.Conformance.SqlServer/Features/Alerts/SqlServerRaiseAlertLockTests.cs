@@ -27,17 +27,17 @@ public sealed class SqlServerRaiseAlertLockTests : ActaStorageTestBase<SqlServer
             new StoreCommand("RaiseAlert"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.NamespaceName, held.JobNamespace));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.JobId, held.JobId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.AlertSeverityCode, (short)held.Severity));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.AlertKindCode, (short)held.Kind));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.Title, held.Title));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.AlertMessage, held.Message));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.ChannelName, held.ChannelName));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.DeliveryStatusCode, (short)held.DeliveryStatus));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.DeduplicationKey, held.DeduplicationKey));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.SourceExecutionNumber, held.SourceExecutionNumber));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Alert.AlertRef, held.AlertRef));
+                cmd.Add(dialect, ActaSchema.Sql.NamespaceName, held.JobNamespace);
+                cmd.Add(dialect, ActaSchema.Alert.JobId, held.JobId);
+                cmd.Add(dialect, ActaSchema.Alert.AlertSeverityCode, (short)held.Severity);
+                cmd.Add(dialect, ActaSchema.Alert.AlertKindCode, (short)held.Kind);
+                cmd.Add(dialect, ActaSchema.Alert.Title, held.Title);
+                cmd.Add(dialect, ActaSchema.Alert.AlertMessage, held.Message);
+                cmd.Add(dialect, ActaSchema.Alert.ChannelName, held.ChannelName);
+                cmd.Add(dialect, ActaSchema.Alert.DeliveryStatusCode, (short)held.DeliveryStatus);
+                cmd.Add(dialect, ActaSchema.Alert.DeduplicationKey, held.DeduplicationKey);
+                cmd.Add(dialect, ActaSchema.Sql.SourceExecutionNumber, held.SourceExecutionNumber);
+                cmd.Add(dialect, ActaSchema.Alert.AlertRef, held.AlertRef);
             },
             static _ => 0,
             ct

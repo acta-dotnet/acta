@@ -9,10 +9,10 @@ internal sealed class PlanOutboxSignalHandler(IDbSession session)
             new StoreCommand("PlanOutboxSignal"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.JobId, command.JobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.CheckpointName, command.Name));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Checkpoint.Value, command.Value));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PlannedValue, command.PlannedValue));
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.JobId, command.JobId);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.CheckpointName, command.Name);
+                cmd.Add(session.Dialect, ActaSchema.Checkpoint.Value, command.Value);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PlannedValue, command.PlannedValue);
             },
             DbProjectionResolver.Resolve<PlanOutboxSignalRow>(),
             ct

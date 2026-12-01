@@ -25,9 +25,9 @@ internal sealed class RescheduleJobHandler(GetJobIdHandler getJobId, IDbSession 
             new StoreCommand("RescheduleJob"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.JobState.NextRunAtUtc, command.NextRunAtUtc));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.FiringEnvelope, envelope));
+                cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId);
+                cmd.Add(session.Dialect, ActaSchema.JobState.NextRunAtUtc, command.NextRunAtUtc);
+                cmd.Add(session.Dialect, ActaSchema.Sql.FiringEnvelope, envelope);
                 JobControl.BindEvent(cmd, session.Dialect, input);
                 JobControl.BindExpectedVersion(cmd, session.Dialect, input);
             },

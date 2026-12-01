@@ -11,7 +11,7 @@ internal sealed class GetJobInputHandler(GetJobIdHandler getJobId, IDbSession se
         await getJobId.HandleAsync(new GetJobIdQuery(job), ct) is { JobId: var jobId }
             ? await session.QueryPayloadAsync(
                 "GetJobInput",
-                cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId)),
+                cmd => cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId),
                 DbProjectionResolver.Resolve<GetJobInputRow>(),
                 ct
             )

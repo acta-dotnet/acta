@@ -276,12 +276,12 @@ public sealed class ConcurrencyLimitSpec : ActaRuntimeTestBase<ConformanceFixtur
             new StoreCommand("AcquireLockSlot"),
             cmd =>
             {
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Lock.NamespaceId, NamespaceId));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Lock.LockKey, key));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.LockSlotCount, ConcurrencySlotGate.Limit));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Lock.JobId, long.MaxValue));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Sql.LeaseTtlSeconds, (int)HeldTtl.TotalSeconds));
-                cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Lock.HoldToken, holdToken));
+                cmd.Add(dialect, ActaSchema.Lock.NamespaceId, NamespaceId);
+                cmd.Add(dialect, ActaSchema.Lock.LockKey, key);
+                cmd.Add(dialect, ActaSchema.Sql.LockSlotCount, ConcurrencySlotGate.Limit);
+                cmd.Add(dialect, ActaSchema.Lock.JobId, long.MaxValue);
+                cmd.Add(dialect, ActaSchema.Sql.LeaseTtlSeconds, (int)HeldTtl.TotalSeconds);
+                cmd.Add(dialect, ActaSchema.Lock.HoldToken, holdToken);
             },
             static reader => reader.GetInt64(0),
             ct

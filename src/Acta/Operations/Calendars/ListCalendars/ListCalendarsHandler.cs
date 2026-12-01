@@ -35,16 +35,14 @@ internal sealed class ListCalendarsHandler(IDbSession session)
             "ListCalendars",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NamespaceFilter, jobNamespace));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarRoleCode, query.Role));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.NameSearchFilter, pattern));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarStatusCode, query.LatestStatus));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorCalendarName, (string?)paging.After?[0]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.CursorNamespaceName, (string?)paging.After?[1]));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.PageTake, paging.Fetch));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null)
-                );
+                cmd.Add(session.Dialect, ActaSchema.Sql.NamespaceFilter, jobNamespace);
+                cmd.Add(session.Dialect, ActaSchema.Calendar.CalendarRoleCode, query.Role);
+                cmd.Add(session.Dialect, ActaSchema.Sql.NameSearchFilter, pattern);
+                cmd.Add(session.Dialect, ActaSchema.Calendar.CalendarStatusCode, query.LatestStatus);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorCalendarName, (string?)paging.After?[0]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.CursorNamespaceName, (string?)paging.After?[1]);
+                cmd.Add(session.Dialect, ActaSchema.Sql.PageTake, paging.Fetch);
+                cmd.Add(session.Dialect, ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null);
             },
             DbProjectionResolver.Resolve<ListCalendarsItem>(),
             ct

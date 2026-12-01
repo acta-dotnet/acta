@@ -9,7 +9,7 @@ namespace Acta;
 /// </summary>
 internal static class AdmitScheduleFiringsJson
 {
-    public static string Groups(AdmitScheduleFiringsCommand command) => JsonRows.Array(command.Groups, static (writer, g) =>
+    public static string Groups(AdmitScheduleFiringsCommand command) => JsonRows.Array(command.Groups, static (writer, g, _) =>
         {
             writer.WriteNumber("ordinal", g.Ordinal);
             JsonRows.Number(writer, "job_id", g.JobId);
@@ -26,7 +26,7 @@ internal static class AdmitScheduleFiringsJson
         });
 
     public static string Rows(AdmitScheduleFiringsCommand command, Action<Utf8JsonWriter, string, DateTime?> writeInstant) =>
-        JsonRows.Array(command.Rows, (writer, r) =>
+        JsonRows.Array(command.Rows, (writer, r, _) =>
         {
             writer.WriteNumber("group_ordinal", r.GroupOrdinal);
             writer.WriteNumber("schedule_id", r.ScheduleId);

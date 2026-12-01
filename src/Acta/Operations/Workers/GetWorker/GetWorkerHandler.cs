@@ -8,7 +8,7 @@ internal sealed class GetWorkerHandler(GetLedgerHandler getLedger, IDbSession se
         await getLedger.CheckAsync(query.WorkerRef, ct);
         return await session.QuerySingleAsync(
             "GetWorker",
-            cmd => cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Worker.WorkerRef, query.WorkerRef.Value)),
+            cmd => cmd.Add(session.Dialect, ActaSchema.Worker.WorkerRef, query.WorkerRef.Value),
             DbProjectionResolver.Resolve<GetWorkerResponse>(session.LedgerName),
             ct
         );

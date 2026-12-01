@@ -1,10 +1,8 @@
-using System.Buffers;
 using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
@@ -204,7 +202,7 @@ internal sealed partial class SqliteDialect : ISqlDialect
     /// exclusion term short-circuits on.
     /// </summary>
     public void BindExcludedDefinitionIds(DbCommand command, int[]? definitionIds) =>
-        AddNullableText(command, "@p_excluded_definition_ids", DbParams.JsonIdArray(definitionIds));
+        AddText(command, "@p_excluded_definition_ids", DbParams.JsonIdArray(definitionIds));
 
     public void BindHeldLeases(
         DbCommand command,
@@ -259,24 +257,24 @@ internal sealed partial class SqliteDialect : ISqlDialect
     {
         var inputs = new byte[rows.Sum(row => row.Input.Format.IsNone ? 0 : row.Input.Data.Length)];
         var at = 0;
-        var jsonRows = JsonArray(rows, (writer, row, index) =>
+        var jsonRows = JsonRows.Array(rows, (writer, row, index) =>
         {
             writer.WriteNumber("ordinal", index);
             writer.WriteString("job_ref", jobRefs[index].ToString());
             writer.WriteString("namespace_name", row.NamespaceName);
             writer.WriteString("job_name", row.JobName);
-            WriteStringOrNull(writer, "idempotency_key", row.IdempotencyKey);
-            WriteStringOrNull(writer, "correlation_key", row.CorrelationKey);
-            WriteNumberOrNull(writer, "job_priority_code_override", row.PriorityOverride is { } priority ? (short)priority : (short?)null);
+            JsonRows.Text(writer, "idempotency_key", row.IdempotencyKey);
+            JsonRows.Text(writer, "correlation_key", row.CorrelationKey);
+            JsonRows.Number(writer, "job_priority_code_override", row.PriorityOverride is { } priority ? (short)priority : (short?)null);
             writer.WriteNumber("input_format_id", row.Input.Format.Id);
             at = WriteSlice(writer, inputs, at, "input_at", "input_length", row.Input.Format.IsNone ? default : row.Input.Data.Span);
-            WriteStringOrNull(writer, "concurrency_key", row.ConcurrencyKey);
+            JsonRows.Text(writer, "concurrency_key", row.ConcurrencyKey);
             WriteUtcOrNull(writer, "next_run_at_utc", row.NextRunAtUtc);
-            WriteNumberOrNull(writer, "delay_seconds", row.DelaySeconds);
-            WriteNumberOrNull(writer, "parent_job_id", row.ParentJobId);
-            WriteStringOrNull(writer, "tenant_name", row.TenantName);
+            JsonRows.Number(writer, "delay_seconds", row.DelaySeconds);
+            JsonRows.Number(writer, "parent_job_id", row.ParentJobId);
+            JsonRows.Text(writer, "tenant_name", row.TenantName);
             writer.WriteNumber("tenant_override", row.OverrideParentTenant ? 1 : 0);
-            WriteStringOrNull(writer, "lane_name", row.Lane);
+            JsonRows.Text(writer, "lane_name", row.Lane);
         });
 
         var tagItems = new List<(Guid JobRef, string Name, string? Value, string? ValueSearch)>();
@@ -293,12 +291,12 @@ internal sealed partial class SqliteDialect : ISqlDialect
             }
         }
 
-        var jsonTags = JsonArray(tagItems, (writer, tag, _) =>
+        var jsonTags = JsonRows.Array(tagItems, (writer, tag, _) =>
         {
             writer.WriteString("job_ref", tag.JobRef.ToString());
             writer.WriteString("tag_name", tag.Name);
-            WriteStringOrNull(writer, "tag_value", tag.Value);
-            WriteStringOrNull(writer, "tag_value_search", tag.ValueSearch);
+            JsonRows.Text(writer, "tag_value", tag.Value);
+            JsonRows.Text(writer, "tag_value_search", tag.ValueSearch);
         });
 
         AddText(command, "@p_rows", jsonRows);
@@ -316,24 +314,24 @@ internal sealed partial class SqliteDialect : ISqlDialect
         AddText(command, "@p_job_ref", jobRef.ToString());
         AddText(command, "@p_namespace_name", row.NamespaceName);
         AddText(command, "@p_job_name", row.JobName);
-        AddNullableText(command, "@p_idempotency_key", row.IdempotencyKey);
-        AddNullableText(command, "@p_correlation_key", row.CorrelationKey);
-        AddNullableInt(command, "@p_job_priority_code_override", row.PriorityOverride is { } priority ? (short)priority : null);
+        AddText(command, "@p_idempotency_key", row.IdempotencyKey);
+        AddText(command, "@p_correlation_key", row.CorrelationKey);
+        AddInt(command, "@p_job_priority_code_override", row.PriorityOverride is { } priority ? (short)priority : null);
         AddInt(command, "@p_input_format_id", row.Input.Format.Id);
-        AddNullableBlob(command, "@p_input", row.Input.Format.IsNone ? null : row.Input.Data.ToArray());
-        AddNullableText(command, "@p_concurrency_key", row.ConcurrencyKey);
-        AddNullableInt(command, "@p_next_run_at_utc", row.NextRunAtUtc is { } nextRun ? ToUnixMs(nextRun) : null);
-        AddNullableInt(command, "@p_delay_seconds", row.DelaySeconds);
-        AddNullableInt(command, "@p_parent_job_id", row.ParentJobId);
-        AddNullableText(command, "@p_tenant_name", row.TenantName);
+        AddBlob(command, "@p_input", row.Input.Format.IsNone ? null : row.Input.Data.ToArray());
+        AddText(command, "@p_concurrency_key", row.ConcurrencyKey);
+        AddInt(command, "@p_next_run_at_utc", row.NextRunAtUtc is { } nextRun ? ToUnixMs(nextRun) : null);
+        AddInt(command, "@p_delay_seconds", row.DelaySeconds);
+        AddInt(command, "@p_parent_job_id", row.ParentJobId);
+        AddText(command, "@p_tenant_name", row.TenantName);
         AddInt(command, "@p_tenant_override", row.OverrideParentTenant ? 1 : 0);
-        AddNullableText(command, "@p_lane_name", row.Lane);
+        AddText(command, "@p_lane_name", row.Lane);
 
-        var jsonTags = JsonArray(row.Tags ?? [], (writer, tag, _) =>
+        var jsonTags = JsonRows.Array(row.Tags ?? [], (writer, tag, _) =>
         {
             writer.WriteString("tag_name", tag.Name);
-            WriteStringOrNull(writer, "tag_value", tag.Value);
-            WriteStringOrNull(writer, "tag_value_search", TagValueSearch.Normalize(tag.Value));
+            JsonRows.Text(writer, "tag_value", tag.Value);
+            JsonRows.Text(writer, "tag_value_search", TagValueSearch.Normalize(tag.Value));
         });
         AddText(command, "@p_tags", jsonTags);
     }
@@ -403,22 +401,22 @@ internal sealed partial class SqliteDialect : ISqlDialect
 
         var defaultInputs = new byte[rows.Sum(row => row.DefaultInputFormatId == 0 ? 0 : row.DefaultInput.Length)];
         var at = 0;
-        var definitions = JsonArray(rows, (writer, row, _) =>
+        var definitions = JsonRows.Array(rows, (writer, row, _) =>
         {
             writer.WriteString("definition_name", row.DefinitionName);
             writer.WriteNumber("job_priority_code", row.JobPriorityCode);
             writer.WriteNumber("max_attempts", row.MaxAttempts);
-            WriteNumberOrNull(writer, "concurrency_limit", row.ConcurrencyLimit);
-            WriteStringOrNull(writer, "rate_limit", row.RateLimit);
-            WriteStringOrNull(writer, "rate_name", row.RateName);
-            WriteStringOrNull(writer, "lane_name", row.LaneName);
+            JsonRows.Number(writer, "concurrency_limit", row.ConcurrencyLimit);
+            JsonRows.Text(writer, "rate_limit", row.RateLimit);
+            JsonRows.Text(writer, "rate_name", row.RateName);
+            JsonRows.Text(writer, "lane_name", row.LaneName);
             writer.WriteString("backoff", row.Backoff);
             writer.WriteNumber("execution_timeout_seconds", row.ExecutionTimeoutSeconds);
             writer.WriteNumber("deadline_seconds", row.DeadlineSeconds);
             writer.WriteNumber("deadline_behavior_code", row.DeadlineBehaviorCode);
             writer.WriteNumber("retention_seconds", row.JobRetentionSeconds);
             writer.WriteString("input_type_name", row.InputTypeName);
-            WriteStringOrNull(writer, "result_type_name", row.ResultTypeName);
+            JsonRows.Text(writer, "result_type_name", row.ResultTypeName);
             writer.WriteNumber("input_format_id", row.InputFormatId);
             writer.WriteString("input_format_name", row.InputFormatName);
             writer.WriteNumber("result_format_id", row.ResultFormatId);
@@ -437,13 +435,13 @@ internal sealed partial class SqliteDialect : ISqlDialect
                 row.DefaultInputFormatId == 0 ? default : row.DefaultInput.Span
             );
             writer.WriteNumber("tenant_requirement_code", row.TenantRequirementCode);
-            WriteStringOrNull(writer, "alert_channel_name", row.AlertChannelName);
-            WriteStringOrNull(writer, "runbook_url", row.RunbookUrl);
-            WriteStringOrNull(writer, "display_name", row.DisplayName);
-            WriteStringOrNull(writer, "description", row.Description);
+            JsonRows.Text(writer, "alert_channel_name", row.AlertChannelName);
+            JsonRows.Text(writer, "runbook_url", row.RunbookUrl);
+            JsonRows.Text(writer, "display_name", row.DisplayName);
+            JsonRows.Text(writer, "description", row.Description);
             writer.WriteString("definition_hash", row.DefinitionHash);
             writer.WriteString("manifest", row.Manifest);
-            WriteStringOrNull(writer, "input_template_json", row.InputTemplateJson);
+            JsonRows.Text(writer, "input_template_json", row.InputTemplateJson);
         });
 
         AddText(command, "@p_definitions", definitions);
@@ -459,7 +457,7 @@ internal sealed partial class SqliteDialect : ISqlDialect
     {
         var inputs = new byte[definitions.Sum(d => d.InputFormatId == JobPayloadFormat.None.Id ? 0 : d.Input.Length)];
         var at = 0;
-        var definitionRows = JsonArray(definitions, (writer, definition, index) =>
+        var definitionRows = JsonRows.Array(definitions, (writer, definition, index) =>
         {
             writer.WriteNumber("definition_id", definition.DefinitionId);
             writer.WriteString("job_ref", slotRefs[index].ToString());
@@ -484,7 +482,7 @@ internal sealed partial class SqliteDialect : ISqlDialect
             }
         }
 
-        var scheduleRows = JsonArray(scheduleItems, (writer, item, _) =>
+        var scheduleRows = JsonRows.Array(scheduleItems, (writer, item, _) =>
         {
             writer.WriteNumber("definition_id", item.DefinitionId);
             writer.WriteString("schedule_name", item.Schedule.ScheduleName);
@@ -493,14 +491,14 @@ internal sealed partial class SqliteDialect : ISqlDialect
             writer.WriteNumber("expression_kind_code", (short)item.Schedule.ExpressionKind);
             writer.WriteNumber("misfire_strategy_code", (short)item.Schedule.MisfireStrategy);
             WriteUtcOrNull(writer, "next_occurrence_at_utc", item.Schedule.NextOccurrenceAtUtc);
-            WriteStringOrNull(writer, "description", item.Schedule.Description);
+            JsonRows.Text(writer, "description", item.Schedule.Description);
             WriteUtcOrNull(writer, "interval_anchor_at_utc", item.Schedule.IntervalAnchorAtUtc);
             writer.WriteString("timing_fingerprint", item.Schedule.TimingFingerprint);
             writer.WriteNumber("max_outstanding", item.Schedule.MaxOutstanding);
             writer.WriteNumber("full_behavior_code", (short)item.Schedule.FullBehavior);
-            WriteNumberOrNull(writer, "expire_after_seconds", item.Schedule.ExpireAfterSeconds);
-            WriteNumberOrNull(writer, "expire_action_code", (short?)item.Schedule.ExpireAction);
-            WriteStringOrNull(writer, "availability_calendar_name", item.Schedule.AvailabilityCalendarName);
+            JsonRows.Number(writer, "expire_after_seconds", item.Schedule.ExpireAfterSeconds);
+            JsonRows.Number(writer, "expire_action_code", (short?)item.Schedule.ExpireAction);
+            JsonRows.Text(writer, "availability_calendar_name", item.Schedule.AvailabilityCalendarName);
             WriteUtcOrNull(writer, "start_at_utc", item.Schedule.StartAtUtc);
             WriteUtcOrNull(writer, "end_before_utc", item.Schedule.EndBeforeUtc);
         });
@@ -523,113 +521,22 @@ internal sealed partial class SqliteDialect : ISqlDialect
         );
     }
 
-    /// <summary>Typed SQLite parameter primitives the dialect's own binders use.</summary>
-    private static void AddText(DbCommand command, string name, string value) =>
+    /// <summary>Typed SQLite parameter primitives the dialect's own binders use; a null binds as <see cref="DBNull"/>.</summary>
+    private static void AddText(DbCommand command, string name, string? value) => Add(command, name, SqliteType.Text, value);
+
+    private static void AddInt(DbCommand command, string name, long? value) => Add(command, name, SqliteType.Integer, value);
+
+    private static void AddBlob(DbCommand command, string name, byte[]? value) => Add(command, name, SqliteType.Blob, value);
+
+    private static void Add(DbCommand command, string name, SqliteType type, object? value) =>
         command.Parameters.Add(
             new SqliteParameter
             {
                 ParameterName = name,
-                SqliteType = SqliteType.Text,
-                Value = value,
+                SqliteType = type,
+                Value = value ?? DBNull.Value,
             }
         );
-
-    private static void AddNullableText(DbCommand command, string name, string? value) =>
-        command.Parameters.Add(
-            new SqliteParameter
-            {
-                ParameterName = name,
-                SqliteType = SqliteType.Text,
-                Value = (object?)value ?? DBNull.Value,
-            }
-        );
-
-    private static void AddInt(DbCommand command, string name, long value) =>
-        command.Parameters.Add(
-            new SqliteParameter
-            {
-                ParameterName = name,
-                SqliteType = SqliteType.Integer,
-                Value = value,
-            }
-        );
-
-    private static void AddNullableInt(DbCommand command, string name, long? value) =>
-        command.Parameters.Add(
-            new SqliteParameter
-            {
-                ParameterName = name,
-                SqliteType = SqliteType.Integer,
-                Value = (object?)value ?? DBNull.Value,
-            }
-        );
-
-    private static void AddBlob(DbCommand command, string name, byte[] value) =>
-        command.Parameters.Add(
-            new SqliteParameter
-            {
-                ParameterName = name,
-                SqliteType = SqliteType.Blob,
-                Value = value,
-            }
-        );
-
-    private static void AddNullableBlob(DbCommand command, string name, byte[]? value) =>
-        command.Parameters.Add(
-            new SqliteParameter
-            {
-                ParameterName = name,
-                SqliteType = SqliteType.Blob,
-                Value = (object?)value ?? DBNull.Value,
-            }
-        );
-
-    /// <summary>
-    /// JSON rowset writing: SQLite has no table-valued parameter, so batch binders pass a single JSON
-    /// array text parameter that the SQL body expands with <c>json_each</c>. Distinct from scalar
-    /// parameter binding - this composes the payload, it does not bind a command.
-    /// </summary>
-    private static string JsonArray<T>(IReadOnlyList<T> items, Action<Utf8JsonWriter, T, int> writeItem)
-    {
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartArray();
-            for (var i = 0; i < items.Count; i++)
-            {
-                writer.WriteStartObject();
-                writeItem(writer, items[i], i);
-                writer.WriteEndObject();
-            }
-            writer.WriteEndArray();
-        }
-
-        return Encoding.UTF8.GetString(buffer.WrittenSpan);
-    }
-
-    private static void WriteStringOrNull(Utf8JsonWriter writer, string name, string? value)
-    {
-        if (value is null)
-        {
-            writer.WriteNull(name);
-        }
-        else
-        {
-            writer.WriteString(name, value);
-        }
-    }
-
-    private static void WriteNumberOrNull(Utf8JsonWriter writer, string name, long? value)
-    {
-        if (value is { } number)
-        {
-            writer.WriteNumber(name, number);
-        }
-        else
-        {
-            writer.WriteNull(name);
-        }
-    }
 
     private static void WriteUtcOrNull(Utf8JsonWriter writer, string name, DateTime? value)
     {

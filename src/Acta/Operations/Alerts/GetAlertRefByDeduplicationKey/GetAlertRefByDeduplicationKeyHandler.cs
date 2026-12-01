@@ -11,8 +11,8 @@ internal sealed class GetAlertRefByDeduplicationKeyHandler(IDbSession session)
             "GetAlertRefByDeduplicationKey",
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.NamespaceId, query.NamespaceId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Alert.DeduplicationKey, query.DeduplicationKey));
+                cmd.Add(session.Dialect, ActaSchema.Alert.NamespaceId, query.NamespaceId);
+                cmd.Add(session.Dialect, ActaSchema.Alert.DeduplicationKey, query.DeduplicationKey);
             },
             reader => new GetAlertRefByDeduplicationKeyResponse(new AlertRef(reader.GetGuid(0), session.LedgerName)),
             ct

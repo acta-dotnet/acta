@@ -9,23 +9,19 @@ internal sealed class ReclaimStuckJobsHandler(IDbSession session)
                 new StoreCommand("ReclaimStuckJobs"),
                 cmd =>
                 {
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.NamespaceId, command.NamespaceId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ReclaimBatchSize, ReclaimStuckJobsCommand.BatchSize));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ReclaimAfterWorkerId, command.After.WorkerId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ReclaimAfterJobId, command.After.JobId));
+                    cmd.Add(session.Dialect, ActaSchema.Job.NamespaceId, command.NamespaceId);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.ReclaimBatchSize, ReclaimStuckJobsCommand.BatchSize);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.ReclaimAfterWorkerId, command.After.WorkerId);
+                    cmd.Add(session.Dialect, ActaSchema.Sql.ReclaimAfterJobId, command.After.JobId);
                     if (session.Dialect.Provider == DbProvider.Postgres)
                     {
-                        cmd.Parameters.Add(
-                            session.Dialect.CreateParameter(ActaSchema.Sql.ScheduleLockKey, AdvisoryLockKey.Schedules(session.Schema))
-                        );
+                        cmd.Add(session.Dialect, ActaSchema.Sql.ScheduleLockKey, AdvisoryLockKey.Schedules(session.Schema));
                     }
 
                     // Only a start on SQLite releases workers, so only its statement reads them.
                     if (session.Dialect.Provider == DbProvider.Sqlite)
                     {
-                        cmd.Parameters.Add(
-                            session.Dialect.CreateParameter(ActaSchema.Sql.WorkerIdsJson, DbParams.JsonIdArray(command.ReleasedWorkerIds))
-                        );
+                        cmd.Add(session.Dialect, ActaSchema.Sql.WorkerIdsJson, DbParams.JsonIdArray(command.ReleasedWorkerIds));
                     }
                 },
                 DbProjectionResolver.Resolve<ReclaimStuckJobsRow>(),

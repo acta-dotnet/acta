@@ -9,9 +9,9 @@ internal sealed class ClaimOutboxHandler(IDbSession session)
             new StoreCommand("ClaimOutbox"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(OutboxSchema.Sql.ClaimToken, command.ClaimToken));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(OutboxSchema.Sql.ClaimBatchSize, command.BatchSize));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(OutboxSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds));
+                cmd.Add(session.Dialect, OutboxSchema.Sql.ClaimToken, command.ClaimToken);
+                cmd.Add(session.Dialect, OutboxSchema.Sql.ClaimBatchSize, command.BatchSize);
+                cmd.Add(session.Dialect, OutboxSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds);
             },
             DbProjectionResolver.Resolve<ClaimOutboxRow>(),
             ct

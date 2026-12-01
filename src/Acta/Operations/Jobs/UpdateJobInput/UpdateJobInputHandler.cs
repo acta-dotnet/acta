@@ -25,9 +25,9 @@ internal sealed class UpdateJobInputHandler(GetJobIdHandler getJobId, IDbSession
             new StoreCommand("UpdateJobInput"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.JobId, jobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.InputFormatId, input.Format.Id));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.Input, input.IsNone ? null : input.Data.ToArray()));
+                cmd.Add(session.Dialect, ActaSchema.Job.JobId, jobId);
+                cmd.Add(session.Dialect, ActaSchema.Job.InputFormatId, input.Format.Id);
+                cmd.Add(session.Dialect, ActaSchema.Job.Input, input.IsNone ? null : input.Data.ToArray());
                 JobControl.BindEvent(cmd, session.Dialect, control);
                 JobControl.BindExpectedVersion(cmd, session.Dialect, control);
             },

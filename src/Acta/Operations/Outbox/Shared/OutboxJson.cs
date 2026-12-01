@@ -35,7 +35,7 @@ internal static class OutboxJson
     public static string? OptionalIdArray(IReadOnlyList<Guid>? ids) => ids is null ? null : IdArray(ids);
 
     /// <summary>The per-row reschedule records.</summary>
-    public static string Reschedules(IReadOnlyList<OutboxReschedule> rows) => JsonRows.Array(rows, static (writer, row) =>
+    public static string Reschedules(IReadOnlyList<OutboxReschedule> rows) => JsonRows.Array(rows, static (writer, row, _) =>
         {
             writer.WriteString("job_ref", row.JobRef.ToString());
             writer.WriteNumber("failure_count", row.FailureCount);
@@ -44,7 +44,7 @@ internal static class OutboxJson
         });
 
     /// <summary>The per-row quarantine records.</summary>
-    public static string Quarantines(IReadOnlyList<OutboxQuarantine> rows) => JsonRows.Array(rows, static (writer, row) =>
+    public static string Quarantines(IReadOnlyList<OutboxQuarantine> rows) => JsonRows.Array(rows, static (writer, row, _) =>
         {
             writer.WriteString("job_ref", row.JobRef.ToString());
             writer.WriteNumber("failure_count", row.FailureCount);

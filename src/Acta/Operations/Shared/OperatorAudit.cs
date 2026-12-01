@@ -16,15 +16,15 @@ internal static class OperatorAudit
     /// <summary>Binds <c>event_message</c>, <c>actor</c>, and the <c>details</c> pair.</summary>
     public static void AddEventFields(this DbCommand cmd, ISqlDialect dialect, string? message, string? actor, byte[]? details)
     {
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.EventMessage, message));
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.Actor, actor));
+        cmd.Add(dialect, ActaSchema.Event.EventMessage, message);
+        cmd.Add(dialect, ActaSchema.Event.Actor, actor);
         cmd.AddEventDetails(dialect, details);
     }
 
     /// <summary>Binds the <c>details</c> pair, the format id following the payload.</summary>
     public static void AddEventDetails(this DbCommand cmd, ISqlDialect dialect, byte[]? details)
     {
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.DetailsFormatId, EventDetails.FormatId(details)));
-        cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Event.Details, details));
+        cmd.Add(dialect, ActaSchema.Event.DetailsFormatId, EventDetails.FormatId(details));
+        cmd.Add(dialect, ActaSchema.Event.Details, details);
     }
 }

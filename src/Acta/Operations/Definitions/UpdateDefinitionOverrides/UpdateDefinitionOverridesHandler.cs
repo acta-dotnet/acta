@@ -22,40 +22,23 @@ internal sealed class UpdateDefinitionOverridesHandler(GetDefinitionIdHandler ge
             new StoreCommand("UpdateDefinitionOverrides"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.DefinitionId, definitionId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.Version, command.ExpectedVersion));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.JobPriorityCodeOverride, overrides.Priority));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.MaxAttemptsOverride, overrides.MaxAttempts));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Definition.ConcurrencyLimitOverride, overrides.ConcurrencyLimit)
-                );
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.RateLimitOverride, overrides.RateLimit));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.BackoffOverride, overrides.Backoff));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(
-                        ActaSchema.Definition.ExecutionTimeoutSecondsOverride,
-                        overrides.ExecutionTimeoutSeconds
-                    )
-                );
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Definition.DeadlineSecondsOverride, overrides.DeadlineSeconds)
-                );
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Definition.DeadlineBehaviorCodeOverride, overrides.DeadlineBehavior)
-                );
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Definition.RetentionSecondsOverride, overrides.JobRetentionSeconds)
-                );
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Definition.EventRecordingCodeOverride, overrides.EventRecording)
-                );
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.AlertProfileCodeOverride, overrides.AlertProfile));
-                cmd.Parameters.Add(
-                    session.Dialect.CreateParameter(ActaSchema.Definition.AlertChannelNameOverride, overrides.AlertChannelName)
-                );
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.RunbookUrlOverride, overrides.RunbookUrl));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.DisplayNameOverride, overrides.DisplayName));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Definition.DescriptionOverride, overrides.Description));
+                cmd.Add(session.Dialect, ActaSchema.Definition.DefinitionId, definitionId);
+                cmd.Add(session.Dialect, ActaSchema.Definition.Version, command.ExpectedVersion);
+                cmd.Add(session.Dialect, ActaSchema.Definition.JobPriorityCodeOverride, overrides.Priority);
+                cmd.Add(session.Dialect, ActaSchema.Definition.MaxAttemptsOverride, overrides.MaxAttempts);
+                cmd.Add(session.Dialect, ActaSchema.Definition.ConcurrencyLimitOverride, overrides.ConcurrencyLimit);
+                cmd.Add(session.Dialect, ActaSchema.Definition.RateLimitOverride, overrides.RateLimit);
+                cmd.Add(session.Dialect, ActaSchema.Definition.BackoffOverride, overrides.Backoff);
+                cmd.Add(session.Dialect, ActaSchema.Definition.ExecutionTimeoutSecondsOverride, overrides.ExecutionTimeoutSeconds);
+                cmd.Add(session.Dialect, ActaSchema.Definition.DeadlineSecondsOverride, overrides.DeadlineSeconds);
+                cmd.Add(session.Dialect, ActaSchema.Definition.DeadlineBehaviorCodeOverride, overrides.DeadlineBehavior);
+                cmd.Add(session.Dialect, ActaSchema.Definition.RetentionSecondsOverride, overrides.JobRetentionSeconds);
+                cmd.Add(session.Dialect, ActaSchema.Definition.EventRecordingCodeOverride, overrides.EventRecording);
+                cmd.Add(session.Dialect, ActaSchema.Definition.AlertProfileCodeOverride, overrides.AlertProfile);
+                cmd.Add(session.Dialect, ActaSchema.Definition.AlertChannelNameOverride, overrides.AlertChannelName);
+                cmd.Add(session.Dialect, ActaSchema.Definition.RunbookUrlOverride, overrides.RunbookUrl);
+                cmd.Add(session.Dialect, ActaSchema.Definition.DisplayNameOverride, overrides.DisplayName);
+                cmd.Add(session.Dialect, ActaSchema.Definition.DescriptionOverride, overrides.Description);
                 cmd.AddOperatorAudit(session.Dialect, command.Actor, command.ReasonMessage);
             },
             DbProjectionResolver.Resolve<UpdateDefinitionOverridesRow>(),
@@ -75,47 +58,20 @@ internal sealed class UpdateDefinitionOverridesHandler(GetDefinitionIdHandler ge
         ArgumentNullException.ThrowIfNull(overrides);
 
         // Unspecified says nothing, so it overrides nothing: the definition's own value applies.
-        if (overrides.Priority == JobPriorityCode.Unspecified)
+        overrides = overrides with
         {
-            overrides = overrides with { Priority = null };
-        }
-        if (overrides.AlertProfile == AlertProfileCode.Unspecified)
-        {
-            overrides = overrides with { AlertProfile = null };
-        }
-        if (overrides.DeadlineBehavior == DeadlineBehaviorCode.Unspecified)
-        {
-            overrides = overrides with { DeadlineBehavior = null };
-        }
-        if (overrides.EventRecording == EventRecordingCode.Unspecified)
-        {
-            overrides = overrides with { EventRecording = null };
-        }
+            Priority = overrides.Priority == JobPriorityCode.Unspecified ? null : overrides.Priority,
+            AlertProfile = overrides.AlertProfile == AlertProfileCode.Unspecified ? null : overrides.AlertProfile,
+            DeadlineBehavior = overrides.DeadlineBehavior == DeadlineBehaviorCode.Unspecified ? null : overrides.DeadlineBehavior,
+            EventRecording = overrides.EventRecording == EventRecordingCode.Unspecified ? null : overrides.EventRecording,
+        };
         // A code with no member is stored and then read by nothing: no claim reads a priority outside the bands, so every
         // later job of the definition would wait for good, and the reads that name a code would fail on it.
-        if (overrides.Priority is { } priority && !Enum.IsDefined(priority))
-        {
-            throw new ArgumentOutOfRangeException(nameof(overrides), $"Priority override {(int)priority} is not a priority band.");
-        }
-        if (overrides.DeadlineBehavior is { } behavior && !Enum.IsDefined(behavior))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(overrides),
-                $"DeadlineBehavior override {(int)behavior} is not a deadline behavior."
-            );
-        }
-        if (overrides.AlertProfile is { } profile && !Enum.IsDefined(profile))
-        {
-            throw new ArgumentOutOfRangeException(nameof(overrides), $"AlertProfile override {(int)profile} is not an alert profile.");
-        }
+        RequireDefined(overrides.Priority, nameof(overrides), "Priority", "a priority band");
+        RequireDefined(overrides.DeadlineBehavior, nameof(overrides), "DeadlineBehavior", "a deadline behavior");
+        RequireDefined(overrides.AlertProfile, nameof(overrides), "AlertProfile", "an alert profile");
         // A level with no member would record nothing, not even the failures an alert profile reads.
-        if (overrides.EventRecording is { } recording && !Enum.IsDefined(recording))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(overrides),
-                $"EventRecording override {(int)recording} is not a recording level: use Failures or Audit."
-            );
-        }
+        RequireDefined(overrides.EventRecording, nameof(overrides), "EventRecording", "a recording level: use Failures or Audit");
 
         if (overrides.MaxAttempts is <= 0 or > JobDefinitionRegistration.MaxMaxAttempts)
         {
@@ -194,6 +150,15 @@ internal sealed class UpdateDefinitionOverridesHandler(GetDefinitionIdHandler ge
             DisplayName = overrides.DisplayName.Truncate(ActaTextLimits.DefinitionDisplayName),
             Description = overrides.Description.Truncate(ActaTextLimits.DefinitionDescription),
         };
+    }
+
+    private static void RequireDefined<TCode>(TCode? code, string paramName, string name, string what)
+        where TCode : struct, Enum
+    {
+        if (code is { } value && !Enum.IsDefined(value))
+        {
+            throw new ArgumentOutOfRangeException(paramName, $"{name} override {value:D} is not {what}.");
+        }
     }
 }
 

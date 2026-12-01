@@ -9,8 +9,8 @@ internal sealed class ListCalendarSchedulesHandler(IDbSession session)
                 "ListCalendarSchedules",
                 cmd =>
                 {
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, query.NamespaceId));
-                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Calendar.CalendarName, query.CalendarName));
+                    cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceId, query.NamespaceId);
+                    cmd.Add(session.Dialect, ActaSchema.Calendar.CalendarName, query.CalendarName);
                 },
                 DbProjectionResolver.Resolve<DueSchedule>(),
                 ct

@@ -13,11 +13,11 @@ internal sealed class AcquireLockHandler(IDbSession session)
             new StoreCommand("AcquireLock"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.NamespaceId, command.NamespaceId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.LockKey, command.Key));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.JobId, command.OwnerJobId));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.LeaseTtlSeconds, (int)command.Ttl.TotalSeconds));
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.HoldToken, holdToken));
+                cmd.Add(session.Dialect, ActaSchema.Lock.NamespaceId, command.NamespaceId);
+                cmd.Add(session.Dialect, ActaSchema.Lock.LockKey, command.Key);
+                cmd.Add(session.Dialect, ActaSchema.Lock.JobId, command.OwnerJobId);
+                cmd.Add(session.Dialect, ActaSchema.Sql.LeaseTtlSeconds, (int)command.Ttl.TotalSeconds);
+                cmd.Add(session.Dialect, ActaSchema.Lock.HoldToken, holdToken);
             },
             static _ => true,
             ct
