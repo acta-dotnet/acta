@@ -1093,10 +1093,9 @@ sealed record Acta.GetWorkerResponse
     System.String? EngineVersion { get;init; }
 sealed class Acta.HandlerActivationException : Acta.ActaException
     .ctor(System.Type handlerType, System.Exception innerException)
-sealed class Acta.HandlerCancelException : Acta.HandlerControlException
-abstract class Acta.HandlerControlException : Acta.JobControlException
-sealed class Acta.HandlerFailException : Acta.HandlerControlException
-sealed class Acta.HandlerPauseException : Acta.HandlerControlException
+sealed class Acta.HandlerCancelException : Acta.JobControlException
+sealed class Acta.HandlerFailException : Acta.JobControlException
+sealed class Acta.HandlerPauseException : Acta.JobControlException
 interface Acta.IActaBuilder
     Acta.IActaBuilder AddPayloadSerializer<TSerializer>() where TSerializer : class, Acta.IJobPayloadSerializer
     Acta.IActaBuilder AddPipelineBehavior<TBehavior>(Microsoft.Extensions.DependencyInjection.ServiceLifetime lifetime = Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped) where TBehavior : class, Acta.IJobPipelineBehavior

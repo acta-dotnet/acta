@@ -5,7 +5,7 @@ namespace Acta;
 /// attempt is not retried and the failure budget is untouched. Distinct from a thrown exception, which
 /// is recorded as an unhandled failure.
 /// </summary>
-public sealed class HandlerFailException : HandlerControlException
+public sealed class HandlerFailException : JobControlException
 {
     internal HandlerFailException(string? reasonMessage)
         : base(reasonMessage) { }

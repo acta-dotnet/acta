@@ -46,6 +46,8 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 
 **Match an oversized request by its status, 413, not by its title**: enqueue job, update job input and raise job signal answered with titles of their own, `Input too large.` and `Signal value too large.`. Every route now answers `Request body too large.`, the title the OpenAPI document already gave for all of them. The status and the detail are unchanged.
 
+**Catch `JobControlException`, or `HandlerFailException`, `HandlerCancelException` and `HandlerPauseException` by name, where a catch named `HandlerControlException`**: the abstract class between them is gone, and the three derive from `JobControlException` directly.
+
 ### Additions
 
 - PostgreSQL 16 is supported. CI runs the conformance suite on 16, 17, 18 and 19.
