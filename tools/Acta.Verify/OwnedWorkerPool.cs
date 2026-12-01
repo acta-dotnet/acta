@@ -49,10 +49,11 @@ internal sealed class OwnedWorkerPool : IDisposable
     /// Counts the controller's own host as the trial's one worker, with no process of its own: its settings, and its
     /// liveness until the host starts stopping, which a faulted worker pipeline makes it do. The trial disposes the host.
     /// </summary>
-    public void AdoptInProcess(IHost host)
+    public void AdoptInProcess(IHost host, OwnedProvider trial)
     {
         _inProcess = host.Services.GetRequiredService<IHostApplicationLifetime>();
         Settings = WorkerSettings.From(host.Services.GetRequiredService<IOptions<JobsOptions>>().Value);
+        trial.RecordWorker(Settings);
     }
 
     public void Dispose()

@@ -28,6 +28,24 @@ internal sealed class OwnedProvider : IAsyncDisposable
     /// <summary>Acta's table or view <paramref name="name"/> as a statement on this trial names it.</summary>
     public string Table(string name) => SchemaQualifier.Qualify(Dialect, LedgerSchema, name);
 
+    private readonly object _workerWindowLock = new();
+
+    /// <summary>
+    /// How long past a lease's lapse a live worker of this trial could still have left it unreclaimed: the longest
+    /// lease plus heartbeat of any worker that reported its settings. A recovery pass falls due one lease
+    /// after the last and a beat takes it, so one is taken within that window; zero until a worker reports.
+    /// </summary>
+    public TimeSpan ReclaimWindow { get; private set; }
+
+    /// <summary>Records what a worker of this trial resolved, widening <see cref="ReclaimWindow"/> to cover it.</summary>
+    public void RecordWorker(WorkerSettings settings)
+    {
+        lock (_workerWindowLock)
+        {
+            ReclaimWindow = TimeSpan.FromSeconds(Math.Max(ReclaimWindow.TotalSeconds, settings.LeaseSeconds + settings.HeartbeatSeconds));
+        }
+    }
+
     public string? ContainerId { get; private set; }
     public IReadOnlyList<string> ClusterContainerIds => _clusterContainers;
     public IReadOnlyList<string> NodeConnectionStrings => _nodeConnectionStrings;

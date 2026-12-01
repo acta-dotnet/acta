@@ -154,7 +154,7 @@ internal static class LoadTrial
         using var workers = new OwnedWorkerPool();
         if (inProcess)
         {
-            workers.AdoptInProcess(host);
+            workers.AdoptInProcess(host, state);
         }
         else if (spec.Mode == LoadMode.Stream)
         {

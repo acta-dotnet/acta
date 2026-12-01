@@ -7,6 +7,7 @@ namespace Acta.Verify;
 internal sealed class OwnedWorker : IDisposable
 {
     private readonly Process _process;
+    private readonly OwnedProvider? _trial;
     private readonly Task _output;
     private readonly Task _error;
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -14,9 +15,10 @@ internal sealed class OwnedWorker : IDisposable
     private bool _contractRejected;
     private int _droppedWakeups;
 
-    private OwnedWorker(Process process)
+    private OwnedWorker(Process process, OwnedProvider? trial = null)
     {
         _process = process;
+        _trial = trial;
         _output = DrainAsync(process.StandardOutput, true);
         _error = DrainAsync(process.StandardError, false);
     }
@@ -85,6 +87,10 @@ internal sealed class OwnedWorker : IDisposable
     public async Task ReadyAsync(CancellationToken ct)
     {
         await _ready.Task.WaitAsync(ReadyTimeout, ct);
+        if (Settings is { } settings)
+        {
+            _trial?.RecordWorker(settings);
+        }
     }
 
     private async Task DrainAsync(StreamReader reader, bool readiness)
@@ -227,7 +233,7 @@ internal sealed class OwnedWorker : IDisposable
         {
             process.ProcessorAffinity = (nint)mask;
         }
-        return new OwnedWorker(process);
+        return new OwnedWorker(process, provider);
     }
 
     public static OwnedWorker Effects(EffectService effects)

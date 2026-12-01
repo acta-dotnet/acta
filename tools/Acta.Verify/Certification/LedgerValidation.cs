@@ -121,12 +121,6 @@ internal static partial class LedgerValidation
         await using var connection = await trial.OpenAsync(ct);
         // {s} stands where a table's name follows, so it is the qualifier rendered without the name.
         var prefix = trial.Table("");
-        var now = trial.Provider switch
-        {
-            "sqlite" => "CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)",
-            "mssql" => "SYSUTCDATETIME()",
-            _ => "now()",
-        };
         List<Check> checks = [];
         List<string> violated = [];
         Dictionary<string, double> counts = new(StringComparer.Ordinal);
@@ -142,11 +136,7 @@ internal static partial class LedgerValidation
             {
                 continue;
             }
-            var (rows, total) = await ReadAsync(
-                connection,
-                query.Sql.Replace("{s}", prefix, StringComparison.Ordinal).Replace("{now}", now, StringComparison.Ordinal),
-                ct
-            );
+            var (rows, total) = await ReadAsync(connection, Render(query.Sql, prefix, trial.Provider, trial.ReclaimWindow), ct);
             if (query.Kind is CheckKind.Measured or CheckKind.Inverted)
             {
                 landed |= query.Kind == CheckKind.Inverted && total > 0;
@@ -180,6 +170,23 @@ internal static partial class LedgerValidation
         }
         await RateContractAsync(connection, prefix, checks, violated, ct);
         return new([.. checks], violated, landed, counts);
+    }
+
+    /// <summary>
+    /// A check's statement for <paramref name="provider"/>: <c>{s}</c> becomes <paramref name="prefix"/>, and
+    /// <c>{reclaim_due}</c> the instant <paramref name="window"/> after <c>r.lease_expires_at_utc</c> in the provider's
+    /// instant encoding.
+    /// </summary>
+    internal static string Render(string sql, string prefix, string provider, TimeSpan window)
+    {
+        var milliseconds = ((long)Math.Ceiling(window.TotalMilliseconds)).ToString(CultureInfo.InvariantCulture);
+        var due = provider switch
+        {
+            "sqlite" => $"(r.lease_expires_at_utc + {milliseconds})",
+            "mssql" => $"DATEADD(MILLISECOND, {milliseconds}, r.lease_expires_at_utc)",
+            _ => $"(r.lease_expires_at_utc + {milliseconds} * INTERVAL '1 millisecond')",
+        };
+        return sql.Replace("{s}", prefix, StringComparison.Ordinal).Replace("{reclaim_due}", due, StringComparison.Ordinal);
     }
 
     private static async Task<(List<(string Column, object? Value)[]> Rows, int Total)> ReadAsync(

@@ -15,6 +15,7 @@ public sealed class CertificationTests
     private const byte Job = (byte)EntityCode.Job;
     private const byte Succeeded = (byte)EventCode.JobExecutionSucceeded;
     private const byte Note = (byte)EventCode.JobNoteRecorded;
+    private const byte Executing = (byte)JobStatusCode.Executing;
 
     [Fact]
     public void Namespace_isolation_names_an_attempt_that_ran_on_another_namespaces_worker()
@@ -44,6 +45,63 @@ public sealed class CertificationTests
         }
 
         Assert.Equal([101L], jobs);
+    }
+
+    [Fact]
+    public void No_stranded_work_exempts_a_system_job_only_when_no_worker_beat_past_its_reclaim_window()
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        // Every instant is milliseconds and the window is 5000. Each job is in a namespace of its own, with one worker whose last
+        // beat is the namespace's newest. Every lease lapsed at 10000, so a reclaim was due by 15000.
+        // 1 sys, last beat 9500: the workers stopped before the lease lapsed, so none could reclaim it.
+        // 2 sys, last beat 12000: a beat after the lapse, but before a recovery pass fell due.
+        // 3 sys, last beat 15001: a beat after the window, so a pass ran and left it Executing.
+        // 4 user, last beat 9500: a user job is never exempt.
+        // 5 sys, no worker in its namespace: nothing ever beat.
+        // 6 sys, lease live at 30000 and a beat at 20000: not lapsed yet, so no beat is past its window.
+        // 7 user, lease live: a user job is never exempt.
+        // 8 sys, last beat 15000 exactly: the window's own end is not past it.
+        Execute(
+            db,
+            $"""
+            CREATE TABLE jobs (job_id INTEGER, namespace_id INTEGER, definition_id INTEGER);
+            CREATE TABLE definitions (definition_id INTEGER, definition_name TEXT);
+            CREATE TABLE jobs_state (job_id INTEGER, job_status_code INTEGER, leased_by_worker_id INTEGER, lease_expires_at_utc INTEGER);
+            CREATE TABLE workers (worker_id INTEGER, namespace_id INTEGER, last_seen_at_utc INTEGER);
+            INSERT INTO definitions VALUES (1, 'sys.alerts'), (2, 'user.work');
+            INSERT INTO jobs VALUES (1, 1, 1), (2, 2, 1), (3, 3, 1), (4, 4, 2), (5, 5, 1), (6, 6, 1), (7, 7, 2), (8, 8, 1);
+            INSERT INTO jobs_state VALUES
+                (1, {Executing}, 11, 10000), (2, {Executing}, 12, 10000), (3, {Executing}, 13, 10000), (4, {Executing}, 14, 10000),
+                (5, {Executing}, 15, 10000), (6, {Executing}, 16, 30000), (7, {Executing}, 17, 30000), (8, {Executing}, 18, 10000);
+            INSERT INTO workers VALUES (21, 1, 9500), (22, 2, 12000), (23, 3, 15001), (24, 4, 9500), (26, 6, 20000), (28, 8, 15000);
+            """
+        );
+
+        Assert.Equal([3L, 4L, 7L], StrandedJobs(db, TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public void No_stranded_work_without_a_reported_window_exempts_only_a_job_no_worker_outlived()
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        // A trial whose workers reported no settings has a zero window: a beat after the lapse is a beat past it.
+        Execute(
+            db,
+            $"""
+            CREATE TABLE jobs (job_id INTEGER, namespace_id INTEGER, definition_id INTEGER);
+            CREATE TABLE definitions (definition_id INTEGER, definition_name TEXT);
+            CREATE TABLE jobs_state (job_id INTEGER, job_status_code INTEGER, leased_by_worker_id INTEGER, lease_expires_at_utc INTEGER);
+            CREATE TABLE workers (worker_id INTEGER, namespace_id INTEGER, last_seen_at_utc INTEGER);
+            INSERT INTO definitions VALUES (1, 'sys.alerts');
+            INSERT INTO jobs VALUES (1, 1, 1), (2, 2, 1);
+            INSERT INTO jobs_state VALUES (1, {Executing}, 11, 10000), (2, {Executing}, 12, 10000);
+            INSERT INTO workers VALUES (21, 1, 10000), (22, 2, 10001);
+            """
+        );
+
+        Assert.Equal([2L], StrandedJobs(db, TimeSpan.Zero));
     }
 
     [Fact]
@@ -231,6 +289,21 @@ public sealed class CertificationTests
         var statement = CertifySql().Split(";\n").Single(chunk => chunk.Contains($"'{name}' AS check_name", StringComparison.Ordinal));
         return string.Join('\n', statement.Split('\n').Where(line => !line.TrimStart().StartsWith("--", StringComparison.Ordinal)))
             .Replace("{s}", "", StringComparison.Ordinal);
+    }
+
+    private static List<long> StrandedJobs(SqliteConnection db, TimeSpan window)
+    {
+        using var command = db.CreateCommand();
+        command.CommandText = LedgerValidation.Render(Check("no-stranded-work"), "", "sqlite", window);
+        using var reader = command.ExecuteReader();
+        List<long> jobs = [];
+        while (reader.Read())
+        {
+            jobs.Add(reader.GetInt64(reader.GetOrdinal("job_id")));
+        }
+
+        jobs.Sort();
+        return jobs;
     }
 
     private static void Execute(SqliteConnection db, string sql)

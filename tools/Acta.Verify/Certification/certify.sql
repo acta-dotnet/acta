@@ -12,7 +12,8 @@
 -- not seed returns zero rows.
 --
 -- `{s}` is the schema prefix: the trial's schema on PostgreSQL and SQL Server, `main.acta_` on SQLite.
--- `{now}` is the database clock in the dialect's instant encoding. The runner substitutes both.
+-- `{reclaim_due}` is the instant, in the dialect's instant encoding, one reclaim window after `r.lease_expires_at_utc`:
+-- the trial's longest lease plus heartbeat. The runner substitutes both.
 --
 -- Every code literal names its member, `4 /* EntityCode.Job */`, and CertificationTests checks each value
 -- against Acta's enums. The attempt endings are the four job.execution-* events and job.failed: one per ended attempt.
@@ -101,15 +102,21 @@ WHERE  e.entity_code = 4 /* EntityCode.Job */
 -- completeness is the invariant that must hold here; each job's expected outcome belongs to the
 -- harness's outcome check, which reconciles every logical job against its model.
 --
--- One exception: a system recurring job whose lease is still live. A trial's workers stop with the
--- trial, and sys.alerts fires on every minute, so a check that follows a fire meets an attempt whose
--- lease has not yet lapsed. A system job stuck behind a lapsed lease still fails the check.
+-- One exception: a system job no live worker had the chance to reclaim. A trial's workers stop with
+-- the trial, and sys.alerts fires on every minute, so a check that follows a fire meets an attempt
+-- the stop left behind, whose lease then lapses before the check reads it. A worker reclaims a
+-- lapsed lease within a window of it (a recovery pass falls due one lease after the last, and a
+-- heartbeat takes it), so the attempt is exempt unless a worker of its namespace beat after that
+-- window: a beat that late says a pass ran, and a pass reclaims every lapsed lease. A user job
+-- left Executing always fails.
 SELECT 'no-stranded-work' AS check_name, r.job_id, r.job_status_code, r.leased_by_worker_id
 FROM   {s}jobs_state r
 JOIN   {s}jobs j ON j.job_id = r.job_id
 JOIN   {s}definitions d ON d.definition_id = j.definition_id
 WHERE  r.job_status_code = 50 /* JobStatusCode.Executing */
-  AND  NOT (d.definition_name LIKE 'sys.%' AND r.lease_expires_at_utc > {now});
+  AND  NOT (d.definition_name LIKE 'sys.%'
+            AND NOT EXISTS (SELECT 1 FROM {s}workers w
+                            WHERE w.namespace_id = j.namespace_id AND w.last_seen_at_utc > {reclaim_due}));
 
 -- ---------------------------------------------------------------------------------------------
 -- 5. expected outcome per job shape                      [retired]
