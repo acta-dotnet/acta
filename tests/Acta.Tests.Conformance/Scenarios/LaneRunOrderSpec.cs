@@ -21,6 +21,9 @@ namespace Acta.Tests.Conformance.Scenarios;
 [Deploys("lane-defined", "lane-doomed", "lane-step")]
 public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<LaneRunOrderSpec>>
 {
+    // A fact holds a lane head's state row until a verb waits on it, which would stall any spec that scans jobs_state.
+    protected override bool OwnSchema => true;
+
     private int NamespaceId => Runtime.RegisteredNamespaceIds[TestNamespace];
 
     [Fact(DisplayName = "Of two sessions enqueueing into one lane, the one that commits later takes the higher position and runs second")]

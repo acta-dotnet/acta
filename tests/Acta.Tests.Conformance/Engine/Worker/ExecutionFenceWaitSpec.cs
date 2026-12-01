@@ -22,6 +22,10 @@ namespace Acta.Tests.Conformance.Engine.Worker;
 [Deploys("add-numbers")]
 public sealed class ExecutionFenceWaitSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<ExecutionFenceWaitSpec>>
 {
+    // Each fact holds a reclaim's transaction open until a write waits on it: the job's state row, its worker's row and
+    // the event it wrote, which would stall any spec that scans those tables.
+    protected override bool OwnSchema => true;
+
     private int NamespaceId => Runtime.RegisteredNamespaceIds[TestNamespace];
 
     [Theory(DisplayName = "A fenced write that waited on a reclaim of its attempt is refused and writes nothing")]

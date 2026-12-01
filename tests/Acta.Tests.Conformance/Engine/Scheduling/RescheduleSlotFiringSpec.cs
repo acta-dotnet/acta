@@ -75,6 +75,9 @@ public sealed class RescheduleSlotManifest : IJobManifest
 )]
 public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFixture, RescheduleSlotManifest>
 {
+    // A fact holds the slot's state row until a verb waits on it, which would stall any spec that scans jobs_state.
+    protected override bool OwnSchema => true;
+
     // Live schedule cursors are this spec's subject; the harness default would park them.
     protected override bool ParkScheduleSlots => false;
 

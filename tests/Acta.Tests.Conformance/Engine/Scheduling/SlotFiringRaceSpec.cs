@@ -17,6 +17,9 @@ namespace Acta.Tests.Conformance.Engine.Scheduling;
 )]
 public sealed class SlotFiringRaceSpec : ActaRuntimeTestBase<ConformanceFixture, RescheduleSlotManifest>
 {
+    // Each fact holds the slot's state and checkpoint rows until a verb waits on them, which would stall any spec that scans those tables.
+    protected override bool OwnSchema => true;
+
     [Fact(DisplayName = "A trigger that waited on the completion settling its slot reads the firing settled and fires the slot")]
     public async Task A_trigger_behind_the_slot_completion_fires_the_slot()
     {
