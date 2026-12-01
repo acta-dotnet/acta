@@ -42,7 +42,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             .SyntaxProvider.ForAttributeWithMetadataName(
                 JobAttributeMetadataName,
                 predicate: static (node, _) => node is MethodDeclarationSyntax,
-                transform: static (ctx, ct) => TransformMethod(ctx, ct)
+                transform: static (ctx, _) => TransformMethod(ctx)
             )
             .Where(static j => j is not null)
             .Select(static (j, _) => j!);
@@ -51,7 +51,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             .SyntaxProvider.ForAttributeWithMetadataName(
                 JobPayloadFormatDeclarationAttributeMetadataName,
                 predicate: static (node, _) => node is ClassDeclarationSyntax,
-                transform: static (ctx, ct) => TransformPayloadFormat(ctx, ct)
+                transform: static (ctx, _) => TransformPayloadFormat(ctx)
             )
             .Where(static f => f is not null)
             .Select(static (f, _) => f!.Value);
@@ -106,7 +106,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             : ManifestDiagnostics.ScheduleWithoutJob(method, method.Locations.FirstOrDefault() ?? Location.None);
     }
 
-    internal static CustomPayloadFormat? TransformPayloadFormat(GeneratorAttributeSyntaxContext ctx, System.Threading.CancellationToken ct)
+    internal static CustomPayloadFormat? TransformPayloadFormat(GeneratorAttributeSyntaxContext ctx)
     {
         if (ctx.TargetSymbol is not INamedTypeSymbol cls)
         {
@@ -126,7 +126,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         return new CustomPayloadFormat(id, name, implementsSerializer, cls.Locations.FirstOrDefault() ?? Location.None);
     }
 
-    internal static DiscoveredJob? TransformMethod(GeneratorAttributeSyntaxContext ctx, System.Threading.CancellationToken ct)
+    internal static DiscoveredJob? TransformMethod(GeneratorAttributeSyntaxContext ctx)
     {
         if (ctx.TargetSymbol is not IMethodSymbol method)
         {
@@ -192,7 +192,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         var returnModel = AnalyzeReturnType(method, location, parameterModel, diagnostics);
         CheckInputParameters(method, parameterModel, location, diagnostics);
 
-        return BuildDiscoveredJob(method, jobName, attr, diagnostics, parameterModel, returnModel, schedules);
+        return BuildDiscoveredJob(method, location, jobName, attr, diagnostics, parameterModel, returnModel, schedules);
     }
 
     private static bool ReachableInAssembly(Accessibility accessibility) =>
@@ -200,6 +200,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
 
     internal static DiscoveredJob BuildDiscoveredJob(
         IMethodSymbol method,
+        Location location,
         string jobName,
         AttributeData attr,
         List<DiagnosticRecord> diagnostics,
@@ -208,7 +209,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         ImmutableArray<DiscoveredSchedule> schedules
     )
     {
-        var policy = ReadAttributePolicy(attr, diagnostics, method.Locations.FirstOrDefault() ?? Location.None);
+        var policy = ReadAttributePolicy(attr, diagnostics, location);
 
         var inputType = parameterModel.InputType;
         var takesArguments = parameterModel.InputParameters.Length > 1;
@@ -226,15 +227,11 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         // The runtime stores both contract type names in ASCII columns; a collapsed marker result is never stored.
         if (inputType is not null && !IsAsciiContractType(inputType))
         {
-            diagnostics.Add(
-                ManifestDiagnostics.NonAsciiContractType(method, "input", inputType, method.Locations.FirstOrDefault() ?? Location.None)
-            );
+            diagnostics.Add(ManifestDiagnostics.NonAsciiContractType(method, "input", inputType, location));
         }
         if (resultType is not null && !IsAsciiContractType(resultType))
         {
-            diagnostics.Add(
-                ManifestDiagnostics.NonAsciiContractType(method, "result", resultType, method.Locations.FirstOrDefault() ?? Location.None)
-            );
+            diagnostics.Add(ManifestDiagnostics.NonAsciiContractType(method, "result", resultType, location));
         }
 
         // `Format` is the both-sides shorthand; the per-side overrides win only when it is unset.
@@ -245,7 +242,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         // exempt: on a void handler it silently applies to the input only.
         if (resultType is null && policy.ResultFormat is not null)
         {
-            diagnostics.Add(ManifestDiagnostics.ResultFormatOnVoidHandler(method, method.Locations.FirstOrDefault() ?? Location.None));
+            diagnostics.Add(ManifestDiagnostics.ResultFormatOnVoidHandler(method, location));
         }
 
         // No input parameter (zero-input handler) ⇒ none format, same as a parameterless data-less
@@ -258,24 +255,18 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         var resultFormatName = resultType is null ? null : resultExplicit ?? InferPayloadFormatName(resultType, isInput: false);
         if (takesArguments && inputFormatName is "none" or "bytes")
         {
-            diagnostics.Add(
-                ManifestDiagnostics.ArgumentsFormat(method, inputFormatName, method.Locations.FirstOrDefault() ?? Location.None)
-            );
+            diagnostics.Add(ManifestDiagnostics.ArgumentsFormat(method, inputFormatName, location));
         }
-
-        var eventRecordingName = policy.EventRecordingName ?? DefaultEventRecordingName;
 
         // A scheduled definition seeds its slot from a fabricated default input (`new TIn()`).
         // A TIn without an accessible parameterless ctor cannot be fabricated, nor can an argument record.
         if (!schedules.IsDefaultOrEmpty && takesArguments)
         {
-            diagnostics.Add(ManifestDiagnostics.ScheduledArguments(method, method.Locations.FirstOrDefault() ?? Location.None));
+            diagnostics.Add(ManifestDiagnostics.ScheduledArguments(method, location));
         }
         else if (!schedules.IsDefaultOrEmpty && inputType is not null && !HasAccessibleParameterlessCtor(inputType))
         {
-            diagnostics.Add(
-                ManifestDiagnostics.ScheduledInputNotConstructible(method, inputType, method.Locations.FirstOrDefault() ?? Location.None)
-            );
+            diagnostics.Add(ManifestDiagnostics.ScheduledInputNotConstructible(method, inputType, location));
         }
 
         // Operator-tooling shape hint, json inputs only: any other format has no object shape to
@@ -306,14 +297,14 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             RateLimit: policy.RateLimit,
             RateName: policy.RateName,
             Lane: policy.Lane,
-            EventRecordingName: eventRecordingName,
+            EventRecordingName: policy.EventRecordingName,
             StatesEventRecording: attr.NamedArguments.Any(a => a.Key == "EventRecording"),
             AlertProfileName: policy.AlertProfileName,
             FiringFailurePolicyName: policy.FiringFailurePolicyName,
             ScheduledDeliveryName: policy.ScheduledDeliveryName,
             TenantRequirementId: policy.TenantRequirementId,
             InputTemplateJson: inputTemplateJson,
-            Backoff: policy.Backoff,
+            Backoff: policy.BackoffExpression,
             ExecutionTimeoutSeconds: policy.ExecutionTimeoutSeconds,
             DeadlineSeconds: policy.DeadlineSeconds,
             DeadlineBehaviorId: policy.DeadlineBehaviorId,
@@ -324,36 +315,10 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             DisplayName: policy.DisplayName,
             Description: policy.Description,
             Schedules: schedules,
-            Location: method.Locations.FirstOrDefault() ?? Location.None,
+            Location: location,
             Diagnostics: [.. diagnostics]
         );
     }
-
-    internal sealed record AttributePolicy(
-        string? Format,
-        string? InputFormat,
-        string? ResultFormat,
-        string PriorityName,
-        int MaxAttempts,
-        int? ConcurrencyLimit,
-        string? RateLimit,
-        string? RateName,
-        string? Lane,
-        string? EventRecordingName,
-        string AlertProfileName,
-        string FiringFailurePolicyName,
-        string ScheduledDeliveryName,
-        byte TenantRequirementId,
-        string? Backoff,
-        int? ExecutionTimeoutSeconds,
-        int? DeadlineSeconds,
-        byte DeadlineBehaviorId,
-        int? JobRetentionSeconds,
-        string? AlertChannelName,
-        string? RunbookUrl,
-        string? DisplayName,
-        string? Description
-    );
 
     internal static void Emit(
         SourceProductionContext spc,

@@ -147,6 +147,6 @@ internal readonly record struct ExcludedRange(DateOnly? FromDate, DateOnly? ToDa
 {
     public (DateTime StartUtc, DateTime EndUtc) Resolve(TimeZoneInfo zone) =>
         FromDate is { } from
-            ? (ZonedTime.Day(from, zone).StartUtc, ZonedTime.Day(ToDate!.Value, zone).EndUtc)
+            ? (ZonedTime.ToUtc(from, TimeOnly.MinValue, zone), ZonedTime.ToUtc(ToDate!.Value.AddDays(1), TimeOnly.MinValue, zone))
             : (FromInstant!.Value, ToInstant!.Value);
 }

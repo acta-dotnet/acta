@@ -3,19 +3,18 @@ using System.Data.Common;
 namespace Acta;
 
 /// <summary>
-/// What the two enqueue handlers share: canonicalizing and validating a row, translating the routines' guard
-/// rejections, and the wake rule.
+/// What the two enqueue handlers share: preparing a request's row, translating the routines' guard rejections, and
+/// the wake rule.
 /// </summary>
 internal static class JobEnqueue
 {
     /// <summary>
-    /// Normalizes and validates one request, caps its payload, and canonicalizes it into the row the routine
-    /// takes; <paramref name="index"/> names the row in a batch's messages.
+    /// Normalizes and validates one request, caps its payload, and copies the normalized request into the row the
+    /// routine takes.
     /// </summary>
     public static (EnqueueJobRequest Request, JobEnqueueValues Row) Prepare(
         EnqueueJobRequest request,
         string paramName,
-        int index,
         int maxInlinePayloadBytes
     )
     {
@@ -25,107 +24,23 @@ internal static class JobEnqueue
             throw new PayloadTooLargeException("enqueue input", request.Input.Data.Length, maxInlinePayloadBytes);
         }
 
-        var row = Canonicalize(
-            new JobEnqueueValues(
-                NamespaceName: request.JobNamespace,
-                JobName: request.JobName,
-                Input: request.Input,
-                PriorityOverride: request.Priority,
-                IdempotencyKey: request.IdempotencyKey,
-                CorrelationKey: request.CorrelationKey,
-                Tags: request.Tags,
-                ConcurrencyKey: request.ConcurrencyKey,
-                NextRunAtUtc: request.NextRunAtUtc,
-                DelaySeconds: request.DelaySeconds,
-                ParentJobId: request.ParentJobId,
-                TenantName: request.TenantName,
-                OverrideParentTenant: request.OverrideParentTenant,
-                Lane: request.Lane
-            )
+        var row = new JobEnqueueValues(
+            NamespaceName: request.JobNamespace,
+            JobName: request.JobName,
+            Input: request.Input,
+            PriorityOverride: request.Priority,
+            IdempotencyKey: request.IdempotencyKey,
+            CorrelationKey: request.CorrelationKey,
+            Tags: request.Tags,
+            ConcurrencyKey: request.ConcurrencyKey,
+            NextRunAtUtc: request.NextRunAtUtc,
+            DelaySeconds: request.DelaySeconds,
+            ParentJobId: request.ParentJobId,
+            TenantName: request.TenantName,
+            OverrideParentTenant: request.OverrideParentTenant,
+            Lane: request.Lane
         );
-        ValidateRow(row, index);
         return (request, row);
-    }
-
-    /// <summary>
-    /// Names fold to lowercase outside the <c>sys</c> reservation; keys keep their case, and the idempotency key may
-    /// not start with <c>sys.</c>.
-    /// </summary>
-    internal static JobEnqueueValues Canonicalize(JobEnqueueValues row)
-    {
-        IReadOnlyList<TagInput>? tags = row.Tags?.Select((t, i) => TagInput.Normalize(t, $"Tags[{i}]")).ToList();
-
-        return row with
-        {
-            NamespaceName = NameSyntax.Canonicalize(row.NamespaceName, nameof(row.NamespaceName), reserveSystem: true),
-            JobName = NameSyntax.Canonicalize(row.JobName, nameof(row.JobName), NameSyntax.ExtendedMaxLength, reserveSystem: true),
-            IdempotencyKey = row.IdempotencyKey is null
-                ? null
-                : IdempotencyKey.Canonicalize(row.IdempotencyKey, nameof(row.IdempotencyKey)),
-            CorrelationKey = row.CorrelationKey is null
-                ? null
-                : KeySyntax.Canonicalize(row.CorrelationKey, nameof(row.CorrelationKey), NameSyntax.DefaultMaxLength),
-            ConcurrencyKey = row.ConcurrencyKey is null ? null : KeySyntax.Canonicalize(row.ConcurrencyKey, nameof(row.ConcurrencyKey)),
-            TenantName = row.TenantName is null
-                ? null
-                : NameSyntax.Canonicalize(row.TenantName, nameof(row.TenantName), NameSyntax.ExtendedMaxLength, reserveSystem: true),
-            Lane = row.Lane is null
-                ? null
-                : NameSyntax.Canonicalize(row.Lane, nameof(row.Lane), NameSyntax.ExtendedMaxLength, reserveSystem: true),
-            Tags = tags,
-        };
-    }
-
-    /// <summary>
-    /// The absolute (NextRunAtUtc) and relative (DelaySeconds) delayed-enqueue channels are
-    /// mutually exclusive; the SQL COALESCE would silently prefer the absolute one, so reject the
-    /// ambiguity here rather than pick a winner. A negative delay is meaningless (the routine
-    /// clamps null to immediate).
-    /// </summary>
-    internal static void ValidateRow(JobEnqueueValues row, int index)
-    {
-        if (row.NextRunAtUtc is not null && row.DelaySeconds is not null)
-        {
-            throw new ArgumentException(
-                $"Enqueue row at index {index} sets both NextRunAtUtc and DelaySeconds. "
-                    + "Use an absolute instant or a relative delay, not both.",
-                nameof(row)
-            );
-        }
-
-        if (row.DelaySeconds is < 0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(row),
-                row.DelaySeconds,
-                $"Enqueue row at index {index} has a negative DelaySeconds."
-            );
-        }
-
-        if (row.ParentJobId is <= 0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(row),
-                row.ParentJobId,
-                $"Enqueue row at index {index} has a non-positive ParentJobId."
-            );
-        }
-
-        if (row.Tags is { Count: > 1 } tags)
-        {
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var tag in tags)
-            {
-                if (!seen.Add(tag.Name))
-                {
-                    throw new ArgumentException(
-                        $"Enqueue row at index {index} has duplicate tag name '{tag.Name}'. "
-                            + "tags's (job_id, name) PK requires unique names per job.",
-                        nameof(row)
-                    );
-                }
-            }
-        }
     }
 
     /// <summary>

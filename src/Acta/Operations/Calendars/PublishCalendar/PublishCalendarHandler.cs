@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 
 namespace Acta;
 
@@ -220,7 +219,7 @@ internal sealed class PublishCalendarHandler(
     private static bool Retimes(DueSchedule s) => s.Status != ScheduleStatusCode.Orphaned && s.Readable;
 
     /// <summary>A bound schedule's path, the way <see cref="ScheduleLookup"/> addresses it.</summary>
-    internal static string Path(DueSchedule s) => $"{s.NamespaceName}/{s.DefinitionName}/{s.ScheduleName}";
+    private static string Path(DueSchedule s) => $"{s.NamespaceName}/{s.DefinitionName}/{s.ScheduleName}";
 
     /// <summary>
     /// The source with the candidate in place of the family wherever the timing names <paramref name="calendarName"/> in

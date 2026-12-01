@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Acta;
+namespace Acta.Emit.Shared.Sql;
 
 internal static partial class CodeDecodeSql
 {

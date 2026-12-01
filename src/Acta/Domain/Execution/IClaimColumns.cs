@@ -12,8 +12,6 @@ internal interface IClaimColumns
 
     long? ExecutionNumber { get; }
 
-    string? IdempotencyKey { get; }
-
     JobKindCode? JobKindCode { get; }
 
     string? CorrelationKey { get; }

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
-using System.Threading;
 using Microsoft.CodeAnalysis;
 using static Acta.Generators.ActaSchemaGenerator;
 using static Acta.Generators.EntityReader;
@@ -13,7 +12,7 @@ namespace Acta.Generators;
 /// <summary>Reads one <c>[DbTable]</c> entity: its columns, keys, indexes, checks, and foreign keys, with the declaration checks.</summary>
 internal static class EntityReader
 {
-    internal static EntityInfo? Transform(GeneratorAttributeSyntaxContext ctx, CancellationToken ct)
+    internal static EntityInfo? Transform(GeneratorAttributeSyntaxContext ctx)
     {
         if (ctx.TargetSymbol is not INamedTypeSymbol cls)
         {

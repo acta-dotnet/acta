@@ -443,13 +443,12 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
         ILogger? log = null
     )
     {
-        var context = new WorkerContext(null);
+        var context = new WorkerContext(Registration);
         context.WorkerId = 1;
         return new WorkerHeartbeat(
             workers,
             ScriptedSession.Unreachable.GetRequiredService<DefinitionsOperations>(),
             options ?? Options(Interval, LeaseTtlSeconds),
-            Registration,
             context,
             _registry,
             recoveryPass: null!,

@@ -82,7 +82,7 @@ internal static class LedgerEndpoints
                         Query: new ListEventsQuery(
                             IncludeTotal: query.Bool("includeTotal") == true,
                             JobNamespace: query.Text("jobNamespace"),
-                            EventCode: query.EventCode("eventCode"),
+                            EventCode: query.Code("eventCode", EventCodeExtensions.FromCode),
                             TenantName: query.Text("tenantName"),
                             Entity: query.Code("entity", EntityCodeExtensions.FromCode),
                             EntityId: query.Long("entityId"),
@@ -164,7 +164,7 @@ internal static class LedgerEndpoints
                     (
                         Job: RouteKeys.Job(query.Http),
                         Query: new ListEventsQuery(
-                            EventCode: query.EventCode("eventCode"),
+                            EventCode: query.Code("eventCode", EventCodeExtensions.FromCode),
                             PageSize: query.Int("pageSize"),
                             Cursor: query.Text("cursor"),
                             IncludeTotal: query.Bool("includeTotal") ?? false
@@ -198,7 +198,7 @@ internal static class LedgerEndpoints
                         Namespace: query.Route("jobNamespace"),
                         Name: query.Route("jobName"),
                         Query: new ListEventsQuery(
-                            EventCode: query.EventCode("eventCode"),
+                            EventCode: query.Code("eventCode", EventCodeExtensions.FromCode),
                             PageSize: query.Int("pageSize"),
                             Cursor: query.Text("cursor")
                         )

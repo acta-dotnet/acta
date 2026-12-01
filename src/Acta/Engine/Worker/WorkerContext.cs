@@ -6,12 +6,11 @@ namespace Acta;
 /// <summary>
 /// Shared mutable worker state threaded between the initializer (writer) and the claim/dispatch loop and dispatcher
 /// (readers): populated by <see cref="WorkerRuntimeInitializer"/> at startup and consulted on the hot path for the
-/// worker identity, the descriptor for a claimed job, and whether a claimed job is a recurring slot fire. Every
-/// collection stays empty in enqueue-only mode (no <see cref="WorkerRegistration"/>).
+/// worker identity, the descriptor for a claimed job, and whether a claimed job is a recurring slot fire.
 /// </summary>
-internal sealed class WorkerContext(WorkerRegistration? workerRegistration)
+internal sealed class WorkerContext(WorkerRegistration workerRegistration)
 {
-    public WorkerRegistration? WorkerRegistration { get; } = workerRegistration;
+    public WorkerRegistration WorkerRegistration { get; } = workerRegistration;
 
     /// <summary>The worker namespace's id, set when the worker starts.</summary>
     public int? NamespaceId { get; set; }
@@ -98,8 +97,8 @@ internal sealed class WorkerContext(WorkerRegistration? workerRegistration)
 
     /// <summary>The started worker's namespace with its id: how a test and the testing host address a runtime.</summary>
     public IReadOnlyDictionary<string, int> RegisteredNamespaceIds =>
-        WorkerRegistration is { NamespaceName: var name } && NamespaceId is { } id
-            ? new Dictionary<string, int>(StringComparer.Ordinal) { [name] = id }
+        NamespaceId is { } id
+            ? new Dictionary<string, int>(StringComparer.Ordinal) { [WorkerRegistration.NamespaceName] = id }
             : FrozenDictionary<string, int>.Empty;
 
     /// <summary>The started worker's namespace id and worker id.</summary>
@@ -107,9 +106,7 @@ internal sealed class WorkerContext(WorkerRegistration? workerRegistration)
         this is { NamespaceId: { } namespaceId, WorkerId: { } workerId }
             ? (namespaceId, workerId)
             : throw new InvalidOperationException(
-                WorkerRegistration is null
-                    ? "Worker mode required. Call j.Run<TManifest>(jobNamespace, ...) inside UseActa."
-                    : $"The worker for namespace '{WorkerRegistration.NamespaceName}' has not started. Call InitializeAsync first."
+                $"The worker for namespace '{WorkerRegistration.NamespaceName}' has not started. Call InitializeAsync first."
             );
 
     /// <summary>
@@ -117,9 +114,9 @@ internal sealed class WorkerContext(WorkerRegistration? workerRegistration)
     /// runtime's is refused, so a host of several runtimes never runs one for another.
     /// </summary>
     public (int NamespaceId, int WorkerId) ResolveWorker(string namespaceName) =>
-        WorkerRegistration is { NamespaceName: var own } && own != namespaceName
+        WorkerRegistration.NamespaceName != namespaceName
             ? throw new InvalidOperationException(
-                $"Namespace mismatch: this runtime is registered as the worker for '{own}', not '{namespaceName}'."
+                $"Namespace mismatch: this runtime is registered as the worker for '{WorkerRegistration.NamespaceName}', not '{namespaceName}'."
             )
             : Worker;
 }

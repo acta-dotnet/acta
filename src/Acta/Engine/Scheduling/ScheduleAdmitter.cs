@@ -32,11 +32,6 @@ internal sealed class ScheduleAdmitter(
 
     public async Task RunAsync(string namespaceName, CancellationToken ct)
     {
-        if (context.WorkerRegistration is null)
-        {
-            return;
-        }
-
         // Its own signal, apart from the claim loop's: a shared auto-reset one would take wakes from the claim loop.
         var channel = WorkerWakeupChannel.Admission(namespaceName);
         while (!ct.IsCancellationRequested)
@@ -221,7 +216,7 @@ internal sealed class ScheduleAdmitter(
         foreach (var s in members)
         {
             var e = Evaluate(s, capacity, nowUtc, resolve, log);
-            if (!e.Changes(Cursor(s), s.EvaluationStatus, s.NextEvaluationAtUtc))
+            if (!e.Changes(Cursor(s), s.NextEvaluationAtUtc))
             {
                 checks.Add(AdmitScheduleFiringsValues.Check(ordinal, s.ScheduleId, s.ScheduleName, s.StateVersion, s.ScheduleVersion));
                 continue;
@@ -275,7 +270,7 @@ internal sealed class ScheduleAdmitter(
         var full = s.OutstandingCount >= s.MaxOutstanding;
         var capacity = full && s.FullBehavior != ScheduleFullBehaviorCode.Skip ? AdmissionCapacity.Full : AdmissionCapacity.Available;
         var e = Evaluate(s, capacity, nowUtc, resolve, log);
-        if (!e.Changes(Cursor(s), s.EvaluationStatus, s.NextEvaluationAtUtc))
+        if (!e.Changes(Cursor(s), s.NextEvaluationAtUtc))
         {
             return;
         }

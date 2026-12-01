@@ -14,7 +14,7 @@ namespace Acta;
 internal sealed class AlertDelivery(
     AlertsOperations alerts,
     AlertChannelRegistry channels,
-    IAlertTransportRegistry transports,
+    AlertTransportRegistry transports,
     int maxDeliveryRetries,
     TimeSpan reminderInterval,
     ILogger log
@@ -23,7 +23,7 @@ internal sealed class AlertDelivery(
     private const int DeliverBatchSize = 256;
     private readonly AlertsOperations _alerts = alerts;
     private readonly AlertChannelRegistry _channels = channels;
-    private readonly IAlertTransportRegistry _transports = transports;
+    private readonly AlertTransportRegistry _transports = transports;
     private readonly int _maxDeliveryRetries = maxDeliveryRetries;
     private readonly TimeSpan _reminderInterval = reminderInterval;
     private readonly ILogger _log = log;

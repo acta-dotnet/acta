@@ -38,7 +38,7 @@ public sealed class SessionProviderDiscriminatorSpec : IntegrationSpec<Conforman
         Assert.Equal(ExpectedProvider, db.Provider);
         Assert.Equal(Schema.SchemaName, db.Schema);
 
-        await using var connection = await db.GetConnectionAsync(TestContext.Current.CancellationToken);
+        await using var connection = await db.OpenConnectionAsync(TestContext.Current.CancellationToken);
         Assert.Equal(System.Data.ConnectionState.Open, connection.State);
     }
 

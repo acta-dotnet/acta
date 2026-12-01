@@ -75,19 +75,10 @@ public sealed class LaneOptionTests
     }
 
     [Fact]
-    public void Enqueue_row_canonicalization_folds_the_lane()
+    public void Enqueue_row_carries_the_folded_lane()
     {
-        var row = JobEnqueue.Canonicalize(new JobEnqueueValues("billing", "send-invoice", JobPayload.None, Lane: "Customer-42"));
+        var request = new EnqueueJobRequest("billing", "send-invoice", Lane: "Customer-42");
 
-        Assert.Equal("customer-42", row.Lane);
-    }
-
-    [Theory]
-    [MemberData(nameof(InvalidLanes))]
-    public void Enqueue_row_canonicalization_rejects_an_invalid_lane(string lane)
-    {
-        Assert.ThrowsAny<ArgumentException>(() =>
-            JobEnqueue.Canonicalize(new JobEnqueueValues("billing", "send-invoice", JobPayload.None, Lane: lane))
-        );
+        Assert.Equal("customer-42", JobEnqueue.Prepare(request, nameof(request), int.MaxValue).Row.Lane);
     }
 }

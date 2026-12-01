@@ -148,7 +148,7 @@ internal sealed class WorkerExecutor(
         var job = entry.Claim;
         try
         {
-            var namespaceName = context.WorkerRegistration!.NamespaceName;
+            var namespaceName = context.WorkerRegistration.NamespaceName;
             var (namespaceId, workerId) = context.Worker;
             // The claim's runway ran out before the handler started, behind a stalled write or a busy executor, or the
             // heartbeat found the row gone. The handler never ran, so the job goes back uncharged, and a row that moved

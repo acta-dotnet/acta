@@ -8,8 +8,8 @@ namespace Acta;
 /// by file stem, unique per dialect, so a caller names <c>GetOverview</c> and never its folder. Ordered DDL migrations are not
 /// catalog resources and stay in the provider under <c>Migrations/</c>; routine and operator-view sources are not either,
 /// because their bodies reach a database only inside a migration. Lookups never fall back across dialects; loading a stem with
-/// no file throws. Rendered text substitutes <c>{{schema}}</c> and its lock keys (<see cref="SchemaQualifier"/>), <c>{{now}}</c>
-/// (SQLite's epoch-milliseconds instant), and <c>{{decode:...}}</c> tokens, cached per resource for the process lifetime.
+/// no file throws. Rendered text substitutes <c>{{schema}}</c> and its lock keys (<see cref="SchemaQualifier"/>) and
+/// <c>{{now}}</c> (SQLite's epoch-milliseconds instant), cached per resource for the process lifetime.
 /// </summary>
 internal sealed class SqlResourceCatalog
 {
@@ -74,11 +74,9 @@ internal sealed class SqlResourceCatalog
         var tableRef = OutboxIdentifier.Qualify(table, _schema);
         var text = reader.ReadToEnd();
         // An outbox catalog may carry no schema, and its SQL names none: the token is a ledger resource's.
-        return CodeDecodeSql.RenderDecodeTokens(
-            (_schema is null ? text : SchemaQualifier.Render(text, _dialect, _schema))
-                .Replace("{{table_ref}}", tableRef, StringComparison.Ordinal)
-                .Replace("{{table}}", table, StringComparison.Ordinal)
-                .Replace("{{now}}", "CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)", StringComparison.Ordinal)
-        );
+        return (_schema is null ? text : SchemaQualifier.Render(text, _dialect, _schema))
+            .Replace("{{table_ref}}", tableRef, StringComparison.Ordinal)
+            .Replace("{{table}}", table, StringComparison.Ordinal)
+            .Replace("{{now}}", "CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)", StringComparison.Ordinal);
     }
 }

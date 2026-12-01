@@ -76,7 +76,6 @@ public sealed partial class AotPolicyTests
         new("IProviderSqlSource", new Regex(@"\bIProviderSqlSource\b", RegexOptions.Compiled), Allow()),
         new("DbSqlCommand", new Regex(@"\bDbSqlCommand\b", RegexOptions.Compiled), Allow()),
         new("raw connection bridge", new Regex(@"\bIDbConnectionSession\b", RegexOptions.Compiled), Allow()),
-        new("Acta.Testing raw connection helper", new Regex(@"\bGetConnectionAsync\s*\(", RegexOptions.Compiled), Allow()),
         new("RuntimeParam", new Regex(@"\bRuntimeParam\b", RegexOptions.Compiled), Allow()),
         new("P parameter catalog", new Regex(@"\bP\.", RegexOptions.Compiled), Allow()),
         // Only schema migration, the session's unit of work (a deploy), SQLite, and the PostgreSQL dialect begin

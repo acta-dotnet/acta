@@ -43,10 +43,6 @@ internal static class ZonedTime
         return high;
     }
 
-    /// <summary>The whole local date as a UTC range, its end the next date's start.</summary>
-    public static (DateTime StartUtc, DateTime EndUtc) Day(DateOnly date, TimeZoneInfo zone) =>
-        (ToUtc(date, TimeOnly.MinValue, zone), ToUtc(date.AddDays(1), TimeOnly.MinValue, zone));
-
     public static DateOnly LocalDate(DateTime utc, TimeZoneInfo zone) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone));
 

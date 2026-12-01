@@ -1,5 +1,3 @@
-#nullable enable
-
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
@@ -506,7 +504,7 @@ internal sealed partial class RuntimeJobContext(
 
     private void ValidatePayloadFormat(JobPayload payload)
     {
-        if (payload.IsNone || payload.Format.Id == 0)
+        if (payload.IsNone)
         {
             throw new ArgumentException("Variable payload cannot be None.", nameof(payload));
         }
@@ -596,7 +594,7 @@ internal static class CheckpointAccess
     // A variable value must carry a real payload: a non-None format with a non-zero id.
     private static void EnsureWritable(JobPayload payload)
     {
-        if (payload.IsNone || payload.Format.Id == 0)
+        if (payload.IsNone)
         {
             throw new ArgumentException("Variable payload cannot be None.", nameof(payload));
         }

@@ -201,7 +201,7 @@ public sealed class ScheduleAdmitterLoopTests
             switch (call.Stem)
             {
                 case "GetScheduleHorizon":
-                    return new GetScheduleHorizonRow(horizons[Math.Min(_horizonReads++, horizons.Length - 1)], Now);
+                    return new GetScheduleHorizonResponse(horizons[Math.Min(_horizonReads++, horizons.Length - 1)], Now);
                 case "ListDueSchedules":
                     return dueLists[Math.Min(_dueReads++, dueLists.Length - 1)];
                 case "AdmitScheduleFirings":

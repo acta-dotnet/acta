@@ -13,9 +13,7 @@ namespace Acta;
 /// Owns the worker-runtime startup: the clock-skew check, the descriptor shape checks, the <c>workers</c> row, the
 /// read of the namespace's deployed catalog into the shared <see cref="WorkerContext"/> read on the claim/dispatch hot
 /// path, and on SQLite the release of this machine's ended workers; then the Stopped stamp on a clean shutdown. It writes no namespace, definition, or schedule: a deploy does
-/// (<see cref="CatalogDeployer"/>), and a start refuses a namespace, a version, or a job that no deploy has written. An
-/// enqueue-only runtime (a <c>j.Reference&lt;...&gt;(...)</c> host with no <c>j.Run&lt;...&gt;(...)</c> worker) skips
-/// the worker-row write and leaves the context empty.
+/// (<see cref="CatalogDeployer"/>), and a start refuses a namespace, a version, or a job that no deploy has written.
 /// </summary>
 internal sealed class WorkerRuntimeInitializer(
     DefinitionsOperations definitions,
@@ -23,7 +21,6 @@ internal sealed class WorkerRuntimeInitializer(
     IClockOperations serverClock,
     AlertRoutingCheck? alertRouting,
     IOptions<JobsOptions> options,
-    WorkerRegistration? workerRegistration,
     WorkerContext context,
     RecoveryPass recoveryPass,
     bool singleProcessDatabase,
@@ -39,7 +36,6 @@ internal sealed class WorkerRuntimeInitializer(
     private readonly IClockOperations _serverClock = serverClock;
     private readonly AlertRoutingCheck? _alertRouting = alertRouting;
     private readonly IOptions<JobsOptions> _options = options;
-    private readonly WorkerRegistration? _workerRegistration = workerRegistration;
     private readonly WorkerContext _context = context;
     private readonly ILogger _log = log ?? NullLogger.Instance;
 
@@ -49,12 +45,8 @@ internal sealed class WorkerRuntimeInitializer(
     /// </summary>
     public async Task InitializeAsync(CancellationToken ct, bool debug = false)
     {
-        if (_workerRegistration is null)
-        {
-            return;
-        }
-
-        var ns = _workerRegistration.NamespaceName;
+        var registration = _context.WorkerRegistration;
+        var ns = registration.NamespaceName;
 
         // Fail fast on a skewed host clock before the worker row or any lease math. GetUtcNow needs only
         // the provider (a scalar clock read), not the Acta schema, so it is safe this early.
@@ -65,7 +57,7 @@ internal sealed class WorkerRuntimeInitializer(
         // lease and are never re-run - and nothing surfaces that until a worker actually dies. Say it
         // at startup instead, because someone switching these off to trim overhead is not expecting
         // to have switched off crash recovery.
-        _context.RunsRecovery = SystemJobs.RunsRecovery(_options.Value.RunSystemJobs, _workerRegistration.Relay is not null);
+        _context.RunsRecovery = SystemJobs.RunsRecovery(_options.Value.RunSystemJobs, registration.Relay is not null);
         if (!_context.RunsRecovery)
         {
             ActaLog.CrashRecoveryOff(_log, ns);
@@ -73,7 +65,7 @@ internal sealed class WorkerRuntimeInitializer(
 
         // The shape checks run before the worker row is written: a catalog that fails them must leave no Active
         // worker and no worker.started event behind for a process that will never heartbeat.
-        var descriptors = CatalogRegistrar.CollectDescriptors(_workerRegistration, _options.Value);
+        var descriptors = CatalogRegistrar.CollectDescriptors(registration, _options.Value);
         await StartWorkerAsync(ns, debug, ct);
         try
         {
@@ -312,8 +304,8 @@ internal sealed class WorkerRuntimeInitializer(
 
     /// <summary>
     /// Clean-shutdown counterpart to <see cref="InitializeAsync"/>: marks this process's worker row
-    /// Stopped and records a <c>worker.stopped</c> event. A no-op for enqueue-only runtimes and for a
-    /// worker that never finished registering, in which case <c>mark_dead_workers</c> reaps it as Dead.
+    /// Stopped and records a <c>worker.stopped</c> event. A no-op for a worker that never finished
+    /// registering, in which case <c>mark_dead_workers</c> reaps it as Dead.
     /// </summary>
     public async Task StopAsync(CancellationToken ct)
     {

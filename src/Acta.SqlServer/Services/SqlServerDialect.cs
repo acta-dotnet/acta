@@ -1,7 +1,6 @@
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
-using System.Text.Json;
 using Microsoft.Data.SqlClient;
 
 namespace Acta.SqlServer;

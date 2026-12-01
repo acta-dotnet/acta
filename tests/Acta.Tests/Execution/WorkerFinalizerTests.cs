@@ -189,7 +189,6 @@ public sealed class WorkerFinalizerTests
             services.GetRequiredService<WorkersOperations>(),
             ScriptedSession.Unreachable.GetRequiredService<DefinitionsOperations>(),
             Options.Create(options),
-            context.WorkerRegistration,
             context,
             registry,
             recoveryPass: null!,

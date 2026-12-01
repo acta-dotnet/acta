@@ -97,7 +97,7 @@ internal sealed partial class WorkerFinalizer(
                     try
                     {
                         await FinalizeAsync(entries, apart: true, hostCt);
-                        metrics?.RecordCompletionBatch(context.WorkerRegistration!.NamespaceName, entries.Count);
+                        metrics?.RecordCompletionBatch(context.WorkerRegistration.NamespaceName, entries.Count);
                     }
                     catch (Exception ex)
                     {
@@ -377,7 +377,7 @@ internal sealed partial class WorkerFinalizer(
             job.JobId,
             jobRef,
             descriptor.JobName,
-            context.WorkerRegistration!.NamespaceName,
+            context.WorkerRegistration.NamespaceName,
             job.ExecutionNumber,
             WorkerId,
             job.CorrelationKey
@@ -460,7 +460,7 @@ internal sealed partial class WorkerFinalizer(
     {
         var (entry, completion, _, status) = write;
         var job = entry.Claim;
-        var ns = context.WorkerRegistration!.NamespaceName;
+        var ns = context.WorkerRegistration.NamespaceName;
         var landed = complete.Action == CompleteExecutionsAction.Completed;
         var retired = completion.Reason == EventReason.DefinitionRetired;
         if (!landed)

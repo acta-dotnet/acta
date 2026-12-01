@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -65,7 +64,7 @@ public sealed class ActaSchemaGenerator : IIncrementalGenerator
             .SyntaxProvider.ForAttributeWithMetadataName(
                 DbTableAttr,
                 predicate: static (n, _) => n is ClassDeclarationSyntax,
-                transform: static (ctx, ct) => Transform(ctx, ct)
+                transform: static (ctx, _) => Transform(ctx)
             )
             .Where(static e => e is not null)
             .Select(static (e, _) => e!.Value);

@@ -209,17 +209,4 @@ internal sealed class SqliteSchemaMigrator(SqlProviderOptions options, ILogger<S
         && !string.IsNullOrEmpty(builder.DataSource)
         && !string.Equals(builder.DataSource, ":memory:", StringComparison.Ordinal)
         && !builder.DataSource.StartsWith("file:", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Test-reset path: drops Acta's views and tables, then re-applies.</summary>
-    public static async Task ResetSchemaAsync(SqliteConnection connection, string schemaName, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(connection);
-        ValidateSchema(schemaName, nameof(schemaName));
-        if (connection.State != ConnectionState.Open)
-        {
-            await connection.OpenAsync(ct);
-        }
-
-        await SchemaMigrations.ResetSchemaAsync(connection, schemaName, DialectToken, ProviderAssembly, InstallTransaction.Plain, ct);
-    }
 }

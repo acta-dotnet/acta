@@ -26,7 +26,7 @@ public sealed class CodeGenerator : IIncrementalGenerator
             .SyntaxProvider.ForAttributeWithMetadataName(
                 CodeAttributeMetadataName,
                 predicate: static (node, _) => node is EnumMemberDeclarationSyntax,
-                transform: static (ctx, ct) => TransformField(ctx, ct)
+                transform: static (ctx, _) => TransformField(ctx)
             )
             .Where(static f => f is not null)
             .Select(static (f, _) => f!);
@@ -48,7 +48,7 @@ public sealed class CodeGenerator : IIncrementalGenerator
         context.RegisterSourceOutput(grouped.Collect(), static (spc, families) => EmitCodeManifests(spc, families));
     }
 
-    internal static FieldHit? TransformField(GeneratorAttributeSyntaxContext ctx, System.Threading.CancellationToken ct)
+    internal static FieldHit? TransformField(GeneratorAttributeSyntaxContext ctx)
     {
         if (ctx.TargetSymbol is not IFieldSymbol field)
         {

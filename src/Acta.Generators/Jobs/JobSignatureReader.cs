@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -210,10 +209,7 @@ internal static class JobSignatureReader
             || (
                 resultType is INamedTypeSymbol nested
                 && nested.IsGenericType
-                && (
-                    TypeFullName(nested.ConstructedFrom) == TaskOfTMetadataName
-                    || TypeFullName(nested.ConstructedFrom) == ValueTaskOfTMetadataName
-                )
+                && TypeFullName(nested.ConstructedFrom) is TaskOfTMetadataName or ValueTaskOfTMetadataName
             )
         )
         {
@@ -268,14 +264,7 @@ internal static class JobSignatureReader
             return false;
         }
 
-        // Value types always have an implicit parameterless ctor (or one explicit). For reference
-        // types require an accessible parameterless instance ctor: public or internal.
-        var hasAccessibleParameterlessCtor =
-            type.IsValueType
-            || nt.InstanceConstructors.Any(c =>
-                c.Parameters.IsEmpty && c.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal
-            );
-        if (!hasAccessibleParameterlessCtor)
+        if (!HasAccessibleParameterlessCtor(type))
         {
             return false;
         }

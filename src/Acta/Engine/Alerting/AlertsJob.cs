@@ -18,7 +18,7 @@ internal sealed class AlertsJob(
     AlertsOperations alerts,
     IActaClock clock,
     AlertChannelRegistry channels,
-    IAlertTransportRegistry transports,
+    AlertTransportRegistry transports,
     IOptions<JobsOptions> options,
     ILogger<AlertsJob>? log = null,
     ActaMetrics? metrics = null

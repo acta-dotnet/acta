@@ -86,7 +86,7 @@ internal static class AlertTestOps
             alerts ?? services.GetRequiredService<AlertsOperations>(),
             services.GetRequiredService<IActaClock>(),
             services.GetRequiredService<AlertChannelRegistry>(),
-            services.GetRequiredService<IAlertTransportRegistry>(),
+            services.GetRequiredService<AlertTransportRegistry>(),
             options is null ? services.GetRequiredService<IOptions<JobsOptions>>() : Options.Create(options)
         )
         {

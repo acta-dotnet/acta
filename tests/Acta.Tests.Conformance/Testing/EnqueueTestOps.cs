@@ -1,11 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Acta.Tests.Conformance.Testing;
 
 /// <summary>
-/// Test-support enqueue over the enqueue handlers' inserts with the production row pipeline: canonicalization,
-/// per-row validation, same-batch idempotency-key uniqueness, C#-side ref allocation, and ordinal
-/// reassembly - so specs that build raw rows exercise the same path the handlers run.
+/// Test-support enqueue over the enqueue handlers' inserts with the production row pipeline: each row prepared as the
+/// request it spells, same-batch idempotency-key uniqueness, C#-side ref allocation, and ordinal reassembly - so specs
+/// that build raw rows exercise the same path the handlers run.
 /// </summary>
 internal static class EnqueueTestOps
 {
@@ -15,13 +16,7 @@ internal static class EnqueueTestOps
         CancellationToken ct
     )
     {
-        var canonical = new JobEnqueueValues[rows.Count];
-        for (var i = 0; i < rows.Count; i++)
-        {
-            canonical[i] = JobEnqueue.Canonicalize(rows[i]);
-            JobEnqueue.ValidateRow(canonical[i], i);
-        }
-
+        var canonical = Prepare(services, rows);
         EnqueueJobsHandler.ValidateIdempotencyKeyUniqueness(canonical);
 
         var refs = new Guid[canonical.Length];
@@ -47,4 +42,37 @@ internal static class EnqueueTestOps
 
     public static async Task<EnqueueJobResponse> EnqueueJobAsync(IServiceProvider services, JobEnqueueValues row, CancellationToken ct) =>
         (await EnqueueJobsAsync(services, [row], ct)).Jobs[0];
+
+    /// <summary>
+    /// Each row as <see cref="JobEnqueue.Prepare"/> makes it from the request with the same members, so a spec's row is
+    /// normalized and validated exactly as a caller's request is.
+    /// </summary>
+    public static JobEnqueueValues[] Prepare(IServiceProvider services, IReadOnlyList<JobEnqueueValues> rows)
+    {
+        var maxInlinePayloadBytes = services.GetRequiredService<IOptions<JobsOptions>>().Value.MaxInlinePayloadBytes;
+        var prepared = new JobEnqueueValues[rows.Count];
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            var request = new EnqueueJobRequest(
+                row.NamespaceName,
+                row.JobName,
+                row.Input,
+                row.IdempotencyKey,
+                row.CorrelationKey,
+                row.ConcurrencyKey,
+                row.PriorityOverride,
+                row.NextRunAtUtc,
+                row.DelaySeconds,
+                row.Tags,
+                row.ParentJobId,
+                row.TenantName,
+                row.OverrideParentTenant,
+                row.Lane
+            );
+            (_, prepared[i]) = JobEnqueue.Prepare(request, $"{nameof(rows)}[{i}]", maxInlinePayloadBytes);
+        }
+
+        return prepared;
+    }
 }

@@ -305,7 +305,7 @@ public static class ActaServiceCollectionExtensions
         // real transport, and consumer apps can add more implementations.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAlertTransport, LogAlertTransport>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAlertTransport, SlackAlertTransport>());
-        services.TryAddSingleton<IAlertTransportRegistry, AlertTransportRegistry>();
+        services.TryAddSingleton<AlertTransportRegistry>();
 
         // Ambient JobContext for DI-resolved handlers (e.g. MediatR IRequestHandlers and pipeline
         // behaviors that can't take a JobContext method parameter): the runtime sets the accessor at
@@ -389,11 +389,11 @@ public static class ActaServiceCollectionExtensions
         services.AddSingleton(new NonRetryableExceptions([.. builder.DoNotRetryTypes]));
 
         // One WorkerRuntime per declared worker: a process running several j.Run(...) calls fans out
-        // one claim/dispatch/heartbeat trio per namespace. WorkerRuntime.Create binds the per-worker
+        // one claim/dispatch/heartbeat trio per namespace. Each runtime binds the per-worker
         // WorkerRegistration; the rest of each runtime's collaborators resolve as shared singletons.
         foreach (var worker in builder.Workers)
         {
-            services.AddSingleton(sp => WorkerRuntime.Create(sp, worker));
+            services.AddSingleton(sp => new WorkerRuntime(sp, worker));
         }
 
         // Per-namespace outbox relay resolution: sys.outbox, executing under a namespace, resolves ITS

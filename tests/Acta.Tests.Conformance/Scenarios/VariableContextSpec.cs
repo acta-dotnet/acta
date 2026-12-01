@@ -261,7 +261,7 @@ public sealed class VariableContextSpec : ActaRuntimeTestBase<ConformanceFixture
             _ => "CAST(value AS TEXT)",
         };
 
-        await using var connection = await session.GetConnectionAsync(ct);
+        await using var connection = await session.OpenConnectionAsync(ct);
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = $"SELECT {cast} FROM {session.Qualify("checkpoints")} WHERE job_id = @p_job_id AND checkpoint_name = @p_name";
         Add(cmd, "@p_job_id", jobId);

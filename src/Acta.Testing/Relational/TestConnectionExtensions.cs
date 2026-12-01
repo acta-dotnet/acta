@@ -7,15 +7,6 @@ namespace Acta.Testing;
 /// </summary>
 internal static class TestConnectionExtensions
 {
-    /// <summary>
-    /// Opens a provider-backed raw ADO connection for setup, assertions, or diagnostics in tests.
-    /// Product code should prefer semantic stores; this raw seam is intentionally test-only.
-    /// </summary>
-    public static Task<DbConnection> GetConnectionAsync(this IDbSession db, CancellationToken ct = default)
-    {
-        return db.OpenConnectionAsync(ct);
-    }
-
     /// <summary>Acta's table or view <paramref name="name"/> as a statement on this session names it.</summary>
     public static string Qualify(this IDbSession db, string name) => SchemaQualifier.Qualify(db.Provider, db.Schema, name);
 
@@ -35,7 +26,7 @@ internal static class TestConnectionExtensions
         db.RunWithRetryAsync(
             async token =>
             {
-                await using var connection = await db.GetConnectionAsync(token);
+                await using var connection = await db.OpenConnectionAsync(token);
                 await using var transaction = await connection.BeginTransactionAsync(token);
                 await using var cmd = connection.CreateCommand();
                 cmd.Transaction = transaction;

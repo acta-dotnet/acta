@@ -1,5 +1,3 @@
-#nullable enable
-
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
@@ -56,7 +54,7 @@ internal sealed partial class RuntimeJobContext
         switch (start.Outcome)
         {
             case StartJobStepOutcomeCode.ReplaySuccess:
-                RecordStep(name, "reused");
+                RecordStep("reused");
                 return storeResult ? DeserializeStepResult<TResult>(name, start.ResultFormatId, start.Result) : default!;
             case StartJobStepOutcomeCode.Failed:
                 throw new StepFailedException(name, start.FailureMessage);
@@ -64,7 +62,7 @@ internal sealed partial class RuntimeJobContext
                 // An AtMostOnce step re-entered before its outcome was recorded: the row was terminalized
                 // Interrupted by start_job_step. Do NOT run the body; the outcome is ambiguous (ran 0 or 1
                 // times) and the handler must reconcile externally.
-                RecordStep(name, "interrupted");
+                RecordStep("interrupted");
                 throw new StepInterruptedException(name);
             case StartJobStepOutcomeCode.Invoke:
             case StartJobStepOutcomeCode.InvokeAgain:
@@ -98,7 +96,7 @@ internal sealed partial class RuntimeJobContext
         {
             // The same carried wait in a check step: its resume would ask the check, which can find the body's effect and
             // skip the rest of the body. The refusal fails the job at once, the step left as it is.
-            RecordStep(name, "failed");
+            RecordStep("failed");
             throw CheckStepSuspensionRefused($"A {control.GetType().Name}", name);
         }
         catch (Exception ex)
@@ -111,7 +109,7 @@ internal sealed partial class RuntimeJobContext
             // outcome, not this step's.
             if (!options.AtMostOnce)
             {
-                RecordStep(name, "failed");
+                RecordStep("failed");
                 throw;
             }
 
@@ -119,7 +117,7 @@ internal sealed partial class RuntimeJobContext
             // crash does: left started, so no retry or restart runs the body again.
             if (ex is OutcomeUnknownException or StepInterruptedException)
             {
-                RecordStep(name, "interrupted");
+                RecordStep("interrupted");
                 throw new StepInterruptedException(name, ex);
             }
 
@@ -179,12 +177,12 @@ internal sealed partial class RuntimeJobContext
             throw new StepOwnershipLostException(name);
         }
 
-        RecordStep(name, found.Found ? "found" : "succeeded");
+        RecordStep(found.Found ? "found" : "succeeded");
         return value;
 
         StepFailedException Unrecorded(string why, Exception? cause)
         {
-            RecordStep(name, "failed");
+            RecordStep("failed");
             return new StepFailedException(
                 name,
                 found.Found
@@ -212,7 +210,7 @@ internal sealed partial class RuntimeJobContext
             throw new StepOwnershipLostException(name);
         }
 
-        RecordStep(name, "failed");
+        RecordStep("failed");
         if (_log.IsEnabled(LogLevel.Warning))
         {
             ActaLog.StepFailed(_log, JobName, JobRef.ToString(), $"step '{name}': {message}");
@@ -244,11 +242,10 @@ internal sealed partial class RuntimeJobContext
         }
     }
 
-    private void RecordStep(string name, string outcome)
+    private void RecordStep(string outcome)
     {
         // step_name is deliberately NOT a metric tag (user-defined means unbounded cardinality); it lives
         // on the log line only. The counter is tagged (namespace, job_name, outcome).
-        _ = name;
         _metrics?.RecordStep(JobNamespace, JobName, outcome);
     }
 }

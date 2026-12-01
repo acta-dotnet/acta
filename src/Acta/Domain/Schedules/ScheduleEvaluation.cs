@@ -24,13 +24,13 @@ internal sealed record ScheduleEvaluation(
 )
 {
     /// <summary>Whether the evaluation changes anything the row holds, against the cursor it was made from.</summary>
-    public bool Changes(ScheduleCursor cursor, ScheduleEvaluationStatusCode status, DateTime? nextEvaluationAtUtc) =>
+    public bool Changes(ScheduleCursor cursor, DateTime? nextEvaluationAtUtc) =>
         Admit is not null
         || PauseEnded
         || PausedByExpiry
         || ExpiredFromUtc is not null
         || NextOccurrenceAtUtc != cursor.NextOccurrenceAtUtc
-        || Status != status
+        || Status != cursor.EvaluationStatus
         || NextEvaluationAtUtc != nextEvaluationAtUtc;
 }
 

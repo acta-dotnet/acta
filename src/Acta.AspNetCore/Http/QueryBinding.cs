@@ -48,32 +48,6 @@ internal static class QueryBinding
     }
 
     /// <summary>
-    /// Binds a <see cref="EventCode"/> from its exact dotted-kebab wire name: the <c>[Code]</c>
-    /// string the API emits and accepts (e.g. "definition.overrides-updated"). An unknown code is
-    /// a caller error mapped to 400.
-    /// </summary>
-    public static bool TryEventCode(IQueryCollection query, string name, out EventCode? value, ref string? error)
-    {
-        value = null;
-        var raw = query[name];
-        if (raw.Count == 0 || string.IsNullOrEmpty(raw[0]))
-        {
-            return true;
-        }
-
-        try
-        {
-            value = EventCode.FromCode(raw[0]!);
-            return true;
-        }
-        catch (ArgumentOutOfRangeException)
-        {
-            error = $"Query parameter '{name}' is not a valid EventCode value.";
-            return false;
-        }
-    }
-
-    /// <summary>
     /// Binds a <c>[Code]</c>-family enum from its exact dotted-kebab wire name via the family's generated
     /// <c>FromCode</c> parser (e.g. <c>EntityCodeExtensions.FromCode</c>), rather than the .NET member
     /// name. An unknown code is a caller error mapped to 400.

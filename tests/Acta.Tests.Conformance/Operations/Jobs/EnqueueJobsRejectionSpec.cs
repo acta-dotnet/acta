@@ -128,11 +128,10 @@ public sealed class EnqueueJobsRejectionSpec : ActaRuntimeTestBase<ConformanceFi
         var taken = (await RunAsync([Row(null, new AddNumbers(1, 1))], ct))[0];
         var before = await CountJobsAsync(ct);
         var enqueueJobs = Services.GetRequiredService<EnqueueJobsHandler>();
-        JobEnqueueValues[] rows =
-        [
-            JobEnqueue.Canonicalize(Row(null, new AddNumbers(2, 2), [new TagInput("probe", "taken-ref")])),
-            JobEnqueue.Canonicalize(Row(null, new AddNumbers(3, 3))),
-        ];
+        var rows = EnqueueTestOps.Prepare(
+            Services,
+            [Row(null, new AddNumbers(2, 2), [new TagInput("probe", "taken-ref")]), Row(null, new AddNumbers(3, 3))]
+        );
 
         await Assert.ThrowsAnyAsync<Exception>(() => enqueueJobs.InsertAsync(rows, [taken.JobRef.Value, JobRef.New().Value], null, ct));
 

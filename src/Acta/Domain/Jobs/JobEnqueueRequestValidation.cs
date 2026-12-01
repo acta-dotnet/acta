@@ -50,6 +50,10 @@ internal static class JobEnqueueRequestValidation
     private static TagInput[]? NormalizeTags(IReadOnlyList<TagInput>? tags, string paramName) =>
         tags is null ? null : TagInput.NormalizeSet(tags, Field(paramName, nameof(EnqueueJobRequest.Tags)), "job");
 
+    /// <summary>
+    /// The absolute instant and the relative delay exclude each other, because the enqueue SQL's COALESCE would
+    /// silently prefer the absolute one.
+    /// </summary>
     private static void ValidateSchedule(EnqueueJobRequest request, string paramName)
     {
         if (request.NextRunAtUtc is not null && request.DelaySeconds is not null)

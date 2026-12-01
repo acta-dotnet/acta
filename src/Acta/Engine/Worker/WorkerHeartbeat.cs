@@ -16,7 +16,6 @@ internal sealed class WorkerHeartbeat(
     WorkersOperations workers,
     DefinitionsOperations definitions,
     IOptions<JobsOptions> options,
-    WorkerRegistration? workerRegistration,
     WorkerContext context,
     InFlightJobRegistry registry,
     RecoveryPass recoveryPass,
@@ -26,7 +25,6 @@ internal sealed class WorkerHeartbeat(
 {
     private readonly WorkersOperations _workers = workers;
     private readonly DefinitionsOperations _definitions = definitions;
-    private readonly WorkerRegistration? _workerRegistration = workerRegistration;
     private readonly WorkerContext _context = context;
     private readonly InFlightJobRegistry _registry = registry;
     private readonly TimeSpan _interval = options.Value.HeartbeatInterval;
@@ -56,11 +54,6 @@ internal sealed class WorkerHeartbeat(
 
     public async Task RunAsync(CancellationToken ct)
     {
-        if (_workerRegistration is null)
-        {
-            return;
-        }
-
         try
         {
             // Immediate first tick: stamps last_seen at startup instead of waiting out the first
@@ -117,8 +110,7 @@ internal sealed class WorkerHeartbeat(
     /// Immediately persists the already-entered draining state, answering whether the store answered as
     /// <see cref="TickAsync(CancellationToken)"/> does; true with nothing to stamp.
     /// </summary>
-    public async Task<bool> StampDrainingAsync(CancellationToken ct) =>
-        _workerRegistration is null || await TickAsync(takeRecovery: false, ct);
+    public Task<bool> StampDrainingAsync(CancellationToken ct) => TickAsync(takeRecovery: false, ct);
 
     /// <summary>
     /// One worker-heartbeat pass: renew the leases of the executions this process holds, re-arm each still-owned
@@ -271,11 +263,12 @@ internal sealed class WorkerHeartbeat(
     /// </summary>
     private void RunRecovery(CancellationToken ct)
     {
-        if (_workerRegistration is not { NamespaceName: var namespaceName } || _context.NamespaceId is not { } namespaceId)
+        if (_context.NamespaceId is not { } namespaceId)
         {
             return;
         }
 
+        var namespaceName = _context.WorkerRegistration.NamespaceName;
         var previous = _recovery;
         _recovery = Task.Run(
             async () =>
@@ -312,11 +305,12 @@ internal sealed class WorkerHeartbeat(
     /// </summary>
     private async Task OverlayDefinitionsAsync(CancellationToken ct)
     {
-        if (_workerRegistration is not { NamespaceName: var ns } || _context.NamespaceId is not { } namespaceId)
+        if (_context.NamespaceId is not { } namespaceId)
         {
             return;
         }
 
+        var ns = _context.WorkerRegistration.NamespaceName;
         var catalog = (await _definitions.ListDefinitionContractsAsync(namespaceId, ct)).Contracts;
         foreach (var c in catalog)
         {
@@ -355,7 +349,7 @@ internal sealed class WorkerHeartbeat(
         }
 
         var runway = _leaseRunway - Stopwatch.GetElapsedTime(renewRequestedAt);
-        var ns = _workerRegistration?.NamespaceName;
+        var ns = _context.WorkerRegistration.NamespaceName;
         foreach (var (entry, locks) in snapshot)
         {
             if (!live.Contains(entry.Key) && entry.State != InFlightJobState.Finalizing)
@@ -382,7 +376,7 @@ internal sealed class WorkerHeartbeat(
             {
                 var headroom = entry.LeaseHeadroom;
                 entry.ArmLease(runway);
-                if (ns is not null && headroom is { } value)
+                if (headroom is { } value)
                 {
                     metrics?.RecordLeaseHeadroom(ns, value);
                 }

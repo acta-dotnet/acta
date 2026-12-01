@@ -113,7 +113,7 @@ internal sealed class EnqueueJobsHandler(
         long payloadBytes = 0;
         for (var i = 0; i < requests.Count; i++)
         {
-            (prepared[i], rows[i]) = JobEnqueue.Prepare(requests[i], $"{nameof(requests)}[{i}]", i, maxInlinePayloadBytes);
+            (prepared[i], rows[i]) = JobEnqueue.Prepare(requests[i], $"{nameof(requests)}[{i}]", maxInlinePayloadBytes);
             payloadBytes += rows[i].Input.Data.Length;
         }
 

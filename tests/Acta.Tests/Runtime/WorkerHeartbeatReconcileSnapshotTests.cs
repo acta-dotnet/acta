@@ -21,17 +21,15 @@ public sealed class WorkerHeartbeatReconcileSnapshotTests
     public async Task TickAsync_does_not_cancel_an_entry_registered_while_the_extend_query_is_in_flight()
     {
         var db = new GatedWorkerStore(liveJobIds: [1]);
-        var context = new WorkerContext(null);
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
         context.WorkerId = 1;
         var registry = new InFlightJobRegistry(new JobsOptions());
-        var registration = new WorkerRegistration("orders", null, null, [], []);
         var options = Options.Create(new JobsOptions { HeartbeatInterval = TimeSpan.FromMilliseconds(20) });
 
         var heartbeat = new WorkerHeartbeat(
             db.Lifecycle(),
             ScriptedSession.Unreachable.GetRequiredService<DefinitionsOperations>(),
             options,
-            registration,
             context,
             registry,
             recoveryPass: null!,

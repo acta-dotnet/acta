@@ -4,7 +4,7 @@ namespace Acta;
 /// Resolves an <see cref="IAlertTransport"/> by its <c>transport_kind</c>. Built from the registered
 /// transports; last registration wins for a kind. Mirrors <c>JobPayloadSerializerRegistry</c>.
 /// </summary>
-internal sealed class AlertTransportRegistry : IAlertTransportRegistry
+internal sealed class AlertTransportRegistry
 {
     private readonly Dictionary<string, IAlertTransport> _byKind;
 

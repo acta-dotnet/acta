@@ -20,7 +20,7 @@ internal sealed class EnqueueJobHandler(
     public async Task<EnqueueJobResponse> HandleAsync(EnqueueJobCommand command, CancellationToken ct)
     {
         var request = command.Request;
-        (request, var row) = JobEnqueue.Prepare(request, nameof(request), 0, _maxInlinePayloadBytes);
+        (request, var row) = JobEnqueue.Prepare(request, nameof(request), _maxInlinePayloadBytes);
         var jobRef = command.JobRef ?? JobRef.New().Value;
 
         var rows = await JobEnqueue.ExecuteAsync(() => InsertAsync(row, jobRef, command.Transaction, command.ParentFence, ct));

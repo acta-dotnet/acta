@@ -27,16 +27,14 @@ public sealed class LoopTickCancellationFilterTests
         // RunAsync (which would kill the host).
         var failure = new OperationCanceledException("synthetic provider timeout", NeverCancelled);
         var logger = new RecordingLogger();
-        var context = new WorkerContext(null);
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
         context.WorkerId = 1;
-        var registration = new WorkerRegistration("orders", null, null, [], []);
         var options = Options.Create(new JobsOptions { HeartbeatInterval = TimeSpan.FromMilliseconds(20) });
 
         var heartbeat = new WorkerHeartbeat(
             Workers(_ => throw failure),
             ScriptedSession.Unreachable.GetRequiredService<DefinitionsOperations>(),
             options,
-            registration,
             context,
             new InFlightJobRegistry(new JobsOptions()),
             recoveryPass: null!,
@@ -65,10 +63,9 @@ public sealed class LoopTickCancellationFilterTests
         // failed reload leaves the stamp unseen and is retried on the next one.
         var failure = new OperationCanceledException("synthetic provider timeout", NeverCancelled);
         var logger = new RecordingLogger();
-        var context = new WorkerContext(null);
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
-        var registration = new WorkerRegistration("orders", null, null, [], []);
         var options = Options.Create(new JobsOptions { HeartbeatInterval = TimeSpan.FromMilliseconds(20) });
         var services = new ScriptedSession(call =>
             call.Stem == "ListDefinitionContracts"
@@ -80,7 +77,6 @@ public sealed class LoopTickCancellationFilterTests
             services.GetRequiredService<WorkersOperations>(),
             services.GetRequiredService<DefinitionsOperations>(),
             options,
-            registration,
             context,
             new InFlightJobRegistry(new JobsOptions()),
             recoveryPass: null!,
@@ -106,16 +102,14 @@ public sealed class LoopTickCancellationFilterTests
         using var cts = new CancellationTokenSource();
         var db = CancelThenThrowWorkers(cts, new InvalidOperationException("synthetic connection torn down"));
         var logger = new RecordingLogger();
-        var context = new WorkerContext(null);
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
         context.WorkerId = 1;
-        var registration = new WorkerRegistration("orders", null, null, [], []);
         var options = Options.Create(new JobsOptions { HeartbeatInterval = TimeSpan.FromMilliseconds(20) });
 
         var heartbeat = new WorkerHeartbeat(
             db,
             ScriptedSession.Unreachable.GetRequiredService<DefinitionsOperations>(),
             options,
-            registration,
             context,
             new InFlightJobRegistry(new JobsOptions()),
             recoveryPass: null!,

@@ -6,14 +6,11 @@ namespace Acta;
 /// </summary>
 internal sealed class GetScheduleHorizonHandler(IDbSession session, ISqlDialect dialect)
 {
-    public async Task<GetScheduleHorizonResponse> HandleAsync(GetScheduleHorizonQuery query, CancellationToken ct)
-    {
-        var row = await session.QuerySingleAsync(
+    public async Task<GetScheduleHorizonResponse> HandleAsync(GetScheduleHorizonQuery query, CancellationToken ct) =>
+        await session.QuerySingleAsync(
             "GetScheduleHorizon",
             cmd => cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Namespace.NamespaceId, query.NamespaceId)),
-            DbProjectionResolver.Resolve<GetScheduleHorizonRow>(),
+            DbProjectionResolver.Resolve<GetScheduleHorizonResponse>(),
             ct
         ) ?? throw new InvalidOperationException("The schedule horizon read returned no row; an aggregate returns one.");
-        return new(row.NextEvaluationAtUtc, row.DbNowUtc);
-    }
 }

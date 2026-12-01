@@ -113,12 +113,4 @@ internal sealed class QueryReader(HttpRequest request)
         _error ??= error;
         return value;
     }
-
-    public EventCode? EventCode(string name)
-    {
-        string? error = null;
-        QueryBinding.TryEventCode(request.Query, name, out var value, ref error);
-        _error ??= error;
-        return value;
-    }
 }

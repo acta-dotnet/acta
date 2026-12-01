@@ -24,7 +24,7 @@ internal sealed class PauseScheduleHandler(GetScheduleTargetHandler getScheduleT
         }
 
         var name = target.ScheduleName;
-        var row = await session.ExecuteOneAsync(
+        return await session.ExecuteOneAsync(
             new StoreCommand("PauseSchedule"),
             cmd =>
             {
@@ -35,9 +35,8 @@ internal sealed class PauseScheduleHandler(GetScheduleTargetHandler getScheduleT
                 );
                 ScheduleControl.BindTail(cmd, dialect, name, command.Actor, command.ReasonMessage);
             },
-            DbProjectionResolver.Resolve<PauseScheduleRow>(),
+            DbProjectionResolver.Resolve<PauseScheduleResponse>(),
             ct
         );
-        return new PauseScheduleResponse(row.Action, row.Status, row.PausedUntilUtc, row.NextOccurrenceAtUtc, row.Version);
     }
 }

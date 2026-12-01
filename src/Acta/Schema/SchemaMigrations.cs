@@ -99,16 +99,9 @@ internal static partial class SchemaMigrations
         CancellationToken ct
     )
     {
-        await DropSchemaAsync(conn, schemaName, dialectToken, ct);
+        await Operations(conn, schemaName, dialectToken).DropSchemaAsync(ct);
         await ApplyAsync(conn, schemaName, dialectToken, providerAssembly, install, ct);
     }
-
-    /// <summary>
-    /// Drops everything Acta installed in the schema and applies nothing after: the drop half of a reset, for a caller
-    /// that wants the schema gone rather than fresh, such as a benchmark cell that has recorded its measurement.
-    /// </summary>
-    public static Task DropSchemaAsync(DbConnection conn, string schemaName, string dialectToken, CancellationToken ct) =>
-        Operations(conn, schemaName, dialectToken).DropSchemaAsync(ct);
 
     /// <summary>
     /// Creates a producer's outbox table when it is missing, or repairs missing outbox indexes and table settings when

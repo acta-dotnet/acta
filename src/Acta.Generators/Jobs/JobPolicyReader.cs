@@ -26,7 +26,7 @@ internal static class JobPolicyReader
     internal const string DefaultFiringFailurePolicyName = "Continue";
     internal const string DefaultScheduledDeliveryName = "Permanent";
 
-    internal static AttributePolicy ReadAttributePolicy(AttributeData attr, List<DiagnosticRecord> diagnostics, Location location)
+    internal static PolicyDraft ReadAttributePolicy(AttributeData attr, List<DiagnosticRecord> diagnostics, Location location)
     {
         var draft = new PolicyDraft();
         foreach (var named in attr.NamedArguments)
@@ -54,35 +54,11 @@ internal static class JobPolicyReader
             }
         }
 
-        return new AttributePolicy(
-            draft.Format,
-            draft.InputFormat,
-            draft.ResultFormat,
-            draft.PriorityName,
-            draft.MaxAttempts,
-            draft.ConcurrencyLimit,
-            draft.RateLimit,
-            draft.RateName,
-            draft.Lane,
-            draft.EventRecordingName,
-            draft.AlertProfileName,
-            draft.FiringFailurePolicyName,
-            draft.ScheduledDeliveryName,
-            draft.TenantRequirementId,
-            draft.BackoffExpression,
-            draft.ExecutionTimeoutSeconds,
-            draft.DeadlineSeconds,
-            draft.DeadlineBehaviorId,
-            draft.JobRetentionSeconds,
-            draft.AlertChannelName,
-            draft.RunbookUrl,
-            draft.DisplayName,
-            draft.Description
-        );
+        return draft;
     }
 
     /// <summary>The policy as the named arguments fill it in, starting from the framework defaults.</summary>
-    private sealed class PolicyDraft
+    internal sealed class PolicyDraft
     {
         public string? Format { get; set; }
         public string? InputFormat { get; set; }
@@ -93,7 +69,7 @@ internal static class JobPolicyReader
         public string? RateLimit { get; set; }
         public string? RateName { get; set; }
         public string? Lane { get; set; }
-        public string? EventRecordingName { get; set; }
+        public string EventRecordingName { get; set; } = DefaultEventRecordingName;
         public string AlertProfileName { get; set; } = DefaultAlertProfileName;
         public string FiringFailurePolicyName { get; set; } = DefaultFiringFailurePolicyName;
         public string ScheduledDeliveryName { get; set; } = DefaultScheduledDeliveryName;
@@ -196,19 +172,15 @@ internal static class JobPolicyReader
                 return true;
 
             case "EventRecording":
-                // Null until set: the writer tells an unset recording from one set to the default.
-                if (TryGetEnumByte(named.Value, out _))
-                {
-                    draft.EventRecordingName = ReadCode(
-                        named,
-                        EventRecordingIdToName,
-                        DefaultEventRecordingName,
-                        "The level is `EventRecordingCode.Failures` or `EventRecordingCode.Audit`.",
-                        DefaultEventRecordingName,
-                        diagnostics,
-                        location
-                    );
-                }
+                draft.EventRecordingName = ReadCode(
+                    named,
+                    EventRecordingIdToName,
+                    DefaultEventRecordingName,
+                    "The level is `EventRecordingCode.Failures` or `EventRecordingCode.Audit`.",
+                    draft.EventRecordingName,
+                    diagnostics,
+                    location
+                );
                 return true;
 
             case "TenantRequirement":

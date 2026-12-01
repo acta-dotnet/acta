@@ -35,7 +35,7 @@ public sealed class WorkerHeartbeatDefinitionReloadTests
 
     private static WorkerHeartbeat Heartbeat(ScriptedSession session)
     {
-        var context = new WorkerContext(null);
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
         var services = session.Services();
@@ -43,7 +43,6 @@ public sealed class WorkerHeartbeatDefinitionReloadTests
             services.GetRequiredService<WorkersOperations>(),
             services.GetRequiredService<DefinitionsOperations>(),
             Options.Create(new JobsOptions()),
-            new WorkerRegistration("orders", null, null, [], []),
             context,
             new InFlightJobRegistry(new JobsOptions()),
             recoveryPass: null!,

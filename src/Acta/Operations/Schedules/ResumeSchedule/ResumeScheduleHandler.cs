@@ -23,19 +23,19 @@ internal sealed class ResumeScheduleHandler(
         }
 
         var name = target.ScheduleName;
-        var row = await session.ExecuteOneAsync(
+        var response = await session.ExecuteOneAsync(
             new StoreCommand("ResumeSchedule"),
             cmd =>
             {
                 cmd.Parameters.Add(dialect.CreateParameter(ActaSchema.Schedule.ScheduleId, target.ScheduleId));
                 ScheduleControl.BindTail(cmd, dialect, name, command.Actor, command.ReasonMessage);
             },
-            DbProjectionResolver.Resolve<ResumeScheduleRow>(),
+            DbProjectionResolver.Resolve<ResumeScheduleResponse>(),
             ct
         );
         // The wake to every worker namespace also sets the admitter's own channel, so it evaluates the schedule at once.
-        await JobControl.WakeWorkersIfAsync(wakeup, row.Action == ControlAction.Applied, ct);
+        await JobControl.WakeWorkersIfAsync(wakeup, response.Action == ControlAction.Applied, ct);
 
-        return new ResumeScheduleResponse(row.Action, row.Status, row.PausedUntilUtc, row.NextOccurrenceAtUtc, row.Version);
+        return response;
     }
 }

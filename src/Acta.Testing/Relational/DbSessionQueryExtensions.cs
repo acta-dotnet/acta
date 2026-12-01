@@ -187,13 +187,13 @@ internal sealed class DbFrom<TEntity>
             {
                 sb.Append(", ");
             }
-            sb.Append(QuoteCol(columns[i].Name));
+            sb.Append(columns[i].Name);
         }
         sb.Append(')');
 
         if (identity is not null && _session.Provider == DbProvider.SqlServer)
         {
-            sb.Append(" OUTPUT inserted.").Append(QuoteCol(identity.Name));
+            sb.Append(" OUTPUT inserted.").Append(identity.Name);
         }
 
         sb.Append(" VALUES (");
@@ -216,7 +216,7 @@ internal sealed class DbFrom<TEntity>
 
         if (identity is not null && _session.Provider is DbProvider.Postgres or DbProvider.Sqlite)
         {
-            sb.Append(" RETURNING ").Append(QuoteCol(identity.Name));
+            sb.Append(" RETURNING ").Append(identity.Name);
         }
 
         cmd.CommandText = sb.ToString();
@@ -265,7 +265,7 @@ internal sealed class DbFrom<TEntity>
                 {
                     sb.Append(", ");
                 }
-                sb.Append(QuoteCol(_entity.Columns[i].Name));
+                sb.Append(_entity.Columns[i].Name);
             }
             sb.Append(" FROM ").Append(QualifyTable());
             AppendWhere(sb, cmd);
@@ -306,8 +306,6 @@ internal sealed class DbFrom<TEntity>
     }
 
     private string QualifyTable() => SchemaQualifier.Qualify(_session.Provider, _session.Schema, _entity.TableName);
-
-    private static string QuoteCol(string col) => col;
 }
 
 /// <summary>
@@ -324,12 +322,6 @@ internal sealed class WhereVisitor(
     int startCounter
 ) : ExpressionVisitor
 {
-    private readonly DbEntitySpec _entity = entity;
-    private readonly ParameterExpression _entityParam = entityParam;
-    private readonly DbProvider _provider = provider;
-    private readonly StringBuilder _sb = sb;
-    private readonly DbCommand _command = command;
-
     /// <summary>The entity column the predicate compares a value with while that value binds.</summary>
     private DbColumnSpec? _comparedColumn;
 
@@ -342,18 +334,18 @@ internal sealed class WhereVisitor(
         switch (node.NodeType)
         {
             case ExpressionType.AndAlso:
-                _sb.Append('(');
+                sb.Append('(');
                 Visit(node.Left);
-                _sb.Append(" AND ");
+                sb.Append(" AND ");
                 Visit(node.Right);
-                _sb.Append(')');
+                sb.Append(')');
                 return node;
             case ExpressionType.OrElse:
-                _sb.Append('(');
+                sb.Append('(');
                 Visit(node.Left);
-                _sb.Append(" OR ");
+                sb.Append(" OR ");
                 Visit(node.Right);
-                _sb.Append(')');
+                sb.Append(')');
                 return node;
             case ExpressionType.Equal:
             case ExpressionType.NotEqual:
@@ -372,20 +364,20 @@ internal sealed class WhereVisitor(
         if (IsNullConstant(node.Right))
         {
             Visit(node.Left);
-            _sb.Append(node.NodeType == ExpressionType.Equal ? " IS NULL" : " IS NOT NULL");
+            sb.Append(node.NodeType == ExpressionType.Equal ? " IS NULL" : " IS NOT NULL");
             return;
         }
         if (IsNullConstant(node.Left))
         {
             Visit(node.Right);
-            _sb.Append(node.NodeType == ExpressionType.Equal ? " IS NULL" : " IS NOT NULL");
+            sb.Append(node.NodeType == ExpressionType.Equal ? " IS NULL" : " IS NOT NULL");
             return;
         }
 
         _comparedColumn = ColumnOf(node.Left) ?? ColumnOf(node.Right);
-        _sb.Append('(');
+        sb.Append('(');
         Visit(node.Left);
-        _sb.Append(
+        sb.Append(
             node.NodeType switch
             {
                 ExpressionType.Equal => " = ",
@@ -398,22 +390,22 @@ internal sealed class WhereVisitor(
             }
         );
         Visit(node.Right);
-        _sb.Append(')');
+        sb.Append(')');
         _comparedColumn = null;
     }
 
     private DbColumnSpec? ColumnOf(Expression e) =>
-        e is MemberExpression me && me.Expression == _entityParam ? _entity.FindByClrProperty(me.Member.Name) : null;
+        e is MemberExpression me && me.Expression == entityParam ? entity.FindByClrProperty(me.Member.Name) : null;
 
     protected override Expression VisitMember(MemberExpression node)
     {
-        if (node.Expression == _entityParam)
+        if (node.Expression == entityParam)
         {
-            var col = _entity.FindByClrProperty(node.Member.Name)
+            var col = entity.FindByClrProperty(node.Member.Name)
                 ?? throw new InvalidOperationException(
-                    $"Predicate references '{_entity.ClrType.Name}.{node.Member.Name}' which is not a [DbColumn] property."
+                    $"Predicate references '{entity.ClrType.Name}.{node.Member.Name}' which is not a [DbColumn] property."
                 );
-            _sb.Append(QuoteCol(col.Name));
+            sb.Append(col.Name);
             return node;
         }
 
@@ -437,9 +429,9 @@ internal sealed class WhereVisitor(
         }
         if (node.NodeType == ExpressionType.Not)
         {
-            _sb.Append("NOT (");
+            sb.Append("NOT (");
             Visit(node.Operand);
-            _sb.Append(')');
+            sb.Append(')');
             return node;
         }
         return base.VisitUnary(node);
@@ -462,9 +454,9 @@ internal sealed class WhereVisitor(
                 source = node.Arguments[0];
                 item = node.Arguments[1];
             }
-            if (source is not null && item is not null && item is MemberExpression me && me.Expression == _entityParam)
+            if (source is not null && item is not null && item is MemberExpression me && me.Expression == entityParam)
             {
-                var col = _entity.FindByClrProperty(me.Member.Name)
+                var col = entity.FindByClrProperty(me.Member.Name)
                     ?? throw new InvalidOperationException($"Predicate references '{me.Member.Name}' which is not a [DbColumn] property.");
                 var values = (System.Collections.IEnumerable)Evaluate(source)!;
                 var paramNames = new List<string>();
@@ -474,7 +466,7 @@ internal sealed class WhereVisitor(
                     paramNames.Add(EmitParameterReturningName(v, v?.GetType() ?? typeof(object)));
                 }
                 _comparedColumn = null;
-                _sb.Append(QuoteCol(col.Name)).Append(" IN (").Append(string.Join(", ", paramNames)).Append(')');
+                sb.Append(col.Name).Append(" IN (").Append(string.Join(", ", paramNames)).Append(')');
                 return node;
             }
         }
@@ -485,31 +477,29 @@ internal sealed class WhereVisitor(
 
     private static object? Evaluate(Expression e) => Expression.Lambda(e).Compile().DynamicInvoke();
 
-    private static string QuoteCol(string columnName) => columnName;
-
     private void EmitParameter(object? value, Type clrType)
     {
         var name = EmitParameterReturningName(value, clrType);
-        _sb.Append(name);
+        sb.Append(name);
     }
 
     private string EmitParameterReturningName(object? value, Type clrType)
     {
         var name = "@p" + ParamCounter.ToString(CultureInfo.InvariantCulture);
         ParamCounter++;
-        var p = _command.CreateParameter();
+        var p = command.CreateParameter();
         p.ParameterName = name;
-        p.Value = DbValueCoercion.Coerce(value, clrType, _provider);
-        DbValueCoercion.ApplyType(p, clrType, _provider);
+        p.Value = DbValueCoercion.Coerce(value, clrType, provider);
+        DbValueCoercion.ApplyType(p, clrType, provider);
         // SQL Server binds a string as nvarchar, and comparing a varchar column to it converts the column, so the
         // read scans the table; with read-committed snapshot off that scan share-locks every page it passes. The size
         // never falls below the value's, so a longer value is compared whole, never cut to the column's width.
-        if (_provider == DbProvider.SqlServer && value is string text && _comparedColumn is { Kind: DbKind.AsciiString } column)
+        if (provider == DbProvider.SqlServer && value is string text && _comparedColumn is { Kind: DbKind.AsciiString } column)
         {
             p.DbType = System.Data.DbType.AnsiString;
             p.Size = column.Size is { } width && text.Length <= 8000 ? Math.Max(width, text.Length) : -1;
         }
-        _command.Parameters.Add(p);
+        command.Parameters.Add(p);
         return name;
     }
 }
@@ -561,12 +551,12 @@ internal static class DbSetClauseBuilder
                         $"DbFn.UtcNow can only target a DbKind.UtcInstant column; '{col.Name}' is {col.Kind}."
                     );
                 }
-                sb.Append(QuoteCol(col.Name)).Append(" = ").Append(UtcNowSql(provider));
+                sb.Append(col.Name).Append(" = ").Append(UtcNowSql(provider));
                 continue;
             }
 
             var name = "@s" + i.ToString(CultureInfo.InvariantCulture);
-            sb.Append(QuoteCol(col.Name)).Append(" = ").Append(name);
+            sb.Append(col.Name).Append(" = ").Append(name);
 
             var value = Expression.Lambda(assign.Expression).Compile().DynamicInvoke();
             var p = cmd.CreateParameter();
@@ -576,8 +566,6 @@ internal static class DbSetClauseBuilder
             cmd.Parameters.Add(p);
         }
     }
-
-    private static string QuoteCol(string col) => col;
 
     private static bool IsUtcNowMarker(Expression e) =>
         e is MemberExpression m && m.Member.DeclaringType == typeof(DbFn) && m.Member.Name == nameof(DbFn.UtcNow);

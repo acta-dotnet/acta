@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace Acta;
 
 /// <summary>Compiles the version and the current one and walks each from the same instant; no cursor is read or written.</summary>

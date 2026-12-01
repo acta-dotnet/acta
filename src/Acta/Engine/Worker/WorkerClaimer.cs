@@ -41,7 +41,7 @@ internal sealed class WorkerClaimer(
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(hostCt, drainCt);
         try
         {
-            var ns = context.WorkerRegistration!.NamespaceName;
+            var ns = context.WorkerRegistration.NamespaceName;
             var (namespaceId, workerId) = context.Worker;
             var handedOff = false;
             DateTime? claimFrom = null;

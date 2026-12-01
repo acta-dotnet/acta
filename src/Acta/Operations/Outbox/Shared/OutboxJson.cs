@@ -1,6 +1,4 @@
-using System.Buffers;
 using System.Text;
-using System.Text.Json;
 
 namespace Acta;
 
@@ -37,47 +35,21 @@ internal static class OutboxJson
     public static string? OptionalIdArray(IReadOnlyList<Guid>? ids) => ids is null ? null : IdArray(ids);
 
     /// <summary>The per-row reschedule records.</summary>
-    public static string Reschedules(IReadOnlyList<OutboxReschedule> rows) =>
-        Write(writer =>
+    public static string Reschedules(IReadOnlyList<OutboxReschedule> rows) => JsonRows.Array(rows, static (writer, row) =>
         {
-            foreach (var row in rows)
-            {
-                writer.WriteStartObject();
-                writer.WriteString("job_ref", row.JobRef.ToString());
-                writer.WriteNumber("failure_count", row.FailureCount);
-                writer.WriteNumber("backoff_seconds", row.BackoffSeconds);
-                WriteStringOrNull(writer, "failure_message", LastError(row.LastError));
-                writer.WriteEndObject();
-            }
+            writer.WriteString("job_ref", row.JobRef.ToString());
+            writer.WriteNumber("failure_count", row.FailureCount);
+            writer.WriteNumber("backoff_seconds", row.BackoffSeconds);
+            JsonRows.Text(writer, "failure_message", LastError(row.LastError));
         });
 
     /// <summary>The per-row quarantine records.</summary>
-    public static string Quarantines(IReadOnlyList<OutboxQuarantine> rows) =>
-        Write(writer =>
+    public static string Quarantines(IReadOnlyList<OutboxQuarantine> rows) => JsonRows.Array(rows, static (writer, row) =>
         {
-            foreach (var row in rows)
-            {
-                writer.WriteStartObject();
-                writer.WriteString("job_ref", row.JobRef.ToString());
-                writer.WriteNumber("failure_count", row.FailureCount);
-                WriteStringOrNull(writer, "failure_message", LastError(row.LastError));
-                writer.WriteEndObject();
-            }
+            writer.WriteString("job_ref", row.JobRef.ToString());
+            writer.WriteNumber("failure_count", row.FailureCount);
+            JsonRows.Text(writer, "failure_message", LastError(row.LastError));
         });
-
-    // Utf8JsonWriter is AOT-safe and escapes failure_message correctly.
-    private static string Write(Action<Utf8JsonWriter> writeRows)
-    {
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartArray();
-            writeRows(writer);
-            writer.WriteEndArray();
-        }
-
-        return Encoding.UTF8.GetString(buffer.WrittenSpan);
-    }
 
     /// <summary>
     /// Cut through <see cref="MessageTruncator"/>, not raw: failure_message carries handler exception text, and a
@@ -85,16 +57,4 @@ internal static class OutboxJson
     /// records why the row failed.
     /// </summary>
     private static string? LastError(string? value) => MessageTruncator.Truncate(value, MaxLastError);
-
-    private static void WriteStringOrNull(Utf8JsonWriter writer, string name, string? value)
-    {
-        if (value is null)
-        {
-            writer.WriteNull(name);
-        }
-        else
-        {
-            writer.WriteString(name, value);
-        }
-    }
 }

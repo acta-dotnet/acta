@@ -16,7 +16,7 @@ public sealed class WorkerHeartbeatDisplacedExecutionTests
     [Fact]
     public async Task A_renewal_of_a_newer_execution_cancels_the_older_attempt()
     {
-        var context = new WorkerContext(null);
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
         context.WorkerId = 1;
         var registry = new InFlightJobRegistry(new JobsOptions());
         using var stale = Entry(7, executionNumber: 1, state: InFlightJobState.Executing);
@@ -34,7 +34,6 @@ public sealed class WorkerHeartbeatDisplacedExecutionTests
             session.Services().GetRequiredService<WorkersOperations>(),
             ScriptedSession.Unreachable.GetRequiredService<DefinitionsOperations>(),
             Options.Create(new JobsOptions()),
-            new WorkerRegistration("orders", null, null, [], []),
             context,
             registry,
             recoveryPass: null!,

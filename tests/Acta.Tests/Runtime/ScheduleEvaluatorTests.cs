@@ -45,7 +45,7 @@ public class ScheduleEvaluatorTests
         Assert.Null(d.Admit);
         Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, d.Status);
         Assert.Equal(Utc(10, 5), d.NextEvaluationAtUtc);
-        Assert.False(d.Changes(cursor, ScheduleEvaluationStatusCode.Scheduled, Utc(10, 5)));
+        Assert.False(d.Changes(cursor, Utc(10, 5)));
     }
 
     [Fact]
@@ -300,7 +300,7 @@ public class ScheduleEvaluatorTests
         Assert.Null(d.Admit);
         Assert.Equal(ScheduleEvaluationStatusCode.Scheduled, d.Status);
         Assert.Equal(Utc(10, 30), d.NextEvaluationAtUtc);
-        Assert.True(d.Changes(cursor, ScheduleEvaluationStatusCode.Scheduled, Utc(10, 30)));
+        Assert.True(d.Changes(cursor, Utc(10, 30)));
     }
 
     [Fact]
@@ -481,7 +481,7 @@ public class ScheduleEvaluatorTests
         Assert.Equal(Utc(9, 0), d.ExpiredThroughUtc);
         Assert.Equal(Utc(9, 0).AddDays(1), d.NextOccurrenceAtUtc);
         Assert.Equal(Utc(9, 0).AddDays(1), d.NextEvaluationAtUtc);
-        Assert.True(d.Changes(Active(Utc(9, 0)), ScheduleEvaluationStatusCode.Scheduled, Utc(9, 0)));
+        Assert.True(d.Changes(Active(Utc(9, 0)), Utc(9, 0)));
     }
 
     [Fact]

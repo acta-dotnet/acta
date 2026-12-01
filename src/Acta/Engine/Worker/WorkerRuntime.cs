@@ -11,7 +11,7 @@ namespace Acta;
 /// the claim/dispatch pipeline in <see cref="RunLoopAsync"/>, the lease heartbeat, and the host-level
 /// <see cref="RunAsync"/> that runs pipeline and heartbeat concurrently. A thin facade over <see cref="WorkerContext"/>,
 /// <see cref="WorkerRuntimeInitializer"/>, <see cref="WorkerClaimer"/>, <see cref="WorkerExecutor"/>, and
-/// <see cref="WorkerFinalizer"/>. An enqueue-only runtime skips the worker row and the pipeline but still bootstraps.
+/// <see cref="WorkerFinalizer"/>.
 /// </summary>
 internal sealed class WorkerRuntime
 {
@@ -33,39 +33,26 @@ internal sealed class WorkerRuntime
     /// </summary>
     private readonly CancellationTokenSource _drainCts = new();
 
-    public WorkerRuntime(
-        LocksOperations locks,
-        IActaClock clock,
-        IJobPayloadSerializerRegistry serializers,
-        IServiceProvider rootServices,
-        IOptions<JobsOptions> options,
-        JobBehaviorPipeline pipeline,
-        NonRetryableExceptions nonRetryableExceptions,
-        WorkerRegistration? workerRegistration = null,
-        ILogger<WorkerRuntime>? log = null,
-        ActaMetrics? metrics = null,
-        IWorkerWakeup? wakeup = null,
-        WorkerWakeupPublisher? wakeupPublisher = null,
-        AlertRoutingCheck? alertRouting = null
-    )
+    public WorkerRuntime(IServiceProvider rootServices, WorkerRegistration workerRegistration)
     {
-        var logger = log ?? NullLogger<WorkerRuntime>.Instance;
+        var locks = rootServices.GetRequiredService<LocksOperations>();
+        var clock = rootServices.GetRequiredService<IActaClock>();
+        var serializers = rootServices.GetRequiredService<IJobPayloadSerializerRegistry>();
+        var options = rootServices.GetRequiredService<IOptions<JobsOptions>>();
+        var pipeline = rootServices.GetRequiredService<JobBehaviorPipeline>();
+        var nonRetryableExceptions = rootServices.GetRequiredService<NonRetryableExceptions>();
+        var logger = rootServices.GetService<ILogger<WorkerRuntime>>() ?? NullLogger<WorkerRuntime>.Instance;
+        var metrics = rootServices.GetService<ActaMetrics>();
+        var wake = rootServices.GetRequiredService<IWorkerWakeup>();
+        var publisher = rootServices.GetRequiredService<WorkerWakeupPublisher>();
+        var alertRouting = rootServices.GetRequiredService<AlertRoutingCheck>();
         _context = new WorkerContext(workerRegistration);
         _registry = new InFlightJobRegistry(options.Value);
         _executorCount = options.Value.MaxConcurrentExecutors;
-        WorkerNamespaceName = workerRegistration?.NamespaceName;
+        WorkerNamespaceName = workerRegistration.NamespaceName;
 
-        // Direct-ctor (test seam) callers get a private in-process wakeup pair; the composition root
-        // passes the container singletons so enqueue publishes reach this loop.
-        var wake = wakeup ?? new InProcessWakeup();
-        var publisher = wakeupPublisher ?? new WorkerWakeupPublisher(wake, metrics: metrics);
-
-        // The in-flight gauge reads this worker's entries by state on collection. Enqueue-only
-        // runtimes have no registration and contribute no source.
-        if (workerRegistration is { } registration)
-        {
-            metrics?.AddInFlightSource(registration.NamespaceName, _registry.Count);
-        }
+        // The in-flight gauge reads this worker's entries by state on collection.
+        metrics?.AddInFlightSource(workerRegistration.NamespaceName, _registry.Count);
 
         _initializer = new WorkerRuntimeInitializer(
             rootServices.GetRequiredService<DefinitionsOperations>(),
@@ -73,7 +60,6 @@ internal sealed class WorkerRuntime
             rootServices.GetRequiredService<IClockOperations>(),
             alertRouting,
             options,
-            workerRegistration,
             _context,
             rootServices.GetRequiredService<RecoveryPass>(),
             rootServices.GetRequiredService<ISqlDialect>().Provider == DbProvider.Sqlite,
@@ -129,7 +115,6 @@ internal sealed class WorkerRuntime
             rootServices.GetRequiredService<WorkersOperations>(),
             rootServices.GetRequiredService<DefinitionsOperations>(),
             options,
-            workerRegistration,
             _context,
             _registry,
             rootServices.GetRequiredService<RecoveryPass>(),
@@ -138,29 +123,8 @@ internal sealed class WorkerRuntime
         );
     }
 
-    /// <summary>
-    /// Composition-root factory: binds the per-worker registration to the shared singleton
-    /// collaborators with no reflection. The public constructor remains the direct test seam.
-    /// </summary>
-    public static WorkerRuntime Create(IServiceProvider sp, WorkerRegistration worker) =>
-        new(
-            sp.GetRequiredService<LocksOperations>(),
-            sp.GetRequiredService<IActaClock>(),
-            sp.GetRequiredService<IJobPayloadSerializerRegistry>(),
-            sp,
-            sp.GetRequiredService<IOptions<JobsOptions>>(),
-            sp.GetRequiredService<JobBehaviorPipeline>(),
-            sp.GetRequiredService<NonRetryableExceptions>(),
-            worker,
-            sp.GetService<ILogger<WorkerRuntime>>(),
-            sp.GetService<ActaMetrics>(),
-            sp.GetRequiredService<IWorkerWakeup>(),
-            sp.GetRequiredService<WorkerWakeupPublisher>(),
-            sp.GetRequiredService<AlertRoutingCheck>()
-        );
-
-    /// <summary>This worker's declared namespace; null for an enqueue-only runtime.</summary>
-    public string? WorkerNamespaceName { get; }
+    /// <summary>This worker's declared namespace.</summary>
+    public string WorkerNamespaceName { get; }
 
     public IReadOnlyDictionary<string, int> RegisteredNamespaceIds => _context.RegisteredNamespaceIds;
 
@@ -168,15 +132,14 @@ internal sealed class WorkerRuntime
 
     /// <summary>
     /// Records this worker's clean shutdown: marks its <c>workers</c> row Stopped and emits
-    /// <c>worker.stopped</c>. Driven by the host on graceful stop; a no-op for enqueue-only runtimes.
+    /// <c>worker.stopped</c>. Driven by the host on graceful stop.
     /// </summary>
     public Task StopAsync(CancellationToken ct) => _initializer.StopAsync(ct);
 
     /// <summary>
     /// Host entry point: runs the claim/dispatch pipeline, the worker heartbeat, and the schedule admitter concurrently
     /// under the same <paramref name="ct"/>. The host runs <see cref="InitializeAsync"/> during startup, before this is
-    /// reached. Every loop self-gates on <see cref="WorkerRegistration"/>, so enqueue-only deployments fall through
-    /// immediately. A loop that faults stops the others, so the fault reaches the host instead of leaving a worker that
+    /// reached. A loop that faults stops the others, so the fault reaches the host instead of leaving a worker that
     /// heartbeats without claiming.
     /// </summary>
     public async Task RunAsync(CancellationToken ct)
@@ -188,9 +151,7 @@ internal sealed class WorkerRuntime
         var pipeline = RunPipelineAsync(stop, intake.Token);
         DrainCompletion = pipeline;
         // The admitter stops with the claimer on a drain: a draining host admits nothing new.
-        var admission = WorkerNamespaceName is null
-            ? Task.CompletedTask
-            : StopOnFaultAsync(_admitter.RunAsync(WorkerNamespaceName, intake.Token), stop);
+        var admission = StopOnFaultAsync(_admitter.RunAsync(WorkerNamespaceName, intake.Token), stop);
         await Task.WhenAll(pipeline, StopOnFaultAsync(_heartbeat.RunAsync(stop.Token), stop), admission);
     }
 
@@ -224,11 +185,6 @@ internal sealed class WorkerRuntime
     /// </summary>
     private async Task RunPipelineAsync(CancellationTokenSource stop, CancellationToken drainCt)
     {
-        if (WorkerNamespaceName is null)
-        {
-            return;
-        }
-
         var ct = stop.Token;
         var executors = Enumerable.Range(0, _executorCount).Select(_ => StopOnFaultAsync(_executor.RunLoopAsync(ct), stop)).ToArray();
         // One finalizer: while it writes a batch, everything the executors hand over queues behind it and is the
@@ -258,7 +214,7 @@ internal sealed class WorkerRuntime
     /// <summary>
     /// Completes when the claim/dispatch pipeline has drained - every claimed and in-flight job finished, not
     /// just the live attempt count sampled to zero. The signal the host awaits to bound a graceful drain;
-    /// already-completed (so instant) before <see cref="RunAsync"/> starts and for an enqueue-only runtime.
+    /// already-completed (so instant) before <see cref="RunAsync"/> starts.
     /// </summary>
     public Task DrainCompletion { get; private set; } = Task.CompletedTask;
 

@@ -356,22 +356,6 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
             ct
         );
     }
-
-    /// <summary>
-    /// Drops the schema and everything in it, applying nothing after. The drop half of
-    /// <see cref="ResetSchemaAsync"/>, for a caller that wants the schema gone rather than fresh.
-    /// </summary>
-    public static async Task DropSchemaAsync(NpgsqlConnection connection, string schemaName, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(connection);
-        SqlIdentifierSyntax.ValidateBareIdentifier(schemaName, nameof(schemaName));
-        if (connection.State != ConnectionState.Open)
-        {
-            await connection.OpenAsync(ct);
-        }
-
-        await SchemaMigrations.DropSchemaAsync(connection, schemaName, DialectToken, ct);
-    }
 }
 
 /// <summary>A server that speaks PostgreSQL's protocol, as its <c>version()</c> names it.</summary>

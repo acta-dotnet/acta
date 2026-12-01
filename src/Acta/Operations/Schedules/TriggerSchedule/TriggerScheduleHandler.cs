@@ -97,7 +97,7 @@ internal sealed class TriggerScheduleHandler(
     {
         var name = target.ScheduleName;
         var envelope = new FiringEnvelope(Guid.CreateVersion7(), FiringEnvelope.ManualKind, target.NowUtc, []).ToJson();
-        var row = await session.ExecuteOneAsync(
+        var response = await session.ExecuteOneAsync(
             new StoreCommand("TriggerSchedule"),
             cmd =>
             {
@@ -111,11 +111,11 @@ internal sealed class TriggerScheduleHandler(
                     ScheduleControl.Details(name)
                 );
             },
-            DbProjectionResolver.Resolve<TriggerScheduleRow>(session.LedgerName),
+            DbProjectionResolver.Resolve<TriggerScheduleResponse>(session.LedgerName),
             ct
         );
-        await JobControl.WakeWorkersIfAsync(wakeup, row.Action == ControlAction.Applied, ct);
-        return new TriggerScheduleResponse(row.Action, row.Status, row.PausedUntilUtc, row.NextOccurrenceAtUtc, row.Version, row.JobRef);
+        await JobControl.WakeWorkersIfAsync(wakeup, response.Action == ControlAction.Applied, ct);
+        return response;
     }
 
     private static TriggerScheduleResponse Answer(ControlAction action, GetScheduleTargetResponse target, JobRef? jobRef = null) =>
