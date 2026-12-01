@@ -29,3 +29,7 @@ internal sealed class GetJobStepResultOrDefaultHandler(GetJobIdHandler getJobId,
             : new GetJobStepResultOrDefaultResponse(JobPayload.Trusted(JobPayloadFormat.ForId(step.ResultFormatId), step.Result));
     }
 }
+
+/// <summary>A succeeded step's stored result: its format and bytes.</summary>
+[DbProjection]
+internal sealed record GetJobStepResultOrDefaultRow(byte ResultFormatId, byte[] Result);

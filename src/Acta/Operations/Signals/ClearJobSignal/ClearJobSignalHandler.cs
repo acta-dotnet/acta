@@ -38,3 +38,7 @@ internal sealed class ClearJobSignalHandler(IDbSession session, GetJobHandler ge
         return new ClearJobSignalResponse(jobId, row.Action, row.Status, row.Action == ControlAction.Rejected ? "job-not-finished" : null);
     }
 }
+
+/// <summary>The (action, status_code) row a clear answers; it carries no version.</summary>
+[DbProjection]
+internal sealed record ClearJobSignalRow(ControlAction Action, JobStatusCode? Status);

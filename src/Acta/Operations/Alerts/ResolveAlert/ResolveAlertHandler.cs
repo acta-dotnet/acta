@@ -18,3 +18,10 @@ internal sealed class ResolveAlertHandler(GetLedgerHandler getLedger, IDbSession
         return new(new AlertRef(command.AlertRef.Value, session.LedgerName), row.Action, row.AcknowledgedAtUtc, row.ResolvedAtUtc);
     }
 }
+
+/// <summary>
+/// The row a resolve answers: the action plus the alert's <c>acknowledged_at_utc</c> / <c>resolved_at_utc</c>
+/// after the attempt.
+/// </summary>
+[DbProjection]
+internal sealed record ResolveAlertRow(ControlAction Action, DateTime? AcknowledgedAtUtc, DateTime? ResolvedAtUtc);

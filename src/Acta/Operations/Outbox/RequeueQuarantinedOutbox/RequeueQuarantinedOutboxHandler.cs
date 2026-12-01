@@ -17,3 +17,7 @@ internal sealed class RequeueQuarantinedOutboxHandler(IDbSession session)
         return new RequeueQuarantinedOutboxResponse([.. affected.Select(static row => row.JobRef)]);
     }
 }
+
+/// <summary>The id of one row the requeue moved back to Pending, returned by the same statement.</summary>
+[DbProjection]
+internal sealed record RequeueQuarantinedOutboxRow(Guid JobRef);

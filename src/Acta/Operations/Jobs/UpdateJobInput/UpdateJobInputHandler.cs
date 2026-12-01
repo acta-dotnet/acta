@@ -37,3 +37,7 @@ internal sealed class UpdateJobInputHandler(GetJobIdHandler getJobId, IDbSession
         return new UpdateJobInputResponse(jobId, row.Action, row.Status, row.Version);
     }
 }
+
+/// <summary>The (action, status_code, version) row an input update answers.</summary>
+[DbProjection]
+internal sealed record UpdateJobInputRow(ControlAction Action, JobStatusCode? Status, long? Version);

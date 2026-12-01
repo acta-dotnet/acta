@@ -41,3 +41,13 @@ internal sealed class GetJobCheckpointValueHandler(GetJobIdHandler getJobId, IDb
         name.Length is > 0 and <= NameSyntax.ExtendedMaxLength
         && name.All(c => c is '-' or '.' or (>= '0' and <= '9') or (>= 'a' and <= 'z'));
 }
+
+/// <summary>
+/// A checkpoint's stored value with the time of the write that stored it; the read answers no row for a checkpoint that
+/// holds none.
+/// </summary>
+[DbProjection]
+internal sealed record GetJobCheckpointValueRow(byte ValueFormatId, DateTime ModifiedAtUtc, byte[] Value)
+{
+    public JobPayload Payload => JobPayload.Trusted(JobPayloadFormat.ForId(ValueFormatId), Value);
+}

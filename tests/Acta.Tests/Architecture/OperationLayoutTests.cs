@@ -168,13 +168,15 @@ public sealed class OperationLayoutTests
     {
         var files = ShippedCode.SourceFiles("*.cs").ToList();
         var operations = files.Where(file => file.Relative.StartsWith("src/Acta/Operations/", StringComparison.Ordinal)).ToList();
+        // A row sits in its own file or below the one handler that names it, so it is found by its name.
+        var rows = operations
+            .SelectMany(file => DeclaredTypes(file.Path))
+            .Where(type => type.EndsWith("Row", StringComparison.Ordinal))
+            .ToHashSet();
         var handlers = operations
             .Where(file => file.Relative.EndsWith("Handler.cs", StringComparison.Ordinal))
             .SelectMany(file => DeclaredTypes(file.Path))
-            .ToHashSet();
-        var rows = operations
-            .Where(file => file.Relative.EndsWith("Row.cs", StringComparison.Ordinal))
-            .SelectMany(file => DeclaredTypes(file.Path))
+            .Except(rows)
             .ToHashSet();
         Assert.NotEmpty(handlers);
         Assert.NotEmpty(rows);

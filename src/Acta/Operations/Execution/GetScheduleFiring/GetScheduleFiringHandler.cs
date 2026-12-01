@@ -25,3 +25,6 @@ internal sealed class GetScheduleFiringHandler(IDbSession session)
         return row?.Value is { } value && FiringEnvelope.FromJson(value) is { } firing ? new(firing, row.FirstAttempt) : null;
     }
 }
+
+[DbProjection(ByName = true)]
+internal sealed record GetScheduleFiringRow(byte[]? Value, bool FirstAttempt);

@@ -830,9 +830,9 @@ src/Acta/Operations/Jobs/
   Shared/                            internal helpers several of the group's operations share
   RescheduleJob/
     RescheduleJobCommand.cs          input record
-    RescheduleJobHandler.cs          HandleAsync(RescheduleJobCommand) returns RescheduleJobResponse
+    RescheduleJobHandler.cs          HandleAsync(RescheduleJobCommand) returns RescheduleJobResponse,
+                                     and below it RescheduleJobRow, the row its SQL answers
     RescheduleJobResponse.cs         what the facade returns
-    RescheduleJobRow.cs              the row its SQL answers
     RescheduleJob.pg.sql  RescheduleJob.mssql.sql  RescheduleJob.sqlite.sql
 tests/Acta.Tests.Conformance/Operations/Jobs/RescheduleJobSpec.cs
 ```
@@ -859,7 +859,7 @@ src/Acta/Operations/Ledger/ListJobs/
 ```
 
 - A write operation has an `XCommand`, an `XHandler`, and an `XResponse`, public when a facade returns it, or none when it answers nothing. A read operation has an `XQuery` (none when it takes no input) and an `XHandler`; a `GetX` returns its `GetXResponse` and a `ListX` its `ListXResponse`. The verbs and the suffixes are in [naming conventions](#naming-conventions).
-- An operation's public and internal types share its folder: its query, response, and response element (`ListXItem`, `GetXItem`) sit beside its command, handler, row, and SQL, and a response's parts beside it as `<Operation><Part>` (`ExplainJobWait`). A type several operations share sits in the `Shared/` folder of the nearest folder holding them all, `Operations/<Group>/Shared/` within a group and `Operations/Shared/` across groups, and only that folder's parent and what lies below it may name it, so it is internal. A type that code outside `Operations/` names, or that is public, sits in `Domain/<Group>/`. `Acta` has one namespace, so moving a type never changes its name.
+- An operation's public and internal types share its folder: its query, response, and response element (`ListXItem`, `GetXItem`) sit beside its command, handler, and SQL, and a response's parts beside it as `<Operation><Part>` (`ExplainJobWait`). Its row (`XRow`) sits below its handler, in the handler's file, when no other file names it, and in a file of its own beside them when one does. A type several operations share sits in the `Shared/` folder of the nearest folder holding them all, `Operations/<Group>/Shared/` within a group and `Operations/Shared/` across groups, and only that folder's parent and what lies below it may name it, so it is internal. A type that code outside `Operations/` names, or that is public, sits in `Domain/<Group>/`. `Acta` has one namespace, so moving a type never changes its name.
 - A group's root holds its operations class and the interfaces that class implements, nothing else. The class implements the group's public interface when there is one (`JobsOperations : IJobs`), and the engine's extra calls are `internal` methods on it. It is hand-written, one line per operation and never `async`: `PauseAsync(...) => pauseJob.HandleAsync(new PauseJobCommand(...), ct)`. There is no mediator, no partial class, and no internal interface beside it; the clock's interfaces are the one internal seam, because tests replace the clock.
 - A group's handlers and its operations class are registered together in `UseActa`: the class once, with the public interface mapped to that instance.
 - Code outside `Operations/` calls a group's operations class, or its public interface, and never names a handler or a `Shared/` type. Inside, an operation that needs another calls that operation's handler, across groups too, and operations classes never call each other, which keeps the constructor graph free of cycles. A helper that calls a handler is an operation of its own.

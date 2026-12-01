@@ -38,3 +38,7 @@ internal sealed class RescheduleJobHandler(GetJobIdHandler getJobId, IDbSession 
         return new RescheduleJobResponse(jobId, row.Action, row.Status, row.Version);
     }
 }
+
+/// <summary>The (action, status_code, version) row a reschedule answers.</summary>
+[DbProjection]
+internal sealed record RescheduleJobRow(ControlAction Action, JobStatusCode? Status, long? Version);

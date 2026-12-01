@@ -105,3 +105,7 @@ internal sealed class RaiseJobSignalHandler(
         return new RaiseJobSignalResponse(raise.JobId, row.Action, row.Status);
     }
 }
+
+/// <summary>The (action, status_code) row a raise answers; it carries no version.</summary>
+[DbProjection]
+internal sealed record RaiseJobSignalRow(ControlAction Action, JobStatusCode? Status);

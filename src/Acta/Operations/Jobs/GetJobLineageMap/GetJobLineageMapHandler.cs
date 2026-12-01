@@ -175,3 +175,18 @@ internal sealed record GetJobLineageMapRows(
     IReadOnlyList<GetJobLineageMapCheckpointRow> Checkpoints,
     IReadOnlyList<GetJobLineageMapChild> Children
 );
+
+/// <summary>One <c>steps</c> row of the focused Job for the lineage read, in SELECT order.</summary>
+[DbProjection]
+internal sealed record GetJobLineageMapStepRow(string StepName, StepStatusCode Status);
+
+/// <summary>One <c>checkpoints</c> row of the focused Job for the lineage read, in SELECT order; a child latch carries its child's ref and name.</summary>
+[DbProjection]
+internal sealed record GetJobLineageMapCheckpointRow(
+    CheckpointKindCode Kind,
+    string CheckpointName,
+    CheckpointStatusCode? Status,
+    DateTime? DueAtUtc,
+    JobRef? ChildJobRef = null,
+    string? ChildName = null
+);

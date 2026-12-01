@@ -22,3 +22,7 @@ internal sealed class ConsumeOutboxSignalHandler(IDbSession session)
         return new ConsumeOutboxSignalResponse(row is { Consumed: > 0 });
     }
 }
+
+/// <summary>The consume outcome projection: how many rows the delete removed (0 or 1).</summary>
+[DbProjection]
+internal sealed record ConsumeOutboxSignalRow(long Consumed);
