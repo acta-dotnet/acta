@@ -114,23 +114,28 @@
       </div>
 
       <div class="example" id="ex-job" role="tabpanel" aria-labelledby="tab-job">
-        <p class="lede">The smallest job is a method: an attribute, its input, and a cancellation token. One line enqueues it, and from that line on the job is a row you can read.</p>
+        <p class="lede">The smallest job is a method: an attribute, its input, and a cancellation token. One line enqueues it, or schedules its first run for later, and from that line on the job is a row you can read.</p>
         <div class="flow">
           <div class="panel solo">
-            <div class="panel-tab">C# · the job, and the line that enqueues it</div>
+            <div class="panel-tab">C# · the job, and the lines that enqueue or schedule it</div>
             <pre><code><span class="a">[Job(<span class="s">"send-welcome-email"</span>)]</span>
 <span class="k">public</span> Task Send(WelcomeEmail email, CancellationToken ct) =&gt;
     mail.SendWelcomeAsync(email.To, email.Name, ct);
 
 <span class="c">// From a controller, a handler, anywhere in the app:</span>
-<span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> WelcomeEmail(user.Email, user.Name));</code></pre>
-            <div class="panel-tab output">SQL · the row that line wrote</div>
+<span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> WelcomeEmail(user.Email, user.Name));
+
+<span class="c">// Or schedule its first run: after a delay, or at a set time.</span>
+<span class="k">await</span> jobs.ScheduleAsync(
+    <span class="k">new</span> WelcomeEmail(user.Email, user.Name), TimeSpan.FromHours(1));</code></pre>
+            <div class="panel-tab output">SQL · the row either line wrote</div>
             <pre><code><span class="k">SELECT</span> job_status, failure_count, next_run_at_utc
 <span class="k">FROM</span> acta.jobs_view
 <span class="k">WHERE</span> definition_name = <span class="s">'send-welcome-email'</span>;</code></pre>
           </div>
           <ol class="flow-rows" aria-label="What the query answers as the job runs">
             <li><b>ready</b><span class="v">job_status</span><span class="d">Right after the enqueue. The row is there before any worker runs, with the input stored on it.</span></li>
+            <li><b>ready</b><span class="v">next_run_at_utc</span><span class="d">Scheduled instead. The row is there at once, and no worker claims it before that time.</span></li>
             <li><b>executing</b><span class="v">job_status</span><span class="d">A worker claimed the job and holds a lease on it. If that worker stops, the lease lapses and another worker takes the job.</span></li>
             <li><b>succeeded</b><span class="v">job_status</span><span class="d">The method returned. The row stays as the record of what ran.</span></li>
             <li><b>ready</b><span class="v">failure_count 1</span><span class="d">The send threw instead. The row is ready again, and next_run_at_utc says when it is tried, after a backoff, up to the job's MaxAttempts.</span></li>
@@ -152,7 +157,7 @@
 <span class="k">public</span> <span class="k">async</span> Task Process(Order order, JobContext ctx, CancellationToken ct)
 {
     <span class="k">var</span> booking = <span class="k">await</span> ctx.RunStepAsync(<span class="s">"book-shipment"</span>,
-        step =&gt; shipping.BookAsync(order.Id, $<span class="s">"booking:{order.Id}"</span>, ct));
+        step =&gt; shipping.BookAsync(order.Id, step.IdempotencyKey, ct));
 
     <span class="k">if</span> (!booking.Confirmed)
     {
@@ -161,24 +166,25 @@
     }
 
     <span class="k">var</span> charge = <span class="k">await</span> ctx.RunStepAsync(<span class="s">"charge-card"</span>,
-        step =&gt; payments.ChargeConfirmedAsync(order, $<span class="s">"payment:{order.Id}"</span>, ct));
+        step =&gt; paymentIntents.CreateAsync(order.ToPaymentIntent(),
+            <span class="k">new</span> RequestOptions { IdempotencyKey = step.IdempotencyKey }, ct));
 
     <span class="k">var</span> invoice = <span class="k">await</span> ctx.RunStepAsync(<span class="s">"issue-invoice"</span>,
         step =&gt; invoices.IssueAsync(order.Id, booking.Id, charge.Id,
-            $<span class="s">"invoice:{order.Id}"</span>, ct));
+            step.IdempotencyKey, ct));
 
     <span class="k">await</span> ctx.RunStepAsync(<span class="s">"send-receipt"</span>,
-        step =&gt; mail.ReceiptAsync(invoice.Id, $<span class="s">"receipt:{invoice.Id}"</span>, ct));
+        step =&gt; mail.ReceiptAsync(invoice.Id, step.IdempotencyKey, ct));
 }</code></pre>
           </div>
           <ol class="flow-rows" aria-label="Order steps and their dependencies">
             <li><b>book-shipment</b><span class="v">steps_view</span><span class="d">Records the booking outcome. A rejected booking ends the job; charging, invoicing, and receipt delivery cannot run.</span></li>
-            <li><b>charge-card</b><span class="v">steps_view</span><span class="d">Runs after booking is confirmed. The payment adapter returns only a confirmed charge; a decline or transient error throws, so no invoice is issued.</span></li>
+            <li><b>charge-card</b><span class="v">steps_view</span><span class="d">Runs after booking is confirmed. Stripe's PaymentIntentService gets the step's key as the request's idempotency key, so a retry after a crash sends the key the first try sent. An exception fails the step, and no invoice is issued.</span></li>
             <li><b>issue-invoice</b><span class="v">steps_view</span><span class="d">Receives both the confirmed booking ID and charge ID. On replay, completed steps return their saved results.</span></li>
-            <li><b>send-receipt</b><span class="v">steps_view</span><span class="d">Starts only after the invoice exists. The stable invoice ID gives receipt delivery the same idempotency key on every retry.</span></li>
+            <li><b>send-receipt</b><span class="v">steps_view</span><span class="d">Starts only after the invoice exists. Its key, like every step's, stays the same for as long as the step's row does: across a retry, a crash and a restart.</span></li>
           </ol>
         </div>
-        <p class="hint"><b>Application contract.</b> This example starts with a validated order whose stock is already reserved. Each external adapter must honor its operation key. The payment adapter must throw unless a charge is confirmed. Booking cancellation, stock release, and refunds need explicit business recovery paths when an order cannot finish; Acta does not roll back external operations.</p>
+        <p class="hint"><b>Application contract.</b> This example starts with a validated order whose stock is already reserved. Each external call must honor the key it is given. The charge must end in an exception unless the payment is confirmed. Booking cancellation, stock release, and refunds need explicit business recovery paths when an order cannot finish; Acta does not roll back external operations.</p>
         <div class="actions">
           <a class="button primary" href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/201-durable-checkout">Explore the checkout lab</a>
           <a class="button" href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md#compensating-on-the-last-attempt">Read about compensation</a>
