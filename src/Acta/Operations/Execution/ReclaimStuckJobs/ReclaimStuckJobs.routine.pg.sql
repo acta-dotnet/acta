@@ -1,8 +1,13 @@
 CREATE OR REPLACE FUNCTION {{schema}}.reclaim_stuck_jobs(
     p_namespace_id INT4,
+    p_batch_size INT4,
+    p_after_worker_id INT4,
+    p_after_job_id BIGINT,
     p_schedule_lock_key INT4
 )
-RETURNS TABLE (job_id BIGINT, to_status SMALLINT, parent_job_id BIGINT, job_ref UUID, lane_repaired SMALLINT)
+RETURNS TABLE (
+    job_id BIGINT, to_status SMALLINT, parent_job_id BIGINT, job_ref UUID, lane_repaired SMALLINT, after_worker_id INT4
+)
 LANGUAGE plpgsql
 AS $$
 DECLARE
@@ -10,6 +15,8 @@ DECLARE
     v_stranded BIGINT [] := '{}';
     v_repaired BIGINT [] := '{}';
     v_window BIGINT [] := '{}';
+    v_batch BIGINT [] := '{}';
+    v_last_worker INT4;
     v_candidates BIGINT [] := '{}';
     v_reclaimed_jobs BIGINT [] := '{}';
     v_idle_slots BIGINT [] := '{}';
@@ -84,11 +91,14 @@ BEGIN
         );
     END IF;
 
-    -- Lock order: the stuck rows' lanes and the stranded lanes in id order, then the jobs_state rows
-    -- (docs/sql-internals.md, "Lane lock order"). A lane another transaction holds is skipped, and its stuck rows and
-    -- repair wait for a later pass. Each lane is written back as it is locked (same doc, "A read after a lock").
-    v_candidates := v_stranded || array_remove(ARRAY(
-        SELECT r.lane_id
+    -- At most p_batch_size stuck rows a call, in the in-flight index's order after the cursor
+    -- (ReclaimStuckJobsCommand.BatchSize). They are read here without locks and judged again under their locks below.
+    SELECT
+        COALESCE(array_agg(k.job_id ORDER BY k.worker_id, k.job_id), ARRAY[]::BIGINT []) AS batch_job_ids,
+        max(k.worker_id) AS last_worker_id
+    INTO v_batch, v_last_worker
+    FROM (
+        SELECT r.job_id, r.leased_by_worker_id AS worker_id
         FROM {{schema}}.jobs_state r
         WHERE
             r.job_status_code = 50 /* JobStatusCode.Executing */
@@ -96,7 +106,19 @@ BEGIN
             AND r.leased_by_worker_id IS NOT NULL
             AND r.lease_expires_at_utc < now()
             AND r.namespace_id = p_namespace_id
-    ), NULL); -- NULL lanes drop here, not in the scan, so ix_jobs_state_lane_member cannot tie with the in-flight index.
+            AND (r.leased_by_worker_id, r.job_id) > (p_after_worker_id, p_after_job_id)
+        ORDER BY r.leased_by_worker_id, r.job_id
+        LIMIT p_batch_size
+    ) k;
+
+    -- Lock order: the stuck rows' lanes and the stranded lanes in id order, then the jobs_state rows
+    -- (docs/sql-internals.md, "Lane lock order"). A lane another transaction holds is skipped, and its stuck rows and
+    -- repair wait for a later pass. Each lane is written back as it is locked (same doc, "A read after a lock").
+    v_candidates := v_stranded || array_remove(ARRAY(
+        SELECT r.lane_id
+        FROM {{schema}}.jobs_state r
+        WHERE r.job_id = ANY (v_batch)
+    ), NULL);
     WITH locked AS (
         SELECT l.lane_id
         FROM {{schema}}.lanes l
@@ -128,10 +150,9 @@ BEGIN
             SELECT r.leased_by_worker_id
             FROM {{schema}}.jobs_state r
             WHERE
-                r.job_status_code = 50 /* JobStatusCode.Executing */
-                AND r.leased_by_worker_id IS NOT NULL
+                r.job_id = ANY (v_batch)
+                AND r.job_status_code = 50 /* JobStatusCode.Executing */
                 AND r.lease_expires_at_utc < now()
-                AND r.namespace_id = p_namespace_id
                 AND (r.lane_id IS NULL OR r.lane_id = ANY (v_lanes))
         )
         ORDER BY w0.worker_id
@@ -254,11 +275,9 @@ BEGIN
         INNER JOIN {{schema}}.jobs j ON j.job_id = r.job_id
         INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
         WHERE
-            r.job_status_code = 50 /* JobStatusCode.Executing */
-            -- ix_jobs_state_worker_inflight's filter restated: a partial index serves only a query that states it.
-            AND r.leased_by_worker_id IS NOT NULL
+            r.job_id = ANY (v_batch)
+            AND r.job_status_code = 50 /* JobStatusCode.Executing */
             AND r.lease_expires_at_utc < now()
-            AND r.namespace_id = p_namespace_id
             AND (r.lane_id IS NULL OR r.lane_id = ANY (v_lanes))
         FOR UPDATE OF r SKIP LOCKED
     ),
@@ -494,7 +513,7 @@ BEGIN
 
     IF cardinality(v_reclaimed_jobs) > 0 THEN
         RETURN QUERY
-        SELECT r.job_id, r.job_status_code, j.parent_job_id, j.job_ref, 0::SMALLINT
+        SELECT r.job_id, r.job_status_code, j.parent_job_id, j.job_ref, 0::SMALLINT, NULL::INT4
         FROM {{schema}}.jobs_state r
         INNER JOIN {{schema}}.jobs j ON j.job_id = r.job_id
         WHERE r.job_id = ANY (v_reclaimed_jobs);
@@ -550,7 +569,13 @@ BEGIN
     END LOOP;
 
     RETURN QUERY
-    SELECT x.job_id, 10 /* JobStatusCode.Ready */::SMALLINT, NULL::BIGINT, NULL::UUID, 1::SMALLINT
+    SELECT x.job_id, 10 /* JobStatusCode.Ready */::SMALLINT, NULL::BIGINT, NULL::UUID, 1::SMALLINT, NULL::INT4
     FROM unnest(v_repaired) AS x (job_id);
+
+    -- A full batch answers the last row it read, its job and its worker, so the next call reads on past it.
+    IF cardinality(v_batch) = p_batch_size THEN
+        RETURN QUERY
+        SELECT v_batch[p_batch_size], NULL::SMALLINT, NULL::BIGINT, NULL::UUID, 0::SMALLINT, v_last_worker;
+    END IF;
 END;
 $$;

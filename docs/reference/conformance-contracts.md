@@ -2228,6 +2228,13 @@
   - A heartbeat from a worker that runs no recovery never takes the pass
   - One recovery pass reclaims the stranded job, raises the latch its crashed child never set, and wakes both channels
 
+### Reclaim walks stuck jobs a batch at a time
+- **Contract:** One reclaim call takes at most a batch of stuck jobs and answers where the next reads on, a recovery pass walks them all, and a held job holds up none.
+- **Guarantees:**
+  - One call reclaims a batch in the in-flight index's order and answers its last row, and a call from there reclaims the rest
+  - A recovery pass walks every stuck job
+  - A batch another transaction holds does not hold up the stuck jobs behind it
+
 ### Reclaim returns an expired-lease job to Ready or fails it at MaxAttempts
 - **Contract:** An expired-lease job returns to Ready charged one failure, or lands terminal Failed once MaxAttempts is reached.
 - **Guarantees:**

@@ -380,6 +380,15 @@ internal static partial class ActaSchema
         /// <summary>The reclaim's schedule lock on PostgreSQL: the schedules key's <see cref="AdvisoryLockKey"/> number.</summary>
         public static readonly DbValueSpec<int> ScheduleLockKey = new("p_schedule_lock_key", DbKind.Int32);
 
+        /// <summary>The most stuck jobs one reclaim call takes: <see cref="ReclaimStuckJobsCommand.BatchSize"/>.</summary>
+        public static readonly DbValueSpec<int> ReclaimBatchSize = new("p_batch_size", DbKind.Int32);
+
+        /// <summary>The reclaim's cursor, the worker of the row its batch reads on past: <see cref="ReclaimCursor"/>.</summary>
+        public static readonly DbValueSpec<int> ReclaimAfterWorkerId = new("p_after_worker_id", DbKind.Int32);
+
+        /// <summary>The reclaim's cursor, the job of the row its batch reads on past.</summary>
+        public static readonly DbValueSpec<long> ReclaimAfterJobId = new("p_after_job_id", DbKind.Int64);
+
         /// <summary>ArchiveCalendar's and PublishCalendar's guard: the family's current, published version the caller saw.</summary>
         public static readonly DbValueSpec<int> ExpectedCurrentVersion = new("p_expected_current_version", DbKind.Int32);
 

@@ -77,7 +77,7 @@ public sealed class ReclaimStuckJobsScheduleLockSpec : ActaStorageTestBase<Confo
 
         var reclaim = Services
             .GetRequiredService<ExecutionOperations>()
-            .ReclaimStuckJobsAsync(TestNamespaceId, releasedWorkerIds: null, ct);
+            .ReclaimStuckJobsAsync(TestNamespaceId, releasedWorkerIds: null, after: default, ct);
         await LockWaitProbe.WaitAsync(Db, "reclaim_stuck_jobs", LockWait.ApplicationLock, reclaim, retire, ct);
         await retire.CommitAsync(ct);
 

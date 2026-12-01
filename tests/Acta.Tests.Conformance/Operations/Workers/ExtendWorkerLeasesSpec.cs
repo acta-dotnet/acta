@@ -64,7 +64,11 @@ public sealed class ExtendWorkerLeasesSpec : ActaRuntimeTestBase<ConformanceFixt
         // A live (heartbeat-fresh) lease is not stuck - reclaim finds nothing and leaves it claimed.
         Assert.Equal(
             0,
-            (await Services.GetRequiredService<ExecutionOperations>().ReclaimStuckJobsAsync(ns, releasedWorkerIds: null, ct)).Reclaimed
+            (
+                await Services
+                    .GetRequiredService<ExecutionOperations>()
+                    .ReclaimStuckJobsAsync(ns, releasedWorkerIds: null, after: default, ct)
+            ).Reclaimed
         );
         var still = await ReadJobAsync(enqueued.JobId, ct);
         Assert.Equal(JobStatusCode.Executing, still!.Status);

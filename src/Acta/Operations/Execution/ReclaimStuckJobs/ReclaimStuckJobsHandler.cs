@@ -1,6 +1,6 @@
 namespace Acta;
 
-/// <summary><see cref="ExecutionOperations.ReclaimStuckJobsAsync"/>: one routine call per namespace, its rows folded into the reclaim result.</summary>
+/// <summary><see cref="ExecutionOperations.ReclaimStuckJobsAsync"/>: one routine call, one batch, its rows folded into the reclaim result.</summary>
 internal sealed class ReclaimStuckJobsHandler(IDbSession session)
 {
     public async Task<ReclaimStuckJobsResponse> HandleAsync(ReclaimStuckJobsCommand command, CancellationToken ct) =>
@@ -10,6 +10,9 @@ internal sealed class ReclaimStuckJobsHandler(IDbSession session)
                 cmd =>
                 {
                     cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Job.NamespaceId, command.NamespaceId));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ReclaimBatchSize, ReclaimStuckJobsCommand.BatchSize));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ReclaimAfterWorkerId, command.After.WorkerId));
+                    cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.ReclaimAfterJobId, command.After.JobId));
                     if (session.Dialect.Provider == DbProvider.Postgres)
                     {
                         cmd.Parameters.Add(
@@ -30,30 +33,48 @@ internal sealed class ReclaimStuckJobsHandler(IDbSession session)
             )
         );
 
-    /// <summary>Folds the reclaim rows into counts plus the Failed children.</summary>
+    /// <summary>Folds the reclaim rows into counts, the Failed children and the cursor.</summary>
     private static ReclaimStuckJobsResponse Map(IReadOnlyList<ReclaimStuckJobsRow> rows)
     {
         List<(Guid, long)>? failed = null;
+        var reclaimed = 0;
         var repaired = 0;
+        ReclaimCursor? next = null;
         foreach (var row in rows)
         {
-            if (row.LaneRepaired)
+            if (row.AfterWorkerId is { } workerId)
+            {
+                next = new ReclaimCursor(workerId, row.JobId);
+            }
+            else if (row.LaneRepaired)
             {
                 repaired++;
             }
-            else if (row is { ToStatus: JobStatusCode.Failed, ParentJobId: { } parentId, JobRef: { } jobRef })
+            else
             {
-                (failed ??= []).Add((jobRef, parentId));
+                reclaimed++;
+                if (row is { ToStatus: JobStatusCode.Failed, ParentJobId: { } parentId, JobRef: { } jobRef })
+                {
+                    (failed ??= []).Add((jobRef, parentId));
+                }
             }
         }
 
-        return new ReclaimStuckJobsResponse(rows.Count - repaired, failed ?? (IReadOnlyList<(Guid, long)>)[], repaired);
+        return new ReclaimStuckJobsResponse(reclaimed, failed ?? (IReadOnlyList<(Guid, long)>)[], repaired, next);
     }
 }
 
 /// <summary>
-/// One row returned by the reclaim routine for each touched job: a reclaimed lease, or with
-/// <see cref="LaneRepaired"/> the released Blocked member of a stranded lane.
+/// One row returned by the reclaim routine: a reclaimed lease; with <see cref="LaneRepaired"/> the released Blocked
+/// member of a stranded lane; or, with <see cref="AfterWorkerId"/> and no status, the last row a full batch read, which
+/// is the cursor.
 /// </summary>
 [DbProjection]
-internal readonly record struct ReclaimStuckJobsRow(long JobId, JobStatusCode ToStatus, long? ParentJobId, Guid? JobRef, bool LaneRepaired);
+internal readonly record struct ReclaimStuckJobsRow(
+    long JobId,
+    JobStatusCode? ToStatus,
+    long? ParentJobId,
+    Guid? JobRef,
+    bool LaneRepaired,
+    int? AfterWorkerId
+);

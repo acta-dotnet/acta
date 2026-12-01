@@ -53,17 +53,19 @@ internal sealed class ExecutionOperations(
         getScheduleFiring.HandleAsync(new GetScheduleFiringQuery(fence), ct);
 
     /// <summary>
-    /// Recovery pass for one namespace: in-flight jobs whose lease expired return to Ready, or go Failed at MaxAttempts;
-    /// returns the count and the Failed children with their parents, for the caller's child-done raises. An attempt that
-    /// woke on a wait deadline and died after its checkpoint flipped to Expired is reclaimed without a charge, since the
-    /// surviving path never spends that retry: it returns to Suspended on the same past deadline, and the replay
-    /// resolves the timeout as the waiting overload defines it.
+    /// One batch of a namespace's recovery, read on past <paramref name="after"/>: in-flight jobs whose lease expired
+    /// return to Ready, or go Failed at MaxAttempts; returns the count, the Failed children with their parents for the
+    /// caller's child-done raises, and the cursor for the next call. An attempt that woke on a wait deadline and died
+    /// after its checkpoint flipped to Expired is reclaimed without a charge, since the surviving path never spends that
+    /// retry: it returns to Suspended on the same past deadline, and the replay resolves the timeout as the waiting
+    /// overload defines it.
     /// </summary>
     public Task<ReclaimStuckJobsResponse> ReclaimStuckJobsAsync(
         int namespaceId,
         IReadOnlyList<int>? releasedWorkerIds,
+        ReclaimCursor after,
         CancellationToken ct
-    ) => reclaimStuckJobs.HandleAsync(new ReclaimStuckJobsCommand(namespaceId, releasedWorkerIds), ct);
+    ) => reclaimStuckJobs.HandleAsync(new ReclaimStuckJobsCommand(namespaceId, releasedWorkerIds, after), ct);
 
     /// <summary>
     /// Reads or inserts the <c>(job_id, name)</c> step under the attempt's fence and decides

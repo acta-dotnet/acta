@@ -121,12 +121,16 @@ public sealed class LaneRepairSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
         await Services.GetRequiredService<RecoveryPass>().RunAsync(ns, TestNamespace, releasedWorkerIds: null, ct);
 
-        Assert.Equal(
-            100,
-            await Db.From<JobStateEntity>()
-                .Where(r => r.NamespaceId == ns && r.LaneId != null && r.Status == JobStatusCode.Ready)
-                .CountAsync(ct)
-        );
+        // The followers are read by key, a hundred a statement: a count by namespace can scan the shared table and, with
+        // SQL Server's snapshot isolation off, wait behind rows the specs beside this one hold.
+        var ready = 0;
+        foreach (var chunk in enqueued.Where((_, i) => i % 2 == 1).Select(follower => follower.JobId).Chunk(100))
+        {
+            List<long> followers = [.. chunk];
+            ready += await Db.From<JobStateEntity>().Where(r => followers.Contains(r.Id) && r.Status == JobStatusCode.Ready).CountAsync(ct);
+        }
+
+        Assert.Equal(100, ready);
     }
 
     private Task PassAsync(CancellationToken ct) =>

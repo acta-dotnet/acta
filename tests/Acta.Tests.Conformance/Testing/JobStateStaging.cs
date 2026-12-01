@@ -60,7 +60,8 @@ internal static class JobStateStaging
     /// <summary>
     /// Applies <paramref name="set"/> to the jobs_state rows of <paramref name="jobIds"/>, a hundred per statement and
     /// by key. A predicate on anything else scans the shared table under update locks on SQL Server, waits behind
-    /// rows the specs running beside this one hold, and exhausts the connection pool while it waits.
+    /// rows the specs running beside this one hold, and exhausts the connection pool while it waits. SQL Server is
+    /// told to seek: on a database just created it scans for a list of keys too.
     /// </summary>
     public static async Task UpdateAsync(
         IDbSession db,
@@ -73,8 +74,11 @@ internal static class JobStateStaging
         foreach (var chunk in jobIds.Chunk(100))
         {
             var ids = chunk.Select((id, i) => ($"@p_id{i}", (object?)id)).ToArray();
+            var keys = string.Join(", ", ids.Select(p => p.Item1));
             await db.ExecuteRawAsync(
-                $"UPDATE {{schema}}.jobs_state SET {set} WHERE job_id IN ({string.Join(", ", ids.Select(p => p.Item1))})",
+                db.Provider == DbProvider.SqlServer
+                    ? $"UPDATE r SET {set} FROM {{schema}}.jobs_state r WITH (FORCESEEK) WHERE r.job_id IN ({keys})"
+                    : $"UPDATE {{schema}}.jobs_state SET {set} WHERE job_id IN ({keys})",
                 ct,
                 [.. parameters, .. ids]
             );

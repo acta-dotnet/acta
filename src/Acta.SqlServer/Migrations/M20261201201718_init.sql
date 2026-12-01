@@ -3564,7 +3564,10 @@ END;
 GO
 
 CREATE OR ALTER PROCEDURE {{schema}}.reclaim_stuck_jobs
-    @p_namespace_id INT
+    @p_namespace_id INT,
+    @p_batch_size INT,
+    @p_after_worker_id INT,
+    @p_after_job_id BIGINT
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -3658,18 +3661,23 @@ BEGIN
                 ORDER BY w.ord;
             END;
 
+        -- At most @p_batch_size stuck rows a call, in the index's order after the cursor (ReclaimStuckJobsCommand.BatchSize).
         /* Stuck candidates are read through the filtered ix_jobs_state_worker_inflight without holding locks,
            and only those rows are locked below, by primary key: the index is shared by every namespace, so
            holding its keys would make another namespace's sweep skip its own rows under READPAST. */
         DECLARE @stuck TABLE (job_id BIGINT NOT NULL PRIMARY KEY, lane_id BIGINT NULL, worker_id INT NOT NULL);
         INSERT INTO @stuck (job_id, lane_id, worker_id)
-        SELECT r.job_id, r.lane_id, r.leased_by_worker_id
-        FROM {{schema}}.jobs_state r WITH (INDEX (ix_jobs_state_worker_inflight), READPAST)
+        SELECT TOP (@p_batch_size) r.job_id, r.lane_id, r.leased_by_worker_id
+        FROM {{schema}}.jobs_state r WITH (READPAST, FORCESEEK (ix_jobs_state_worker_inflight (leased_by_worker_id)))
         WHERE
             r.job_status_code = 50 /* JobStatusCode.Executing */
             AND r.leased_by_worker_id IS NOT NULL
             AND r.lease_expires_at_utc < @now
-            AND r.namespace_id = @p_namespace_id;
+            AND r.namespace_id = @p_namespace_id
+            -- The first bound is what the seek starts from; the second passes the cursor's own worker's earlier jobs.
+            AND r.leased_by_worker_id >= @p_after_worker_id
+            AND (r.leased_by_worker_id > @p_after_worker_id OR r.job_id > @p_after_job_id)
+        ORDER BY r.leased_by_worker_id, r.job_id;
 
         /* Lanes are locked one UPDLOCK seek at a time in id order, skipping a lane another transaction holds,
            whose stuck rows and repair wait for a later pass. */
@@ -4109,7 +4117,8 @@ BEGIN
             to_status_code AS to_status,
             parent_job_id,
             job_ref,
-            CAST(0 AS TINYINT) AS lane_repaired
+            CAST(0 AS TINYINT) AS lane_repaired,
+            NULL AS after_worker_id
         FROM @reclaimed
         UNION ALL
         SELECT
@@ -4117,8 +4126,20 @@ BEGIN
             CAST(10 /* JobStatusCode.Ready */ AS TINYINT) AS to_status,
             NULL AS parent_job_id,
             NULL AS job_ref,
-            CAST(1 AS TINYINT) AS lane_repaired
-        FROM @repaired;
+            CAST(1 AS TINYINT) AS lane_repaired,
+            NULL AS after_worker_id
+        FROM @repaired
+        UNION ALL
+        -- A full batch answers the last row it read, its job and its worker, so the next call reads on past it.
+        SELECT
+            b.job_id,
+            NULL AS to_status,
+            NULL AS parent_job_id,
+            NULL AS job_ref,
+            CAST(0 AS TINYINT) AS lane_repaired,
+            b.worker_id AS after_worker_id
+        FROM (SELECT TOP (1) k.job_id, k.worker_id FROM @stuck k ORDER BY k.worker_id DESC, k.job_id DESC) b
+        WHERE (SELECT COUNT(*) FROM @stuck) = @p_batch_size;
 
         IF @entry_trancount = 0
             COMMIT TRANSACTION;
@@ -5007,7 +5028,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261201160420_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261201201718_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261201160420_init', {{content_hash}});
+VALUES ('M20261201201718_init', {{content_hash}});
 GO

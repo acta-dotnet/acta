@@ -155,8 +155,9 @@ public sealed class ExecutionFenceWaitSpec : ActaRuntimeTestBase<ConformanceFixt
         cmd.Transaction = transaction;
         cmd.CommandText =
             Db.Provider == DbProvider.SqlServer
-                ? $"EXEC {Db.Qualify("reclaim_stuck_jobs")} @p_namespace_id = {NamespaceId}"
-                : $"SELECT job_id FROM {Db.Qualify("reclaim_stuck_jobs")}({NamespaceId}, CAST({AdvisoryLockKey.Schedules(Db.Schema)} AS INT4))";
+                ? $"EXEC {Db.Qualify("reclaim_stuck_jobs")} @p_namespace_id = {NamespaceId}, @p_batch_size = {ReclaimStuckJobsCommand.BatchSize}, @p_after_worker_id = 0, @p_after_job_id = 0"
+                : $"SELECT job_id FROM {Db.Qualify("reclaim_stuck_jobs")}({NamespaceId}, {ReclaimStuckJobsCommand.BatchSize}, 0, 0, "
+                    + $"CAST({AdvisoryLockKey.Schedules(Db.Schema)} AS INT4))";
         Assert.NotNull(await cmd.ExecuteScalarAsync(ct));
     }
 }

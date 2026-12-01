@@ -87,6 +87,7 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 
 ### Fixes
 
+- Crash recovery reclaims expired leases a hundred at a time, each batch in a transaction of its own, and a pass walks them all; a job another transaction holds waits for the next pass and holds up none behind it. One transaction took every expired lease in the namespace: after a crash that left thousands on a slow or loaded database it could outrun the command timeout and roll back, pass after pass, with nothing reclaimed.
 - A step whose body returned, or a variable whose factory returned, is recorded even if a timeout or a shutdown cancelled its attempt meanwhile.
 - A calendar definition names each problem once: an excluded range with `toUtc` and no `fromUtc` reports `fromUtc: required.` where it reported a format problem, and only an empty list is told to list at least one item: an `instants` list whose items do not read, or an `instants`, `of`, `times` or weekday value that is not a list, no longer also reports `list at least one instant.`, `operand.`, `time.` or `weekday.`
 - On SQLite, an engine older than the supported one is refused before the database file's journal mode changes, so a refused file is left as it was.

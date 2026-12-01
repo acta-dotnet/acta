@@ -67,7 +67,9 @@ public sealed class LaneWaitSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         await using var connection = await Db.OpenConnectionAsync(ct);
         var workerId = await ChaosSpecHelpers.WorkerIdAsync(Db, NamespaceId, ct);
         await using var blocker = await RowLockGate.HoldAsync(Db, connection, "workers", "worker_id", workerId, ct);
-        var reclaim = Services.GetRequiredService<ExecutionOperations>().ReclaimStuckJobsAsync(NamespaceId, releasedWorkerIds: null, ct);
+        var reclaim = Services
+            .GetRequiredService<ExecutionOperations>()
+            .ReclaimStuckJobsAsync(NamespaceId, releasedWorkerIds: null, after: default, ct);
         await LockWaitProbe.WaitAsync(Db, "reclaim_stuck_jobs", LockWait.Row, reclaim, blocker, ct);
         var enqueue = Jobs.EnqueueAsync(Step(lane, "b"), ct);
         await LockWaitProbe.WaitAsync(Db, "enqueue_job", LockWait.Row, enqueue, ct);

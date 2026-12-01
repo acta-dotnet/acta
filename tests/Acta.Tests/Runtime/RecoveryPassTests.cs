@@ -51,13 +51,21 @@ public sealed class RecoveryPassTests
         var execution = ExecutionStore(
             reclaimed:
             [
-                new ReclaimStuckJobsRow(JobId: 7, JobStatusCode.Failed, ParentJobId: 8, JobRef: Guid.CreateVersion7(), LaneRepaired: false),
+                new ReclaimStuckJobsRow(
+                    JobId: 7,
+                    JobStatusCode.Failed,
+                    ParentJobId: 8,
+                    JobRef: Guid.CreateVersion7(),
+                    LaneRepaired: false,
+                    AfterWorkerId: null
+                ),
                 new ReclaimStuckJobsRow(
                     JobId: 11,
                     JobStatusCode.Ready,
                     ParentJobId: null,
                     JobRef: Guid.CreateVersion7(),
-                    LaneRepaired: false
+                    LaneRepaired: false,
+                    AfterWorkerId: null
                 ),
             ],
             staleLatches:
@@ -92,11 +100,84 @@ public sealed class RecoveryPassTests
     }
 
     [Fact]
+    public async Task The_pass_calls_until_a_call_answers_no_cursor()
+    {
+        var wakeups = new RecordingWakeup();
+        var log = new RecordingLog();
+        // A full batch, then a batch whose every row another transaction held (nothing reclaimed, a cursor all the
+        // same), then a short one, which answers no cursor and ends the walk.
+        var batches = new Queue<ReclaimStuckJobsRow[]>([
+            [.. Reclaimed(ReclaimStuckJobsCommand.BatchSize), Cursor(4, 500)],
+            [Cursor(7, 900)],
+            Reclaimed(3),
+        ]);
+        var session = new ScriptedSession(call =>
+            call.Stem switch
+            {
+                "ReclaimStuckJobs" => batches.Dequeue(),
+                "ListStaleJobChildLatches" => Array.Empty<ListStaleJobChildLatchesItem>(),
+                _ => throw new NotSupportedException(call.Stem),
+            }
+        );
+        var execution = session.Services().GetRequiredService<ExecutionOperations>();
+        var pass = Pass(WorkerSweep(), execution, SignalStore(releases: false), wakeup: wakeups, log: log);
+
+        var outcome = await pass.RunAsync(
+            namespaceId: 1,
+            namespaceName: "payments",
+            releasedWorkerIds: null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal((0, ReclaimStuckJobsCommand.BatchSize + 3, 0), outcome);
+        var calls = session.Calls.Where(c => c.Stem == "ReclaimStuckJobs").ToList();
+        Assert.Equal(
+            [(0, 0L), (4, 500L), (7, 900L)],
+            calls.Select(c => (c.Get(ActaSchema.Sql.ReclaimAfterWorkerId), c.Get(ActaSchema.Sql.ReclaimAfterJobId)))
+        );
+        Assert.All(calls, c => Assert.Equal(ReclaimStuckJobsCommand.BatchSize, c.Get(ActaSchema.Sql.ReclaimBatchSize)));
+        // Each call that brought jobs back announces them; the log reports the pass once, with its total.
+        Assert.Equal(2, wakeups.Channels.Count(c => c == WorkerWakeupChannel.WorkerNamespace("payments")));
+        Assert.Contains(
+            $"jobs reclaimed: {ReclaimStuckJobsCommand.BatchSize + 3}",
+            Assert.Single(log.Lines).Message,
+            StringComparison.Ordinal
+        );
+
+        static ReclaimStuckJobsRow[] Reclaimed(int count) =>
+            [
+                .. Enumerable
+                    .Range(1, count)
+                    .Select(i => new ReclaimStuckJobsRow(
+                        i,
+                        JobStatusCode.Ready,
+                        ParentJobId: null,
+                        JobRef: null,
+                        LaneRepaired: false,
+                        AfterWorkerId: null
+                    )),
+            ];
+
+        static ReclaimStuckJobsRow Cursor(int workerId, long jobId) =>
+            new(jobId, ToStatus: null, ParentJobId: null, JobRef: null, LaneRepaired: false, AfterWorkerId: workerId);
+    }
+
+    [Fact]
     public async Task A_repaired_lane_alone_wakes_the_namespace()
     {
         var wakeups = new RecordingWakeup();
         var execution = ExecutionStore(
-            reclaimed: [new ReclaimStuckJobsRow(JobId: 12, JobStatusCode.Ready, ParentJobId: null, JobRef: null, LaneRepaired: true)]
+            reclaimed:
+            [
+                new ReclaimStuckJobsRow(
+                    JobId: 12,
+                    JobStatusCode.Ready,
+                    ParentJobId: null,
+                    JobRef: null,
+                    LaneRepaired: true,
+                    AfterWorkerId: null
+                ),
+            ]
         );
         var pass = Pass(WorkerSweep(), execution, SignalStore(releases: false), wakeup: wakeups);
 
@@ -181,7 +262,7 @@ public sealed class RecoveryPassTests
     // The dead-worker sweep, the pass's only worker call, reports how many workers it marked.
     private static ScriptedSession WorkerSweep(int marked = 0) => new(_ => marked);
 
-    // The reclaim answers the rows it touched and the latch read its stale latches; nothing else is reached.
+    // The reclaim answers the rows it touched and no cursor, and the latch read its stale latches; nothing else is reached.
     private static ExecutionOperations ExecutionStore(
         ReclaimStuckJobsRow[]? reclaimed = null,
         ListStaleJobChildLatchesItem[]? staleLatches = null

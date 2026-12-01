@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261201160420_init has no upgrade path: provision a new one.
+-- init migration other than M20261201201718_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261201160420_init')
+    WHERE name NOT IN ('M20261201201718_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261201160420_init =====
+-- ===== BEGIN M20261201201718_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -3635,7 +3635,10 @@ END;
 GO
 
 CREATE OR ALTER PROCEDURE acta.reclaim_stuck_jobs
-    @p_namespace_id INT
+    @p_namespace_id INT,
+    @p_batch_size INT,
+    @p_after_worker_id INT,
+    @p_after_job_id BIGINT
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -3729,18 +3732,23 @@ BEGIN
                 ORDER BY w.ord;
             END;
 
+        -- At most @p_batch_size stuck rows a call, in the index's order after the cursor (ReclaimStuckJobsCommand.BatchSize).
         /* Stuck candidates are read through the filtered ix_jobs_state_worker_inflight without holding locks,
            and only those rows are locked below, by primary key: the index is shared by every namespace, so
            holding its keys would make another namespace's sweep skip its own rows under READPAST. */
         DECLARE @stuck TABLE (job_id BIGINT NOT NULL PRIMARY KEY, lane_id BIGINT NULL, worker_id INT NOT NULL);
         INSERT INTO @stuck (job_id, lane_id, worker_id)
-        SELECT r.job_id, r.lane_id, r.leased_by_worker_id
-        FROM acta.jobs_state r WITH (INDEX (ix_jobs_state_worker_inflight), READPAST)
+        SELECT TOP (@p_batch_size) r.job_id, r.lane_id, r.leased_by_worker_id
+        FROM acta.jobs_state r WITH (READPAST, FORCESEEK (ix_jobs_state_worker_inflight (leased_by_worker_id)))
         WHERE
             r.job_status_code = 50 /* JobStatusCode.Executing */
             AND r.leased_by_worker_id IS NOT NULL
             AND r.lease_expires_at_utc < @now
-            AND r.namespace_id = @p_namespace_id;
+            AND r.namespace_id = @p_namespace_id
+            -- The first bound is what the seek starts from; the second passes the cursor's own worker's earlier jobs.
+            AND r.leased_by_worker_id >= @p_after_worker_id
+            AND (r.leased_by_worker_id > @p_after_worker_id OR r.job_id > @p_after_job_id)
+        ORDER BY r.leased_by_worker_id, r.job_id;
 
         /* Lanes are locked one UPDLOCK seek at a time in id order, skipping a lane another transaction holds,
            whose stuck rows and repair wait for a later pass. */
@@ -4180,7 +4188,8 @@ BEGIN
             to_status_code AS to_status,
             parent_job_id,
             job_ref,
-            CAST(0 AS TINYINT) AS lane_repaired
+            CAST(0 AS TINYINT) AS lane_repaired,
+            NULL AS after_worker_id
         FROM @reclaimed
         UNION ALL
         SELECT
@@ -4188,8 +4197,20 @@ BEGIN
             CAST(10 /* JobStatusCode.Ready */ AS TINYINT) AS to_status,
             NULL AS parent_job_id,
             NULL AS job_ref,
-            CAST(1 AS TINYINT) AS lane_repaired
-        FROM @repaired;
+            CAST(1 AS TINYINT) AS lane_repaired,
+            NULL AS after_worker_id
+        FROM @repaired
+        UNION ALL
+        -- A full batch answers the last row it read, its job and its worker, so the next call reads on past it.
+        SELECT
+            b.job_id,
+            NULL AS to_status,
+            NULL AS parent_job_id,
+            NULL AS job_ref,
+            CAST(0 AS TINYINT) AS lane_repaired,
+            b.worker_id AS after_worker_id
+        FROM (SELECT TOP (1) k.job_id, k.worker_id FROM @stuck k ORDER BY k.worker_id DESC, k.job_id DESC) b
+        WHERE (SELECT COUNT(*) FROM @stuck) = @p_batch_size;
 
         IF @entry_trancount = 0
             COMMIT TRANSACTION;
@@ -5078,11 +5099,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261201160420_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261201201718_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261201160420_init', NULL);
+VALUES ('M20261201201718_init', NULL);
 GO
--- ===== END M20261201160420_init =====
+-- ===== END M20261201201718_init =====
 GO
 COMMIT TRANSACTION;
 GO

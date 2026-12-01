@@ -9,9 +9,9 @@ namespace Acta.Tests.Conformance.Sqlite.Features.Execution;
 
 /// <summary>
 /// The query plans of ReclaimStuckJobs, from the provider's own embedded script. The read of the stuck in-flight rows
-/// searches ix_jobs_state_worker_inflight rather than scanning jobs_state: SQLite uses a partial index only for a
-/// query that states the index's filter, so the read restates it. The lane repair's two windows search
-/// ix_lanes_namespace, so the walk reads its own namespace's lanes and no other's.
+/// searches ix_jobs_state_worker_inflight rather than scanning jobs_state, in the index's own order with no sort: SQLite
+/// uses a partial index only for a query that states the index's filter, so the read restates it. The lane repair's two
+/// windows search ix_lanes_namespace, so the walk reads its own namespace's lanes and no other's.
 /// </summary>
 public sealed class SqliteReclaimPlanTests : ClaimSkewTestBase
 {
@@ -31,6 +31,7 @@ public sealed class SqliteReclaimPlanTests : ClaimSkewTestBase
             text
         );
         Assert.False(plan.Any(row => row.StartsWith("SCAN r", StringComparison.Ordinal)), text);
+        Assert.False(plan.Any(row => row.Contains("TEMP B-TREE", StringComparison.Ordinal)), text);
     }
 
     [Fact(DisplayName = "ReclaimStuckJobs walks a namespace's lanes through ix_lanes_namespace, in id order with no sort")]

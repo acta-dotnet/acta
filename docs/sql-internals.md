@@ -584,6 +584,13 @@ the lock.
   while an unfinished ancestor or descendant sits in the same lane: the restarted job would run ahead
   of a descendant its handler may wait for, the cycle the enqueue ancestor guard refuses. Both walks
   run under the lane lock, which every enqueue into that lane also takes.
+- `reclaim_stuck_jobs` reads at most 100 stuck jobs a call, so a call is a short transaction however many leases
+  a crash left expired. It walks `ix_jobs_state_worker_inflight` in the index's own order, the holding worker and
+  then the job, from the row the caller names, and a call that read a full batch answers the last row it read.
+  The recovery pass calls from the start until a call answers none, each call its own transaction, and publishes
+  its wakeups after each. The batch is read without locks; the lanes, the workers and the rows are then taken by
+  job id, and a row whose lease was renewed or settled meanwhile is left alone. A row or a lane another
+  transaction holds is left for the next pass and holds up none behind it, since the walk has already passed it.
 - `reclaim_stuck_jobs` also repairs stranded lanes, whose first unfinished member by position is Blocked while
   no member runs.
   Each pass visits at most 1,000 of its namespace's lanes, starting at a random lane id and wrapping,

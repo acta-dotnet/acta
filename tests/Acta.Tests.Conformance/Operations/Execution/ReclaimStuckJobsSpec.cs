@@ -162,7 +162,9 @@ public sealed class ReclaimStuckJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         );
 
         // One direct reclaim pass: must NOT touch the live-lease Executing row.
-        var result = await Services.GetRequiredService<ExecutionOperations>().ReclaimStuckJobsAsync(ns, releasedWorkerIds: null, ct);
+        var result = await Services
+            .GetRequiredService<ExecutionOperations>()
+            .ReclaimStuckJobsAsync(ns, releasedWorkerIds: null, after: default, ct);
         Assert.Equal(0, result.Reclaimed);
 
         var job = await ReadJobAsync(enqueued.JobId, ct);

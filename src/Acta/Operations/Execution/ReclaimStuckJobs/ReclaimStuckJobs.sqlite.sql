@@ -158,6 +158,10 @@ FROM (
         AND r.leased_by_worker_id IS NOT NULL
         AND r.lease_expires_at_utc < {{now}}
         AND r.namespace_id = @p_namespace_id
+        AND (r.leased_by_worker_id, r.job_id) > (@p_after_worker_id, @p_after_job_id)
+    -- At most @p_batch_size stuck rows a call, in the index's order after the cursor (ReclaimStuckJobsCommand.BatchSize).
+    ORDER BY r.leased_by_worker_id, r.job_id
+    LIMIT @p_batch_size
 ) s;
 
 /* An orphaned attempt that spent the budget is the job failing for good; any other lands Ready or back on its wait.
@@ -394,8 +398,15 @@ WHERE
             AND f.job_status_code = 200 /* JobStatusCode.Failed */
     );
 
-SELECT rj.job_id, rj.to_status, rj.parent_job_id, rj.job_ref, 0 AS lane_repaired
+SELECT rj.job_id, rj.to_status, rj.parent_job_id, rj.job_ref, 0 AS lane_repaired, NULL AS after_worker_id
 FROM temp._reclaim_jobs rj
 UNION ALL
-SELECT rl.job_id, 10 /* JobStatusCode.Ready */ AS to_status, NULL AS parent_job_id, NULL AS job_ref, 1 AS lane_repaired
-FROM temp._repair_lanes rl;
+SELECT
+    rl.job_id, 10 /* JobStatusCode.Ready */ AS to_status, NULL AS parent_job_id, NULL AS job_ref, 1 AS lane_repaired,
+    NULL AS after_worker_id
+FROM temp._repair_lanes rl
+UNION ALL
+-- A full batch answers the last row it read, its job and its worker, so the next call reads on past it.
+SELECT b.job_id, NULL AS to_status, NULL AS parent_job_id, NULL AS job_ref, 0 AS lane_repaired, b.worker_id AS after_worker_id
+FROM (SELECT rj.job_id, rj.worker_id FROM temp._reclaim_jobs rj ORDER BY rj.worker_id DESC, rj.job_id DESC LIMIT 1) b
+WHERE (SELECT COUNT(*) FROM temp._reclaim_jobs) = @p_batch_size;

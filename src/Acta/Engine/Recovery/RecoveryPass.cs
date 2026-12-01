@@ -46,41 +46,55 @@ internal sealed class RecoveryPass(
     )
     {
         var deadWorkers = (await workers.MarkDeadWorkersAsync(_deadAfterSeconds, ct)).Marked;
-        var result = await execution.ReclaimStuckJobsAsync(namespaceId, releasedWorkerIds, ct);
-        if (deadWorkers > 0 || result.Reclaimed > 0 || result.RepairedLanes > 0)
+
+        // A call reclaims one batch in its own transaction and answers the row to read on past, and the pass calls until
+        // a call answers none; the cursor only moves forward, so the pass ends. It wakes and raises after each call, so
+        // the first jobs back do not wait for the last.
+        var reclaimed = 0;
+        var repairedLanes = 0;
+        var released = 0;
+        ReclaimCursor? after = default(ReclaimCursor);
+        while (after is { } cursor)
+        {
+            var batch = await execution.ReclaimStuckJobsAsync(namespaceId, releasedWorkerIds, cursor, ct);
+            after = batch.Next;
+            reclaimed += batch.Reclaimed;
+            repairedLanes += batch.RepairedLanes;
+
+            if (batch.Reclaimed > 0 || batch.RepairedLanes > 0)
+            {
+                await wakeupPublisher.WakeAsync(WorkerWakeupChannel.WorkerNamespace(namespaceName), WorkerWakeupReason.WorkAvailable, ct);
+            }
+
+            // A reclaim that spent a firing's budget settled it, which makes the schedules waiting on it due.
+            if (batch.Reclaimed > 0)
+            {
+                await wakeupPublisher.WakeAsync(WorkerWakeupChannel.Admission(namespaceName), WorkerWakeupReason.WorkAvailable, ct);
+            }
+
+            // A budget-exhausted child landed Failed with no worker completion to raise its latch.
+            foreach (var (childRef, parentId) in batch.FailedChildren)
+            {
+                if (await RaiseChildLatch.Run(signals, childRef, parentId, JobStatusCode.Failed, ct))
+                {
+                    released++;
+                }
+            }
+        }
+
+        if (deadWorkers > 0 || reclaimed > 0 || repairedLanes > 0)
         {
             // The rare event an operator tailing the log needs: a worker stopped heartbeating, or its work came back.
             ActaLog.RecoveryPassChangedWork(
                 _log,
                 namespaceName,
-                $"dead workers marked (all namespaces): {deadWorkers}, jobs reclaimed: {result.Reclaimed}, stranded lanes released: {result.RepairedLanes}"
+                $"dead workers marked (all namespaces): {deadWorkers}, jobs reclaimed: {reclaimed}, stranded lanes released: {repairedLanes}"
                     + (
-                        result.Reclaimed > 0
+                        reclaimed > 0
                             ? "; a reclaimed job's timeline records job.execution-orphaned, or job.failed on its last attempt"
                             : ""
                     )
             );
-        }
-
-        if (result.Reclaimed > 0 || result.RepairedLanes > 0)
-        {
-            await wakeupPublisher.WakeAsync(WorkerWakeupChannel.WorkerNamespace(namespaceName), WorkerWakeupReason.WorkAvailable, ct);
-        }
-
-        // A reclaim that spent a firing's budget settled it, which makes the schedules waiting on it due.
-        if (result.Reclaimed > 0)
-        {
-            await wakeupPublisher.WakeAsync(WorkerWakeupChannel.Admission(namespaceName), WorkerWakeupReason.WorkAvailable, ct);
-        }
-
-        // A budget-exhausted child landed Failed with no worker completion to raise its latch.
-        var released = 0;
-        foreach (var (childRef, parentId) in result.FailedChildren)
-        {
-            if (await RaiseChildLatch.Run(signals, childRef, parentId, JobStatusCode.Failed, ct))
-            {
-                released++;
-            }
         }
 
         // Backstop for raises lost to a crash between a child's terminal landing and its follow-up
@@ -107,6 +121,6 @@ internal sealed class RecoveryPass(
             await wakeupPublisher.WakeAsync(WorkerWakeupChannel.AllWorkerNamespaces, WorkerWakeupReason.WorkAvailable, ct);
         }
 
-        return (deadWorkers, result.Reclaimed, released);
+        return (deadWorkers, reclaimed, released);
     }
 }
