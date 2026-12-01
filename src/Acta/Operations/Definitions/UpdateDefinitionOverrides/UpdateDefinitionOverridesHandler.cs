@@ -163,7 +163,7 @@ internal sealed class UpdateDefinitionOverridesHandler(GetDefinitionIdHandler ge
                 AlertChannelName = NameSyntax.Canonicalize(
                     alertChannelName,
                     nameof(overrides.AlertChannelName),
-                    maxLength: ActaTextLimits.AlertChannelName
+                    maxLength: TextLimits.AlertChannelName
                 ),
             };
         }
@@ -184,7 +184,7 @@ internal sealed class UpdateDefinitionOverridesHandler(GetDefinitionIdHandler ge
         if (overrides.RunbookUrl is { } url && !JobDefinitionRegistration.IsRunbookUrl(url))
         {
             throw new ArgumentException(
-                $"RunbookUrl override must be at most {ActaTextLimits.DefinitionRunbookUrl} printable ASCII characters.",
+                $"RunbookUrl override must be at most {TextLimits.RunbookUrl} printable ASCII characters.",
                 nameof(overrides)
             );
         }

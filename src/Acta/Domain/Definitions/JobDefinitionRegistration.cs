@@ -67,7 +67,7 @@ internal static class JobDefinitionRegistration
     public static bool IsBackoff(string value) => Backoff.TryParse(value, out _) && value.Length <= ActaTextLimits.DefinitionBackoff;
 
     /// <summary>A runbook URL that fits its ASCII column whole: printable ASCII, never truncated.</summary>
-    public static bool IsRunbookUrl(string value) => IsPrintableAscii(value, ActaTextLimits.DefinitionRunbookUrl);
+    public static bool IsRunbookUrl(string value) => IsPrintableAscii(value, TextLimits.RunbookUrl);
 
     private static bool IsPrintableAscii(string value, int maxLength) =>
         value.Length <= maxLength && !value.AsSpan().ContainsAnyExceptInRange((char)0x20, (char)0x7E);
@@ -200,9 +200,7 @@ internal static class JobDefinitionRegistration
         }
         if (descriptor.RunbookUrl is { } runbookUrl && !IsRunbookUrl(runbookUrl))
         {
-            throw Invalid(
-                $"has an invalid RunbookUrl: it must be at most {ActaTextLimits.DefinitionRunbookUrl} printable ASCII characters."
-            );
+            throw Invalid($"has an invalid RunbookUrl: it must be at most {TextLimits.RunbookUrl} printable ASCII characters.");
         }
         if (descriptor.DisplayName is { Length: > ActaTextLimits.DefinitionDisplayName })
         {

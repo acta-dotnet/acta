@@ -31,7 +31,7 @@ internal sealed record RaiseAlertCommand(
         long? sourceExecutionNumber
     )
     {
-        channelName = NameSyntax.Canonicalize(channelName, nameof(channelName), maxLength: ActaTextLimits.AlertChannelName);
+        channelName = NameSyntax.Canonicalize(channelName, nameof(channelName), maxLength: TextLimits.AlertChannelName);
         if (deduplicationKey is not null)
         {
             deduplicationKey = KeySyntax.Canonicalize(deduplicationKey, nameof(deduplicationKey), ActaTextLimits.AlertDeduplicationKey);

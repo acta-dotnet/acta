@@ -38,7 +38,7 @@ public sealed class TextLimitParityTests
         Assert.Equal(ActaSchema.Event.EventMessage.Size, ActaTextLimits.EventMessage);
         Assert.Equal(ActaSchema.Event.Actor.Size, ActaTextLimits.Actor);
         Assert.Equal(ActaSchema.Step.FailureMessage.Size, ActaTextLimits.StepFailureMessage);
-        Assert.Equal(ActaSchema.Alert.ChannelName.Size, ActaTextLimits.AlertChannelName);
+        Assert.Equal(ActaSchema.Alert.ChannelName.Size, TextLimits.AlertChannelName);
         Assert.Equal(ActaSchema.Alert.DeduplicationKey.Size, ActaTextLimits.AlertDeduplicationKey);
         Assert.Equal(ActaSchema.Alert.Title.Size, ActaTextLimits.AlertTitle);
         Assert.Equal(ActaSchema.Alert.AlertMessage.Size, ActaTextLimits.AlertMessage);
@@ -46,7 +46,7 @@ public sealed class TextLimitParityTests
         Assert.Equal(ActaSchema.Definition.BackoffOverride.Size, ActaTextLimits.DefinitionBackoff);
         Assert.Equal(ActaSchema.Definition.DisplayNameOverride.Size, ActaTextLimits.DefinitionDisplayName);
         Assert.Equal(ActaSchema.Definition.DescriptionOverride.Size, ActaTextLimits.DefinitionDescription);
-        Assert.Equal(ActaSchema.Definition.RunbookUrlOverride.Size, ActaTextLimits.DefinitionRunbookUrl);
+        Assert.Equal(ActaSchema.Definition.RunbookUrlOverride.Size, TextLimits.RunbookUrl);
         Assert.Equal(ActaSchema.Definition.InputTypeName.Size, ActaTextLimits.DefinitionTypeName);
         Assert.Equal(ActaSchema.Definition.ResultTypeName.Size, ActaTextLimits.DefinitionTypeName);
         Assert.Equal(ActaSchema.Schedule.PauseMessage.Size, ActaTextLimits.SchedulePauseMessage);

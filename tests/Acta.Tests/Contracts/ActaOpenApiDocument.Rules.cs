@@ -122,8 +122,8 @@ internal static partial class ActaOpenApiDocument
         ),
         new("DefinitionPolicyOverrides", "deadlineSeconds", Minimum: 0),
         new("DefinitionPolicyOverrides", "jobRetentionSeconds", Minimum: 0),
-        new("DefinitionPolicyOverrides", "alertChannelName", Pattern: NamePattern(ActaTextLimits.AlertChannelName)),
-        new("DefinitionPolicyOverrides", "runbookUrl", MaxLength: ActaTextLimits.DefinitionRunbookUrl, Pattern: PrintableAsciiPattern),
+        new("DefinitionPolicyOverrides", "alertChannelName", Pattern: NamePattern(TextLimits.AlertChannelName)),
+        new("DefinitionPolicyOverrides", "runbookUrl", MaxLength: TextLimits.RunbookUrl, Pattern: PrintableAsciiPattern),
         new("PublishCalendarRequest", "candidateVersion", Minimum: 1),
     ];
 

@@ -32,7 +32,7 @@ internal sealed class ReprioritizeJobHandler(GetJobIdHandler getJobId, IDbSessio
     // No claim reads a priority that is not a band, so the job would be stored and never run.
     private static void RequireBand(JobPriorityCode priority)
     {
-        if (priority == JobPriorityCode.Unspecified || !Enum.IsDefined(priority))
+        if (!priority.IsSpecified)
         {
             throw new ArgumentOutOfRangeException(nameof(priority), priority, "Priority is not a priority band.");
         }

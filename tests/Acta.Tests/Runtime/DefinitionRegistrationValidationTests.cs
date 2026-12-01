@@ -169,7 +169,7 @@ public sealed class DefinitionRegistrationValidationTests
     public async Task Over_length_text_fails_registration_instead_of_being_cut()
     {
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            RegisterAsync(Descriptor("url") with { RunbookUrl = "https://rb/" + new string('a', ActaTextLimits.DefinitionRunbookUrl) })
+            RegisterAsync(Descriptor("url") with { RunbookUrl = "https://rb/" + new string('a', TextLimits.RunbookUrl) })
         );
         await Assert.ThrowsAsync<ArgumentException>(() =>
             RegisterAsync(Descriptor("name") with { DisplayName = new string('d', ActaTextLimits.DefinitionDisplayName + 1) })
@@ -331,7 +331,7 @@ public sealed class DefinitionRegistrationValidationTests
             ConcurrencyLimit = JobDefinitionRegistration.MaxConcurrencyLimit,
             RateLimit = "1000/s",
             RateName = new string('r', JobDefinitionRegistration.MaxRateNameLength),
-            RunbookUrl = new string('r', ActaTextLimits.DefinitionRunbookUrl),
+            RunbookUrl = new string('r', TextLimits.RunbookUrl),
             DisplayName = new string('d', ActaTextLimits.DefinitionDisplayName),
             Description = new string('x', ActaTextLimits.DefinitionDescription),
         };

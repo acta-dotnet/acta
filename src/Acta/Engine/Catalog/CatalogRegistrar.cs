@@ -272,7 +272,7 @@ internal sealed class CatalogRegistrar(
         static void RequireKnown<T>(JobDescriptor descriptor, ScheduleDescriptor schedule, string member, T code)
             where T : struct, Enum
         {
-            if (!Enum.IsDefined(code) || code.Equals(default(T)))
+            if (!code.IsSpecified)
             {
                 throw new InvalidOperationException(
                     $"Job '{descriptor.JobName}' schedule '{schedule.ScheduleName}' declares {member} {code}, which is "
