@@ -537,10 +537,10 @@ must be refused, and give an enum a first value that grants nothing (`Unset`).
   that override: read `Overrides` from `GetAsync`, change it with `with { ConcurrencyLimit = 4 }`, and send it back
   with the definition's `version`. Workers take the change on their next heartbeat (`HeartbeatInterval`, 45
   seconds by default).
-- Acta keeps finished work and its history for a year; change it in one place, and a job that should go
+- Acta keeps finished work and its history for 90 days; change it in one place, and a job that should go
   sooner or stay longer says so. Retention deletes finished work only. A job that landed `Succeeded`,
   `Failed`, or `Cancelled` is deleted with its steps and checkpoints once its definition's retention has
-  passed: `JobsOptions.Retention`, a year by default, which a deploy writes to every definition that states
+  passed: `JobsOptions.Retention`, 90 days by default, which a deploy writes to every definition that states
   none, or the job's own (`[Job("send-digest", JobRetention = "7d")]`; `"never"` keeps it 2,147,483,647
   seconds, about 68 years). A job that waits is never deleted,
   however long it waits, and a finished child stays until its parent and its tree's root have finished and are

@@ -56,6 +56,8 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 
 **Declare `Task<JobHandle>` where a method hands on the raw enqueue as a `Task<EnqueueJobResponse>`**: `jobs.EnqueueAsync(request)` answers the `JobHandle` a typed enqueue answers. `EnqueueJobResponse response = await jobs.EnqueueAsync(request)` compiles unchanged, but `Task<EnqueueJobResponse> EnqueueAsync() => jobs.EnqueueAsync(request)` does not, since a task of the handle is not a task of the response.
 
+**Write `Retention = TimeSpan.FromDays(365)` to keep a year**: the default of `JobsOptions.Retention` is 90 days, where it was 365. It is the retention of every job whose `[Job]` states no `JobRetention`, which a deploy writes to the definition as `retention_seconds` (`retention_seconds_effective` reads it unless an operator override stands); how long Acta keeps every event, every alert and every terminal worker row; and how long such a job holds its idempotency key, since retention deleting the job frees the key. A job keeps the date it landed with, so the new default applies to jobs that finish after the deploy that writes it. A host that wants a year sets `options.Retention = TimeSpan.FromDays(365)`.
+
 ### Additions
 
 - PostgreSQL 16 is supported. CI runs the conformance suite on 16, 17, 18 and 19.

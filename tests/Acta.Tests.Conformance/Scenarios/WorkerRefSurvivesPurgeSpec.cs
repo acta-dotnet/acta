@@ -57,7 +57,7 @@ public sealed class WorkerRefSurvivesPurgeSpec : ActaRuntimeTestBase<Conformance
         await Services.GetRequiredService<WorkersOperations>().StopWorkerAsync(ns, workerId, ct);
 
         // Aged, but inside the default window.
-        var agedAt = DateTime.UtcNow.AddDays(-200);
+        var agedAt = DateTime.UtcNow.AddDays(-(DefaultWindowDays - 30));
         await Db.From<WorkerEntity>().Where(w => w.Id == workerId).UpdateOnlyAsync(() => new WorkerEntity { LastSeenAtUtc = agedAt }, ct);
         await Db.From<EventEntity>()
             .Where(e => e.WorkerId == workerId)

@@ -143,10 +143,10 @@ public sealed class PurgeExpiredJobsSpec : ActaRuntimeTestBase<ConformanceFixtur
         var jobId = (await EnqueueAndRunAsync("add-numbers", new AddNumbers(2, 3), ct)).JobId;
         var after = await clock.GetUtcNowAsync(ct);
 
-        // add-numbers carries no [Job(JobRetention=...)], so completion stamps JobsOptions.Retention, a year by default.
+        // add-numbers carries no [Job(JobRetention=...)], so completion stamps JobsOptions.Retention, 90 days by default.
         var job = await ReadJobAsync(jobId, ct);
         Assert.NotNull(job!.RetentionUntilUtc);
-        Assert.InRange(job.RetentionUntilUtc!.Value, before.AddDays(365).AddSeconds(-1), after.AddDays(365).AddSeconds(1));
+        Assert.InRange(job.RetentionUntilUtc!.Value, before.AddDays(90).AddSeconds(-1), after.AddDays(90).AddSeconds(1));
 
         var result = await RetentionTestOps.PurgeAsync(Services, ns, NoPurgeDays, 1000, 50, ct);
 

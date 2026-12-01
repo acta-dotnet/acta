@@ -126,7 +126,7 @@ public static Task Handle(SendInvoice input, CancellationToken ct) => Task.Compl
 ## ACTA0108 <a id="acta0108"></a>
 
 **A schedule faster than once a minute (warning).** Every firing writes events, which are kept for
-`JobsOptions.Retention`, a year by default, so a job on a five-second schedule keeps millions of event
+`JobsOptions.Retention`, 90 days by default, so a job on a five-second schedule keeps millions of event
 rows. The warning names the job's fastest such schedule: an interval under a minute, with how many times
 a year it fires, or a cron that can fire more than once a minute: `@every_second`, or one whose seconds
 field is more than one plain number. The job is still in the manifest.
