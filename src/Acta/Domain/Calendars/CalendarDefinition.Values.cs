@@ -20,7 +20,7 @@ internal static partial class CalendarDefinition
 
         /// <summary>
         /// The items of a list, each read at its own path by <paramref name="read"/>, which names an item's problem and
-        /// answers null for it. A present member that yields no item is told <paramref name="emptyProblem"/> when one is given.
+        /// answers null for it. An empty list is told <paramref name="emptyProblem"/> when one is given.
         /// </summary>
         private List<T> ListOf<T>(JsonElement? e, string path, Func<JsonElement, string, T?> read, string? emptyProblem = null)
             where T : struct
@@ -35,7 +35,7 @@ internal static partial class CalendarDefinition
                 }
             }
 
-            if (i == 0 && e is not null && emptyProblem is not null)
+            if (emptyProblem is not null && e is { ValueKind: JsonValueKind.Array } listed && listed.GetArrayLength() == 0)
             {
                 Problem(path, emptyProblem);
             }

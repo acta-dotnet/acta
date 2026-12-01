@@ -393,9 +393,10 @@ internal static partial class CalendarDefinition
             where T : class
         {
             Known(e, path, "of");
+            var of = Required(e, path, "of");
             var operands = new List<T>();
             var i = 0;
-            foreach (var item in Items(Required(e, path, "of"), $"{path}.of"))
+            foreach (var item in Items(of, $"{path}.of"))
             {
                 if (operand(item, $"{path}.of[{i++}]") is { } compiled)
                 {
@@ -403,7 +404,7 @@ internal static partial class CalendarDefinition
                 }
             }
 
-            if (i == 0 && e.TryGetProperty("of", out _))
+            if (of is { ValueKind: JsonValueKind.Array } listed && listed.GetArrayLength() == 0)
             {
                 Problem($"{path}.of", "list at least one operand.");
             }

@@ -76,7 +76,7 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 ### Fixes
 
 - A step whose body returned, or a variable whose factory returned, is recorded even if a timeout or a shutdown cancelled its attempt meanwhile.
-- A calendar definition names each problem once: an excluded range with `toUtc` and no `fromUtc` reports `fromUtc: required.` where it reported a format problem, and an `instants` list whose items do not read, or a value that is not a list, no longer also reports `list at least one instant.`
+- A calendar definition names each problem once: an excluded range with `toUtc` and no `fromUtc` reports `fromUtc: required.` where it reported a format problem, and only an empty list is told to list at least one item: an `instants` list whose items do not read, or an `instants`, `of`, `times` or weekday value that is not a list, no longer also reports `list at least one instant.`, `operand.`, `time.` or `weekday.`
 - On SQLite, an engine older than the supported one is refused before the database file's journal mode changes, so a refused file is left as it was.
 - A `LedgerRef` as a job's whole payload needs no registration when reflection-based serialization is off, as `JobRef`, `WorkerRef` and `AlertRef` already did.
 

@@ -392,6 +392,39 @@ public sealed class CalendarDefinitionTests
         Assert.Equal([problem], ex.Problems);
     }
 
+    // The operands, times and weekdays follow the instants' rule: only an empty list asks for an item.
+    [Theory]
+    [InlineData("""{"kind":"union","of":[]}""", "$.of: list at least one operand.")]
+    [InlineData("""{"kind":"union","of":[5]}""", "$.of[0]: a definition is an object with a kind.")]
+    [InlineData("""{"kind":"union"}""", "$.of: required.")]
+    [InlineData("""{"kind":"union","of":"x"}""", "$.of: a list.")]
+    [InlineData("""{"kind":"daily-local-time","times":[]}""", "$.times: list at least one time.")]
+    [InlineData("""{"kind":"daily-local-time","times":["9:00"]}""", "$.times[0]: a time is HH:mm or HH:mm:ss.")]
+    [InlineData("""{"kind":"daily-local-time"}""", "$.times: required.")]
+    [InlineData("""{"kind":"daily-local-time","times":"09:00"}""", "$.times: a list.")]
+    [InlineData("""{"kind":"daily-local-time","times":["09:00"],"days":[]}""", "$.days: list at least one weekday.")]
+    [InlineData("""{"kind":"daily-local-time","times":["09:00"],"days":["Funday"]}""", "$.days[0]: a weekday is Monday to Sunday.")]
+    [InlineData("""{"kind":"daily-local-time","times":["09:00"],"days":"Monday"}""", "$.days: a list.")]
+    public void Operands_times_and_weekdays_with_none_that_reads_name_each_problem_once(string json, string problem)
+    {
+        var ex = Assert.Throws<CalendarDefinitionException>(() => Occurrence(json));
+
+        Assert.Equal([problem], ex.Problems);
+    }
+
+    // A list read past the definition's item budget is not empty: the budget is its one problem.
+    [Fact]
+    public void A_list_past_the_item_budget_is_not_asked_for_an_item()
+    {
+        var times = string.Join(",", Enumerable.Repeat("\"09:00\"", CalendarDefinition.MaxItems));
+
+        var ex = Assert.Throws<CalendarDefinitionException>(() =>
+            Occurrence($$"""{"kind":"daily-local-time","times":[{{times}}],"days":["Monday"]}""")
+        );
+
+        Assert.Equal([$"$.days: the definition lists more than {CalendarDefinition.MaxItems} items."], ex.Problems);
+    }
+
     // A deploy step prints the message: every problem with its path, one per line, under one line that says what failed.
     [Fact]
     public void A_refused_definition_message_lists_every_problem_on_its_own_line()
