@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Acta.Tests.Hosting;
@@ -59,6 +60,55 @@ public sealed class ProviderRegistrationTests
 
         Assert.Contains("requires exactly one durable provider", exception.Message, StringComparison.Ordinal);
         Assert.Contains("Postgres, Sqlite", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(DbProvider.Postgres)]
+    [InlineData(DbProvider.SqlServer)]
+    [InlineData(DbProvider.Sqlite)]
+    public void The_connection_string_overload_sets_the_connection_string_and_runs_configure(DbProvider provider)
+    {
+        var options = Configured(provider, "Data Source=first", static o => o.Schema = "billing");
+
+        Assert.Equal("Data Source=first", options.ConnectionString);
+        Assert.Equal("billing", options.Schema);
+    }
+
+    [Theory]
+    [InlineData(DbProvider.Postgres)]
+    [InlineData(DbProvider.SqlServer)]
+    [InlineData(DbProvider.Sqlite)]
+    public void The_connection_string_alone_selects_the_provider(DbProvider provider)
+    {
+        var options = Configured(provider, "Data Source=first", configure: null);
+
+        Assert.Equal("Data Source=first", options.ConnectionString);
+        Assert.Equal(new SqlProviderOptions().Schema, options.Schema);
+    }
+
+    [Theory]
+    [InlineData(DbProvider.Postgres)]
+    [InlineData(DbProvider.SqlServer)]
+    [InlineData(DbProvider.Sqlite)]
+    public void A_connection_string_set_in_configure_wins(DbProvider provider) =>
+        Assert.Equal(
+            "Data Source=second",
+            Configured(provider, "Data Source=first", static o => o.ConnectionString = "Data Source=second").ConnectionString
+        );
+
+    private static SqlProviderOptions Configured(DbProvider provider, string connectionString, Action<SqlProviderOptions>? configure)
+    {
+        var services = new ServiceCollection();
+        services.UseActa(builder =>
+            _ = provider switch
+            {
+                DbProvider.Postgres => builder.UsePostgres(connectionString, configure),
+                DbProvider.SqlServer => builder.UseSqlServer(connectionString, configure),
+                _ => builder.UseSqlite(connectionString, configure),
+            }
+        );
+        using var built = services.BuildServiceProvider();
+        return built.GetRequiredService<IOptions<SqlProviderOptions>>().Value;
     }
 
     private static IEnumerable<SelectedProvider> ProviderInfos(IServiceCollection services) =>

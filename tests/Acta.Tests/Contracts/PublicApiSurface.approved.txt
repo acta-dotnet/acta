@@ -55,6 +55,7 @@ sealed class Acta.EntityFrameworkCore.StagedJob
 ## Acta.Postgres
 static class Acta.Postgres.PostgresActaExtensions
     static Acta.IActaBuilder UsePostgres(this Acta.IActaBuilder builder, System.Action<Acta.SqlProviderOptions> configure)
+    static Acta.IActaBuilder UsePostgres(this Acta.IActaBuilder builder, System.String connectionString, System.Action<Acta.SqlProviderOptions>? configure = null)
     static Acta.IOutboxSourceBuilder UsePostgres(this Acta.IOutboxSourceBuilder source, System.String connectionString)
 static class Acta.Postgres.PostgresMigrations
     static System.String CreateOutboxScript(System.String table = "acta_outbox", System.String? schema = null)
@@ -77,6 +78,7 @@ sealed class Acta.Redis.RedisWakeupOptions
 ## Acta.SqlServer
 static class Acta.SqlServer.SqlServerActaExtensions
     static Acta.IActaBuilder UseSqlServer(this Acta.IActaBuilder builder, System.Action<Acta.SqlProviderOptions> configure)
+    static Acta.IActaBuilder UseSqlServer(this Acta.IActaBuilder builder, System.String connectionString, System.Action<Acta.SqlProviderOptions>? configure = null)
     static Acta.IOutboxSourceBuilder UseSqlServer(this Acta.IOutboxSourceBuilder source, System.String connectionString)
 static class Acta.SqlServer.SqlServerMigrations
     static System.String CreateOutboxScript(System.String table = "acta_outbox", System.String? schema = null)
@@ -88,6 +90,7 @@ static class Acta.SqlServer.SqlServerOutboxStagingExtensions
 ## Acta.Sqlite
 static class Acta.Sqlite.SqliteActaExtensions
     static Acta.IActaBuilder UseSqlite(this Acta.IActaBuilder builder, System.Action<Acta.SqlProviderOptions> configure)
+    static Acta.IActaBuilder UseSqlite(this Acta.IActaBuilder builder, System.String connectionString, System.Action<Acta.SqlProviderOptions>? configure = null)
     static Acta.IActaBuilder UseSqliteEphemeral(this Acta.IActaBuilder builder)
     static Acta.IOutboxSourceBuilder UseSqlite(this Acta.IOutboxSourceBuilder source, System.String connectionString)
 static class Acta.Sqlite.SqliteMigrations

@@ -29,6 +29,21 @@ public static class SqliteActaExtensions
     }
 
     /// <summary>
+    /// Selects SQLite as Acta's durable provider at <paramref name="connectionString"/>, then runs
+    /// <paramref name="configure"/> for the other options; a connection string it sets wins.
+    /// </summary>
+    public static IActaBuilder UseSqlite(
+        this IActaBuilder builder,
+        string connectionString,
+        Action<SqlProviderOptions>? configure = null
+    ) =>
+        builder.UseSqlite(o =>
+        {
+            o.ConnectionString = connectionString;
+            configure?.Invoke(o);
+        });
+
+    /// <summary>
     /// Selects SQLite held in this process's memory as Acta's provider, for a program that accepts losing every job:
     /// no connection string, the schema and the jobs applied at start, and a database per host that is gone when the
     /// host is disposed or the process ends. Reads and writes take turns, SQLite caps the database at 1 GiB, and the

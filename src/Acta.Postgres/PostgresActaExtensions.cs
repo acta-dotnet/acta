@@ -8,6 +8,21 @@ public static class PostgresActaExtensions
         ActaProviderRegistration.Use<PostgresDialect, PostgresSchemaMigrator>(builder, DbProvider.Postgres, configure);
 
     /// <summary>
+    /// Selects PostgreSQL as Acta's durable provider at <paramref name="connectionString"/>, then runs
+    /// <paramref name="configure"/> for the other options; a connection string it sets wins.
+    /// </summary>
+    public static IActaBuilder UsePostgres(
+        this IActaBuilder builder,
+        string connectionString,
+        Action<SqlProviderOptions>? configure = null
+    ) =>
+        builder.UsePostgres(o =>
+        {
+            o.ConnectionString = connectionString;
+            configure?.Invoke(o);
+        });
+
+    /// <summary>
     /// Selects the producer's PostgreSQL database at <paramref name="connectionString"/> as the external-outbox relay
     /// source. The source is independent of the ledger's provider and may be another database or provider; schema and
     /// table overrides live on the source builder. Nothing connects at startup.
