@@ -86,9 +86,20 @@ public static class ActaDashboardEndpointRouteBuilderExtensions
     private static IResult ServeAsset(string path, ActaDashboardOptions options)
     {
         var bytes = EmbeddedDashboardAssets.Read(path);
-        return bytes is null
-            ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Asset not found.")
-            : Headers(Results.Bytes(bytes, ContentTypeMap.For(path)), options, isIndex: false, isDev: false);
+        if (bytes is null)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Asset not found.");
+        }
+
+        var dot = path.LastIndexOf('.');
+        var contentType = (dot < 0 ? "" : path[dot..].ToLowerInvariant()) switch
+        {
+            ".js" => "text/javascript; charset=utf-8",
+            ".css" => "text/css; charset=utf-8",
+            ".svg" => "image/svg+xml",
+            _ => "application/octet-stream",
+        };
+        return Headers(Results.Bytes(bytes, contentType), options, isIndex: false, isDev: false);
     }
 
     private static DashboardFileWithHeaders Headers(IResult inner, ActaDashboardOptions options, bool isIndex, bool isDev) =>
@@ -107,22 +118,36 @@ public static class ActaDashboardEndpointRouteBuilderExtensions
             """;
 
     /// <summary>
-    /// Wraps a result to stamp cache and security headers after the endpoint resolves.
+    /// Wraps a result to stamp cache and security headers after the endpoint resolves. The Vite host page relaxes CSP for
+    /// the dev server's inline module loader and websocket.
     /// </summary>
     private sealed class DashboardFileWithHeaders(IResult inner, ActaDashboardOptions options, bool isIndex, bool isDev) : IResult
     {
+        private const string ProductionCsp =
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+            + "connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+
         public Task ExecuteAsync(HttpContext httpContext)
         {
-            httpContext.Response.Headers.CacheControl = isIndex ? "no-cache" : "public, max-age=31536000, immutable";
+            var headers = httpContext.Response.Headers;
+            headers.CacheControl = isIndex ? "no-cache" : "public, max-age=31536000, immutable";
             if (options.AddSecurityHeaders)
             {
+                headers["X-Content-Type-Options"] = "nosniff";
+                headers["Referrer-Policy"] = "no-referrer";
                 if (isDev)
                 {
-                    DashboardSecurityHeaders.ApplyDevelopment(httpContext.Response, options.ViteDevServerUrl);
+                    var vite = options.ViteDevServerUrl;
+                    var ws = vite.Replace("http://", "ws://", StringComparison.Ordinal)
+                        .Replace("https://", "wss://", StringComparison.Ordinal);
+                    headers["Content-Security-Policy"] =
+                        $"default-src 'self'; script-src 'self' 'unsafe-inline' {vite}; style-src 'self' 'unsafe-inline' {vite}; "
+                        + $"img-src 'self' data:; connect-src 'self' {vite} {ws}; object-src 'none'; base-uri 'self'";
                 }
                 else
                 {
-                    DashboardSecurityHeaders.Apply(httpContext.Response);
+                    headers["X-Frame-Options"] = "DENY";
+                    headers["Content-Security-Policy"] = ProductionCsp;
                 }
             }
 

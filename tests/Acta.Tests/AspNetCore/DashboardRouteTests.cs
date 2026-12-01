@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 using Acta.Tests.AspNetCore.Fakes;
 using Microsoft.AspNetCore.Builder;
@@ -219,6 +220,144 @@ public sealed partial class DashboardRouteTests
         Assert.Contains("http://localhost:5173", csp);
         Assert.Contains("ws://localhost:5173", csp);
     }
+
+    /// <summary>
+    /// Each page response carries exactly its headers, in order, and its bytes: the index and the SPA fallback, a script, a
+    /// stylesheet, an icon, an asset path with no extension, a missing asset, the Vite host page, and each with the
+    /// security headers off.
+    /// </summary>
+    [Fact]
+    public async Task Each_page_response_carries_exactly_its_headers_and_bytes()
+    {
+        Assert.SkipUnless(AssetsEmbedded, "Dashboard assets are not embedded in this build.");
+        string[] secure =
+        [
+            "X-Content-Type-Options: nosniff",
+            "Referrer-Policy: no-referrer",
+            "X-Frame-Options: DENY",
+            "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+                + "connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+        ];
+        const string NoCache = "Cache-Control: no-cache";
+        const string Immutable = "Cache-Control: public, max-age=31536000, immutable";
+        var index = Encoding.UTF8.GetBytes(
+            Encoding.UTF8.GetString(Embedded("index.html")).Replace("<head>", "<head><base href=\"/acta/\">", StringComparison.Ordinal)
+        );
+        var page = Encoding.UTF8.GetString(index);
+        var script = MyRegex().Match(page).Groups[1].Value;
+        var style = StyleHref().Match(page).Groups[1].Value;
+        var icon = IconHref().Match(page).Groups[1].Value;
+        const string Missing = """{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.5","title":"Asset not found.","status":404}""";
+        var dev = """
+            <!doctype html>
+            <html lang="en">
+            <head><base href="/acta/"><meta charset="utf-8"><title>Acta</title></head>
+            <body>
+            <div id="app"></div>
+            <script type="module" src="http://localhost:5173/src/main.ts"></script>
+            </body>
+            </html>
+            """;
+
+        await ExpectAsync(
+            null,
+            [
+                ("/acta", Answer(200, [NoCache, .. secure], "text/html; charset=utf-8", index)),
+                ("/acta/some/client/route", Answer(200, [NoCache, .. secure], "text/html; charset=utf-8", index)),
+                ("/acta/" + script, Answer(200, [Immutable, .. secure], "text/javascript; charset=utf-8", Embedded(script))),
+                ("/acta/" + style, Answer(200, [Immutable, .. secure], "text/css; charset=utf-8", Embedded(style))),
+                ("/acta/" + icon, Answer(200, [Immutable, .. secure], "image/svg+xml", Embedded(icon))),
+                (
+                    "/acta/" + script[..script.LastIndexOf('.')] + "/js",
+                    Answer(200, [Immutable, .. secure], "application/octet-stream", Embedded(script))
+                ),
+                ("/acta/assets/missing.js", Answer(404, [], "application/problem+json", Encoding.UTF8.GetBytes(Missing), sized: false)),
+            ]
+        );
+        await ExpectAsync(
+            options => options.AddSecurityHeaders = false,
+            [
+                ("/acta", Answer(200, [NoCache], "text/html; charset=utf-8", index)),
+                ("/acta/" + script, Answer(200, [Immutable], "text/javascript; charset=utf-8", Embedded(script))),
+            ]
+        );
+        await ExpectAsync(
+            options => options.UseViteDevServer = true,
+            [
+                (
+                    "/acta",
+                    Answer(
+                        200,
+                        [
+                            NoCache,
+                            "X-Content-Type-Options: nosniff",
+                            "Referrer-Policy: no-referrer",
+                            "Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' http://localhost:5173; "
+                                + "style-src 'self' 'unsafe-inline' http://localhost:5173; img-src 'self' data:; "
+                                + "connect-src 'self' http://localhost:5173 ws://localhost:5173; object-src 'none'; base-uri 'self'",
+                        ],
+                        "text/html; charset=utf-8",
+                        Encoding.UTF8.GetBytes(dev)
+                    )
+                ),
+            ]
+        );
+        await ExpectAsync(
+            options =>
+            {
+                options.UseViteDevServer = true;
+                options.AddSecurityHeaders = false;
+            },
+            [("/acta", Answer(200, [NoCache], "text/html; charset=utf-8", Encoding.UTF8.GetBytes(dev)))]
+        );
+
+        // The status, the response headers in the order the response carries them, then the content headers.
+        static string Answer(int status, string[] headers, string contentType, byte[] body, bool sized = true) =>
+            string.Join(
+                '\n',
+                [
+                    status.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    .. headers,
+                    $"Content-Type: {contentType}",
+                    .. sized ? [$"Content-Length: {body.Length}"] : Array.Empty<string>(),
+                    Convert.ToBase64String(body),
+                ]
+            );
+
+        static async Task ExpectAsync(Action<ActaDashboardOptions>? configure, (string Path, string Answer)[] expected)
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var (app, client) = await TestDashboardHost.StartAsync(configure);
+            await using var _ = app;
+            foreach (var (path, answer) in expected)
+            {
+                using var response = await client.GetAsync(path, ct);
+                var actual = string.Join(
+                    '\n',
+                    [
+                        ((int)response.StatusCode).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        .. response.Headers.NonValidated.Select(header => $"{header.Key}: {string.Join(", ", header.Value)}"),
+                        .. response.Content.Headers.NonValidated.Select(header => $"{header.Key}: {string.Join(", ", header.Value)}"),
+                        Convert.ToBase64String(await response.Content.ReadAsByteArrayAsync(ct)),
+                    ]
+                );
+                Assert.True(answer == actual, $"{path} answered:\n{actual}\n\nexpected:\n{answer}");
+            }
+        }
+    }
+
+    private static byte[] Embedded(string path)
+    {
+        using var stream = typeof(ActaDashboardOptions).Assembly.GetManifestResourceStream(
+            "Acta.Dashboard.Assets." + path.Replace('/', '.')
+        )!;
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        return buffer.ToArray();
+    }
+
+    [GeneratedRegex("href=\"\\./(assets/[^\"]+\\.css)\"")]
+    private static partial Regex StyleHref();
 
     [GeneratedRegex("src=\"\\./(assets/[^\"]+\\.js)\"")]
     private static partial Regex MyRegex();
