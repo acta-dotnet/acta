@@ -119,18 +119,21 @@ public class CodeGeneratorDiagnosticTests
         Assert.Single(Of(result, "ACTA0201"));
     }
 
-    [Fact]
-    public void Non_kebab_code_errors_ACTA0202()
+    [Theory]
+    [InlineData("Not Kebab")]
+    [InlineData("paid-")]
+    [InlineData("paid-.late")]
+    public void Non_kebab_code_errors_ACTA0202(string code)
     {
         var result = RunGenerator(
-            """
+            $$"""
             using Acta;
             namespace GenTests;
 
             [CodeKind("sample")]
             public enum SampleCode : byte
             {
-                [Code("Not Kebab", "First value.")]
+                [Code("{{code}}", "First value.")]
                 One = 1,
             }
             """

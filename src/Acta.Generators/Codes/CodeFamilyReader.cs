@@ -174,31 +174,6 @@ internal static class CodeFamilyReader
         }
     }
 
-    internal static bool IsValidCodeShape(string code)
-    {
-        if (string.IsNullOrEmpty(code))
-        {
-            return false;
-        }
-
-        var segments = code.Split('.');
-        foreach (var seg in segments)
-        {
-            if (seg.Length == 0 || !(seg[0] >= 'a' && seg[0] <= 'z'))
-            {
-                return false;
-            }
-
-            for (var i = 1; i < seg.Length; i++)
-            {
-                var c = seg[i];
-                var ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
-                if (!ok)
-                {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
+    /// <summary>A code or a family name is dotted kebab of any length, and may begin with <c>sys.</c>.</summary>
+    internal static bool IsValidCodeShape(string code) => KebabName.IsValid(code, int.MaxValue, allowSystemPrefix: true);
 }
