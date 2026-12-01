@@ -1117,6 +1117,34 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Single(Of(result, "ACTA0105"));
     }
 
+    // An ISO duration longer than a TimeSpan holds is reported as any other bad duration, on [Job] and on [Schedule].
+    [Theory]
+    [InlineData("[Job(\"huge-iso\", Backoff = \"PT300000000H\")]")]
+    [InlineData("[Job(\"huge-iso\", ExecutionTimeout = \"PT300000000H\")]")]
+    [InlineData("[Job(\"huge-iso\", Deadline = \"PT300000000H\")]")]
+    [InlineData("[Job(\"huge-iso\", JobRetention = \"PT300000000H\")]")]
+    [InlineData(
+        "[Job(\"huge-iso\")] [Schedule(\"tick\", Cron.Hourly, ExpireAfter = \"PT300000000H\", ExpireAction = ScheduleExpireActionCode.Continue)]"
+    )]
+    public void An_iso_duration_too_long_for_a_timespan_errors_ACTA0105_instead_of_crashing(string attributes)
+    {
+        var result = RunGenerator(
+            $$"""
+            using Acta;
+            namespace GenTests;
+
+            public static class Handler
+            {
+                {{attributes}}
+                public static void Run() { }
+            }
+            """
+        );
+
+        Assert.Null(Assert.Single(result.Results).Exception);
+        Assert.Single(Of(result, "ACTA0105"));
+    }
+
     [Theory]
     [InlineData("Priority = (JobPriorityCode)42")]
     [InlineData("Priority = JobPriorityCode.Unspecified")]

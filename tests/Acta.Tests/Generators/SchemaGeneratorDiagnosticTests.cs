@@ -643,6 +643,34 @@ public class SchemaGeneratorDiagnosticTests
         Assert.Empty(result.Diagnostics);
     }
 
+    // A check's SQL holds any text a C# string can, and the generated code spells it back exactly.
+    [Fact]
+    public void A_check_whose_sql_spans_lines_is_generated_as_written()
+    {
+        var result = RunGenerator(
+            """
+            namespace GenTests;
+            using Acta;
+
+            [DbTable("widget")]
+            [DbPrimaryKey(Name = "pk_widget", Columns = ["id"])]
+            [DbCheck(Name = "ck_widget_id", Sql = "id > 0\r\n    AND id < 10")]
+            internal sealed class Widget
+            {
+                [DbColumn("id", DbKind.Int64)]
+                public long Id { get; set; }
+            }
+            """
+        );
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(result.GeneratedTrees.SelectMany(tree => tree.GetDiagnostics()));
+        Assert.Contains(
+            "id > 0\r\n    AND id < 10",
+            result.GeneratedTrees.SelectMany(tree => tree.GetRoot().DescendantTokens()).Select(token => token.ValueText)
+        );
+    }
+
     [Fact]
     public void An_edit_to_another_file_reruns_no_output()
     {

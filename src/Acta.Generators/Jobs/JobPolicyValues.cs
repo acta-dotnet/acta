@@ -238,8 +238,8 @@ internal static class BackoffExpressionValidator
 
     /// <summary>
     /// Parses an Acta duration: a number with <c>ms</c>, <c>s</c>, <c>m</c>, <c>h</c>, or <c>d</c>, or an ISO 8601 duration
-    /// of time only. A schedule's <paramref name="interval"/> also takes ISO days, and reads an ISO value too large for a
-    /// <see cref="TimeSpan"/> as no interval.
+    /// of time only. A schedule's <paramref name="interval"/> also takes ISO days. An ISO value too large for a
+    /// <see cref="TimeSpan"/> is no duration.
     /// </summary>
     public static bool TryParseDuration(string text, out TimeSpan span, out Error error, bool interval = false)
     {
@@ -267,7 +267,7 @@ internal static class BackoffExpressionValidator
                 error = default;
                 return true;
             }
-            catch (Exception ex) when (ex is FormatException || (interval && ex is OverflowException))
+            catch (Exception ex) when (ex is FormatException or OverflowException)
             {
                 return false;
             }

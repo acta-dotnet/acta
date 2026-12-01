@@ -232,6 +232,34 @@ public class CodeGeneratorDiagnosticTests
         Assert.Empty(result.Diagnostics);
     }
 
+    // A description holds any text a C# string can, and the generated code spells it back exactly.
+    [Fact]
+    public void A_description_with_a_line_break_or_a_control_character_is_generated_as_written()
+    {
+        var result = RunGenerator(
+            """
+            using Acta;
+            namespace GenTests;
+
+            [CodeKind("sample")]
+            public enum SampleCode : byte
+            {
+                [Code("unspecified", "Not known to this build.")]
+                Unspecified = 0,
+                [Code("one", "Line one.\r\nLine two.\x0085\x2028\x2029\t\0 \"quoted\" \\")]
+                One = 1,
+            }
+            """
+        );
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(result.GeneratedTrees.SelectMany(tree => tree.GetDiagnostics()));
+        Assert.Contains(
+            "Line one.\r\nLine two.\x0085\x2028\x2029\t\0 \"quoted\" \\",
+            result.GeneratedTrees.SelectMany(tree => tree.GetRoot().DescendantTokens()).Select(token => token.ValueText)
+        );
+    }
+
     [Fact]
     public void Closed_family_value_255_errors_ACTA0202()
     {

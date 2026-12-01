@@ -30,11 +30,10 @@ internal static class GeneratorText
             : "@" + name;
 
     /// <summary>
-    /// <paramref name="value"/> as a C# string literal with only its backslashes and quotes escaped, or <c>null</c>.
-    /// The manifest writes its literals with <c>SymbolDisplay.FormatLiteral</c>, which escapes control characters too.
+    /// <paramref name="value"/> as a C# string literal, or <c>null</c>: backslashes, quotes, line breaks and other control
+    /// characters escaped, the rest as written.
     /// </summary>
-    public static string StringLiteral(string? value) =>
-        value is null ? "null" : "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    public static string StringLiteral(string? value) => value is null ? "null" : SymbolDisplay.FormatLiteral(value, quote: true);
 
     /// <summary><paramref name="text"/> with every character that is not a letter or a digit replaced by <c>_</c>.</summary>
     public static string Sanitize(string text)
