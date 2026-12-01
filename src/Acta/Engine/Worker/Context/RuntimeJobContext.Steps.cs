@@ -50,7 +50,7 @@ internal sealed partial class RuntimeJobContext
         CancellationToken ct
     )
     {
-        var start = await FencedAsync(() => _executionStore.StartJobStepAsync(Fence, name, atMostOnce, ct));
+        var start = await FencedAsync(() => executionStore.StartJobStepAsync(Fence, name, atMostOnce, ct));
         switch (start.Outcome)
         {
             case StartJobStepOutcomeCode.ReplaySuccess:
@@ -146,15 +146,15 @@ internal sealed partial class RuntimeJobContext
         }
 
         var size = payload.Data.Length;
-        var ceiling = JobsOptions.ResultCeilingBytes(_maxInlinePayloadBytes);
+        var ceiling = JobsOptions.ResultCeilingBytes(maxInlinePayloadBytes);
         if (size > ceiling)
         {
             throw Unrecorded($"it is {size} bytes, over the {ceiling}-byte ceiling on a stored result", cause: null);
         }
 
-        if (size > _maxInlinePayloadBytes && _log.IsEnabled(LogLevel.Warning))
+        if (size > maxInlinePayloadBytes && _log.IsEnabled(LogLevel.Warning))
         {
-            ActaLog.ResultOverCap(_log, JobName, JobRef.ToString(), $"step '{name}': {size} bytes, cap {_maxInlinePayloadBytes} bytes");
+            ActaLog.ResultOverCap(_log, JobName, JobRef.ToString(), $"step '{name}': {size} bytes, cap {maxInlinePayloadBytes} bytes");
         }
 
         var success = await CompleteJobStepAsync(
@@ -194,7 +194,7 @@ internal sealed partial class RuntimeJobContext
     }
 
     private Task<CompleteJobStepResponse> CompleteJobStepAsync(CompleteJobStepCommand command, CancellationToken ct) =>
-        FencedAsync(() => _executionStore.CompleteJobStepAsync(command, ct));
+        FencedAsync(() => executionStore.CompleteJobStepAsync(command, ct));
 
     /// <summary>Records an at-most-once body's failure terminal and answers the exception its call throws.</summary>
     private async Task<StepFailedException> RecordFailureAsync(string name, long version, Exception cause, CancellationToken ct)
@@ -232,7 +232,7 @@ internal sealed partial class RuntimeJobContext
                 return default(TResult) is null ? default! : throw new InvalidOperationException($"Step '{name}' stored no result.");
             }
 
-            var serializer = _serializers.Resolve(resultFormatId);
+            var serializer = serializers.Resolve(resultFormatId);
             var payload = JobPayload.Trusted(serializer.Format, result);
             return serializer.Deserialize<TResult>(payload)!;
         }
@@ -246,6 +246,6 @@ internal sealed partial class RuntimeJobContext
     {
         // step_name is deliberately NOT a metric tag (user-defined means unbounded cardinality); it lives
         // on the log line only. The counter is tagged (namespace, job_name, outcome).
-        _metrics?.RecordStep(JobNamespace, JobName, outcome);
+        metrics?.RecordStep(JobNamespace, JobName, outcome);
     }
 }

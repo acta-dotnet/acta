@@ -33,29 +33,15 @@ internal sealed partial class RuntimeJobContext(
     string? tenantName = null,
     int workerId = 0,
     Acta.IActaClock? clock = null,
+    // InFlightJob.LeaseRunway for an attempt whose entry has a lease source; null for one without.
     TimeSpan? leaseRunway = null,
     NonRetryableExceptions? nonRetryableExceptions = null
 ) : JobContext
 {
     private const string ProgressVariableName = "sys.progress";
 
-    // InFlightJob.LeaseRunway for an attempt whose entry has a lease source; null for one without.
-    private readonly TimeSpan? _leaseRunway = leaseRunway;
-
-    private readonly JobsOperations _jobOperations = jobOperations;
-    private readonly SignalsOperations _signals = signals;
-    private readonly AlertsOperations _alerts = alerts;
-    private readonly ExecutionOperations _executionStore = executionStore;
-    private readonly IJobPayloadSerializerRegistry _serializers = serializers;
-    private readonly LocksOperations _locks = locks;
-    private readonly int _namespaceId = namespaceId;
-    private readonly int _leaseTtlSeconds = leaseTtlSeconds;
-    private readonly int _maxInlinePayloadBytes = maxInlinePayloadBytes;
-    private readonly InFlightJob? _inFlightJob = inFlightJob;
     private readonly JobDescriptor? _descriptor = descriptor;
     private readonly ILogger _log = log ?? NullLogger.Instance;
-    private readonly ActaMetrics? _metrics = metrics;
-    private readonly Acta.IActaClock? _clock = clock;
     private readonly NonRetryableExceptions _nonRetryableExceptions = nonRetryableExceptions ?? new([]);
     private int _fenced;
 
@@ -63,7 +49,7 @@ internal sealed partial class RuntimeJobContext(
     /// Whether this attempt's cancellation was the execution-timeout firing rather than an external
     /// cancel, read by <see cref="HandlerInvocation"/> to record the timeout reason, which the retry budget then applies to.
     /// </summary>
-    internal bool AttemptTimedOut => _inFlightJob?.TimedOut ?? false;
+    internal bool AttemptTimedOut => inFlightJob?.TimedOut ?? false;
 
     /// <summary>
     /// Whether a write found the job no longer held by this attempt. It never clears, and the executor writes no
@@ -106,7 +92,7 @@ internal sealed partial class RuntimeJobContext(
         catch (ExecutionFencedException)
         {
             Interlocked.Exchange(ref _fenced, 1);
-            _inFlightJob?.Cancel();
+            inFlightJob?.Cancel();
             throw;
         }
     }
@@ -120,7 +106,7 @@ internal sealed partial class RuntimeJobContext(
 
     public override long JobId { get; } = job.JobId;
     public override string JobNamespace { get; } = namespaceName;
-    public override int NamespaceId => _namespaceId;
+    public override int NamespaceId => namespaceId;
     public override int? TenantId { get; } = job.TenantId;
     public override string? TenantName { get; } = tenantName;
     public override string JobName { get; } = jobName;
@@ -138,7 +124,7 @@ internal sealed partial class RuntimeJobContext(
         RejectJsonNull(payload, "Progress", nameof(value));
         EnsureInlineSize("progress", payload);
         return FencedAsync(() =>
-            CheckpointAccess.SetAsync(_executionStore, Fence, CheckpointKindCode.Progress, ProgressVariableName, payload, ct)
+            CheckpointAccess.SetAsync(executionStore, Fence, CheckpointKindCode.Progress, ProgressVariableName, payload, ct)
         );
     }
 
@@ -152,7 +138,7 @@ internal sealed partial class RuntimeJobContext(
         }
 
         EnsureInlineSize($"variable '{name}'", payload);
-        return FencedAsync(() => CheckpointAccess.SetAsync(_executionStore, Fence, CheckpointKindCode.Variable, name, payload, ct));
+        return FencedAsync(() => CheckpointAccess.SetAsync(executionStore, Fence, CheckpointKindCode.Variable, name, payload, ct));
     }
 
     private protected override Task SetVariableCoreAsync(string name, JobPayload payload, CancellationToken ct)
@@ -160,20 +146,20 @@ internal sealed partial class RuntimeJobContext(
         ValidatePayloadFormat(payload);
         RejectJsonNull(payload, "Variable payload", nameof(payload));
         EnsureInlineSize($"variable '{name}'", payload);
-        return FencedAsync(() => CheckpointAccess.SetAsync(_executionStore, Fence, CheckpointKindCode.Variable, name, payload, ct));
+        return FencedAsync(() => CheckpointAccess.SetAsync(executionStore, Fence, CheckpointKindCode.Variable, name, payload, ct));
     }
 
     private protected override async Task<(bool Found, T? Value)> TryGetVariableCoreAsync<T>(string name, CancellationToken ct)
         where T : default
     {
-        var value = await CheckpointAccess.GetAsync(_executionStore, Fence, CheckpointKindCode.Variable, name, ct);
+        var value = await CheckpointAccess.GetAsync(executionStore, Fence, CheckpointKindCode.Variable, name, ct);
         return value is null ? (false, default) : (true, Deserialize<T>(value));
     }
 
     [DebuggerDisableUserUnhandledExceptions]
     private protected override async Task<T> GetOrSetVariableCoreAsync<T>(string name, Func<Task<T>> valueFactory, CancellationToken ct)
     {
-        var existing = await CheckpointAccess.GetAsync(_executionStore, Fence, CheckpointKindCode.Variable, name, ct);
+        var existing = await CheckpointAccess.GetAsync(executionStore, Fence, CheckpointKindCode.Variable, name, ct);
         if (existing is not null)
         {
             return Deserialize<T>(existing);
@@ -194,7 +180,7 @@ internal sealed partial class RuntimeJobContext(
         // The factory has returned, so its value is a fact, as a returned step body is: a cancel of the attempt that
         // arrived meanwhile must not lose it. The fence still refuses an attempt that no longer holds the job.
         var stored = await FencedAsync(() =>
-            CheckpointAccess.GetOrSetAsync(_executionStore, Fence, CheckpointKindCode.Variable, name, payload, CancellationToken.None)
+            CheckpointAccess.GetOrSetAsync(executionStore, Fence, CheckpointKindCode.Variable, name, payload, CancellationToken.None)
         );
         return Deserialize<T>(stored);
     }
@@ -214,7 +200,7 @@ internal sealed partial class RuntimeJobContext(
         var nowUtc = await Clock().GetUtcNowAsync(ct);
         var stored = await FencedAsync(() =>
             CheckpointAccess.GetOrSetAsync(
-                _executionStore,
+                executionStore,
                 Fence,
                 CheckpointKindCode.Variable,
                 name,
@@ -226,13 +212,13 @@ internal sealed partial class RuntimeJobContext(
     }
 
     private Acta.IActaClock Clock() =>
-        _clock ?? throw new InvalidOperationException("Bounded group waits need the Acta clock; this context was built without one.");
+        clock ?? throw new InvalidOperationException("Bounded group waits need the Acta clock; this context was built without one.");
 
     private protected override Task<bool> ExistsVariableCoreAsync(string name, CancellationToken ct) =>
-        CheckpointAccess.ExistsAsync(_executionStore, Fence, CheckpointKindCode.Variable, name, ct);
+        CheckpointAccess.ExistsAsync(executionStore, Fence, CheckpointKindCode.Variable, name, ct);
 
     private protected override Task<bool> DeleteVariableCoreAsync(string name, CancellationToken ct) =>
-        FencedAsync(() => CheckpointAccess.DeleteAsync(_executionStore, Fence, CheckpointKindCode.Variable, name, ct));
+        FencedAsync(() => CheckpointAccess.DeleteAsync(executionStore, Fence, CheckpointKindCode.Variable, name, ct));
 
     /// <summary>
     /// True once a wait or sleep has told the handler to suspend: the job then waits on the checkpoint it armed. Only ever
@@ -246,7 +232,7 @@ internal sealed partial class RuntimeJobContext(
                 "ResetStateAsync ran after a wait or sleep suspended this attempt, as from a finally or catch block around "
                     + "one. It would delete the checkpoint the job waits on. Reset state as the handler's last action."
             )
-            : FencedAsync(() => _jobOperations.ResetJobStateAsync(Fence, ct));
+            : FencedAsync(() => jobOperations.ResetJobStateAsync(Fence, ct));
 
     private protected override async Task SleepCoreAsync(
         string name,
@@ -258,7 +244,7 @@ internal sealed partial class RuntimeJobContext(
     {
         var delaySeconds = delay is { } d ? (int)d.TotalSeconds : (int?)null;
         var decision = await FencedAsync(() =>
-            _executionStore.ArmOrConsumeJobSleepTimerAsync(
+            executionStore.ArmOrConsumeJobSleepTimerAsync(
                 new Acta.ArmOrConsumeJobSleepTimerCommand(Fence, name, delaySeconds, resumeAtUtc),
                 ct
             )
@@ -297,7 +283,7 @@ internal sealed partial class RuntimeJobContext(
         var kind = name.StartsWith(RaiseChildLatch.NamePrefix, StringComparison.Ordinal)
             ? CheckpointKindCode.Child
             : CheckpointKindCode.Signal;
-        var decision = await FencedAsync(() => _signals.WaitJobSignalAsync(Fence, kind, name, timeoutSeconds, dueAtUtc, ct));
+        var decision = await FencedAsync(() => signals.WaitJobSignalAsync(Fence, kind, name, timeoutSeconds, dueAtUtc, ct));
         if (decision.Outcome == WaitJobSignalOutcomeCode.SuspendPending)
         {
             _suspending = true;
@@ -331,7 +317,7 @@ internal sealed partial class RuntimeJobContext(
         // stale id reaches this method by construction, not by chance. Without the check it would cancel
         // an unrelated job, in another namespace or tenant, irreversibly and silently. The child's own row is read by
         // key, so a sibling another transaction is still enqueuing never holds the check up.
-        var stored = await _jobOperations.GetAsync(JobLookup.ById(child.JobId), ct);
+        var stored = await jobOperations.GetAsync(JobLookup.ById(child.JobId), ct);
         if (stored?.ParentJobId != JobId)
         {
             // The awaiting job and its namespace are already on the log scope, so the detail names only the
@@ -348,17 +334,17 @@ internal sealed partial class RuntimeJobContext(
 
         // The child's own latch on this job is Expired, so no raise is needed or possible here; the walk raises
         // each descendant's latch on its parent, which it has already made terminal.
-        await FencedAsync(() => _jobOperations.CancelTreeAsync(child.JobId, input, Fence, ct));
+        await FencedAsync(() => jobOperations.CancelTreeAsync(child.JobId, input, Fence, ct));
     }
 
     // The id lookup checks the ref's ledger and passes the id through without a read.
     private protected override Task CheckChildLedgerCoreAsync(EnqueueJobResponse child, CancellationToken ct) =>
-        child.JobRef.Ledger is null ? Task.CompletedTask : _jobOperations.GetIdAsync(child, ct);
+        child.JobRef.Ledger is null ? Task.CompletedTask : jobOperations.GetIdAsync(child, ct);
 
     private protected override T? DeserializeSignalPayload<T>(byte valueFormatId, byte[] value)
         where T : default
     {
-        var serializer = _serializers.Resolve(valueFormatId);
+        var serializer = serializers.Resolve(valueFormatId);
         var payload = JobPayload.Trusted(serializer.Format, value);
         return serializer.Deserialize<T>(payload);
     }
@@ -367,10 +353,10 @@ internal sealed partial class RuntimeJobContext(
         TInput input,
         JobEnqueueOptions options,
         CancellationToken ct
-    ) => RememberChildAsync(FencedAsync(() => _jobOperations.EnqueueChildAsync(input, options, Fence, ct)), options.IdempotencyKey);
+    ) => RememberChildAsync(FencedAsync(() => jobOperations.EnqueueChildAsync(input, options, Fence, ct)), options.IdempotencyKey);
 
     private protected override Task<EnqueueJobResponse> EnqueueChildCoreAsync(EnqueueJobRequest request, CancellationToken ct) =>
-        RememberChildAsync(FencedAsync(() => _jobOperations.EnqueueChildAsync(request, Fence, ct)), request.IdempotencyKey);
+        RememberChildAsync(FencedAsync(() => jobOperations.EnqueueChildAsync(request, Fence, ct)), request.IdempotencyKey);
 
     private protected override Task<EnqueueJobResponse> EnqueueChildCallCoreAsync<TInput>(
         Type? manifestType,
@@ -381,7 +367,7 @@ internal sealed partial class RuntimeJobContext(
         CancellationToken ct
     ) =>
         RememberChildAsync(
-            FencedAsync(() => _jobOperations.EnqueueChildAsync(manifestType, jobName, input, resultType, options, Fence, ct)),
+            FencedAsync(() => jobOperations.EnqueueChildAsync(manifestType, jobName, input, resultType, options, Fence, ct)),
             options.IdempotencyKey
         );
 
@@ -406,7 +392,7 @@ internal sealed partial class RuntimeJobContext(
     )
     {
         var children = new Dictionary<string, EnqueueJobResponse>(StringComparer.Ordinal);
-        foreach (var child in (await _executionStore.ListChildJobsByNameAsync(JobId, names, ct)).Children)
+        foreach (var child in (await executionStore.ListChildJobsByNameAsync(JobId, names, ct)).Children)
         {
             children[child.IdempotencyKey] = new EnqueueJobResponse(child.JobId, child.JobRef, EnqueueJobAction.Deduplicated);
             _childNames[RaiseChildLatch.Name(child.JobRef.Value)] = child.IdempotencyKey;
@@ -424,7 +410,7 @@ internal sealed partial class RuntimeJobContext(
         long? executionNumber,
         CancellationToken ct
     )
-        where TResult : default => _jobOperations.ReadResultAsync<TResult>(child, executionNumber, ct);
+        where TResult : default => jobOperations.ReadResultAsync<TResult>(child, executionNumber, ct);
 
     private protected override async Task<(JobOutcome<TResult>? Success, string? JobName)> ReadChildSuccessCoreAsync<TResult>(
         EnqueueJobResponse child,
@@ -432,7 +418,7 @@ internal sealed partial class RuntimeJobContext(
         CancellationToken ct
     )
     {
-        var (success, now) = await _jobOperations.ReadSuccessAsync<TResult>(child.JobId, child.JobRef, executionNumber, ct);
+        var (success, now) = await jobOperations.ReadSuccessAsync<TResult>(child.JobId, child.JobRef, executionNumber, ct);
         return (success, now?.JobName);
     }
 
@@ -450,7 +436,7 @@ internal sealed partial class RuntimeJobContext(
         // Truncated rather than rejected: the message is prose for a human reading the timeline, and
         // failing a handler's note because its sentence ran long would be a poor trade. The detail
         // payload is the part that hard-throws.
-        return FencedAsync(() => _executionStore.RecordJobNoteAsync(Fence, message.Truncate(ActaTextLimits.EventMessage)!, payload, ct));
+        return FencedAsync(() => executionStore.RecordJobNoteAsync(Fence, message.Truncate(ActaTextLimits.EventMessage)!, payload, ct));
     }
 
     private protected override async Task<AlertRef> RaiseAlertCoreAsync(
@@ -463,7 +449,7 @@ internal sealed partial class RuntimeJobContext(
     ) =>
         new(
             (
-                await _alerts.RaiseAlertAsync(
+                await alerts.RaiseAlertAsync(
                     RaiseAlertCommand.Manual(JobNamespace, JobId, severityCode, title, message, channelName, deduplicationKey),
                     ct
                 )
@@ -477,8 +463,8 @@ internal sealed partial class RuntimeJobContext(
         string? reasonMessage,
         CancellationToken ct
     ) =>
-        await _alerts.GetAlertRefByDeduplicationKeyAsync(NamespaceId, deduplicationKey, ct) is { } open
-        && (await _alerts.ResolveAsync(open, reasonMessage, JobRef.Bare.ToString(), ct)).Action == ControlAction.Applied;
+        await alerts.GetAlertRefByDeduplicationKeyAsync(NamespaceId, deduplicationKey, ct) is { } open
+        && (await alerts.ResolveAsync(open, reasonMessage, JobRef.Bare.ToString(), ct)).Action == ControlAction.Applied;
 
     /// <summary>
     /// A write the handler sends (a variable, progress, a note's detail) throws past the inline cap and never reaches
@@ -487,17 +473,17 @@ internal sealed partial class RuntimeJobContext(
     private void EnsureInlineSize(string entryPoint, JobPayload payload)
     {
         var length = payload.Data.Length;
-        if (length > _maxInlinePayloadBytes)
+        if (length > maxInlinePayloadBytes)
         {
-            throw new PayloadTooLargeException(entryPoint, length, _maxInlinePayloadBytes);
+            throw new PayloadTooLargeException(entryPoint, length, maxInlinePayloadBytes);
         }
     }
 
-    private IJobPayloadSerializer JsonSerializer() => _serializers.Resolve(JobPayloadFormat.Json.Id);
+    private IJobPayloadSerializer JsonSerializer() => serializers.Resolve(JobPayloadFormat.Json.Id);
 
     private T Deserialize<T>(CheckpointValue row)
     {
-        var serializer = _serializers.Resolve(row.ValueFormatId);
+        var serializer = serializers.Resolve(row.ValueFormatId);
         var payload = JobPayload.Trusted(serializer.Format, row.Value);
         return serializer.Deserialize<T>(payload);
     }
@@ -508,7 +494,7 @@ internal sealed partial class RuntimeJobContext(
         {
             throw new ArgumentException("Variable payload cannot be None.", nameof(payload));
         }
-        if (!_serializers.IsRegistered(payload.Format.Id))
+        if (!serializers.IsRegistered(payload.Format.Id))
         {
             throw new InvalidOperationException($"No serializer registered for JobPayloadFormat id {payload.Format.Id}.");
         }

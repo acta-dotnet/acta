@@ -21,12 +21,6 @@ internal sealed class AlertDelivery(
 )
 {
     private const int DeliverBatchSize = 256;
-    private readonly AlertsOperations _alerts = alerts;
-    private readonly AlertChannelRegistry _channels = channels;
-    private readonly AlertTransportRegistry _transports = transports;
-    private readonly int _maxDeliveryRetries = maxDeliveryRetries;
-    private readonly TimeSpan _reminderInterval = reminderInterval;
-    private readonly ILogger _log = log;
 
     /// <summary>
     /// Delivery retry curve, independent of any job's backoff policy. 30s to 1h, doubling, 10%
@@ -42,7 +36,7 @@ internal sealed class AlertDelivery(
         CancellationToken ct
     )
     {
-        var due = (await _alerts.ListDeliverableAlertsAsync(ctx.NamespaceId, DeliverBatchSize, cursor, ct)).Alerts;
+        var due = (await alerts.ListDeliverableAlertsAsync(ctx.NamespaceId, DeliverBatchSize, cursor, ct)).Alerts;
         var elapsed = Stopwatch.StartNew();
         HashSet<string>? unanswered = null;
         foreach (var a in due)
@@ -50,27 +44,29 @@ internal sealed class AlertDelivery(
             // A pass that spent its budget leaves the rest due for the next one, a minute on.
             if (elapsed.Elapsed >= budget.Pass)
             {
-                if (_log.IsEnabled(LogLevel.Warning))
+                if (log.IsEnabled(LogLevel.Warning))
                 {
-                    ActaLog.AlertDeliveryStoppedAtBudget(_log, ctx.JobNamespace, elapsed.ElapsedMilliseconds);
+                    ActaLog.AlertDeliveryStoppedAtBudget(log, ctx.JobNamespace, elapsed.ElapsedMilliseconds);
                 }
 
                 return;
             }
 
-            var channel = _channels.Resolve(ctx.JobNamespace, a.ChannelName);
-            var transport = channel is null ? null : _transports.Resolve(channel.TransportKind);
-            var decision = AlertChannelVerdict.Decide(a, channel, transport);
+            var channel = channels.Resolve(ctx.JobNamespace, a.ChannelName);
+            var transport = channel is null ? null : transports.Resolve(channel.TransportKind);
+            var decision = Decide(a, channel, transport);
 
-            switch (decision.Kind)
+            switch (decision)
             {
-                case AlertChannelVerdictKind.Failed:
-                    LogFailedDecision(ctx, a, channel, decision.Reason);
+                case AlertChannelVerdict.MissingChannel:
+                case AlertChannelVerdict.MissingTransport:
+                    LogFailedDecision(ctx, a, channel, decision);
                     await SettleAsync(a, AlertSendStatus.Permanent, settlement, ct);
                     continue;
 
-                case AlertChannelVerdictKind.Suppressed:
-                    LogSuppressedDecision(ctx, a, channel!, decision.Reason);
+                case AlertChannelVerdict.DisabledChannel:
+                case AlertChannelVerdict.BelowMinSeverity:
+                    LogSuppressedDecision(ctx, a, channel!, decision);
                     await SuppressAsync(a, ct);
                     continue;
             }
@@ -91,6 +87,13 @@ internal sealed class AlertDelivery(
             await SettleAsync(a, outcome, settlement, ct);
         }
     }
+
+    internal static AlertChannelVerdict Decide(DeliverableAlert alert, AlertChannelDeclaration? channel, IAlertTransport? transport) =>
+        channel is null ? AlertChannelVerdict.MissingChannel
+        : !channel.Enabled ? AlertChannelVerdict.DisabledChannel
+        : alert.Severity < channel.MinSeverity ? AlertChannelVerdict.BelowMinSeverity
+        : transport is null ? AlertChannelVerdict.MissingTransport
+        : AlertChannelVerdict.Deliver;
 
     private async Task<(AlertSendStatus Outcome, bool Answered)> SendAsync(
         JobContext ctx,
@@ -134,9 +137,9 @@ internal sealed class AlertDelivery(
         }
         catch (Exception ex)
         {
-            if (_log.IsEnabled(LogLevel.Warning))
+            if (log.IsEnabled(LogLevel.Warning))
             {
-                ActaLog.AlertTransportThrew(_log, ex, channel.TransportKind, a.AlertRef.ToString());
+                ActaLog.AlertTransportThrew(log, ex, channel.TransportKind, a.AlertRef.ToString());
             }
 
             // The limit reaches the pass as the wait's timeout or as the send's own cancellation, whichever comes first.
@@ -172,47 +175,37 @@ internal sealed class AlertDelivery(
         return await transport.SendAsync(notification, target, limited.Token).ConfigureAwait(false);
     }
 
-    private void LogFailedDecision(
-        JobContext ctx,
-        DeliverableAlert alert,
-        AlertChannelDeclaration? channel,
-        AlertChannelVerdictReason reason
-    )
+    private void LogFailedDecision(JobContext ctx, DeliverableAlert alert, AlertChannelDeclaration? channel, AlertChannelVerdict reason)
     {
-        if (!_log.IsEnabled(LogLevel.Warning))
+        if (!log.IsEnabled(LogLevel.Warning))
         {
             return;
         }
-        if (reason == AlertChannelVerdictReason.MissingChannel)
+        if (reason == AlertChannelVerdict.MissingChannel)
         {
-            ActaLog.AlertChannelNotConfigured(_log, alert.ChannelName, ctx.JobNamespace, alert.AlertRef.ToString());
+            ActaLog.AlertChannelNotConfigured(log, alert.ChannelName, ctx.JobNamespace, alert.AlertRef.ToString());
             return;
         }
 
-        ActaLog.AlertTransportMissing(_log, $"kind '{channel!.TransportKind}' on channel '{channel.Name}'", alert.AlertRef.ToString());
+        ActaLog.AlertTransportMissing(log, $"kind '{channel!.TransportKind}' on channel '{channel.Name}'", alert.AlertRef.ToString());
     }
 
-    private void LogSuppressedDecision(
-        JobContext ctx,
-        DeliverableAlert alert,
-        AlertChannelDeclaration channel,
-        AlertChannelVerdictReason reason
-    )
+    private void LogSuppressedDecision(JobContext ctx, DeliverableAlert alert, AlertChannelDeclaration channel, AlertChannelVerdict reason)
     {
-        if (!_log.IsEnabled(LogLevel.Information))
+        if (!log.IsEnabled(LogLevel.Information))
         {
             return;
         }
         var alertRef = alert.AlertRef.ToString();
-        if (reason is AlertChannelVerdictReason.DisabledChannel)
+        if (reason is AlertChannelVerdict.DisabledChannel)
         {
             var status = $"{channel.Name} is disabled";
-            ActaLog.AlertSuppressedByChannel(_log, alertRef, ctx.JobNamespace, status);
+            ActaLog.AlertSuppressedByChannel(log, alertRef, ctx.JobNamespace, status);
             return;
         }
 
         var below = $"severity {alert.Severity} is below the {channel.MinSeverity} minimum on channel '{channel.Name}'";
-        ActaLog.AlertSuppressedBySeverity(_log, alertRef, below);
+        ActaLog.AlertSuppressedBySeverity(log, alertRef, below);
     }
 
     private Task SuppressAsync(DeliverableAlert a, CancellationToken ct) =>
@@ -234,7 +227,7 @@ internal sealed class AlertDelivery(
 
             case AlertSendStatus.Retryable:
                 var nextRetryCount = a.RetryCount + 1;
-                if (nextRetryCount >= _maxDeliveryRetries)
+                if (nextRetryCount >= maxDeliveryRetries)
                 {
                     // Out of retries, but the incident is still open, so the row keeps a reminder instant:
                     // a transport that was down must not be the reason nobody hears about the outage
@@ -242,7 +235,7 @@ internal sealed class AlertDelivery(
                     // the cap on purpose: a Failed row's reminder gets one attempt per interval, because
                     // the retry curve belonged to the original send series and the transport already
                     // proved it needs more than a curve.
-                    return WriteSettlementAsync(a, AlertDeliveryStatusCode.Failed, nextRetryCount, nowUtc + _reminderInterval, ct);
+                    return WriteSettlementAsync(a, AlertDeliveryStatusCode.Failed, nextRetryCount, nowUtc + reminderInterval, ct);
                 }
                 var delaySeconds = BackoffSchedule.ComputeDelaySeconds(nextRetryCount, RetryBackoff);
                 return WriteSettlementAsync(a, AlertDeliveryStatusCode.Retrying, nextRetryCount, nowUtc.AddSeconds(delaySeconds), ct);
@@ -250,7 +243,7 @@ internal sealed class AlertDelivery(
             // Permanent: no channel, or no transport for its kind. Same reasoning as the exhausted arm -
             // the send failed, so the row stays on the reminder cadence until the incident closes.
             default:
-                return WriteSettlementAsync(a, AlertDeliveryStatusCode.Failed, a.RetryCount, nowUtc + _reminderInterval, ct);
+                return WriteSettlementAsync(a, AlertDeliveryStatusCode.Failed, a.RetryCount, nowUtc + reminderInterval, ct);
         }
     }
 
@@ -263,7 +256,7 @@ internal sealed class AlertDelivery(
     /// inventing a lifecycle it cannot see.
     /// </summary>
     private DateTime? ReminderAfter(DeliverableAlert a, DateTime nowUtc) =>
-        a.Kind != AlertKindCode.Manual ? nowUtc + _reminderInterval : null;
+        a.Kind != AlertKindCode.Manual ? nowUtc + reminderInterval : null;
 
     /// <summary>
     /// Every settlement writes against the version the row carried at selection, and losing that compare-and-swap is
@@ -279,5 +272,14 @@ internal sealed class AlertDelivery(
         int retryCount,
         DateTime? retryAfterUtc,
         CancellationToken ct
-    ) => await _alerts.UpdateAlertDeliveryAsync(a.AlertId, a.Version, status, retryCount, retryAfterUtc, ct);
+    ) => await alerts.UpdateAlertDeliveryAsync(a.AlertId, a.Version, status, retryCount, retryAfterUtc, ct);
+}
+
+internal enum AlertChannelVerdict : byte
+{
+    Deliver = 1,
+    MissingChannel = 2,
+    DisabledChannel = 3,
+    BelowMinSeverity = 4,
+    MissingTransport = 5,
 }

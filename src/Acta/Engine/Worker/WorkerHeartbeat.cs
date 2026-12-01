@@ -23,10 +23,6 @@ internal sealed class WorkerHeartbeat(
     ActaMetrics? metrics = null
 )
 {
-    private readonly WorkersOperations _workers = workers;
-    private readonly DefinitionsOperations _definitions = definitions;
-    private readonly WorkerContext _context = context;
-    private readonly InFlightJobRegistry _registry = registry;
     private readonly TimeSpan _interval = options.Value.HeartbeatInterval;
     private readonly int _leaseTtlSeconds = options.Value.LeaseTtlSeconds;
     private readonly TimeSpan _leaseRunway = InFlightJob.LeaseRunway(options.Value);
@@ -135,7 +131,7 @@ internal sealed class WorkerHeartbeat(
             // judging it now would find it unanswered and wrongly cancel it. Judging an entry removed
             // meanwhile is harmless: the registry disposes it after removing it, so a late Cancel() or
             // ArmLease() lands on a token nothing reads anymore or a disposed source, which both swallow.
-            var snapshot = _registry.Snapshot().Select(entry => (Entry: entry, Locks: entry.HeldLocks)).ToArray();
+            var snapshot = registry.Snapshot().Select(entry => (Entry: entry, Locks: entry.HeldLocks)).ToArray();
             // A handler that ignores its token cannot be stopped, and it keeps its lease and locks, since the body they
             // guard is still running. It is named here once instead, for whoever must restart the process.
             foreach (var (entry, _) in snapshot)
@@ -166,10 +162,10 @@ internal sealed class WorkerHeartbeat(
             try
             {
                 // A draining worker takes no new pass: it is about to stop, and the pass would hold up its exit.
-                int? recoveryInterval = takeRecovery && _context.RunsRecovery && !_draining ? _leaseTtlSeconds : null;
-                if (_context.WorkerId is { } workerId)
+                int? recoveryInterval = takeRecovery && context.RunsRecovery && !_draining ? _leaseTtlSeconds : null;
+                if (context.WorkerId is { } workerId)
                 {
-                    var answer = await _workers.ExtendWorkerLeasesAsync(
+                    var answer = await workers.ExtendWorkerLeasesAsync(
                         new ExtendWorkerLeasesCommand(workerId, _leaseTtlSeconds, _draining, held, heldLocks, recoveryInterval),
                         ct
                     );
@@ -237,7 +233,7 @@ internal sealed class WorkerHeartbeat(
         for (var retry = 0; retry < SkippedRenewalRetries && skipped.Count > 0; retry++)
         {
             await Task.Delay(SkippedRenewalPause, ct);
-            var again = await _workers.ExtendWorkerLeasesAsync(
+            var again = await workers.ExtendWorkerLeasesAsync(
                 new ExtendWorkerLeasesCommand(workerId, _leaseTtlSeconds, _draining, skipped, []),
                 ct
             );
@@ -263,12 +259,12 @@ internal sealed class WorkerHeartbeat(
     /// </summary>
     private void RunRecovery(CancellationToken ct)
     {
-        if (_context.NamespaceId is not { } namespaceId)
+        if (context.NamespaceId is not { } namespaceId)
         {
             return;
         }
 
-        var namespaceName = _context.WorkerRegistration.NamespaceName;
+        var namespaceName = context.WorkerRegistration.NamespaceName;
         var previous = _recovery;
         _recovery = Task.Run(
             async () =>
@@ -305,21 +301,21 @@ internal sealed class WorkerHeartbeat(
     /// </summary>
     private async Task OverlayDefinitionsAsync(CancellationToken ct)
     {
-        if (_context.NamespaceId is not { } namespaceId)
+        if (context.NamespaceId is not { } namespaceId)
         {
             return;
         }
 
-        var ns = _context.WorkerRegistration.NamespaceName;
-        var catalog = (await _definitions.ListDefinitionContractsAsync(namespaceId, ct)).Contracts;
+        var ns = context.WorkerRegistration.NamespaceName;
+        var catalog = (await definitions.ListDefinitionContractsAsync(namespaceId, ct)).Contracts;
         foreach (var c in catalog)
         {
-            if (_context.DescriptorByDefinitionId.TryGetValue(c.DefinitionId, out var descriptor))
+            if (context.DescriptorByDefinitionId.TryGetValue(c.DefinitionId, out var descriptor))
             {
-                _context.DescriptorByDefinitionId[c.DefinitionId] = EffectivePolicyOverlay.Apply(descriptor, c.Effective);
+                context.DescriptorByDefinitionId[c.DefinitionId] = EffectivePolicyOverlay.Apply(descriptor, c.Effective);
             }
         }
-        _context.ReplaceRetiredDefinitions(
+        context.ReplaceRetiredDefinitions(
             catalog
                 .Where(c => c.Status == DefinitionStatusCode.Retired)
                 .ToDictionary(c => c.DefinitionId, c => c.Effective.JobRetentionSeconds)
@@ -349,7 +345,7 @@ internal sealed class WorkerHeartbeat(
         }
 
         var runway = _leaseRunway - Stopwatch.GetElapsedTime(renewRequestedAt);
-        var ns = _context.WorkerRegistration.NamespaceName;
+        var ns = context.WorkerRegistration.NamespaceName;
         foreach (var (entry, locks) in snapshot)
         {
             if (!live.Contains(entry.Key) && entry.State != InFlightJobState.Finalizing)

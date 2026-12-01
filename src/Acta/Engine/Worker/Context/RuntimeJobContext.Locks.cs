@@ -8,7 +8,7 @@ internal sealed partial class RuntimeJobContext
     private protected override async Task<Guid?> AcquireLockCoreAsync(string key, CancellationToken ct)
     {
         var requestedAt = Stopwatch.GetTimestamp();
-        var token = (await _locks.AcquireLockAsync(_namespaceId, LockKey(key), TimeSpan.FromSeconds(_leaseTtlSeconds), JobId, ct)).Token;
+        var token = (await locks.AcquireLockAsync(namespaceId, LockKey(key), TimeSpan.FromSeconds(leaseTtlSeconds), JobId, ct)).Token;
         if (token is { } held)
         {
             // Register so the heartbeat renews this handler-acquired lock for as long as the
@@ -24,15 +24,15 @@ internal sealed partial class RuntimeJobContext
     /// answer counts against its runway and one that came too late cancels the attempt before it relies on the hold.
     /// </summary>
     private void TrackLock(LockToken held, long requestedAt) =>
-        _inFlightJob?.TrackLock(held, _leaseRunway - Stopwatch.GetElapsedTime(requestedAt));
+        inFlightJob?.TrackLock(held, leaseRunway - Stopwatch.GetElapsedTime(requestedAt));
 
     private protected override Task ReleaseLockCoreAsync(string key, Guid holdToken, CancellationToken ct)
     {
         var token = new LockToken(LockKindCode.Lock, LockKey(key), 0, holdToken);
         // Untrack before the store release so a heartbeat tick racing this release sees Holds()==false
         // and does not mistake the normal release for a steal.
-        _inFlightJob?.UntrackLock(token);
-        return _locks.ReleaseLockAsync(_namespaceId, token, ct);
+        inFlightJob?.UntrackLock(token);
+        return locks.ReleaseLockAsync(namespaceId, token, ct);
     }
 
     private protected override void OnLockReleaseFailure(string key, Exception exception) =>
@@ -53,11 +53,11 @@ internal sealed partial class RuntimeJobContext
         for (var tries = 0; tries < limit; tries++)
         {
             var requestedAt = Stopwatch.GetTimestamp();
-            var slot = await _locks.AcquireLockSlotAsync(
-                _namespaceId,
+            var slot = await locks.AcquireLockSlotAsync(
+                namespaceId,
                 concurrencyKey,
                 limit,
-                TimeSpan.FromSeconds(_leaseTtlSeconds),
+                TimeSpan.FromSeconds(leaseTtlSeconds),
                 JobId,
                 ct
             );
@@ -83,8 +83,8 @@ internal sealed partial class RuntimeJobContext
     /// minus grace, so a value moving with worker settings would shift every booked turn.
     /// </summary>
     internal Task<ReserveRateResponse> ReserveRateAsync(string rateName, RateLimitSpec rate, CancellationToken ct) =>
-        _locks.ReserveRateAsync(
-            _namespaceId,
+        locks.ReserveRateAsync(
+            namespaceId,
             NameSyntax.Canonicalize(rateName, nameof(rateName), JobDefinitionRegistration.MaxRateNameLength),
             JobId,
             rate.IntervalMilliseconds,
@@ -106,10 +106,10 @@ internal sealed partial class RuntimeJobContext
             return;
         }
         _concurrencySlotToken = null;
-        _inFlightJob?.UntrackLock(token);
+        inFlightJob?.UntrackLock(token);
         try
         {
-            await _locks.ReleaseLockAsync(_namespaceId, token, ct);
+            await locks.ReleaseLockAsync(namespaceId, token, ct);
         }
         catch (Exception ex)
         {
@@ -124,7 +124,7 @@ internal sealed partial class RuntimeJobContext
         {
             ActaLog.LockReleaseFailed(_log, exception, $"{lockKind} lock {lockKey}", JobRef.ToString());
         }
-        _metrics?.RecordLockReleaseFailure(JobNamespace, JobName, lockKind, exception.GetType().Name);
+        metrics?.RecordLockReleaseFailure(JobNamespace, JobName, lockKind, exception.GetType().Name);
     }
 
     /// <summary>A RunWithLockAsync key as its lock stores it: the key exact. A lock stops at the namespace, as a concurrency slot and a rate meter do.</summary>

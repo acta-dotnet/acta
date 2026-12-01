@@ -253,11 +253,7 @@ internal sealed partial class WorkerFinalizer
                 };
         }
 
-        return command with
-        {
-            ResultFormatId = s.ResultFormatId,
-            Result = s.Result,
-        };
+        return command;
     }
 
     /// <summary>

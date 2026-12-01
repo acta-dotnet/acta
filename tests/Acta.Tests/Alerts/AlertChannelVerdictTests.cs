@@ -7,50 +7,41 @@ public sealed class AlertChannelVerdictTests
     [Fact]
     public void Missing_channel_fails()
     {
-        var decision = AlertChannelVerdict.Decide(Alert(), channel: null, transport: null);
+        var decision = AlertDelivery.Decide(Alert(), channel: null, transport: null);
 
-        Assert.Equal(AlertChannelVerdictKind.Failed, decision.Kind);
-        Assert.Equal(AlertChannelVerdictReason.MissingChannel, decision.Reason);
+        Assert.Equal(AlertChannelVerdict.MissingChannel, decision);
     }
 
     [Fact]
     public void Disabled_channel_suppresses()
     {
-        var decision = AlertChannelVerdict.Decide(Alert(), Channel(enabled: false), transport: null);
+        var decision = AlertDelivery.Decide(Alert(), Channel(enabled: false), transport: null);
 
-        Assert.Equal(AlertChannelVerdictKind.Suppressed, decision.Kind);
-        Assert.Equal(AlertChannelVerdictReason.DisabledChannel, decision.Reason);
+        Assert.Equal(AlertChannelVerdict.DisabledChannel, decision);
     }
 
     [Fact]
     public void Below_min_severity_suppresses()
     {
-        var decision = AlertChannelVerdict.Decide(
-            Alert(AlertSeverityCode.Info),
-            Channel(minSeverity: AlertSeverityCode.Error),
-            transport: null
-        );
+        var decision = AlertDelivery.Decide(Alert(AlertSeverityCode.Info), Channel(minSeverity: AlertSeverityCode.Error), transport: null);
 
-        Assert.Equal(AlertChannelVerdictKind.Suppressed, decision.Kind);
-        Assert.Equal(AlertChannelVerdictReason.BelowMinSeverity, decision.Reason);
+        Assert.Equal(AlertChannelVerdict.BelowMinSeverity, decision);
     }
 
     [Fact]
     public void Missing_transport_fails()
     {
-        var decision = AlertChannelVerdict.Decide(Alert(), Channel(transportKind: "missing-kind"), transport: null);
+        var decision = AlertDelivery.Decide(Alert(), Channel(transportKind: "missing-kind"), transport: null);
 
-        Assert.Equal(AlertChannelVerdictKind.Failed, decision.Kind);
-        Assert.Equal(AlertChannelVerdictReason.MissingTransport, decision.Reason);
+        Assert.Equal(AlertChannelVerdict.MissingTransport, decision);
     }
 
     [Fact]
     public void Active_channel_with_transport_sends()
     {
-        var decision = AlertChannelVerdict.Decide(Alert(), Channel(), new StubTransport());
+        var decision = AlertDelivery.Decide(Alert(), Channel(), new StubTransport());
 
-        Assert.Equal(AlertChannelVerdictKind.Send, decision.Kind);
-        Assert.Equal(AlertChannelVerdictReason.Deliver, decision.Reason);
+        Assert.Equal(AlertChannelVerdict.Deliver, decision);
     }
 
     private static DeliverableAlert Alert(AlertSeverityCode severity = AlertSeverityCode.Error) =>

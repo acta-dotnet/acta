@@ -19,8 +19,6 @@ internal sealed class CatalogRegistrar(
 {
     private readonly DefinitionsOperations _definitions = definitions;
     private readonly SchedulesOperations _schedules = schedules;
-    private readonly IJobPayloadSerializerRegistry _serializers = serializers;
-    private readonly IOptions<JobsOptions> _options = options;
 
     /// <summary>
     /// Registers <paramref name="allDescriptors"/> into the namespace through the deploy's <paramref name="transaction"/>,
@@ -54,7 +52,7 @@ internal sealed class CatalogRegistrar(
         var resolve = await ValidateCalendarsAsync(ns, namespaceId, allDescriptors, transaction, ct);
 
         var registered = await _definitions.RegisterDefinitionsAsync(
-            new(namespaceId, allDescriptors, storedContracts, deploymentVersion, _options.Value.Retention, transaction),
+            new(namespaceId, allDescriptors, storedContracts, deploymentVersion, options.Value.Retention, transaction),
             ct
         );
         var defIds = registered.DefinitionIds;
@@ -509,7 +507,7 @@ internal sealed class CatalogRegistrar(
                 paused.Add(descriptor.JobName);
             }
 
-            var (inputFormatId, inputBytes) = JobDefinitionRegistration.DefaultInputOf(descriptor, _serializers);
+            var (inputFormatId, inputBytes) = JobDefinitionRegistration.DefaultInputOf(descriptor, serializers);
 
             definitions.Add(
                 new DefinitionSchedules(

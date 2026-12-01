@@ -28,13 +28,7 @@ internal sealed class ClockSkewValidator(
     /// <summary>Skew above which worker init fails, unless <c>AllowClockSkew</c> is set.</summary>
     public static readonly TimeSpan DefaultFailThreshold = TimeSpan.FromSeconds(10);
 
-    private readonly Func<CancellationToken, Task<DateTime>> _readDbNowUtc = readDbNowUtc;
-    private readonly TimeProvider _localClock = localClock;
-    private readonly TimeSpan _warnThreshold = warnThreshold;
-    private readonly TimeSpan _failThreshold = failThreshold;
-    private readonly bool _allowOverride = allowOverride;
     private readonly int _sampleCount = sampleCount < 1 ? 1 : sampleCount;
-    private readonly ILogger _log = log;
 
     /// <summary>
     /// Measure skew and apply the threshold policy. Throws <see cref="InvalidOperationException"/> when
@@ -47,41 +41,41 @@ internal sealed class ClockSkewValidator(
         var magnitude = sample.Skew.Duration();
         var skewSeconds = sample.Skew.TotalSeconds;
 
-        if (magnitude <= _warnThreshold)
+        if (magnitude <= warnThreshold)
         {
             return ClockSkewVerdict.WithinTolerance;
         }
 
-        if (magnitude <= _failThreshold)
+        if (magnitude <= failThreshold)
         {
-            if (_log.IsEnabled(LogLevel.Warning))
+            if (log.IsEnabled(LogLevel.Warning))
             {
                 ActaLog.ClockSkewOverWarnThreshold(
-                    _log,
+                    log,
                     (long)sample.Skew.TotalMilliseconds,
                     namespaceName,
-                    $"warn threshold {_warnThreshold.TotalMilliseconds:F0}ms, round-trip {sample.RoundTrip.TotalMilliseconds:F0}ms"
+                    $"warn threshold {warnThreshold.TotalMilliseconds:F0}ms, round-trip {sample.RoundTrip.TotalMilliseconds:F0}ms"
                 );
             }
             return ClockSkewVerdict.Warned;
         }
 
-        if (_allowOverride)
+        if (allowOverride)
         {
-            if (_log.IsEnabled(LogLevel.Warning))
+            if (log.IsEnabled(LogLevel.Warning))
             {
                 ActaLog.ClockSkewOverFailThresholdAllowed(
-                    _log,
+                    log,
                     (long)sample.Skew.TotalMilliseconds,
                     namespaceName,
-                    $"fail threshold {_failThreshold.TotalMilliseconds:F0}ms"
+                    $"fail threshold {failThreshold.TotalMilliseconds:F0}ms"
                 );
             }
             return ClockSkewVerdict.ExceededButAllowed;
         }
 
         throw new InvalidOperationException(
-            $"Worker clock skew {skewSeconds:F3}s (DB clock vs local clock) exceeds the {_failThreshold.TotalSeconds:F0}s fail "
+            $"Worker clock skew {skewSeconds:F3}s (DB clock vs local clock) exceeds the {failThreshold.TotalSeconds:F0}s fail "
                 + $"threshold for namespace '{namespaceName}'. Synchronize the host clock (e.g. NTP) so it matches the database "
                 + "server, or set JobsOptions.AllowClockSkew = true to override."
         );
@@ -92,9 +86,9 @@ internal sealed class ClockSkewValidator(
         var samples = new List<ClockSkewSample>(_sampleCount);
         for (var i = 0; i < _sampleCount; i++)
         {
-            var before = _localClock.GetUtcNow().UtcDateTime;
-            var dbNow = await _readDbNowUtc(ct);
-            var after = _localClock.GetUtcNow().UtcDateTime;
+            var before = localClock.GetUtcNow().UtcDateTime;
+            var dbNow = await readDbNowUtc(ct);
+            var after = localClock.GetUtcNow().UtcDateTime;
             samples.Add(ClockSkewSample.From(before, dbNow, after));
         }
 

@@ -51,10 +51,8 @@ internal sealed class AlertsJob(
     private static readonly TimeSpan GenerateTimeBudget = TimeSpan.FromSeconds(30);
 
     private readonly AlertsOperations _alerts = alerts;
-    private readonly IActaClock _clock = clock;
     private readonly int _failureThreshold = options.Value.AlertFailureThreshold;
     private readonly ILogger _log = log ?? NullLogger<AlertsJob>.Instance;
-    private readonly ActaMetrics? _metrics = metrics;
     private readonly AlertDelivery _delivery = new(
         alerts,
         channels,
@@ -106,7 +104,7 @@ internal sealed class AlertsJob(
         // flight, so measuring from after the response drops the round trip and stamps every
         // settlement - and the reminder and retry instants derived from it - early by that much.
         var clockRequestedAt = Stopwatch.GetTimestamp();
-        var nowUtc = await _clock.GetUtcNowAsync(ct);
+        var nowUtc = await clock.GetUtcNowAsync(ct);
         var settlement = new AlertSettlementClock(nowUtc, clockRequestedAt);
         var cursor = await GenerateAsync(ctx, nowUtc, ct);
         await _delivery.DeliverAsync(ctx, cursor, settlement, Delivery, ct);
@@ -147,7 +145,7 @@ internal sealed class AlertsJob(
         var cursor = await ctx.GetVariableOrDefaultAsync(CursorVariableName, new AlertsCursor(0L, 0L, 0L));
         if (cursor.Ticks > 0)
         {
-            _metrics?.RecordAlertLag(ctx.JobNamespace, nowUtc - cursor.Utc);
+            metrics?.RecordAlertLag(ctx.JobNamespace, nowUtc - cursor.Utc);
         }
         await ReplaySkippedAsync(ctx, elapsed, ct);
 
@@ -292,7 +290,7 @@ internal sealed class AlertsJob(
             ActaLog.AlertEventJobGone(_log, detail, ctx.JobNamespace);
         }
 
-        _metrics?.RecordAlertProjectionSkip(ctx.JobNamespace, AlertProjectionDataException.UnknownJob);
+        metrics?.RecordAlertProjectionSkip(ctx.JobNamespace, AlertProjectionDataException.UnknownJob);
     }
 
     private async Task RecordProjectionSkipAsync(JobContext ctx, AlertableEvent e, AlertProjectionDataException exception)
@@ -316,7 +314,7 @@ internal sealed class AlertsJob(
                 ctx.JobNamespace
             );
         }
-        _metrics?.RecordAlertProjectionSkip(ctx.JobNamespace, reason);
+        metrics?.RecordAlertProjectionSkip(ctx.JobNamespace, reason);
     }
 
     /// <summary>

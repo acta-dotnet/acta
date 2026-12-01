@@ -8,8 +8,6 @@ namespace Acta;
 /// </summary>
 internal sealed class JobBehaviorPipeline(IReadOnlyList<Func<IServiceProvider, IJobPipelineBehavior>> resolvers)
 {
-    private readonly IReadOnlyList<Func<IServiceProvider, IJobPipelineBehavior>> _resolvers = resolvers;
-
     /// <summary>
     /// Builds the outer-to-inner chain around <paramref name="innermost"/> (the handler invocation
     /// wrapped as a no-arg delegate). The reverse fold makes the last-registered behavior wrap the
@@ -23,15 +21,15 @@ internal sealed class JobBehaviorPipeline(IReadOnlyList<Func<IServiceProvider, I
         CancellationToken ct
     )
     {
-        if (_resolvers.Count == 0)
+        if (resolvers.Count == 0)
         {
             return innermost;
         }
 
         var next = innermost;
-        for (var i = _resolvers.Count - 1; i >= 0; i--)
+        for (var i = resolvers.Count - 1; i >= 0; i--)
         {
-            var behavior = _resolvers[i](attemptServices);
+            var behavior = resolvers[i](attemptServices);
             var capturedNext = Once(next);
             next = () => behavior.InvokeAsync(request, ctx, capturedNext, ct);
         }

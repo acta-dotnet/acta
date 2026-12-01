@@ -28,15 +28,6 @@ internal sealed class WorkerRuntimeInitializer(
     ILogger? log = null
 )
 {
-    private readonly DefinitionsOperations _definitions = definitions;
-    private readonly WorkersOperations _workers = workers;
-    private readonly RecoveryPass _recoveryPass = recoveryPass;
-    private readonly bool _singleProcessDatabase = singleProcessDatabase;
-    private readonly ActaMetrics? _metrics = metrics;
-    private readonly IClockOperations _serverClock = serverClock;
-    private readonly AlertRoutingCheck? _alertRouting = alertRouting;
-    private readonly IOptions<JobsOptions> _options = options;
-    private readonly WorkerContext _context = context;
     private readonly ILogger _log = log ?? NullLogger.Instance;
 
     /// <summary>
@@ -45,7 +36,7 @@ internal sealed class WorkerRuntimeInitializer(
     /// </summary>
     public async Task InitializeAsync(CancellationToken ct, bool debug = false)
     {
-        var registration = _context.WorkerRegistration;
+        var registration = context.WorkerRegistration;
         var ns = registration.NamespaceName;
 
         // Fail fast on a skewed host clock before the worker row or any lease math. GetUtcNow needs only
@@ -57,19 +48,19 @@ internal sealed class WorkerRuntimeInitializer(
         // lease and are never re-run - and nothing surfaces that until a worker actually dies. Say it
         // at startup instead, because someone switching these off to trim overhead is not expecting
         // to have switched off crash recovery.
-        _context.RunsRecovery = SystemJobs.RunsRecovery(_options.Value.RunSystemJobs, registration.Relay is not null);
-        if (!_context.RunsRecovery)
+        context.RunsRecovery = SystemJobs.RunsRecovery(options.Value.RunSystemJobs, registration.Relay is not null);
+        if (!context.RunsRecovery)
         {
             ActaLog.CrashRecoveryOff(_log, ns);
         }
 
         // The shape checks run before the worker row is written: a catalog that fails them must leave no Active
         // worker and no worker.started event behind for a process that will never heartbeat.
-        var descriptors = CatalogRegistrar.CollectDescriptors(registration, _options.Value);
+        var descriptors = CatalogRegistrar.CollectDescriptors(registration, options.Value);
         await StartWorkerAsync(ns, debug, ct);
         try
         {
-            await LoadCatalogAsync(ns, _context.Worker.NamespaceId, descriptors, debug, ct);
+            await LoadCatalogAsync(ns, context.Worker.NamespaceId, descriptors, debug, ct);
         }
         catch
         {
@@ -85,13 +76,13 @@ internal sealed class WorkerRuntimeInitializer(
                 // The refusal is what the caller needs; the row then waits for the sweep.
                 ActaLog.WorkerStampFailed(_log, stopFailure, "stop", ns);
             }
-            _context.WorkerId = null;
+            context.WorkerId = null;
             throw;
         }
 
-        if (_singleProcessDatabase && _context.RunsRecovery)
+        if (singleProcessDatabase && context.RunsRecovery)
         {
-            await ReleaseGoneWorkersAsync(ns, _context.Worker.NamespaceId, ct);
+            await ReleaseGoneWorkersAsync(ns, context.Worker.NamespaceId, ct);
         }
     }
 
@@ -107,10 +98,10 @@ internal sealed class WorkerRuntimeInitializer(
         var outcome = "completed";
         try
         {
-            var gone = (await _workers.ListAsync(new ListWorkersQuery(JobNamespace: ns, PageSize: 100), ct))
+            var gone = (await workers.ListAsync(new ListWorkersQuery(JobNamespace: ns, PageSize: 100), ct))
                 .Items.Where(w =>
                     w.Status is WorkerStatusCode.Active or WorkerStatusCode.Draining
-                    && w.WorkerId != _context.WorkerId
+                    && w.WorkerId != context.WorkerId
                     && w.HostName == Environment.MachineName
                     && w.ProcessId is { } processId
                     && ProcessEnded(processId, w.StartedAtUtc)
@@ -122,10 +113,10 @@ internal sealed class WorkerRuntimeInitializer(
             }
 
             int[] goneIds = [.. gone.Select(w => w.WorkerId)];
-            await _workers.ReleaseGoneWorkersAsync(goneIds, ct);
+            await workers.ReleaseGoneWorkersAsync(goneIds, ct);
             var released = string.Join(", ", gone.Select(w => $"{w.WorkerRef} (process {w.ProcessId})"));
             ActaLog.RecoveryPassChangedWork(_log, ns, $"released this machine's workers whose process has ended: {released}");
-            await _recoveryPass.RunAsync(namespaceId, ns, goneIds, ct);
+            await recoveryPass.RunAsync(namespaceId, ns, goneIds, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -134,7 +125,7 @@ internal sealed class WorkerRuntimeInitializer(
         }
 
         // A pass the start ran counts as the heartbeat's do; a start with nothing to release ran none.
-        _metrics?.RecordRecoveryPass(ns, outcome);
+        metrics?.RecordRecoveryPass(ns, outcome);
     }
 
     /// <summary>
@@ -172,7 +163,7 @@ internal sealed class WorkerRuntimeInitializer(
         CancellationToken ct
     )
     {
-        var catalog = (await _definitions.ListDefinitionContractsAsync(namespaceId, ct)).Contracts;
+        var catalog = (await definitions.ListDefinitionContractsAsync(namespaceId, ct)).Contracts;
         var storedByName = new Dictionary<string, StoredDefinitionContract>(catalog.Count, StringComparer.Ordinal);
         foreach (var c in catalog)
         {
@@ -195,19 +186,19 @@ internal sealed class WorkerRuntimeInitializer(
             if (storedByName.TryGetValue(descriptor.JobName, out var stored))
             {
                 var effective = EffectivePolicyOverlay.Apply(descriptor, stored.Effective);
-                _context.DescriptorByDefinitionId[stored.DefinitionId] = effective;
+                context.DescriptorByDefinitionId[stored.DefinitionId] = effective;
                 effectiveDescriptors.Add(effective);
             }
         }
 
         // Known before the first claim, so a retired definition's job is never started in the gap before a heartbeat.
-        _context.ReplaceRetiredDefinitions(
+        context.ReplaceRetiredDefinitions(
             catalog
                 .Where(c => c.Status == DefinitionStatusCode.Retired)
                 .ToDictionary(c => c.DefinitionId, c => c.Effective.JobRetentionSeconds)
         );
 
-        _alertRouting?.ValidateRouting(ns, effectiveDescriptors.ToImmutable());
+        alertRouting?.ValidateRouting(ns, effectiveDescriptors.ToImmutable());
         MeterConsistencyCheck.Check(ns, catalog, _log);
     }
 
@@ -215,13 +206,13 @@ internal sealed class WorkerRuntimeInitializer(
     {
         // The in-process guard (worker already in context) makes a second InitializeAsync on the same instance append
         // no second worker row.
-        if (_context.WorkerId is not null)
+        if (context.WorkerId is not null)
         {
             return;
         }
 
         // Host + deployment version stamp the append-only workers row, read once at startup, not on the hot path.
-        var deploymentVersion = DeploymentVersionOf(_options.Value);
+        var deploymentVersion = DeploymentVersionOf(options.Value);
         var engineVersion = typeof(WorkerRuntimeInitializer)
             .Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
             ?.InformationalVersion
@@ -230,7 +221,7 @@ internal sealed class WorkerRuntimeInitializer(
         // The registration's public ref is allocated here, not by the database: the workers row is
         // append-only, so this process's ref is fixed for the lifetime of the registration. The
         // store writes address the row by its numeric id, so only the id is kept in context.
-        var started = await _workers.StartWorkerAsync(
+        var started = await workers.StartWorkerAsync(
             StartWorkerCommand.Create(
                 ns,
                 Environment.MachineName,
@@ -238,7 +229,7 @@ internal sealed class WorkerRuntimeInitializer(
                 engineVersion,
                 RuntimeInformation.FrameworkDescription,
                 Environment.ProcessId,
-                _options.Value.MaxConcurrentExecutors,
+                options.Value.MaxConcurrentExecutors,
                 WorkerRef.New().Value,
                 requiresDeployment: !debug
             ),
@@ -258,8 +249,8 @@ internal sealed class WorkerRuntimeInitializer(
             );
         }
 
-        _context.NamespaceId = started.NamespaceId;
-        _context.WorkerId = workerId;
+        context.NamespaceId = started.NamespaceId;
+        context.WorkerId = workerId;
 
         // An earlier build during a rolling deploy, or a rollback: say whose definitions it runs.
         if (
@@ -289,9 +280,9 @@ internal sealed class WorkerRuntimeInitializer(
     /// </summary>
     private Task<ClockSkewVerdict> ValidateClockSkewAsync(string namespaceName, CancellationToken ct)
     {
-        var opts = _options.Value;
+        var opts = options.Value;
         var validator = new ClockSkewValidator(
-            c => _serverClock.GetUtcNowAsync(c).AsTask(),
+            c => serverClock.GetUtcNowAsync(c).AsTask(),
             TimeProvider.System,
             ClockSkewValidator.DefaultWarnThreshold,
             ClockSkewValidator.DefaultFailThreshold,
@@ -309,9 +300,9 @@ internal sealed class WorkerRuntimeInitializer(
     /// </summary>
     public async Task StopAsync(CancellationToken ct)
     {
-        if (_context is { NamespaceId: { } namespaceId, WorkerId: { } workerId })
+        if (context is { NamespaceId: { } namespaceId, WorkerId: { } workerId })
         {
-            await _workers.StopWorkerAsync(namespaceId, workerId, ct);
+            await workers.StopWorkerAsync(namespaceId, workerId, ct);
         }
     }
 }
