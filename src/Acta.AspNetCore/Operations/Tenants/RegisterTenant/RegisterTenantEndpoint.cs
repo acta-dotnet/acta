@@ -14,6 +14,7 @@ internal static class RegisterTenantEndpoint
                 var (request, bodyError) = await ControlEndpointValidation.ReadJsonBodyAsync(
                     http,
                     ActaApiJsonContext.Relaxed.RegisterTenantRequest,
+                    required: true,
                     ct
                 );
                 if (bodyError is not null)

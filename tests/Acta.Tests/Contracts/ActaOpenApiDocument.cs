@@ -272,7 +272,7 @@ internal static partial class ActaOpenApiDocument
                 return Task.CompletedTask;
             }
         );
-        // The handlers bind query strings through QueryBinding; each endpoint declares them as QueryParameterDoc. A code
+        // The handlers bind query strings through QueryReader; each endpoint declares them as QueryParameterDoc. A code
         // filter references its family's schema, an open string whose known values come from the model.
         o.AddOperationTransformer(
             (operation, context, _) =>

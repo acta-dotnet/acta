@@ -1,10 +1,11 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Http;
 
 namespace Acta.AspNetCore;
 
 /// <summary>
-/// One request's query string, read the <see cref="QueryBinding"/> way: an absent value is null, and the first
-/// malformed one is kept, so a list answers it as a 400 before any read runs.
+/// One request's query string, read with predictable failures: an absent or empty value is null, and the first
+/// malformed one is kept, so a list answers it as a 400 before any read runs instead of silently ignoring a filter.
 /// </summary>
 internal sealed class QueryReader(HttpRequest request)
 {
@@ -21,12 +22,46 @@ internal sealed class QueryReader(HttpRequest request)
     /// <summary>The request, for a list addressed under a route key it parses itself.</summary>
     public HttpContext Http => request.HttpContext;
 
-    public string? Text(string name) => QueryBinding.Text(request.Query, name);
+    public string? Text(string name)
+    {
+        var raw = request.Query[name];
+        return raw.Count == 0 || string.IsNullOrEmpty(raw[0]) ? null : raw[0];
+    }
 
     /// <summary>A value the route itself carries, for a list addressed under its target.</summary>
     public string Route(string name) => RouteKeys.Value(request.HttpContext, name);
 
-    public IReadOnlyList<TagFilter>? Tags() => QueryBinding.Tags(request.Query);
+    /// <summary>
+    /// Repeated <c>tag</c> filters: each value is <c>name</c> or <c>name:value</c> (split on the first colon; values may
+    /// contain colons). Name syntax is validated downstream by the query service, which maps invalid names to a 400
+    /// through the endpoint's <see cref="InvalidQueryException"/> guard.
+    /// </summary>
+    public IReadOnlyList<TagFilter>? Tags()
+    {
+        var raw = request.Query["tag"];
+        if (raw.Count == 0)
+        {
+            return null;
+        }
+
+        var filters = new List<TagFilter>(raw.Count);
+        foreach (var item in raw)
+        {
+            if (string.IsNullOrWhiteSpace(item))
+            {
+                continue;
+            }
+
+            // `name` alone, or `name:value`. A trailing colon ("env:") carries no value and must match
+            // the tag by name (any value), so an empty value part collapses back to a name-only filter.
+            var separator = item.IndexOf(':', StringComparison.Ordinal);
+            var value = separator < 0 ? null : item[(separator + 1)..];
+            var filterName = separator < 0 ? item : item[..separator];
+            filters.Add(string.IsNullOrEmpty(value) ? new TagFilter(filterName) : new TagFilter(filterName, value));
+        }
+
+        return filters.Count == 0 ? null : filters;
+    }
 
     /// <summary>A job-ref filter: absent is null, and one that does not parse is the 400 every ref-valued parameter gives.</summary>
     public JobLookup? Job(string name)
@@ -62,13 +97,10 @@ internal sealed class QueryReader(HttpRequest request)
         return null;
     }
 
-    public int? Int(string name)
-    {
-        string? error = null;
-        QueryBinding.TryInt(request.Query, name, out var value, ref error);
-        _error ??= error;
-        return value;
-    }
+    public int? Int(string name) =>
+        Text(name) is not { } text ? null
+        : int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value
+        : Malformed<int>(name, "integer");
 
     /// <summary>An integer that is at least 1, as a count is; a smaller one is the 400 naming the parameter.</summary>
     public int? PositiveInt(string name)
@@ -81,36 +113,53 @@ internal sealed class QueryReader(HttpRequest request)
         return value;
     }
 
-    public long? Long(string name)
-    {
-        string? error = null;
-        QueryBinding.TryLong(request.Query, name, out var value, ref error);
-        _error ??= error;
-        return value;
-    }
+    public long? Long(string name) =>
+        Text(name) is not { } text ? null
+        : long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value
+        : Malformed<long>(name, "integer");
 
-    public bool? Bool(string name)
-    {
-        string? error = null;
-        QueryBinding.TryBool(request.Query, name, out var value, ref error);
-        _error ??= error;
-        return value;
-    }
+    public bool? Bool(string name) =>
+        Text(name) is not { } text ? null
+        : bool.TryParse(text, out var value) ? value
+        : Malformed<bool>(name, "boolean");
 
-    public DateTime? DateTime(string name)
-    {
-        string? error = null;
-        QueryBinding.TryDateTime(request.Query, name, out var value, ref error);
-        _error ??= error;
-        return value;
-    }
+    public DateTime? DateTime(string name) =>
+        Text(name) is not { } text ? null
+        : System.DateTime.TryParse(
+            text,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+            out var value
+        )
+            ? value
+        : Malformed<System.DateTime>(name, "ISO-8601 timestamp");
 
+    /// <summary>
+    /// A <c>[Code]</c>-family enum by its exact dotted-kebab wire name, through the family's generated <c>FromCode</c>
+    /// parser (such as <c>EntityCodeExtensions.FromCode</c>) rather than the .NET member name; an unknown code is the 400.
+    /// </summary>
     public TEnum? Code<TEnum>(string name, Func<string, TEnum> fromCode)
         where TEnum : struct, System.Enum
     {
-        string? error = null;
-        QueryBinding.TryCode(request.Query, name, fromCode, out var value, ref error);
-        _error ??= error;
-        return value;
+        if (Text(name) is not { } text)
+        {
+            return null;
+        }
+
+        try
+        {
+            return fromCode(text);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return Malformed<TEnum>(name, $"{typeof(TEnum).Name} value");
+        }
+    }
+
+    private T? Malformed<T>(string name, string what)
+        where T : struct
+    {
+        _error ??= $"Query parameter '{name}' is not a valid {what}.";
+        return null;
     }
 }

@@ -164,7 +164,13 @@ public sealed partial class OpenApiContractTests
             value =>
                 Takes(() =>
                     filter.Validate(
-                        QueryBinding.Text(new QueryCollection(new Dictionary<string, StringValues> { ["filter"] = value }), "filter")
+                        QueryReader.Bind(
+                            new DefaultHttpContext
+                            {
+                                Request = { Query = new QueryCollection(new Dictionary<string, StringValues> { ["filter"] = value }) },
+                            }.Request,
+                            static query => query.Text("filter")
+                        )
                     )
                 ),
             seeds

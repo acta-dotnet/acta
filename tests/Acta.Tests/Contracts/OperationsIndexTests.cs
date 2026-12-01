@@ -483,7 +483,7 @@ public sealed partial class OperationsIndexTests
     private static string? HttpVerb(string map) =>
         map switch
         {
-            "MapGet" or "MapList" or "MapDetail" => "GET",
+            "MapGet" or "MapList" or "MapDetail" or "MapPayload" => "GET",
             "MapPost" or "MapCommand" => "POST",
             "MapPut" or "MapUpdate" => "PUT",
             "MapDelete" => "DELETE",

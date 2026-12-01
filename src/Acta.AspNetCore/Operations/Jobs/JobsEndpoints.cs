@@ -61,8 +61,19 @@ internal static class JobsEndpoints
             static http => TagTarget.ForJob(RouteKeys.Job(http)),
             static async (http, call) => await call.Jobs.GetIdAsync(RouteKeys.Job(http), call.Ct) is not null
         );
-        GetJobInputEndpoint.Map(reads);
-        GetJobResultEndpoint.Map(reads);
+        // The input alone, for a caller such as the enqueue screen's clone that would otherwise pay the whole detail for one field.
+        reads.MapPayload(
+            "/jobs/{jobRef}/input",
+            new("getJobInput", ActaPermissions.Read),
+            "Read the job's stored input as the body",
+            static async (http, call) => (await call.Jobs.GetInputAsync(await ByIdAsync(call, RouteKeys.Job(http)), call.Ct))?.Input
+        );
+        reads.MapPayload(
+            "/jobs/{jobRef}/result",
+            new("getJobResult", ActaPermissions.Read),
+            "Read the result the job stored as the body",
+            static async (http, call) => (await call.Jobs.GetResultAsync(await ByIdAsync(call, RouteKeys.Job(http)), call.Ct))?.Result
+        );
         GetJobDetailEndpoint.Map(reads);
         reads
             .MapList(
@@ -93,7 +104,18 @@ internal static class JobsEndpoints
                 [.. QueryParameterDocExtensions.PagingCore, .. QueryParameterDocExtensions.IncludeTotal]
             )
             .ProducesProblem(StatusCodes.Status404NotFound);
-        GetJobCheckpointValueEndpoint.Map(reads);
+        reads.MapPayload(
+            "/jobs/{jobRef}/checkpoints/{checkpointKind}/{checkpointName}/value",
+            new("getJobCheckpointValue", ActaPermissions.Read),
+            "Read the value one checkpoint of the job holds as the body",
+            static async (http, call) =>
+            {
+                var job = RouteKeys.Job(http);
+                var kind = RouteKeys.CheckpointKind(RouteKeys.Value(http, "checkpointKind"));
+                var name = RouteKeys.CheckpointName(RouteKeys.Value(http, "checkpointName"));
+                return (await call.Jobs.GetCheckpointValueAsync(await ByIdAsync(call, job), kind, name, call.Ct))?.Value;
+            }
+        );
         reads
             .MapList(
                 "/jobs/{jobRef}/steps",
@@ -139,7 +161,7 @@ internal static class JobsEndpoints
             options,
             ActaApiJsonContext.Relaxed.PauseJobRequest,
             "Invalid request.",
-            ControlStatus.Job<PauseJobResponse>(),
+            [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
             static (call, job) => call.Jobs.PauseAsync(job, call.ReasonMessage, call.Actor, call.Body?.ExpectedVersion, call.Ct)
         );
@@ -150,7 +172,7 @@ internal static class JobsEndpoints
             options,
             ActaApiJsonContext.Relaxed.ResumeJobRequest,
             "Invalid request.",
-            ControlStatus.Job<ResumeJobResponse>(),
+            [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
             static (call, job) => call.Jobs.ResumeAsync(job, call.ReasonMessage, call.Actor, call.Body?.ExpectedVersion, call.Ct)
         );
@@ -161,7 +183,7 @@ internal static class JobsEndpoints
             options,
             ActaApiJsonContext.Relaxed.RestartJobRequest,
             "Invalid request.",
-            ControlStatus.Job<RestartJobResponse>(),
+            [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
             static (call, job) => call.Jobs.RestartAsync(job, call.ReasonMessage, call.Actor, call.Body?.ExpectedVersion, call.Ct)
         );
@@ -172,7 +194,7 @@ internal static class JobsEndpoints
             options,
             ActaApiJsonContext.Relaxed.CancelJobRequest,
             "Invalid request.",
-            ControlStatus.Job<CancelJobResponse>(),
+            [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
             static (call, job) => call.Jobs.CancelAsync(job, call.ReasonMessage, call.Actor, call.Body?.ExpectedVersion, call.Ct)
         );
@@ -183,7 +205,7 @@ internal static class JobsEndpoints
             options,
             ActaApiJsonContext.Relaxed.RescheduleJobRequest,
             "Invalid request.",
-            ControlStatus.Job<RescheduleJobResponse>(),
+            [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
             static (call, job) =>
                 call.Jobs.RescheduleAsync(
@@ -207,13 +229,19 @@ internal static class JobsEndpoints
             options,
             ActaApiJsonContext.Relaxed.ReprioritizeJobRequest,
             "Invalid request.",
-            ControlStatus.Job<ReprioritizeJobResponse>(),
+            [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
             static (call, job) =>
                 call.Jobs.ReprioritizeAsync(job, call.Body!.Priority, call.ReasonMessage, call.Actor, call.Body.ExpectedVersion, call.Ct),
             bodyRequired: true
         );
     }
+
+    /// <summary>
+    /// The route's job by its internal id, so a payload read does not look it up again; a ref that names no job is the 404.
+    /// </summary>
+    private static async Task<JobLookup> ByIdAsync(ReadCall call, JobLookup job) =>
+        JobLookup.ById((await call.Jobs.GetIdAsync(job, call.Ct))?.JobId ?? throw new TargetNotFoundException("Job", job.NotFoundHint()));
 
     private static JobLookup ByIdempotencyKey(string jobNamespace, string idempotencyKey)
     {

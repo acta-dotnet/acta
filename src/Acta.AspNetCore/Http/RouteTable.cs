@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -66,6 +67,28 @@ internal static class RouteTable
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
     /// <summary>
+    /// One payload by its route keys, served as the body itself (<see cref="RawPayload"/>): a key that cannot name one is
+    /// the 400, one that names nothing the 404, and an unreachable database the 503.
+    /// </summary>
+    public static RouteHandlerBuilder MapPayload(
+        this RouteGroupBuilder group,
+        string pattern,
+        ActaOperationAttribute operation,
+        string summary,
+        Func<HttpContext, ReadCall, Task<JobPayload?>> read
+    ) =>
+        group
+            .MapGet(pattern, (HttpContext http, IActaOperations operations, IJobs jobs, CancellationToken ct) =>
+                Run(async () => RawPayload.Serve(http, await read(http, new ReadCall(operations, jobs, ct))))
+            )
+            .WithMetadata(operation)
+            .WithSummary(summary)
+            .ProducesPayload()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+    /// <summary>
     /// A target's tags: the paged list, and the controls that upsert and remove one tag by its name. A
     /// target the resolver cannot build is caller input and answers 400; an addressable one that is not there answers 404,
     /// on the list when <paramref name="exists"/> finds no target through its facade, and on a mutation with the control
@@ -120,8 +143,8 @@ internal static class RouteTable
     /// <summary>
     /// A control verb on the target <paramref name="key"/> resolves from the route. It reads the verb's JSON body behind
     /// the confirmation every control passes (optional unless <paramref name="bodyRequired"/>, so a bare POST acts with
-    /// defaults), trims and caps its reason, and answers with the verb's response at the status <paramref name="status"/>
-    /// maps it to. An argument the facade rejects is caller input, a 400 under <paramref name="invalidTitle"/>.
+    /// defaults), trims and caps its reason, and answers with the verb's response at its outcome's status (<see cref="Control"/>),
+    /// one of <paramref name="statuses"/>. An argument the facade rejects is caller input, a 400 under <paramref name="invalidTitle"/>.
     /// </summary>
     public static RouteHandlerBuilder MapCommand<TKey, TBody, TResponse>(
         this RouteGroupBuilder controls,
@@ -131,13 +154,13 @@ internal static class RouteTable
         ActaEndpointOptions options,
         JsonTypeInfo<TBody> body,
         string invalidTitle,
-        ControlStatus<TResponse> status,
+        int[] statuses,
         Func<HttpContext, TKey> key,
         Func<ControlCall<TBody>, TKey, Task<TResponse>> apply,
         bool bodyRequired = false
     )
         where TBody : class, IControlRequest
-        where TResponse : notnull =>
+        where TResponse : IControlResponse =>
         DeclareControl<TBody, TResponse>(
             controls.MapPost(pattern, (HttpContext http, IActaOperations operations, IJobs jobs, CancellationToken ct) =>
                 ControlAsync(
@@ -146,7 +169,6 @@ internal static class RouteTable
                     body,
                     bodyRequired,
                     invalidTitle,
-                    status,
                     key,
                     apply
                 )
@@ -154,7 +176,7 @@ internal static class RouteTable
             operation,
             summary,
             !bodyRequired,
-            status
+            statuses
         );
 
     /// <summary>
@@ -169,29 +191,20 @@ internal static class RouteTable
         ActaEndpointOptions options,
         JsonTypeInfo<TBody> body,
         string invalidTitle,
-        ControlStatus<TResponse> status,
+        int[] statuses,
         Func<HttpContext, TKey> key,
         Func<ControlCall<TBody>, TKey, Task<TResponse>> apply
     )
         where TBody : class, IControlRequest
-        where TResponse : notnull =>
+        where TResponse : IControlResponse =>
         DeclareControl<TBody, TResponse>(
             controls.MapPut(pattern, (HttpContext http, IActaOperations operations, IJobs jobs, CancellationToken ct) =>
-                ControlAsync(
-                    new ControlCall<TBody>(http, operations, jobs, null, null, ct),
-                    options,
-                    body,
-                    true,
-                    invalidTitle,
-                    status,
-                    key,
-                    apply
-                )
+                ControlAsync(new ControlCall<TBody>(http, operations, jobs, null, null, ct), options, body, true, invalidTitle, key, apply)
             ),
             operation,
             summary,
             optional: false,
-            status
+            statuses
         );
 
     private static RouteHandlerBuilder DeclareControl<TBody, TResponse>(
@@ -199,7 +212,7 @@ internal static class RouteTable
         ActaOperationAttribute operation,
         string summary,
         bool optional,
-        ControlStatus<TResponse> status
+        int[] statuses
     )
         where TBody : notnull
         where TResponse : notnull
@@ -212,7 +225,7 @@ internal static class RouteTable
             .WithSummary(summary)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
-        foreach (var code in status.Codes)
+        foreach (var code in statuses)
         {
             route.Produces<TResponse>(code);
         }
@@ -226,12 +239,11 @@ internal static class RouteTable
         JsonTypeInfo<TBody> json,
         bool bodyRequired,
         string invalidTitle,
-        ControlStatus<TResponse> status,
         Func<HttpContext, TKey> key,
         Func<ControlCall<TBody>, TKey, Task<TResponse>> apply
     )
         where TBody : class, IControlRequest
-        where TResponse : notnull
+        where TResponse : IControlResponse
     {
         var (http, ct) = (request.Http, request.Ct);
         TKey target;
@@ -244,17 +256,7 @@ internal static class RouteTable
             return BadRequest(ex.Message);
         }
 
-        TBody? body;
-        IResult? error;
-        if (bodyRequired)
-        {
-            (body, error) = await ControlEndpointValidation.ReadJsonBodyAsync(http, json, ct);
-        }
-        else
-        {
-            (body, error) = await ControlEndpointValidation.ReadOptionalJsonBodyAsync(http, json, ct);
-        }
-
+        var (body, error) = await ControlEndpointValidation.ReadJsonBodyAsync(http, json, bodyRequired, ct);
         if (error is not null)
         {
             return error;
@@ -268,8 +270,7 @@ internal static class RouteTable
 
         try
         {
-            var response = await apply(request with { Body = body, ReasonMessage = reason }, target);
-            return Control(response, status);
+            return Control(await apply(request with { Body = body, ReasonMessage = reason }, target));
         }
         catch (InvalidControlException ex)
         {
@@ -281,10 +282,24 @@ internal static class RouteTable
         }
     }
 
-    /// <summary>A control response, serialized as its own type, at the status its family maps it to.</summary>
-    public static IResult Control<TResponse>(TResponse response, ControlStatus<TResponse> status)
-        where TResponse : notnull =>
-        Results.Json(response, response.GetType(), ActaApiJsonContext.Relaxed, statusCode: status.Map(response));
+    /// <summary>A control response, serialized as its own type, at its outcome's status (<see cref="ControlStatus"/>).</summary>
+    public static IResult Control(IControlResponse response) =>
+        Results.Json(response, response.GetType(), ActaApiJsonContext.Relaxed, statusCode: ControlStatus(response.Action));
+
+    /// <summary>
+    /// The status every control answers its outcome with: Applied and AlreadyInState (the target was already as asked) 200,
+    /// Accepted (parked for the next pass to apply) 202, Rejected and VersionConflict (the target's state or a stale
+    /// expected version) 409, and NotFound 404. A verb answers only the outcomes its documentation lists, and its route
+    /// declares only their statuses.
+    /// </summary>
+    public static int ControlStatus(ControlAction action) =>
+        action switch
+        {
+            ControlAction.Applied or ControlAction.AlreadyInState => StatusCodes.Status200OK,
+            ControlAction.Accepted => StatusCodes.Status202Accepted,
+            ControlAction.Rejected or ControlAction.VersionConflict => StatusCodes.Status409Conflict,
+            _ => StatusCodes.Status404NotFound,
+        };
 
     /// <summary>
     /// Only the typed validation exceptions are caller errors; anything else, a plain ArgumentException from a
@@ -430,7 +445,12 @@ internal static class TagRoutes
         CancellationToken ct
     )
     {
-        var (body, bodyError) = await ControlEndpointValidation.ReadJsonBodyAsync(http, ActaApiJsonContext.Relaxed.UpsertTagRequest, ct);
+        var (body, bodyError) = await ControlEndpointValidation.ReadJsonBodyAsync(
+            http,
+            ActaApiJsonContext.Relaxed.UpsertTagRequest,
+            required: true,
+            ct
+        );
         return bodyError
             ?? await MutateAsync(
                 resolve,
@@ -449,8 +469,7 @@ internal static class TagRoutes
         try
         {
             var response = await apply(resolve());
-            var status = response.Action == ControlAction.Applied ? StatusCodes.Status200OK : StatusCodes.Status404NotFound;
-            return Results.Json(response, info, statusCode: status);
+            return Results.Json(response, info, statusCode: RouteTable.ControlStatus(response.Action));
         }
         catch (ArgumentException ex)
         {
@@ -470,4 +489,59 @@ internal static class TagRoutes
     /// there is the plain problem document every other read returns.
     /// </summary>
     private static IResult NotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Not found.");
+}
+
+/// <summary>
+/// A payload served as the HTTP body itself, never truncated: a JSON payload as <c>application/json</c> with the stored
+/// bytes, any other format, and stored JSON that is not one strict JSON value, as <c>application/octet-stream</c> with its
+/// format id in <see cref="FormatHeader"/>, and no payload as 204.
+/// </summary>
+internal static class RawPayload
+{
+    public const string FormatHeader = "X-Acta-Payload-Format";
+
+    public const string JsonContentType = "application/json";
+
+    public const string BinaryContentType = "application/octet-stream";
+
+    public static IResult Serve(HttpContext http, JobPayload? payload)
+    {
+        if (payload is not { IsNone: false } stored)
+        {
+            return Results.NoContent();
+        }
+
+        if (stored.Format.Id == JobPayloadFormat.Json.Id)
+        {
+            try
+            {
+                _ = JobPayload.CopyBytes(stored.Format, stored.Data.Span);
+                return Results.Bytes(stored.Data, JsonContentType);
+            }
+            catch (ArgumentException)
+            {
+                // A stored row that is not strict JSON goes as bytes, so a client that parses by content type still reads it.
+            }
+        }
+
+        http.Response.Headers[FormatHeader] = stored.Format.Id.ToString(CultureInfo.InvariantCulture);
+        return Results.Bytes(stored.Data, BinaryContentType);
+    }
+
+    /// <summary>Declares a payload read: the payload in either content type, its format header, and the 204 for none.</summary>
+    public static RouteHandlerBuilder ProducesPayload(this RouteHandlerBuilder route) =>
+        route
+            .Produces(StatusCodes.Status200OK, responseType: null, JsonContentType, BinaryContentType)
+            .Produces(StatusCodes.Status204NoContent)
+            .WithDescription(
+                "A JSON payload is the body as application/json. Any other format is application/octet-stream with its format id in "
+                    + $"{FormatHeader}, and so is a stored JSON payload that is not one strict JSON value, with format id 1."
+            )
+            .WithMetadata(
+                new ResponseHeaderDoc(
+                    FormatHeader,
+                    "The payload's format id, on a payload served as application/octet-stream: 2 for bytes, 128 to 255 for an "
+                        + "application's own, and 1 for stored JSON that is not one strict JSON value."
+                )
+            );
 }

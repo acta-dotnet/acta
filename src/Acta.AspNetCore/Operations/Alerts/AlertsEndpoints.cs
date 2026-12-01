@@ -79,7 +79,7 @@ internal static class AlertsEndpoints
             options,
             ActaApiJsonContext.Relaxed.AcknowledgeAlertRequest,
             "Invalid alert command.",
-            ControlStatus.Alert<AcknowledgeAlertResponse>(),
+            [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             RouteKeys.Alert,
             static (call, alertRef) => call.Operations.Alerts.AcknowledgeAsync(alertRef, call.ReasonMessage, call.Actor, call.Ct)
         );
@@ -90,7 +90,7 @@ internal static class AlertsEndpoints
             options,
             ActaApiJsonContext.Relaxed.ResolveAlertRequest,
             "Invalid alert command.",
-            ControlStatus.Alert<ResolveAlertResponse>(),
+            [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             RouteKeys.Alert,
             static (call, alertRef) => call.Operations.Alerts.ResolveAsync(alertRef, call.ReasonMessage, call.Actor, call.Ct)
         );

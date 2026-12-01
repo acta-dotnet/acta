@@ -70,7 +70,7 @@ internal static class NamespacesEndpoints
             options,
             ActaApiJsonContext.Relaxed.SuspendNamespaceRequest,
             "Invalid namespace jobNamespace.",
-            ControlStatus.Admin<SuspendNamespaceResponse>(StatusCodes.Status200OK, StatusCodes.Status404NotFound),
+            [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Name,
             static (call, name) => call.Operations.Namespaces.SuspendAsync(name, call.ReasonMessage, call.Actor, call.Ct)
         );
@@ -81,7 +81,7 @@ internal static class NamespacesEndpoints
             options,
             ActaApiJsonContext.Relaxed.ResumeNamespaceRequest,
             "Invalid namespace jobNamespace.",
-            ControlStatus.Admin<ResumeNamespaceResponse>(StatusCodes.Status200OK, StatusCodes.Status404NotFound),
+            [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Name,
             static (call, name) => call.Operations.Namespaces.ResumeAsync(name, call.ReasonMessage, call.Actor, call.Ct)
         );
@@ -93,11 +93,7 @@ internal static class NamespacesEndpoints
             options,
             ActaApiJsonContext.Relaxed.UpdateNamespaceRequest,
             "Invalid namespace update.",
-            ControlStatus.Admin<UpdateNamespaceResponse>(
-                StatusCodes.Status200OK,
-                StatusCodes.Status404NotFound,
-                StatusCodes.Status409Conflict
-            ),
+            [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Name,
             static (call, name) =>
             {

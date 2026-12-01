@@ -25,11 +25,5 @@ internal static class GetCalendarDetailEndpoint
                         call.Ct
                     )
             )
-            .WithQueryParameters([
-                new QueryParameterDoc(
-                    "version",
-                    QueryParameterKind.Long,
-                    "The version whose definition to show; omit for the current version, else the latest."
-                ),
-            ]);
+            .WithQueryParameters([.. QueryParameterDocExtensions.CalendarVersion]);
 }

@@ -37,7 +37,7 @@ internal static class ClearJobSignalEndpoint
 
                     // Operator identity for the audit trail comes from the authenticated principal.
                     var result = await jobs.ClearSignalAsync(JobLookup.ByRef(parsed), signalName, http.User?.Identity?.Name, ct);
-                    return RouteTable.Control(result, ControlStatus.Job<ClearJobSignalResponse>());
+                    return RouteTable.Control(result);
                 }
             )
             .WithMetadata(new ActaOperationAttribute("clearJobSignal", ActaPermissions.Control))

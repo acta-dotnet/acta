@@ -11,7 +11,7 @@ internal static class GetOverviewEndpoint
         reads
             .MapGet("/overview", static (HttpContext http, IActaOperations operations, CancellationToken ct) =>
             {
-                var query = new GetOverviewQuery(JobNamespace: QueryBinding.Text(http.Request.Query, "jobNamespace"));
+                var query = QueryReader.Bind(http.Request, static query => new GetOverviewQuery(JobNamespace: query.Text("jobNamespace")));
                 return RouteTable.Run(async () =>
                     Results.Json(await operations.Ledger.GetOverviewAsync(query, ct), ActaApiJsonContext.Relaxed.GetOverviewResponse)
                 );

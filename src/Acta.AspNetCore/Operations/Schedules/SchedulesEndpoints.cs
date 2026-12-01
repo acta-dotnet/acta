@@ -78,11 +78,7 @@ internal static class SchedulesEndpoints
             options,
             ActaApiJsonContext.Relaxed.PauseScheduleRequest,
             "Invalid schedule request.",
-            ControlStatus.Schedule<PauseScheduleResponse>(
-                StatusCodes.Status200OK,
-                StatusCodes.Status404NotFound,
-                StatusCodes.Status409Conflict
-            ),
+            [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Key,
             static (call, schedule) =>
                 call.Operations.Schedules.PauseAsync(
@@ -100,7 +96,7 @@ internal static class SchedulesEndpoints
             options,
             ActaApiJsonContext.Relaxed.ResumeScheduleRequest,
             "Invalid schedule request.",
-            ControlStatus.Schedule<ResumeScheduleResponse>(StatusCodes.Status200OK, StatusCodes.Status404NotFound),
+            [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Key,
             static (call, schedule) => call.Operations.Schedules.ResumeAsync(schedule, call.ReasonMessage, call.Actor, call.Ct)
         );
@@ -111,11 +107,7 @@ internal static class SchedulesEndpoints
             options,
             ActaApiJsonContext.Relaxed.TriggerScheduleRequest,
             "Invalid schedule request.",
-            ControlStatus.Schedule<TriggerScheduleResponse>(
-                StatusCodes.Status200OK,
-                StatusCodes.Status404NotFound,
-                StatusCodes.Status409Conflict
-            ),
+            [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Key,
             static (call, schedule) => call.Operations.Schedules.TriggerAsync(schedule, call.ReasonMessage, call.Actor, call.Ct)
         );

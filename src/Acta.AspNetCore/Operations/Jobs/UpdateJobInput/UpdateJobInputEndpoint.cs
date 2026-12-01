@@ -22,6 +22,7 @@ internal static class UpdateJobInputEndpoint
                 var (body, error) = await ControlEndpointValidation.ReadJsonBodyAsync(
                     http,
                     ActaApiJsonContext.Relaxed.UpdateJobInputRequest,
+                    required: true,
                     ct
                 );
                 if (error is not null)
@@ -51,11 +52,10 @@ internal static class UpdateJobInputEndpoint
                 }
 
                 // The early answer reads no status: an unresolvable ref is NotFound.
-                var status = ControlStatus.Job<UpdateJobInputResponse>();
                 var jobId = (await jobs.GetIdAsync(JobLookup.ByRef(parsed), ct))?.JobId;
                 if (jobId is null)
                 {
-                    return RouteTable.Control(new UpdateJobInputResponse(0, ControlAction.NotFound, null, null), status);
+                    return RouteTable.Control(new UpdateJobInputResponse(0, ControlAction.NotFound, null, null));
                 }
 
                 // A json input replaces any stored format, and the runner decodes by the new id. Bytes keep the
@@ -83,7 +83,7 @@ internal static class UpdateJobInputEndpoint
                 // Operator identity for the audit trail comes from the authenticated principal, never the body.
                 var actor = http.User?.Identity?.Name;
                 var result = await jobs.UpdateInputAsync(JobLookup.ByRef(parsed), payload, reason, actor, body.ExpectedVersion, ct);
-                return RouteTable.Control(result, status);
+                return RouteTable.Control(result);
             })
             .WithMetadata(new ActaOperationAttribute("updateJobInput", ActaPermissions.Control))
             .WithSummary("Replace the stored input of a job that is not executing")

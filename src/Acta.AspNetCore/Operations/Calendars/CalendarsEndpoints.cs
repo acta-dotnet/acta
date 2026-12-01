@@ -67,13 +67,7 @@ internal static class CalendarsEndpoints
                         ? GetCalendarResponse.From(calendar)
                         : null
             )
-            .WithQueryParameters([
-                new QueryParameterDoc(
-                    "version",
-                    QueryParameterKind.Long,
-                    "The version whose definition to show; omit for the current version, else the latest."
-                ),
-            ]);
+            .WithQueryParameters([.. QueryParameterDocExtensions.CalendarVersion]);
         GetCalendarDetailEndpoint.Map(reads, Key);
         reads
             .MapList(
@@ -166,7 +160,7 @@ internal static class CalendarsEndpoints
             options,
             ActaApiJsonContext.Relaxed.SaveCalendarDraftRequest,
             "Invalid calendar request.",
-            ControlStatus.Calendar<SaveCalendarDraftResponse>(StatusCodes.Status200OK, StatusCodes.Status409Conflict),
+            [StatusCodes.Status200OK, StatusCodes.Status409Conflict],
             Key,
             static async (call, calendar) =>
             {
@@ -199,11 +193,7 @@ internal static class CalendarsEndpoints
             options,
             ActaApiJsonContext.Relaxed.PublishCalendarRequest,
             "Invalid calendar request.",
-            ControlStatus.Calendar<PublishCalendarResponse>(
-                StatusCodes.Status200OK,
-                StatusCodes.Status404NotFound,
-                StatusCodes.Status409Conflict
-            ),
+            [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Key,
             static (call, calendar) =>
                 call.Operations.Calendars.PublishAsync(
@@ -225,11 +215,7 @@ internal static class CalendarsEndpoints
             options,
             ActaApiJsonContext.Relaxed.ArchiveCalendarRequest,
             "Invalid calendar request.",
-            ControlStatus.Calendar<ArchiveCalendarResponse>(
-                StatusCodes.Status200OK,
-                StatusCodes.Status404NotFound,
-                StatusCodes.Status409Conflict
-            ),
+            [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Key,
             static (call, calendar) =>
                 call.Operations.Calendars.ArchiveAsync(

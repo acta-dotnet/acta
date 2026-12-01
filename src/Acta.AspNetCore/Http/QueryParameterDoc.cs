@@ -2,7 +2,7 @@ namespace Acta.AspNetCore;
 
 /// <summary>
 /// Endpoint metadata describing one query-string parameter an endpoint reads through
-/// <see cref="QueryBinding"/>. Binding by <c>HttpContext.Request.Query</c> keeps the handlers
+/// <see cref="QueryReader"/>. Binding by <c>HttpContext.Request.Query</c> keeps the handlers
 /// allocation-lean but leaves the generated OpenAPI document blind to the filter surface, so each
 /// endpoint declares its parameters with this record and the (test-only) document generation
 /// renders them; the product assembly stays free of any OpenAPI dependency.

@@ -8,7 +8,7 @@ using Xunit;
 namespace Acta.Tests.AspNetCore;
 
 /// <summary>
-/// The QueryBinding reads in a handler and its QueryParameterDoc declarations are two hand-written
+/// The QueryReader reads in a handler and its QueryParameterDoc declarations are two hand-written
 /// lists describing one contract, and the OpenAPI gate cannot see when they diverge: a doc with no
 /// binding publishes a phantom filter (a client sends it and is silently unfiltered), and a binding
 /// with no doc never reaches the document at all. This scan holds the two lists equal per endpoint
@@ -47,13 +47,13 @@ public sealed partial class QueryDocCoverageTests
             .ToDictionary(f => f.Name, f => ((ImmutableArray<QueryParameterDoc>)f.GetValue(null)!).Select(d => d.Name).ToArray());
 
         var failures = new List<string>();
-        var chunks = Regex.Split(source, @"\.Map(?:Get|Post|Put|Delete|Patch|List|Detail)\(");
+        var chunks = Regex.Split(source, @"\.Map(?:Get|Post|Put|Delete|Patch|List|Detail|Payload)\(");
         foreach (var chunk in chunks.Skip(1))
         {
             var route = FirstRoute().Match(chunk).Groups["route"].Value;
 
             var reads = QueryReads().Matches(chunk).Select(m => m.Groups["name"].Value).ToHashSet(StringComparer.Ordinal);
-            if (chunk.Contains("QueryBinding.Tags(", StringComparison.Ordinal) || chunk.Contains("query.Tags()", StringComparison.Ordinal))
+            if (chunk.Contains("query.Tags()", StringComparison.Ordinal))
             {
                 reads.Add("tag");
             }

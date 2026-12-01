@@ -70,7 +70,7 @@ internal static class RaiseJobSignalEndpoint
                     var actor = http.User?.Identity?.Name;
 
                     var result = await jobs.RaiseSignalAsync(JobLookup.ByRef(parsed), signalName, payload, actor, ct);
-                    return RouteTable.Control(result, ControlStatus.Job<RaiseJobSignalResponse>());
+                    return RouteTable.Control(result);
                 }
             )
             .WithMetadata(new ActaOperationAttribute("raiseJobSignal", ActaPermissions.Control))

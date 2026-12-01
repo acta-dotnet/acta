@@ -17,6 +17,7 @@ internal static class EnqueueJobEndpoint
                 var (body, error) = await ControlEndpointValidation.ReadJsonBodyAsync(
                     http,
                     ActaApiJsonContext.Relaxed.EnqueueJobRequest,
+                    required: true,
                     ct
                 );
                 if (error is not null)

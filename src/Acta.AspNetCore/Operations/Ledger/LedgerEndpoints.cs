@@ -117,12 +117,7 @@ internal static class LedgerEndpoints
                         QueryParameterKind.String,
                         "Only events in this lineage root's tree." + RouteKeys.Addressed
                     ),
-                    new QueryParameterDoc(
-                        "eventCode",
-                        QueryParameterKind.String,
-                        "Exact event code as its kebab string.",
-                        CodeKind: "event"
-                    ),
+                    .. QueryParameterDocExtensions.EventCode,
                     new QueryParameterDoc(
                         "entity",
                         QueryParameterKind.String,
@@ -173,12 +168,7 @@ internal static class LedgerEndpoints
                 static async (call, bound) =>
                     await call.Operations.Ledger.ListEventsAsync(bound.Query with { Job = await call.JobIdAsync(bound.Job) }, call.Ct),
                 [
-                    new QueryParameterDoc(
-                        "eventCode",
-                        QueryParameterKind.String,
-                        "Exact event code as its kebab string.",
-                        CodeKind: "event"
-                    ),
+                    .. QueryParameterDocExtensions.EventCode,
                     .. QueryParameterDocExtensions.PagingCore,
                     .. QueryParameterDocExtensions.IncludeTotal,
                 ]
@@ -217,15 +207,7 @@ internal static class LedgerEndpoints
                         call.Ct
                     );
                 },
-                [
-                    new QueryParameterDoc(
-                        "eventCode",
-                        QueryParameterKind.String,
-                        "Exact event code as its kebab string.",
-                        CodeKind: "event"
-                    ),
-                    .. QueryParameterDocExtensions.PagingCore,
-                ]
+                [.. QueryParameterDocExtensions.EventCode, .. QueryParameterDocExtensions.PagingCore]
             )
             .WithDescription(
                 "Takes no includeTotal: an event count is taken only for one job or one subject, since a wider count is unbounded work."

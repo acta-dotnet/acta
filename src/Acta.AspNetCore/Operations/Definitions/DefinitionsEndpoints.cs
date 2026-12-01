@@ -104,7 +104,7 @@ internal static class DefinitionsEndpoints
             options,
             ActaApiJsonContext.Relaxed.UpdateDefinitionOverridesRequest,
             "Invalid definition overrides.",
-            ControlStatus.Definition<UpdateDefinitionOverridesResponse>(),
+            [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             Key,
             static (call, key) =>
                 call.Operations.Definitions.UpdateOverridesAsync(
@@ -125,7 +125,7 @@ internal static class DefinitionsEndpoints
             options,
             ActaApiJsonContext.Relaxed.RetireDefinitionRequest,
             "Invalid definition key.",
-            ControlStatus.Definition<RetireDefinitionResponse>(),
+            [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             Key,
             static (call, key) =>
                 call.Operations.Definitions.RetireAsync(

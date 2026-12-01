@@ -97,19 +97,20 @@ internal static class ControlEndpointValidation
             : null;
 
     /// <summary>
-    /// Reads an optional JSON request body: no body at all is a no-op (null, null), a present body is
-    /// parsed and shape-validated (415/400 on malformed input). For route-addressed control verbs
-    /// whose body carries only optional extras (a reason, a scope), so "act with defaults" needs no
-    /// body. Field validation stays with the caller.
+    /// Reads a JSON request body: 415 when it is not application/json, and 400 when it is malformed JSON. A
+    /// <paramref name="required"/> body that is JSON null is the 400 too; an optional one may be left out altogether,
+    /// which reads as (null, null), so a verb whose body carries only optional extras (a reason, a scope) acts with
+    /// defaults. Field validation stays with the caller.
     /// </summary>
-    public static async Task<(T? Body, IResult? Error)> ReadOptionalJsonBodyAsync<T>(
+    public static async Task<(T? Body, IResult? Error)> ReadJsonBodyAsync<T>(
         HttpContext http,
         JsonTypeInfo<T> typeInfo,
+        bool required,
         CancellationToken ct
     )
         where T : class
     {
-        if (!await HasBodyAsync(http.Request, ct))
+        if (!required && !await HasBodyAsync(http.Request, ct))
         {
             return (null, null);
         }
@@ -121,42 +122,7 @@ internal static class ControlEndpointValidation
                 Problem(
                     StatusCodes.Status415UnsupportedMediaType,
                     "Unsupported content type.",
-                    "Control requests with a body must send application/json."
-                )
-            );
-        }
-
-        try
-        {
-            return (await http.Request.ReadFromJsonAsync(typeInfo, ct), null);
-        }
-        catch (JsonException ex)
-        {
-            return (null, InvalidBody(ex, typeInfo));
-        }
-    }
-
-    /// <summary>
-    /// Reads a mandatory JSON request body: 415 when the content type isn't application/json, 400 when
-    /// the body is malformed JSON, and 400 when the body is absent altogether. Shared by every control
-    /// endpoint whose body carries required fields (definition and admin patches, the schedule
-    /// overrides).
-    /// </summary>
-    public static async Task<(T? Body, IResult? Error)> ReadJsonBodyAsync<T>(
-        HttpContext http,
-        JsonTypeInfo<T> typeInfo,
-        CancellationToken ct
-    )
-        where T : class
-    {
-        if (!http.Request.HasJsonContentType())
-        {
-            return (
-                null,
-                Problem(
-                    StatusCodes.Status415UnsupportedMediaType,
-                    "Unsupported content type.",
-                    "Control requests must send application/json."
+                    required ? "Control requests must send application/json." : "Control requests with a body must send application/json."
                 )
             );
         }
@@ -171,7 +137,7 @@ internal static class ControlEndpointValidation
             return (null, InvalidBody(ex, typeInfo));
         }
 
-        return body is null
+        return body is null && required
             ? (null, Problem(StatusCodes.Status400BadRequest, "Missing request body.", "A control request requires a JSON body."))
             : (body, null);
     }
@@ -179,7 +145,8 @@ internal static class ControlEndpointValidation
     /// <summary>
     /// Reads an optional JSON request body to raw bytes for pass-through payloads. Returns null bytes
     /// when no body is present (a presence-only request); a 415 problem when a body is present but not
-    /// application/json. The caller wraps the bytes in whatever payload shape it needs.
+    /// application/json. The caller wraps the bytes in whatever payload shape it needs. The route's body
+    /// ceiling bounds the read; <paramref name="maxBytes"/> is its cap, which sizes each read.
     /// </summary>
     public static async Task<(byte[]? Bytes, IResult? Error)> ReadOptionalJsonBytesAsync(
         HttpContext http,
@@ -204,27 +171,15 @@ internal static class ControlEndpointValidation
             );
         }
 
-        if (http.Request.ContentLength is { } contentLength && contentLength > maxBytes)
-        {
-            return (null, PayloadTooLarge(maxBytes));
-        }
-
         using var buffer = new MemoryStream();
         var readBufferSize = maxBytes >= 16 * 1024 ? 16 * 1024 : maxBytes + 1;
         var readBuffer = new byte[readBufferSize];
-        var total = 0;
         while (true)
         {
             var read = await http.Request.Body.ReadAsync(readBuffer, ct);
             if (read == 0)
             {
                 break;
-            }
-
-            total += read;
-            if (total > maxBytes)
-            {
-                return (null, PayloadTooLarge(maxBytes));
             }
 
             await buffer.WriteAsync(readBuffer.AsMemory(0, read), ct);
@@ -285,7 +240,4 @@ internal static class ControlEndpointValidation
 
     internal static IResult Problem(int statusCode, string title, string detail) =>
         Results.Problem(statusCode: statusCode, title: title, detail: detail);
-
-    private static IResult PayloadTooLarge(int maxBytes) =>
-        Problem(StatusCodes.Status413PayloadTooLarge, "Signal value too large.", $"Signal JSON bodies are capped at {maxBytes} bytes.");
 }

@@ -29,6 +29,18 @@ internal static class QueryParameterDocExtensions
         ),
     ];
 
+    /// <summary>The exact event-code filter of the event lists.</summary>
+    public static readonly ImmutableArray<QueryParameterDoc> EventCode =
+    [
+        new("eventCode", QueryParameterKind.String, "Exact event code as its kebab string.", CodeKind: "event"),
+    ];
+
+    /// <summary>The version a calendar family's reads show the definition of.</summary>
+    public static readonly ImmutableArray<QueryParameterDoc> CalendarVersion =
+    [
+        new("version", QueryParameterKind.Long, "The version whose definition to show; omit for the current version, else the latest."),
+    ];
+
     public static TBuilder WithQueryParameters<TBuilder>(this TBuilder builder, params QueryParameterDoc[] docs)
         where TBuilder : IEndpointConventionBuilder
     {

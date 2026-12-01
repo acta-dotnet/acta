@@ -63,7 +63,7 @@ internal static class OutboxEndpoints
             options,
             ActaApiJsonContext.Relaxed.RequeueOutboxRequest,
             "Invalid outbox command.",
-            ControlStatus.Outbox<RequeueOutboxResponse>(),
+            [StatusCodes.Status202Accepted, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             Namespace,
             static (call, jobNamespace) =>
                 call.Operations.Outbox.RequeueAsync(jobNamespace, call.Body?.JobRefs, call.ReasonMessage, call.Actor, call.Ct)
@@ -75,7 +75,7 @@ internal static class OutboxEndpoints
             options,
             ActaApiJsonContext.Relaxed.DiscardOutboxRequest,
             "Invalid outbox command.",
-            ControlStatus.Outbox<DiscardOutboxResponse>(),
+            [StatusCodes.Status202Accepted, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             Namespace,
             static (call, jobNamespace) =>
                 call.Body!.JobRefs is null == call.Body.All

@@ -75,7 +75,7 @@ internal static class TenantsEndpoints
             options,
             ActaApiJsonContext.Relaxed.SuspendTenantRequest,
             "Invalid tenant name.",
-            ControlStatus.Admin<SuspendTenantResponse>(StatusCodes.Status200OK, StatusCodes.Status404NotFound),
+            [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Name,
             static (call, name) => call.Operations.Tenants.SuspendAsync(name, call.ReasonMessage, call.Actor, call.Ct)
         );
@@ -86,7 +86,7 @@ internal static class TenantsEndpoints
             options,
             ActaApiJsonContext.Relaxed.ResumeTenantRequest,
             "Invalid tenant name.",
-            ControlStatus.Admin<ResumeTenantResponse>(StatusCodes.Status200OK, StatusCodes.Status404NotFound),
+            [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Name,
             static (call, name) => call.Operations.Tenants.ResumeAsync(name, call.ReasonMessage, call.Actor, call.Ct)
         );
@@ -98,11 +98,7 @@ internal static class TenantsEndpoints
             options,
             ActaApiJsonContext.Relaxed.UpdateTenantRequest,
             "Invalid tenant update.",
-            ControlStatus.Admin<UpdateTenantResponse>(
-                StatusCodes.Status200OK,
-                StatusCodes.Status404NotFound,
-                StatusCodes.Status409Conflict
-            ),
+            [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Name,
             static (call, name) =>
             {
