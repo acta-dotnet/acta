@@ -338,7 +338,7 @@ internal static partial class CalendarDefinition
                 }
             }
 
-            if (utc.Count + local.Count == 0 && e.TryGetProperty("instants", out _))
+            if (Optional(e, "instants") is { ValueKind: JsonValueKind.Array } listed && listed.GetArrayLength() == 0)
             {
                 Problem($"{path}.instants", "list at least one instant.");
             }
@@ -430,10 +430,10 @@ internal static partial class CalendarDefinition
                 return null;
             }
 
-            if (e.TryGetProperty("fromUtc", out var fromUtc) || e.TryGetProperty("toUtc", out _))
+            if (e.TryGetProperty("fromUtc", out _) || e.TryGetProperty("toUtc", out _))
             {
                 Only(e, path, "an excluded range of instants", "fromUtc", "toUtc");
-                var from = Instant(fromUtc, $"{path}.fromUtc");
+                var from = Instant(Required(e, path, "fromUtc"), $"{path}.fromUtc");
                 var to = Instant(Required(e, path, "toUtc"), $"{path}.toUtc");
                 if (from is { } f && to is { } t && t <= f)
                 {

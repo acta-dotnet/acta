@@ -361,6 +361,37 @@ public sealed class CalendarDefinitionTests
         Assert.Contains(ex.Problems, p => p.StartsWith(problem, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("""{"toUtc":"2027-01-05T11:00:00Z"}""", "$.excludedRanges[0].fromUtc: required.")]
+    [InlineData("""{"fromUtc":"2027-01-05T10:00:00Z"}""", "$.excludedRanges[0].toUtc: required.")]
+    public void An_excluded_range_of_instants_with_one_end_names_the_other_required(string range, string problem)
+    {
+        var ex = Assert.Throws<CalendarDefinitionException>(() =>
+            Availability(
+                $$"""{"kind":"weekly-availability","weekly":[{"days":["Monday"],"windows":[["09:00","10:00"]]}],"excludedRanges":[{{range}}]}"""
+            )
+        );
+
+        Assert.Equal([problem], ex.Problems);
+    }
+
+    // Only an empty list asks for an instant; an item that is no instant, and a value that is no list, have their own problem.
+    [Theory]
+    [InlineData("""{"kind":"explicit-instants","instants":[]}""", "$.instants: list at least one instant.")]
+    [InlineData(
+        """{"kind":"explicit-instants","instants":["bad"]}""",
+        "$.instants[0]: 'bad' is neither a UTC instant (2027-01-15T16:00:00Z) nor a local date-time (2027-01-15T16:00)."
+    )]
+    [InlineData("""{"kind":"explicit-instants","instants":[123]}""", "$.instants[0]: an instant is a string.")]
+    [InlineData("""{"kind":"explicit-instants"}""", "$.instants: required.")]
+    [InlineData("""{"kind":"explicit-instants","instants":"2027-01-15T16:00:00Z"}""", "$.instants: a list.")]
+    public void Explicit_instants_with_none_that_reads_name_each_problem_once(string json, string problem)
+    {
+        var ex = Assert.Throws<CalendarDefinitionException>(() => Occurrence(json));
+
+        Assert.Equal([problem], ex.Problems);
+    }
+
     // A deploy step prints the message: every problem with its path, one per line, under one line that says what failed.
     [Fact]
     public void A_refused_definition_message_lists_every_problem_on_its_own_line()
