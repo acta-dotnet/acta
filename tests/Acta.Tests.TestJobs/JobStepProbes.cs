@@ -151,7 +151,7 @@ public static class JobStepProbes
                 RecordInvocation(ctx.JobId);
                 return Task.FromResult<string?>(null);
             },
-            options => options.AtMostOnce()
+            atMostOnce: true
         )
             is null;
 
@@ -187,7 +187,7 @@ public static class JobStepProbes
     // The unserializable body below in an at-most-once step, which a restart then finds interrupted.
     [Job("job-step-unserializable-result-at-most-once")]
     public static Task StepUnserializableResultAtMostOnce(JobContext ctx, CancellationToken ct) =>
-        ctx.RunStepAsync("unrecorded", step => UnrecordedAsync(ctx, new UnserializableOutput(ctx.JobId)), options => options.AtMostOnce());
+        ctx.RunStepAsync("unrecorded", step => UnrecordedAsync(ctx, new UnserializableOutput(ctx.JobId)), atMostOnce: true);
 
     /// <summary>The length of the text the oversize step probes return: past the small cap a spec sets.</summary>
     public const int OversizeStepResultLength = 4096;
@@ -255,6 +255,6 @@ public static class JobStepProbes
                 await Task.CompletedTask;
                 throw new InvalidOperationException("boom");
             },
-            options => options.AtMostOnce()
+            atMostOnce: true
         );
 }

@@ -31,7 +31,7 @@ Deliberate non-goals. Adding any of these is a category-reshaping change. Acta d
 - guaranteed exactly-once effects against arbitrary external systems. No durable executor can make
   a card network, email provider, webhook receiver, and SQL database share one exactly-once commit.
   Acta gives you at-least-once jobs, checkpointed durable steps, idempotency keys, a check before a
-  step repeats, and `AtMostOnce()` step semantics; applications still own external side-effect safety.
+  step repeats, and at-most-once steps (`atMostOnce: true`); applications still own external side-effect safety.
 
 ## The four claims
 

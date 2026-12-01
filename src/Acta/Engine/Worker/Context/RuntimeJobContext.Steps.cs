@@ -8,7 +8,7 @@ internal sealed partial class RuntimeJobContext
     private protected override Task RunStepCoreAsync(
         string name,
         Func<StepContext, Task> body,
-        StepOptions options,
+        bool atMostOnce,
         Func<StepContext, Task<bool>>? check,
         CancellationToken ct
     ) =>
@@ -21,7 +21,7 @@ internal sealed partial class RuntimeJobContext
                 return false;
             },
             storeResult: false,
-            options,
+            atMostOnce,
             check is null ? null : async step => (await check(step), false),
             ct
         );
@@ -29,10 +29,10 @@ internal sealed partial class RuntimeJobContext
     private protected override Task<TResult> RunStepCoreAsync<TResult>(
         string name,
         Func<StepContext, Task<TResult>> body,
-        StepOptions options,
+        bool atMostOnce,
         Func<StepContext, Task<(bool Found, TResult Value)>>? check,
         CancellationToken ct
-    ) => RunStepImplAsync(name, body, storeResult: true, options, check, ct);
+    ) => RunStepImplAsync(name, body, storeResult: true, atMostOnce, check, ct);
 
     /// <summary>
     /// Durable step orchestration: start (invoke, replay, failed, or interrupted), ask the check of a step started before,
@@ -45,12 +45,12 @@ internal sealed partial class RuntimeJobContext
         string name,
         Func<StepContext, Task<TResult>> body,
         bool storeResult,
-        StepOptions options,
+        bool atMostOnce,
         Func<StepContext, Task<(bool Found, TResult Value)>>? check,
         CancellationToken ct
     )
     {
-        var start = await FencedAsync(() => _executionStore.StartJobStepAsync(Fence, name, options.AtMostOnce, ct));
+        var start = await FencedAsync(() => _executionStore.StartJobStepAsync(Fence, name, atMostOnce, ct));
         switch (start.Outcome)
         {
             case StartJobStepOutcomeCode.ReplaySuccess:
@@ -85,7 +85,7 @@ internal sealed partial class RuntimeJobContext
 
             value = found.Found ? found.Value : await body(step);
         }
-        catch (JobControlException control) when (options.AtMostOnce && control is not (HandlerFailException or HandlerCancelException))
+        catch (JobControlException control) when (atMostOnce && control is not (HandlerFailException or HandlerCancelException))
         {
             // A wait begun outside the body and awaited inside it got past the refusal at the call; resuming it would
             // find the step started and interrupt it, so it is refused here. Fail and cancel end the job and pass
@@ -107,7 +107,7 @@ internal sealed partial class RuntimeJobContext
             // A business failure. A cancel of the attempt is NOT caught here, nor a control verb the body
             // called (fail, cancel, reschedule, a wait), nor a write the fence refused: each decides the attempt's
             // outcome, not this step's.
-            if (!options.AtMostOnce)
+            if (!atMostOnce)
             {
                 RecordStep("failed");
                 throw;

@@ -43,7 +43,7 @@ public sealed class AtMostOnceSuspensionTests
         var ctx = new RecordingJobContext();
 
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            ctx.RunStepAsync("charge", step => SuspendingCalls[call](ctx), o => o.AtMostOnce())
+            ctx.RunStepAsync("charge", step => SuspendingCalls[call](ctx), atMostOnce: true)
         );
 
         Assert.Contains("AtMostOnce step 'charge'", refused.Message, StringComparison.Ordinal);
@@ -57,9 +57,9 @@ public sealed class AtMostOnceSuspensionTests
         var ctx = new RecordingJobContext();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            ctx.RunStepAsync("charge", step => ctx.RunStepAsync("inner", step => ctx.WaitSignalAsync("approval")), o => o.AtMostOnce())
+            ctx.RunStepAsync("charge", step => ctx.RunStepAsync("inner", step => ctx.WaitSignalAsync("approval")), atMostOnce: true)
         );
-        await ctx.RunStepAsync("charge-again", step => Task.CompletedTask, o => o.AtMostOnce());
+        await ctx.RunStepAsync("charge-again", step => Task.CompletedTask, atMostOnce: true);
 
         // Outside an at-most-once body the same waits run: after one, and inside an ordinary step.
         await ctx.WaitSignalAsync("approval");

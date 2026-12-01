@@ -21,7 +21,7 @@ dies in that gap, retrying may duplicate the charge; refusing retry leaves an un
 
 ## Why this design
 
-`AtMostOnce()` durably marks the step start before invoking the body. Re-entering a still-pending step
+`atMostOnce: true` durably marks the step start before invoking the body. Re-entering a still-pending step
 terminalizes it as `interrupted` and throws `StepInterruptedException`; Acta never calls that body a
 second time. The handler then owns reconciliation policy. A body that learns of the same ambiguity without
 dying, a timeout after the request left, throws `OutcomeUnknownException` and ends the step the same way.
@@ -57,7 +57,7 @@ process's job at once; on a server database the lab's short lease timings make t
 
 ## Break it
 
-Comment out `AtMostOnce()` and repeat: the body can run again after recovery. Then
+Change `atMostOnce: true` to `false` and repeat: the body can run again after recovery. Then
 replace the file with a fake external API that accepts an idempotency key and compare the certainty it
 can provide.
 

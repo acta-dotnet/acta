@@ -9,42 +9,38 @@ public abstract partial class JobContext
 
     /// <summary>
     /// Runs <paramref name="body"/> as a durable step named <paramref name="name"/> (kebab-case, unique per Job): the first
-    /// pass records the outcome, and a replay of a succeeded step returns without re-running it. A body that throws fails
-    /// the attempt, and the parent <c>[Job]</c>'s <c>MaxAttempts</c> and <c>Backoff</c> retry it: the retry replays the
-    /// steps that succeeded and runs this one again. The body must be idempotent: a crash after the side effect but before
-    /// the record re-runs it, and so does the resume after a wait inside it. Send <see cref="StepContext.IdempotencyKey"/>
-    /// with the effect. <paramref name="configure"/> chooses <see cref="StepOptionsBuilder.AtMostOnce"/>.
+    /// pass records the outcome, and a replay of a succeeded step returns without re-running it. A body that throws fails the
+    /// attempt, which the parent <c>[Job]</c>'s <c>MaxAttempts</c> and <c>Backoff</c> retry. A crash between the effect and its
+    /// record re-runs the body, as does the resume after a wait inside it: send <see cref="StepContext.IdempotencyKey"/> with
+    /// the effect. <paramref name="atMostOnce"/>, read on every pass, runs it zero or one times: a throw is final, a replay that
+    /// finds it started but unrecorded throws <see cref="StepInterruptedException"/>, and a call in it that can suspend the job throws.
     /// </summary>
     [DebuggerDisableUserUnhandledExceptions]
-    public async Task RunStepAsync(string name, Func<StepContext, Task> body, Action<StepOptionsBuilder>? configure = null)
+    public async Task RunStepAsync(string name, Func<StepContext, Task> body, bool atMostOnce = false)
     {
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         ArgumentNullException.ThrowIfNull(body);
-        var options = BuildStepOptions(name, configure);
+        MarkAtMostOnce(name, atMostOnce);
 
-        await RunStepCoreAsync(name, body, options, check: null, CancellationToken);
+        await RunStepCoreAsync(name, body, atMostOnce, check: null, CancellationToken);
     }
 
     /// <summary>
     /// Result-returning variant of
-    /// <see cref="RunStepAsync(string, Func{StepContext, Task}, Action{StepOptionsBuilder})"/>:
+    /// <see cref="RunStepAsync(string, Func{StepContext, Task}, bool)"/>:
     /// a replay of a succeeded step returns the stored result as <typeparamref name="TResult"/> without re-running the body,
     /// or throws <see cref="StepResultContractMismatchException"/> when it no longer fits. A null result stores none and
     /// replays as null; one that cannot be serialized or stored throws <see cref="StepFailedException"/>. Wrap each
     /// outside-world effect in its own step: an unwrapped call repeats on retry, and a crash between two in one re-runs both.
     /// </summary>
     [DebuggerDisableUserUnhandledExceptions]
-    public async Task<TResult> RunStepAsync<TResult>(
-        string name,
-        Func<StepContext, Task<TResult>> body,
-        Action<StepOptionsBuilder>? configure = null
-    )
+    public async Task<TResult> RunStepAsync<TResult>(string name, Func<StepContext, Task<TResult>> body, bool atMostOnce = false)
     {
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         ArgumentNullException.ThrowIfNull(body);
-        var options = BuildStepOptions(name, configure);
+        MarkAtMostOnce(name, atMostOnce);
 
-        return await RunStepCoreAsync(name, body, options, check: null, CancellationToken);
+        return await RunStepCoreAsync(name, body, atMostOnce, check: null, CancellationToken);
     }
 
     /// <summary>
@@ -94,7 +90,7 @@ public abstract partial class JobContext
         ArgumentNullException.ThrowIfNull(check);
         _markedStep.Value = (name, AtMostOnce: false);
 
-        await RunStepCoreAsync(name, body, StepOptions.Inherit, check, CancellationToken);
+        await RunStepCoreAsync(name, body, atMostOnce: false, check, CancellationToken);
     }
 
     /// <summary>A check step with a result. It marks the calling async flow, as an at-most-once step does.</summary>
@@ -109,28 +105,19 @@ public abstract partial class JobContext
         ArgumentNullException.ThrowIfNull(body);
         _markedStep.Value = (name, AtMostOnce: false);
 
-        return await RunStepCoreAsync(name, body, StepOptions.Inherit, check, CancellationToken);
+        return await RunStepCoreAsync(name, body, atMostOnce: false, check, CancellationToken);
     }
 
     /// <summary>
-    /// The step's options; an at-most-once step marks the calling async flow, so a suspension anywhere in its body,
-    /// nested steps included, is refused. The mark ends with the calling <c>RunStepAsync</c>.
+    /// An at-most-once step marks the calling async flow, so a suspension anywhere in its body, nested steps included, is
+    /// refused. The mark ends with the calling <c>RunStepAsync</c>.
     /// </summary>
-    private StepOptions BuildStepOptions(string name, Action<StepOptionsBuilder>? configure)
+    private void MarkAtMostOnce(string name, bool atMostOnce)
     {
-        if (configure is null)
-        {
-            return StepOptions.Inherit;
-        }
-
-        var builder = new StepOptionsBuilder();
-        configure(builder);
-        var options = builder.Build();
-        if (options.AtMostOnce)
+        if (atMostOnce)
         {
             _markedStep.Value = (name, AtMostOnce: true);
         }
-        return options;
     }
 
     /// <summary>
@@ -173,7 +160,7 @@ public abstract partial class JobContext
     private protected abstract Task RunStepCoreAsync(
         string name,
         Func<StepContext, Task> body,
-        StepOptions options,
+        bool atMostOnce,
         Func<StepContext, Task<bool>>? check,
         CancellationToken ct
     );
@@ -181,12 +168,12 @@ public abstract partial class JobContext
     /// <summary>
     /// Subclass sink: result-returning step orchestration. Returns the (possibly replayed or found) result;
     /// throws as described on
-    /// <see cref="RunStepCoreAsync(string, Func{StepContext, Task}, StepOptions, Func{StepContext, Task{bool}}, CancellationToken)"/>.
+    /// <see cref="RunStepCoreAsync(string, Func{StepContext, Task}, bool, Func{StepContext, Task{bool}}, CancellationToken)"/>.
     /// </summary>
     private protected abstract Task<TResult> RunStepCoreAsync<TResult>(
         string name,
         Func<StepContext, Task<TResult>> body,
-        StepOptions options,
+        bool atMostOnce,
         Func<StepContext, Task<(bool Found, TResult Value)>>? check,
         CancellationToken ct
     );

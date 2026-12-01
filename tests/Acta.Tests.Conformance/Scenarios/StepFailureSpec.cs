@@ -26,7 +26,7 @@ internal static class StepFailureProbes
                 await Task.CompletedTask;
                 throw new InvalidOperationException("step body always fails");
             },
-            o => o.AtMostOnce()
+            atMostOnce: true
         );
 
     // The handler catches the first failure and reschedules, so the replay re-enters the failed step; the second

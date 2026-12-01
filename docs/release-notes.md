@@ -14,6 +14,8 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 
 **Take the step alone in every step body and check, `step => ...`**: `ctx.RunStepAsync("charge-card", ct => ChargeAsync(order, ct), ct)` is now `ctx.RunStepAsync("charge-card", step => ChargeAsync(order, ct))`. A `RunWithLockAsync` action and a `GetOrSetVariableAsync` factory that returns a task take nothing, `() => ...`. Each uses the handler's `ct`. A body that ignored its token still compiles, its parameter now the step, so read those by hand.
 
+**Pass `atMostOnce: true` where a step took `o => o.AtMostOnce()`**: `ctx.RunStepAsync("charge", step => bank.ChargeAsync(order, step.IdempotencyKey), o => o.AtMostOnce())` is now `ctx.RunStepAsync("charge", step => bank.ChargeAsync(order, step.IdempotencyKey), atMostOnce: true)`. `StepOptions` and `StepOptionsBuilder` are gone. The step runs as before, and the build reads its guard from the flag when it is a constant.
+
 **Pass no token to a call on `ctx`**: delete the last `ct` argument. The compiler reports each call except `GetVariableOrDefaultAsync<object>(name, ct)`, where the token becomes the default value. A call is cancelled with the attempt, as before, and a shorter limit of your own is a wait's `timeout` or a source the body links from `ct`. `IJobs` and the other client APIs keep their `ct`.
 
 **Pass the child, not its id, to `ctx.GetChildResultAsync<T>`**: it and `ctx.TryGetChildResultAsync<T>` take a `JobLookup`, so `GetChildResultAsync<Receipt>(charge.JobId, ct)` is now `GetChildResultAsync<Receipt>(charge)`. An id from elsewhere is `JobLookup.ById(id)`.

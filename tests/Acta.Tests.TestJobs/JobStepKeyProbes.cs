@@ -114,7 +114,7 @@ public static class JobStepKeyProbes
                 await RecordBodyAsync(ctx, step, ct);
                 throw new InvalidOperationException("The card was declined.");
             },
-            o => o.AtMostOnce()
+            atMostOnce: true
         );
 
     // A permanent job's per-period charge: the first body throws, which fails the firing with one attempt, and a later

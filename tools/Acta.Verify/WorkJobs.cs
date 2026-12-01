@@ -90,7 +90,7 @@ public sealed class WorkHandler(EffectClient effects)
             await (
                 input.EffectMode == "checked"
                     ? ctx.RunStepWithCheckAsync("effect", effect, step => effects.AppliedAsync(input.Key, ct))
-                    : ctx.RunStepAsync("effect", effect, configure: input.AtMostOnce ? o => o.AtMostOnce() : null)
+                    : ctx.RunStepAsync("effect", effect, atMostOnce: input.AtMostOnce)
             );
             if (input.Boundary == "completion" && ctx.ExecutionNumber == 1)
             {

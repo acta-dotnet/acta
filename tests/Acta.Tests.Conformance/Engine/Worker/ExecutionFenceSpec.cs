@@ -128,7 +128,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
                 await release.Task.WaitAsync(current.Ctx.CancellationToken);
                 return 42;
             },
-            step => step.AtMostOnce()
+            atMostOnce: true
         );
         await entered.Task.WaitAsync(SpecWaits.Gate, ct);
 
@@ -143,7 +143,7 @@ public sealed class ExecutionFenceSpec : ActaRuntimeTestBase<ConformanceFixture,
                         bodyRan = true;
                         return Task.FromResult(13);
                     },
-                    step => step.AtMostOnce()
+                    atMostOnce: true
                 ),
             ct
         );

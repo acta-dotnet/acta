@@ -80,10 +80,10 @@ internal static class DurableNameCollector
 
                 if (operation is IInvocationOperation call)
                 {
-                    var configure = call.Arguments.FirstOrDefault(argument => argument.Parameter?.Name == "configure")?.Value;
+                    var atMostOnce = call.Arguments.FirstOrDefault(argument => argument.Parameter?.Name == "atMostOnce")?.Value;
                     foreach (var argument in NameArguments(call, jobContext))
                     {
-                        Record(call.TargetMethod.Name, argument.Parameter!.Name, argument.Value, Guard(call.TargetMethod.Name, configure));
+                        Record(call.TargetMethod.Name, argument.Parameter!.Name, argument.Value, Guard(call.TargetMethod.Name, atMostOnce));
                     }
 
                     // A local function's body is part of the method that declares it, and is read with it. An extension
@@ -171,10 +171,10 @@ internal static class DurableNameCollector
             var parameters = arguments
                 .Select((argument, i) => fitting.Select(candidate => Parameter(candidate, argument, i)?.Name).Distinct().ToArray())
                 .ToArray();
-            var configure = Array.FindIndex(parameters, bound => bound.Contains("configure"));
+            var atMostOnce = Array.FindIndex(parameters, bound => bound.Contains("atMostOnce"));
             var guard =
-                configure < 0 ? Guard(method, null)
-                : parameters[configure].Length == 1 ? Guard(method, Value(unbound, arguments[configure]))
+                atMostOnce < 0 ? Guard(method, null)
+                : parameters[atMostOnce].Length == 1 ? Guard(method, Value(unbound, arguments[atMostOnce]))
                 : "unknown";
             for (var i = 0; i < arguments.Count; i++)
             {
@@ -302,37 +302,15 @@ internal static class DurableNameCollector
             : canonical.Replace(DurableNameTemplate.Hole.ToString(), "{}").Replace(DurableNameTemplate.NumberHole.ToString(), "{}");
     }
 
-    /// <summary>The guard of a step <paramref name="method"/> given its <c>configure</c> argument, or empty for an ordinary one.</summary>
-    private static string Guard(string method, IOperation? configure)
-    {
-        if (method == "RunStepWithCheckAsync")
-        {
-            return "check";
-        }
-
-        if (configure is null || configure.ConstantValue is { HasValue: true, Value: null })
-        {
-            return "";
-        }
-
-        if (
-            configure is not IDelegateCreationOperation { Target: IAnonymousFunctionOperation options }
-            || !options.Body.Descendants().All(IsUnconditional)
-        )
-        {
-            return "unknown";
-        }
-
-        return options.Body.Descendants().Any(operation => operation is IInvocationOperation) ? "at-most-once" : "";
-    }
-
-    /// <summary>What a <c>configure</c> lambda is made of when it sets the same options on every run.</summary>
-    private static bool IsUnconditional(IOperation operation) =>
-        operation
-            is IExpressionStatementOperation
-                or IReturnOperation
-                or IParameterReferenceOperation
-                or IInvocationOperation { TargetMethod: { Name: "AtMostOnce", ContainingType.Name: "StepOptionsBuilder" } };
+    /// <summary>
+    /// The guard of a step <paramref name="method"/> given its <c>atMostOnce</c> argument: empty for an ordinary one, and
+    /// unknown when the argument is not a constant.
+    /// </summary>
+    private static string Guard(string method, IOperation? atMostOnce) =>
+        method == "RunStepWithCheckAsync" ? "check"
+        : atMostOnce is null ? ""
+        : atMostOnce.ConstantValue is { HasValue: true, Value: bool constant } ? (constant ? "at-most-once" : "")
+        : "unknown";
 
     private static string Text(HashSet<(string Kind, string Name, string Guard)> names, HashSet<string> unknown)
     {

@@ -246,6 +246,6 @@ public static class JobCheckStepProbes
                 Count(BodyInvocations, ctx.JobId);
                 return Task.FromResult(BodyReceipt);
             },
-            o => o.AtMostOnce()
+            atMostOnce: true
         );
 }

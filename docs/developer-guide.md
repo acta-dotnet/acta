@@ -166,7 +166,7 @@ The generator emits descriptors from the declared signature. The runtime uses th
 
 ### Execution semantics
 
-Execution is at-least-once: a crash, a lease expiry, a failed completion write, or a shutdown re-runs the attempt, and an operator restart or a database restore can re-run work whose external effects already happened, so a handler must tolerate the same input more than once. Acta makes state transitions durable, not external effects single; use idempotency keys, durable steps, a check before a step repeats (`RunStepWithCheckAsync`), `AtMostOnce()`, and reconciliation. A step is replay-safe only once its result is recorded, so a crash between an external effect and the recording re-runs the effect.
+Execution is at-least-once: a crash, a lease expiry, a failed completion write, or a shutdown re-runs the attempt, and an operator restart or a database restore can re-run work whose external effects already happened, so a handler must tolerate the same input more than once. Acta makes state transitions durable, not external effects single; use idempotency keys, durable steps, a check before a step repeats (`RunStepWithCheckAsync`), `atMostOnce: true`, and reconciliation. A step is replay-safe only once its result is recorded, so a crash between an external effect and the recording re-runs the effect.
 
 Names given to steps, signals, timers, variables, children, and child groups are persisted keys: renaming one makes a new one (see [renaming a step, variable, signal or timer](#renaming-a-step-variable-signal-or-timer)). Durable state belongs to the job, not to one fire, so a permanent job's succeeded step replays its stored result on the next fire; a handler that must start clean calls `ctx.ResetStateAsync`.
 
@@ -217,7 +217,7 @@ A crash between an outside effect and the step's record runs the body again. Thr
 | --- | --- | --- |
 | An idempotency key, `step.IdempotencyKey` | The provider deduplicates by a key you send. | The body runs again and the provider recognises the repeat. The strongest guard, because the provider decides. |
 | A check, `RunStepWithCheckAsync` | The provider can be asked whether it saw the effect. | The check is asked; a found effect is recorded as the step's result, and the body does not run. |
-| An at-most-once step, `AtMostOnce()` | The effect can be neither asked about nor repeated. | The body never runs again: the step is interrupted, and a person or the handler reconciles. |
+| An at-most-once step, `atMostOnce: true` | The effect can be neither asked about nor repeated. | The body never runs again: the step is interrupted, and a person or the handler reconciles. |
 
 A check usually prevents the repeat and can still let one through. An at-most-once step never repeats and can leave the effect undone, and it records that the outcome is unknown, which a check cannot say. Neither is exactly-once.
 
@@ -285,7 +285,7 @@ For a side effect where running twice is worse than not running (charging a card
 ```csharp
 try
 {
-    await ctx.RunStepAsync("charge-card", step => ChargeCardAsync(ct), o => o.AtMostOnce());
+    await ctx.RunStepAsync("charge-card", step => ChargeCardAsync(ct), atMostOnce: true);
 }
 catch (StepInterruptedException)
 {
@@ -311,7 +311,7 @@ await ctx.RunStepAsync("charge-card", async step =>
     {
         throw new OutcomeUnknownException("The capture timed out after the request left.", ex);
     }
-}, o => o.AtMostOnce());
+}, atMostOnce: true);
 ```
 
 A wait, sleep, reschedule, pause, or child wait inside an at-most-once body throws `InvalidOperationException` at the call, before it writes anything: the resume would replay the job from the top and run the body again. Move the wait out of the step.
@@ -1053,7 +1053,7 @@ await ctx.RunStepAsync("charge-card", step => payments.ChargeAsync(invoice, step
 await ctx.RunStepAsync("charge", step => payments.ChargeAsync(invoice, step.IdempotencyKey, ct));
 ```
 
-- The generator reads each step, signal, timer, variable, and child name passed as a constant or an interpolated string (a hole is written `{}`), in the handler and in the methods of the same project it hands its `JobContext` to, and each step's guard (`AtMostOnce`, a check). A definition stores them as its `manifest`.
+- The generator reads each step, signal, timer, variable, and child name passed as a constant or an interpolated string (a hole is written `{}`), in the handler and in the methods of the same project it hands its `JobContext` to, and each step's guard (`atMostOnce: true`, a check). A definition stores them as its `manifest`.
 - The deploy reports a name the build adds, a name it removes, and a step whose guard changed. A removal is drift: under `ContractDriftMode.Warn` the deploy goes on and logs a warning, and under `Fail` it is refused until it runs with `--force`. An added name or a changed guard is reported and never refused.
 - A name built wholly at run time, such as a step named by a variable, cannot be read, and its kind is unknown. When the context reaches code the generator does not follow (a method with no body in the project, a virtual or interface call, one more than eight calls deep) or is stored where it cannot follow it, every kind is unknown. For each unknown kind the deploy says it could not establish compatibility for that job: unknown is never compatible and never a proof, so it refuses nothing there.
 - Names recorded by code that obtains the context without being handed it, through `IJobContextAccessor` or a [pipeline behavior](#pipeline-behaviors), are invisible to the build: the deploy neither reads nor flags them. Pass the context to such code, or keep its names stable by hand.

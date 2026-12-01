@@ -47,7 +47,7 @@ public sealed class DurableNameGeneratorTests
     {
         var text = NamesOf(
             """
-            await ctx.RunStepAsync("charge-card", step => Task.CompletedTask, o => o.AtMostOnce());
+            await ctx.RunStepAsync("charge-card", step => Task.CompletedTask, atMostOnce: true);
             await ctx.RunStepWithCheckAsync("ship", step => Task.CompletedTask, step => Task.FromResult(false));
             await ctx.WaitSignalAsync("approved");
             await ctx.SleepAsync("cool-down", TimeSpan.FromMinutes(1));
@@ -85,16 +85,16 @@ public sealed class DurableNameGeneratorTests
         Assert.Equal($"{{\"manifest\":1,\"names\":[{entry}],\"unknown\":[]}}", NamesOf(body));
 
     [Theory]
-    [InlineData("o => o.AtMostOnce()", "{\"guard\":\"at-most-once\",\"kind\":\"step\",\"name\":\"pay\"}")]
-    [InlineData("o => { o.AtMostOnce(); }", "{\"guard\":\"at-most-once\",\"kind\":\"step\",\"name\":\"pay\"}")]
-    [InlineData("null", "{\"kind\":\"step\",\"name\":\"pay\"}")]
-    [InlineData("_ => { }", "{\"kind\":\"step\",\"name\":\"pay\"}")]
-    [InlineData("o => { if (n > 0) o.AtMostOnce(); }", "{\"guard\":\"unknown\",\"kind\":\"step\",\"name\":\"pay\"}")]
-    [InlineData("configure", "{\"guard\":\"unknown\",\"kind\":\"step\",\"name\":\"pay\"}")]
-    public void A_step_guard_is_read_from_its_options(string configure, string entry) =>
+    [InlineData("true", "{\"guard\":\"at-most-once\",\"kind\":\"step\",\"name\":\"pay\"}")]
+    [InlineData("atMostOnce: true", "{\"guard\":\"at-most-once\",\"kind\":\"step\",\"name\":\"pay\"}")]
+    [InlineData("false", "{\"kind\":\"step\",\"name\":\"pay\"}")]
+    [InlineData("atMostOnce: false", "{\"kind\":\"step\",\"name\":\"pay\"}")]
+    [InlineData("atMostOnce: n > 0", "{\"guard\":\"unknown\",\"kind\":\"step\",\"name\":\"pay\"}")]
+    [InlineData("once", "{\"guard\":\"unknown\",\"kind\":\"step\",\"name\":\"pay\"}")]
+    public void A_step_guard_is_read_from_its_flag(string atMostOnce, string entry) =>
         Assert.Equal(
             $"{{\"manifest\":1,\"names\":[{entry}],\"unknown\":[]}}",
-            NamesOf($"await ctx.RunStepAsync(\"pay\", step => Task.CompletedTask, {configure});")
+            NamesOf($"await ctx.RunStepAsync(\"pay\", step => Task.CompletedTask, {atMostOnce});")
         );
 
     [Theory]
@@ -239,6 +239,11 @@ public sealed class DurableNameGeneratorTests
         ""
     )]
     [InlineData("await ctx.RunStepAsync(\"pay\", NotGenerated.Body);", "{\"kind\":\"step\",\"name\":\"pay\"}", "")]
+    [InlineData(
+        "await ctx.RunStepAsync(\"pay\", NotGenerated.Body, atMostOnce: true);",
+        "{\"guard\":\"at-most-once\",\"kind\":\"step\",\"name\":\"pay\"}",
+        ""
+    )]
     [InlineData(
         "await ctx.RunStepWithCheckAsync(\"ship\", NotGenerated.Body, NotGenerated.Check);",
         "{\"guard\":\"check\",\"kind\":\"step\",\"name\":\"ship\"}",
@@ -392,7 +397,7 @@ public sealed class DurableNameGeneratorTests
             await ctx.WaitSignalAsync("b");
             await Variable(ctx);
             await Nothing(ctx);
-            await ctx.RunStepAsync("a", step => Task.CompletedTask, o => o.AtMostOnce());
+            await ctx.RunStepAsync("a", step => Task.CompletedTask, atMostOnce: true);
             await ctx.RunStepAsync("a", step => Task.CompletedTask);
             """,
             Helpers
@@ -400,7 +405,7 @@ public sealed class DurableNameGeneratorTests
         var reversed = NamesOf(
             """
             await ctx.RunStepAsync("a", step => Task.CompletedTask);
-            await ctx.RunStepAsync("a", step => Task.CompletedTask, o => o.AtMostOnce());
+            await ctx.RunStepAsync("a", step => Task.CompletedTask, atMostOnce: true);
             await Nothing(ctx);
             await Variable(ctx);
             await ctx.WaitSignalAsync("b");
@@ -540,7 +545,7 @@ public sealed class DurableNameGeneratorTests
                     string id,
                     string name,
                     int n,
-                    Action<StepOptionsBuilder> configure,
+                    bool once,
                     IStep step,
                     CancellationToken ct
                 )

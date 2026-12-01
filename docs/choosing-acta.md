@@ -343,7 +343,7 @@ control actions.
 - Keep platform clocks only when the organization already standardizes on them.
 - Add idempotency keys to platform-triggered jobs and user-triggered duplicate-prone jobs.
 - Use `JobContext.JobRef` in logger scopes for correlation.
-- Wrap side effects in durable steps so a retry skips the ones that completed; a crash before a step records its outcome can still repeat it, so the side effect needs the provider's idempotency key, a check (`RunStepWithCheckAsync`), or `AtMostOnce()`.
+- Wrap side effects in durable steps so a retry skips the ones that completed; a crash before a step records its outcome can still repeat it, so the side effect needs the provider's idempotency key, a check (`RunStepWithCheckAsync`), or `atMostOnce: true`.
 - Teach operators to start with `jobs_view`, `events_view`, the dashboard, and `jobs explain`.
 
 ## Rule of thumb

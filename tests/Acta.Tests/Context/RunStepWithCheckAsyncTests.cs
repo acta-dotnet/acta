@@ -25,7 +25,7 @@ public sealed class RunStepWithCheckAsyncTests
 
     [Theory]
     [InlineData("step => api.ChargeAsync(ct), step => api.FindCountAsync(ct)", "CS1662")]
-    [InlineData("step => api.ChargeAsync(ct), o => o.AtMostOnce()", "CS1061")]
+    [InlineData("step => api.ChargeAsync(ct), step => api.FindChargeAsync(ct), atMostOnce: true", "CS1739")]
     [InlineData("step => api.MaybeCountAsync(ct), step => api.FindCountAsync(ct)", "CS1662")]
     public void A_check_that_does_not_fit_its_step_does_not_compile(string arguments, string error)
     {

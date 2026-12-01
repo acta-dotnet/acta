@@ -38,7 +38,7 @@ These labs, in order, cover the model end to end:
 | Lab | What it proves |
 | --- | --- |
 | [`201-durable-checkout`](../learn/200-durable-execution/201-durable-checkout/) | The flagship: a checkout that waits on a review and a timer and re-enters from the top, each completed step replayed from its row. |
-| [`202-durable-step`](../learn/200-durable-execution/202-durable-step/), [`220-at-most-once-step`](../learn/200-durable-execution/220-at-most-once-step/) | Recorded step outcomes; refusing unsafe replay with `AtMostOnce()`. |
+| [`202-durable-step`](../learn/200-durable-execution/202-durable-step/), [`220-at-most-once-step`](../learn/200-durable-execution/220-at-most-once-step/) | Recorded step outcomes; refusing unsafe replay with `atMostOnce: true`. |
 | [`109-continuous-synchronization`](../learn/100-scheduling/109-continuous-synchronization/) | One permanent job keeps an external system synchronized: a firing every five seconds applies one bounded batch and returns the job to `Idle`; the watermark is a durable variable on the job, and it and Acta's schedule cursor move apart; a worker killed after a batch is reclaimed and the next execution continues at the watermark. |
 | [`103-multiple-schedules`](../learn/100-scheduling/103-multiple-schedules/), [`106-schedule-misfire`](../learn/100-scheduling/106-schedule-misfire/) | Recurring work on one stable row; explicit misfire policy. |
 | [`705-worker-crash-recovery`](../learn/700-topology-and-deployment/705-worker-crash-recovery/) | Leaderless recovery after a real process kill. |

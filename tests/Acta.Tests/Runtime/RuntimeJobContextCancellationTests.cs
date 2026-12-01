@@ -28,7 +28,7 @@ public sealed class RuntimeJobContextCancellationTests
                     await attempt.CancelAsync();
                     attempt.Token.ThrowIfCancellationRequested();
                 },
-                options => options.AtMostOnce()
+                atMostOnce: true
             )
         );
 
@@ -52,7 +52,7 @@ public sealed class RuntimeJobContextCancellationTests
                     await own.CancelAsync();
                     own.Token.ThrowIfCancellationRequested();
                 },
-                options => options.AtMostOnce()
+                atMostOnce: true
             )
         );
 
@@ -90,7 +90,7 @@ public sealed class RuntimeJobContextCancellationTests
         using var attempt = new CancellationTokenSource();
         var ctx = Context(db, attempt.Token);
 
-        await ctx.RunStepAsync("late-step", step => attempt.CancelAsync(), options => options.AtMostOnce());
+        await ctx.RunStepAsync("late-step", step => attempt.CancelAsync(), atMostOnce: true);
 
         var completion = Assert.Single(db.Calls, call => call.Stem == "CompleteJobStep");
         Assert.True(completion.Get(ActaSchema.Sql.StepSucceeded));

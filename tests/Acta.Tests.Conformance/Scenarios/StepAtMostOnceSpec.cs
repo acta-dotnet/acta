@@ -26,7 +26,7 @@ internal static class AtMostOnceStepHandler
                 BodyInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
                 return Task.CompletedTask;
             },
-            o => o.AtMostOnce()
+            atMostOnce: true
         );
 
     /// <summary>What the wait inside an at-most-once body threw at the call, per job id.</summary>
@@ -46,7 +46,7 @@ internal static class AtMostOnceStepHandler
                 CheckoutInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
                 return RunOutcomeUnknownAsync(ctx, ct);
             },
-            o => o.AtMostOnce()
+            atMostOnce: true
         );
 
     /// <summary>A charge whose call timed out after the request left, so the body cannot tell whether it went through.</summary>
@@ -58,7 +58,7 @@ internal static class AtMostOnceStepHandler
                 BodyInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
                 throw new OutcomeUnknownException("The capture timed out after the request left.", new TimeoutException());
             },
-            o => o.AtMostOnce()
+            atMostOnce: true
         );
 
     public static Task RunWaitInsideAsync(JobContext ctx, CancellationToken ct) =>
@@ -76,7 +76,7 @@ internal static class AtMostOnceStepHandler
                     throw;
                 }
             },
-            o => o.AtMostOnce()
+            atMostOnce: true
         );
 
     // A wait begun outside the body whose control flow the body ends with, as a wait started before the step and awaited
@@ -93,7 +93,7 @@ internal static class AtMostOnceStepHandler
             carried = ex;
         }
 
-        await ctx.RunStepAsync(StepName, step => Task.FromException(carried!), o => o.AtMostOnce());
+        await ctx.RunStepAsync(StepName, step => Task.FromException(carried!), atMostOnce: true);
     }
 
     public static async Task RunCaughtAsync(JobContext ctx, CancellationToken ct)
@@ -155,7 +155,7 @@ public sealed class AtMostOnceStepManifest : IJobManifest
 }
 
 /// <summary>
-/// Conformance for at-most-once steps (<c>ctx.RunStepAsync(..., o =&gt; o.AtMostOnce())</c>). The body
+/// Conformance for at-most-once steps (<c>ctx.RunStepAsync(..., atMostOnce: true)</c>). The body
 /// runs zero or one times, never twice: a first invocation still runs, but a step re-entered on replay
 /// while still pending (a worker died after <c>start_job_step</c> recorded the pending row and before
 /// <c>complete_job_step</c>) is not re-invoked. Instead the step terminalizes <c>Interrupted</c> and

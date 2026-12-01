@@ -20,7 +20,7 @@ public sealed class RunStepAsyncOverloadTests
             ct.ThrowIfCancellationRequested();
         });
 
-        Assert.Equal(StepOptions.Inherit, Assert.Single(ctx.Steps).Options);
+        Assert.False(Assert.Single(ctx.Steps).AtMostOnce);
     }
 
     [Fact]

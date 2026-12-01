@@ -233,7 +233,7 @@ or a sleep ends the attempt the same way the first time and answers from its rec
 lines after it do run, in a later execution.
 
 For side effects where a duplicate is worse than an ambiguous interruption (a payment capture),
-`AtMostOnce()` runs the body zero-or-one times and hands the handler an explicit interrupted state to
+`atMostOnce: true` runs the body zero-or-one times and hands the handler an explicit interrupted state to
 reconcile. A body that throws fails the step for good: every later attempt throws `StepFailedException`
 for it without running the body, so left uncaught it fails the job at once; catch it where the job can
 go on, and an operator restart runs the step again. A body that cannot know the outcome, a timeout after
@@ -569,7 +569,7 @@ must be refused, and give an enum a first value that grants nothing (`Unset`).
   that succeeded on Monday returns Monday's result on Tuesday, and Monday's signal answers Tuesday's
   wait. Put the period in the step or signal name (`$"invoice-{period}"`), or call `ctx.ResetStateAsync` as the handler's last action so the next fire
   starts clean. Never at the top: a reset there also runs on every retry and replay of the same fire,
-  erasing its own progress, so succeeded steps run again and an `AtMostOnce` body can run twice. The reset clears
+  erasing its own progress, so succeeded steps run again and an at-most-once body can run twice. The reset clears
   variables too, so a watermark carried across fires is written after it, as the last line. A fire that fails for
   good never reaches its reset and leaves its steps to the next one, so name a fire's steps by the fire:
   `$"plan.f{ctx.FiringId:N}"`, since a GUID's hex can start with a digit and a name segment cannot.

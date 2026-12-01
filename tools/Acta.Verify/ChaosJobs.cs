@@ -54,7 +54,7 @@ public sealed class ChaosJobs(IJobs jobs)
                 await ctx.NoteAsync("charge-body");
                 await Task.Delay(input.WorkMs, ct);
             },
-            options => options.AtMostOnce()
+            atMostOnce: true
         );
         return Hash(input.Key);
     }

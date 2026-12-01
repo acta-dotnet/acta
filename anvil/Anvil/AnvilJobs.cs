@@ -196,7 +196,7 @@ public static class AtMostOnceChargeJob
                 await ctx.NoteAsync("charge-body");
                 await Task.Delay(input.WorkMs, ct);
             },
-            options => options.AtMostOnce()
+            atMostOnce: true
         );
 
         return $"charged: {input.Label}";

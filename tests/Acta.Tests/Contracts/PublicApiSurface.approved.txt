@@ -1361,7 +1361,7 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task RescheduleAsync(System.TimeSpan delay, System.String? reasonMessage = null)
     System.Threading.Tasks.Task RescheduleUntilAsync(System.DateTimeOffset resumeAtUtc, System.String? reasonMessage = null)
     System.Threading.Tasks.Task ResetStateAsync()
-    System.Threading.Tasks.Task RunStepAsync(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task> body, System.Action<Acta.StepOptionsBuilder>? configure = null)
+    System.Threading.Tasks.Task RunStepAsync(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task> body, System.Boolean atMostOnce = false)
     System.Threading.Tasks.Task RunStepWithCheckAsync(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task> body, System.Func<Acta.StepContext, System.Threading.Tasks.Task<System.Boolean>> check)
     System.Threading.Tasks.Task RunWithLockAsync(System.String key, System.Func<System.Threading.Tasks.Task> action, System.Nullable<System.TimeSpan> timeout = null)
     System.Threading.Tasks.Task SetProgressAsync<T>(T value)
@@ -1404,7 +1404,7 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task<T?> GetVariableOrDefaultAsync<T>(System.String name)
     System.Threading.Tasks.Task<T?> WaitSignalAsync<T>(System.String name)
     System.Threading.Tasks.Task<TResult> GetChildResultAsync<TResult>(Acta.JobLookup child) where TResult : notnull
-    System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Action<Acta.StepOptionsBuilder>? configure = null)
+    System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Boolean atMostOnce = false)
     System.Threading.Tasks.Task<TResult> RunStepWithCheckAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Func<Acta.StepContext, System.Threading.Tasks.Task<System.Nullable<TResult>>> check) where TResult : struct
     System.Threading.Tasks.Task<TResult> RunStepWithCheckAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult?>> check) where TResult : class?
     System.Threading.Tasks.Task<TResult> RunWithLockAsync<TResult>(System.String key, System.Func<System.Threading.Tasks.Task<TResult>> action, System.Nullable<System.TimeSpan> timeout = null)
@@ -2670,11 +2670,6 @@ sealed class Acta.StepFailedException : Acta.ActaException
 sealed class Acta.StepInterruptedException : Acta.ActaException
     .ctor(System.String stepName)
     System.String StepName { get; }
-sealed record Acta.StepOptions
-    System.Boolean AtMostOnce { get;init; }
-    static readonly Acta.StepOptions Inherit
-sealed class Acta.StepOptionsBuilder
-    Acta.StepOptionsBuilder AtMostOnce()
 sealed class Acta.StepResultContractMismatchException : Acta.ActaException
     .ctor(System.String stepName, System.Type expectedType, System.Exception innerException)
     System.String StepName { get; }

@@ -33,7 +33,7 @@ public sealed class RecordAfterCancelSpec : ActaRuntimeTestBase<ConformanceFixtu
                 attempt.Entry.Cancel();
                 return Task.FromResult(42);
             },
-            step => step.AtMostOnce()
+            atMostOnce: true
         );
 
         Assert.Equal(42, charged);

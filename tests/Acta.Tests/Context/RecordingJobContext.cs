@@ -4,7 +4,7 @@ namespace Acta.Tests.Context;
 /// In-memory JobContext double for the Map and WaitChildren sugar and for step overload tests: records
 /// the order of child starts and child waits, hands every start a fresh sequential id, and resolves
 /// each wait from a seeded per-child-name status (defaulting to Succeeded); also records every step
-/// invocation's resolved <see cref="StepOptions"/> and runs its body inline. No database, no
+/// invocation's at-most-once flag and runs its body inline. No database, no
 /// substrate; only the child-job, step, variable and lock sinks are implemented, the rest throw.
 /// </summary>
 internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? seeded = null) : JobContext
@@ -25,8 +25,8 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
     /// <summary>Raw child enqueue requests in start order.</summary>
     public List<EnqueueJobRequest> RawStarted { get; } = [];
 
-    /// <summary>Steps invoked, in order: name, the resolved <see cref="StepOptions"/> each call forwarded, and whether it carried a check.</summary>
-    public List<(string Name, StepOptions Options, bool Checked)> Steps { get; } = [];
+    /// <summary>Steps invoked, in order: name, the at-most-once flag each call forwarded, and whether it carried a check.</summary>
+    public List<(string Name, bool AtMostOnce, bool Checked)> Steps { get; } = [];
 
     /// <summary>Seeded value <see cref="ReadChildResultCoreAsync{TResult}"/> returns, when it matches <c>TResult</c>.</summary>
     public object? SeededChildResult { get; set; }
@@ -179,24 +179,24 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
     private protected override async Task RunStepCoreAsync(
         string name,
         Func<StepContext, Task> body,
-        StepOptions options,
+        bool atMostOnce,
         Func<StepContext, Task<bool>>? check,
         CancellationToken ct
     )
     {
-        Steps.Add((name, options, check is not null));
+        Steps.Add((name, atMostOnce, check is not null));
         await body(Step(name));
     }
 
     private protected override async Task<TResult> RunStepCoreAsync<TResult>(
         string name,
         Func<StepContext, Task<TResult>> body,
-        StepOptions options,
+        bool atMostOnce,
         Func<StepContext, Task<(bool Found, TResult Value)>>? check,
         CancellationToken ct
     )
     {
-        Steps.Add((name, options, check is not null));
+        Steps.Add((name, atMostOnce, check is not null));
         return await body(Step(name));
     }
 

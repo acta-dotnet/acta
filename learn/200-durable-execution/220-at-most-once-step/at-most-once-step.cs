@@ -172,7 +172,7 @@ namespace Acta.Learn.AtMostOnceStep
                         Console.Out.Flush();
                         Environment.FailFast("Intentional at-most-once lab crash after the external side effect.");
                     },
-                    options => options.AtMostOnce()
+                    atMostOnce: true
                 );
                 // learn: end
             }

@@ -989,7 +989,7 @@ code may run again. Succeeded durable steps return their stored results; an in-p
 outcome was not recorded follows its configured semantics.
 
 External systems are not rolled back. Use idempotency keys, a step with a check, reconciliation, or
-carefully selected `AtMostOnce()` steps when duplicate execution is worse than an ambiguous outcome.
+carefully selected at-most-once steps when duplicate execution is worse than an ambiguous outcome.
 
 ### …the external call succeeds but Acta cannot record completion?
 

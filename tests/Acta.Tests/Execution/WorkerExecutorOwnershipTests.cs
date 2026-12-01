@@ -50,7 +50,7 @@ public sealed class WorkerExecutorOwnershipTests
                 ctx.RunStepAsync(
                     WorkerExecutorHarness.StepName,
                     static step => Task.FromException(new InvalidOperationException("boom")),
-                    o => o.AtMostOnce()
+                    atMostOnce: true
                 )
         );
 
