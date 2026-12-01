@@ -371,8 +371,8 @@ public static class ActaServiceCollectionExtensions
         var contractRegistry = JobContractRegistry.Build(builder.Catalogs);
         services.AddSingleton(contractRegistry);
 
-        // Descriptor index: (namespace, job name) -> generated descriptor, backing IDefinitions.GetInputTemplateAsync.
-        // Same catalogs again, so an enqueue-only host answers for every job it references.
+        // Descriptor index: (namespace, job name) -> generated descriptor, backing the type checks of typed reads.
+        // Same catalogs again, so an enqueue-only host checks every job it references.
         services.AddSingleton(JobDescriptorRegistry.Build(builder.Catalogs));
 
         // The reflection-off JSON check of every declared job. It rides JobsOptions validation because every host runs

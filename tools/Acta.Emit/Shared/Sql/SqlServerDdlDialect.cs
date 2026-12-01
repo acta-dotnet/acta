@@ -218,6 +218,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
                 default_input_format_id              TINYINT       NOT NULL,
                 default_input                        VARBINARY(MAX) NULL,
                 manifest                             VARCHAR(MAX)  NOT NULL,
+                input_template_json                  NVARCHAR(MAX) NULL,
                 PRIMARY KEY (definition_name)
             );');
             GO

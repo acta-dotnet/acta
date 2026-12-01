@@ -36,5 +36,6 @@ internal sealed record DefinitionValues(
     string? DisplayName,
     string? Description,
     string DefinitionHash,
-    string Manifest
+    string Manifest,
+    string? InputTemplateJson
 );

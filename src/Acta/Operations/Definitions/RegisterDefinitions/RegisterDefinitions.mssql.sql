@@ -54,6 +54,7 @@ BEGIN TRY
         description = src.description,
         definition_hash = src.definition_hash,
         manifest = src.manifest,
+        input_template_json = src.input_template_json,
         modified_at_utc = @stamp,
         version = jd.version + 1
     -- Every read of definitions seeks the namespace's names (docs/sql-internals.md, "Locking reads seek").
@@ -85,7 +86,7 @@ BEGIN TRY
         display_name, description,
         definition_hash, created_deployment_version,
         created_at_utc, modified_at_utc, version,
-        manifest
+        manifest, input_template_json
     )
     SELECT
         @p_namespace_id,
@@ -124,7 +125,8 @@ BEGIN TRY
         @now,
         @stamp,
         0,
-        src.manifest
+        src.manifest,
+        src.input_template_json
     FROM @p_definitions src
     WHERE NOT EXISTS (
         SELECT 1 FROM {{schema}}.definitions jd WITH (FORCESEEK (ux_definitions_namespace_name (namespace_id, definition_name)))

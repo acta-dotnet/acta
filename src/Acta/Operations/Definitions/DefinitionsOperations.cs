@@ -52,7 +52,7 @@ internal sealed class DefinitionsOperations(
         string jobNamespace,
         string jobName,
         CancellationToken ct = default
-    ) => Task.FromResult(getDefinitionInputTemplate.Handle(new GetDefinitionInputTemplateQuery(jobNamespace, jobName)));
+    ) => getDefinitionInputTemplate.HandleAsync(new GetDefinitionInputTemplateQuery(jobNamespace, jobName), ct);
 
     /// <summary>
     /// Registers a namespace's whole definitions set and answers each descriptor's definition id; a steady-state restart

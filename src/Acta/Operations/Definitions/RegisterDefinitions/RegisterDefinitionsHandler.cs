@@ -248,6 +248,7 @@ internal sealed class RegisterDefinitionsHandler(
             contract.ResultFormatName,
             lane,
             manifest,
+            descriptor.InputTemplateJson,
         ];
 
         // The schedules as the descriptor carries them, in name order, so reordering the attributes changes nothing. A
@@ -306,7 +307,8 @@ internal sealed class RegisterDefinitionsHandler(
             DisplayName: displayName,
             Description: description,
             DefinitionHash: definitionHash,
-            Manifest: manifest
+            Manifest: manifest,
+            InputTemplateJson: descriptor.InputTemplateJson
         );
     }
 }

@@ -549,6 +549,10 @@
         {
           "Name": "manifest",
           "Signature": "AsciiString|-1|0|0|False|None||coded=False|codeKind=|caseExact=False"
+        },
+        {
+          "Name": "input_template_json",
+          "Signature": "UnicodeString|-1|0|0|True|None||coded=False|codeKind=|caseExact=False"
         }
       ],
       "Indexes": [
@@ -1099,6 +1103,10 @@
           "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=False"
         },
         {
+          "Name": "namespace_aliases",
+          "Signature": "AsciiString|256|0|0|True|None||coded=False|codeKind=|caseExact=False"
+        },
+        {
           "Name": "owner_team",
           "Signature": "UnicodeString|512|0|0|True|None||coded=False|codeKind=|caseExact=False"
         },
@@ -1592,7 +1600,7 @@
       "claim_jobs": "45f1239e9479d340270e3f6e568298e32f86697e9b03eccea4a1ad35ed4028c2",
       "complete_executions": "c0e45cba41ce5e600f53f2f19ed937eec3b15b221151333ad462e97e48f930c6",
       "complete_job_step": "de1e660180326bbcdeeaede49ee830b32e6176dd88771569b19769ae98b6c6ac",
-      "definitions_view": "8a12c6bc7f04f3cd2cf9f3491c5a213f291af908306c111ac749c28040838962",
+      "definitions_view": "c769a65afb65a4fb36a5304469f58718d6ddca9c11cb6b1f434aa2507f0f951d",
       "deployments_view": "96fc0284fb1f47ce344419e633b8f89ade24ded7c4a118d0a514015548affa63",
       "enqueue_job": "b9e6ef3927a6b78f5e0b571dfdf66e30b93fa849aef6bd76923742a20fc6e7d3",
       "enqueue_jobs": "0387b70f1a3244cae9bc424a505098fdc56a3732f33a4a8785d69cfeedec1273",
@@ -1618,7 +1626,7 @@
       "claim_jobs": "836339dd22b580ea99bfffaa41203775c1735e5115178c5f7809115522844ce5",
       "complete_executions": "6870642eab19356254a98d494b31eca266a1d7c23ccef05342e8ad69869e23e4",
       "complete_job_step": "6eb96e75857c19ae0ade9893a364c3bba9f2de32c8c0cbd4f32c77ddf449162c",
-      "definitions_view": "2afc369093cc7c7a09144b9173cb91fc9640fd4556e596c479ee4e90e0e48afe",
+      "definitions_view": "947aa108ec79a4967ec92d6330b565d88aeb679c54bf3922b7e5083f4d3b452f",
       "deployments_view": "6c8ab23e15969f1ec2d9116019d27f88d713c0b218d13ddd68390e04d74c513a",
       "enqueue_job": "c4cdaceaa0fd8277bb121118b41c8ab2e9bde2dc918054ae91cc5bb8db8bf78b",
       "enqueue_jobs": "d6101264a7a060bcc59fc13dcfc8149bca783c9d7b57c31838c19a2050fc1022",
@@ -1639,7 +1647,7 @@
       "alerts_view": "cef158903005e54de1b00fb7e98c4d277e5aba26871dcd56a5bc8e34a4563164",
       "calendars_view": "a7f297cd7b1aac0c26d4fdeed14f3b66ba4ec4fe911fadc8a89a9ad3fcc575b2",
       "checkpoints_view": "1d6809d4774b8f359786555484862f48e07d6a7d839cd8f11a86da31ade63144",
-      "definitions_view": "35b3bb4f1e67bbc0efbfa1ab27b261e516ef2e2c74f91ad6c8cafa3a44fde559",
+      "definitions_view": "98b00b99acef3b635da43161b7b2f251286084f7f6927019eaf530bcdee521fb",
       "deployments_view": "0dedc9b2b0447dacab93f35b0cd4ab2341d51288d237257af8ba54b03b682ec1",
       "events_view": "5257d252ebccb197803c0a368fcb35804497a7e5e3c56637f1027a5057527a16",
       "jobs_view": "457e9a0251a30b2de2279f082bbe9ce11aac39e5aa6fabe7bee5ebd2b327a67a",

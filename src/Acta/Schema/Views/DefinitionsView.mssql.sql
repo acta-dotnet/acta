@@ -61,6 +61,7 @@ SELECT
     d.created_at_utc,
     d.modified_at_utc,
     d.version,
-    d.manifest
+    d.manifest,
+    d.input_template_json
 FROM {{schema}}.definitions AS d
 JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = d.namespace_id

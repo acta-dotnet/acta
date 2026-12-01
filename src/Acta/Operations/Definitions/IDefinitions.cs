@@ -49,10 +49,10 @@ public interface IDefinitions
     Task<ListDefinitionsResponse> ListAsync(ListDefinitionsQuery query, CancellationToken ct = default);
 
     /// <summary>
-    /// The input contract of a registered job, read from the in-process generated manifest: no
-    /// database round-trip, no reflection. Returns null when this host has not registered the job's
-    /// manifest (an enqueue-only dashboard pointed at a shared ledger), so callers degrade quietly. The key is trimmed and
-    /// folded to lowercase as every name is, and one that is no name throws <see cref="InvalidQueryException"/>.
+    /// The input contract of a deployed job, as its deploy stored it with the definition: one database read, so a host
+    /// without the job's code (an enqueue-only dashboard pointed at a shared ledger) answers it too. Returns null when no
+    /// definition of that name is stored in the namespace, so callers degrade quietly. The key is trimmed and folded to
+    /// lowercase as every name is, and one that is no name throws <see cref="InvalidQueryException"/>.
     /// </summary>
     Task<GetDefinitionInputTemplateResponse?> GetInputTemplateAsync(string jobNamespace, string jobName, CancellationToken ct = default);
 }

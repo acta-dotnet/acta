@@ -24,6 +24,10 @@ internal sealed class NamespaceEntity : IEntity<int>
     [DbColumn("namespace_name", DbKind.AsciiString, Size = 128)]
     public string NamespaceName { get; init; } = default!;
 
+    /// <summary>The other names the namespace answers to, comma-delimited; written only by hand.</summary>
+    [DbColumn("namespace_aliases", DbKind.AsciiString, Size = 256)]
+    public string? Aliases { get; init; }
+
     /// <summary>
     /// Owning team identifier surfaced on operator dashboards. Unicode-capable.
     /// </summary>

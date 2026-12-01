@@ -330,6 +330,7 @@
   - A dry run under Fail exits 1 and says the deploy would be refused
   - A deploy warns once, after its commit, that a recurring job stays paused, and a dry run warns of nothing
   - A changed input type under Fail is refused with nothing written, and --force deploys it
+  - A changed input template under Fail is no drift: the deploy rewrites the definition and warns of nothing
   - --force deploys the removal under Fail, and the event holds forced and the name changes
   - A rollback under Fail deploys the earlier build with --force alone
   - migrate under Fail exits 1 on a removal, and migrate --force deploys it
@@ -447,6 +448,13 @@
 - **Contract:** ListDefinitionManifests answers the stored manifest of each named definition in one namespace, and nothing for a name with no definition there.
 - **Guarantees:**
   - The read answers each named definition's manifest and nothing for a name with no definition
+
+### A definition stores the input template its build carries
+- **Contract:** Stores the descriptor's input template as given, or none, and hashes it, so a changed template rewrites the definition.
+- **Guarantees:**
+  - A definition stores its descriptor's input template as the descriptor carries it
+  - A descriptor without a template stores none
+  - A changed template changes the definition, its version, and its stored template
 
 ### A definition stores the durable names its build read
 - **Contract:** Stores the descriptor's durable-name manifest as given, or every kind unknown, and hashes it, so changed names change the definition.
@@ -1917,13 +1925,13 @@
   - A registered name resolves to its definition's catalog id
   - An unknown name, a prefix of a registered name, and a name from another namespace resolve to null
 
-### The input template comes from this host's generated manifest
-- **Contract:** GetDefinitionInputTemplate returns a registered job's input type, format, and JSON skeleton from this host's manifest, and null for a job it did not register.
+### The input template comes from the stored definition
+- **Contract:** GetDefinitionInputTemplate answers a deployed job's input type, format, and JSON skeleton from its stored definition on any host, and null for a job with none.
 - **Guarantees:**
   - A Json job reports its input type, format, and a skeleton of its members
   - A job that takes no input reports the NoInput type and no skeleton
-  - An unknown job or a namespace this host did not register reads null
-  - A definition stored by another host but absent from this manifest reads null
+  - An unknown job or a namespace no deploy wrote reads null
+  - A definition another build deployed answers its stored template on a host without its descriptor
 
 ### GetDefinitionPerformance counts by interval, outcome, duration and wait
 - **Contract:** GetDefinitionPerformance counts succeeded and failed executions with a duration, by interval and two-figure duration and wait, newest first up to its limit.
@@ -3414,6 +3422,7 @@
 | `GetCalendarPublication` | yes | yes | yes |
 | `GetCalendarVersion` | yes | yes | yes |
 | `GetDefinition` | yes | yes | yes |
+| `GetDefinitionInputTemplate` | yes | yes | yes |
 | `GetDefinitionPerformance` | yes | yes | yes |
 | `GetJob` | yes | yes | yes |
 | `GetJobCheckpointValue` | yes | yes | yes |

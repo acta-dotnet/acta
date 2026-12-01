@@ -123,7 +123,8 @@ CREATE TABLE IF NOT EXISTS {{schema}}.definitions (
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     version integer DEFAULT 0 NOT NULL,
-    manifest text NOT NULL
+    manifest text NOT NULL,
+    input_template_json text NULL
     , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts >= 1)
     , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override >= 1)
     , CONSTRAINT ck_definitions_execution_timeout CHECK (execution_timeout_seconds > 0)
@@ -281,6 +282,7 @@ CREATE INDEX IF NOT EXISTS {{schema}}.ix_locks_reclaim_expired ON {{schema}}_loc
 CREATE TABLE IF NOT EXISTS {{schema}}.namespaces (
     namespace_id integer PRIMARY KEY AUTOINCREMENT,
     namespace_name text NOT NULL,
+    namespace_aliases text NULL,
     owner_team text NULL,
     description text NULL,
     namespace_status_code integer NOT NULL,
@@ -584,7 +586,8 @@ SELECT
     strftime('%Y-%m-%dT%H:%M:%fZ', d.created_at_utc / 1000.0, 'unixepoch') AS created_at_utc,
     strftime('%Y-%m-%dT%H:%M:%fZ', d.modified_at_utc / 1000.0, 'unixepoch') AS modified_at_utc,
     d.version,
-    d.manifest
+    d.manifest,
+    d.input_template_json
 FROM {{schema}}.definitions AS d
 JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = d.namespace_id;
 
@@ -802,5 +805,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261130090950_init', {{content_hash}})
+VALUES ('M20261201160420_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

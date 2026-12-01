@@ -59,12 +59,12 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | `CancelDefinitionJobs` | · | · | · | inline | `checkpoints`, `events`, `jobs_state`, `lanes`, `schedules_state` | `CancelDefinitionJobsSpec` |
 | `GetDefinition` | `IDefinitions.GetAsync` | `GET /definitions/{jobNamespace}/{jobName}` (`getDefinition`, `acta.read`) | · | inline | · | `GetDefinitionSpec` |
 | `GetDefinitionId` | · | · | · | · | · | `GetDefinitionIdSpec` |
-| `GetDefinitionInputTemplate` | `IDefinitions.GetInputTemplateAsync` | `GET /definitions/{jobNamespace}/{jobName}/input-template` (`getDefinitionInputTemplate`, `acta.read`) | · | · | · | `GetDefinitionInputTemplateSpec` |
+| `GetDefinitionInputTemplate` | `IDefinitions.GetInputTemplateAsync` | `GET /definitions/{jobNamespace}/{jobName}/input-template` (`getDefinitionInputTemplate`, `acta.read`) | · | inline | · | `GetDefinitionInputTemplateSpec` |
 | `GetDefinitionPerformance` | `IDefinitions.GetPerformanceAsync` | `GET /definitions/{jobNamespace}/{jobName}/performance` (`getDefinitionPerformance`, `acta.read`) | · | inline | · | `GetDefinitionPerformanceSpec` |
 | `ListDefinitionContracts` | · | · | · | inline | · | `ListDefinitionContractsSpec` |
 | `ListDefinitionManifests` | · | · | · | inline | · | `ListDefinitionManifestsSpec` |
 | `ListDefinitions` | `IDefinitions.ListAsync` | `GET /definitions` (`listDefinitions`, `acta.read`) | · | inline | · | `ListDefinitionsFilterMatrixSpec`, `ListDefinitionsSpec` |
-| `RegisterDefinitions` | · | · | · | inline | `definitions` | `RegisterDefinitionsManifestSpec`, `RegisterDefinitionsRetentionSpec`, `RegisterDefinitionsSpec` |
+| `RegisterDefinitions` | · | · | · | inline | `definitions` | `RegisterDefinitionsInputTemplateSpec`, `RegisterDefinitionsManifestSpec`, `RegisterDefinitionsRetentionSpec`, `RegisterDefinitionsSpec` |
 | `RetireDefinition` | `IDefinitions.RetireAsync` | `POST /definitions/{jobNamespace}/{jobName}/retire` (`retireDefinition`, `acta.admin`) | · | inline | `checkpoints`, `definitions`, `events`, `jobs_state`, `schedules`, `schedules_state` | `RetireDefinitionSlotSpec`, `RetireDefinitionSpec` |
 | `UpdateDefinitionOverrides` | `IDefinitions.UpdateOverridesAsync` | `PUT /definitions/{jobNamespace}/{jobName}/overrides` (`updateDefinitionOverrides`, `acta.admin`) | · | inline | `definitions`, `events`, `jobs`, `jobs_state` | `UpdateDefinitionOverridesBindMatrixSpec`, `UpdateDefinitionOverridesSpec` |
 

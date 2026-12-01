@@ -195,6 +195,7 @@ internal static class SqlServerTableParameters
         new("default_input_format_id", SqlDbType.TinyInt),
         new("default_input", SqlDbType.VarBinary, -1),
         new("manifest", SqlDbType.VarChar, -1),
+        new("input_template_json", SqlDbType.NVarChar, -1),
     ];
 
     internal static IEnumerable<SqlDataRecord>? BuildDefinitionRecords(IReadOnlyList<DefinitionValues> rows)
@@ -237,6 +238,7 @@ internal static class SqlServerTableParameters
                 record.SetByte(28, row.DefaultInputFormatId);
                 SetBytesOrNull(record, 29, row.DefaultInput, row.DefaultInputFormatId != 0);
                 record.SetString(30, row.Manifest);
+                SetNullableString(record, 31, row.InputTemplateJson);
                 yield return record;
             }
         }

@@ -431,4 +431,12 @@ internal sealed class DefinitionEntity : IEntity<int>
     /// </summary>
     [DbColumn("manifest", DbKind.AsciiString, Size = -1)]
     public string Manifest { get; internal set; } = default!;
+
+    /// <summary>
+    /// The JSON skeleton of the job's input, as the deploying build's descriptor carries it in <c>InputTemplateJson</c>;
+    /// NULL when the descriptor has none. Code-owned and part of <see cref="DefinitionHash"/>, so a build whose template
+    /// changed rewrites the definition, but no part of the contract a deploy compares for drift.
+    /// </summary>
+    [DbColumn("input_template_json", DbKind.UnicodeString, Size = -1)]
+    public string? InputTemplateJson { get; internal set; }
 }

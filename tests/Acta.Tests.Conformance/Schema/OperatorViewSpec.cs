@@ -44,7 +44,7 @@ public sealed class OperatorViewSpec : ActaRuntimeTestBase<ConformanceFixture, J
             + "alert_profile_effective alert_profile_code alert_profile_code_override alert_profile_code_effective "
             + "firing_failure_policy firing_failure_policy_code scheduled_delivery scheduled_delivery_code alert_channel_name "
             + "alert_channel_name_override alert_channel_name_effective runbook_url runbook_url_override runbook_url_effective "
-            + "created_at_utc modified_at_utc version manifest",
+            + "created_at_utc modified_at_utc version manifest input_template_json",
         ["deployments_view"] = "namespace_name deployment_version created_at_utc",
         ["events_view"] =
             "event_id created_at_utc namespace_name namespace_id entity entity_code entity_id event event_code definition_id "

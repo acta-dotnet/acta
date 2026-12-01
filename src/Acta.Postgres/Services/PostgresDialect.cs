@@ -394,6 +394,7 @@ internal sealed class PostgresDialect : ISqlDialect
         AddArray(postgres, "@p_d_definition_hash", NpgsqlDbType.Varchar, definitionHashes);
         AddArray(postgres, "@p_d_lane_name", NpgsqlDbType.Varchar, rows.Select(row => row.LaneName).ToArray());
         AddArray(postgres, "@p_d_manifest", NpgsqlDbType.Text, rows.Select(row => row.Manifest).ToArray());
+        AddArray(postgres, "@p_d_input_template_json", NpgsqlDbType.Text, rows.Select(row => row.InputTemplateJson).ToArray());
     }
 
     public void BindRegisterSchedules(

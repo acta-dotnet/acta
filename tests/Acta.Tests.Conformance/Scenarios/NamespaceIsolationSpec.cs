@@ -372,6 +372,9 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         await other.Check("map a job's lineage", async t => Assert.NotNull(await Jobs.GetLineageMapAsync(parent, ct: t)));
         var definitions = Services.GetRequiredService<IDefinitions>();
         await other.Check("read a definition", async t => Assert.NotNull(await definitions.GetAsync(TestNamespace, "add-numbers", t)));
+        await other.Check("read a definition's input template", async t =>
+            Assert.NotNull(await definitions.GetInputTemplateAsync(TestNamespace, "add-numbers", t))
+        );
         await other.Check("list the namespace's definitions", t =>
             definitions.ListAsync(new ListDefinitionsQuery(JobNamespace: TestNamespace, IncludeTotal: true), t)
         );

@@ -138,7 +138,8 @@ CREATE TABLE {{schema}}.definitions (
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL,
-    manifest varchar(max) NOT NULL
+    manifest varchar(max) NOT NULL,
+    input_template_json nvarchar(max) NULL
     , CONSTRAINT pk_definitions PRIMARY KEY (definition_id)
     , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts >= 1)
     , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override >= 1)
@@ -327,6 +328,7 @@ BEGIN
 CREATE TABLE {{schema}}.namespaces (
     namespace_id int IDENTITY(1,1) NOT NULL,
     namespace_name varchar(128) NOT NULL,
+    namespace_aliases varchar(256) NULL,
     owner_team nvarchar(512) NULL,
     description nvarchar(512) NULL,
     namespace_status_code tinyint NOT NULL,
@@ -625,6 +627,7 @@ EXEC(N'CREATE TYPE {{schema}}.register_definitions AS TABLE (
     default_input_format_id              TINYINT       NOT NULL,
     default_input                        VARBINARY(MAX) NULL,
     manifest                             VARCHAR(MAX)  NOT NULL,
+    input_template_json                  NVARCHAR(MAX) NULL,
     PRIMARY KEY (definition_name)
 );');
 GO
@@ -4769,7 +4772,8 @@ SELECT
     d.created_at_utc,
     d.modified_at_utc,
     d.version,
-    d.manifest
+    d.manifest,
+    d.input_template_json
 FROM {{schema}}.definitions AS d
 JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = d.namespace_id
 GO
@@ -5003,7 +5007,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261130090950_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261201160420_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261130090950_init', {{content_hash}});
+VALUES ('M20261201160420_init', {{content_hash}});
 GO

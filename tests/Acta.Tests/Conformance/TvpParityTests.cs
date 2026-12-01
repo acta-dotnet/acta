@@ -167,7 +167,7 @@ public sealed partial class TvpParityTests
             SqlDbType.UniqueIdentifier => "UNIQUEIDENTIFIER",
             SqlDbType.DateTime2 => "DATETIME2",
             SqlDbType.VarChar => column.MaxLength == -1 ? "VARCHAR(MAX)" : $"VARCHAR({column.MaxLength})",
-            SqlDbType.NVarChar => $"NVARCHAR({column.MaxLength})",
+            SqlDbType.NVarChar => column.MaxLength == -1 ? "NVARCHAR(MAX)" : $"NVARCHAR({column.MaxLength})",
             SqlDbType.VarBinary => column.MaxLength == -1 ? "VARBINARY(MAX)" : $"VARBINARY({column.MaxLength})",
             _ => column.SqlDbType.ToString().ToUpperInvariant(),
         };

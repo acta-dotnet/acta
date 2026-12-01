@@ -61,6 +61,15 @@ public sealed class DurableNamesRetypedManifest : IJobManifest
         new([DurableNamesFirstManifest.Descriptors.Descriptors[0] with { InputType = typeof(string) }]);
 }
 
+/// <summary>A release that changes the job's input template and none of its names or its contract.</summary>
+public sealed class DurableNamesRetemplatedManifest : IJobManifest
+{
+    public const string Template = """{"left":0,"right":0,"note":""}""";
+
+    public static JobDescriptorManifest Descriptors { get; } =
+        new([DurableNamesFirstManifest.Descriptors.Descriptors[0] with { InputTemplateJson = Template }]);
+}
+
 /// <summary>A release whose one job, <c>recurring-ping</c>, runs on its schedule.</summary>
 public sealed class ScheduledPingManifest : IJobManifest
 {
@@ -293,6 +302,24 @@ public sealed class DeployDurableNamesSpec : DeployDurableNamesBase
         Assert.Contains(Warnings, w =>
             w.StartsWith("Payload contract drift", StringComparison.Ordinal) && w.Contains(ns, StringComparison.Ordinal)
         );
+    }
+
+    [Fact(DisplayName = "A changed input template under Fail is no drift: the deploy rewrites the definition and warns of nothing")]
+    public async Task A_changed_input_template_under_fail_is_no_drift()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var ns = Unique("names-retemplated");
+        Assert.Equal(0, (await RunAsync<DurableNamesFirstManifest>(ns, First, ContractDriftMode.Fail, ct, "deploy")).ExitCode);
+        var before = await ReadDefinitionAsync(ns, ct);
+
+        var (exitCode, lines, error) = await RunAsync<DurableNamesRetemplatedManifest>(ns, Second, ContractDriftMode.Fail, ct, "deploy");
+
+        Assert.True(exitCode == 0, error);
+        Assert.Contains($"  changed  {DurableNamesFirstManifest.Job}", lines);
+        Assert.DoesNotContain(lines, l => l.StartsWith("    ", StringComparison.Ordinal));
+        var after = await ReadDefinitionAsync(ns, ct);
+        Assert.Equal((before.Version + 1, DurableNamesRetemplatedManifest.Template), (after.Version, after.InputTemplateJson));
+        Assert.Empty(Warnings);
     }
 
     [Fact(DisplayName = "--force deploys the removal under Fail, and the event holds forced and the name changes")]
