@@ -1,4 +1,4 @@
 namespace Acta;
 
-/// <summary>One held lock to give back.</summary>
-internal sealed record ReleaseLockCommand(LockToken Token);
+/// <summary>One held lock in a namespace to give back.</summary>
+internal sealed record ReleaseLockCommand(int NamespaceId, LockToken Token);

@@ -159,7 +159,9 @@ internal sealed class PostgresDialect : ISqlDialect
         var postgres = (NpgsqlCommand)command;
         AddArray(postgres, "@p_job_ids", NpgsqlDbType.Bigint, executions.Select(e => e.JobId).ToArray());
         AddArray(postgres, "@p_execution_numbers", NpgsqlDbType.Bigint, executions.Select(e => e.ExecutionNumber).ToArray());
+        AddArray(postgres, "@p_lock_kind_codes", NpgsqlDbType.Smallint, locks.Select(l => (short)l.Kind).ToArray());
         AddArray(postgres, "@p_lock_keys", NpgsqlDbType.Varchar, locks.Select(l => l.Key).ToArray());
+        AddArray(postgres, "@p_lock_slots", NpgsqlDbType.Bigint, locks.Select(l => l.Slot).ToArray());
         AddArray(postgres, "@p_hold_tokens", NpgsqlDbType.Uuid, locks.Select(l => l.HoldToken).ToArray());
     }
 

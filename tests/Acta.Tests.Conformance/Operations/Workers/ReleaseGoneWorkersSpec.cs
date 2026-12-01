@@ -41,14 +41,17 @@ public sealed class ReleaseGoneWorkersSpec : ActaRuntimeTestBase<ConformanceFixt
         var goneJob = await ClaimAsync(ns, gone, ct);
         var liveJob = await ClaimAsync(ns, live, ct);
 
-        var lockKey = $"{ns}.lock.{Unique("ledger")}";
-        var rateKey = $"{ns}.rate.{Unique("calls")}.{goneJob}";
-        var liveKey = $"{ns}.lock.{Unique("other")}";
-        Assert.NotNull((await locks.AcquireLockAsync(lockKey, Held, goneJob, ct)).Token);
-        var slot = (await locks.AcquireLockSlotAsync($"{ns}.sem.{Unique("batch")}", 1, Held, goneJob, ct)).Token;
+        var lockKey = Unique("ledger");
+        var rateName = Unique("calls");
+        var liveKey = Unique("other");
+        Assert.NotNull((await locks.AcquireLockAsync(ns, lockKey, Held, goneJob, ct)).Token);
+        var slot = (await locks.AcquireLockSlotAsync(ns, Unique("batch"), 1, Held, goneJob, ct)).Token;
         Assert.NotNull(slot);
-        Assert.NotNull((await locks.AcquireLockAsync(rateKey, Held, goneJob, ct)).Token);
-        Assert.NotNull((await locks.AcquireLockAsync(liveKey, Held, liveJob, ct)).Token);
+        // A strict meter ten minutes an interval: the live job's start leaves the gone job a turn ahead, and the
+        // meter and the turn both name the gone job.
+        Assert.True((await locks.ReserveRateAsync(ns, rateName, liveJob, (int)Held.TotalMilliseconds, 1, 900, ct)).Admitted);
+        Assert.False((await locks.ReserveRateAsync(ns, rateName, goneJob, (int)Held.TotalMilliseconds, 1, 900, ct)).Admitted);
+        Assert.NotNull((await locks.AcquireLockAsync(ns, liveKey, Held, liveJob, ct)).Token);
 
         await workers.ReleaseGoneWorkersAsync([gone, stopped], ct);
 
@@ -62,10 +65,11 @@ public sealed class ReleaseGoneWorkersSpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Empty(await DiedAsync(stopped, ct));
         Assert.True((await ReadJobAsync(goneJob, ct)).LeaseExpiresAtUtc < kept);
         Assert.True((await ReadJobAsync(liveJob, ct)).LeaseExpiresAtUtc > kept);
-        Assert.False(await ExpiresAsync(lockKey, ct) > kept);
-        Assert.False(await ExpiresAsync(slot.Value.Key, ct) > kept);
-        Assert.True(await ExpiresAsync(rateKey, ct) > kept);
-        Assert.True(await ExpiresAsync(liveKey, ct) > kept);
+        Assert.False(await ExpiresAsync(ns, LockKindCode.Lock, lockKey, 0, ct) > kept);
+        Assert.False(await ExpiresAsync(ns, LockKindCode.Concurrency, slot.Value.Key, slot.Value.Slot, ct) > kept);
+        Assert.True(await ExpiresAsync(ns, LockKindCode.Rate, rateName, 0, ct) > kept);
+        Assert.True(await ExpiresAsync(ns, LockKindCode.Turn, rateName, goneJob, ct) > kept);
+        Assert.True(await ExpiresAsync(ns, LockKindCode.Lock, liveKey, 0, ct) > kept);
 
         Assert.Equal(1, (await RecoverySweep.ReclaimAtLeastOneAsync(Services, ns, ct)).Reclaimed);
         Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(goneJob, ct)).Status);
@@ -148,8 +152,12 @@ public sealed class ReleaseGoneWorkersSpec : ActaRuntimeTestBase<ConformanceFixt
     private Task<IReadOnlyList<EventEntity>> DiedAsync(int workerId, CancellationToken ct) =>
         Db.From<EventEntity>().Where(e => e.WorkerId == workerId && e.EventCode == EventCode.WorkerDied).ToListAsync(ct);
 
-    private async Task<DateTime?> ExpiresAsync(string lockKey, CancellationToken ct) =>
-        (await Db.From<LockEntity>().Where(l => l.LockKey == lockKey).SingleOrDefaultAsync(ct))?.ExpiresAtUtc;
+    private async Task<DateTime?> ExpiresAsync(int ns, LockKindCode kind, string key, long slot, CancellationToken ct) =>
+        (
+            await Db.From<LockEntity>()
+                .Where(l => l.NamespaceId == ns && l.Kind == kind && l.Key == key && l.Slot == slot)
+                .SingleOrDefaultAsync(ct)
+        )?.ExpiresAtUtc;
 
     /// <summary>A second process of this build in the namespace, with crash recovery on, which the release belongs to.</summary>
     private ServiceProvider Replica()

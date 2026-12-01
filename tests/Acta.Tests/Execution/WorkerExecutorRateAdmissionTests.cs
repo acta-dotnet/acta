@@ -37,7 +37,7 @@ public sealed class WorkerExecutorRateAdmissionTests
         var request = Assert.Single(harness.RateRequests);
         Assert.Equal(RunOnceStatus.Completed, outcome);
         Assert.True(harness.HandlerRan);
-        Assert.Equal("1.rate.harness-job", request.BucketKey);
+        Assert.Equal((1, "harness-job"), (request.NamespaceId, request.RateName));
         Assert.Equal(100, request.IntervalMilliseconds);
         Assert.Equal(10, request.Burst);
     }
@@ -51,7 +51,7 @@ public sealed class WorkerExecutorRateAdmissionTests
 
         // A per-minute rate meters with one second's worth of burst, not the whole minute's count.
         var request = Assert.Single(harness.RateRequests);
-        Assert.Equal("1.rate.stripe", request.BucketKey);
+        Assert.Equal((1, "stripe"), (request.NamespaceId, request.RateName));
         Assert.Equal(100, request.IntervalMilliseconds);
         Assert.Equal(10, request.Burst);
     }

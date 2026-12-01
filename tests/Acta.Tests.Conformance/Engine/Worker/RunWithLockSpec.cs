@@ -1,4 +1,3 @@
-using System.Globalization;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
 using TestJobs;
@@ -32,11 +31,12 @@ public sealed class RunWithLockSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
             await LockHolder.Entered(TestNamespace).WaitAsync(SpecWaits.Gate, ct);
 
             // The lock's row carries the namespace, so the same key in another namespace is another row.
-            var key = string.Create(
-                CultureInfo.InvariantCulture,
-                $"{Runtime.RegisteredNamespaceIds[TestNamespace]}.lock.{LockHolder.LockName}"
+            var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
+            Assert.Single(
+                await Db.From<LockEntity>()
+                    .Where(l => l.NamespaceId == ns && l.Kind == LockKindCode.Lock && l.Key == LockHolder.LockName)
+                    .ToListAsync(ct)
             );
-            Assert.Single(await Db.From<LockEntity>().Where(l => l.LockKey == key).ToListAsync(ct));
 
             var contender = await ContendAsync("return", ct);
             Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(contender, ct));

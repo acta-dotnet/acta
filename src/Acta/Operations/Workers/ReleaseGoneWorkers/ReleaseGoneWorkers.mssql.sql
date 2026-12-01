@@ -43,16 +43,14 @@ BEGIN TRY
     -- hold nothing and stay.
     UPDATE k
     SET expires_at_utc = SYSUTCDATETIME()
-    FROM {{schema}}.locks k WITH (ROWLOCK)
+    FROM {{schema}}.locks k WITH (ROWLOCK, FORCESEEK (pk_locks (namespace_id, lock_kind_code)))
     INNER JOIN {{schema}}.jobs_state r ON r.job_id = k.job_id
     INNER JOIN @gone g ON g.worker_id = r.leased_by_worker_id
     WHERE
         r.job_status_code = 50 /* JobStatusCode.Executing */
         AND k.expires_at_utc > SYSUTCDATETIME()
-        AND (
-            k.lock_key LIKE CAST(r.namespace_id AS VARCHAR(12)) + '.lock.%'
-            OR k.lock_key LIKE CAST(r.namespace_id AS VARCHAR(12)) + '.sem.%'
-        );
+        AND k.namespace_id = r.namespace_id
+        AND k.lock_kind_code IN (10 /* LockKindCode.Lock */, 20 /* LockKindCode.Concurrency */);
 
     -- Its leases lapse now, so the recovery pass that follows reclaims the jobs. A lease write bumps no version.
     UPDATE r

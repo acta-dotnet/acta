@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **18 entities**, **263 columns**, **42 indexes**, **39 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **18 entities**, **267 columns**, **42 indexes**, **41 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -18,7 +18,7 @@ Structural reference for the Acta persistence model: **18 entities**, **263 colu
 | [`acta.jobs_state`](#entity-acta-jobs-state) | The hot, mutable state of one job, one row per `jobs` row, split out so claim and complete churn never rewrites the identity and input row. | [`JobStatusCode`](./code-families.md#code-family-jobstatuscode), [`JobPriorityCode`](./code-families.md#code-family-jobprioritycode), [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) |
 | [`acta.lanes`](#entity-acta-lanes) | One lane in one namespace: the Jobs that reference it run one at a time, in position order. | · |
 | [`acta.ledgers`](#entity-acta-ledgers) | Which ledger this database is: the table's one row, whose `Id` is always 1. | · |
-| [`acta.locks`](#entity-acta-locks) | One named lock: the handler's `RunWithLockAsync` rows, the runner's concurrency slots (`{key}.0` to `{key}.{N-1}`), and the rate meter's bucket and reservation rows, which are never held. | · |
+| [`acta.locks`](#entity-acta-locks) | One row of the lock table, keyed by namespace, kind, key, and slot: a handler's `RunWithLockAsync` lock, a concurrency slot (slots 0 to N-1 of a key), a rate meter, and a waiting job's turn, which are never held. | [`LockKindCode`](./code-families.md#code-family-lockkindcode) |
 | [`acta.namespaces`](#entity-acta-namespaces) | Service-owned execution boundary. | [`NamespaceStatusCode`](./code-families.md#code-family-namespacestatuscode) |
 | [`acta.schedules`](#entity-acta-schedules) | One named recurring schedule of a definition, with its own identity: its declaration and operator lifecycle. | [`ScheduleExpressionKindCode`](./code-families.md#code-family-scheduleexpressionkindcode), [`MisfireStrategyCode`](./code-families.md#code-family-misfirestrategycode), [`ScheduleFullBehaviorCode`](./code-families.md#code-family-schedulefullbehaviorcode), [`ScheduleExpireActionCode`](./code-families.md#code-family-scheduleexpireactioncode), [`ScheduleStatusCode`](./code-families.md#code-family-schedulestatuscode) |
 | [`acta.schedules_state`](#entity-acta-schedules-state) | The decision and wake state of one schedule, split from `ScheduleEntity` so an admission rewrites only this narrow row. | [`ScheduleEvaluationStatusCode`](./code-families.md#code-family-scheduleevaluationstatuscode) |
@@ -195,7 +195,7 @@ The live job policy: one row per definition, the single source of truth for ever
 | `concurrency_limit`<a id="column-acta-definitions--concurrency-limit"></a> | `Int32` | · | yes | · | · | How many attempts of this definition may execute at once, 1..1024; NULL means no limit unless the job row carries a concurrency key, which alone admits one at a time. Nullable where the other defaults are not: "no limit" is a real state of the policy, not a sentinel number. |
 | `concurrency_limit_override`<a id="column-acta-definitions--concurrency-limit-override"></a> | `Int32` | · | yes | · | · | Operator override of `ConcurrencyLimit`; NULL = inherit the default. |
 | `concurrency_limit_effective`<a id="column-acta-definitions--concurrency-limit-effective"></a> | `Int32` | · | yes | · | · | Effective concurrency limit (DB-computed); read-only. NULL when neither is set. |
-| `rate_limit`<a id="column-acta-definitions--rate-limit"></a> | `AsciiString` | 16 | yes | · | · | How often attempts of this definition may start, as `N/s` / `N/m` / `N/h`; NULL means no rate limit. Metered on `RateName` through the GCRA bucket row `{ns_id}.rate.{key}` in `locks`, so no table carries a counter. |
+| `rate_limit`<a id="column-acta-definitions--rate-limit"></a> | `AsciiString` | 16 | yes | · | · | How often attempts of this definition may start, as `N/s` / `N/m` / `N/h`; NULL means no rate limit. Metered on `RateName` through the GCRA meter, a rate row of `locks` in the namespace named for it, so no table carries a counter. |
 | `rate_limit_override`<a id="column-acta-definitions--rate-limit-override"></a> | `AsciiString` | 16 | yes | · | · | Operator override of `RateLimit`; NULL = inherit the default. |
 | `rate_limit_effective`<a id="column-acta-definitions--rate-limit-effective"></a> | `AsciiString` | 16 | yes | · | · | Effective rate limit (DB-computed); read-only. NULL when neither is set. |
 | `rate_name`<a id="column-acta-definitions--rate-name"></a> | `AsciiString` | 128 | yes | · | · | Which meter `RateLimit` spends from; NULL means the definition name. Code-owned and deliberately without an override triple: moving a definition to another meter changes which definitions it competes with, which is a contract change rather than an operator dial. Definitions sharing a key must declare the same rate, which registration enforces. |
@@ -347,7 +347,7 @@ One row in `acta.jobs`, Acta's only work unit: the append-mostly identity/input 
 | `schedule_id`<a id="column-acta-jobs--schedule-id"></a> | `Int32` | · | yes | · | · | The schedule that admitted this root: provenance, never ownership, so no foreign key ties the two. NULL for an ordinary enqueue and for a permanent job. Set at INSERT, never mutated. |
 | `idempotency_key`<a id="column-acta-jobs--idempotency-key"></a> | `AsciiString` | 128 | yes | · | case-exact | Idempotency key on enqueue and a stable address for `IJobs.GetIdAsync`, compared exactly; user keys cannot start with `"sys."` in any case. Root jobs are unique per namespace (`ux_jobs_idempotency_key_root`) and children per direct parent (`ux_jobs_idempotency_key_child`). A permanent job carries no key, so an ordinary job keyed by the job's name is unrelated to it; a per-occurrence root carries `sys.occurrence.{hash}.{ticks}`, and a manually triggered one `sys.manual.{firing}`. |
 | `correlation_key`<a id="column-acta-jobs--correlation-key"></a> | `AsciiString` | 64 | yes | · | case-exact | Opaque correlation key threading related jobs across systems: a W3C trace id or a caller's own custom value, a case-sensitive key like the idempotency key. At most 64 chars; null = uncorrelated. |
-| `concurrency_key`<a id="column-acta-jobs--concurrency-key"></a> | `AsciiString` | 128 | yes | · | case-exact | Named concurrency key, a case-sensitive key like the idempotency key. Enforced by execution-time lock slot leases (`{ns_id}.sem.{key}.{slot}` rows) the runner takes after claim; a claimed loser re-arms Ready after the fixed bounce delay. The key alone admits one at a time; the definition's `concurrency_limit` widens it to that many lock slots. |
+| `concurrency_key`<a id="column-acta-jobs--concurrency-key"></a> | `AsciiString` | 128 | yes | · | case-exact | Named concurrency key, a case-sensitive key like the idempotency key. Enforced by execution-time lock slot leases (concurrency rows of `locks` named for the key) the runner takes after claim; a claimed loser re-arms Ready after the fixed bounce delay. The key alone admits one at a time; the definition's `concurrency_limit` widens it to that many lock slots. |
 | `input_format_id`<a id="column-acta-jobs--input-format-id"></a> | `Byte` | · | no | · | [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) | Format-id selector for this row's input. `0` means no input (`JobPayloadFormat.None`); the `ck_jobs_input_pair` CHECK enforces that `input_format_id = 0` holds exactly when `input IS NULL`. |
 | `input`<a id="column-acta-jobs--input"></a> | `BinaryPayload` | max | yes | · | · | Encoded input payload. NULL when `InputFormatId` is `0` (no input); non-NULL otherwise (may be an empty byte sequence for a legitimately empty `bytes` payload). Format governed by `InputFormatId`. |
 | `event_recording_code`<a id="column-acta-jobs--event-recording-code"></a> | `Byte` | · | no | · | [`EventRecordingCode`](./code-families.md#code-family-eventrecordingcode) (`event-recording`) | Per-job snapshot of the definition's event recording policy, copied from `definitions` at enqueue, so a statement that writes per-job `events` reads the policy without a join: `Audit` writes all, and `Failures` what the `failures` code of the event-recording family lists. A system or catalog event is written whatever this column says. |
@@ -498,24 +498,35 @@ Which ledger this database is: the table's one row, whose `Id` is always 1. A fi
 
 ### `acta.locks` <a id="entity-acta-locks"></a>
 
-One named lock: the handler's `RunWithLockAsync` rows, the runner's concurrency slots (`{key}.0` to `{key}.{N-1}`), and the rate meter's bucket and reservation rows, which are never held. A row is held while `ExpiresAtUtc` is ahead of now: acquire steals an expired row, release deletes it, and retention reaps abandoned ones, so the table holds only current holds. `HoldToken` is minted per hold and guards extend and release, so a stale holder can never touch its successor's lock. `LockKey` is segmented by lock space and keyed on namespace id, so spaces never collide and keys survive renames.
+One row of the lock table, keyed by namespace, kind, key, and slot: a handler's `RunWithLockAsync` lock, a concurrency slot (slots 0 to N-1 of a key), a rate meter, and a waiting job's turn, which are never held. A lock or slot is held while `ExpiresAtUtc` is ahead of now: acquire steals an expired row, release deletes it, and retention reaps abandoned ones, so the table holds only current holds. `HoldToken` is minted per hold and guards extend and release, so a stale holder can never touch its successor's lock.
 
-**CLR type** `Acta.LockEntity` · **Primary key** `pk_locks` (`lock_key`)
+**CLR type** `Acta.LockEntity` · **Primary key** `pk_locks` (`namespace_id`, `lock_kind_code`, `lock_key`, `slot`)
 
 **Columns**
 
 | Column | Kind | Size | Nullable | Default | Codes | Description |
 |---|---|---|---|---|---|---|
-| `lock_key`<a id="column-acta-locks--lock-key"></a> | `AsciiString` | 256 | no | · | PK, case-exact | Opaque composite lock identity and primary key. Holds a discriminator-segmented string (`{ns}.lock.{key}` / `{ns}.sem.{key}.{slot}` / `{ns}.rate.{key}` / `{ns}.rate.{key}.{job_id}`); never parsed for safety, since keys are compared as whole strings. |
+| `namespace_id`<a id="column-acta-locks--namespace-id"></a> | `Int32` | · | no | · | PK | The namespace whose worker took the row; a lock, a slot, and a meter stop at the namespace. No FK. |
+| `lock_kind_code`<a id="column-acta-locks--lock-kind-code"></a> | `Byte` | · | no | · | [`LockKindCode`](./code-families.md#code-family-lockkindcode) (`lock-kind`) | What the row is, one of `LockKindCode`. Part of the key, so keys of different kinds never collide. |
+| `lock_key`<a id="column-acta-locks--lock-key"></a> | `AsciiString` | 128 | no | · | PK, case-exact | The caller's key, kept exact and compared bytewise: a `RunWithLockAsync` key, a concurrency key, or a rate name, which is folded to lowercase before it gets here. |
+| `slot`<a id="column-acta-locks--slot"></a> | `Int64` | · | no | · | PK | A concurrency slot's number, a turn's job id, and 0 on a lock and a meter. |
 | `job_id`<a id="column-acta-locks--job-id"></a> | `Int64` | · | no | · | · | Job that currently holds (or last held) the lock. No FK; written by the acquire routine for observability ("which job holds this lock"). Release is token-CAS on the PK, not on this column. |
-| `expires_at_utc`<a id="column-acta-locks--expires-at-utc"></a> | `UtcInstant` | · | no | · | · | Instant the current hold expires: held while ahead of now, stealable once at or before it. On the rate meter's rows it is shifted: a bucket expires when an idle meter equals a missing one, a reservation a fixed fifteen minutes past its turn. The sweep thus refills an idle meter without disturbing a busy one. A job can come back after that, as one still waiting for a worker does, and then finds its turn swept and is metered again. |
-| `hold_token`<a id="column-acta-locks--hold-token"></a> | `Guid` | · | no | · | · | Per-hold CAS token, minted by the caller on every acquire (fresh insert and steal alike). Extend and release guard on it, so only the current holder can do either. The rate meter's rows carry `Guid.Empty`, the sentinel for "no holder": nothing extends or releases them. |
+| `expires_at_utc`<a id="column-acta-locks--expires-at-utc"></a> | `UtcInstant` | · | no | · | · | Instant the current hold expires: held while ahead of now, stealable once at or before it. On a meter it is the booking state, the next free turn plus the lookback, so it expires when an idle meter's bookings equal a missing one's; on a turn it is a fixed fifteen minutes past the turn. A job that comes back after its turn was swept is booked again. |
+| `hold_token`<a id="column-acta-locks--hold-token"></a> | `Guid` | · | no | · | · | Per-hold CAS token, minted by the caller on every acquire (fresh insert and steal alike). Extend and release guard on it, so only the current holder can do either. A meter and a turn carry `Guid.Empty`, the sentinel for "no holder": nothing extends or releases them. |
+| `next_start_at_utc`<a id="column-acta-locks--next-start-at-utc"></a> | `UtcInstant` | · | yes | · | · | A meter's start state, set on a meter and on no other kind: a start is allowed once now reaches it less the lookback, and each start moves it one interval past the later of it and now. |
 
 **Indexes**
 
 | Name | Columns | Uniqueness | Filter | Usage |
 |---|---|---|---|---|
 | `ix_locks_reclaim_expired` | `expires_at_utc` | not unique | none | `lock_reclaim` |
+
+**Check constraints**
+
+| Name | SQL expression |
+|---|---|
+| `ck_locks_slot` | `slot >= 0 AND (lock_kind_code NOT IN (10, 30) OR slot = 0)` |
+| `ck_locks_next_start` | `(lock_kind_code <> 30 OR next_start_at_utc IS NOT NULL) AND (lock_kind_code NOT IN (10, 20, 40) OR next_start_at_utc IS NULL)` |
 
 ---
 

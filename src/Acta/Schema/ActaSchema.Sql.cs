@@ -46,26 +46,20 @@ internal static partial class ActaSchema
 
         public static readonly DbValueSpec<int> LeaseTtlSeconds = new("p_lease_ttl_seconds", DbKind.Int32);
 
-        /// <summary>
-        /// acquire_lock_slot's counted-key prefix: the whole lock key minus its <c>.{slot}</c> tail, which
-        /// the routine appends. Sized like <c>locks.lock_key</c> so a prefix can never bind wider.
-        /// </summary>
-        public static readonly DbValueSpec<string> LockKeyPrefix = new("p_lock_key_prefix", DbKind.AsciiString, 256);
-
         /// <summary>How many slots the counted key has; acquire_lock_slot scans 0..n-1 in order.</summary>
         public static readonly DbValueSpec<int> LockSlotCount = new("p_slot_count", DbKind.Int32);
 
         /// <summary>
-        /// Whole milliseconds between two rate admissions; reserve_rate moves the bucket by exactly
-        /// this much per request. At least 1, which is what caps a declared rate at 1000 per second.
+        /// Whole milliseconds between two rate starts; reserve_rate moves the meter's booking state by exactly
+        /// this much per new job and its start state per start. At least 1, which caps a declared rate at 1000 per second.
         /// </summary>
         public static readonly DbValueSpec<int> RateIntervalMilliseconds = new("p_rate_interval_ms", DbKind.Int32);
 
-        /// <summary>How many admissions an idle bucket may hand out back to back: the declared count.</summary>
+        /// <summary>How many starts an idle meter may allow back to back: the declared count.</summary>
         public static readonly DbValueSpec<int> RateBurst = new("p_rate_burst", DbKind.Int32);
 
         /// <summary>
-        /// How long past its turn a rate reservation is kept from the sweep. The caller passes
+        /// How long past its turn a job's turn row is kept from the sweep. The caller passes
         /// <c>RuntimeJobContext.RateReservationGraceSeconds</c>, a constant, since the turn is decoded as the
         /// expiry less this grace; a job back after it finds its turn swept and is metered again.
         /// </summary>

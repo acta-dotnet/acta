@@ -270,11 +270,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_ledgers_ref ON {{schema}}_ledger
 
 -- locks
 CREATE TABLE IF NOT EXISTS {{schema}}.locks (
+    namespace_id integer NOT NULL,
+    lock_kind_code integer NOT NULL,
     lock_key text NOT NULL,
+    slot integer NOT NULL,
     job_id integer NOT NULL,
     expires_at_utc integer NOT NULL,
-    hold_token text NOT NULL
-    , CONSTRAINT pk_locks PRIMARY KEY (lock_key)
+    hold_token text NOT NULL,
+    next_start_at_utc integer NULL
+    , CONSTRAINT pk_locks PRIMARY KEY (namespace_id, lock_kind_code, lock_key, slot)
+    , CONSTRAINT ck_locks_slot CHECK (slot >= 0 AND (lock_kind_code NOT IN (10, 30) OR slot = 0))
+    , CONSTRAINT ck_locks_next_start CHECK ((lock_kind_code <> 30 OR next_start_at_utc IS NOT NULL) AND (lock_kind_code NOT IN (10, 20, 40) OR next_start_at_utc IS NULL))
 ) STRICT;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_locks_reclaim_expired ON {{schema}}_locks (expires_at_utc);
 
@@ -805,5 +811,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261201201718_init', {{content_hash}})
+VALUES ('M20261201212618_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

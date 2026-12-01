@@ -37,24 +37,26 @@ public sealed class ReleaseLockSpec : ActaStorageTestBase<ConformanceFixture>
         var locks = Services.GetRequiredService<LocksOperations>();
         var key = Unique("ck.release-lock-spec");
 
-        var token = (await locks.AcquireLockAsync(key, TimeSpan.FromSeconds(30), ownerJobId: -1, ct)).Token;
+        var ns = TestNamespaceId;
+
+        var token = (await locks.AcquireLockAsync(ns, key, TimeSpan.FromSeconds(30), ownerJobId: -1, ct)).Token;
         Assert.NotNull(token);
 
-        Assert.True((await locks.ReleaseLockAsync(token!.Value, ct)).Released);
+        Assert.True((await locks.ReleaseLockAsync(ns, token!.Value, ct)).Released);
 
         // Gone, not expired in place: the query carries no expiry filter, so an expire-style
         // release would still return the row and fail here. See the class remarks for why
         // absence (table stays O(currently held)) is the contract.
-        var lease = await Db.From<Acta.LockEntity>().Where(l => l.LockKey == key).SingleOrDefaultAsync(ct);
+        var lease = await Db.From<Acta.LockEntity>().Where(l => l.NamespaceId == ns && l.Key == key).SingleOrDefaultAsync(ct);
         Assert.Null(lease);
 
         // Releasing again with the same (now-stale) token is a token-CAS miss.
-        Assert.False((await locks.ReleaseLockAsync(token.Value, ct)).Released);
+        Assert.False((await locks.ReleaseLockAsync(ns, token.Value, ct)).Released);
 
         // Key is free: a new acquire succeeds.
-        var reacquired = (await locks.AcquireLockAsync(key, TimeSpan.FromSeconds(30), ownerJobId: -2, ct)).Token;
+        var reacquired = (await locks.AcquireLockAsync(ns, key, TimeSpan.FromSeconds(30), ownerJobId: -2, ct)).Token;
         Assert.NotNull(reacquired);
 
-        await locks.ReleaseLockAsync(reacquired!.Value, ct);
+        await locks.ReleaseLockAsync(ns, reacquired!.Value, ct);
     }
 }

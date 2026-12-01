@@ -235,8 +235,9 @@ internal static partial class LedgerValidation
             : "0 rows.";
 
     /// <summary>
-    /// Check 14, the rate contract, for every rate-limited definition against its own budgets: R*(T + W) + B admitted
-    /// starts in any window of T seconds, counted from the definition's <c>metered-admitted</c> notes.
+    /// Check 14, the rate contract, for every rate-limited definition against its own budgets: the meter starts at most
+    /// R*T + B in any window of T seconds, and the definition's <c>metered-admitted</c> notes are counted over windows
+    /// widened by <see cref="NoteLagSeconds"/>, R*(T + L) + B, because each note is stamped after its start.
     /// </summary>
     private static async Task RateContractAsync(
         DbConnection connection,
@@ -277,9 +278,9 @@ internal static partial class LedgerValidation
         foreach (var meter in notes.GroupBy(n => (n.Definition, n.Name, n.Rate)))
         {
             var instants = meter.Select(n => n.Instant).ToArray();
-            var (perSecond, burst, validitySeconds) = Meter(meter.Key.Rate);
-            var budget1 = (int)Math.Floor(perSecond * (1 + validitySeconds) + burst);
-            var budget10 = (int)Math.Floor(perSecond * (10 + validitySeconds) + burst);
+            var (perSecond, burst) = Meter(meter.Key.Rate);
+            var budget1 = (int)Math.Floor(perSecond * (1 + NoteLagSeconds) + burst);
+            var budget10 = (int)Math.Floor(perSecond * (10 + NoteLagSeconds) + burst);
             var (max1, over1) = Scan(instants, 1, budget1);
             var (max10, over10) = Scan(instants, 10, budget10);
             var over = over1.Concat(over10).ToArray();
@@ -300,11 +301,18 @@ internal static partial class LedgerValidation
     }
 
     /// <summary>
-    /// The meter derived from the declared rate as RateLimitSpec derives it: the emission interval is the period over the
-    /// count, rounded up; the burst is one second's worth of the rate, floored, never below one; a booked turn stays
-    /// valid for a second past its instant, or one interval when that is longer.
+    /// The longest a <c>metered-admitted</c> note is taken to be stamped after its start: the answer's trip back to the
+    /// worker, the handler's dispatch, and the note's own round trip to the routine that stamps it, which a stalled
+    /// worker under chaos stretches to hundreds of milliseconds. A note stamped later than this reads as a start
+    /// in the wrong window.
     /// </summary>
-    private static (double PerSecond, int Burst, double ValiditySeconds) Meter(string rate)
+    private const double NoteLagSeconds = 1.0;
+
+    /// <summary>
+    /// The meter derived from the declared rate as RateLimitSpec derives it: the emission interval is the period over the
+    /// count, rounded up; the burst is one second's worth of the rate, floored, never below one.
+    /// </summary>
+    private static (double PerSecond, int Burst) Meter(string rate)
     {
         var count = int.Parse(rate[..rate.IndexOf('/', StringComparison.Ordinal)], CultureInfo.InvariantCulture);
         var periodMilliseconds = rate[^1] switch
@@ -314,11 +322,7 @@ internal static partial class LedgerValidation
             _ => 3_600_000,
         };
         var intervalMilliseconds = (periodMilliseconds + count - 1) / count;
-        return (
-            1_000.0 / intervalMilliseconds,
-            (int)Math.Max(1, count * 1_000L / periodMilliseconds),
-            Math.Max(1.0, intervalMilliseconds / 1_000.0)
-        );
+        return (1_000.0 / intervalMilliseconds, (int)Math.Max(1, count * 1_000L / periodMilliseconds));
     }
 
     /// <summary>

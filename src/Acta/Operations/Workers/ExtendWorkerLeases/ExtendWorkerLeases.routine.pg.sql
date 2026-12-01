@@ -4,7 +4,9 @@ CREATE OR REPLACE FUNCTION {{schema}}.extend_worker_leases(
     p_draining BOOLEAN,
     p_job_ids BIGINT[],
     p_execution_numbers BIGINT[],
-    p_lock_keys VARCHAR[],
+    p_lock_kind_codes SMALLINT [],
+    p_lock_keys VARCHAR [],
+    p_lock_slots BIGINT [],
     p_hold_tokens UUID[],
     p_recovery_interval_seconds INT4
 )
@@ -55,14 +57,19 @@ BEGIN
         );
     END IF;
 
-    -- Lock holds renew first and never skip: no routine locks both locks and jobs_state. A renewed hold is answered
-    -- by its token, so a process holding a stale and a current hold on one key tells them apart; a hold whose token
-    -- moved is not answered, and the attempt that relied on it stops.
+    -- Lock holds renew first and never skip: no routine locks both locks and jobs_state. A hold is in the worker's
+    -- namespace. A renewed hold is answered by its token, so a process holding a stale and a current hold on one lock
+    -- tells them apart; a hold whose token moved is not answered, and the attempt that relied on it stops.
     RETURN QUERY
     UPDATE {{schema}}.locks k
     SET expires_at_utc = v_new_expiry
-    FROM unnest(p_lock_keys, p_hold_tokens) AS h (lock_key, hold_token)
-    WHERE k.lock_key = h.lock_key AND k.hold_token = h.hold_token
+    FROM unnest(p_lock_kind_codes, p_lock_keys, p_lock_slots, p_hold_tokens) AS h (lock_kind_code, lock_key, slot, hold_token)
+    WHERE
+        k.namespace_id = v_namespace_id
+        AND k.lock_kind_code = h.lock_kind_code
+        AND k.lock_key = h.lock_key
+        AND k.slot = h.slot
+        AND k.hold_token = h.hold_token
     RETURNING NULL::BIGINT, NULL::BIGINT, k.hold_token, TRUE, NULL::TIMESTAMPTZ, FALSE;
 
     /* Push the held executions' leases forward. Only a row this worker still leases at the execution the

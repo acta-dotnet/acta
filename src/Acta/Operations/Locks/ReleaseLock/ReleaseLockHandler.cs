@@ -9,7 +9,10 @@ internal sealed class ReleaseLockHandler(IDbSession session)
             new StoreCommand("ReleaseLock"),
             cmd =>
             {
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.NamespaceId, command.NamespaceId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.LockKindCode, command.Token.Kind));
                 cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.LockKey, command.Token.Key));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.Slot, command.Token.Slot));
                 cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.HoldToken, command.Token.HoldToken));
             },
             static _ => true,

@@ -122,8 +122,9 @@ internal static class DbParams
     }
 
     /// <summary>
-    /// The held lock holds as JSON array text (<c>[{"lock_key":"k","hold_token":"..."}]</c>), the token in the "D"
-    /// format SQLite stores it in, for the dialects whose lease renewal expands them with OPENJSON or json_each.
+    /// The held lock holds as JSON array text (<c>[{"lock_kind_code":10,"lock_key":"k","slot":0,"hold_token":"..."}]</c>),
+    /// the token in the "D" format SQLite stores it in, for the dialects whose lease renewal expands them with OPENJSON or
+    /// json_each.
     /// </summary>
     public static string JsonHeldLocks(IReadOnlyList<LockToken> locks)
     {
@@ -136,7 +137,7 @@ internal static class DbParams
             }
             text.Append(
                 CultureInfo.InvariantCulture,
-                $"{{\"lock_key\":\"{JsonEncodedText.Encode(locks[i].Key)}\",\"hold_token\":\"{locks[i].HoldToken:D}\"}}"
+                $"{{\"lock_kind_code\":{(byte)locks[i].Kind},\"lock_key\":\"{JsonEncodedText.Encode(locks[i].Key)}\",\"slot\":{locks[i].Slot},\"hold_token\":\"{locks[i].HoldToken:D}\"}}"
             );
         }
         return text.Append(']').ToString();

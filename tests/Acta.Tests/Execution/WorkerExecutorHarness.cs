@@ -567,9 +567,16 @@ internal sealed class WorkerExecutorHarness(
         private object? Answer(BoundCall call) =>
             call.Stem switch
             {
-                "AcquireLockSlot" => AcquireLockSlot(call.Get(ActaSchema.Sql.LockKeyPrefix), call.Get(ActaSchema.Sql.LockSlotCount)),
+                "AcquireLockSlot" => AcquireLockSlot(
+                    new SlotRequest(
+                        call.Get(ActaSchema.Lock.NamespaceId),
+                        call.Get(ActaSchema.Lock.LockKey),
+                        call.Get(ActaSchema.Sql.LockSlotCount)
+                    )
+                ),
                 "ReserveRate" => ReserveRate(
                     new RateRequest(
+                        call.Get(ActaSchema.Lock.NamespaceId),
                         call.Get(ActaSchema.Lock.LockKey),
                         call.Get(ActaSchema.Sql.RateIntervalMilliseconds),
                         call.Get(ActaSchema.Sql.RateBurst),
@@ -580,20 +587,20 @@ internal sealed class WorkerExecutorHarness(
                 _ => throw new NotSupportedException(call.Stem),
             };
 
-        // The slot key the SQL took, which the handler pairs with the hold token it minted; a lost race is the
-        // free slot's row with no key, and a held key is no row.
-        private object? AcquireLockSlot(string keyPrefix, int limit)
+        // The slot the SQL took, which the handler pairs with the hold token it minted; a lost race is the
+        // free slot's row with no slot, and a held key is no row.
+        private object? AcquireLockSlot(SlotRequest request)
         {
-            _slotRequests.Add(new SlotRequest(keyPrefix, limit));
+            _slotRequests.Add(request);
             if (slotThrows)
             {
                 throw new ProviderDown();
             }
             if (_slotRequests.Count <= slotRacesLost)
             {
-                return new string?[] { null };
+                return new long?[] { null };
             }
-            return slotGranted ? $"{keyPrefix}.0" : null;
+            return slotGranted ? 0L : null;
         }
 
         private bool Release()
@@ -625,9 +632,9 @@ internal sealed class WorkerExecutorHarness(
         }
     }
 
-    /// <summary>One concurrency-slot acquire the runner issued: the composed key prefix and the limit.</summary>
-    internal readonly record struct SlotRequest(string KeyPrefix, int Limit);
+    /// <summary>One concurrency-slot acquire the runner issued: the namespace, the concurrency key, and the limit.</summary>
+    internal readonly record struct SlotRequest(int NamespaceId, string Key, int Limit);
 
-    /// <summary>One rate reservation the runner issued: the composed bucket key and the meter's shape.</summary>
-    internal readonly record struct RateRequest(string BucketKey, int IntervalMilliseconds, int Burst, int GraceSeconds);
+    /// <summary>One rate reservation the runner issued: the namespace, the meter's name, and the meter's shape.</summary>
+    internal readonly record struct RateRequest(int NamespaceId, string RateName, int IntervalMilliseconds, int Burst, int GraceSeconds);
 }

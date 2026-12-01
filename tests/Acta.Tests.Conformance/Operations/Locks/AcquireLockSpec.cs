@@ -30,16 +30,16 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
             .Select(async i =>
             {
                 await start.Task;
-                return (await store.AcquireLockAsync(key, TimeSpan.FromMinutes(1), -i, ct)).Token;
+                return (await store.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromMinutes(1), -i, ct)).Token;
             })
             .ToArray();
         start.SetResult();
         var tokens = await Task.WhenAll(attempts);
         var winner = Assert.Single(tokens, t => t.HasValue)!.Value;
-        var row = await Db.From<Acta.LockEntity>().Where(l => l.LockKey == key).SingleOrDefaultAsync(ct);
+        var row = await ReadAsync(key, ct);
         Assert.NotNull(row);
         Assert.Equal(winner.HoldToken, row.HoldToken);
-        Assert.True((await store.ReleaseLockAsync(winner, ct)).Released);
+        Assert.True((await store.ReleaseLockAsync(TestNamespaceId, winner, ct)).Released);
     }
 
     [Fact(DisplayName = "First acquire returns a token and lands a lease row, and a competing acquire on a live key returns null")]
@@ -49,21 +49,22 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
         var locks = Services.GetRequiredService<LocksOperations>();
         var key = Unique("ck.acquire-lock-spec");
 
-        var token = (await locks.AcquireLockAsync(key, TimeSpan.FromSeconds(30), ownerJobId: -1, ct)).Token;
+        var token = (await locks.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromSeconds(30), ownerJobId: -1, ct)).Token;
         Assert.NotNull(token);
 
-        var lease = await Db.From<Acta.LockEntity>().Where(l => l.LockKey == key).SingleOrDefaultAsync(ct);
+        var lease = await ReadAsync(key, ct);
         Assert.NotNull(lease);
-        Assert.Equal(key, lease!.LockKey);
+        Assert.Equal((TestNamespaceId, LockKindCode.Lock, key, 0L), (lease!.NamespaceId, lease.Kind, lease.Key, lease.Slot));
         Assert.Equal(-1L, lease.JobId);
+        Assert.Null(lease.NextStartAtUtc);
         Assert.True(lease.ExpiresAtUtc > DateTime.UtcNow);
 
         // A competing acquire on the still-live lease returns null.
-        var rival = (await locks.AcquireLockAsync(key, TimeSpan.FromSeconds(30), ownerJobId: -2, ct)).Token;
+        var rival = (await locks.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromSeconds(30), ownerJobId: -2, ct)).Token;
         Assert.Null(rival);
 
         // Release so the row is cleaned up (idempotent - no assertion needed here).
-        await locks.ReleaseLockAsync(token!.Value, ct);
+        await locks.ReleaseLockAsync(TestNamespaceId, token!.Value, ct);
     }
 
     [Fact(DisplayName = "A competing acquire steals an expired lease under a new hold token, and the old token releases nothing")]
@@ -75,14 +76,15 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
 
         // Initial acquire: lands a lease row. Owners are negative synthetic ids so they can never
         // collide with a real job identity under the parallel suite.
-        var tokenA = (await locks.AcquireLockAsync(key, TimeSpan.FromSeconds(30), ownerJobId: -1, ct)).Token;
+        var tokenA = (await locks.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromSeconds(30), ownerJobId: -1, ct)).Token;
         Assert.NotNull(tokenA);
 
         // Deterministically expire the lease by back-dating expires_at_utc.
         {
+            var ns = TestNamespaceId;
             var expired = DateTime.UtcNow.AddHours(-1);
             await Db.From<Acta.LockEntity>()
-                .Where(l => l.LockKey == key)
+                .Where(l => l.NamespaceId == ns && l.Key == key)
                 .UpdateOnlyAsync(() => new Acta.LockEntity { ExpiresAtUtc = expired }, ct);
         }
 
@@ -91,7 +93,7 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
         // though the lease is expired and stealable, so one miss should not fail the test.
         var tokenB = (
             await SpecWaits.RepeatUntilAsync(
-                () => locks.AcquireLockAsync(key, TimeSpan.FromSeconds(30), ownerJobId: -2, ct),
+                () => locks.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromSeconds(30), ownerJobId: -2, ct),
                 answer => answer.Token is not null,
                 ct
             )
@@ -101,16 +103,22 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
         // Post-steal: the new owner is the stealer, whether the acquire took the expired row over in place or a
         // concurrent retention sweep reaped it first and the acquire inserted a fresh one.
         {
-            var postSteal = await Db.From<Acta.LockEntity>().Where(l => l.LockKey == key).SingleOrDefaultAsync(ct);
+            var postSteal = await ReadAsync(key, ct);
             Assert.NotNull(postSteal);
             Assert.Equal(-2L, postSteal!.JobId);
         }
 
         // Every acquire mints its own hold token, so the first holder's token names a hold that is gone either way.
         Assert.NotEqual(tokenA!.Value.HoldToken, tokenB!.Value.HoldToken);
-        Assert.False((await locks.ReleaseLockAsync(tokenA.Value, ct)).Released);
+        Assert.False((await locks.ReleaseLockAsync(TestNamespaceId, tokenA.Value, ct)).Released);
 
         // Clean up: release the stealer's token.
-        await locks.ReleaseLockAsync(tokenB.Value, ct);
+        await locks.ReleaseLockAsync(TestNamespaceId, tokenB.Value, ct);
+    }
+
+    private Task<Acta.LockEntity?> ReadAsync(string key, CancellationToken ct)
+    {
+        var ns = TestNamespaceId;
+        return Db.From<Acta.LockEntity>().Where(l => l.NamespaceId == ns && l.Key == key).SingleOrDefaultAsync(ct);
     }
 }

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,21 +31,20 @@ public sealed class HandlerLockHeartbeatSpec : ActaRuntimeTestBase<ConformanceFi
     {
         var ct = TestContext.Current.CancellationToken;
         LockHolder.Reset(TestNamespace);
-        var lockKey = LockKey();
 
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "lock-holder", JobPayload.None), ct);
 
         var run = Runtime.RunOnceAsync(enqueued, ct);
         await LockHolder.Entered(TestNamespace).WaitAsync(Timeout, ct);
 
-        var before = await LeaseExpiryAsync(lockKey, ct);
+        var before = await LeaseExpiryAsync(ct);
         var jobLeaseBefore = (await ReadJobAsync(enqueued.JobId, ct)).LeaseExpiresAtUtc;
         // SQLite stores the expiry at millisecond precision and the acquire-to-heartbeat gap here can be
         // sub-millisecond, which would make an applied extend land on the same stored instant and read as
         // "did not advance". Let the clock tick past the stored granularity before extending.
         await Task.Delay(TimeSpan.FromMilliseconds(10), ct);
         await RunAnsweredHeartbeatAsync(ct);
-        var after = await LeaseExpiryAsync(lockKey, ct);
+        var after = await LeaseExpiryAsync(ct);
 
         Assert.True(after > before, $"lock lease expiry did not advance ({before:o} -> {after:o}).");
         Assert.True((await ReadJobAsync(enqueued.JobId, ct)).LeaseExpiresAtUtc > jobLeaseBefore, "job lease expiry did not advance");
@@ -61,7 +59,6 @@ public sealed class HandlerLockHeartbeatSpec : ActaRuntimeTestBase<ConformanceFi
     {
         var ct = TestContext.Current.CancellationToken;
         LockHolder.Reset(TestNamespace);
-        var lockKey = LockKey();
 
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "lock-holder", JobPayload.None), ct);
 
@@ -70,9 +67,13 @@ public sealed class HandlerLockHeartbeatSpec : ActaRuntimeTestBase<ConformanceFi
 
         // Steal the lock out-of-band: delete the locks row the handler holds (token-CAS DELETE),
         // so the next heartbeat does not renew a lock the handler still relies on.
-        var holdToken = await HoldTokenAsync(lockKey, ct);
+        var holdToken = await HoldTokenAsync(ct);
         Assert.True(
-            (await Services.GetRequiredService<LocksOperations>().ReleaseLockAsync(new LockToken(lockKey, holdToken), ct)).Released
+            (
+                await Services
+                    .GetRequiredService<LocksOperations>()
+                    .ReleaseLockAsync(NamespaceId, new LockToken(LockKindCode.Lock, LockHolder.LockName, 0, holdToken), ct)
+            ).Released
         );
 
         await RunAnsweredHeartbeatAsync(ct);
@@ -91,23 +92,20 @@ public sealed class HandlerLockHeartbeatSpec : ActaRuntimeTestBase<ConformanceFi
         Assert.Equal(JobStatusCode.Ready.Code, failed.To);
     }
 
-    private string LockKey()
-    {
-        var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
-        return string.Create(CultureInfo.InvariantCulture, $"{ns}.lock.{LockHolder.LockName}");
-    }
+    private int NamespaceId => Runtime.RegisteredNamespaceIds[TestNamespace];
 
-    private async Task<DateTime> LeaseExpiryAsync(string lockKey, CancellationToken ct)
-    {
-        var row = await Db.From<Acta.LockEntity>().Where(l => l.LockKey == lockKey).SingleOrDefaultAsync(ct);
-        Assert.NotNull(row);
-        return row!.ExpiresAtUtc;
-    }
+    private async Task<DateTime> LeaseExpiryAsync(CancellationToken ct) => (await ReadLockAsync(ct)).ExpiresAtUtc;
 
-    private async Task<Guid> HoldTokenAsync(string lockKey, CancellationToken ct)
+    private async Task<Guid> HoldTokenAsync(CancellationToken ct) => (await ReadLockAsync(ct)).HoldToken;
+
+    // The handler's lock, in the test's own namespace.
+    private async Task<Acta.LockEntity> ReadLockAsync(CancellationToken ct)
     {
-        var row = await Db.From<Acta.LockEntity>().Where(l => l.LockKey == lockKey).SingleOrDefaultAsync(ct);
+        var ns = NamespaceId;
+        var row = await Db.From<Acta.LockEntity>()
+            .Where(l => l.NamespaceId == ns && l.Kind == LockKindCode.Lock && l.Key == LockHolder.LockName)
+            .SingleOrDefaultAsync(ct);
         Assert.NotNull(row);
-        return row!.HoldToken;
+        return row!;
     }
 }

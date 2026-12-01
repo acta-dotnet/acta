@@ -457,16 +457,17 @@ lowercased on input. Rules that bite: never enqueue a child into the lane of an 
 at enqueue), never put a lane on a scheduled definition (refused), give waits across lanes a timeout,
 and restart of a finished laned job runs that job again, right after the lane's current head.
 
-`[Job("send-invoice", RateLimit = "10/s")]` paces how OFTEN attempts are admitted, which is a
+`[Job("send-invoice", RateLimit = "10/s")]` caps how OFTEN attempts start, which is a
 different gate from how many run at once, and a job passes both. It takes the concurrency slot first and then the
 rate turn, and one the meter books for later gives its slot back, so with a rate and a narrow key on one job most of
 a backlog bounces off the key before the meter books it. The value is a count per second,
 minute, or hour, `N/s`, `N/m`, or `N/h`, at most 1000 a second: one every four seconds is `15/m`.
-It paces admissions, not starts,
-and is no hard burst cap: a turn admitted late can land beside an on-time one. As counts, a window of the rate's
-own period can hold two admissions more than declared on a meter of one per second or slower (`60/m` up to 62,
-`100/h` 102) and two seconds' worth of the rate more on a faster one (`10/s` up to 30 in one second), so a hard
-per-second cap needs a third of it declared. Every execution takes a
+It caps starts: with R the rate per second and the burst B one second's worth of it, at least one, at most B
+attempts start at once and at most R*t + B in any t seconds, on the database's clock. A meter of one per second or
+slower has burst 1: a strict limit, no two starts closer than its interval. As counts, a window of the rate's
+own period can hold one start more than declared on a meter of one per second or slower (`60/m` up to 61,
+`100/h` 101) and one second's worth of the rate more on a faster one (`10/s` up to 20 in one second), so a hard
+per-second cap needs half of it declared. A handler runs a moment after its start. Every execution takes a
 turn, a retry and a resume after a wait included, so a handler that waits meets its own meter on each
 re-entry: to pace one outside call inside a longer workflow, put the rate on a small child job that
 makes the call. `RateName` names
@@ -474,11 +475,12 @@ the meter when several definitions should share one; omitted, the meter is the d
 A meter belongs to one namespace: definitions in different namespaces never share it, so a partner
 quota shared by two services needs its rate split between them. Definitions on one meter must
 declare the same rate. A job that arrives early is BOOKED the next free instant: under a quarter second away
-the executor sleeps it out and takes it, farther away the job re-arms Ready at exactly that instant
+the executor sleeps it out and asks again, farther away the job re-arms Ready at exactly that instant
 without spending retry budget (reason `rate-limited`, never a failure and never an alert). A booked
-turn stays valid for a second, or for the rate's interval when that is longer, so a backlog drains
-in arrival order at the rate with one re-arm per job; a job picked up later than that is metered
-again.
+turn stays due until it starts, so a backlog drains in arrival order at the rate with about one re-arm
+per job; a due job the meter cannot start yet keeps its turn, moved to the instant it can, and jobs due
+at the same moment start in the order they ask. A job back more than fifteen minutes after its turn
+takes a new one.
 
 ## Tenants
 

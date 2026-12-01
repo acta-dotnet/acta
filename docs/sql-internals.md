@@ -94,9 +94,9 @@ inserts. A duplicate-key loser rolls back its owned transaction and returns not-
 inside a supplied transaction propagate so its owner can roll it back. Concurrency tests hold the
 insert stage open to verify that unrelated missing keys can reach it together and same-key races
 return exactly one token. `reserve_rate` is the deliberate exception: it takes the meter's application lock exclusive before the row
-exists ("Step, checkpoint and rate locks") and reads the row `WITH (UPDLOCK)`, both held to commit, so the expiry
-sweep's `READPAST` skips the row rather than racing it, and the turn the call books is persisted before it admits
-anything.
+exists ("Step, checkpoint and rate locks") and reads the meter's row and the job's turn row `WITH (UPDLOCK)`, all held
+to commit, so the expiry sweep's `READPAST` skips them rather than racing them, and the turn the call books is persisted
+before it admits anything.
 
 External-outbox source commands operate on a producer-owned database, so they remain embedded SQL;
 Acta installs no ledger routines there. PostgreSQL executes the claim batch in one implicit transaction;
@@ -203,8 +203,9 @@ child table, but it locks only the batch's own keys.
   deadlocked on each other's staged rows, and a sweep stalled or rolled back that way left expired rows
   that concurrent sweeps had skipped under `READPAST`. The sweep also held its staged rows' index keys
   while it waited for their clustered keys, the reverse of every lock writer, and deadlocked against
-  `reserve_rate` moving a bucket's expiry. It now stages without holding locks. Its delete locks each
-  row by clustered key with `READPAST`, skipping one a writer holds, and re-checks the expiry.
+  `reserve_rate` moving a meter's expiry. It now stages without holding locks. Its delete locks each
+  row by clustered key with `READPAST`, skipping one a writer holds, and re-checks the expiry, and on a meter its start
+  state too, since a start can be taken between the stage and the delete.
 - An unlaned batch runs the plain inserts: no identity ordering, no lane probe. A laned batch orders
   its `jobs` insert by ordinal and marks each idle lane's head before the `jobs_state` insert, reading
   `ix_jobs_state_lane` once per lane through `WITH (FORCESEEK)`, so that insert reads table variables
@@ -356,7 +357,7 @@ reads it under `UPDLOCK`; a refusal raises 51205:
   `<schema>.checkpoint:<job id>:<kind>:<name>`.
 - `RestartJob` locks the same name for the parent's latch of the job it restarts, before the job's row.
 - `complete_executions` locks the same name for each awaited checkpoint, under both wait kinds, and for each parent latch a child in the batch may raise. It takes them all in one name-ordered pass, after the lanes and before any checkpoint or `jobs_state` row, so no path holds a checkpoint row while it waits for a checkpoint lock.
-- `reserve_rate` locks `<schema>.rate:<bucket key>`, so the calls on one meter serialize without a range lock on a bucket not yet stored, whose gap holds the meter's reservations and the next meters.
+- `reserve_rate` locks `<schema>.rate:<namespace id>:<rate name>`, so the calls on one meter serialize without a range lock on a meter not yet stored, whose gap the neighbouring meters fall in. A 63-character schema, the namespace id, and a 128-character rate name fit the 255 characters of the resource whole.
 
 The sleep timer needs none: `arm_or_consume_job_sleep_timer` locks the job's `jobs_state` row first.
 `ClearJobSignal` inserts nothing but takes a raise's order, the checkpoint first and then the job's `jobs_state`

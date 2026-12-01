@@ -14,8 +14,8 @@ internal sealed class ExecutionAdmission(ILogger log, int concurrencyKeyBounceDe
     /// a second, about the claim-path pickup latency, so a nearer turn is taken to the millisecond at
     /// no more executor time than a re-arm would cost, while a farther one re-arms and frees the
     /// executor for other work; a fleet of executors each holding a metered job for a whole second
-    /// starved unmetered jobs enqueued beside the backlog. Well inside the second a booked turn stays
-    /// valid past its instant, so a re-armed turn is still honoured when the worker returns for it.
+    /// starved unmetered jobs enqueued beside the backlog. A re-armed turn stays due until it starts, so
+    /// the worker's pickup latency costs the job time but never its turn.
     /// </summary>
     internal const int RateTurnWaitMilliseconds = 250;
 
@@ -63,8 +63,8 @@ internal sealed class ExecutionAdmission(ILogger log, int concurrencyKeyBounceDe
 
         // Rate admission, after the concurrency slot because the rate is the scarcer gate: a job that
         // is early gives its slot straight back, so a held slot never waits out someone else's turn.
-        // A denial is not a race to re-run: the meter has already booked this job's instant, so the
-        // attempt completes as a budget-neutral re-arm at exactly that instant and comes back once.
+        // A denial is not a race to re-run: the meter has already given this job a turn, so the
+        // attempt completes as a budget-neutral re-arm at exactly that instant.
         // The parsed rate rides on the descriptor, which the policy reload keeps current.
         if (descriptor.Rate is { } rate && await TakeTurnAsync(descriptor, job, jobContext, rate, ct) is { } limited)
         {
@@ -161,8 +161,8 @@ internal sealed class ExecutionAdmission(ILogger log, int concurrencyKeyBounceDe
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Same rule as the concurrency slot: the error becomes a bounce with the fixed delay. A reservation the
-            // meter may have booked without answering is honoured when the job returns, so nothing is
+            // Same rule as the concurrency slot: the error becomes a bounce with the fixed delay. A turn the
+            // meter may have booked without answering is the job's when it returns, so nothing is
             // double-counted.
             if (log.IsEnabled(LogLevel.Warning))
             {
@@ -187,9 +187,9 @@ internal sealed class ExecutionAdmission(ILogger log, int concurrencyKeyBounceDe
 
     /// <summary>
     /// A turn inside the next quarter second is slept out here, on the wait the meter measured on
-    /// its own clock, and then collected: no re-arm, no claim round trip, and the turn is
-    /// taken to the millisecond. A farther turn goes back through the claim path, where a
-    /// one-second validity window covers the worker's pickup latency when it returns.
+    /// its own clock, and the meter is asked once more: no re-arm, no claim round trip, and the turn is
+    /// taken to the millisecond. A farther turn, or a second answer that still waits, goes back through
+    /// the claim path.
     /// </summary>
     private static async Task<ReserveRateResponse> WaitForTurnAsync(
         RuntimeJobContext jobContext,
@@ -212,7 +212,7 @@ internal sealed class ExecutionAdmission(ILogger log, int concurrencyKeyBounceDe
             // The attempt was cancelled while it waited: an operator cancel, a stolen lease, or
             // the timeout. Admitted on paper, so the handler invocation completes it the way it
             // completes any attempt cancelled before its handler ran; the booked turn stays on
-            // the row for a return inside the window or for the sweep.
+            // the row for the job's next attempt or for the sweep.
             return new ReserveRateResponse(true, reservation.ResumeAtUtc, 0);
         }
     }

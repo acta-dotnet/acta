@@ -2221,6 +2221,26 @@ sealed class Acta.LockAcquisitionTimeoutException : Acta.ActaException
     .ctor(System.String key, System.TimeSpan timeout)
     System.String Key { get; }
     System.TimeSpan Timeout { get; }
+enum Acta.LockKindCode : System.Byte
+    Concurrency = 20
+    Lock = 10
+    Rate = 30
+    Turn = 40
+    Unspecified = 0
+static class Acta.LockKindCodeExtensions
+    static Acta.LockKindCode FromCode(System.String code)
+    static Acta.LockKindCode FromId(System.Byte id)
+    static System.Boolean IsKnownId(System.Byte id)
+    static System.Boolean IsWritableId(System.Byte id)
+    static System.Byte get_ToId(Acta.LockKindCode value)
+    static System.Collections.Generic.IReadOnlyList<Acta.CodeManifestEntry> get_Manifest()
+    static System.String get_Code(Acta.LockKindCode value)
+    static System.String get_CodeKind()
+    static System.String get_Description(Acta.LockKindCode value)
+sealed class Acta.LockKindCodeJsonConverter : System.Text.Json.Serialization.JsonConverter<Acta.LockKindCode>
+    .ctor()
+    Acta.LockKindCode Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
+    System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.LockKindCode value, System.Text.Json.JsonSerializerOptions options)
 record Acta.MapItemOutcome<TKey> where TKey : notnull
     Acta.JobOutcome Outcome { get; }
     System.Void Deconstruct(out TKey key, out Acta.JobOutcome outcome)

@@ -25,17 +25,26 @@ DROP TABLE IF EXISTS temp._ewl_locks;
 DROP TABLE IF EXISTS temp._ewl_renewed;
 DROP TABLE IF EXISTS temp._ewl_recovery;
 
--- Lock holds renew first. A renewed hold is answered by its token, so a process holding a stale and a current hold
--- on one key tells them apart; a hold whose token moved is not answered, and the attempt that relied on it stops.
+-- Lock holds renew first. A hold is in the worker's namespace. A renewed hold is answered by its token, so a process
+-- holding a stale and a current hold on one lock tells them apart; a hold whose token moved is not answered, and the
+-- attempt that relied on it stops.
 CREATE TEMP TABLE _ewl_locks AS
-SELECT k.lock_key, k.hold_token
+SELECT k.namespace_id, k.lock_kind_code, k.lock_key, k.slot, k.hold_token
 FROM json_each(@p_locks) h
 INNER JOIN {{schema}}.locks k
-    ON k.lock_key = json_extract(h.value, '$.lock_key') AND k.hold_token = json_extract(h.value, '$.hold_token');
+    ON
+        k.namespace_id = (SELECT w.namespace_id FROM {{schema}}.workers w WHERE w.worker_id = @p_leased_by_worker_id)
+        AND k.lock_kind_code = json_extract(h.value, '$.lock_kind_code')
+        AND k.lock_key = json_extract(h.value, '$.lock_key')
+        AND k.slot = json_extract(h.value, '$.slot')
+        AND k.hold_token = json_extract(h.value, '$.hold_token');
 
 UPDATE {{schema}}.locks
 SET expires_at_utc = {{now}} + (@p_lease_ttl_seconds) * 1000
-WHERE lock_key IN (SELECT lock_key FROM temp._ewl_locks);
+WHERE (namespace_id, lock_kind_code, lock_key, slot) IN (
+    SELECT l.namespace_id, l.lock_kind_code, l.lock_key, l.slot
+    FROM temp._ewl_locks l
+);
 
 /* Push the held executions' leases forward. Only a row this worker still leases at the execution the process
    holds is answered, so a row the process lost lapses and recovery takes it. Deliberately no version bump: a

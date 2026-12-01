@@ -8,7 +8,7 @@ internal sealed partial class RuntimeJobContext
     private protected override async Task<Guid?> AcquireLockCoreAsync(string key, CancellationToken ct)
     {
         var requestedAt = Stopwatch.GetTimestamp();
-        var token = (await _locks.AcquireLockAsync(ComposeLockKey(key), TimeSpan.FromSeconds(_leaseTtlSeconds), JobId, ct)).Token;
+        var token = (await _locks.AcquireLockAsync(_namespaceId, LockKey(key), TimeSpan.FromSeconds(_leaseTtlSeconds), JobId, ct)).Token;
         if (token is { } held)
         {
             // Register so the heartbeat renews this handler-acquired lock for as long as the
@@ -28,33 +28,39 @@ internal sealed partial class RuntimeJobContext
 
     private protected override Task ReleaseLockCoreAsync(string key, Guid holdToken, CancellationToken ct)
     {
-        var token = new LockToken(ComposeLockKey(key), holdToken);
+        var token = new LockToken(LockKindCode.Lock, LockKey(key), 0, holdToken);
         // Untrack before the store release so a heartbeat tick racing this release sees Holds()==false
         // and does not mistake the normal release for a steal.
         _inFlightJob?.UntrackLock(token);
-        return _locks.ReleaseLockAsync(token, ct);
+        return _locks.ReleaseLockAsync(_namespaceId, token, ct);
     }
 
     private protected override void OnLockReleaseFailure(string key, Exception exception) =>
-        RecordLockReleaseFailure("handler", ComposeLockKey(key), exception);
+        RecordLockReleaseFailure("handler", $"'{LockKey(key)}'", exception);
 
     private LockToken? _concurrencySlotToken;
 
     /// <summary>
     /// Concurrency-slot admission, taken by the runner after the start CAS and before the handler.
-    /// The key owns slots 0..limit-1 under the prefix {ns_id}.sem.{key}, disjoint from RunWithLockAsync's
-    /// {ns_id}.lock.{key}; limit 1 is slot 0 alone, the mutex. The key part is the stored key, exact, so two keys
-    /// that differ only by case are two groups, and one the SQL door stored outside the API's key rule still runs.
+    /// The key owns slots 0..limit-1, a kind apart from RunWithLockAsync's locks, so a lock and a concurrency key that
+    /// are the same text never meet; limit 1 is slot 0 alone, the mutex. The key is the stored key, exact, so two keys that differ only by case
+    /// are two groups, and one the SQL door stored outside the API's key rule still runs.
     /// </summary>
     internal async Task<bool> TryAcquireConcurrencySlotAsync(string concurrencyKey, int limit, CancellationToken ct)
     {
-        var prefix = $"{_namespaceId}.sem.{concurrencyKey}";
         // A lost race is a slot another admission took just now, so the next try reads past it, and limit lost
         // races mean every slot was taken. Only a try that finds every slot held turns the job away sooner.
         for (var tries = 0; tries < limit; tries++)
         {
             var requestedAt = Stopwatch.GetTimestamp();
-            var slot = await _locks.AcquireLockSlotAsync(prefix, limit, TimeSpan.FromSeconds(_leaseTtlSeconds), JobId, ct);
+            var slot = await _locks.AcquireLockSlotAsync(
+                _namespaceId,
+                concurrencyKey,
+                limit,
+                TimeSpan.FromSeconds(_leaseTtlSeconds),
+                JobId,
+                ct
+            );
             if (slot.Token is { } held)
             {
                 TrackLock(held, requestedAt);
@@ -70,18 +76,22 @@ internal sealed partial class RuntimeJobContext
     }
 
     /// <summary>
-    /// Rate admission, taken by the runner after the concurrency slot and before the handler. The meter is the bucket
-    /// row {ns_id}.rate.{key}, disjoint from the lock and concurrency-slot key spaces, and holds nothing: it is moved, never
-    /// acquired, so there is no release. The meter is a name, folded to lowercase; a definition's own name may be a
-    /// system job's. The grace a booked turn gets before the sweep may take it is a constant, not the lease TTL: the
-    /// turn is decoded as expiry minus grace, so a value moving with worker settings would shift every booked turn.
+    /// Rate admission, taken by the runner after the concurrency slot and before the handler. The meter is a row of its
+    /// own kind, apart from locks and concurrency slots, and holds nothing: it is moved, never acquired, so there is no
+    /// release. The meter is a name, folded to lowercase; a definition's own name may be a system job's. The grace a
+    /// booked turn gets before the sweep may take it is a constant, not the lease TTL: the turn is decoded as expiry
+    /// minus grace, so a value moving with worker settings would shift every booked turn.
     /// </summary>
-    internal Task<ReserveRateResponse> ReserveRateAsync(string rateName, RateLimitSpec rate, CancellationToken ct)
-    {
-        var bucket =
-            $"{_namespaceId}.rate.{NameSyntax.Canonicalize(rateName, nameof(rateName), JobDefinitionRegistration.MaxRateNameLength)}";
-        return _locks.ReserveRateAsync(bucket, JobId, rate.IntervalMilliseconds, rate.Burst, RateReservationGraceSeconds, ct);
-    }
+    internal Task<ReserveRateResponse> ReserveRateAsync(string rateName, RateLimitSpec rate, CancellationToken ct) =>
+        _locks.ReserveRateAsync(
+            _namespaceId,
+            NameSyntax.Canonicalize(rateName, nameof(rateName), JobDefinitionRegistration.MaxRateNameLength),
+            JobId,
+            rate.IntervalMilliseconds,
+            rate.Burst,
+            RateReservationGraceSeconds,
+            ct
+        );
 
     /// <summary>
     /// How long a booked rate turn outlives its instant before the lock expiry sweep may take it:
@@ -99,26 +109,24 @@ internal sealed partial class RuntimeJobContext
         _inFlightJob?.UntrackLock(token);
         try
         {
-            await _locks.ReleaseLockAsync(token, ct);
+            await _locks.ReleaseLockAsync(_namespaceId, token, ct);
         }
         catch (Exception ex)
         {
-            RecordLockReleaseFailure("concurrency_slot", token.Key, ex);
+            RecordLockReleaseFailure("concurrency_slot", $"'{token.Key}' slot {token.Slot}", ex);
         }
     }
 
-    private void RecordLockReleaseFailure(string lockKind, string key, Exception exception)
+    /// <summary>Logs and counts a release that failed; the lock is named by its key, and a slot by its number too.</summary>
+    private void RecordLockReleaseFailure(string lockKind, string lockKey, Exception exception)
     {
         if (_log.IsEnabled(LogLevel.Warning))
         {
-            ActaLog.LockReleaseFailed(_log, exception, $"{lockKind} lock '{key}'", JobRef.ToString());
+            ActaLog.LockReleaseFailed(_log, exception, $"{lockKind} lock {lockKey}", JobRef.ToString());
         }
         _metrics?.RecordLockReleaseFailure(JobNamespace, JobName, lockKind, exception.GetType().Name);
     }
 
-    /// <summary>
-    /// RunWithLockAsync key space: {ns_id}.lock.{key}, with the key part exact. A lock stops at the namespace, as
-    /// a concurrency slot and a rate meter do.
-    /// </summary>
-    private string ComposeLockKey(string key) => $"{_namespaceId}.lock.{KeySyntax.Canonicalize(key, nameof(key))}";
+    /// <summary>A RunWithLockAsync key as its lock stores it: the key exact. A lock stops at the namespace, as a concurrency slot and a rate meter do.</summary>
+    private static string LockKey(string key) => KeySyntax.Canonicalize(key, nameof(key));
 }

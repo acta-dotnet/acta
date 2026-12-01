@@ -32,6 +32,7 @@ UPDATE {{schema}}.locks
 SET expires_at_utc = {{now}}
 WHERE
     expires_at_utc > {{now}}
+    AND lock_kind_code IN (10 /* LockKindCode.Lock */, 20 /* LockKindCode.Concurrency */)
     AND EXISTS (
         SELECT 1
         FROM {{schema}}.jobs_state r
@@ -39,7 +40,7 @@ WHERE
             r.job_id = {{schema}}_locks.job_id
             AND r.leased_by_worker_id IN (SELECT g.value FROM json_each(@p_worker_ids) g)
             AND r.job_status_code = 50 /* JobStatusCode.Executing */
-            AND ({{schema}}_locks.lock_key LIKE r.namespace_id || '.lock.%' OR {{schema}}_locks.lock_key LIKE r.namespace_id || '.sem.%')
+            AND r.namespace_id = {{schema}}_locks.namespace_id
     );
 
 -- Its leases lapse now, so the recovery pass that follows reclaims the jobs. A lease write bumps no version.

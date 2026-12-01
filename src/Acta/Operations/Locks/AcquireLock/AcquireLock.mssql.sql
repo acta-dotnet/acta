@@ -10,7 +10,7 @@ BEGIN TRY
     DECLARE @out TABLE (hold_token UNIQUEIDENTIFIER);
 
     -- Point update, then insert on a miss. The primary key arbitrates new-key races;
-    -- serializable gap locking would serialize unrelated lock keys in the same index gap.
+    -- serializable gap locking would serialize unrelated locks in the same index gap.
     UPDATE {{schema}}.locks
     SET
         job_id = @p_job_id,
@@ -18,17 +18,32 @@ BEGIN TRY
         hold_token = @p_hold_token
     OUTPUT INSERTED.hold_token INTO @out
     WHERE
-        lock_key = @p_lock_key
+        namespace_id = @p_namespace_id
+        AND lock_kind_code = 10 /* LockKindCode.Lock */
+        AND lock_key = @p_lock_key
+        AND slot = 0
         AND expires_at_utc <= @now;
 
     IF @@ROWCOUNT = 0 AND NOT EXISTS (
         SELECT 1 FROM {{schema}}.locks
-        WHERE lock_key = @p_lock_key
+        WHERE
+            namespace_id = @p_namespace_id
+            AND lock_kind_code = 10 /* LockKindCode.Lock */
+            AND lock_key = @p_lock_key
+            AND slot = 0
     )
         BEGIN
-            INSERT INTO {{schema}}.locks (lock_key, job_id, expires_at_utc, hold_token)
+            INSERT INTO {{schema}}.locks (namespace_id, lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token)
             OUTPUT INSERTED.hold_token INTO @out
-            VALUES (@p_lock_key, @p_job_id, DATEADD(SECOND, @p_lease_ttl_seconds, @now), @p_hold_token);
+            VALUES (
+                @p_namespace_id,
+                10 /* LockKindCode.Lock */,
+                @p_lock_key,
+                0,
+                @p_job_id,
+                DATEADD(SECOND, @p_lease_ttl_seconds, @now),
+                @p_hold_token
+            );
         END;
 
     SELECT hold_token FROM @out;

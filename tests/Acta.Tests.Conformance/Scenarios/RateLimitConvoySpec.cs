@@ -8,7 +8,7 @@ using Xunit;
 namespace Acta.Tests.Conformance.Scenarios;
 
 /// <summary>
-/// The meter after a lock convoy. Every reservation on one key serializes on the bucket row, so a
+/// The meter after a lock convoy. Every reservation on one meter serializes on the meter row, so a
 /// flood of metered claims queues behind whichever call holds it. A call that waited in that queue
 /// must judge its turn against the clock as it stands when it finally holds the row, not as it stood
 /// when the call began: judged against a stale instant, every call the convoy delayed reads as due
@@ -27,6 +27,9 @@ namespace Acta.Tests.Conformance.Scenarios;
 [Deploys("add-numbers")]
 public sealed class RateLimitConvoySpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<RateLimitConvoySpec>>
 {
+    // The fact holds a meter row while fifty reservations wait on it, which would stall any spec that scans locks.
+    protected override bool OwnSchema => true;
+
     private const int Burst = 10;
     private const int IntervalMilliseconds = 100;
     private const int GraceSeconds = 5;
@@ -45,22 +48,28 @@ public sealed class RateLimitConvoySpec : ActaRuntimeTestBase<ConformanceFixture
         );
         var ct = TestContext.Current.CancellationToken;
         var locks = Services.GetRequiredService<LocksOperations>();
-        var key = $"{TestNamespace}.rate.convoy";
+        var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
+        var key = Unique("convoy");
 
-        // One reservation creates the bucket row and the holder locks it. An idle bucket lives one interval and any
+        // One reservation creates the meter row and the holder locks it. An idle meter lives one interval and any
         // spec's retention pass sweeps it after that, so a pair a sweep came between is repeated.
         await using var holder = await Db.OpenConnectionAsync(ct);
         var hold = await SpecWaits.RepeatUntilAsync<DbTransaction?>(
             async () =>
             {
-                await locks.ReserveRateAsync(key, 1, IntervalMilliseconds, Burst, GraceSeconds, ct);
+                await locks.ReserveRateAsync(ns, key, 1, IntervalMilliseconds, Burst, GraceSeconds, ct);
                 var transaction = await holder.BeginTransactionAsync(ct);
                 await using var lockRow = holder.CreateCommand();
                 lockRow.Transaction = transaction;
+                var meter = "namespace_id = @n AND lock_kind_code = 30 AND lock_key = @k AND slot = 0";
                 lockRow.CommandText =
                     Db.Provider == DbProvider.SqlServer
-                        ? $"SELECT lock_key FROM {Db.Qualify("locks")} WITH (UPDLOCK, HOLDLOCK) WHERE lock_key = @k"
-                        : $"SELECT lock_key FROM {Db.Qualify("locks")} WHERE lock_key = @k FOR UPDATE";
+                        ? $"SELECT lock_key FROM {Db.Qualify("locks")} WITH (UPDLOCK, HOLDLOCK) WHERE {meter}"
+                        : $"SELECT lock_key FROM {Db.Qualify("locks")} WHERE {meter} FOR UPDATE";
+                var n = lockRow.CreateParameter();
+                n.ParameterName = "@n";
+                n.Value = ns;
+                lockRow.Parameters.Add(n);
                 var p = lockRow.CreateParameter();
                 p.ParameterName = "@k";
                 p.Value = key;
@@ -84,7 +93,7 @@ public sealed class RateLimitConvoySpec : ActaRuntimeTestBase<ConformanceFixture
         for (var i = 0; i < QueuedCalls; i++)
         {
             var jobId = 100 + i;
-            queued.Add(Task.Run(() => locks.ReserveRateAsync(key, jobId, IntervalMilliseconds, Burst, GraceSeconds, ct), ct));
+            queued.Add(Task.Run(() => locks.ReserveRateAsync(ns, key, jobId, IntervalMilliseconds, Burst, GraceSeconds, ct), ct));
             await Task.Delay(CallSpacing, ct);
         }
 

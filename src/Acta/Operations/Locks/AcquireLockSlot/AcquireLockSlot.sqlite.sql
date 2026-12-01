@@ -13,24 +13,30 @@ free AS (
         SELECT 1
         FROM {{schema}}.locks held
         WHERE
-            held.lock_key = @p_lock_key_prefix || '.' || s.i
+            held.namespace_id = @p_namespace_id
+            AND held.lock_kind_code = 20 /* LockKindCode.Concurrency */
+            AND held.lock_key = @p_lock_key
+            AND held.slot = s.i
             AND held.expires_at_utc > {{now}}
     )
     ORDER BY s.i
     LIMIT 1
 )
-INSERT INTO {{schema}}.locks (lock_key, job_id, expires_at_utc, hold_token)
+INSERT INTO {{schema}}.locks (namespace_id, lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token)
 SELECT
-    @p_lock_key_prefix || '.' || free.i,
+    @p_namespace_id,
+    20 /* LockKindCode.Concurrency */,
+    @p_lock_key,
+    free.i,
     @p_job_id,
     {{now}} + (@p_lease_ttl_seconds) * 1000,
     @p_hold_token
 FROM free
 WHERE true
-ON CONFLICT (lock_key) DO UPDATE
+ON CONFLICT (namespace_id, lock_kind_code, lock_key, slot) DO UPDATE
 SET
     job_id = excluded.job_id,
     expires_at_utc = excluded.expires_at_utc,
     hold_token = excluded.hold_token
 WHERE {{schema}}_locks.expires_at_utc <= {{now}}
-RETURNING lock_key AS slot_key;
+RETURNING slot;

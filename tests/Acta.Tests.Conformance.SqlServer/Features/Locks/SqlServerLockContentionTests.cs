@@ -29,13 +29,13 @@ public sealed class SqlServerLockContentionTests
             await DdlAsync(
                 admin,
                 $"""
-                SELECT TOP (0) lock_key, job_id, expires_at_utc, hold_token
+                SELECT TOP (0) namespace_id, lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token, next_start_at_utc
                 INTO {schema}.locks FROM {database.SchemaName}.locks;
-                ALTER TABLE {schema}.locks ADD PRIMARY KEY (lock_key);
+                ALTER TABLE {schema}.locks ADD PRIMARY KEY (namespace_id, lock_kind_code, lock_key, slot);
                 CREATE INDEX ix_expiry ON {schema}.locks (expires_at_utc);
                 INSERT INTO {schema}.locks VALUES
-                    ('a', -1, DATEADD(DAY, 1, SYSUTCDATETIME()), NEWID()),
-                    ('z', -1, DATEADD(DAY, 1, SYSUTCDATETIME()), NEWID());
+                    (1, 10, 'a', 0, -1, DATEADD(DAY, 1, SYSUTCDATETIME()), NEWID(), NULL),
+                    (1, 10, 'z', 0, -1, DATEADD(DAY, 1, SYSUTCDATETIME()), NEWID(), NULL);
                 """,
                 ct
             );
@@ -87,8 +87,9 @@ public sealed class SqlServerLockContentionTests
                     await connection.OpenAsync(ct);
                     await using var command = connection.CreateCommand();
                     command.CommandText = body;
+                    command.Parameters.Add(new SqlParameter("@p_namespace_id", SqlDbType.Int) { Value = 1 });
                     command.Parameters.Add(
-                        new SqlParameter("@p_lock_key", SqlDbType.VarChar, 256) { Value = sameKey ? "m.same" : $"m.{index}" }
+                        new SqlParameter("@p_lock_key", SqlDbType.VarChar, 128) { Value = sameKey ? "m.same" : $"m.{index}" }
                     );
                     command.Parameters.Add(new SqlParameter("@p_job_id", SqlDbType.BigInt) { Value = -1L });
                     command.Parameters.Add(new SqlParameter("@p_lease_ttl_seconds", SqlDbType.Int) { Value = 60 });

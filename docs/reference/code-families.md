@@ -5,7 +5,7 @@
 > Generated reference for Acta code families and the payload-format registry.
 > Every persisted code is documented here exactly once; the data-model reference [`data-model.md`](./data-model.md) links into this file from every code-bearing column.
 
-This release: **32 families**, **191 values**.
+This release: **33 families**, **196 values**.
 
 > Numeric IDs are stable family-local persistence identifiers. Enum members carry programmatic meaning; textual codes carry operator-facing meaning.
 > Numeric grouping is a readability convention, not a runtime schema. Canonical failure states use `200`.
@@ -54,6 +54,7 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | [`JobPayloadFormat`](#code-family-jobpayloadformat) | `payload-format` | `byte` |
 | [`JobPriorityCode`](#code-family-jobprioritycode) | `job-priority` | `byte` |
 | [`JobStatusCode`](#code-family-jobstatuscode) | `job-status` | `byte` |
+| [`LockKindCode`](#code-family-lockkindcode) | `lock-kind` | `byte` |
 | [`MisfireStrategyCode`](#code-family-misfirestrategycode) | `misfire-strategy` | `byte` |
 | [`NamespaceStatusCode`](#code-family-namespacestatuscode) | `namespace-status` | `byte` |
 | [`OutboxStatusCode`](#code-family-outboxstatuscode) | `outbox-status` | `byte` |
@@ -295,6 +296,16 @@ Treat the arrangement as a reading aid. Only `JobPriorityCode`, `AlertSeverityCo
 | `Succeeded` | 100 | `succeeded` | Ended successfully. | Active |
 | `Failed` | 200 | `failed` | Ended in failure: its attempts are spent, an exception is not retryable, a step that runs at most once was interrupted, or its handler failed it. | Active |
 | `Cancelled` | 220 | `cancelled` | Ended by cancellation: by an operator, a caller, or its own handler, by a strict deadline, or because its definition was retired. | Active |
+
+### `LockKindCode` · `lock-kind` <a id="code-family-lockkindcode"></a>
+
+| Member | Id | Code | Description | Lifecycle |
+|---|---:|---|---|---|
+| `Unspecified` | 0 | `unspecified` | Lock kind not recognized by this build; the row was written by a newer Acta. | Active |
+| `Lock` | 10 | `lock` | A named lock a handler holds while its critical section runs; one row per name. | Active |
+| `Concurrency` | 20 | `concurrency` | One slot of a concurrency key, held while a job of the key runs; the slots are numbered from 0. | Active |
+| `Rate` | 30 | `rate` | A rate limit's meter, one per rate name: the next free turn and the instant it next allows a start. | Active |
+| `Turn` | 40 | `turn` | The turn a rate limit gave a job that waits for it, one per job. | Active |
 
 ### `MisfireStrategyCode` · `misfire-strategy` <a id="code-family-misfirestrategycode"></a>
 

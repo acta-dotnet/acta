@@ -10,12 +10,12 @@ using RateSpec = Acta.RateLimitSpec;
 namespace Acta.Tests.Conformance.Scenarios;
 
 /// <summary>
-/// Per-definition rate-limit spec. The meter is a GCRA bucket row <c>{ns}.rate.{key}</c> whose
-/// instant is the next theoretical arrival time; a request that arrives early books a reservation row
-/// <c>{ns}.rate.{key}.{job_id}</c>; the attempt sleeps a turn inside the next quarter second out in process and
-/// re-arms at the exact instant for a farther one, so a backlog drains at the rate with no re-race.
-/// A booked turn stays valid for a second past its instant. Neither row is a hold: nothing extends
-/// or releases them, and the expiry sweep collects them once their instant is past.
+/// Per-definition rate-limit spec. The meter is a rate row of <c>locks</c> named for the rate name, holding the
+/// booking state that hands each new job its turn and the start state that caps starts; a job that may not start
+/// yet keeps a turn row, its slot the job's id. The attempt sleeps a turn inside the next quarter second out in
+/// process and re-arms at the exact instant for a farther one, so a backlog drains at the rate with no re-race. A
+/// due turn stays due until it starts. Neither row is a hold: nothing extends or releases them, and the expiry sweep
+/// collects them once their instants are past.
 /// </summary>
 [ConformanceSpec(
     "rate-limit.meter",
@@ -33,11 +33,14 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     // fixed fifteen minutes; a spec picks its own so it can stage a turn at a chosen age.
     private const int GraceSeconds = 30;
 
+    // A strict meter at one start each ten minutes, the reservation that creates a meter a spec stages.
+    private const int StagingIntervalMilliseconds = 600_000;
+
     [Fact(DisplayName = "A fresh meter admits its burst at once and then one per interval")]
     public async Task A_fresh_meter_admits_its_burst_at_once_and_then_one_per_interval()
     {
         var ct = TestContext.Current.CancellationToken;
-        var bucket = Bucket(Unique("rl-burst"));
+        var bucket = Unique("rl-burst");
 
         var clock = Stopwatch.StartNew();
         for (var i = 0; i < Burst; i++)
@@ -93,23 +96,23 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     {
         const long jobId = 1200;
         var ct = TestContext.Current.CancellationToken;
-        var bucket = Bucket(Unique("rl-booked"));
+        var meter = Unique("rl-booked");
 
         // Parked thirty days ahead so the first request has to wait, and so the row stays well clear of
         // any concurrent sweep in this shared database: a charge below must be the only thing that
         // moves it.
-        Assert.NotNull((await Locks.AcquireLockAsync(bucket, TimeSpan.FromDays(30), 1201, ct)).Token);
+        await ParkMeterAsync(meter, TimeSpan.FromDays(30), 1201, ct);
 
-        var booked = await ReserveAsync(bucket, jobId, ct);
+        var booked = await ReserveAsync(meter, jobId, ct);
         Assert.False(booked.Admitted);
-        var meterAfterBooking = await MeterAsync(bucket, ct);
+        var meterAfterBooking = await BookingAsync(meter, ct);
 
         // A second ask before the turn arrives - a worker that restarted, or a claim that ran early -
         // gets the same instant and must not charge the meter again.
-        var again = await ReserveAsync(bucket, jobId, ct);
+        var again = await ReserveAsync(meter, jobId, ct);
         Assert.False(again.Admitted);
         Assert.Equal(booked.ResumeAtUtc, again.ResumeAtUtc);
-        Assert.Equal(meterAfterBooking, await MeterAsync(bucket, ct));
+        Assert.Equal(meterAfterBooking, await BookingAsync(meter, ct));
 
         // The wait is the turn minus the store's own now, so the runner never subtracts a host reading
         // from a database one; parked thirty days ahead, it reads about thirty days, past int.MaxValue,
@@ -119,100 +122,64 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.InRange(again.WaitMilliseconds, 1, booked.WaitMilliseconds);
     }
 
-    [Fact(DisplayName = "A turn returned inside the second admits once, is spent, and never moves the meter")]
-    public async Task A_turn_returned_on_time_admits_once_and_never_moves_the_meter()
+    [Fact(DisplayName = "A due turn starts however late it returns, is spent, and never moves the booking state")]
+    public async Task A_due_turn_starts_however_late_and_never_moves_the_booking_state()
     {
+        const long jobId = 1410;
         var ct = TestContext.Current.CancellationToken;
-        var bucket = Bucket(Unique("rl-ontime"));
+        var meter = Unique("rl-late");
 
-        // The meter is parked minutes ahead, so an admission below can only come from the turn. Five
-        // intervals late at 100ms, which is how late a claim-path pickup can be after a re-arm at the
-        // exact instant: inside the one-second window the turn still counts, so a fast meter is not
-        // defeated by the worker's poll floor and jitter.
-        Assert.NotNull((await Locks.AcquireLockAsync(bucket, TimeSpan.FromMinutes(5), 1401, ct)).Token);
+        // Bookings stay minutes ahead, so a start below can only come from the turn, and the start state allows one.
+        // Five seconds late, far past any claim-path pickup: a due turn stays due until it starts or its row expires.
+        await ParkMeterAsync(meter, TimeSpan.FromMinutes(5), 1401, ct);
+        await StageTurnAsync(meter, jobId, TimeSpan.FromSeconds(-5), ct);
+        await SetMeterAsync(meter, TimeSpan.FromMinutes(5), TimeSpan.FromHours(-1), ct);
+        var booking = await BookingAsync(meter, ct);
 
-        // An admission is always held to its invariants. A denial is a failure when the database clock read after
-        // it is still inside the turn's second; past it, the loaded server judged a stale turn, so the case runs
-        // again on a fresh turn until the gate.
-        var waited = Stopwatch.StartNew();
-        for (long jobId = 1410; ; jobId++)
-        {
-            var reservation = $"{bucket}.{jobId}";
-            var meterBefore = await MeterAsync(bucket, ct);
-            var turn = await StageTurnAsync(reservation, jobId, TimeSpan.FromMilliseconds(-500), ct);
+        var started = await ReserveAsync(meter, jobId, ct);
 
-            var admitted = await ReserveAsync(bucket, jobId, ct);
-
-            if (admitted.Admitted)
-            {
-                // The meter counted this job when it allocated the turn; charging it again would meter it twice.
-                Assert.Equal(0, admitted.WaitMilliseconds);
-                Assert.Equal(meterBefore, await MeterAsync(bucket, ct));
-                Assert.Null(await ReadLockAsync(reservation, ct));
-                break;
-            }
-
-            Assert.True(
-                await Database.GetUtcNowAsync(ct) - turn >= TimeSpan.FromSeconds(1),
-                "a turn 500ms past its instant was denied inside its second"
-            );
-            Assert.True(
-                waited.Elapsed < SpecWaits.Gate,
-                $"no reserve landed within a second of its turn in {SpecWaits.Gate.TotalSeconds} s"
-            );
-        }
+        // The meter counted this job when it gave it the turn; charging the booking again would meter it twice.
+        Assert.True(started.Admitted);
+        Assert.Equal(0, started.WaitMilliseconds);
+        Assert.Equal(booking, await BookingAsync(meter, ct));
+        Assert.Equal(started.ResumeAtUtc.AddMilliseconds(IntervalMilliseconds), (await ReadMeterAsync(meter, ct))?.NextStartAtUtc);
+        Assert.Null(await ReadTurnAsync(meter, jobId, ct));
     }
 
-    [Fact(DisplayName = "A turn gone stale is re-metered rather than honoured")]
-    public async Task A_turn_gone_stale_is_re_metered_rather_than_honoured()
-    {
-        const long jobId = 1450;
-        var ct = TestContext.Current.CancellationToken;
-        var bucket = Bucket(Unique("rl-stale"));
-        var reservation = $"{bucket}.{jobId}";
-
-        // A turn that went by while every executor was busy: still inside its grace, so the row is
-        // there, but further past its instant than the second a turn stays valid for.
-        Assert.NotNull((await Locks.AcquireLockAsync(bucket, TimeSpan.FromMinutes(5), 1451, ct)).Token);
-        await StageTurnAsync(reservation, jobId, TimeSpan.FromSeconds(-5), ct);
-        var meterBefore = await MeterAsync(bucket, ct);
-
-        var denied = await ReserveAsync(bucket, jobId, ct);
-
-        // Back through the meter: the stale turn buys nothing, the bucket moves, and the job is booked
-        // a fresh instant. Honouring it instead is what would let a queue of overdue jobs start at once.
-        Assert.False(denied.Admitted);
-        Assert.NotEqual(meterBefore, await MeterAsync(bucket, ct));
-        Assert.Equal(denied.ResumeAtUtc, (await ReadLockAsync(reservation, ct))?.ExpiresAtUtc.AddSeconds(-GraceSeconds));
-    }
-
-    [Fact(DisplayName = "A backlog of turns gone stale releases at most one burst at once")]
-    public async Task A_backlog_of_turns_gone_stale_releases_at_most_one_burst_at_once()
+    [Fact(DisplayName = "A backlog of due turns starts at most one burst at once")]
+    public async Task A_backlog_of_due_turns_starts_at_most_one_burst_at_once()
     {
         const int waiting = Burst + 20;
         var ct = TestContext.Current.CancellationToken;
-        var bucket = Bucket(Unique("rl-catchup"));
+        var meter = Unique("rl-catchup");
 
-        // Every one of them holds a turn that passed while the fleet was busy, on a meter that has
-        // since gone idle. Honouring stale turns would admit all of them in the same instant.
+        // Every one of them holds a turn that passed while the fleet was busy, on a meter that has since gone idle.
+        // A rule that started every due turn would start all of them in the same instant.
+        await ParkMeterAsync(meter, TimeSpan.FromMinutes(5), 1459, ct);
         for (var i = 0; i < waiting; i++)
         {
-            await StageTurnAsync($"{bucket}.{1460 + i}", 1460 + i, TimeSpan.FromSeconds(-5), ct);
+            await StageTurnAsync(meter, 1460 + i, TimeSpan.FromSeconds(-5), ct);
         }
+        await SetMeterAsync(meter, TimeSpan.FromHours(-1), TimeSpan.FromHours(-1), ct);
 
         var admitted = 0;
         var started = DateTime.UtcNow;
         for (var i = 0; i < waiting; i++)
         {
-            if ((await ReserveAsync(bucket, 1460 + i, ct)).Admitted)
+            if ((await ReserveAsync(meter, 1460 + i, ct)).Admitted)
             {
                 admitted++;
+            }
+            else
+            {
+                // A refused due turn keeps a turn row, at the instant the start state next allows.
+                Assert.NotNull(await ReadTurnAsync(meter, 1460 + i, ct));
             }
         }
         var window = DateTime.UtcNow - started;
 
-        // Every one of these is a fresh arrival, so no booked turn is taken late: an idle meter's burst plus
-        // whatever the rate earned while the round trips ran, one boundary either way, and nothing like all of them.
+        // The start state allows an idle meter's burst plus whatever the rate earned while the round trips ran, one
+        // boundary either way, and nothing like all of them.
         var earned = (int)(window.TotalMilliseconds / IntervalMilliseconds);
         Assert.InRange(admitted, Burst, Burst + earned + 1);
     }
@@ -222,21 +189,20 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     {
         const long jobId = 1480;
         var ct = TestContext.Current.CancellationToken;
-        var bucket = Bucket(Unique("rl-grace"));
-        var reservation = $"{bucket}.{jobId}";
+        var bucket = Unique("rl-grace");
 
         // A turn whose instant has already gone by but whose grace has not: the row a job that is
         // late but still alive is coming back for. Staged with the grace a real job gets, so the sweep
         // reaches the row only after a stall longer than any guard in the suite.
-        Assert.NotNull((await Locks.AcquireLockAsync(bucket, TimeSpan.FromMinutes(5), 1481, ct)).Token);
-        await StageTurnAsync(reservation, jobId, TimeSpan.FromSeconds(-1), RuntimeJobContext.RateReservationGraceSeconds, ct);
-        var staged = await ReadLockAsync(reservation, ct);
+        await ParkMeterAsync(bucket, TimeSpan.FromMinutes(5), 1481, ct);
+        await StageTurnAsync(bucket, jobId, TimeSpan.FromSeconds(-1), RuntimeJobContext.RateReservationGraceSeconds, ct);
+        var staged = await ReadTurnAsync(bucket, jobId, ct);
 
         await PurgeAsync(ct);
 
         // Untouched. The sweep reads expires_at_utc, which sits a grace past the turn precisely so a
         // job that is late but still inside its lease keeps the place the meter gave it.
-        Assert.Equal(staged?.ExpiresAtUtc, (await ReadLockAsync(reservation, ct))?.ExpiresAtUtc);
+        Assert.Equal(staged?.ExpiresAtUtc, (await ReadTurnAsync(bucket, jobId, ct))?.ExpiresAtUtc);
     }
 
     [Fact(DisplayName = "An unspent turn is collected by the lock expiry sweep")]
@@ -244,11 +210,12 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     {
         const long jobId = 1500;
         var ct = TestContext.Current.CancellationToken;
-        var reservation = $"{Bucket(Unique("rl-swept"))}.{jobId}";
+        var bucket = Unique("rl-swept");
 
         // A cancelled or reclaimed job leaves its turn behind. Past its grace as well as its instant,
         // so no live job can still be coming back for it and it is ordinary garbage.
-        Assert.NotNull((await Locks.AcquireLockAsync(reservation, TimeSpan.FromSeconds(-1), jobId, ct)).Token);
+        await ParkMeterAsync(bucket, TimeSpan.FromMinutes(5), 1501, ct);
+        await StageTurnAsync(bucket, jobId, TimeSpan.FromSeconds(-GraceSeconds - 1), ct);
 
         await RetentionTestOps.PurgeUntilAsync(
             Services,
@@ -256,11 +223,11 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
             retentionDays: 3650,
             batchSize: 500,
             maxIterations: 20,
-            async () => await ReadLockAsync(reservation, ct) is null,
+            async () => await ReadTurnAsync(bucket, jobId, ct) is null,
             ct
         );
 
-        Assert.Null(await ReadLockAsync(reservation, ct));
+        Assert.Null(await ReadTurnAsync(bucket, jobId, ct));
     }
 
     [Fact(DisplayName = "A backlog drains at the declared rate with one re-arm per denied job")]
@@ -307,14 +274,14 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.True(rearms <= jobs * 3, $"{rearms} re-arms for {jobs} jobs reads as a re-race rather than one booking each");
     }
 
-    [Fact(DisplayName = "Two definitions on one rate name meter from one bucket")]
+    [Fact(DisplayName = "Two definitions on one rate name meter from one meter")]
     public async Task Two_definitions_on_one_rate_name_meter_from_one_bucket()
     {
         var ct = TestContext.Current.CancellationToken;
 
         // Stage the shared meter minutes ahead. Neither definition has spent anything of its own, so
         // each is denied only if it really reads this meter rather than one under its own name.
-        Assert.NotNull((await Locks.AcquireLockAsync(Bucket(RateLimitProbes.SharedKey), TimeSpan.FromMinutes(5), 1700, ct)).Token);
+        await ParkMeterAsync(Meter(RateLimitProbes.SharedKey), TimeSpan.FromMinutes(5), 1700, ct);
 
         foreach (var name in new[] { "rate-shared-left", "rate-shared-right" })
         {
@@ -327,8 +294,8 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
             );
 
             // Each waiting job books its turn on the shared meter, under the shared key.
-            Assert.NotNull(await ReadLockAsync($"{Bucket(RateLimitProbes.SharedKey)}.{enqueued.JobId}", ct));
-            Assert.Null(await ReadLockAsync(Bucket(name), ct));
+            Assert.NotNull(await ReadTurnAsync(Meter(RateLimitProbes.SharedKey), enqueued.JobId, ct));
+            Assert.Null(await ReadMeterAsync(Meter(name), ct));
         }
     }
 
@@ -493,12 +460,11 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     public async Task A_rate_denial_hands_the_concurrency_slot_back_and_takes_one_again_on_the_turn()
     {
         var ct = TestContext.Current.CancellationToken;
-        var bucket = Bucket("rate-and-slot-probe");
-        var slotPrefix = $"{NamespaceId}.sem.rate-and-slot-probe";
+        const string meter = "rate-and-slot-probe";
 
         // Stage the meter well ahead of now rather than spending its burst, so the denial is a fact
         // about admission and not about how fast this machine got from the spend to the claim.
-        Assert.NotNull((await Locks.AcquireLockAsync(bucket, TimeSpan.FromMinutes(5), ownerJobId: 1600, ct)).Token);
+        await ParkMeterAsync(meter, TimeSpan.FromMinutes(5), ownerJobId: 1600, ct);
 
         RateLimitProbes.Reset(TestNamespace);
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "rate-and-slot-probe", JobPayload.None), ct);
@@ -508,54 +474,35 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.Equal(EventReason.RateLimited, EventDetail(bounce, "reason"));
         Assert.Contains("'rate-and-slot-probe'", bounce.EventMessage ?? "", StringComparison.Ordinal);
         Assert.Equal(0, (await ReadJobAsync(enqueued.JobId, ct)).FailureCount);
-        Assert.NotNull(await ReadLockAsync($"{bucket}.{enqueued.JobId}", ct));
+        Assert.NotNull(await ReadTurnAsync(meter, enqueued.JobId, ct));
 
         // The concurrency slot was taken before the meter was asked, so a denial must leave no lock row behind.
-        Assert.Null(await ReadLockAsync($"{slotPrefix}.0", ct));
-        Assert.Null(await ReadLockAsync($"{slotPrefix}.1", ct));
+        Assert.Null(await ReadLockAsync(LockKindCode.Concurrency, meter, 0, ct));
+        Assert.Null(await ReadLockAsync(LockKindCode.Concurrency, meter, 1, ct));
 
-        // Bring the booked turn just past its instant, and the job with it: the meter is still minutes
-        // ahead, so an admission here can only come from the turn, and the slot has to be taken again.
-        // The runner's grace is a fixed constant, so the row is stamped relative to that.
-        var reservation = $"{bucket}.{enqueued.JobId}";
+        // Bring the booked turn just past its instant, and the job with it: the meter's bookings are still minutes
+        // ahead, so an admission here can only come from the turn, and the slot has to be taken again. Its start
+        // state allows a start. The runner's grace is a fixed constant, so the row is stamped relative to that.
+        await SetMeterAsync(meter, TimeSpan.FromMinutes(5), TimeSpan.FromHours(-1), ct);
+        var jobId = enqueued.JobId;
+        var ns = NamespaceId;
 
-        // The turn is honoured for a second past its instant, and the stamp, the restart, the claim, the
-        // start, and the admission all have to fit inside the 950ms of it that are left. A completion is
-        // always held to its invariants. A re-arm read past that second on the database clock went stale
-        // and was re-metered against a bucket parked minutes ahead, so the case runs again on that booking.
-        var waited = Stopwatch.StartNew();
-        while (true)
-        {
-            var turn = (await Database.GetUtcNowToTheMillisecondAsync(ct)).AddMilliseconds(-50);
-            var justPast = turn.AddSeconds(RuntimeJobContext.RateReservationGraceSeconds);
-            Assert.Equal(
-                1,
-                await Db.From<Acta.LockEntity>()
-                    .Where(l => l.LockKey == reservation)
-                    .UpdateOnlyAsync(() => new Acta.LockEntity { ExpiresAtUtc = justPast }, ct)
-            );
-            Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(enqueued, ct: ct)).Action);
+        // A due turn stays due until it starts, so however long the restart, the claim and the admission take, the
+        // attempt starts on it.
+        var turn = (await Database.GetUtcNowToTheMillisecondAsync(ct)).AddMilliseconds(-50);
+        var justPast = turn.AddSeconds(RuntimeJobContext.RateReservationGraceSeconds);
+        Assert.Equal(
+            1,
+            await Db.From<Acta.LockEntity>()
+                .Where(l => l.NamespaceId == ns && l.Kind == LockKindCode.Turn && l.Key == meter && l.Slot == jobId)
+                .UpdateOnlyAsync(() => new Acta.LockEntity { ExpiresAtUtc = justPast }, ct)
+        );
+        Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(enqueued, ct: ct)).Action);
 
-            var outcome = await Runtime.RunOnceAsync(enqueued, ct);
-            if (outcome == RunOnceStatus.Completed)
-            {
-                Assert.Single(RateLimitProbes.AdmittedAt(TestNamespace));
-                break;
-            }
-
-            Assert.Equal(RunOnceStatus.Rearmed, outcome);
-            Assert.True(await Database.GetUtcNowAsync(ct) - turn >= TimeSpan.FromSeconds(1), "the turn was re-armed inside its second");
-            Assert.Equal(
-                EventReason.RateLimited,
-                EventDetail(await ReadLatestEventAsync(enqueued.JobId, EventCode.JobRescheduled, ct), "reason")
-            );
-            Assert.Empty(RateLimitProbes.AdmittedAt(TestNamespace));
-            Assert.True(
-                waited.Elapsed < SpecWaits.Gate,
-                $"no attempt was admitted within a second of its turn in {SpecWaits.Gate.TotalSeconds} s"
-            );
-        }
-        Assert.Null(await ReadLockAsync($"{slotPrefix}.0", ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Single(RateLimitProbes.AdmittedAt(TestNamespace));
+        Assert.Null(await ReadTurnAsync(meter, jobId, ct));
+        Assert.Null(await ReadLockAsync(LockKindCode.Concurrency, meter, 0, ct));
     }
 
     private int NamespaceId => Runtime.RegisteredNamespaceIds[TestNamespace];
@@ -567,33 +514,58 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
 
     private IDefinitions Definitions => Jobs.Definitions;
 
-    // The composition the runner uses: namespace id, the rate discriminator, and the meter, a name folded to lowercase.
-    private string Bucket(string key) => $"{NamespaceId}.rate.{NameSyntax.Canonicalize(key, nameof(key), NameSyntax.ExtendedMaxLength)}";
+    // The name the runner meters on: a name folded to lowercase.
+    private static string Meter(string key) => NameSyntax.Canonicalize(key, nameof(key), NameSyntax.ExtendedMaxLength);
 
-    private Task<ReserveRateResponse> ReserveAsync(string bucket, long jobId, CancellationToken ct) =>
-        Locks.ReserveRateAsync(bucket, jobId, IntervalMilliseconds, Burst, GraceSeconds, ct);
+    private Task<ReserveRateResponse> ReserveAsync(string meter, long jobId, CancellationToken ct) =>
+        Locks.ReserveRateAsync(NamespaceId, meter, jobId, IntervalMilliseconds, Burst, GraceSeconds, ct);
 
-    /// <summary>The meter's stored arrival time, which every charged request moves and nothing else does.</summary>
-    private async Task<DateTime?> MeterAsync(string bucket, CancellationToken ct) => (await ReadLockAsync(bucket, ct))?.ExpiresAtUtc;
-
-    private Task<DateTime> StageTurnAsync(string reservation, long jobId, TimeSpan age, CancellationToken ct) =>
-        StageTurnAsync(reservation, jobId, age, GraceSeconds, ct);
+    /// <summary>The meter's booking state, which every new job moves one interval and nothing else does.</summary>
+    private async Task<DateTime?> BookingAsync(string meter, CancellationToken ct) => (await ReadMeterAsync(meter, ct))?.ExpiresAtUtc;
 
     /// <summary>
-    /// Puts a reservation row whose turn sits <paramref name="age"/> from the database's now, whether or
-    /// not one is already there, and returns the turn. The row stores the turn plus
-    /// <paramref name="graceSeconds"/>, which is what the sweep reads, so the stage goes through the
-    /// stored form rather than through the acquire's lease arithmetic.
+    /// Puts both of a new meter's instants <paramref name="ahead"/> of the database's now. The meter is created by a strict
+    /// ten-minute reservation, whose start puts both instants ten minutes ahead, so no sweep can take the row before the
+    /// update moves them.
     /// </summary>
-    private async Task<DateTime> StageTurnAsync(string reservation, long jobId, TimeSpan age, int graceSeconds, CancellationToken ct)
+    private async Task ParkMeterAsync(string meter, TimeSpan ahead, long ownerJobId, CancellationToken ct)
     {
-        // Created through the store so the row carries the store's shape, then stamped to the exact
-        // instant: the acquire's lease is whole seconds and a turn is staged to the millisecond.
-        await Locks.AcquireLockAsync(reservation, TimeSpan.FromMinutes(10), jobId, ct);
+        Assert.True(
+            (await Locks.ReserveRateAsync(NamespaceId, meter, ownerJobId, StagingIntervalMilliseconds, 1, GraceSeconds, ct)).Admitted
+        );
+        await SetMeterAsync(meter, ahead, ahead, ct);
+    }
+
+    /// <summary>Puts the meter's booking state and start state at the given offsets from the database's now.</summary>
+    private async Task SetMeterAsync(string meter, TimeSpan booking, TimeSpan nextStart, CancellationToken ct)
+    {
+        var now = await Database.GetUtcNowToTheMillisecondAsync(ct);
+        var (bookingAt, nextStartAt) = (now.Add(booking), now.Add(nextStart));
+        var ns = NamespaceId;
+        Assert.Equal(
+            1,
+            await Db.From<Acta.LockEntity>()
+                .Where(l => l.NamespaceId == ns && l.Kind == LockKindCode.Rate && l.Key == meter && l.Slot == 0)
+                .UpdateOnlyAsync(() => new Acta.LockEntity { ExpiresAtUtc = bookingAt, NextStartAtUtc = nextStartAt }, ct)
+        );
+    }
+
+    private Task<DateTime> StageTurnAsync(string meter, long jobId, TimeSpan age, CancellationToken ct) =>
+        StageTurnAsync(meter, jobId, age, GraceSeconds, ct);
+
+    /// <summary>
+    /// Books <paramref name="jobId"/> a turn on a meter whose booking state is ahead, then stamps it
+    /// <paramref name="age"/> from the database's now, and returns the turn. The row stores the turn plus
+    /// <paramref name="graceSeconds"/>, which is what the sweep reads, so the stage goes through the stored form.
+    /// </summary>
+    private async Task<DateTime> StageTurnAsync(string meter, long jobId, TimeSpan age, int graceSeconds, CancellationToken ct)
+    {
+        Assert.False((await ReserveAsync(meter, jobId, ct)).Admitted);
         var turn = (await Database.GetUtcNowToTheMillisecondAsync(ct)).Add(age);
         var expires = turn.AddSeconds(graceSeconds);
+        var ns = NamespaceId;
         var affected = await Db.From<Acta.LockEntity>()
-            .Where(l => l.LockKey == reservation)
+            .Where(l => l.NamespaceId == ns && l.Kind == LockKindCode.Turn && l.Key == meter && l.Slot == jobId)
             .UpdateOnlyAsync(() => new Acta.LockEntity { ExpiresAtUtc = expires }, ct);
         Assert.Equal(1, affected);
         return turn;
@@ -602,8 +574,18 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     private Task PurgeAsync(CancellationToken ct) =>
         RetentionTestOps.PurgeAsync(Services, NamespaceId, retentionDays: 3650, batchSize: 500, maxIterations: 20, ct);
 
-    private Task<Acta.LockEntity?> ReadLockAsync(string lockKey, CancellationToken ct) =>
-        Db.From<Acta.LockEntity>().Where(l => l.LockKey == lockKey).SingleOrDefaultAsync(ct);
+    private Task<Acta.LockEntity?> ReadMeterAsync(string meter, CancellationToken ct) => ReadLockAsync(LockKindCode.Rate, meter, 0, ct);
+
+    private Task<Acta.LockEntity?> ReadTurnAsync(string meter, long jobId, CancellationToken ct) =>
+        ReadLockAsync(LockKindCode.Turn, meter, jobId, ct);
+
+    private Task<Acta.LockEntity?> ReadLockAsync(LockKindCode kind, string key, long slot, CancellationToken ct)
+    {
+        var ns = NamespaceId;
+        return Db.From<Acta.LockEntity>()
+            .Where(l => l.NamespaceId == ns && l.Kind == kind && l.Key == key && l.Slot == slot)
+            .SingleOrDefaultAsync(ct);
+    }
 
     // Counted on job.rescheduled alone: one bounce also stamps the reason onto its
     // job.execution-yielded row, so an unfiltered count of the reason doubles every re-arm.

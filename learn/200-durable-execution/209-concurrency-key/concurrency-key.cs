@@ -79,7 +79,7 @@ await lab.ShowAsync(
 await lab.ShowAsync(
     "The concurrency key is a named lock owned by the running job",
     """
-    SELECT lock_key, job_id, expires_at_utc, hold_token
+    SELECT lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token
     FROM {{schema}}.locks
     WHERE job_id = @ownerJobId
     """,
@@ -104,10 +104,10 @@ while (await ExecutingShardCountAsync(jobs, shards, slotTimeout.Token) < 2)
 await lab.ShowAsync(
     "A sized key is two lock rows, one per slot",
     """
-    SELECT lock_key, job_id, expires_at_utc
+    SELECT lock_key, slot, job_id, expires_at_utc
     FROM {{schema}}.locks
-    WHERE lock_key LIKE '%.sem.reindex-shard.%'
-    ORDER BY lock_key
+    WHERE lock_kind_code = 20 AND lock_key = 'reindex-shard'
+    ORDER BY slot
     """
 );
 
@@ -166,16 +166,16 @@ foreach (var ping in pings)
     }
 }
 
-// The meter is two row shapes in `locks`, never a counter table: one bucket row holding the next
-// arrival time, plus one reservation row per job still waiting for its turn. Both are usually gone by
-// the time the backlog has drained, which is itself the point.
+// The meter is two row shapes in `locks`, never a counter table: one meter row holding the next free
+// turn and the next allowed start, plus one turn row per job still waiting for its turn. Turn rows are
+// usually gone by the time the backlog has drained, which is itself the point.
 await lab.ShowAsync(
-    "The rate meter is a bucket row plus one reservation per waiting job",
+    "The rate meter is a meter row plus one turn row per waiting job",
     """
-    SELECT lock_key, job_id, expires_at_utc
+    SELECT lock_kind_code, slot, job_id, expires_at_utc, next_start_at_utc
     FROM {{schema}}.locks
-    WHERE lock_key LIKE '%.rate.ping-endpoint%'
-    ORDER BY lock_key
+    WHERE lock_kind_code IN (30, 40) AND lock_key = 'ping-endpoint'
+    ORDER BY lock_kind_code, slot
     """
 );
 await lab.ShowAsync(

@@ -727,9 +727,11 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
     }
 
     /// <summary>
-    /// A column an update may set to itself: <paramref name="fallback"/> on PostgreSQL, and on SQL Server, which refuses
-    /// to update an identity column even to its own value, the table's first column that is not identity, computed, or
-    /// rowversion.
+    /// A column an update may set to itself. On SQL Server, which refuses to update an identity column even to its own
+    /// value, the table's first column that is not identity, computed, or rowversion. On PostgreSQL the first column
+    /// outside the primary key, and <paramref name="fallback"/> for a table that is all key: YugabyteDB rewrites the row of
+    /// an update that names a key column, which holds it as no statement of Acta's does, and a <c>SKIP LOCKED</c> read
+    /// waits on that row instead of passing it.
     /// </summary>
     private async Task<string> WritableColumnAsync(
         DbConnection connection,
@@ -739,16 +741,19 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         CancellationToken ct
     )
     {
-        if (!OnSqlServer)
-        {
-            return fallback;
-        }
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText =
-            "SELECT TOP 1 c.name FROM sys.columns c "
-            + $"WHERE c.object_id = OBJECT_ID(N'{Schema.SchemaName}.{table}') AND c.is_identity = 0 AND c.is_computed = 0 AND c.system_type_id <> 189 "
-            + "ORDER BY c.column_id";
-        return (string)(await command.ExecuteScalarAsync(ct))!;
+        command.CommandText = OnSqlServer
+            ? "SELECT TOP 1 c.name FROM sys.columns c "
+                + $"WHERE c.object_id = OBJECT_ID(N'{Schema.SchemaName}.{table}') AND c.is_identity = 0 AND c.is_computed = 0 AND c.system_type_id <> 189 "
+                + "ORDER BY c.column_id"
+            : "SELECT c.column_name FROM information_schema.columns c "
+                + $"WHERE c.table_schema = '{Schema.SchemaName}' AND c.table_name = '{table}' AND c.column_name NOT IN ("
+                + "SELECT k.column_name FROM information_schema.table_constraints p "
+                + "JOIN information_schema.key_column_usage k ON k.constraint_schema = p.constraint_schema "
+                + "AND k.constraint_name = p.constraint_name AND k.table_name = p.table_name "
+                + $"WHERE p.table_schema = '{Schema.SchemaName}' AND p.table_name = '{table}' AND p.constraint_type = 'PRIMARY KEY') "
+                + "ORDER BY c.ordinal_position LIMIT 1";
+        return (string?)await command.ExecuteScalarAsync(ct) ?? fallback;
     }
 }

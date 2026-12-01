@@ -318,12 +318,11 @@ WHERE  e.entity_code = 4 /* EntityCode.Job */ AND e.event_code = 15 /* EventCode
 -- before the body, so a reclaimed attempt that runs again is metered again; `steps` keeps one row
 -- per (job, name) and updates it in place, so it cannot count starts at all.
 --
--- The contract is an upper envelope, not a smooth rate. For a declared rate of R admissions per
--- second with burst B, a window of T seconds holds at most R*(T + W) + B admitted starts, W being
--- how long a booked turn stays valid past its instant: one second, or the emission interval when
--- that is longer. The burst is one second's worth of the rate and W is one second at all three rates,
--- so the budgets for one and ten seconds are 30 and 120 at 10/s, 150 and 600 at 50/s, and 300 and
--- 1,200 at 100/s.
+-- The contract is an upper envelope, not a smooth rate. For a declared rate of R starts per second
+-- with burst B, the meter starts at most R*T + B in any window of T seconds. A note is stamped a
+-- little after its start, so the notes are counted against R*(T + L) + B, L being the longest that
+-- lag is taken to be: one second. The burst is one second's worth of the rate, so the budgets for one
+-- and ten seconds are 30 and 120 at 10/s, 150 and 600 at 50/s, and 300 and 1,200 at 100/s.
 --
 -- This is the one check that is not SQL. Counting a sliding window needs timestamp arithmetic, and
 -- date addition has three different spellings across the providers this file runs on unchanged.

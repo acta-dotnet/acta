@@ -753,13 +753,12 @@
 - **Guarantees:**
   - A fresh meter admits its burst at once and then one per interval
   - A booked turn is handed back unchanged until it arrives, and the meter stays put
-  - A turn returned inside the second admits once, is spent, and never moves the meter
-  - A turn gone stale is re-metered rather than honoured
-  - A backlog of turns gone stale releases at most one burst at once
+  - A due turn starts however late it returns, is spent, and never moves the booking state
+  - A backlog of due turns starts at most one burst at once
   - A booked turn outlives the lock expiry sweep until its grace runs out
   - An unspent turn is collected by the lock expiry sweep
   - A backlog drains at the declared rate with one re-arm per denied job
-  - Two definitions on one rate name meter from one bucket
+  - Two definitions on one rate name meter from one meter
   - Definitions that share a rate name must declare the same rate
   - An override on one participant of a shared meter lands on every other participant
   - Clearing the override on one participant clears it on every other participant
@@ -1594,15 +1593,16 @@
 - **Guarantees:**
   - Live token release returns true and deletes the lease row, a stale token returns false, and the freed key is re-acquirable
 
-### A rate meter admits its burst and books every later job an exact turn
-- **Contract:** ReserveRate admits an idle meter's burst, books each later job a turn one interval apart, and honours a booked turn once inside its window.
+### A rate meter caps starts at its burst and then one per interval
+- **Contract:** ReserveRate starts a job whose turn has come when the start state allows, books every other job a turn, and starts at most the burst at once.
 - **Guarantees:**
-  - An idle meter admits exactly its burst back to back and books the next job one interval out
+  - A new job on an idle meter starts at once, and the meter holds both instants one interval past the start
+  - An idle meter starts exactly its burst back to back and books the next job one interval out
   - An early job asking again gets the same turn without a charge, so the next job queues one interval behind it
-  - A booked turn returned up to one interval late is admitted once, spent, and never moves the meter
-  - A booked turn returned later than its window is spent and the job is metered afresh
-  - A meter idle past its arrival time admits a whole burst again
-  - On a meter faster than one a second, a turn up to a second late is honoured and a later one is metered afresh
+  - While a booked turn is still ahead, a new job takes a later turn even when the start state allows a start
+  - A due turn the start state refuses moves to the instant the start state allows, the booking state stays, and it starts when asked then
+  - A strict meter starts no two jobs closer than its interval, each start moving the start state one interval past it
+  - A meter idle past both its instants starts a whole burst again
 
 ## Namespaces
 
@@ -2387,6 +2387,7 @@
 - **Guarantees:**
   - An expired lock row is reaped and a live lock is kept
   - The lock sweep is bounded by batch size and iterations like every other delete
+  - A rate meter goes only once both its instants are past, a meter whose start state is ahead stays, and an expired turn goes
 
 ### Purge deletes stopped and dead workers past the window
 - **Contract:** Purge deletes Stopped and Dead workers past the retention window and never an Active one.
@@ -2953,6 +2954,7 @@
   - ck_workers_max_concurrent_executors rejects an INSERT with max_concurrent_executors zero
   - jobs_state agrees with jobs on namespace_id after EnqueueJob, EnqueueJobs, a child enqueue, and Restart
   - A recurring slot's schedule and cursor rows agree with its job on namespace_id and definition_id
+  - ck_locks_slot refuses a slot on a lock, and ck_locks_next_start a meter without a start state
 
 ### The runner records the hash of each migration file it applies
 - **Contract:** Each history row the migration runner writes holds the lowercase hex SHA-256 of the migration file as shipped, its line endings made LF.

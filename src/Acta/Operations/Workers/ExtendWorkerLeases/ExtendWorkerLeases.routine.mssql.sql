@@ -47,33 +47,43 @@ BEGIN
             );
 
         /* The held executions and lock holds arrive as JSON array text, expanded once into keyed tables. A process
-           can hold two executions of one job, or two holds on one key, while a stale attempt unwinds. */
+           can hold two executions of one job, or two holds on one lock, while a stale attempt unwinds. */
         DECLARE @held TABLE (job_id BIGINT NOT NULL, execution_number BIGINT NOT NULL, PRIMARY KEY (job_id, execution_number));
         INSERT INTO @held (job_id, execution_number)
         SELECT job_id, execution_number
         FROM OPENJSON(@p_executions) WITH (job_id BIGINT '$.job_id', execution_number BIGINT '$.execution_number');
 
         DECLARE @lock_held TABLE (
-            lock_key VARCHAR(256) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
+            lock_kind_code TINYINT NOT NULL,
+            lock_key VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
+            slot BIGINT NOT NULL,
             hold_token UNIQUEIDENTIFIER NOT NULL,
-            PRIMARY KEY (lock_key, hold_token)
+            PRIMARY KEY (lock_kind_code, lock_key, slot, hold_token)
         );
-        INSERT INTO @lock_held (lock_key, hold_token)
-        SELECT lock_key, hold_token
+        INSERT INTO @lock_held (lock_kind_code, lock_key, slot, hold_token)
+        SELECT lock_kind_code, lock_key, slot, hold_token
         FROM OPENJSON(@p_locks) WITH (
-            lock_key VARCHAR(256) COLLATE Latin1_General_100_BIN2_UTF8 '$.lock_key',
+            lock_kind_code TINYINT '$.lock_kind_code',
+            lock_key VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 '$.lock_key',
+            slot BIGINT '$.slot',
             hold_token UNIQUEIDENTIFIER '$.hold_token'
         );
 
-        -- Lock holds renew first and never skip: no routine locks both locks and jobs_state. A renewed hold is
-        -- answered by its token, so a process holding a stale and a current hold on one key tells them apart; a hold
-        -- whose token moved is not answered, and the attempt that relied on it stops.
+        -- Lock holds renew first and never skip: no routine locks both locks and jobs_state. A hold is in the worker's
+        -- namespace. A renewed hold is answered by its token, so a process holding a stale and a current hold on one
+        -- lock tells them apart; a hold whose token moved is not answered, and the attempt that relied on it stops.
         DECLARE @lock_renewed TABLE (hold_token UNIQUEIDENTIFIER NOT NULL PRIMARY KEY);
         UPDATE k
         SET expires_at_utc = @new_expiry
         OUTPUT INSERTED.hold_token INTO @lock_renewed (hold_token)
         FROM {{schema}}.locks k WITH (FORCESEEK)
-        INNER JOIN @lock_held h ON h.lock_key = k.lock_key AND h.hold_token = k.hold_token;
+        INNER JOIN @lock_held h
+            ON
+                k.namespace_id = @namespace_id
+                AND h.lock_kind_code = k.lock_kind_code
+                AND h.lock_key = k.lock_key
+                AND h.slot = k.slot
+                AND h.hold_token = k.hold_token;
 
         /* Push the held executions' leases forward. Only a row this worker still leases at the execution the
            process holds is answered, so a row the process lost lapses and recovery takes it. Deliberately no

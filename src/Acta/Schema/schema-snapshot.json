@@ -1062,11 +1062,23 @@
     },
     {
       "Table": "locks",
-      "PrimaryKey": "pk_locks(lock_key)|manual=False|seq=False",
+      "PrimaryKey": "pk_locks(namespace_id,lock_kind_code,lock_key,slot)|manual=False|seq=False",
       "Columns": [
         {
+          "Name": "namespace_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False"
+        },
+        {
+          "Name": "lock_kind_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=lock-kind|caseExact=False"
+        },
+        {
           "Name": "lock_key",
-          "Signature": "AsciiString|256|0|0|False|None||coded=False|codeKind=|caseExact=True"
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True"
+        },
+        {
+          "Name": "slot",
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False"
         },
         {
           "Name": "job_id",
@@ -1079,6 +1091,10 @@
         {
           "Name": "hold_token",
           "Signature": "Guid|0|0|0|False|None||coded=False|codeKind=|caseExact=False"
+        },
+        {
+          "Name": "next_start_at_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False"
         }
       ],
       "Indexes": [
@@ -1087,7 +1103,16 @@
           "Signature": "I|cols=expires_at_utc|inc=|desc=|filter=|seq=False"
         }
       ],
-      "Checks": [],
+      "Checks": [
+        {
+          "Name": "ck_locks_next_start",
+          "Sql": "(lock_kind_code \u003C\u003E 30 OR next_start_at_utc IS NOT NULL) AND (lock_kind_code NOT IN (10, 20, 40) OR next_start_at_utc IS NULL)"
+        },
+        {
+          "Name": "ck_locks_slot",
+          "Sql": "slot \u003E= 0 AND (lock_kind_code NOT IN (10, 30) OR slot = 0)"
+        }
+      ],
       "ForeignKeys": []
     },
     {
@@ -1605,11 +1630,11 @@
       "enqueue_job": "b9e6ef3927a6b78f5e0b571dfdf66e30b93fa849aef6bd76923742a20fc6e7d3",
       "enqueue_jobs": "0387b70f1a3244cae9bc424a505098fdc56a3732f33a4a8785d69cfeedec1273",
       "events_view": "282c93fd01e07721c08b9a7223cdf205edfba858faab22bc2d5167ec45bf38df",
-      "extend_worker_leases": "88a34cc95086b2f28397610d1191d6eebe4fb4139c2f90cfe43628a7dd0f215d",
+      "extend_worker_leases": "a89a834a06b1e8b36940214f9089340c3430038b5572c6d27a73218930bf87d4",
       "jobs_view": "2d19e31d610d3fecbbecbfcd5f6d03bfdac629e98fa166bc3837ee19d99cffda",
       "raise_job_signal": "c1d01fb1c0244b773d47b0a24df8c4b96311ebeb1daf27cfd58de26a035bf649",
       "reclaim_stuck_jobs": "230082a30a34c725a8f263fb40830c4ccf424b2187089a2cd262fdc3675dfb4b",
-      "reserve_rate": "6c670647c61105bf54f710e21222010bc21c5fb74db62825cce3495dd902fa22",
+      "reserve_rate": "d2050865fa487f46b8dda6fd04c68c7b464983a208a79c2886668786033abafa",
       "schedules_view": "a32ed7adc8365e3d6395495235485328ed6cf6467b970fa61c4d68081b40c052",
       "start_job_step": "7ef083e4b8402574458281e7c05a27dd03c6c5ad01c4d0c8e562c91486a3d5cd",
       "steps_view": "e349351afddb423989dadb0eeb5ac50bfe88aa1cccb8e508deb571161b4df60a",
@@ -1631,11 +1656,11 @@
       "enqueue_job": "c4cdaceaa0fd8277bb121118b41c8ab2e9bde2dc918054ae91cc5bb8db8bf78b",
       "enqueue_jobs": "d6101264a7a060bcc59fc13dcfc8149bca783c9d7b57c31838c19a2050fc1022",
       "events_view": "6284e61930d8a1ff12820453d8943fd05793d3921d9d54211414163c2fd2a4aa",
-      "extend_worker_leases": "1d8ec155d5fe0621aff05dd0cfe7b47aaff61d8b49f92ce177e03850b7941b88",
+      "extend_worker_leases": "c81af8af2926ec46bf82d9f4cbbde0725cd5ff978e539ce432101954b8297bc9",
       "jobs_view": "f3bd9eebdcf1c7f37e605ebc94caebf81019dd86881e3d8e17848f6375cde7fd",
       "raise_job_signal": "210d30db2f6153ea2f3cb3efc0d4f88ba9086a084630f7f1df19dddd7e54985b",
       "reclaim_stuck_jobs": "9ce9e7af1de05882e845390b50f6bf0cc33588ecbfe64b15a9d7cabac3745344",
-      "reserve_rate": "49fd7e4cb381203257a525d1a9ba2705d549b82f3e046d7b40fcbff4114a3eff",
+      "reserve_rate": "7411ea5341ffc6c456a73281cd8dad037ee02282694d42b1b851d0cb20e48106",
       "schedules_view": "579688689cbaaf2d410ba8db12a0bdcfb1c36e8cf1468a53e54a081da4928386",
       "start_job_step": "01115fd5919d308112982ab223a2780c21346f2f81babcf064fad3275ccef855",
       "steps_view": "eb2ce49eac75888d9f534e685a8fa2d1b1e5960abaec31db51f0b8fd4b438df0",

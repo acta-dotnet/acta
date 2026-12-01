@@ -164,7 +164,7 @@ internal static class SchedulingCases
             var times = entries.Select(e => e.CreatedAtUtc).Order().ToArray();
             foreach (var window in new[] { 1, 5, 10 })
             {
-                // At 10/s with one second of burst and one second of turn validity, T seconds admit 10 * (T + 1) + 10.
+                // At 10/s with one second of burst, T seconds start at most 10 * T + 10; a second more for each entry stamped after its start.
                 var budget = 10 * (window + 1) + 10;
                 var maximum = times.Max(t => times.Count(u => u >= t && u < t.AddSeconds(window)));
                 checks.Add(

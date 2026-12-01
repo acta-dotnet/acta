@@ -34,7 +34,7 @@ public sealed class ConcurrentLockSweepSpec : ActaRuntimeTestBase<ConformanceFix
         var keys = Enumerable.Range(0, ExpiredRows).Select(i => Unique($"sweep-race.{i:D4}")).ToList();
         foreach (var key in keys)
         {
-            Assert.NotNull((await locks.AcquireLockAsync(key, TimeSpan.FromSeconds(-1), ownerJobId: -1, ct)).Token);
+            Assert.NotNull((await locks.AcquireLockAsync(ns, key, TimeSpan.FromSeconds(-1), ownerJobId: -1, ct)).Token);
         }
 
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -59,14 +59,14 @@ public sealed class ConcurrentLockSweepSpec : ActaRuntimeTestBase<ConformanceFix
         await RetentionTestOps.PurgeUntilAsync(Services, ns, 100_000, 10, 50, RemainingEmptyAsync, ct);
         foreach (var chunk in keys.Chunk(200).Select(c => c.ToList()))
         {
-            Assert.Empty(await Db.From<Acta.LockEntity>().Where(l => chunk.Contains(l.LockKey)).ToListAsync(ct));
+            Assert.Empty(await Db.From<Acta.LockEntity>().Where(l => chunk.Contains(l.Key)).ToListAsync(ct));
         }
 
         async Task<bool> RemainingEmptyAsync()
         {
             foreach (var chunk in keys.Chunk(200).Select(c => c.ToList()))
             {
-                if (await Db.From<Acta.LockEntity>().Where(l => chunk.Contains(l.LockKey)).ToListAsync(ct) is { Count: > 0 })
+                if (await Db.From<Acta.LockEntity>().Where(l => chunk.Contains(l.Key)).ToListAsync(ct) is { Count: > 0 })
                 {
                     return false;
                 }

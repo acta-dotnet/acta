@@ -1,102 +1,152 @@
--- GCRA with a reservation; the full contract is on Locks.ReserveRateAsync. A turn is honoured
--- while it is fresh, one second past its instant (one interval when that is longer); a stale one goes
--- back through the meter, so a queue of overdue jobs cannot all start at once after a long stall.
+-- GCRA that caps starts; the full contract is on Locks.ReserveRateAsync. The booking state hands each new job the next
+-- free turn, and the start state allows a start once now reaches it less the lookback. A due job the start state
+-- refuses keeps its turn row, moved to the instant the start state next allows.
 
 -- The batch runs inside the session's immediate write transaction, SQLite's single writer, so every
 -- statement here sees one serialized meter without a row hint or a separate create-or-lock step: the
--- sweep (its own whole-batch transaction) cannot interleave, so a charge is always persisted first.
+-- sweep (its own whole-batch transaction) cannot interleave, so what a call books is always persisted first.
+DROP TABLE IF EXISTS temp._rate_now;
 DROP TABLE IF EXISTS temp._rate_step;
 
--- The bucket stores the arrival time plus the lookback, so the row expires exactly when an idle meter
--- stops saying anything a missing one would not. A missing meter starts at now.
-INSERT INTO {{schema}}.locks (lock_key, job_id, expires_at_utc, hold_token)
-SELECT @p_lock_key, @p_job_id, {{now}}, @p_hold_token
+-- One clock reading for the whole call: every comparison and every instant written below uses it. The lookback is how
+-- far behind now an idle meter is allowed to be, which is what hands out the burst: one interval short of a whole
+-- period, so the burst-th request lands on now and the next one waits.
+CREATE TEMP TABLE _rate_now AS
+SELECT
+    {{now}} AS now_ms,
+    (@p_rate_burst - 1) * @p_rate_interval_ms AS lookback_ms;
+
+-- The booking state stores the next free turn plus the lookback, so the row's expiry is when an idle meter's
+-- bookings stop saying anything a missing one's would not. A missing meter starts both states at now.
+INSERT INTO {{schema}}.locks (
+    namespace_id,
+    lock_kind_code,
+    lock_key,
+    slot,
+    job_id,
+    expires_at_utc,
+    hold_token,
+    next_start_at_utc
+)
+SELECT
+    @p_namespace_id,
+    30 /* LockKindCode.Rate */,
+    @p_lock_key,
+    0,
+    @p_job_id,
+    n.now_ms,
+    @p_hold_token,
+    n.now_ms
+FROM temp._rate_now n
 WHERE NOT EXISTS (
     SELECT 1
     FROM {{schema}}.locks b
-    WHERE b.lock_key = @p_lock_key);
+    WHERE
+        b.namespace_id = @p_namespace_id
+        AND b.lock_kind_code = 30 /* LockKindCode.Rate */
+        AND b.lock_key = @p_lock_key
+        AND b.slot = 0);
 
--- One clock reading and one decision for the whole batch: whether this job holds a turn that has come
--- (and how stale it is), a turn still ahead of now, or nothing at all.
+-- One decision for the whole batch. A job with a turn row keeps that turn; a new one takes the next free turn from
+-- the booking state, which moves one interval on. A due turn starts when the start state allows now, and is moved to
+-- the instant the start state next allows when it does not, the booking state staying where it is.
 CREATE TEMP TABLE _rate_step AS
 SELECT
-    now_ms,
-    consumed_due,
+    d.now_ms,
+    d.booked,
+    d.next_start,
+    d.has_turn,
+    d.turn,
+    d.turn <= d.now_ms AND d.now_ms >= d.next_start - d.lookback_ms AS started,
     CASE
-        WHEN consumed_due IS NOT NULL AND consumed_due >= now_ms - MAX(@p_rate_interval_ms, 1000) THEN 0
-        WHEN consumed_due IS NULL AND future_due IS NOT NULL THEN 0
-        ELSE 1
-    END AS meter
+        WHEN d.turn <= d.now_ms AND d.now_ms < d.next_start - d.lookback_ms THEN d.next_start - d.lookback_ms
+        ELSE d.turn
+    END AS resume_at
 FROM (
     SELECT
-        {{now}} AS now_ms,
-        (SELECT r.expires_at_utc - @p_grace_seconds * 1000
-            FROM {{schema}}.locks r
-            WHERE
-                r.lock_key = @p_lock_key || '.' || @p_job_id
-                AND r.expires_at_utc <= {{now}} + @p_grace_seconds * 1000) AS consumed_due,
-        (SELECT r.expires_at_utc - @p_grace_seconds * 1000
-            FROM {{schema}}.locks r
-            WHERE
-                r.lock_key = @p_lock_key || '.' || @p_job_id
-                AND r.expires_at_utc > {{now}} + @p_grace_seconds * 1000) AS future_due);
+        m.now_ms,
+        m.lookback_ms,
+        m.next_start,
+        m.booked_turn IS NOT NULL AS has_turn,
+        CASE
+            WHEN m.booked_turn IS NOT NULL THEN m.booked
+            ELSE MAX(m.booked, m.now_ms) + @p_rate_interval_ms
+        END AS booked,
+        COALESCE(m.booked_turn, MAX(m.booked, m.now_ms) - m.lookback_ms) AS turn
+    FROM (
+        SELECT
+            n.now_ms,
+            n.lookback_ms,
+            b.expires_at_utc AS booked,
+            b.next_start_at_utc AS next_start,
+            (SELECT t.expires_at_utc - @p_grace_seconds * 1000
+                FROM {{schema}}.locks t
+                WHERE
+                    t.namespace_id = @p_namespace_id
+                    AND t.lock_kind_code = 40 /* LockKindCode.Turn */
+                    AND t.lock_key = @p_lock_key
+                    AND t.slot = @p_job_id) AS booked_turn
+        FROM temp._rate_now n
+        INNER JOIN {{schema}}.locks b
+            ON
+                b.namespace_id = @p_namespace_id
+                AND b.lock_kind_code = 30 /* LockKindCode.Rate */
+                AND b.lock_key = @p_lock_key
+                AND b.slot = 0
+    ) m
+) d;
 
--- A turn that has come is spent here whether or not it is still fresh, so a stale one cannot be
--- reused: the job either runs now or takes a new instant below.
-DELETE FROM {{schema}}.locks
-WHERE
-    lock_key = @p_lock_key || '.' || @p_job_id
-    AND expires_at_utc <= (SELECT s.now_ms FROM _rate_step s) + @p_grace_seconds * 1000;
-
--- Back on time, or early with a turn still booked, leaves the meter alone: the bucket counted this
--- job when it allocated the turn, so charging it again would meter one job twice.
+-- The meter moves when a new job took a turn or a start was taken, and stays put for an early job and for a refusal.
 UPDATE {{schema}}.locks
 SET
     job_id = @p_job_id,
-    expires_at_utc = MAX(expires_at_utc, (SELECT s.now_ms FROM _rate_step s)) + @p_rate_interval_ms,
-    hold_token = @p_hold_token
+    expires_at_utc = (SELECT s.booked FROM temp._rate_step s),
+    hold_token = @p_hold_token,
+    next_start_at_utc = (
+        SELECT CASE WHEN s.started THEN MAX(s.next_start, s.now_ms) + @p_rate_interval_ms ELSE s.next_start END
+        FROM temp._rate_step s
+    )
 WHERE
-    lock_key = @p_lock_key
-    AND (SELECT s.meter FROM _rate_step s) = 1;
+    namespace_id = @p_namespace_id
+    AND lock_kind_code = 30 /* LockKindCode.Rate */
+    AND lock_key = @p_lock_key
+    AND slot = 0
+    AND (SELECT NOT s.has_turn OR s.started FROM temp._rate_step s);
 
--- The instant this request took is the stored value minus the interval it just added and the
--- lookback. Book it when it is still ahead of now, a grace past the turn so the sweep leaves it be.
-INSERT INTO {{schema}}.locks (lock_key, job_id, expires_at_utc, hold_token)
-SELECT
-    @p_lock_key || '.' || @p_job_id,
-    @p_job_id,
-    b.expires_at_utc - @p_rate_interval_ms - (@p_rate_burst - 1) * @p_rate_interval_ms + @p_grace_seconds * 1000,
-    @p_hold_token
-FROM {{schema}}.locks b, _rate_step s
+-- A started job's turn is spent.
+DELETE FROM {{schema}}.locks
 WHERE
-    b.lock_key = @p_lock_key
-    AND s.meter = 1
-    AND b.expires_at_utc - @p_rate_interval_ms - (@p_rate_burst - 1) * @p_rate_interval_ms > s.now_ms
-ON CONFLICT (lock_key) DO UPDATE
+    namespace_id = @p_namespace_id
+    AND lock_kind_code = 40 /* LockKindCode.Turn */
+    AND lock_key = @p_lock_key
+    AND slot = @p_job_id
+    AND (SELECT s.started FROM temp._rate_step s);
+
+-- A job that waits holds its turn, a grace past it so the sweep leaves it be: a new job's, or a due one moved by a
+-- refusal. An early job's row is already right.
+INSERT INTO {{schema}}.locks (namespace_id, lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token)
+SELECT
+    @p_namespace_id,
+    40 /* LockKindCode.Turn */,
+    @p_lock_key,
+    @p_job_id,
+    @p_job_id,
+    s.resume_at + @p_grace_seconds * 1000,
+    @p_hold_token
+FROM temp._rate_step s
+WHERE
+    NOT s.started
+    AND (NOT s.has_turn OR s.turn <= s.now_ms)
+ON CONFLICT (namespace_id, lock_kind_code, lock_key, slot) DO UPDATE
 SET
     job_id = excluded.job_id,
     expires_at_utc = excluded.expires_at_utc,
     hold_token = excluded.hold_token;
 
--- Whether a reservation survived the statements above is the whole answer: none left means the turn
--- is now. The wait is measured on this clock so the caller never subtracts a host reading from it.
+-- An admitted job answers the instant of its start; a waiting one its turn, with the wait measured on this clock so
+-- the caller never subtracts a host reading from it.
 SELECT
-    COALESCE(
-        (SELECT r.expires_at_utc - @p_grace_seconds * 1000
-            FROM {{schema}}.locks r
-            WHERE r.lock_key = @p_lock_key || '.' || @p_job_id),
-        (SELECT s.consumed_due FROM _rate_step s),
-        (SELECT s.now_ms FROM _rate_step s)
-    ) AS resume_at_utc,
-    CASE
-        WHEN EXISTS (SELECT 1 FROM {{schema}}.locks r WHERE r.lock_key = @p_lock_key || '.' || @p_job_id) THEN 0
-        ELSE 1
-    END AS admitted,
-    MAX(
-        0,
-        COALESCE(
-            (SELECT r.expires_at_utc - @p_grace_seconds * 1000
-                FROM {{schema}}.locks r
-                WHERE r.lock_key = @p_lock_key || '.' || @p_job_id),
-            0) - (SELECT s.now_ms FROM _rate_step s)
-    ) AS wait_ms;
+    CASE WHEN s.started THEN s.now_ms ELSE s.resume_at END AS resume_at_utc,
+    CASE WHEN s.started THEN 1 ELSE 0 END AS admitted,
+    CASE WHEN s.started THEN 0 ELSE s.resume_at - s.now_ms END AS wait_ms
+FROM temp._rate_step s;

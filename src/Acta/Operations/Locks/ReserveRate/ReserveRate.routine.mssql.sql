@@ -1,19 +1,20 @@
--- GCRA with a reservation; the full contract is on Locks.ReserveRateAsync. A turn is honoured
--- while it is fresh, one second past its instant (one interval when that is longer); a stale one goes
--- back through the meter, so a queue of overdue jobs cannot all start at once after a long stall.
+-- GCRA that caps starts; the full contract is on Locks.ReserveRateAsync. The booking state hands each new job the next
+-- free turn, and the start state allows a start once now reaches it less the lookback. A due job the start state
+-- refuses keeps its turn row, moved to the instant the start state next allows.
 
 -- The meter's own lock serializes the calls on one meter to commit (docs/sql-internals.md,
--- "Step, checkpoint and rate locks"); a range lock on a bucket not yet stored would hold the gap its reservations and the
--- next meters fall in.
+-- "Step, checkpoint and rate locks"); a range lock on a meter not yet stored would hold the gap the neighbouring
+-- meters fall in.
 
--- The bucket row stays locked to commit once read or inserted, so the sweep's READPAST delete skips it
--- rather than races it, and the charge this call books is always persisted before it admits anything.
+-- The meter row and the job's turn row stay locked to commit once read or inserted, so the sweep's READPAST delete
+-- skips them rather than races them, and what this call books is always persisted before it admits anything.
 
--- The clock is read once the bucket row is locked, not when the call began: judged against a stale
+-- The clock is read once the meter row is locked, not when the call began: judged against a stale
 -- instant, every call a convoy on this meter delayed would be admitted together the moment the lock
 -- freed, four times the contract in one second under a flood of metered claims.
 CREATE OR ALTER PROCEDURE {{schema}}.reserve_rate
-    @p_lock_key VARCHAR(256),
+    @p_namespace_id INT,
+    @p_lock_key VARCHAR(128),
     @p_job_id BIGINT,
     @p_rate_interval_ms INT,
     @p_rate_burst INT,
@@ -33,98 +34,166 @@ BEGIN
         -- so a meter read back can sit half a millisecond ahead of an unrounded now and refuse a
         -- burst's last job. PostgreSQL and SQLite keep one precision in both places by construction.
         DECLARE @now DATETIME2(3);
-        DECLARE @reservation VARCHAR(256) = @p_lock_key + '.' + CAST(@p_job_id AS VARCHAR(20));
         -- How far behind now an idle meter is allowed to be, which is what hands out the burst: one
         -- interval short of a whole period, so the burst-th request lands on now and the next waits.
         DECLARE @lookback_ms INT = (@p_rate_burst - 1) * @p_rate_interval_ms;
-        -- How long a booked turn stays valid past its instant: a second covers the claim-path pickup
-        -- at any rate, and a slower meter keeps its whole interval, so the window is the larger.
-        DECLARE @window_ms INT = CASE WHEN @p_rate_interval_ms > 1000 THEN @p_rate_interval_ms ELSE 1000 END;
-        DECLARE @consumed TABLE (expires_at_utc DATETIME2(3));
-        DECLARE @stored DATETIME2(3);
-        DECLARE @due DATETIME2(3);
+        DECLARE @booked DATETIME2(3);
+        DECLARE @next_start DATETIME2(3);
         DECLARE @turn DATETIME2(3);
+        DECLARE @has_turn BIT = 0;
+        DECLARE @write_turn BIT = 0;
+        DECLARE @moved BIT = 0;
+        DECLARE @started BIT = 0;
 
-        -- Held for the rest of the call, so consume, hand back and allocate all decide against one
-        -- serialized meter and no instant is ever handed to two jobs.
-        DECLARE @meter_lock NVARCHAR(255) = CONCAT(N'{{schema}}.rate:', @p_lock_key);
+        -- Held for the rest of the call, so every decision is made against one serialized meter and no
+        -- instant is ever handed to two jobs. Schema, namespace id and a 128-character name fit the resource whole.
+        DECLARE @meter_lock NVARCHAR(255) = CONCAT(N'{{schema}}.rate:', @p_namespace_id, N':', @p_lock_key);
         DECLARE @meter_lock_result INT;
         -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
         EXEC @meter_lock_result = sp_getapplock @meter_lock, 'Exclusive', 'Transaction', -1;
         IF @meter_lock_result < 0
             THROW 51205, 'ACTA:RATE_LOCK:The rate meter lock was not granted (deadlock victim or cancelled).', 1;
 
-        SELECT @stored = b.expires_at_utc
+        SELECT @booked = b.expires_at_utc, @next_start = b.next_start_at_utc
         FROM {{schema}}.locks AS b WITH (UPDLOCK)
-        WHERE b.lock_key = @p_lock_key;
-
-        -- The bucket stores the arrival time plus the lookback, so the row expires exactly when an
-        -- idle meter stops saying anything a missing one would not. A missing meter starts at now.
-        IF @@ROWCOUNT = 0
-            BEGIN
-                SET @stored = SYSUTCDATETIME();
-                INSERT INTO {{schema}}.locks (lock_key, job_id, expires_at_utc, hold_token)
-                VALUES (@p_lock_key, @p_job_id, @stored, @p_hold_token);
-            END;
+        WHERE
+            b.namespace_id = @p_namespace_id
+            AND b.lock_kind_code = 30 /* LockKindCode.Rate */
+            AND b.lock_key = @p_lock_key
+            AND b.slot = 0;
 
         SET @now = SYSUTCDATETIME();
 
-        -- The OUTPUT decides consumption, never a later absence: the sweep cannot slip between a read
-        -- and the delete and give away a free admission. A stale turn is spent here too, then re-metered.
-        DELETE FROM {{schema}}.locks
-        OUTPUT DELETED.expires_at_utc INTO @consumed
-        WHERE
-            lock_key = @reservation
-            AND expires_at_utc <= DATEADD(SECOND, @p_grace_seconds, @now);
-
-        SELECT @due = DATEADD(SECOND, -@p_grace_seconds, c.expires_at_utc) FROM @consumed AS c;
-
-        IF @due IS NOT NULL AND @due >= DATEADD(MILLISECOND, -@window_ms, @now)
-            -- Back on time: the bucket counted this job when it allocated the turn, so charging it
-            -- again would meter one job twice.
-            SELECT @due AS resume_at_utc, CAST(1 AS INT) AS admitted, CAST(0 AS BIGINT) AS wait_ms;
-        ELSE
+        -- The booking state stores the next free turn plus the lookback, so the row's expiry is when an idle meter's
+        -- bookings stop saying anything a missing one's would not. A missing meter starts both states at now.
+        IF @booked IS NULL
             BEGIN
-                IF @due IS NULL
-                    -- A turn still ahead of now: the job is early, not owed a new instant.
-                    SELECT @turn = DATEADD(SECOND, -@p_grace_seconds, r.expires_at_utc)
-                    FROM {{schema}}.locks AS r
-                    WHERE r.lock_key = @reservation;
+                SET @booked = @now;
+                SET @next_start = @now;
+                INSERT INTO {{schema}}.locks (
+                    namespace_id,
+                    lock_kind_code,
+                    lock_key,
+                    slot,
+                    job_id,
+                    expires_at_utc,
+                    hold_token,
+                    next_start_at_utc
+                )
+                VALUES (
+                    @p_namespace_id,
+                    30 /* LockKindCode.Rate */,
+                    @p_lock_key,
+                    0,
+                    @p_job_id,
+                    @now,
+                    @p_hold_token,
+                    @now
+                );
+            END;
 
-                IF @turn IS NOT NULL
-                    SELECT @turn AS resume_at_utc, CAST(0 AS INT) AS admitted, DATEDIFF_BIG(MILLISECOND, @now, @turn) AS wait_ms;
+        -- The job's turn, read under the row's update lock, so a sweep holding it is waited out and then seen.
+        SELECT @turn = DATEADD(SECOND, -@p_grace_seconds, t.expires_at_utc), @has_turn = 1
+        FROM {{schema}}.locks AS t WITH (UPDLOCK)
+        WHERE
+            t.namespace_id = @p_namespace_id
+            AND t.lock_kind_code = 40 /* LockKindCode.Turn */
+            AND t.lock_key = @p_lock_key
+            AND t.slot = @p_job_id;
+
+        IF @has_turn = 0
+            BEGIN
+                -- A new job takes the next free turn from the booking state, which moves one interval on.
+                IF @booked < @now
+                    SET @booked = @now;
+                SET @turn = DATEADD(MILLISECOND, -@lookback_ms, @booked);
+                SET @booked = DATEADD(MILLISECOND, @p_rate_interval_ms, @booked);
+                SET @moved = 1;
+                SET @write_turn = 1;
+            END;
+
+        IF @turn <= @now
+            BEGIN
+                IF @now >= DATEADD(MILLISECOND, -@lookback_ms, @next_start)
+                    BEGIN
+                        IF @next_start < @now
+                            SET @next_start = @now;
+                        SET @next_start = DATEADD(MILLISECOND, @p_rate_interval_ms, @next_start);
+                        SET @started = 1;
+                        SET @moved = 1;
+                    END
                 ELSE
                     BEGIN
-                        IF @stored < @now
-                            SET @stored = @now;
-                        SET @turn = DATEADD(MILLISECOND, -@lookback_ms, @stored);
+                        -- Refused at the start: the turn moves to the instant the start state next allows, and the
+                        -- booking state stays where it is.
+                        SET @turn = DATEADD(MILLISECOND, -@lookback_ms, @next_start);
+                        SET @write_turn = 1;
+                    END;
+            END;
 
+        IF @moved = 1
+            UPDATE {{schema}}.locks
+            SET
+                job_id = @p_job_id,
+                expires_at_utc = @booked,
+                hold_token = @p_hold_token,
+                next_start_at_utc = @next_start
+            WHERE
+                namespace_id = @p_namespace_id
+                AND lock_kind_code = 30 /* LockKindCode.Rate */
+                AND lock_key = @p_lock_key
+                AND slot = 0;
+
+        IF @started = 1
+            BEGIN
+                IF @has_turn = 1
+                    DELETE FROM {{schema}}.locks
+                    WHERE
+                        namespace_id = @p_namespace_id
+                        AND lock_kind_code = 40 /* LockKindCode.Turn */
+                        AND lock_key = @p_lock_key
+                        AND slot = @p_job_id;
+
+                SELECT @now AS resume_at_utc, CAST(1 AS INT) AS admitted, CAST(0 AS BIGINT) AS wait_ms;
+            END
+        ELSE
+            BEGIN
+                IF @write_turn = 1
+                    BEGIN
                         UPDATE {{schema}}.locks
                         SET
                             job_id = @p_job_id,
-                            expires_at_utc = DATEADD(MILLISECOND, @p_rate_interval_ms, @stored),
+                            expires_at_utc = DATEADD(SECOND, @p_grace_seconds, @turn),
                             hold_token = @p_hold_token
-                        WHERE lock_key = @p_lock_key;
+                        WHERE
+                            namespace_id = @p_namespace_id
+                            AND lock_kind_code = 40 /* LockKindCode.Turn */
+                            AND lock_key = @p_lock_key
+                            AND slot = @p_job_id;
 
-                        IF @turn <= @now
-                            SELECT @turn AS resume_at_utc, CAST(1 AS INT) AS admitted, CAST(0 AS BIGINT) AS wait_ms;
-                        ELSE
-                            BEGIN
-                                UPDATE {{schema}}.locks
-                                SET
-                                    job_id = @p_job_id,
-                                    expires_at_utc = DATEADD(SECOND, @p_grace_seconds, @turn),
-                                    hold_token = @p_hold_token
-                                WHERE lock_key = @reservation;
-
-                                IF @@ROWCOUNT = 0
-                                    INSERT INTO {{schema}}.locks (lock_key, job_id, expires_at_utc, hold_token)
-                                    VALUES (@reservation, @p_job_id, DATEADD(SECOND, @p_grace_seconds, @turn), @p_hold_token);
-
-                                -- Measured on this clock so the caller never subtracts a host reading from a database one.
-                                SELECT @turn AS resume_at_utc, CAST(0 AS INT) AS admitted, DATEDIFF_BIG(MILLISECOND, @now, @turn) AS wait_ms;
-                            END;
+                        IF @@ROWCOUNT = 0
+                            INSERT INTO {{schema}}.locks (
+                                namespace_id,
+                                lock_kind_code,
+                                lock_key,
+                                slot,
+                                job_id,
+                                expires_at_utc,
+                                hold_token
+                            )
+                            VALUES (
+                                @p_namespace_id,
+                                40 /* LockKindCode.Turn */,
+                                @p_lock_key,
+                                @p_job_id,
+                                @p_job_id,
+                                DATEADD(SECOND, @p_grace_seconds, @turn),
+                                @p_hold_token
+                            );
                     END;
+
+                -- Measured on this clock so the caller never subtracts a host reading from a database one.
+                SELECT @turn AS resume_at_utc, CAST(0 AS INT) AS admitted, DATEDIFF_BIG(MILLISECOND, @now, @turn) AS wait_ms;
             END;
 
         IF @entry_trancount = 0

@@ -19,7 +19,7 @@
 -- before changing anything, in a client that halts on an error (sqlite3 -bail). A later 1.x
 -- release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261201201718_init has no upgrade path: provision a new one.
+-- init migration other than M20261201212618_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlite3 -bail. A client that runs on past a failed statement would reach the history
@@ -73,11 +73,11 @@ CREATE TEMP TABLE release_guard (
 INSERT INTO release_guard
 SELECT EXISTS (
     SELECT 1 FROM main.acta_migrations
-    WHERE name NOT IN ('M20261201201718_init')
+    WHERE name NOT IN ('M20261201212618_init')
 );
 DROP TABLE release_guard;
 
--- ===== BEGIN M20261201201718_init =====
+-- ===== BEGIN M20261201212618_init =====
 CREATE TABLE IF NOT EXISTS main.acta_alerts (
     alert_id integer PRIMARY KEY AUTOINCREMENT,
     alert_ref text NOT NULL,
@@ -347,11 +347,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_ledgers_ref ON acta_ledgers (ledg
 
 -- locks
 CREATE TABLE IF NOT EXISTS main.acta_locks (
+    namespace_id integer NOT NULL,
+    lock_kind_code integer NOT NULL,
     lock_key text NOT NULL,
+    slot integer NOT NULL,
     job_id integer NOT NULL,
     expires_at_utc integer NOT NULL,
-    hold_token text NOT NULL
-    , CONSTRAINT pk_locks PRIMARY KEY (lock_key)
+    hold_token text NOT NULL,
+    next_start_at_utc integer NULL
+    , CONSTRAINT pk_locks PRIMARY KEY (namespace_id, lock_kind_code, lock_key, slot)
+    , CONSTRAINT ck_locks_slot CHECK (slot >= 0 AND (lock_kind_code NOT IN (10, 30) OR slot = 0))
+    , CONSTRAINT ck_locks_next_start CHECK ((lock_kind_code <> 30 OR next_start_at_utc IS NOT NULL) AND (lock_kind_code NOT IN (10, 20, 40) OR next_start_at_utc IS NULL))
 ) STRICT;
 CREATE INDEX IF NOT EXISTS main.acta_ix_locks_reclaim_expired ON acta_locks (expires_at_utc);
 
@@ -882,10 +888,10 @@ JOIN main.acta_namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO main.acta_migrations (name, content_hash)
-VALUES ('M20261201201718_init', NULL)
+VALUES ('M20261201212618_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261201201718_init =====
+-- ===== END M20261201212618_init =====
 
 COMMIT;
 

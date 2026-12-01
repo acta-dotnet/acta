@@ -64,16 +64,14 @@ public class BaselineCodeChecksTests
     }
 
     [Fact]
-    public void Locks_carry_a_hold_token_and_no_kind_discriminator()
+    public void Locks_are_keyed_by_namespace_kind_key_and_slot_and_carry_a_hold_token()
     {
-        // 0.9.0 dropped the one-value kind column: the key's middle segment (.lock. / .sem. / .rate.)
-        // discriminates the spaces, and the reap sweeps the whole table by expiry. A future
-        // primitive re-adds a discriminator additively or gets its own table; this pins that the
-        // baseline does not resurrect the dead column, and that every hold carries its CAS token.
+        // A lock's identity is columns, never a composed key a statement would build or parse, and every hold carries
+        // its CAS token.
         foreach (var baseline in new[] { SqlServerBaseline, PgBaseline, SqliteBaseline })
         {
             var locksTable = baseline.Split("CREATE TABLE", StringSplitOptions.None).First(t => IsTable(t, "locks"));
-            Assert.DoesNotContain("kind_code", locksTable, StringComparison.Ordinal);
+            Assert.Contains("PRIMARY KEY (namespace_id, lock_kind_code, lock_key, slot)", locksTable, StringComparison.Ordinal);
             Assert.Contains("hold_token", locksTable, StringComparison.Ordinal);
         }
     }

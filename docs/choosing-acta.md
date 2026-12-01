@@ -205,7 +205,7 @@ The tables above say when each tool is the right one. Here the same questions ar
 
 ### A limit, shared by every worker, or one process's own
 
-- **Acta**: A concurrency key and its limit, a rate limit, and a lane are held in the database, so each one holds across every worker of its namespace. A rate limit paces admissions, and is no hard burst cap. ([guide](./developer-guide.md#ordering-and-exclusion))
+- **Acta**: A concurrency key and its limit, a rate limit, and a lane are held in the database, so each one holds across every worker of its namespace. A rate limit caps starts, its burst included. ([guide](./developer-guide.md#ordering-and-exclusion))
 - **Durable Task**: Durable Functions' concurrency throttles apply to each worker. A Durable Task Scheduler task queue, a preview, has a throughput limit the scheduler enforces. ([docs](https://learn.microsoft.com/azure/durable-task/durable-functions/durable-functions-perf-and-scale), [task queues](https://learn.microsoft.com/azure/durable-task/scheduler/durable-task-scheduler-task-queues))
 - **Elsa**: Its documentation describes no cluster-wide cap on workflow concurrency; a distributed lock coordinates access to one instance across nodes. ([docs](https://docs.elsaworkflows.io/hosting/distributed-hosting))
 - **Hangfire**: The worker count is set on each background job server, and the free `DisableConcurrentExecution` filter narrows overlap without guaranteeing it. Mutexes, semaphores, and rate windows are in the paid Hangfire Ace package, which keeps their state in the job storage. ([workers](https://docs.hangfire.io/en/latest/background-processing/configuring-degree-of-parallelism.html), [docs](https://docs.hangfire.io/en/latest/background-processing/throttling.html))

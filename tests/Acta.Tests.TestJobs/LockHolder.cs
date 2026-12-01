@@ -12,7 +12,7 @@ namespace TestJobs;
 /// </summary>
 public static class LockHolder
 {
-    /// <summary>The unscoped lock name; the composed key is <c>{namespaceId}.lock.hold</c>.</summary>
+    /// <summary>The lock's key; its row is the lock of this key in the job's namespace.</summary>
     public const string LockName = "hold";
 
     private static readonly ConcurrentDictionary<string, TaskCompletionSource> _entered = new(StringComparer.Ordinal);

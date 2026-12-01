@@ -208,7 +208,7 @@ public static class MeteredJob
     /// <summary>
     /// The three meters, each its own definition, read back by the verdict to derive the window budgets it
     /// checks per definition. Three rates metering side by side also prove each meter admits against its
-    /// own bucket, never another's turns.
+    /// own meter, never another's turns.
     /// </summary>
     internal static readonly (string JobName, string Rate, Func<string, JobPayload> Payload)[] Meters =
     [

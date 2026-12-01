@@ -32,7 +32,7 @@ public sealed class WorkerExecutorConcurrencyAdmissionTests
 
         var request = Assert.Single(harness.SlotRequests);
         Assert.Equal(RunOnceStatus.Completed, outcome);
-        Assert.Equal("1.sem.customer-1", request.KeyPrefix);
+        Assert.Equal((1, "customer-1"), (request.NamespaceId, request.Key));
         Assert.Equal(1, request.Limit);
         Assert.Equal(1, harness.SlotReleases);
     }
@@ -45,7 +45,7 @@ public sealed class WorkerExecutorConcurrencyAdmissionTests
         await harness.RunAsync();
 
         var request = Assert.Single(harness.SlotRequests);
-        Assert.Equal("1.sem.harness-job", request.KeyPrefix);
+        Assert.Equal((1, "harness-job"), (request.NamespaceId, request.Key));
         Assert.Equal(4, request.Limit);
     }
 
@@ -57,7 +57,7 @@ public sealed class WorkerExecutorConcurrencyAdmissionTests
         await harness.RunAsync();
 
         var request = Assert.Single(harness.SlotRequests);
-        Assert.Equal("1.sem.customer-1", request.KeyPrefix);
+        Assert.Equal((1, "customer-1"), (request.NamespaceId, request.Key));
         Assert.Equal(4, request.Limit);
     }
 
@@ -121,7 +121,7 @@ public sealed class WorkerExecutorConcurrencyAdmissionTests
         var outcome = await harness.RunAsync();
 
         Assert.Equal(RunOnceStatus.Completed, outcome);
-        Assert.EndsWith(".sem.sys.retention", Assert.Single(harness.SlotRequests).KeyPrefix, StringComparison.Ordinal);
+        Assert.Equal("sys.retention", Assert.Single(harness.SlotRequests).Key);
     }
 
     [Fact]

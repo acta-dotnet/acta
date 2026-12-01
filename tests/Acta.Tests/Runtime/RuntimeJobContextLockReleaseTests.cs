@@ -10,9 +10,7 @@ public sealed class RuntimeJobContextLockReleaseTests
     public async Task Concurrency_slot_release_failure_is_logged_and_does_not_escape()
     {
         // The slot acquire takes slot 0; the release fails in the database.
-        var session = new ScriptedSession(call =>
-            call.Stem == "AcquireLockSlot" ? $"{call.Get(ActaSchema.Sql.LockKeyPrefix)}.0" : throw new TimeoutException("release failed")
-        );
+        var session = new ScriptedSession(call => call.Stem == "AcquireLockSlot" ? 0L : throw new TimeoutException("release failed"));
         var logger = new RecordingLogger();
         var ctx = CreateContext(session.Services().GetRequiredService<LocksOperations>(), logger);
         Assert.True(await ctx.TryAcquireConcurrencySlotAsync("customer-1", limit: 1, CancellationToken.None));

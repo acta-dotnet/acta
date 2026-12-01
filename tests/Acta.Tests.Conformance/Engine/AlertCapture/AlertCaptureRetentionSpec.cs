@@ -105,7 +105,9 @@ public sealed class AlertCaptureRetentionSpec : ActaRuntimeTestBase<ConformanceF
         var lockKey = Unique("held-back.lock");
         Assert.NotNull(
             (
-                await Services.GetRequiredService<LocksOperations>().AcquireLockAsync(lockKey, TimeSpan.FromSeconds(-1), ownerJobId: -1, ct)
+                await Services
+                    .GetRequiredService<LocksOperations>()
+                    .AcquireLockAsync(NamespaceId, lockKey, TimeSpan.FromSeconds(-1), ownerJobId: -1, ct)
             ).Token
         );
         var projector = await AlertCaptureOps.ProjectorAsync(Services, TestNamespace, ct);
@@ -128,14 +130,14 @@ public sealed class AlertCaptureRetentionSpec : ActaRuntimeTestBase<ConformanceF
                 await Jobs.GetAsync(passed, ct) is null
                 && (await AlertCaptureOps.JobEventsAsync(Db, passed.JobId, ct)).Count == 0
                 && (await Db.From<AlertEntity>().Where(a => a.NamespaceId == NamespaceId).ToListAsync(ct)).Count == 0
-                && await Db.From<Acta.LockEntity>().Where(l => l.LockKey == lockKey).SingleOrDefaultAsync(ct) is null,
+                && await Db.From<Acta.LockEntity>().Where(l => l.Key == lockKey).SingleOrDefaultAsync(ct) is null,
             ct
         );
 
         Assert.Null(await Jobs.GetAsync(passed, ct));
         Assert.Empty(await AlertCaptureOps.JobEventsAsync(Db, passed.JobId, ct));
         Assert.Empty(await Db.From<AlertEntity>().Where(a => a.NamespaceId == NamespaceId).ToListAsync(ct));
-        Assert.Null(await Db.From<Acta.LockEntity>().Where(l => l.LockKey == lockKey).SingleOrDefaultAsync(ct));
+        Assert.Null(await Db.From<Acta.LockEntity>().Where(l => l.Key == lockKey).SingleOrDefaultAsync(ct));
         Assert.NotNull(await Jobs.GetAsync(ahead, ct));
         Assert.Contains(await AlertCaptureOps.JobEventsAsync(Db, ahead.JobId, ct), e => e.EventCode == EventCode.JobFailed);
     }

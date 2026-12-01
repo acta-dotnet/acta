@@ -275,11 +275,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_ledgers_ref ON {{schema}}.ledgers (ledger_r
 
 -- locks
 CREATE TABLE IF NOT EXISTS {{schema}}.locks (
-    lock_key varchar(256) NOT NULL,
+    namespace_id int4 NOT NULL,
+    lock_kind_code smallint NOT NULL,
+    lock_key varchar(128) NOT NULL,
+    slot bigint NOT NULL,
     job_id bigint NOT NULL,
     expires_at_utc timestamptz NOT NULL,
-    hold_token uuid NOT NULL
-    , CONSTRAINT pk_locks PRIMARY KEY (lock_key)
+    hold_token uuid NOT NULL,
+    next_start_at_utc timestamptz NULL
+    , CONSTRAINT pk_locks PRIMARY KEY (namespace_id, lock_kind_code, lock_key, slot)
+    , CONSTRAINT ck_locks_slot CHECK (slot >= 0 AND (lock_kind_code NOT IN (10, 30) OR slot = 0))
+    , CONSTRAINT ck_locks_next_start CHECK ((lock_kind_code <> 30 OR next_start_at_utc IS NOT NULL) AND (lock_kind_code NOT IN (10, 20, 40) OR next_start_at_utc IS NULL))
 );
 CREATE INDEX IF NOT EXISTS ix_locks_reclaim_expired ON {{schema}}.locks (expires_at_utc);
 
@@ -2830,7 +2836,9 @@ CREATE OR REPLACE FUNCTION {{schema}}.extend_worker_leases(
     p_draining BOOLEAN,
     p_job_ids BIGINT[],
     p_execution_numbers BIGINT[],
-    p_lock_keys VARCHAR[],
+    p_lock_kind_codes SMALLINT [],
+    p_lock_keys VARCHAR [],
+    p_lock_slots BIGINT [],
     p_hold_tokens UUID[],
     p_recovery_interval_seconds INT4
 )
@@ -2881,14 +2889,19 @@ BEGIN
         );
     END IF;
 
-    -- Lock holds renew first and never skip: no routine locks both locks and jobs_state. A renewed hold is answered
-    -- by its token, so a process holding a stale and a current hold on one key tells them apart; a hold whose token
-    -- moved is not answered, and the attempt that relied on it stops.
+    -- Lock holds renew first and never skip: no routine locks both locks and jobs_state. A hold is in the worker's
+    -- namespace. A renewed hold is answered by its token, so a process holding a stale and a current hold on one lock
+    -- tells them apart; a hold whose token moved is not answered, and the attempt that relied on it stops.
     RETURN QUERY
     UPDATE {{schema}}.locks k
     SET expires_at_utc = v_new_expiry
-    FROM unnest(p_lock_keys, p_hold_tokens) AS h (lock_key, hold_token)
-    WHERE k.lock_key = h.lock_key AND k.hold_token = h.hold_token
+    FROM unnest(p_lock_kind_codes, p_lock_keys, p_lock_slots, p_hold_tokens) AS h (lock_kind_code, lock_key, slot, hold_token)
+    WHERE
+        k.namespace_id = v_namespace_id
+        AND k.lock_kind_code = h.lock_kind_code
+        AND k.lock_key = h.lock_key
+        AND k.slot = h.slot
+        AND k.hold_token = h.hold_token
     RETURNING NULL::BIGINT, NULL::BIGINT, k.hold_token, TRUE, NULL::TIMESTAMPTZ, FALSE;
 
     /* Push the held executions' leases forward. Only a row this worker still leases at the execution the
@@ -3812,17 +3825,18 @@ BEGIN
 END;
 $$;
 
--- GCRA with a reservation; the full contract is on Locks.ReserveRateAsync. A turn is honoured
--- while it is fresh, one second past its instant (one interval when that is longer); a stale one goes
--- back through the meter, so a queue of overdue jobs cannot all start at once after a long stall.
+-- GCRA that caps starts; the full contract is on Locks.ReserveRateAsync. The booking state hands each new job the next
+-- free turn, and the start state allows a start once now reaches it less the lookback. A due job the start state
+-- refuses keeps its turn row, moved to the instant the start state next allows.
 
--- The bucket row is created-or-locked by one statement below, so the expiry sweep can never delete
--- it between a create and a lock: the charge this call books is always persisted before it admits.
+-- The meter row is created-or-locked by one statement below, so the expiry sweep can never delete
+-- it between a create and a lock: what this call books is always persisted before it admits.
 
 -- That no-op DO UPDATE writes a new row version per request, so a hot meter leaves autovacuum one
 -- dead tuple per admission; the price of the single-statement lock, not a thing to optimize away.
 
 CREATE OR REPLACE FUNCTION {{schema}}.reserve_rate(
+    p_namespace_id INT4,
     p_lock_key VARCHAR,
     p_job_id BIGINT,
     p_rate_interval_ms INT4,
@@ -3836,92 +3850,134 @@ AS $$
 DECLARE
     v_now TIMESTAMPTZ;
     v_interval INTERVAL := p_rate_interval_ms * INTERVAL '1 millisecond';
-    -- How long a booked turn stays valid past its instant: a second covers the claim-path pickup at
-    -- any rate, and a slower meter keeps its whole interval, so the window is the larger of the two.
-    v_window INTERVAL := GREATEST(v_interval, INTERVAL '1 second');
     -- How far behind now an idle meter is allowed to be, which is what hands out the burst: one
     -- interval short of a whole period, so the burst-th request lands on now and the next one waits.
     v_lookback INTERVAL := (p_rate_burst - 1) * (p_rate_interval_ms * INTERVAL '1 millisecond');
-    -- A reservation row expires a grace after its turn rather than on it, so the sweep never takes a
+    -- A turn row expires a grace after its turn rather than on it, so the sweep never takes a
     -- turn a live job is still coming back for.
     v_grace INTERVAL := p_grace_seconds * INTERVAL '1 second';
-    v_reservation VARCHAR := p_lock_key || '.' || p_job_id;
-    v_stored TIMESTAMPTZ;
-    v_due TIMESTAMPTZ;
+    v_booked TIMESTAMPTZ;
+    v_next_start TIMESTAMPTZ;
     v_turn TIMESTAMPTZ;
+    v_has_turn BOOLEAN;
+    v_write_turn BOOLEAN := FALSE;
+    v_moved BOOLEAN := FALSE;
+    v_started BOOLEAN := FALSE;
     v_charged INT4;
 BEGIN
-    -- The bucket stores the arrival time plus the lookback, so the row expires exactly when an idle
-    -- meter stops saying anything a missing one would not. A missing meter starts at now.
+    -- The booking state stores the next free turn plus the lookback, so the row's expiry is when an idle meter's
+    -- bookings stop saying anything a missing one's would not. A missing meter starts both states at now.
 
     -- Create-or-lock in one statement: the DO UPDATE (a no-op assignment) takes the row lock, and
-    -- RETURNING hands back whichever value is now locked in - freshly inserted, or already there.
-    INSERT INTO {{schema}}.locks (lock_key, job_id, expires_at_utc, hold_token)
-    VALUES (p_lock_key, p_job_id, clock_timestamp(), p_hold_token)
-    ON CONFLICT (lock_key) DO UPDATE SET lock_key = EXCLUDED.lock_key
-    RETURNING expires_at_utc INTO v_stored;
+    -- RETURNING hands back whichever values are now locked in - freshly inserted, or already there.
+    INSERT INTO {{schema}}.locks (
+        namespace_id,
+        lock_kind_code,
+        lock_key,
+        slot,
+        job_id,
+        expires_at_utc,
+        hold_token,
+        next_start_at_utc
+    )
+    VALUES (
+        p_namespace_id,
+        30 /* LockKindCode.Rate */,
+        p_lock_key,
+        0,
+        p_job_id,
+        to_timestamp(0),
+        p_hold_token,
+        to_timestamp(0)
+    )
+    ON CONFLICT (namespace_id, lock_kind_code, lock_key, slot) DO UPDATE SET lock_key = EXCLUDED.lock_key
+    RETURNING locks.expires_at_utc AS meter_booked_at, locks.next_start_at_utc AS meter_next_start_at
+    INTO v_booked, v_next_start;
 
-    -- The wall clock, read once the row is locked, never the transaction's start: judged against a
-    -- stale instant, every call a convoy on this meter delayed would be admitted together the moment
-    -- the lock freed, several times the contract in one second under a flood of metered claims.
+    -- The wall clock, read once the row is locked, never the transaction's start: judged against a stale instant,
+    -- every call a convoy on this meter delayed would be admitted together the moment the lock freed. A meter this
+    -- call created holds the epoch in both instants, which every step below reads as long past.
     v_now := clock_timestamp();
 
-    -- The row count decides consumption, never a later absence: the sweep cannot slip between a read
-    -- and the delete and give away a free admission. A stale turn is spent here too, then re-metered.
-    DELETE FROM {{schema}}.locks
+    -- The job's turn, read by a locking write: a sweep or another attempt of the job that committed after the meter
+    -- was locked is seen, which a read from this function's snapshot would miss on CockroachDB.
+    UPDATE {{schema}}.locks t
+    SET job_id = t.job_id
     WHERE
-        lock_key = v_reservation
-        AND expires_at_utc <= v_now + v_grace
-    RETURNING expires_at_utc - v_grace INTO v_due;
+        t.namespace_id = p_namespace_id
+        AND t.lock_kind_code = 40 /* LockKindCode.Turn */
+        AND t.lock_key = p_lock_key
+        AND t.slot = p_job_id
+    RETURNING t.expires_at_utc - v_grace AS booked_turn INTO v_turn;
+    v_has_turn := v_turn IS NOT NULL;
 
-    IF v_due IS NOT NULL AND v_due >= v_now - v_window THEN
-        -- Back on time: the bucket counted this job when it allocated the turn, so charging it again
-        -- would meter one job twice.
-        RETURN QUERY SELECT v_due, TRUE, 0::BIGINT;
-        RETURN;
-    END IF;
-
-    IF v_due IS NULL THEN
-        -- A turn still ahead of now, handed back unchanged: the job is early, not owed a new instant.
-        SELECT r.expires_at_utc - v_grace INTO v_turn
-        FROM {{schema}}.locks r
-        WHERE r.lock_key = v_reservation;
-
-        IF v_turn IS NOT NULL THEN
-            RETURN QUERY SELECT v_turn, FALSE, CEIL(EXTRACT(EPOCH FROM (v_turn - v_now)) * 1000)::BIGINT;
-            RETURN;
-        END IF;
-    END IF;
-
-    v_stored := GREATEST(v_stored, v_now);
-    v_turn := v_stored - v_lookback;
-
-    UPDATE {{schema}}.locks
-    SET
-        job_id = p_job_id,
-        expires_at_utc = v_stored + v_interval,
-        hold_token = p_hold_token
-    WHERE lock_key = p_lock_key
-    RETURNING 1 INTO v_charged;
-
-    -- The row lock has been held since the create-or-lock statement above, so this can never miss;
-    -- if it ever did, admitting without a persisted charge would be worse than failing the call.
-    IF v_charged IS NULL THEN
-        RAISE EXCEPTION 'reserve_rate: bucket % vanished while its row lock was held', p_lock_key;
+    IF NOT v_has_turn THEN
+        -- A new job takes the next free turn from the booking state, which moves one interval on.
+        v_booked := GREATEST(v_booked, v_now);
+        v_turn := v_booked - v_lookback;
+        v_booked := v_booked + v_interval;
+        v_moved := TRUE;
+        v_write_turn := TRUE;
     END IF;
 
     IF v_turn <= v_now THEN
-        RETURN QUERY SELECT v_turn, TRUE, 0::BIGINT;
+        IF v_now >= v_next_start - v_lookback THEN
+            v_next_start := GREATEST(v_next_start, v_now) + v_interval;
+            v_started := TRUE;
+            v_moved := TRUE;
+        ELSE
+            -- Refused at the start: the turn moves to the instant the start state next allows, and the
+            -- booking state stays where it is.
+            v_turn := v_next_start - v_lookback;
+            v_write_turn := TRUE;
+        END IF;
+    END IF;
+
+    IF v_moved THEN
+        UPDATE {{schema}}.locks
+        SET
+            job_id = p_job_id,
+            expires_at_utc = v_booked,
+            hold_token = p_hold_token,
+            next_start_at_utc = v_next_start
+        WHERE
+            namespace_id = p_namespace_id
+            AND lock_kind_code = 30 /* LockKindCode.Rate */
+            AND lock_key = p_lock_key
+            AND slot = 0
+        RETURNING 1 INTO v_charged;
+
+        -- The row lock has been held since the create-or-lock statement above, so this can never miss;
+        -- if it ever did, admitting without a persisted charge would be worse than failing the call.
+        IF v_charged IS NULL THEN
+            RAISE EXCEPTION 'reserve_rate: meter % vanished while its row lock was held', p_lock_key;
+        END IF;
+    END IF;
+
+    IF v_started THEN
+        IF v_has_turn THEN
+            DELETE FROM {{schema}}.locks
+            WHERE
+                namespace_id = p_namespace_id
+                AND lock_kind_code = 40 /* LockKindCode.Turn */
+                AND lock_key = p_lock_key
+                AND slot = p_job_id;
+        END IF;
+
+        RETURN QUERY SELECT v_now, TRUE, 0::BIGINT;
         RETURN;
     END IF;
 
-    INSERT INTO {{schema}}.locks (lock_key, job_id, expires_at_utc, hold_token)
-    VALUES (v_reservation, p_job_id, v_turn + v_grace, p_hold_token)
-    ON CONFLICT (lock_key) DO UPDATE SET
-        job_id = EXCLUDED.job_id,
-        expires_at_utc = EXCLUDED.expires_at_utc,
-        hold_token = EXCLUDED.hold_token;
+    IF v_write_turn THEN
+        INSERT INTO {{schema}}.locks (namespace_id, lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token)
+        VALUES (p_namespace_id, 40 /* LockKindCode.Turn */, p_lock_key, p_job_id, p_job_id, v_turn + v_grace, p_hold_token)
+        ON CONFLICT (namespace_id, lock_kind_code, lock_key, slot) DO UPDATE SET
+            job_id = EXCLUDED.job_id,
+            expires_at_utc = EXCLUDED.expires_at_utc,
+            hold_token = EXCLUDED.hold_token;
+    END IF;
 
+    -- Measured on this clock so the caller never subtracts a host reading from a database one.
     RETURN QUERY SELECT v_turn, FALSE, CEIL(EXTRACT(EPOCH FROM (v_turn - v_now)) * 1000)::BIGINT;
 END;
 $$;
@@ -4629,5 +4685,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261201201718_init', {{content_hash}})
+VALUES ('M20261201212618_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

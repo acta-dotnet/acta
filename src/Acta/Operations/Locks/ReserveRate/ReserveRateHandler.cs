@@ -3,8 +3,8 @@ using System.Globalization;
 namespace Acta;
 
 /// <summary>
-/// Spends one turn from a rate meter in one round trip, the only lock operation that writes rows nobody
-/// holds: the meter's bucket and the job's reservation.
+/// Asks a rate meter for a start in one round trip, the only lock operation that writes rows nobody
+/// holds: the meter and the job's turn.
 /// </summary>
 internal sealed class ReserveRateHandler(IDbSession session)
 {
@@ -14,7 +14,8 @@ internal sealed class ReserveRateHandler(IDbSession session)
             new StoreCommand("ReserveRate"),
             cmd =>
             {
-                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.LockKey, command.BucketKey));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.NamespaceId, command.NamespaceId));
+                cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.LockKey, command.RateName));
                 cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Lock.JobId, command.JobId));
                 cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.RateIntervalMilliseconds, command.IntervalMilliseconds));
                 cmd.Parameters.Add(session.Dialect.CreateParameter(ActaSchema.Sql.RateBurst, command.Burst));

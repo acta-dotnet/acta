@@ -204,7 +204,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
         var heartbeat = Heartbeat(WorkerStore(_ => throw new InvalidOperationException("synthetic transient worker-store fault")));
         using var entry = Held(Entry(1, leaseRunway: ShortLease));
         var armedAt = Stopwatch.GetTimestamp();
-        entry.TrackLock(new LockToken("orders.flaky", Guid.NewGuid()), ClaimRunway);
+        entry.TrackLock(new LockToken(LockKindCode.Lock, "orders.flaky", 0, Guid.NewGuid()), ClaimRunway);
 
         // The pass reports the renewal unanswered, which is what a spec repeating a beat until one lands reads.
         Assert.False(await heartbeat.TickAsync(TestContext.Current.CancellationToken));
@@ -217,7 +217,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
     [Fact]
     public async Task Worker_heartbeat_renews_a_held_lock_in_the_same_call()
     {
-        var held = new LockToken("orders.a", Guid.NewGuid());
+        var held = new LockToken(LockKindCode.Lock, "orders.a", 0, Guid.NewGuid());
         var session = new ScriptedSession(_ => new[] { Lease(1), Lock(held) });
         var heartbeat = Heartbeat(session.Services().GetRequiredService<WorkersOperations>());
         using var entry = Held(Entry(1));
@@ -226,7 +226,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
         await heartbeat.TickAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            $$"""[{"lock_key":"orders.a","hold_token":"{{held.HoldToken}}"}]""",
+            $$"""[{"lock_kind_code":10,"lock_key":"orders.a","slot":0,"hold_token":"{{held.HoldToken}}"}]""",
             Assert.Single(session.Calls).Parameters["p_locks"]
         );
         Assert.False(entry.AttemptToken.IsCancellationRequested);
@@ -237,7 +237,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
     {
         var heartbeat = Heartbeat(WorkerStore(_ => Lease(1)));
         using var entry = Held(Entry(1));
-        entry.TrackLock(new LockToken("orders.lost", Guid.NewGuid()), ClaimRunway);
+        entry.TrackLock(new LockToken(LockKindCode.Lock, "orders.lost", 0, Guid.NewGuid()), ClaimRunway);
 
         await heartbeat.TickAsync(TestContext.Current.CancellationToken);
 
@@ -250,8 +250,8 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
     {
         // Attempt 1's hold lapsed and attempt 2, on the same process, took the key. The renewal finds only attempt 2's
         // token, and answering by token, not by key, tells the two holds apart.
-        var stale = new LockToken("orders.k", Guid.NewGuid());
-        var current = new LockToken("orders.k", Guid.NewGuid());
+        var stale = new LockToken(LockKindCode.Lock, "orders.k", 0, Guid.NewGuid());
+        var current = new LockToken(LockKindCode.Lock, "orders.k", 0, Guid.NewGuid());
         var heartbeat = Heartbeat(WorkerStore(_ => new[] { Lease(1), Lease(2), Lock(current) }));
         using var first = Held(Entry(1));
         using var second = Held(Entry(2));
@@ -270,7 +270,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
         // The acquire committed, then its answer took longer than the runway: the hold may have lapsed already.
         using var entry = Held(Entry(1, leaseRunway: ClaimRunway));
 
-        entry.TrackLock(new LockToken("orders.late", Guid.NewGuid()), TimeSpan.FromSeconds(-1));
+        entry.TrackLock(new LockToken(LockKindCode.Lock, "orders.late", 0, Guid.NewGuid()), TimeSpan.FromSeconds(-1));
 
         Assert.True(entry.AttemptToken.IsCancellationRequested);
     }
@@ -279,7 +279,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
     public void A_hold_answered_late_brings_the_deadline_forward_and_its_release_moves_it_back()
     {
         using var entry = Held(Entry(1, leaseRunway: ClaimRunway));
-        var hold = new LockToken("orders.late", Guid.NewGuid());
+        var hold = new LockToken(LockKindCode.Lock, "orders.late", 0, Guid.NewGuid());
 
         entry.TrackLock(hold, TimeSpan.FromSeconds(1));
         Assert.True(entry.LeaseHeadroom <= TimeSpan.FromSeconds(1), $"the deadline stood {entry.LeaseHeadroom} out with the hold.");
@@ -292,7 +292,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
     [Fact]
     public async Task A_renewal_moves_a_renewed_hold_with_the_lease()
     {
-        var hold = new LockToken("orders.k", Guid.NewGuid());
+        var hold = new LockToken(LockKindCode.Lock, "orders.k", 0, Guid.NewGuid());
         var heartbeat = Heartbeat(WorkerStore(_ => new[] { Lease(1), Lock(hold) }));
         using var entry = Held(Entry(1, leaseRunway: ClaimRunway));
         entry.TrackLock(hold, TimeSpan.FromSeconds(1));
@@ -311,7 +311,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
         var heartbeat = Heartbeat(
             WorkerStore(_ =>
             {
-                entry.TrackLock(new LockToken("orders.mid", Guid.NewGuid()), TimeSpan.FromSeconds(1));
+                entry.TrackLock(new LockToken(LockKindCode.Lock, "orders.mid", 0, Guid.NewGuid()), TimeSpan.FromSeconds(1));
                 return Lease(1);
             })
         );
@@ -325,7 +325,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
     [Fact]
     public async Task Worker_heartbeat_ignores_a_lock_released_while_the_renewal_was_in_flight()
     {
-        var released = new LockToken("orders.released", Guid.NewGuid());
+        var released = new LockToken(LockKindCode.Lock, "orders.released", 0, Guid.NewGuid());
         using var entry = Held(Entry(1));
         entry.TrackLock(released, ClaimRunway);
 
@@ -354,7 +354,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
     public async Task A_handler_still_running_a_runway_after_a_beat_saw_its_timeout_is_named_once_and_stays_renewed()
     {
         using var entry = Held(Entry(1, leaseRunway: ClaimRunway, state: InFlightJobState.Executing));
-        var held = new LockToken("orders.held", Guid.NewGuid());
+        var held = new LockToken(LockKindCode.Lock, "orders.held", 0, Guid.NewGuid());
         entry.TrackLock(held, ClaimRunway);
         await TimeOutAsync(entry);
         var log = new RecordingLogger();

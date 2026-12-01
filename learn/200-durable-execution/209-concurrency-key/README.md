@@ -73,9 +73,9 @@ Run with `--all-columns` to execute the visible `SELECT *` Explore query first. 
 queries select the fields that prove the lesson, and the text below explains their meaning.
 
 `jobs_view` shows the owner executing and the competitor ready without a worker. The lab also descends
-one level into the internal `locks` table to reveal the named holder (the key's lock slot rows are
-`<namespace id>.sem.<key>.<slot>`, and the meter's are its `.rate.ping-endpoint` bucket and
-reservations), then uses `events_view` to show the `concurrency-key-held` and `rate-limited` reasons. Base tables are implementation detail; use the curated views or `IJobs` for
+one level into the internal `locks` table to reveal the named holder (the key's lock slot rows are its
+concurrency rows numbered by slot, and the meter's are the `ping-endpoint` meter row and the waiting jobs'
+turn rows), then uses `events_view` to show the `concurrency-key-held` and `rate-limited` reasons. Base tables are implementation detail; use the curated views or `IJobs` for
 normal operations.
 
 ## Break it

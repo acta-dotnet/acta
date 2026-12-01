@@ -47,7 +47,8 @@ held AS (
         AND r.leased_by_worker_id IN (SELECT g.worker_id FROM gone g)
         AND r.job_status_code = 50 /* JobStatusCode.Executing */
         AND k.expires_at_utc > now()
-        AND (k.lock_key LIKE r.namespace_id || '.lock.%' OR k.lock_key LIKE r.namespace_id || '.sem.%')
+        AND k.namespace_id = r.namespace_id
+        AND k.lock_kind_code IN (10 /* LockKindCode.Lock */, 20 /* LockKindCode.Concurrency */)
     RETURNING 1
 )
 

@@ -590,6 +590,37 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.Equal(job.DefinitionId, schedule.DefinitionId);
     }
 
+    [Fact(DisplayName = "ck_locks_slot refuses a slot on a lock, and ck_locks_next_start a meter without a start state")]
+    public async Task Locks_checks_refuse_a_misplaced_slot_and_a_meter_without_a_start_state()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
+        var expires = DateTime.UtcNow.AddMinutes(10);
+
+        // The token is a literal every provider reads as a uuid; next_start_at_utc is bound only on the calls that set it.
+        Task<int> InsertAsync(LockKindCode kind, string key, long slot, bool nextStart) =>
+            Db.ExecuteRawAsync(
+                "INSERT INTO {schema}.locks"
+                    + " (namespace_id, lock_kind_code, lock_key, slot, job_id, expires_at_utc, hold_token, next_start_at_utc) "
+                    + "VALUES (@p_ns, @p_kind, @p_key, @p_slot, 0, @p_expires, '00000000-0000-0000-0000-000000000000', "
+                    + (nextStart ? "@p_expires)" : "NULL)"),
+                ct,
+                ("@p_ns", ns),
+                ("@p_kind", (byte)kind),
+                ("@p_key", key),
+                ("@p_slot", slot),
+                ("@p_expires", expires)
+            );
+
+        // One control per refused shape, so a refusal proves the check fired and not the statement.
+        Assert.Equal(1, await InsertAsync(LockKindCode.Lock, Unique("ck.lock"), 0, nextStart: false));
+        Assert.Equal(1, await InsertAsync(LockKindCode.Concurrency, Unique("ck.slot"), 3, nextStart: false));
+        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync(LockKindCode.Lock, Unique("ck.lock-slot"), 3, nextStart: false));
+
+        Assert.Equal(1, await InsertAsync(LockKindCode.Rate, Unique("ck.meter"), 0, nextStart: true));
+        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync(LockKindCode.Rate, Unique("ck.meter-bare"), 0, nextStart: false));
+    }
+
     private async Task AssertNamespaceAgreementAsync(long jobId, CancellationToken ct)
     {
         var job = await Db.From<JobEntity>().Where(j => j.Id == jobId).SingleOrDefaultAsync(ct);

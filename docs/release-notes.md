@@ -22,6 +22,10 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 
 **Match the new stored names in SQL of your own**: no name or key the engine stores with a job holds a numeric id. A child's latch is `sys.child.` and the child's ref as 32 hex digits, a scheduled occurrence's key is `sys.occurrence.{hash}.{ticks}`, a manual trigger's is `sys.manual.{firing}`, and an automatic alert's is `auto:job_{uuid}:{kind}:{reason}`. [Architecture decisions](./architecture-decisions.md#storage-and-naming) state every form.
 
+**Read a lock by its columns where SQL of your own parsed the packed `lock_key`**: a row is keyed by `namespace_id`, `lock_kind_code` (`lock`, `concurrency`, `rate` or `turn`), `lock_key` and `slot`, and `lock_key` now holds the caller's key alone: the `RunWithLockAsync` key, the concurrency key, or the rate name. A concurrency slot's number is its `slot`, a rate meter's start state is `next_start_at_utc`, and a job waiting for its rate turn has a `turn` row whose `slot` is the job's id.
+
+**Expect a rate limit to cap starts**: at most the burst start at once and at most `R*T+B` in any `T` seconds, `B` being one second's worth of the rate and at least one, where a turn honoured late could start beside an on-time one. A meter of one per second or slower is strict, burst 1: no two starts closer than its interval. A due turn stays due until it starts, so a job picked up late keeps its turn, and jobs due at the same moment start in the order they ask.
+
 **Expect `--force` to deploy what `Fail` refuses**: `jobs deploy --force` and `jobs migrate --force` also deploy contract drift under `ContractDriftMode.Fail`, for that one deploy. A refused deploy exits 1 after it prints what changed, and `--json` carries it as `refused`.
 
 **Read the ledger first in what `jobs deploy` and `jobs migrate` print**: the first line is `ledger eu (ldg_...)` or `ledger ldg_... (no name)`, and under `--json` the first key is `ledger`.

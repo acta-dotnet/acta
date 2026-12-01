@@ -10,8 +10,8 @@ namespace Acta.Tests.Conformance.Scenarios;
 /// <summary>
 /// Concurrency-key mutex spec. The invariant is mutual exclusion of EXECUTION, owned by the executor:
 /// the claim admits every same-key Ready row (no claim-time gating: that shape collapsed the whole
-/// namespace under a hot-key backlog), and the runner takes the <c>{ns_id}.sem.{key}.0</c> lock-store
-/// lock after the start CAS, before the handler. A loser skips the handler and is re-armed Ready
+/// namespace under a hot-key backlog), and the runner takes the key's concurrency slot 0 in the lock store
+/// after the start CAS, before the handler. A loser skips the handler and is re-armed Ready
 /// (budget-neutral) with the fixed <c>ConcurrencyKeyBounceDelaySeconds</c> delay: mutual exclusion
 /// only, no per-key ordering. Each test claims from its own private namespace with system jobs
 /// disabled, so only the spec's same-key rows are ever due there.
@@ -146,11 +146,9 @@ public sealed class ConcurrencyKeyMutexSpec : ActaRuntimeTestBase<ConformanceFix
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
 
         // Hold the key's only execution slot on behalf of a foreign owner, as another worker's live
-        // execution would. Same composition the runner uses ({ns_id}.sem.{key}, the key exact).
+        // execution would. The same slot the runner takes: the key exact, in the test's namespace.
         var locks = Services.GetRequiredService<LocksOperations>();
-        var held = (
-            await locks.AcquireLockSlotAsync($"{ns}.sem.{key}", limit: 1, TimeSpan.FromMinutes(5), ownerJobId: long.MaxValue, ct)
-        ).Token;
+        var held = (await locks.AcquireLockSlotAsync(ns, key, limit: 1, TimeSpan.FromMinutes(5), ownerJobId: long.MaxValue, ct)).Token;
         Assert.NotNull(held);
 
         // attempt-overlap is audit-level, so the bounce's job.rescheduled event row is written.
@@ -180,7 +178,7 @@ public sealed class ConcurrencyKeyMutexSpec : ActaRuntimeTestBase<ConformanceFix
         Assert.Equal(EventReason.ConcurrencyKeyHeld, EventDetail(bounce, "reason"));
         Assert.Contains($"'{key}'", bounce.EventMessage ?? "", StringComparison.Ordinal);
 
-        await locks.ReleaseLockAsync(held.Value, ct);
+        await locks.ReleaseLockAsync(ns, held.Value, ct);
     }
 
     // Enqueues through the public IJobs surface with EnqueueJobRequest.ConcurrencyKey, so these specs

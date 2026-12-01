@@ -180,8 +180,8 @@ internal sealed class DefinitionEntity : IEntity<int>
 
     /// <summary>
     /// How often attempts of this definition may start, as <c>N/s</c> / <c>N/m</c> / <c>N/h</c>; NULL
-    /// means no rate limit. Metered on <see cref="RateName"/> through the GCRA bucket row
-    /// <c>{ns_id}.rate.{key}</c> in <c>locks</c>, so no table carries a counter.
+    /// means no rate limit. Metered on <see cref="RateName"/> through the GCRA meter, a rate row of
+    /// <c>locks</c> in the namespace named for it, so no table carries a counter.
     /// </summary>
     [DbColumn("rate_limit", DbKind.AsciiString, Size = 16)]
     public string? RateLimit { get; internal set; }

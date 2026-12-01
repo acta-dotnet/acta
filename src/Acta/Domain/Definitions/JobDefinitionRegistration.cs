@@ -94,7 +94,7 @@ internal static class JobDefinitionRegistration
 
     /// <summary>
     /// The meter a definition spends from: its declared RateName, or its own name when it declares
-    /// none, normalized the way the runner composes the bucket key. Grouping on this rather than on
+    /// none, normalized the way the runner names the meter. Grouping on this rather than on
     /// the declared key alone is what catches a definition named <c>stripe</c> colliding with another
     /// definition's <c>RateName = "stripe"</c>.
     /// </summary>

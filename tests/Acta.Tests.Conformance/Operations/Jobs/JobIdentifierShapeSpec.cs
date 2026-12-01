@@ -132,23 +132,17 @@ public sealed class JobIdentifierShapeSpec : ActaRuntimeTestBase<ConformanceFixt
         var key = Unique("mutex");
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
 
-        // A foreign owner holds the only slot of the uppercase key, composed as the runner does ({ns_id}.sem.{key}).
+        // A foreign owner holds the only slot of the uppercase key in the test's namespace, as the runner takes it.
         var locks = Services.GetRequiredService<LocksOperations>();
         var held = (
-            await locks.AcquireLockSlotAsync(
-                $"{ns}.sem.{key.ToUpperInvariant()}",
-                limit: 1,
-                TimeSpan.FromMinutes(5),
-                ownerJobId: long.MaxValue,
-                ct
-            )
+            await locks.AcquireLockSlotAsync(ns, key.ToUpperInvariant(), limit: 1, TimeSpan.FromMinutes(5), ownerJobId: long.MaxValue, ct)
         ).Token;
         Assert.NotNull(held);
 
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload()) { ConcurrencyKey = key }, ct);
 
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
-        await locks.ReleaseLockAsync(held.Value, ct);
+        await locks.ReleaseLockAsync(ns, held.Value, ct);
     }
 
     [Fact(DisplayName = "A batch keeps idempotency keys that differ only by case apart, from each other and from a stored key")]
@@ -180,11 +174,13 @@ public sealed class JobIdentifierShapeSpec : ActaRuntimeTestBase<ConformanceFixt
     {
         var ct = TestContext.Current.CancellationToken;
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
-        var key = $"{ns}.lock.{Unique("Ledger")}";
+        var key = Unique("Ledger");
         var locks = Services.GetRequiredService<LocksOperations>();
 
-        var exact = (await locks.AcquireLockAsync(key, TimeSpan.FromMinutes(5), ownerJobId: long.MaxValue, ct)).Token;
-        var folded = (await locks.AcquireLockAsync(key.ToLowerInvariant(), TimeSpan.FromMinutes(5), ownerJobId: long.MaxValue, ct)).Token;
+        var exact = (await locks.AcquireLockAsync(ns, key, TimeSpan.FromMinutes(5), ownerJobId: long.MaxValue, ct)).Token;
+        var folded = (
+            await locks.AcquireLockAsync(ns, key.ToLowerInvariant(), TimeSpan.FromMinutes(5), ownerJobId: long.MaxValue, ct)
+        ).Token;
         Assert.NotNull(exact);
         Assert.NotNull(folded);
 
@@ -195,8 +191,8 @@ public sealed class JobIdentifierShapeSpec : ActaRuntimeTestBase<ConformanceFixt
             .ExtendWorkerLeasesAsync(new ExtendWorkerLeasesCommand(worker!.Id, leaseTtl, false, [], [exact.Value, folded.Value]), ct);
 
         Assert.Equal(new[] { exact.Value.HoldToken, folded.Value.HoldToken }.Order(), answer.RenewedHoldTokens.Order());
-        Assert.True((await locks.ReleaseLockAsync(exact.Value, ct)).Released);
-        Assert.True((await locks.ReleaseLockAsync(folded.Value, ct)).Released);
+        Assert.True((await locks.ReleaseLockAsync(ns, exact.Value, ct)).Released);
+        Assert.True((await locks.ReleaseLockAsync(ns, folded.Value, ct)).Released);
     }
 
     [Fact(DisplayName = "SYS.x is rejected as an idempotency key at enqueue and as a name at registration")]

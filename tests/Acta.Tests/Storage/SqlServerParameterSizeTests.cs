@@ -34,7 +34,7 @@ public class SqlServerParameterSizeTests
     public void Declared_size_is_kept()
     {
         Assert.Equal(16, Bind(new DbParameterSpec("p_detail", new byte[4], DbKind.BinaryPayload, Size: 16)).Size);
-        Assert.Equal(256, Bind(new DbParameterSpec("p_lock_key", "k", DbKind.AsciiString, Size: 256)).Size);
+        Assert.Equal(128, Bind(new DbParameterSpec("p_lock_key", "k", DbKind.AsciiString, Size: 128)).Size);
     }
 
     private static SqlParameter Bind(DbParameterSpec spec) => (SqlParameter)Dialect.CreateParameter(spec);
