@@ -486,6 +486,12 @@ for production deployments, not for an evaluation.
   derive from it.
 - Size total handler concurrency as `processes * workers per process * MaxConcurrentExecutors` (one
   worker per `Run(...)`), then validate against database capacity and downstream systems.
+- On CockroachDB and YugabyteDB, set `MaxConcurrentExecutors` from what the cluster sustains. Its default follows
+  the host's processors (four per processor, at most 64), and every handler write goes through the cluster's
+  consensus, so handlers beyond the cluster's write capacity queue inside the database until their commands time
+  out. The fences and retries keep that correct, and it is slow: in the rc.16 release run, eight workers at 64
+  executors ran 512 handlers against one YugabyteDB node that sustained about 75 jobs a second, and handler writes
+  ran past the command timeout. Start low, and raise it while handler writes stay well inside the timeout.
 - Keep inline payloads small. Store large or sensitive bodies externally and enqueue references.
 - Expose the dashboard/API remotely only behind host authentication and authorization.
 - Enable HTTP controls only for authorized operators.

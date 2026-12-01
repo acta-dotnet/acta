@@ -22,6 +22,8 @@ What is supported, on what, and how fixes ship.
 
 On PostgreSQL 16 the claim's index scan applies the priority bands as a filter, not an index condition, so the claim-plan test there checks only that the claim locks no more rows than it claims; the plan of the schedule states read is asserted from PostgreSQL 17.
 
+On CockroachDB and YugabyteDB, worker concurrency is sized to the cluster's write capacity, not to the host's processors: the [production checklist](./operator-guide.md#production-checklist) says how.
+
 ## .NET support dates
 
 .NET 10 is an LTS release and .NET 11 an STS release; the end of support for both is November 14, 2028.
