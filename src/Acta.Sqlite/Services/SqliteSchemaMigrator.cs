@@ -124,6 +124,7 @@ internal sealed class SqliteSchemaMigrator(SqlProviderOptions options, ILogger<S
         await conn.OpenAsync(ct);
 
         // Refused before the journal mode is set, so a refused file is left exactly as it was.
+        EnsureSupportedEngine(await ReadEngineVersionAsync(conn, ct));
         await RefuseEarlierCandidateAsync(conn, schema, ct);
 
         // WAL gives concurrent readers alongside the single writer; it persists in the file header,
@@ -134,7 +135,7 @@ internal sealed class SqliteSchemaMigrator(SqlProviderOptions options, ILogger<S
             await wal.ExecuteNonQueryAsync(ct);
         }
 
-        return await ApplyAsync(conn, schema, ct);
+        return await SchemaMigrations.ApplyAsync(conn, schema, DialectToken, ProviderAssembly, InstallTransaction.Plain, ct);
     }
 
     /// <summary>Refuses a connection string with no database file before anything opens.</summary>

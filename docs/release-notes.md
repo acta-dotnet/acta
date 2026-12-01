@@ -77,6 +77,7 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 
 - A step whose body returned, or a variable whose factory returned, is recorded even if a timeout or a shutdown cancelled its attempt meanwhile.
 - A calendar definition names each problem once: an excluded range with `toUtc` and no `fromUtc` reports `fromUtc: required.` where it reported a format problem, and an `instants` list whose items do not read, or a value that is not a list, no longer also reports `list at least one instant.`
+- On SQLite, an engine older than the supported one is refused before the database file's journal mode changes, so a refused file is left as it was.
 
 ## 1.0.0-rc.15
 
