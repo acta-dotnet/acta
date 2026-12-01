@@ -43,14 +43,14 @@ public sealed class ListJobsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
     {
         var ct = TestContext.Current.CancellationToken;
         var enqueued = (await SeedJobsForList(5)).ToHashSet();
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         var seen = new List<ListJobsItem>();
         string? cursor = null;
         var pages = 0;
         do
         {
-            var page = await queries.Ledger.ListJobsAsync(
+            var page = await queries.ListAsync(
                 new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers", PageSize: 2, Cursor: cursor),
                 ct
             );
@@ -84,15 +84,12 @@ public sealed class ListJobsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
     {
         var ct = TestContext.Current.CancellationToken;
         await SeedJobsForList(3);
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
-        var withoutTotal = await queries.Ledger.ListJobsAsync(
-            new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers", PageSize: 1),
-            ct
-        );
+        var withoutTotal = await queries.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers", PageSize: 1), ct);
         Assert.Null(withoutTotal.TotalCount);
 
-        var withTotal = await queries.Ledger.ListJobsAsync(
+        var withTotal = await queries.ListAsync(
             new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers", PageSize: 1, IncludeTotal: true),
             ct
         );
@@ -106,10 +103,7 @@ public sealed class ListJobsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ct = TestContext.Current.CancellationToken;
         await SeedJobsForList(3);
 
-        var page = await Operations.Ledger.ListJobsAsync(
-            new ListJobsQuery(TestNamespace, JobName: "add-numbers", PageSize: 2, IncludeTotal: true),
-            ct
-        );
+        var page = await Jobs.ListAsync(new ListJobsQuery(TestNamespace, JobName: "add-numbers", PageSize: 2, IncludeTotal: true), ct);
         var (rows, total) = (page.Items, page.TotalCount);
 
         Assert.Equal(2, rows.Count);

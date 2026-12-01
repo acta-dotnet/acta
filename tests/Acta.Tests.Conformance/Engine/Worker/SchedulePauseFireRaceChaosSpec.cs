@@ -34,7 +34,7 @@ public sealed class SchedulePauseFireRaceChaosSpec : ActaRuntimeTestBase<Conform
     private FakeClock Clock { get; set; } = null!;
     private StoreFaultPlan _faults = null!;
 
-    private ISchedules Schedules => Services.GetRequiredService<IActaOperations>().Schedules;
+    private ISchedules Schedules => Services.GetRequiredService<IJobs>().Schedules;
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {

@@ -30,7 +30,7 @@ public sealed class PreviewScheduleSysNameSpec : ActaRuntimeTestBase<Conformance
         // (not the seeded "sys" namespace); its recurring slot carries the job name as idempotency key
         // and its sole schedule is named "default" (confirmed in FrameworkJobRegistrationSpec / RetentionJob).
         var lookup = new ScheduleLookup(TestNamespace, "sys.retention", "default");
-        var preview = await Operations.Schedules.PreviewAsync(lookup, 3, ct);
+        var preview = await Jobs.Schedules.PreviewAsync(lookup, 3, ct);
         Assert.NotNull(preview);
     }
 }

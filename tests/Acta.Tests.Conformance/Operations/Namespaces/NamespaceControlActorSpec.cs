@@ -26,7 +26,7 @@ public sealed class NamespaceControlActorSpec : ActaStorageTestBase<ConformanceF
     public async Task Operator_is_the_events_actor(string verb, EventCode recorded)
     {
         var ct = TestContext.Current.CancellationToken;
-        var namespaces = Services.GetRequiredService<IActaOperations>().Namespaces;
+        var namespaces = Services.GetRequiredService<IJobs>().Namespaces;
         if (verb == "resume")
         {
             Assert.Equal(ControlAction.Applied, (await namespaces.SuspendAsync(TestNamespace, ct: ct)).Action);

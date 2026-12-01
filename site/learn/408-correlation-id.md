@@ -38,9 +38,7 @@ One list read finds the parent and the children that inherited its key. The prog
 The lines that matter:
 
 ```csharp
-var trace = await operations.Ledger.ListJobsAsync(
-    new ListJobsQuery(JobNamespace: "correlation-id", CorrelationKey: correlationKey, PageSize: 10)
-);
+var trace = await jobs.ListAsync(new ListJobsQuery(JobNamespace: "correlation-id", CorrelationKey: correlationKey, PageSize: 10));
 ```
 
 In `correlation-id.cs` (excerpt):
@@ -50,11 +48,8 @@ In `correlation-id.cs` (excerpt):
 // read pulls every job on a trace - parent and inherited children - with the id already on each row.
 // (It is also on GetJobResponse via GetAsync when you want the full per-job detail.)
 Console.WriteLine($"operator read: ListJobs filtered by CorrelationKey={correlationKey}");
-var operations = host.Services.GetRequiredService<IActaOperations>();
 
-var trace = await operations.Ledger.ListJobsAsync(
-    new ListJobsQuery(JobNamespace: "correlation-id", CorrelationKey: correlationKey, PageSize: 10)
-);
+var trace = await jobs.ListAsync(new ListJobsQuery(JobNamespace: "correlation-id", CorrelationKey: correlationKey, PageSize: 10));
 foreach (var item in trace.Items)
 {
     Console.WriteLine($"  id={item.JobId} job={item.JobName} correlation_key={item.CorrelationKey}");

@@ -28,7 +28,6 @@ using var host = builder.Build();
 await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
-var queries = host.Services.GetRequiredService<IActaOperations>();
 
 Console.WriteLine("Enqueueing a job that always fails with the same reason...");
 var outcome = await jobs.EnqueueAsync(new ProcessReport("monthly-2024-06"));
@@ -54,7 +53,7 @@ var deadline = DateTime.UtcNow.AddSeconds(150);
 ListAlertsResponse? alertPage = null;
 while (DateTime.UtcNow < deadline)
 {
-    alertPage = await queries.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "automatic-failure-alerts"));
+    alertPage = await jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "automatic-failure-alerts"));
     if (alertPage.Items.Any(alert => alert.OccurrenceCount >= 2))
         break;
     await Task.Delay(2000);

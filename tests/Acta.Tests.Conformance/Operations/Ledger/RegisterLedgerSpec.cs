@@ -182,6 +182,6 @@ public sealed class RegisterLedgerSpec : LedgerSpecBase
         await using var host = await StartHostAsync(Unique("start"), ledgerName: null, ct);
 
         var row = Assert.Single(await ReadLedgersAsync(ct));
-        Assert.Equal(new LedgerRef(row.LedgerRef), (await host.Operations.Ledger.GetAsync(ct))?.LedgerRef);
+        Assert.Equal(new LedgerRef(row.LedgerRef), (await host.Jobs.Ledger.GetAsync(ct))?.LedgerRef);
     }
 }

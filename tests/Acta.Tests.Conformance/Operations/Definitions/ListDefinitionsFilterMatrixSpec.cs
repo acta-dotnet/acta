@@ -47,7 +47,7 @@ public sealed class ListDefinitionsFilterMatrixSpec : ActaRuntimeTestBase<Confor
     {
         var ct = TestContext.Current.CancellationToken;
         var dialect = Services.GetRequiredService<ISqlDialect>();
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         // Fresh namespace so we control exactly which definitions exist and no manifest defs interfere
         var nsName = Unique("defs");
@@ -90,7 +90,7 @@ public sealed class ListDefinitionsFilterMatrixSpec : ActaRuntimeTestBase<Confor
     public async Task Name_contains_filter_matches_anywhere_in_the_name()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         var nsName = Unique("defs-contains");
         var nsId = await new ActaTestSeeder(Db).SeedJobNamespaceAsync(nsName, "test", ct);
@@ -122,7 +122,7 @@ public sealed class ListDefinitionsFilterMatrixSpec : ActaRuntimeTestBase<Confor
     {
         var ct = TestContext.Current.CancellationToken;
         var dialect = Services.GetRequiredService<ISqlDialect>();
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         // Two fresh namespaces so counts are exact and manifest defs do not interfere
         var ns1Name = Unique("ns1");

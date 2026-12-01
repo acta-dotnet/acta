@@ -14,12 +14,12 @@ namespace Acta.Tests.Conformance.Operations.Tags;
 )]
 public sealed class ReplaceTagsSpec : ActaStorageTestBase<ConformanceFixture>
 {
-    private ITags Tags => Services.GetRequiredService<ITags>();
+    private ITags Tags => Services.GetRequiredService<IJobs>().Tags;
 
     private async Task<TagTarget> TenantAsync(string name, CancellationToken ct)
     {
         var key = Unique(name);
-        await Services.GetRequiredService<ITenants>().RegisterAsync(key, null, null, ct);
+        await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(key, null, null, ct);
         return TagTarget.ForTenant(key);
     }
 

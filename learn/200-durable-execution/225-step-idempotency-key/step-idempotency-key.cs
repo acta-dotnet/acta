@@ -76,12 +76,11 @@ Console.WriteLine($"{orderId}: {charges.Count} charge at the provider, {await sh
 // learn: end
 
 // Two months of the fee, each triggered by hand in place of the first of a month.
-var operations = host.Services.GetRequiredService<IActaOperations>();
 var monthly = new ScheduleLookup(jobNamespace, "charge-monthly-fee", "monthly");
 var feeKeys = new List<string>();
 for (var month = 1; month <= 2; month++)
 {
-    var fired = (await operations.Schedules.TriggerAsync(monthly, reasonMessage: $"month {month}")).JobRef!.Value;
+    var fired = (await jobs.Schedules.TriggerAsync(monthly, reasonMessage: $"month {month}")).JobRef!.Value;
     await jobs.WaitAsync(fired);
     feeKeys.Add((await jobs.ListStepsAsync(new ListJobStepsQuery(fired))).Items.Single().IdempotencyKey);
 }

@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary>
-/// Filters and paging for <see cref="ILedger.ListJobsAsync"/>, newest first (created_at_utc, id descending). <c>JobNamespace</c> is
+/// Filters and paging for <see cref="IJobs.ListAsync"/>, newest first (created_at_utc, id descending). <c>JobNamespace</c> is
 /// required with <c>JobName</c>; the names (<c>JobNamespace</c>, <c>JobName</c>, <c>TenantName</c>, <c>Lane</c>) fold lowercase,
 /// <c>CorrelationKey</c> is trimmed like a key and matches case-sensitively; <c>Parent</c> restricts to its children, none when it is not
 /// there; <c>Finished</c> true restricts to Succeeded, Failed, and Cancelled, false to every other status, and null skips it; <c>Kind</c>

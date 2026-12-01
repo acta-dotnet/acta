@@ -155,9 +155,9 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
 
     private ExecutionOperations Execution => Services.GetRequiredService<ExecutionOperations>();
 
-    private ISchedules Schedules => Services.GetRequiredService<IActaOperations>().Schedules;
+    private ISchedules Schedules => Services.GetRequiredService<IJobs>().Schedules;
 
-    private INamespaces Namespaces => Services.GetRequiredService<IActaOperations>().Namespaces;
+    private INamespaces Namespaces => Services.GetRequiredService<IJobs>().Namespaces;
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
@@ -546,8 +546,8 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(suspended.Id, ct));
         Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(suspended.Id, ct)).Status);
 
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, PerOccurrenceManifest.RetiredJobName, ct);
-        var retired = await Operations.Definitions.RetireAsync(
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, PerOccurrenceManifest.RetiredJobName, ct);
+        var retired = await Jobs.Definitions.RetireAsync(
             TestNamespace,
             PerOccurrenceManifest.RetiredJobName,
             definition!.Version,
@@ -595,8 +595,8 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         // What a cancel that commits while the retire runs leaves behind it: the firing settled, its charge released.
         await ForceEnvelopeAsync(PerOccurrenceManifest.SettledRetireJobName, root.Id, CheckpointStatusCode.Cancelled, -1, ct);
 
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, PerOccurrenceManifest.SettledRetireJobName, ct);
-        var retired = await Operations.Definitions.RetireAsync(
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, PerOccurrenceManifest.SettledRetireJobName, ct);
+        var retired = await Jobs.Definitions.RetireAsync(
             TestNamespace,
             PerOccurrenceManifest.SettledRetireJobName,
             definition!.Version,

@@ -21,7 +21,7 @@ builder.Services.UseActa(j =>
 
 using var host = builder.Build();
 await host.StartAsync();
-var operations = host.Services.GetRequiredService<IActaOperations>();
+var jobs = host.Services.GetRequiredService<IJobs>();
 
 // Each import holds until released, so the schedule fills: two roots run, and the occurrences behind them are skipped.
 Console.WriteLine("Every second the schedule admits a root of its own; each import holds until released...");
@@ -39,7 +39,7 @@ while (ImportJob.Finished.Count < 4)
 {
     await Task.Delay(100, drainTimeout.Token);
 }
-await operations.Schedules.PauseAsync(new ScheduleLookup(jobNamespace, "import-files", "every-second"), reasonMessage: "how-to done");
+await jobs.Schedules.PauseAsync(new ScheduleLookup(jobNamespace, "import-files", "every-second"), reasonMessage: "how-to done");
 var skipped = await CapacitySkipsAsync();
 
 Console.WriteLine();
@@ -55,7 +55,7 @@ await host.StopAsync();
 // The occurrences the full schedule skipped, as the event history audits them.
 async Task<int> CapacitySkipsAsync()
 {
-    var skips = await operations.Ledger.ListEventsAsync(
+    var skips = await jobs.Ledger.ListEventsAsync(
         new ListEventsQuery(JobNamespace: jobNamespace, EventCode: EventCode.ScheduleSkipped, PageSize: 100)
     );
     return skips.Items.Count(e => e.DetailsText?.Contains("\"capacity\"", StringComparison.Ordinal) == true);

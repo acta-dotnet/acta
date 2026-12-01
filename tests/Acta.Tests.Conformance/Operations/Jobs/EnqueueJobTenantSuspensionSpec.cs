@@ -24,7 +24,7 @@ public sealed class EnqueueJobTenantSuspensionSpec : ActaRuntimeTestBase<Conform
 {
     protected override bool RunAsWorker => true;
 
-    private ITenants Tenants() => Operations.Tenants;
+    private ITenants Tenants() => Jobs.Tenants;
 
     private JobEnqueueValues Row(string? tenantName, long? parentId = null)
     {

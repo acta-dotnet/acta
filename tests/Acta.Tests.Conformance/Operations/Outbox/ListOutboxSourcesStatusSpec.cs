@@ -55,7 +55,7 @@ public sealed class ListOutboxSourcesStatusSpec : OutboxRelayHostBase
     public async Task The_quarantine_alert_follows_the_quarantine()
     {
         var ct = TestContext.Current.CancellationToken;
-        var relay = (await Operations.Definitions.GetAsync(TestNamespace, "sys.outbox", ct))!;
+        var relay = (await Jobs.Definitions.GetAsync(TestNamespace, "sys.outbox", ct))!;
         var overrides = new DefinitionPolicyOverrides(AlertChannelName: "on-call");
         await DefinitionTestOps.UpdateOverridesAsync(Services, TestNamespace, "sys.outbox", relay.Version, overrides, null, null, ct);
         await SeedUnreadableAsync(Unique("alert-a"));
@@ -63,7 +63,7 @@ public sealed class ListOutboxSourcesStatusSpec : OutboxRelayHostBase
         await SeedUnreadableAsync(Unique("alert-b"));
         await RunRelayPassAsync(ct);
 
-        var alert = Assert.Single((await Operations.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace), ct)).Items);
+        var alert = Assert.Single((await Jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace), ct)).Items);
         Assert.Equal(
             (AlertKindCode.Manual, AlertSeverityCode.Critical, "on-call", 2, (DateTime?)null),
             (alert.Kind, alert.Severity, alert.ChannelName, alert.OccurrenceCount, alert.ResolvedAtUtc)
@@ -78,20 +78,17 @@ public sealed class ListOutboxSourcesStatusSpec : OutboxRelayHostBase
         Assert.Equal(alert.AlertRef, await lookup.GetAlertRefByDeduplicationKeyAsync(namespaceId, OutboxJob.QuarantineAlertKey, ct));
 
         // Resolved by hand with the rows still quarantined, the incident opens again on the next pass.
-        await Operations.Alerts.ResolveAsync(alert.AlertRef, ct: ct);
+        await Jobs.Alerts.ResolveAsync(alert.AlertRef, ct: ct);
         await RunRelayPassAsync(ct);
         var reopened = await lookup.GetAlertRefByDeduplicationKeyAsync(namespaceId, OutboxJob.QuarantineAlertKey, ct);
         Assert.NotNull(reopened);
         Assert.NotEqual(alert.AlertRef, reopened);
-        Assert.Equal(
-            "Outbox source 'operator-src' holds 2 quarantined row(s).",
-            (await Operations.Alerts.GetAsync(reopened.Value, ct))!.Message
-        );
+        Assert.Equal("Outbox source 'operator-src' holds 2 quarantined row(s).", (await Jobs.Alerts.GetAsync(reopened.Value, ct))!.Message);
 
         Assert.Equal(ControlAction.Accepted, (await Outbox.DiscardAsync(TestNamespace, all: true, ct: ct)).Action);
         await RunRelayPassAsync(ct);
 
-        Assert.NotNull((await Operations.Alerts.GetAsync(reopened.Value, ct))!.ResolvedAtUtc);
+        Assert.NotNull((await Jobs.Alerts.GetAsync(reopened.Value, ct))!.ResolvedAtUtc);
     }
 
     /// <summary>Stages a due row in a reserved input format, which the next pass quarantines on contact.</summary>

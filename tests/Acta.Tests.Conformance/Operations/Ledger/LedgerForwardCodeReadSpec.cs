@@ -45,7 +45,7 @@ public sealed class LedgerForwardCodeReadSpec : ActaRuntimeTestBase<ConformanceF
             .UpdateOnlyAsync(() => new EventEntity { EventCode = (EventCode)UnassignedId }, ct);
         Assert.True(rewritten > 0);
 
-        var page = await Operations.Ledger.ListEventsAsync(new ListEventsQuery(Job: enqueued.JobRef, PageSize: 100), ct);
+        var page = await Jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: enqueued.JobRef, PageSize: 100), ct);
         Assert.Equal(rewritten, page.Items.Count);
         Assert.All(page.Items, e => Assert.Equal(EventCode.Unspecified, e.EventCode));
         Assert.Contains("\"eventCode\":\"unspecified\"", JsonSerializer.Serialize(page, WebJson));
@@ -82,12 +82,12 @@ public sealed class LedgerForwardCodeReadSpec : ActaRuntimeTestBase<ConformanceF
             .UpdateOnlyAsync(() => new AlertEntity { Kind = (AlertKindCode)UnassignedId }, ct);
         Assert.Equal(1, rewritten);
 
-        var list = await Operations.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace), ct);
+        var list = await Jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace), ct);
         var item = Assert.Single(list.Items, a => a.JobRef == enqueued.JobRef);
         Assert.Equal(AlertKindCode.Unspecified, item.Kind);
         Assert.Contains("\"kind\":\"unspecified\"", JsonSerializer.Serialize(list, WebJson));
 
-        var detail = await Operations.Alerts.GetAsync(item.AlertRef, ct);
+        var detail = await Jobs.Alerts.GetAsync(item.AlertRef, ct);
         Assert.NotNull(detail);
         Assert.Equal(AlertKindCode.Unspecified, detail!.Kind);
         Assert.Contains("\"kind\":\"unspecified\"", JsonSerializer.Serialize(detail, WebJson));

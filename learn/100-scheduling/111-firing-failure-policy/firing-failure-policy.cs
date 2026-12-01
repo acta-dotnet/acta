@@ -26,7 +26,7 @@ builder.Services.UseActa(j =>
 
 using var host = builder.Build();
 await host.StartAsync();
-var schedules = host.Services.GetRequiredService<IActaOperations>().Schedules;
+var schedules = host.Services.GetRequiredService<IJobs>().Schedules;
 
 Console.WriteLine("Two permanent jobs read the same price feed, which is down; each firing fails twice and spends its budget...");
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));

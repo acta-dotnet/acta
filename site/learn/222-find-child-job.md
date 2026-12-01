@@ -44,7 +44,7 @@ public sealed class InvoiceJobs
 The lines that matter:
 
 ```csharp
-var children = await operations.Ledger.ListJobsAsync(new ListJobsQuery(Parent: parent));
+var children = await jobs.ListAsync(new ListJobsQuery(Parent: parent));
 foreach (var child in children.Items.OrderBy(child => child.IdempotencyKey, StringComparer.Ordinal))
 {
     Console.WriteLine($"{child.IdempotencyKey}: {child.Status.Code}");
@@ -55,12 +55,11 @@ In `find-child-job.cs` (excerpt):
 
 ```csharp
 var jobs = host.Services.GetRequiredService<IJobs>();
-var operations = host.Services.GetRequiredService<IActaOperations>();
 
 var parent = await jobs.EnqueueAsync(new SendInvoices([5, 6, 7]));
 await parent.WaitAsync();
 
-var children = await operations.Ledger.ListJobsAsync(new ListJobsQuery(Parent: parent));
+var children = await jobs.ListAsync(new ListJobsQuery(Parent: parent));
 foreach (var child in children.Items.OrderBy(child => child.IdempotencyKey, StringComparer.Ordinal))
 {
     Console.WriteLine($"{child.IdempotencyKey}: {child.Status.Code}");
@@ -88,7 +87,7 @@ Console.WriteLine($"invoice 7: {why.Headline} {why.Reason}");
 In `find-child-job.cs` (excerpt):
 
 ```csharp
-var children = await operations.Ledger.ListJobsAsync(new ListJobsQuery(Parent: parent));
+var children = await jobs.ListAsync(new ListJobsQuery(Parent: parent));
 foreach (var child in children.Items.OrderBy(child => child.IdempotencyKey, StringComparer.Ordinal))
 {
     Console.WriteLine($"{child.IdempotencyKey}: {child.Status.Code}");

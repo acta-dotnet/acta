@@ -231,13 +231,10 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
                 Assert.Equal(2, (await AlertRowAsync(alert.Id, ct)).OccurrenceCount);
                 break;
             case "acknowledge":
-                Assert.Equal(
-                    ControlAction.Applied,
-                    (await Operations.Alerts.AcknowledgeAsync(new AlertRef(alert.AlertRef), ct: ct)).Action
-                );
+                Assert.Equal(ControlAction.Applied, (await Jobs.Alerts.AcknowledgeAsync(new AlertRef(alert.AlertRef), ct: ct)).Action);
                 break;
             default:
-                Assert.Equal(ControlAction.Applied, (await Operations.Alerts.ResolveAsync(new AlertRef(alert.AlertRef), ct: ct)).Action);
+                Assert.Equal(ControlAction.Applied, (await Jobs.Alerts.ResolveAsync(new AlertRef(alert.AlertRef), ct: ct)).Action);
                 break;
         }
 
@@ -254,7 +251,7 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
     public async Task Definition(string verb)
     {
         var ct = TestContext.Current.CancellationToken;
-        var definitions = Operations.Definitions;
+        var definitions = Jobs.Definitions;
         if (verb == "register")
         {
             // A namespace no worker runs in, so the changed declaration reaches no running catalog.
@@ -317,7 +314,7 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
     public async Task Namespace(string verb)
     {
         var ct = TestContext.Current.CancellationToken;
-        var namespaces = Operations.Namespaces;
+        var namespaces = Jobs.Namespaces;
         await PlantAsync("namespaces", "namespace_id", NamespaceId, ct);
 
         var stored = Planted + 1;
@@ -363,7 +360,7 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
     public async Task Tenant(string verb)
     {
         var ct = TestContext.Current.CancellationToken;
-        var tenants = Operations.Tenants;
+        var tenants = Jobs.Tenants;
         var name = Unique("wide-tenant");
         await tenants.RegisterAsync(name, ct: ct);
         var tenantId = (await tenants.GetAsync(name, ct))!.TenantId;
@@ -412,7 +409,7 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
     {
         var ct = TestContext.Current.CancellationToken;
         RecurringPingHandler.Reset(TestNamespace);
-        var schedules = Operations.Schedules;
+        var schedules = Jobs.Schedules;
         var lookup = new ScheduleLookup(TestNamespace, "recurring-ping", "every-5-minutes");
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, "recurring-ping", ct);
         var scheduleId = Assert.Single(await ScheduleTestOps.ReadAsync(Db, slotId, ct)).Config.Id;
@@ -563,7 +560,7 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
             )
         );
 
-    private Task<EnqueueJobResponse> EnqueueAddNumbersAsync(CancellationToken ct) =>
+    private Task<JobHandle> EnqueueAddNumbersAsync(CancellationToken ct) =>
         Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(2, 3))), ct);
 
     // A job staged Executing, as a claim leaves it, so its step and checkpoint writes pass the execution fence.

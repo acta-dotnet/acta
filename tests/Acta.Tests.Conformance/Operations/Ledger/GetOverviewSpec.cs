@@ -44,7 +44,7 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
             ct
         );
 
-        var ns = await Operations.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace), ct);
+        var ns = await Jobs.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace), ct);
 
         Assert.True(ns.ReadyCount >= 1, $"Expected ReadyCount >= 1 in namespace {TestNamespace}, got {ns.ReadyCount}.");
         Assert.NotNull(ns.OldestReadyAgeSeconds);
@@ -58,7 +58,7 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         Assert.True(ns.DueSoonScheduleCount >= 0);
         Assert.True(ns.ExecutorCapacity >= 0);
 
-        var global = await Operations.Ledger.GetOverviewAsync(new GetOverviewQuery(), ct);
+        var global = await Jobs.Ledger.GetOverviewAsync(new GetOverviewQuery(), ct);
 
         Assert.True(
             global.ReadyCount >= ns.ReadyCount,
@@ -71,7 +71,7 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
     {
         var ct = TestContext.Current.CancellationToken;
 
-        var result = await Operations.Ledger.GetOverviewAsync(new GetOverviewQuery("no-such-namespace-xyz"), ct);
+        var result = await Jobs.Ledger.GetOverviewAsync(new GetOverviewQuery("no-such-namespace-xyz"), ct);
 
         Assert.Equal(0, result.ReadyCount);
         Assert.Null(result.OldestReadyAgeSeconds);
@@ -105,7 +105,7 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
     public async Task Backlog_counts_a_suspended_wait_only_once_expired()
     {
         var ct = TestContext.Current.CancellationToken;
-        var before = await Operations.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 1), ct);
+        var before = await Jobs.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 1), ct);
 
         // An unbounded wait is never backlog: no worker will ever claim it, and only a raise can move it.
         var unbounded = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
@@ -116,7 +116,7 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         var bounded = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal-timeout", JobPayload.None), ct);
         Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(bounded, ct));
 
-        var waiting = await Operations.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 1), ct);
+        var waiting = await Jobs.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 1), ct);
         Assert.Equal(before.ReadyCount, waiting.ReadyCount);
 
         // Past the deadline it is backlog, because the claim will now take it and a worker is what it
@@ -125,7 +125,7 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
             .Where(r => r.Id == bounded.JobId)
             .UpdateOnlyAsync(() => new JobStateEntity { NextRunAtUtc = DateTime.UtcNow.AddMinutes(-1) }, ct);
 
-        var expired = await Operations.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 1), ct);
+        var expired = await Jobs.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 1), ct);
         Assert.Equal(before.ReadyCount + 1, expired.ReadyCount);
         Assert.NotNull(expired.OldestReadyAgeSeconds);
     }
@@ -146,7 +146,7 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         // The base's deploy seeds one Ready slot job for every schedule whose environments list
         // is empty (currently: recurring-ping with "every-5-minutes"). Take a before-snapshot now so
         // ReadyCount assertions use deltas and remain correct if the manifest changes.
-        var before = await Operations.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 1), ct);
+        var before = await Jobs.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 1), ct);
         // Confirm the namespace is otherwise clean (fresh, unique per test-instance).
         Assert.Equal(0, before.ExecutingCount);
         Assert.Equal(0, before.FailedCount);
@@ -235,7 +235,7 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
             .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatusCode.Draining }, ct);
 
         // ── Fresh assertion: W2 heard from inside the lease ──────────────────────────────────────
-        var ovFresh = await Operations.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 1), ct);
+        var ovFresh = await Jobs.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 1), ct);
 
         // ReadyCount: delta from before (before includes slot jobs seeded by the deploy).
         Assert.Equal(before.ReadyCount + 2, ovFresh.ReadyCount); // j1, j2 added; j3 Executing, j4 Failed
@@ -256,7 +256,7 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         // sweep never flips W2 Dead and inflates DeadWorkerCount (the off-by-one flake).
         var past = DateTime.UtcNow.AddSeconds(-(configuredLease + 60));
         await Db.From<WorkerEntity>().Where(w => w.Id == w2Id).UpdateOnlyAsync(() => new WorkerEntity { LastSeenAtUtc = past }, ct);
-        var ovAged = await Operations.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 1), ct);
+        var ovAged = await Jobs.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 1), ct);
 
         Assert.Equal(1, ovAged.StaleWorkerCount); // W2 Draining, silent past the lease
         // Capacity is StaleWorkerCount's exact inverse here: W1 is Dead and W2 is past the lease, so neither

@@ -48,6 +48,14 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 
 **Catch `JobControlException`, or `HandlerFailException`, `HandlerCancelException` and `HandlerPauseException` by name, where a catch named `HandlerControlException`**: the abstract class between them is gone, and the three derive from `JobControlException` directly.
 
+**Take `IJobs` where you injected `IActaOperations` or one of its groups**: `IActaOperations` is gone, and the container resolves `IJobs` alone, not `ISchedules`, `ICalendars`, `IDefinitions`, `IWorkers`, `IAlerts`, `ITenants`, `INamespaces`, `ITags`, `IOutbox` or `ILedger`. Each is a property of `IJobs`, as `Provider` is, so `acta.Schedules.PauseAsync(schedule)` is now `jobs.Schedules.PauseAsync(schedule)`, and a constructor that took `ISchedules schedules` takes `IJobs jobs` and calls `jobs.Schedules`.
+
+**Call `jobs.ListAsync` where you called `ILedger.ListJobsAsync`**: `acta.Ledger.ListJobsAsync(query, ct)` is now `jobs.ListAsync(query, ct)`, with the same query, page and errors.
+
+**Read `host.Jobs` where a test read `IActaTestHost.Operations`**: `host.Operations.Schedules.TriggerAsync(lookup)` is now `host.Jobs.Schedules.TriggerAsync(lookup)`.
+
+**Declare `Task<JobHandle>` where a method hands on the raw enqueue as a `Task<EnqueueJobResponse>`**: `jobs.EnqueueAsync(request)` answers the `JobHandle` a typed enqueue answers. `EnqueueJobResponse response = await jobs.EnqueueAsync(request)` compiles unchanged, but `Task<EnqueueJobResponse> EnqueueAsync() => jobs.EnqueueAsync(request)` does not, since a task of the handle is not a task of the response.
+
 ### Additions
 
 - PostgreSQL 16 is supported. CI runs the conformance suite on 16, 17, 18 and 19.

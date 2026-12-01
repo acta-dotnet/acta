@@ -323,7 +323,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
     public async Task Schedule_verb_on_a_worn_slot(string verb)
     {
         var ct = TestContext.Current.CancellationToken;
-        var schedules = Operations.Schedules;
+        var schedules = Jobs.Schedules;
         var schedule = new ScheduleLookup(TestNamespace, "recurring-ping", "every-5-minutes");
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, "recurring-ping", ct);
         await PlantAsync(slotId, PlantedExecution, PlantedVersion, ct);
@@ -348,10 +348,10 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var ct = TestContext.Current.CancellationToken;
         var job = await EnqueueAddNumbersAsync(ct);
         await PlantAsync(job.JobId, PlantedExecution, PlantedVersion, ct);
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
         Assert.NotNull(definition);
 
-        var retired = await Operations.Definitions.RetireAsync(TestNamespace, "add-numbers", definition.Version, ct: ct);
+        var retired = await Jobs.Definitions.RetireAsync(TestNamespace, "add-numbers", definition.Version, ct: ct);
 
         Assert.Equal(ControlAction.Applied, retired.Action);
         Assert.Equal(JobStatusCode.Cancelled, (await ReadStateAsync(job.JobId, ct)).Status);
@@ -369,7 +369,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
     public async Task Wide_calendar_version(string verb)
     {
         var ct = TestContext.Current.CancellationToken;
-        var calendars = Operations.Calendars;
+        var calendars = Jobs.Calendars;
         var calendar = new CalendarLookup(TestNamespace, Unique("wide-versions"));
         var first = await calendars.SaveDraftAsync(
             calendar,
@@ -435,14 +435,14 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(PlantedExecution + 1, read.ExecutionNumber);
         Assert.Equal(PlantedVersion + 2, read.Version);
 
-        var listed = await Operations.Ledger.ListJobsAsync(new ListJobsQuery(TestNamespace, PageSize: 100), ct);
+        var listed = await Jobs.ListAsync(new ListJobsQuery(TestNamespace, PageSize: 100), ct);
         Assert.Equal(PlantedExecution + 1, Assert.Single(listed.Items, j => j.JobId == job.JobId).ExecutionNumber);
 
         var explained = await Jobs.ExplainAsync(job, ct);
         Assert.NotNull(explained);
         Assert.Equal(JobStatusCode.Succeeded, explained.Status);
 
-        var events = await Operations.Ledger.ListEventsAsync(new ListEventsQuery(Job: job.JobRef, PageSize: 100), ct);
+        var events = await Jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: job.JobRef, PageSize: 100), ct);
         Assert.Contains(events.Items, e => e.EventCode == EventCode.JobExecutionSucceeded && e.ExecutionNumber == PlantedExecution + 1);
     }
 
@@ -452,7 +452,7 @@ public sealed class WideCountersSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(version, response.Version);
     }
 
-    private Task<EnqueueJobResponse> EnqueueAddNumbersAsync(CancellationToken ct) =>
+    private Task<JobHandle> EnqueueAddNumbersAsync(CancellationToken ct) =>
         Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(2, 3))), ct);
 
     private async Task PlantAsync(long jobId, long executionNumber, long version, CancellationToken ct) =>

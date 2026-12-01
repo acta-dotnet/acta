@@ -1,6 +1,6 @@
 # How to drive a schedule from a published calendar
 
-A calendar is data that an operator publishes through `operations.Calendars`. A schedule binds it by name, and a later publication retimes every schedule bound to it in one transaction while workers run.
+A calendar is data that an operator publishes through `jobs.Calendars`. A schedule binds it by name, and a later publication retimes every schedule bound to it in one transaction while workers run.
 
 ## 1. Save the calendar as a draft and publish it
 
@@ -25,7 +25,7 @@ In `calendar-catalog.cs` (excerpt):
     using var seedHost = seed.Build();
     await seedHost.StartAsync();
 
-    var calendars = seedHost.Services.GetRequiredService<IActaOperations>().Calendars;
+    var calendars = seedHost.Services.GetRequiredService<IJobs>().Calendars;
     var draft = await calendars.SaveDraftAsync(officeHours, CalendarRoleCode.Availability, Definitions.OpenAllDay);
     Console.WriteLine($"Draft saved: {draft.Action}, version {draft.Version}");
     var published = await calendars.PublishAsync(officeHours, draft.Version!.Value, reasonMessage: "Go live");
@@ -67,20 +67,18 @@ The publication moves the cursor of every schedule bound to the calendar, in the
 The lines that matter:
 
 ```csharp
-var result = await operations.Calendars.PublishAsync(officeHours, closed.Version.Value, reasonMessage: $"Closed on {today}");
+var result = await jobs.Calendars.PublishAsync(officeHours, closed.Version.Value, reasonMessage: $"Closed on {today}");
 Console.WriteLine($"Published: {result.Action}; retimed [{string.Join(", ", result.RetimedSchedules)}]");
 ```
 
 In `calendar-catalog.cs` (excerpt):
 
 ```csharp
-var result = await operations.Calendars.PublishAsync(officeHours, closed.Version.Value, reasonMessage: $"Closed on {today}");
+var result = await jobs.Calendars.PublishAsync(officeHours, closed.Version.Value, reasonMessage: $"Closed on {today}");
 Console.WriteLine($"Published: {result.Action}; retimed [{string.Join(", ", result.RetimedSchedules)}]");
 
 // The namespace also lists the system jobs' schedules (alerts, retention), so the read names the job.
-var schedule = (
-    await operations.Schedules.ListAsync(new ListSchedulesQuery(JobNamespace: "calendar-catalog", JobName: "tick"))
-).Items.Single();
+var schedule = (await jobs.Schedules.ListAsync(new ListSchedulesQuery(JobNamespace: "calendar-catalog", JobName: "tick"))).Items.Single();
 Console.WriteLine($"Next occurrence {schedule.NextOccurrenceAtUtc:O}.");
 ```
 

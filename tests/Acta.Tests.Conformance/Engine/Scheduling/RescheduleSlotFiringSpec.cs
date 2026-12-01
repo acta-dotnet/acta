@@ -163,14 +163,14 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
     {
         var ct = TestContext.Current.CancellationToken;
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, RescheduleSlotManifest.JobName, ct);
-        Assert.Equal(ControlAction.Applied, (await Operations.Namespaces.SuspendAsync(TestNamespace, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Namespaces.SuspendAsync(TestNamespace, ct: ct)).Action);
 
         await AssertRejectedUnchangedAsync(slotId, JobStatusCode.Idle, ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(JobLookup.ById(slotId), ct: ct)).Action);
         await AssertRejectedUnchangedAsync(slotId, JobStatusCode.Paused, ct);
 
         // The suspension is the reason: resumed, the same reschedule fires.
-        Assert.Equal(ControlAction.Applied, (await Operations.Namespaces.ResumeAsync(TestNamespace, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Namespaces.ResumeAsync(TestNamespace, ct: ct)).Action);
         Assert.Equal(ControlAction.Applied, (await Jobs.RescheduleAsync(JobLookup.ById(slotId), ct: ct)).Action);
         Assert.Equal(FiringEnvelope.ManualKind, (await EnvelopeAsync(slotId, ct)).Firing.Kind);
     }
@@ -184,7 +184,7 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
         Clock.AdvanceTo(occurrence);
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
         var admitted = (await EnvelopeAsync(slotId, ct)).Firing;
-        Assert.Equal(ControlAction.Applied, (await Operations.Namespaces.SuspendAsync(TestNamespace, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Namespaces.SuspendAsync(TestNamespace, ct: ct)).Action);
         var at = occurrence.AddMinutes(1);
 
         var result = await Jobs.RescheduleAsync(JobLookup.ById(slotId), at, ct: ct);
@@ -235,7 +235,7 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
 
         var reschedule = Jobs.RescheduleAsync(JobLookup.ById(slotId), ct: ct);
         await LockWaitProbe.WaitAsync(Db, RescheduleSql, LockWait.Row, reschedule, blocker, ct);
-        var suspend = Operations.Namespaces.SuspendAsync(TestNamespace, ct: ct);
+        var suspend = Jobs.Namespaces.SuspendAsync(TestNamespace, ct: ct);
         await LockWaitProbe.WaitAsync(Db, SuspendSql, LockWait.ApplicationLock, suspend, ct);
         await blocker.RollbackAsync(ct);
 

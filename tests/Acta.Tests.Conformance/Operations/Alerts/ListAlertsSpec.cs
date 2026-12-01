@@ -23,7 +23,7 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     public async Task Lists_alerts_newest_first_with_severity_floor_and_full_text()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         var longTitle = new string('x', 200);
         foreach (var severity in new[] { AlertSeverityCode.Info, AlertSeverityCode.Error, AlertSeverityCode.Critical })
@@ -70,7 +70,7 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     public async Task Alert_list_keeps_job_ref_after_the_job_row_is_gone()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         var completed = await EnqueueAndRunAsync("add-numbers", new AddNumbers(2, 3), ct);
         await AlertTestOps.RaiseAsync(
@@ -120,8 +120,8 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         }
 
         var page = await Services
-            .GetRequiredService<IAlerts>()
-            .ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace, PageSize: 2, IncludeTotal: true), ct);
+            .GetRequiredService<IJobs>()
+            .Alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace, PageSize: 2, IncludeTotal: true), ct);
         var (rows, total) = (page.Items, page.TotalCount);
 
         Assert.Equal(2, rows.Count);
@@ -142,7 +142,7 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     public async Task Acknowledged_alert_projects_the_stamp()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         await AlertTestOps.RaiseAsync(
             Services,
@@ -187,7 +187,7 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     public async Task Get_point_reads_one_alert_and_null_for_missing()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         await AlertTestOps.RaiseAsync(
             Services,

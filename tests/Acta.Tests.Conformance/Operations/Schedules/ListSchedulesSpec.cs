@@ -29,7 +29,7 @@ public sealed class ListSchedulesSpec : ActaRuntimeTestBase<ConformanceFixture, 
     public async Task Walks_live_schedules_in_next_run_order()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         var seen = new List<ListSchedulesItem>();
         string? cursor = null;

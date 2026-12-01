@@ -24,7 +24,7 @@ long current;
     using var seedHost = seed.Build();
     await seedHost.StartAsync();
 
-    var calendars = seedHost.Services.GetRequiredService<IActaOperations>().Calendars;
+    var calendars = seedHost.Services.GetRequiredService<IJobs>().Calendars;
 
     // learn: 2. Preview the draft, then publish it
     // The preview answers the draft's next occurrences from any instant, in the zone you name. This one starts on the
@@ -59,11 +59,9 @@ await host.StartAsync();
 
 // The schedule has no expression of its own: its next occurrence is the calendar's next instant. The namespace also
 // lists the system jobs' schedules (alerts, retention), so the read names the job.
-var operations = host.Services.GetRequiredService<IActaOperations>();
-var schedule = (
-    await operations.Schedules.ListAsync(new ListSchedulesQuery(JobNamespace: "reports", JobName: "daily-report"))
-).Items.Single();
-var next = (await operations.Calendars.PreviewAsync(workingDays, current, count: 1, timeZoneId: "Europe/Ljubljana"))!.OccurrencesUtc[0];
+var jobs = host.Services.GetRequiredService<IJobs>();
+var schedule = (await jobs.Schedules.ListAsync(new ListSchedulesQuery(JobNamespace: "reports", JobName: "daily-report"))).Items.Single();
+var next = (await jobs.Calendars.PreviewAsync(workingDays, current, count: 1, timeZoneId: "Europe/Ljubljana"))!.OccurrencesUtc[0];
 Console.WriteLine(
     $"Next report {Local(schedule.NextOccurrenceAtUtc!.Value)}; the calendar's next instant: {schedule.NextOccurrenceAtUtc == next}"
 );

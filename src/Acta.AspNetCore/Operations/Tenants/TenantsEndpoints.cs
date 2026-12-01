@@ -21,7 +21,7 @@ internal static class TenantsEndpoints
                 IncludeTotal: query.Bool("includeTotal") ?? false,
                 Tags: query.Tags()
             ),
-            static (call, query) => call.Operations.Tenants.ListAsync(query, call.Ct),
+            static (call, query) => call.Jobs.Tenants.ListAsync(query, call.Ct),
             [
                 new QueryParameterDoc(
                     "status",
@@ -50,7 +50,7 @@ internal static class TenantsEndpoints
             {
                 try
                 {
-                    return await call.Operations.Tenants.GetAsync(Name(http), call.Ct);
+                    return await call.Jobs.Tenants.GetAsync(Name(http), call.Ct);
                 }
                 catch (ArgumentException ex)
                 {
@@ -64,7 +64,7 @@ internal static class TenantsEndpoints
             "tenant",
             ActaPermissions.Admin,
             static http => TagTarget.ForTenant(Name(http)),
-            static async (http, call) => await call.Operations.Tenants.GetAsync(Name(http), call.Ct) is not null
+            static async (http, call) => await call.Jobs.Tenants.GetAsync(Name(http), call.Ct) is not null
         );
 
         RegisterTenantEndpoint.Map(controls);
@@ -77,7 +77,7 @@ internal static class TenantsEndpoints
             "Invalid tenant name.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Name,
-            static (call, name) => call.Operations.Tenants.SuspendAsync(name, call.ReasonMessage, call.Actor, call.Ct)
+            static (call, name) => call.Jobs.Tenants.SuspendAsync(name, call.ReasonMessage, call.Actor, call.Ct)
         );
         controls.MapCommand(
             "/tenants/{tenantName}/resume",
@@ -88,7 +88,7 @@ internal static class TenantsEndpoints
             "Invalid tenant name.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Name,
-            static (call, name) => call.Operations.Tenants.ResumeAsync(name, call.ReasonMessage, call.Actor, call.Ct)
+            static (call, name) => call.Jobs.Tenants.ResumeAsync(name, call.ReasonMessage, call.Actor, call.Ct)
         );
         // A stale ExpectedVersion is 409 carrying the row's current version, so the caller retries without a re-read.
         controls.MapUpdate(
@@ -107,7 +107,7 @@ internal static class TenantsEndpoints
                     ?? throw new InvalidControlException("Invalid tenant update.", "expectedVersion is required.");
                 ControlEndpointValidation.RequireLength(body.DisplayName, "displayName", TextLimits.TenantDisplayName);
                 ControlEndpointValidation.RequireLength(body.Description, "description", TextLimits.TenantDescription);
-                return call.Operations.Tenants.UpdateAsync(
+                return call.Jobs.Tenants.UpdateAsync(
                     name,
                     expectedVersion,
                     body.DisplayName,

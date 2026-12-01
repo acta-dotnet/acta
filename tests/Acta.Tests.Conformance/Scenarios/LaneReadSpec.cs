@@ -49,7 +49,7 @@ public sealed class LaneReadSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         await StepAsync("billing", "c", ct);
         await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "lane-step", JobPayload.Json(new LaneStep("", "x"))), ct);
 
-        var page = await Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, Lane: "Orders"), ct);
+        var page = await Jobs.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, Lane: "Orders"), ct);
 
         Assert.Equal([follower.JobRef, head.JobRef], page.Items.Select(i => i.JobRef));
         Assert.All(page.Items, i => Assert.Equal("orders", i.Lane));
@@ -75,8 +75,8 @@ public sealed class LaneReadSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
             Assert.Equal(1, await hold.ExecuteNonQueryAsync(ct));
         }
 
-        var byLane = Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, Lane: lane), ct);
-        var all = Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace), ct);
+        var byLane = Jobs.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, Lane: lane), ct);
+        var all = Jobs.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace), ct);
         var read = Jobs.GetAsync(head, ct);
         var viewed = ViewLaneAsync(head.JobId, ct);
         var reads = Task.WhenAll(byLane, all, read, viewed);

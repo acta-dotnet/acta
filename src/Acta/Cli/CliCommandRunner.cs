@@ -4,13 +4,12 @@ using System.Text;
 namespace Acta;
 
 /// <summary>
-/// Executes one parsed CLI command against the IJobs facade (IActaOperations for the events read)
-/// and writes the outcome. Returns the process exit code: 0 applied/found, 1 rejected/failed,
-/// 2 not found, 64 usage error; the host answers 130 for a cancelled run.
+/// Executes one parsed CLI command against the IJobs facade and writes the outcome. Returns the
+/// process exit code: 0 applied/found, 1 rejected/failed, 2 not found, 64 usage error; the host
+/// answers 130 for a cancelled run.
 /// </summary>
 internal sealed class CliCommandRunner(
     IJobs jobs,
-    IActaOperations operations,
     IReadOnlyList<WorkerRuntime> runtimes,
     IReadOnlyList<string> namespaces,
     TextWriter output,
@@ -72,7 +71,7 @@ internal sealed class CliCommandRunner(
 
         // The ledger loads once the command is known to be well formed, so a usage error reads nothing; every ref the
         // verb prints is then addressed to it, and a database the host is not configured for is refused.
-        ledgers?.Check(await operations.Ledger.GetAsync(ct));
+        ledgers?.Check(await jobs.Ledger.GetAsync(ct));
 
         // One resolution up front, so every verb addresses the row by its already-resolved internal id
         // and prints the job's public ref - whichever of ref, idempotency key, or id the operator typed.
@@ -288,7 +287,7 @@ internal sealed class CliCommandRunner(
     /// </summary>
     private async Task<int> EventsAsync(JobLookup job, JobRef jobRef, int? take, string? cursor, bool json, CancellationToken ct)
     {
-        var page = await operations.Ledger.ListEventsAsync(new ListEventsQuery(Job: job, PageSize: take, Cursor: cursor), ct);
+        var page = await jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: job, PageSize: take, Cursor: cursor), ct);
 
         // An empty page is a job with no retained events; a purged job reads the same way. Only the
         // second is an error, so an empty page is worth one existence probe before it is reported.

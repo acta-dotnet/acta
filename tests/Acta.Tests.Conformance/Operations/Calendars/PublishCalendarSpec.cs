@@ -99,7 +99,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
 
     private DateTime Start { get; set; }
 
-    private ICalendars Calendars => Services.GetRequiredService<IActaOperations>().Calendars;
+    private ICalendars Calendars => Services.GetRequiredService<IJobs>().Calendars;
 
     private CalendarLookup Days => new(TestNamespace, PublishCalendarManifest.DaysCalendar);
 
@@ -603,10 +603,7 @@ public sealed class PublishCalendarSpec : ActaRuntimeTestBase<ConformanceFixture
     private async Task PauseAsync(string jobName, CancellationToken ct)
     {
         var lookup = new ScheduleLookup(TestNamespace, jobName, PublishCalendarManifest.ScheduleName);
-        Assert.Equal(
-            ControlAction.Applied,
-            (await Services.GetRequiredService<IActaOperations>().Schedules.PauseAsync(lookup, ct: ct)).Action
-        );
+        Assert.Equal(ControlAction.Applied, (await Services.GetRequiredService<IJobs>().Schedules.PauseAsync(lookup, ct: ct)).Action);
     }
 
     private async Task<IReadOnlyList<EventEntity>> EventsAsync(long jobId, EventCode code, CancellationToken ct) =>

@@ -20,7 +20,7 @@ namespace Acta.Tests.Conformance.Engine.Scheduling;
 )]
 public sealed class CalendarScheduleDeploySpec : ActaTestBase<ConformanceFixture>
 {
-    private ICalendars Calendars => Services.GetRequiredService<IActaOperations>().Calendars;
+    private ICalendars Calendars => Services.GetRequiredService<IJobs>().Calendars;
 
     private string CalendarSchedule =>
         $"Schedule '{TestNamespace}/{CalendarScheduleManifest.CalendarJobName}/{CalendarScheduleManifest.ScheduleName}'";
@@ -141,7 +141,7 @@ public sealed class CalendarScheduleDeploySpec : ActaTestBase<ConformanceFixture
         await DeployAsync(ct);
 
         // Retired, the definition's schedule no longer holds the family, so its current version can be archived.
-        var definitions = Services.GetRequiredService<IActaOperations>().Definitions;
+        var definitions = Services.GetRequiredService<IJobs>().Definitions;
         var definition = await definitions.GetAsync(TestNamespace, CalendarScheduleManifest.CalendarJobName, ct);
         Assert.Equal(
             ControlAction.Applied,

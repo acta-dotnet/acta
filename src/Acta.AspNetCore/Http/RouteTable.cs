@@ -29,8 +29,8 @@ internal static class RouteTable
     )
         where TResponse : IPagedResponse<object> =>
         group
-            .MapGet(pattern, (HttpContext http, IActaOperations operations, IJobs jobs, CancellationToken ct) =>
-                Run(async () => Results.Json(await list(new ReadCall(operations, jobs, ct), QueryReader.Bind(http.Request, bind)), json))
+            .MapGet(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
+                Run(async () => Results.Json(await list(new ReadCall(jobs, ct), QueryReader.Bind(http.Request, bind)), json))
             )
             .WithMetadata(operation)
             .WithSummary(summary)
@@ -54,10 +54,8 @@ internal static class RouteTable
     )
         where TDetail : class =>
         group
-            .MapGet(pattern, (HttpContext http, IActaOperations operations, IJobs jobs, CancellationToken ct) =>
-                Run(async () =>
-                    await read(http, new ReadCall(operations, jobs, ct)) is { } detail ? Results.Json(detail, json) : NotFound(entity)
-                )
+            .MapGet(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
+                Run(async () => await read(http, new ReadCall(jobs, ct)) is { } detail ? Results.Json(detail, json) : NotFound(entity))
             )
             .WithMetadata(operation)
             .WithSummary(summary)
@@ -78,8 +76,8 @@ internal static class RouteTable
         Func<HttpContext, ReadCall, Task<JobPayload?>> read
     ) =>
         group
-            .MapGet(pattern, (HttpContext http, IActaOperations operations, IJobs jobs, CancellationToken ct) =>
-                Run(async () => RawPayload.Serve(http, await read(http, new ReadCall(operations, jobs, ct))))
+            .MapGet(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
+                Run(async () => RawPayload.Serve(http, await read(http, new ReadCall(jobs, ct))))
             )
             .WithMetadata(operation)
             .WithSummary(summary)
@@ -107,8 +105,8 @@ internal static class RouteTable
         // One operation serves the tags of several owners, so each id puts the owner before the subject.
         var owner = char.ToUpperInvariant(entity[0]) + entity[1..];
         reads
-            .MapGet(pattern, (HttpContext http, IActaOperations operations, IJobs jobs, CancellationToken ct) =>
-                TagRoutes.ListAsync(http, new ReadCall(operations, jobs, ct), () => target(http), exists)
+            .MapGet(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
+                TagRoutes.ListAsync(http, new ReadCall(jobs, ct), () => target(http), exists)
             )
             .WithMetadata(new ActaOperationAttribute($"list{owner}Tags", ActaPermissions.Read))
             .WithSummary($"List the {entity}'s tags")
@@ -119,8 +117,8 @@ internal static class RouteTable
             .WithQueryParameters([.. QueryParameterDocExtensions.PagingCore, .. QueryParameterDocExtensions.IncludeTotal]);
 
         controls
-            .MapPut(pattern + "/{tagName}", (HttpContext http, IActaOperations operations, CancellationToken ct) =>
-                TagRoutes.UpsertAsync(http, operations, () => target(http), RouteKeys.Value(http, "tagName"), ct)
+            .MapPut(pattern + "/{tagName}", (HttpContext http, IJobs jobs, CancellationToken ct) =>
+                TagRoutes.UpsertAsync(http, jobs, () => target(http), RouteKeys.Value(http, "tagName"), ct)
             )
             .WithMetadata(new ActaOperationAttribute($"upsert{owner}Tag", writePermission))
             .AcceptsJson<UpsertTagRequest>()
@@ -129,8 +127,8 @@ internal static class RouteTable
             .Produces<UpsertTagResponse>(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         controls
-            .MapDelete(pattern + "/{tagName}", (HttpContext http, IActaOperations operations, CancellationToken ct) =>
-                TagRoutes.RemoveAsync(operations, () => target(http), RouteKeys.Value(http, "tagName"), ct)
+            .MapDelete(pattern + "/{tagName}", (HttpContext http, IJobs jobs, CancellationToken ct) =>
+                TagRoutes.RemoveAsync(jobs, () => target(http), RouteKeys.Value(http, "tagName"), ct)
             )
             .WithMetadata(new ActaOperationAttribute($"remove{owner}Tag", writePermission))
             .WithSummary($"Remove one tag from the {entity}")
@@ -162,16 +160,8 @@ internal static class RouteTable
         where TBody : class, IControlRequest
         where TResponse : IControlResponse =>
         DeclareControl<TBody, TResponse>(
-            controls.MapPost(pattern, (HttpContext http, IActaOperations operations, IJobs jobs, CancellationToken ct) =>
-                ControlAsync(
-                    new ControlCall<TBody>(http, operations, jobs, null, null, ct),
-                    options,
-                    body,
-                    bodyRequired,
-                    invalidTitle,
-                    key,
-                    apply
-                )
+            controls.MapPost(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
+                ControlAsync(new ControlCall<TBody>(http, jobs, null, null, ct), options, body, bodyRequired, invalidTitle, key, apply)
             ),
             operation,
             summary,
@@ -198,8 +188,8 @@ internal static class RouteTable
         where TBody : class, IControlRequest
         where TResponse : IControlResponse =>
         DeclareControl<TBody, TResponse>(
-            controls.MapPut(pattern, (HttpContext http, IActaOperations operations, IJobs jobs, CancellationToken ct) =>
-                ControlAsync(new ControlCall<TBody>(http, operations, jobs, null, null, ct), options, body, true, invalidTitle, key, apply)
+            controls.MapPut(pattern, (HttpContext http, IJobs jobs, CancellationToken ct) =>
+                ControlAsync(new ControlCall<TBody>(http, jobs, null, null, ct), options, body, true, invalidTitle, key, apply)
             ),
             operation,
             summary,
@@ -365,22 +355,15 @@ internal static class RouteTable
 }
 
 /// <summary>One control request as a route table's verb sees it: the parsed body, its trimmed and capped reason, and the operator.</summary>
-internal sealed record ControlCall<TBody>(
-    HttpContext Http,
-    IActaOperations Operations,
-    IJobs Jobs,
-    TBody? Body,
-    string? ReasonMessage,
-    CancellationToken Ct
-)
+internal sealed record ControlCall<TBody>(HttpContext Http, IJobs Jobs, TBody? Body, string? ReasonMessage, CancellationToken Ct)
     where TBody : class
 {
     /// <summary>The authenticated principal, stamped as the operator; never read from the body.</summary>
     public string? Actor => Http.User?.Identity?.Name;
 }
 
-/// <summary>What a route table's reads use: the operator facades, and the jobs facade a job ref resolves through.</summary>
-internal sealed record ReadCall(IActaOperations Operations, IJobs Jobs, CancellationToken Ct);
+/// <summary>What a route table's reads use: the jobs facade, which resolves a job ref and reaches the other groups.</summary>
+internal sealed record ReadCall(IJobs Jobs, CancellationToken Ct);
 
 /// <summary>
 /// The tag subresource over <see cref="ITags"/>, behind every group's tag routes. One rule decides the target's
@@ -429,7 +412,7 @@ internal static class TagRoutes
                 return NotFound();
             }
 
-            var page = await call.Operations.Tags.ListAsync(
+            var page = await call.Jobs.Tags.ListAsync(
                 new ListTagsQuery(target, paging.PageSize, paging.Cursor, paging.IncludeTotal ?? false),
                 call.Ct
             );
@@ -439,7 +422,7 @@ internal static class TagRoutes
     /// <summary>The upsert of the tag the route names, normalized as every tag name is, to the body's value.</summary>
     public static async Task<IResult> UpsertAsync(
         HttpContext http,
-        IActaOperations operations,
+        IJobs jobs,
         Func<TagTarget> resolve,
         string tagName,
         CancellationToken ct
@@ -454,13 +437,13 @@ internal static class TagRoutes
         return bodyError
             ?? await MutateAsync(
                 resolve,
-                target => operations.Tags.UpsertAsync(target, new TagInput(tagName, body!.Value), ct: ct),
+                target => jobs.Tags.UpsertAsync(target, new TagInput(tagName, body!.Value), ct: ct),
                 ActaApiJsonContext.Relaxed.UpsertTagResponse
             );
     }
 
-    public static Task<IResult> RemoveAsync(IActaOperations operations, Func<TagTarget> resolve, string tagName, CancellationToken ct) =>
-        MutateAsync(resolve, target => operations.Tags.RemoveAsync(target, tagName, ct: ct), ActaApiJsonContext.Relaxed.RemoveTagResponse);
+    public static Task<IResult> RemoveAsync(IJobs jobs, Func<TagTarget> resolve, string tagName, CancellationToken ct) =>
+        MutateAsync(resolve, target => jobs.Tags.RemoveAsync(target, tagName, ct: ct), ActaApiJsonContext.Relaxed.RemoveTagResponse);
 
     // A tag write is a control verb: it answers with its response on 404 exactly as on 200.
     private static async Task<IResult> MutateAsync<T>(Func<TagTarget> resolve, Func<TagTarget, Task<T>> apply, JsonTypeInfo<T> info)

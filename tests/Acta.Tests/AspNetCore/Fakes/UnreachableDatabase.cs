@@ -14,7 +14,6 @@ internal class UnreachableDatabase : DispatchProxy
     public static void Register(WebApplicationBuilder builder)
     {
         builder.Services.AddSingleton((IJobs)Create(typeof(IJobs)));
-        builder.Services.AddSingleton((IActaOperations)Create(typeof(IActaOperations)));
     }
 
     private static object Create(Type facade) => Create(facade, typeof(UnreachableDatabase));

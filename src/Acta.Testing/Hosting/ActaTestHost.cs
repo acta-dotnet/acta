@@ -97,8 +97,6 @@ public static class ActaTestHost
 
         public IJobs Jobs => provider.GetRequiredService<IJobs>();
 
-        public IActaOperations Operations => provider.GetRequiredService<IActaOperations>();
-
         private IDbSession Db => provider.GetRequiredService<IDbSession>();
 
         public async Task<ActaRunStatus> RunOnceAsync(string jobNamespace, CancellationToken ct = default)

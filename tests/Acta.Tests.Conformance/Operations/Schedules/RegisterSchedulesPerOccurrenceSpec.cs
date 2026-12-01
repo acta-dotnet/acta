@@ -20,7 +20,7 @@ public sealed class RegisterSchedulesPerOccurrenceSpec : ActaStorageTestBase<Con
 {
     private const string Cron5 = "*/5 * * * *";
 
-    private ISchedules Schedules => Services.GetRequiredService<IActaOperations>().Schedules;
+    private ISchedules Schedules => Services.GetRequiredService<IJobs>().Schedules;
 
     [Fact(DisplayName = "A PerOccurrence definition's schedules register with no slot, their declared capacity, and nothing outstanding")]
     public async Task A_per_occurrence_definition_registers_its_schedules_without_a_slot()

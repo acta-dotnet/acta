@@ -53,7 +53,7 @@ public sealed class JobContextDiResolutionSpec : ActaRuntimeTestBase<Conformance
     {
         var ct = TestContext.Current.CancellationToken;
         var tenantName = Unique("ctx-tenant");
-        var tenantId = (await Operations.Tenants.RegisterAsync(tenantName, ct: ct)).TenantId;
+        var tenantId = (await Jobs.Tenants.RegisterAsync(tenantName, ct: ct)).TenantId;
 
         var enqueued = await Jobs.EnqueueAsync(
             new EnqueueJobRequest(TestNamespace, "context-probe", JobPayload.Json(new ContextProbe("scoped")), TenantName: tenantName),

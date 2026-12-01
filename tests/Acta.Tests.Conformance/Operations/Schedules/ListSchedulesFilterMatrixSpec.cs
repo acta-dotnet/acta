@@ -26,7 +26,7 @@ public sealed class ListSchedulesFilterMatrixSpec : ActaRuntimeTestBase<Conforma
     private int NsId => Runtime.RegisteredNamespaceIds[TestNamespace];
     private IDbSession DbSession => Db;
     private ISqlDialect Dialect => Services.GetRequiredService<ISqlDialect>();
-    private IActaOperations Queries => Services.GetRequiredService<IActaOperations>();
+    private IJobs Queries => Services.GetRequiredService<IJobs>();
 
     /// <summary>Creates a minimal synthetic job definition in the given namespace and returns its id.</summary>
     private async Task<int> CreateDefinitionAsync(int nsId, string jobName, CancellationToken ct)

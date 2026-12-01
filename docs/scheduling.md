@@ -114,7 +114,7 @@ late under catch-up or `FullBehavior = Wait` starts its clock late.
 
 ## Trigger now
 
-`IActaOperations.Schedules.TriggerAsync(...)` admits a manual firing, due now: on a `Permanent`
+`IJobs.Schedules.TriggerAsync(...)` admits a manual firing, due now: on a `Permanent`
 definition onto the permanent job, on a `PerOccurrence` definition as a fresh root charged to the schedule.
 It leaves the selected schedule's own cursor and cadence untouched.
 
@@ -175,7 +175,7 @@ The bounds are on the occurrences' own instants, not on when they run: the first
 
 ## Calendars
 
-A schedule's occurrences come from a cron, an interval, or a calendar: something that answers "the first occurrence after this instant". A settlement calendar, a payroll calendar, or a list of release dates is such a calendar. An availability calendar is the other role: it says when a schedule may fire at all (office hours, the complement of a maintenance blackout), and it filters any source. A schedule names a calendar family by `Calendar`, by `Availability`, or by both, and the family lives in the calendar catalog: `IActaOperations.Calendars`, the `/calendars` routes of the HTTP API, the dashboard's calendar pages, and `calendars_view`.
+A schedule's occurrences come from a cron, an interval, or a calendar: something that answers "the first occurrence after this instant". A settlement calendar, a payroll calendar, or a list of release dates is such a calendar. An availability calendar is the other role: it says when a schedule may fire at all (office hours, the complement of a maintenance blackout), and it filters any source. A schedule names a calendar family by `Calendar`, by `Availability`, or by both, and the family lives in the calendar catalog: `IJobs.Calendars`, the `/calendars` routes of the HTTP API, the dashboard's calendar pages, and `calendars_view`.
 
 ```csharp
 [Job("settle")]
@@ -303,9 +303,9 @@ answers 404 when the path names none (`ISchedules.GetAsync` in code).
 ```csharp
 var nightly = new ScheduleLookup("billing", "reconcile-accounts", "nightly");
 
-await operations.Schedules.TriggerAsync(nightly, reasonMessage: "validate repaired upstream");
-await operations.Schedules.PauseAsync(nightly, untilUtc: maintenanceEndsUtc, reasonMessage: "maintenance");
-await operations.Schedules.ResumeAsync(nightly, reasonMessage: "maintenance complete");
+await jobs.Schedules.TriggerAsync(nightly, reasonMessage: "validate repaired upstream");
+await jobs.Schedules.PauseAsync(nightly, untilUtc: maintenanceEndsUtc, reasonMessage: "maintenance");
+await jobs.Schedules.ResumeAsync(nightly, reasonMessage: "maintenance complete");
 ```
 
 - Pausing a schedule takes it out of admission without moving its cursor. An indefinite pause needs a resume; a timed pause ends by itself, and the admitter applies the misfire policy as of its end.

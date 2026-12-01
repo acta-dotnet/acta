@@ -32,7 +32,7 @@ internal static class AlertsEndpoints
                         Job: query.Job("jobRef")
                     ),
                 static async (call, bound) =>
-                    await call.Operations.Alerts.ListAsync(bound.Query with { Job = await call.JobIdAsync(bound.Job) }, call.Ct),
+                    await call.Jobs.Alerts.ListAsync(bound.Query with { Job = await call.JobIdAsync(bound.Job) }, call.Ct),
                 [
                     new QueryParameterDoc("jobNamespace", QueryParameterKind.String, "Only alerts raised in this namespace."),
                     new QueryParameterDoc(
@@ -69,7 +69,7 @@ internal static class AlertsEndpoints
             "Read one alert",
             "Alert",
             ActaApiJsonContext.Relaxed.GetAlertResponse,
-            static (http, call) => call.Operations.Alerts.GetAsync(RouteKeys.Alert(http), call.Ct)
+            static (http, call) => call.Jobs.Alerts.GetAsync(RouteKeys.Alert(http), call.Ct)
         );
 
         controls.MapCommand(
@@ -81,7 +81,7 @@ internal static class AlertsEndpoints
             "Invalid alert command.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             RouteKeys.Alert,
-            static (call, alertRef) => call.Operations.Alerts.AcknowledgeAsync(alertRef, call.ReasonMessage, call.Actor, call.Ct)
+            static (call, alertRef) => call.Jobs.Alerts.AcknowledgeAsync(alertRef, call.ReasonMessage, call.Actor, call.Ct)
         );
         controls.MapCommand(
             "/alerts/{alertRef}/resolve",
@@ -92,7 +92,7 @@ internal static class AlertsEndpoints
             "Invalid alert command.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             RouteKeys.Alert,
-            static (call, alertRef) => call.Operations.Alerts.ResolveAsync(alertRef, call.ReasonMessage, call.Actor, call.Ct)
+            static (call, alertRef) => call.Jobs.Alerts.ResolveAsync(alertRef, call.ReasonMessage, call.Actor, call.Ct)
         );
     }
 }

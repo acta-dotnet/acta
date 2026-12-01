@@ -29,7 +29,7 @@ public sealed class SuspendNamespaceSpec : ActaRuntimeTestBase<ConformanceFixtur
         var nsId = Runtime.RegisteredNamespaceIds[TestNamespace];
         var before = await ReadNsAsync(ct);
 
-        var outcome = await Operations.Namespaces.SuspendAsync(TestNamespace, "hold", "op-1", ct);
+        var outcome = await Jobs.Namespaces.SuspendAsync(TestNamespace, "hold", "op-1", ct);
 
         Assert.Equal(ControlAction.Applied, outcome.Action);
         var after = await ReadNsAsync(ct);
@@ -51,8 +51,8 @@ public sealed class SuspendNamespaceSpec : ActaRuntimeTestBase<ConformanceFixtur
     {
         var ct = TestContext.Current.CancellationToken;
         var nsId = Runtime.RegisteredNamespaceIds[TestNamespace];
-        await Operations.Namespaces.SuspendAsync(TestNamespace, null, "op-1", ct);
-        var again = await Operations.Namespaces.SuspendAsync(TestNamespace, null, "op-1", ct);
+        await Jobs.Namespaces.SuspendAsync(TestNamespace, null, "op-1", ct);
+        var again = await Jobs.Namespaces.SuspendAsync(TestNamespace, null, "op-1", ct);
         Assert.Equal(ControlAction.AlreadyInState, again.Action);
         Assert.Equal(1, await EventCountAsync(nsId, EventCode.NamespaceSuspended, ct));
     }
@@ -61,7 +61,7 @@ public sealed class SuspendNamespaceSpec : ActaRuntimeTestBase<ConformanceFixtur
     public async Task Unknown_not_found()
     {
         var ct = TestContext.Current.CancellationToken;
-        var outcome = await Operations.Namespaces.SuspendAsync("no-such-namespace-xyz", null, "op-1", ct);
+        var outcome = await Jobs.Namespaces.SuspendAsync("no-such-namespace-xyz", null, "op-1", ct);
         Assert.Equal(ControlAction.NotFound, outcome.Action);
     }
 
@@ -71,13 +71,13 @@ public sealed class SuspendNamespaceSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ct = TestContext.Current.CancellationToken;
         var before = await Db.From<NamespaceEntity>().Where(n => n.Id == 1).SingleOrDefaultAsync(ct);
 
-        await Assert.ThrowsAsync<ArgumentException>(async () => await Operations.Namespaces.SuspendAsync("sys", null, null, ct));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await Jobs.Namespaces.SuspendAsync("sys", null, null, ct));
 
         var after = await Db.From<NamespaceEntity>().Where(n => n.Id == 1).SingleOrDefaultAsync(ct);
         Assert.Equal(NamespaceStatusCode.Active, after!.Status);
         Assert.Equal(before!.Version, after.Version);
 
-        var page = await Operations.Namespaces.ListAsync(new ListNamespacesQuery(NameContains: "sys"), ct);
+        var page = await Jobs.Namespaces.ListAsync(new ListNamespacesQuery(NameContains: "sys"), ct);
         Assert.Contains(page.Items, item => item.JobNamespace == "sys");
     }
 }

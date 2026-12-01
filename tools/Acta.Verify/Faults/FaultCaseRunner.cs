@@ -288,12 +288,10 @@ internal static class FaultCaseRunner
             }
             if (scenario.Id == "crash-after-checkpoint")
             {
-                var events = await host
-                    .Services.GetRequiredService<IActaOperations>()
-                    .Ledger.ListEventsAsync(
-                        new(JobNamespace: "verify", Job: root, EventCode: EventCode.JobNoteRecorded, PageSize: 100),
-                        ct
-                    );
+                var events = await jobs.Ledger.ListEventsAsync(
+                    new(JobNamespace: "verify", Job: root, EventCode: EventCode.JobNoteRecorded, PageSize: 100),
+                    ct
+                );
                 foreach (var step in Enumerable.Range(1, input.Steps))
                 {
                     checks.Add(

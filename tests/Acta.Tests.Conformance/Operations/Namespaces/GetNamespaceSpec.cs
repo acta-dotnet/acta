@@ -18,7 +18,7 @@ namespace Acta.Tests.Conformance.Operations.Namespaces;
 )]
 public sealed class GetNamespaceSpec : ActaStorageTestBase<ConformanceFixture>
 {
-    private INamespaces Namespaces() => Services.GetRequiredService<INamespaces>();
+    private INamespaces Namespaces() => Services.GetRequiredService<IJobs>().Namespaces;
 
     private GetNamespaceHandler GetNamespace() => Services.GetRequiredService<GetNamespaceHandler>();
 

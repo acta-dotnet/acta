@@ -154,7 +154,7 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
 
     /// <summary>The line every deploy here prints first: the shared schema's one ledger, which no deploy in it names.</summary>
     private async Task<string> LedgerLineAsync(CancellationToken ct) =>
-        $"ledger {(await Services.GetRequiredService<ILedger>().GetAsync(ct))!.LedgerRef} (no name)";
+        $"ledger {(await Services.GetRequiredService<IJobs>().Ledger.GetAsync(ct))!.LedgerRef} (no name)";
 
     [Theory(DisplayName = "A deploy writes the definitions and schedules and records the version, and a second run changes nothing")]
     [InlineData("deploy")]

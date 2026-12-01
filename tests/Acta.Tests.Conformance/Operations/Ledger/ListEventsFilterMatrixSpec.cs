@@ -41,7 +41,7 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
 
     private async Task<HashSet<long>> EventIdsAsync(long jobId, CancellationToken ct)
     {
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
         var page = await queries.Ledger.ListEventsAsync(new ListEventsQuery(Job: JobLookup.ById(jobId), PageSize: 100), ct);
         return [.. page.Items.Select(e => e.EventId)];
     }
@@ -50,7 +50,7 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     public async Task Job_filter_returns_exact_event_id_set()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         var outcomes = await EnqueueAsync([AddNumbersRow(), AddNumbersRow()], ct);
         var j1 = outcomes[0].JobId;
@@ -78,7 +78,7 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     public async Task LineageRoot_filter_returns_exact_lineage_events()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         // Root → child, plus an unrelated job
         var roots = await EnqueueAsync([AddNumbersRow()], ct);
@@ -119,7 +119,7 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     {
         var ct = TestContext.Current.CancellationToken;
         var dialect = Services.GetRequiredService<ISqlDialect>();
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         // Register a second namespace with this spec's definitions
         var ns2Name = Unique("ns2");
@@ -153,7 +153,7 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     public async Task EventCode_filter_returns_exact_code_partition()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         // A reprioritize before the run gives the job a second event code beside its finished event.
         var outcomes = await EnqueueAsync([AddNumbersRow()], ct);
@@ -190,7 +190,7 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     public async Task JobDefinitionId_filter_partitions_events_and_count_is_definition_scoped()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         // Two jobs from different definitions (add-numbers vs echo)
         var j1Outcomes = await EnqueueAsync([AddNumbersRow()], ct);
@@ -254,13 +254,13 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     public async Task TenantId_filter_returns_exact_tenant_events()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
         var dialect = Services.GetRequiredService<ISqlDialect>();
 
         var t1Key = Unique("t1");
         var t2Key = Unique("t2");
-        var t1Id = (await Operations.Tenants.RegisterAsync(t1Key, null, null, ct)).TenantId;
-        var t2Id = (await Operations.Tenants.RegisterAsync(t2Key, null, null, ct)).TenantId;
+        var t1Id = (await Jobs.Tenants.RegisterAsync(t1Key, null, null, ct)).TenantId;
+        var t2Id = (await Jobs.Tenants.RegisterAsync(t2Key, null, null, ct)).TenantId;
 
         // Two jobs under t1, one under t2
         var t1Outcomes = (
@@ -308,7 +308,7 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     public async Task Entity_filters_select_one_subject()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         var outcomes = await EnqueueAsync([AddNumbersRow(), AddNumbersRow()], ct);
         var j1 = outcomes[0].JobId;
@@ -344,7 +344,7 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     public async Task Operator_event_carries_message_and_actor()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         var outcomes = await EnqueueAsync([AddNumbersRow()], ct);
         var j1 = outcomes[0].JobId;
@@ -364,7 +364,7 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     public async Task Created_range_filters_split_at_boundary()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         var outcomes = await EnqueueAsync([AddNumbersRow()], ct);
         var j1 = outcomes[0].JobId;
@@ -397,7 +397,7 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     public async Task Job_and_worker_filters_naming_nothing_return_an_empty_page()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
         var outcomes = await EnqueueAsync([AddNumbersRow()], ct);
         await Runtime.RunOnceAsync(outcomes[0].JobId, ct);
         Assert.NotEmpty(await EventIdsAsync(outcomes[0].JobId, ct));

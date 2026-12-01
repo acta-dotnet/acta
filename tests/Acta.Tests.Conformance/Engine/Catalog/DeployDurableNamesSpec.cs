@@ -432,7 +432,7 @@ public sealed class DeployDurableNamesSpec : DeployDurableNamesBase
 
         Assert.True(exitCode == 0, error);
         // The shared schema's one ledger, which no deploy in it names.
-        var ledger = (await Services.GetRequiredService<ILedger>().GetAsync(ct))!.LedgerRef;
+        var ledger = (await Services.GetRequiredService<IJobs>().Ledger.GetAsync(ct))!.LedgerRef;
         Assert.Equal([$"ledger {ledger} (no name)", $"namespace {ns}: {First} (Staging)", "  1 job unchanged"], lines);
         var after = await ReadDefinitionAsync(ns, ct);
         Assert.Equal((before.Version, before.ModifiedAtUtc), (after.Version, after.ModifiedAtUtc));

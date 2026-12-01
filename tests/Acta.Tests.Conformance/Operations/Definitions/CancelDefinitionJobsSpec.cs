@@ -115,7 +115,7 @@ public sealed class CancelDefinitionJobsSpec : ActaRuntimeTestBase<ConformanceFi
             ControlAction.Applied,
             await DefinitionTestOps.RetireWithoutPassesAsync(Services, TestNamespace, "job-wait-signal", "spec-operator", "retired", ct)
         );
-        return (await Operations.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct))!.DefinitionId;
+        return (await Jobs.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct))!.DefinitionId;
     }
 
     private Task<CancelDefinitionJobsResponse> PassAsync(int definitionId, long afterJobId, CancellationToken ct) =>

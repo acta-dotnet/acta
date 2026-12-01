@@ -23,7 +23,7 @@ internal static class SchedulesEndpoints
                 Cursor: query.Text("cursor"),
                 IncludeTotal: query.Bool("includeTotal") ?? false
             ),
-            static (call, query) => call.Operations.Schedules.ListAsync(query, call.Ct),
+            static (call, query) => call.Jobs.Schedules.ListAsync(query, call.Ct),
             [
                 new QueryParameterDoc("jobNamespace", QueryParameterKind.String, "Only schedules in this namespace."),
                 new QueryParameterDoc("jobName", QueryParameterKind.String, "Only schedules on this job name."),
@@ -42,7 +42,7 @@ internal static class SchedulesEndpoints
             "Read one schedule",
             "Schedule",
             ActaApiJsonContext.Relaxed.GetScheduleResponse,
-            static (http, call) => call.Operations.Schedules.GetAsync(Key(http), call.Ct)
+            static (http, call) => call.Jobs.Schedules.GetAsync(Key(http), call.Ct)
         );
         reads
             .MapDetail(
@@ -52,7 +52,7 @@ internal static class SchedulesEndpoints
                 "Schedule",
                 ActaApiJsonContext.Relaxed.PreviewScheduleResponse,
                 static (http, call) =>
-                    call.Operations.Schedules.PreviewAsync(
+                    call.Jobs.Schedules.PreviewAsync(
                         Key(http),
                         QueryReader.Bind(http.Request, static query => query.PositiveInt("limit")) ?? 10,
                         call.Ct
@@ -81,7 +81,7 @@ internal static class SchedulesEndpoints
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Key,
             static (call, schedule) =>
-                call.Operations.Schedules.PauseAsync(
+                call.Jobs.Schedules.PauseAsync(
                     schedule,
                     call.Body?.PausedUntilUtc is { } until ? ControlEndpointValidation.Instant(until) : null,
                     call.ReasonMessage,
@@ -98,7 +98,7 @@ internal static class SchedulesEndpoints
             "Invalid schedule request.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Key,
-            static (call, schedule) => call.Operations.Schedules.ResumeAsync(schedule, call.ReasonMessage, call.Actor, call.Ct)
+            static (call, schedule) => call.Jobs.Schedules.ResumeAsync(schedule, call.ReasonMessage, call.Actor, call.Ct)
         );
         controls.MapCommand(
             "/schedules/{jobNamespace}/{jobName}/{scheduleName}/trigger",
@@ -109,7 +109,7 @@ internal static class SchedulesEndpoints
             "Invalid schedule request.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Key,
-            static (call, schedule) => call.Operations.Schedules.TriggerAsync(schedule, call.ReasonMessage, call.Actor, call.Ct)
+            static (call, schedule) => call.Jobs.Schedules.TriggerAsync(schedule, call.ReasonMessage, call.Actor, call.Ct)
         );
     }
 

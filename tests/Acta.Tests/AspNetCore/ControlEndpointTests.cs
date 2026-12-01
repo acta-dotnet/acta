@@ -1211,7 +1211,6 @@ public sealed class ControlEndpointTests
         builder.WebHost.UseTestServer();
         var fakes = new FakeOperations();
         builder.Services.AddSingleton<IJobs>(fakes.Jobs);
-        builder.Services.AddSingleton<IActaOperations>(fakes);
         var app = builder.Build();
         app.MapActaApi("/ops/api", options => options.EnableControls = true);
         app.MapActaApi("/ops/readonly");

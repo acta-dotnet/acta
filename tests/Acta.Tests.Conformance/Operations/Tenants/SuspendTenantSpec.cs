@@ -27,10 +27,10 @@ public sealed class SuspendTenantSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var key = Unique("adm-suspend");
-        var id = (await Services.GetRequiredService<ITenants>().RegisterAsync(key, null, null, ct)).TenantId;
+        var id = (await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(key, null, null, ct)).TenantId;
         var before = await ReadTenantAsync(key, ct);
 
-        var outcome = await Services.GetRequiredService<ITenants>().SuspendAsync(key, "hold", "op-1", ct);
+        var outcome = await Services.GetRequiredService<IJobs>().Tenants.SuspendAsync(key, "hold", "op-1", ct);
 
         Assert.Equal(ControlAction.Applied, outcome.Action);
         var after = await ReadTenantAsync(key, ct);
@@ -53,10 +53,10 @@ public sealed class SuspendTenantSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var key = Unique("adm-suspend-idem");
-        var id = (await Services.GetRequiredService<ITenants>().RegisterAsync(key, null, null, ct)).TenantId;
-        await Services.GetRequiredService<ITenants>().SuspendAsync(key, null, "op-1", ct);
+        var id = (await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(key, null, null, ct)).TenantId;
+        await Services.GetRequiredService<IJobs>().Tenants.SuspendAsync(key, null, "op-1", ct);
 
-        var again = await Services.GetRequiredService<ITenants>().SuspendAsync(key, null, "op-1", ct);
+        var again = await Services.GetRequiredService<IJobs>().Tenants.SuspendAsync(key, null, "op-1", ct);
 
         Assert.Equal(ControlAction.AlreadyInState, again.Action);
         Assert.Equal(1, await EventCountAsync(id, EventCode.TenantSuspended, ct));
@@ -66,7 +66,7 @@ public sealed class SuspendTenantSpec : ActaStorageTestBase<ConformanceFixture>
     public async Task Unknown_key_not_found()
     {
         var ct = TestContext.Current.CancellationToken;
-        var outcome = await Services.GetRequiredService<ITenants>().SuspendAsync(Unique("adm-ghost"), null, "op-1", ct);
+        var outcome = await Services.GetRequiredService<IJobs>().Tenants.SuspendAsync(Unique("adm-ghost"), null, "op-1", ct);
         Assert.Equal(ControlAction.NotFound, outcome.Action);
         Assert.Null(outcome.Version);
     }

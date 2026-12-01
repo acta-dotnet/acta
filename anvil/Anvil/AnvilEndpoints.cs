@@ -64,7 +64,7 @@ public static class AnvilEndpoints
                 AnvilSession session,
                 SeedProgress progress,
                 IServiceScopeFactory scopes,
-                IActaOperations operations,
+                IJobs jobs,
                 CancellationToken ct
             ) =>
             {
@@ -72,7 +72,7 @@ public static class AnvilEndpoints
                 {
                     return Results.BadRequest(new ActionResponse(validationError));
                 }
-                var workers = await operations.Workers.ListAsync(new ListWorkersQuery(session.NamespaceName, PageSize: 1), ct);
+                var workers = await jobs.Workers.ListAsync(new ListWorkersQuery(session.NamespaceName, PageSize: 1), ct);
                 if (workers.Items.Count == 0)
                 {
                     return Results.Conflict(new ActionResponse("Wait for the first worker to start, then start the run."));

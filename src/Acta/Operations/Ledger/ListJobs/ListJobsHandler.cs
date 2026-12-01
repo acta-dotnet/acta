@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Acta;
 
-/// <summary><see cref="ILedger.ListJobsAsync"/>: resolves the parent filter, then jobs newest first, one keyset page at a time.</summary>
+/// <summary><see cref="IJobs.ListAsync"/>: resolves the parent filter, then jobs newest first, one keyset page at a time.</summary>
 internal sealed class ListJobsHandler(GetJobIdHandler getJobId, IDbSession session)
 {
     public async Task<ListJobsResponse> HandleAsync(ListJobsQuery query, CancellationToken ct)

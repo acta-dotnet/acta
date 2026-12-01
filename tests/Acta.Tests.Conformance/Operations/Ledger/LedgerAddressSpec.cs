@@ -52,7 +52,7 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
     {
         var ct = TestContext.Current.CancellationToken;
         Assert.Equal(0, (await DeployAsync(Unique("ns"), "eu", ct)).ExitCode);
-        var operations = Services.GetRequiredService<IActaOperations>();
+        var operations = Services.GetRequiredService<IJobs>();
         var alert = new AlertRef(Guid.CreateVersion7(), "zz");
 
         Assert.Null(await operations.Workers.GetAsync(new WorkerRef(Guid.CreateVersion7(), "eu"), ct));
@@ -113,7 +113,7 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
         var ct = TestContext.Current.CancellationToken;
         Assert.Equal(0, (await DeployAsync(Unique("ns"), "eu", ct)).ExitCode);
         var slot = await SeedOutboxSlotAsync(ct);
-        var outbox = Services.GetRequiredService<IActaOperations>().Outbox;
+        var outbox = Services.GetRequiredService<IJobs>().Outbox;
         JobRef[] mixed = [JobRef.New(), new JobRef(Guid.CreateVersion7(), "eu"), new JobRef(Guid.CreateVersion7(), "zz")];
 
         await Assert.ThrowsAsync<LedgerMismatchException>(() => outbox.RequeueAsync(TestNamespace, mixed, ct: ct));

@@ -77,19 +77,18 @@
 <figure class="listing"><figcaption><span class="file">tenant-scope.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy tenant-scope.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">using</span> <span class="k">var</span> host = builder.Build();
 <span class="k">await</span> host.StartAsync();
 <span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-<span class="k">var</span> operations = host.Services.GetRequiredService&lt;IActaOperations&gt;();
 
-<span class="hl"><span class="k">var</span> acmeId = (<span class="k">await</span> operations.Tenants.RegisterAsync(<span class="s">&quot;acme&quot;</span>, <span class="s">&quot;Acme GmbH&quot;</span>, <span class="s">&quot;Active customer used by the lab&quot;</span>)).TenantId;</span>
-<span class="k">await</span> operations.Tenants.RegisterAsync(<span class="s">&quot;held-customer&quot;</span>, <span class="s">&quot;Held customer&quot;</span>);
-<span class="k">await</span> operations.Tenants.SuspendAsync(<span class="s">&quot;held-customer&quot;</span>, <span class="s">&quot;Held for the lab's rejection demo&quot;</span>);
+<span class="hl"><span class="k">var</span> acmeId = (<span class="k">await</span> jobs.Tenants.RegisterAsync(<span class="s">&quot;acme&quot;</span>, <span class="s">&quot;Acme GmbH&quot;</span>, <span class="s">&quot;Active customer used by the lab&quot;</span>)).TenantId;</span>
+<span class="k">await</span> jobs.Tenants.RegisterAsync(<span class="s">&quot;held-customer&quot;</span>, <span class="s">&quot;Held customer&quot;</span>);
+<span class="k">await</span> jobs.Tenants.SuspendAsync(<span class="s">&quot;held-customer&quot;</span>, <span class="s">&quot;Held for the lab's rejection demo&quot;</span>);
 
 <span class="k">var</span> runId = <span class="s">$&quot;tenant-scope-{Guid.CreateVersion7():N}&quot;</span>;</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Name the tenant when you enqueue</h2>
 <p>An enqueue that names an unknown or a suspended tenant throws <code>EnqueueRejectedException</code>, and its <code>Reason</code> says which.</p>
-<figure class="listing"><figcaption><span class="file">tenant-scope.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy tenant-scope.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> acmeId = (<span class="k">await</span> operations.Tenants.RegisterAsync(<span class="s">&quot;acme&quot;</span>, <span class="s">&quot;Acme GmbH&quot;</span>, <span class="s">&quot;Active customer used by the lab&quot;</span>)).TenantId;
-<span class="k">await</span> operations.Tenants.RegisterAsync(<span class="s">&quot;held-customer&quot;</span>, <span class="s">&quot;Held customer&quot;</span>);
-<span class="k">await</span> operations.Tenants.SuspendAsync(<span class="s">&quot;held-customer&quot;</span>, <span class="s">&quot;Held for the lab's rejection demo&quot;</span>);
+<figure class="listing"><figcaption><span class="file">tenant-scope.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy tenant-scope.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> acmeId = (<span class="k">await</span> jobs.Tenants.RegisterAsync(<span class="s">&quot;acme&quot;</span>, <span class="s">&quot;Acme GmbH&quot;</span>, <span class="s">&quot;Active customer used by the lab&quot;</span>)).TenantId;
+<span class="k">await</span> jobs.Tenants.RegisterAsync(<span class="s">&quot;held-customer&quot;</span>, <span class="s">&quot;Held customer&quot;</span>);
+<span class="k">await</span> jobs.Tenants.SuspendAsync(<span class="s">&quot;held-customer&quot;</span>, <span class="s">&quot;Held for the lab's rejection demo&quot;</span>);
 
 <span class="k">var</span> runId = <span class="s">$&quot;tenant-scope-{Guid.CreateVersion7():N}&quot;</span>;
 
@@ -102,7 +101,7 @@
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>List the jobs of one tenant</h2>
 <p>The filter finds the parent and the child that inherited its tenant.</p>
-<figure class="listing"><figcaption><span class="file">tenant-scope.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy tenant-scope.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> byTenant = <span class="k">await</span> operations.Ledger.ListJobsAsync(</span>
+<figure class="listing"><figcaption><span class="file">tenant-scope.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy tenant-scope.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">var</span> byTenant = <span class="k">await</span> jobs.ListAsync(</span>
 <span class="hl">    <span class="k">new</span> ListJobsQuery(JobNamespace: jobNamespace, TenantId: acmeId, CorrelationKey: runId, IncludeTotal: <span class="k">true</span>)</span>
 <span class="hl">);</span>
 Console.WriteLine(
@@ -151,7 +150,7 @@ enqueue for 'held-customer' rejected: TenantSuspended</code></pre></figure>
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/400-observability-and-alerts/412-tenant-scope</code></pre></figure>
 <h3>Rows to inspect</h3>
 <p>Run with <code>--all-columns</code> to execute the visible <code>SELECT *</code> Explore query first. The default Notice queries select the fields that prove the lesson, and the text below explains their meaning.</p>
-<p>The lab uses <code>jobs_view</code> and <code>events_view</code>, joining the internal tenant catalog only to decode the tenant name. It proves parent/child inheritance and also exercises the operator ledger read <code>IActaOperations.Ledger.ListJobsAsync</code> with its tenant filter and a fresh correlation key, so repeated runs still report exactly the current parent and child. Application code should use <code>IActaOperations.Tenants</code> and <code>IJobs</code>; the underlying catalog table is not a compatibility contract.</p>
+<p>The lab uses <code>jobs_view</code> and <code>events_view</code>, joining the internal tenant catalog only to decode the tenant name. It proves parent/child inheritance and also exercises the job list <code>IJobs.ListAsync</code> with its tenant filter and a fresh correlation key, so repeated runs still report exactly the current parent and child. Application code should use <code>IJobs</code> and <code>IJobs.Tenants</code>; the underlying catalog table is not a compatibility contract.</p>
 <h3>Break it</h3>
 <p>The default run rejects both an unknown and an already suspended tenant. Also run:</p>
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/400-observability-and-alerts/412-tenant-scope -- --suspend-active</code></pre></figure>

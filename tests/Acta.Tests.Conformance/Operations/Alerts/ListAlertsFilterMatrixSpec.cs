@@ -48,7 +48,7 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     private async Task<IReadOnlyList<ListAlertsItem>> AllAlertsAsync(CancellationToken ct, string ns = null!) =>
         (
             await Services
-                .GetRequiredService<IActaOperations>()
+                .GetRequiredService<IJobs>()
                 .Alerts.ListAsync(new ListAlertsQuery(JobNamespace: ns ?? TestNamespace, PageSize: 100), ct)
         ).Items;
 
@@ -56,7 +56,7 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     public async Task Job_filter_returns_exact_alert_id_set()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         // Two alerts under j1, one under j2
         var j1 = await EnqueueProbeJobAsync(ct);
@@ -91,7 +91,7 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     public async Task Job_filter_naming_no_job_returns_an_empty_page()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
         await RaiseAsync(Db, (await EnqueueProbeJobAsync(ct)).JobId, AlertSeverityCode.Info, AlertDeliveryStatusCode.Pending, ct);
         Assert.NotEmpty(await AllAlertsAsync(ct));
 
@@ -108,7 +108,7 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     public async Task DeliveryStatus_filter_partitions_by_status()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         // Two Pending, one Failed
         await RaiseAsync(Db, null, AlertSeverityCode.Info, AlertDeliveryStatusCode.Pending, ct);
@@ -144,7 +144,7 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     public async Task SeverityAtLeast_floor_excludes_rows_below_threshold()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         // One alert per severity level
         await RaiseAsync(Db, null, AlertSeverityCode.Info, AlertDeliveryStatusCode.Pending, ct);
@@ -173,7 +173,7 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     public async Task UnresolvedOnly_excludes_resolved_alerts()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         // Alert A: FirstFailure kind so ResolveAlerts will close it. The subject is a job
         // this spec enqueues, for the reason EnqueueProbeJobAsync documents - a hardcoded id names rows
@@ -220,7 +220,7 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
     public async Task Namespace_filter_isolates_to_one_namespace()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         // Register a second namespace for alert isolation
         var ns2Name = Unique("ns2");

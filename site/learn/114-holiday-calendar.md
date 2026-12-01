@@ -56,7 +56,7 @@ await calendars.PublishAsync(workingDays, draft.Version.Value, reasonMessage: "H
 In `holiday-calendar.cs` (excerpt):
 
 ```csharp
-var calendars = seedHost.Services.GetRequiredService<IActaOperations>().Calendars;
+var calendars = seedHost.Services.GetRequiredService<IJobs>().Calendars;
 
 var draft = await calendars.SaveDraftAsync(workingDays, CalendarRoleCode.Occurrence, Definitions.WorkingDays);
 var friday = new DateTimeOffset(2027, 10, 29, 0, 0, 0, TimeSpan.Zero);

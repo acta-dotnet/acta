@@ -1,54 +1,38 @@
 namespace Acta.Tests.AspNetCore.Fakes;
 
 /// <summary>
-/// The whole fake world behind the dashboard host: one fake per public facade, plus <see cref="Jobs"/>, which the host
-/// registers as <see cref="IJobs"/>. Every facade member the HTTP API calls forwards to a settable delegate named after
-/// it without Async, whose default answers from the fake's canned state; a test bends one behaviour by replacing that
-/// delegate. Members the API never calls throw <see cref="NotSupportedException"/>.
+/// The whole fake world behind the dashboard host: <see cref="Jobs"/>, which the host registers as <see cref="IJobs"/>,
+/// and by name the fake of each group it answers. Every facade member the HTTP API calls forwards to a settable delegate
+/// named after it without Async, whose default answers from the fake's canned state; a test bends one behaviour by
+/// replacing that delegate. Members the API never calls throw <see cref="NotSupportedException"/>.
 /// </summary>
-internal sealed class FakeOperations : IActaOperations
+internal sealed class FakeOperations
 {
     public FakeJobs Jobs { get; } = new();
 
-    public FakeLedger Ledger { get; } = new();
+    public FakeLedger Ledger => Jobs.Ledger;
 
-    public FakeSchedules Schedules { get; } = new();
+    public FakeSchedules Schedules => Jobs.Schedules;
 
-    public FakeCalendars Calendars { get; } = new();
+    public FakeCalendars Calendars => Jobs.Calendars;
 
-    public FakeDefinitions Definitions { get; } = new();
+    public FakeDefinitions Definitions => Jobs.Definitions;
 
-    public FakeWorkers Workers { get; } = new();
+    public FakeWorkers Workers => Jobs.Workers;
 
-    public FakeAlerts Alerts { get; } = new();
+    public FakeAlerts Alerts => Jobs.Alerts;
 
-    public FakeTenants Tenants { get; } = new();
+    public FakeTenants Tenants => Jobs.Tenants;
 
-    public FakeNamespaces Namespaces { get; } = new();
+    public FakeNamespaces Namespaces => Jobs.Namespaces;
 
-    public FakeTags Tags { get; } = new();
+    public FakeTags Tags => Jobs.Tags;
 
-    public FakeOutbox Outbox { get; } = new();
+    public FakeOutbox Outbox => Jobs.Outbox;
 
-    public DbProvider Provider { get; set; } = DbProvider.Sqlite;
-
-    ILedger IActaOperations.Ledger => Ledger;
-
-    ISchedules IActaOperations.Schedules => Schedules;
-
-    ICalendars IActaOperations.Calendars => Calendars;
-
-    IDefinitions IActaOperations.Definitions => Definitions;
-
-    IWorkers IActaOperations.Workers => Workers;
-
-    IAlerts IActaOperations.Alerts => Alerts;
-
-    ITenants IActaOperations.Tenants => Tenants;
-
-    INamespaces IActaOperations.Namespaces => Namespaces;
-
-    ITags IActaOperations.Tags => Tags;
-
-    IOutbox IActaOperations.Outbox => Outbox;
+    public DbProvider Provider
+    {
+        get => Jobs.Provider;
+        set => Jobs.Provider = value;
+    }
 }

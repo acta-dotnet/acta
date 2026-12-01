@@ -4,24 +4,23 @@ using System.Runtime.CompilerServices;
 namespace Acta;
 
 /// <summary>
-/// Jobs facade: enqueue (single and batch), reads (resolve, get, status, result), and the lifecycle and signal control
-/// verbs. No out-of-handler alert verb: alerts come from <c>ctx.AlertAsync</c> and the automatic failure alerts. The
-/// job control verbs take an optional expectedVersion where the catalog controls require one: each is a status-conditional
-/// transition an operator fires by hand against a moving job, and a required token on a row that changes every few
-/// seconds would turn "pause it" into a retry loop. Null writes unconditionally, serialized and audited; a caller
-/// passing <see cref="GetJobResponse.Version"/> gets <see cref="ControlAction.VersionConflict"/>, not a lost update.
+/// The one interface an application takes from the container: enqueue (single and batch), the job reads and list, the lifecycle and
+/// signal control verbs, and every other group as a property. No alert is raised outside a handler: they come from <c>ctx.AlertAsync</c>
+/// and the automatic failure alerts. The job control verbs take an optional expectedVersion where the catalog controls require one: each
+/// is a status-conditional transition an operator fires by hand against a moving job, and a required token on a row that changes every
+/// few seconds would turn "pause it" into a retry loop. Null writes unconditionally, serialized and audited; a caller passing
+/// <see cref="GetJobResponse.Version"/> gets <see cref="ControlAction.VersionConflict"/>, not a lost update.
 /// </summary>
 public interface IJobs
 {
     /// <summary>
-    /// Enqueue one Job for asynchronous execution. Resolves <c>(JobNamespace, JobName)</c> from
-    /// <paramref name="request"/> against the registered runtime and returns the internal
-    /// <c>JobId</c>, the public <c>JobRef</c>, and the coarse <see cref="EnqueueJobAction"/>
-    /// (<c>Inserted</c>, or <c>Deduplicated</c> when an existing row matched
-    /// <see cref="EnqueueJobRequest.IdempotencyKey"/>).
+    /// Enqueue one Job for asynchronous execution. Resolves <c>(JobNamespace, JobName)</c> from <paramref name="request"/>
+    /// against the registered runtime and returns a <see cref="JobHandle"/> to follow the job: the internal <c>JobId</c>,
+    /// the public <c>JobRef</c>, and the coarse <see cref="EnqueueJobAction"/> (<c>Inserted</c>, or <c>Deduplicated</c>
+    /// when an existing row matched <see cref="EnqueueJobRequest.IdempotencyKey"/>).
     /// </summary>
     [OverloadResolutionPriority(1)]
-    Task<EnqueueJobResponse> EnqueueAsync(EnqueueJobRequest request, CancellationToken ct = default);
+    Task<JobHandle> EnqueueAsync(EnqueueJobRequest request, CancellationToken ct = default);
 
     /// <summary>
     /// Typed enqueue: <c>jobs.EnqueueAsync(input, o =&gt; o.IdempotencyKey("final-key"))</c>. Resolves
@@ -201,6 +200,9 @@ public interface IJobs
     /// <c>JobId</c> first; pin the resolved id when polling.
     /// </summary>
     Task<GetJobResponse?> GetAsync(JobLookup job, CancellationToken ct = default);
+
+    /// <summary>List jobs newest first, optionally filtered by namespace, status, definition, tenant, correlation id, or tags.</summary>
+    Task<ListJobsResponse> ListAsync(ListJobsQuery query, CancellationToken ct = default);
 
     /// <summary>
     /// Explain the durable state of the job identified by <paramref name="job"/> in plain English:
@@ -515,4 +517,37 @@ public interface IJobs
     /// <paramref name="actor"/> is recorded on the audit event as the operator identity; null when unknown.
     /// </summary>
     Task<ClearJobSignalResponse> ClearSignalAsync(JobLookup job, string name, string? actor = null, CancellationToken ct = default);
+
+    /// <summary>Schedules domain (get/list/pause/resume/trigger/preview). See <see cref="ISchedules"/>.</summary>
+    ISchedules Schedules { get; }
+
+    /// <summary>Calendar catalog domain (list/get/save draft/archive). See <see cref="ICalendars"/>.</summary>
+    ICalendars Calendars { get; }
+
+    /// <summary>Job definitions domain (overrides/detail/list). See <see cref="IDefinitions"/>.</summary>
+    IDefinitions Definitions { get; }
+
+    /// <summary>Workers domain (list). See <see cref="IWorkers"/>.</summary>
+    IWorkers Workers { get; }
+
+    /// <summary>Alerts domain (list). See <see cref="IAlerts"/>.</summary>
+    IAlerts Alerts { get; }
+
+    /// <summary>Tenants domain (register/list). See <see cref="ITenants"/>.</summary>
+    ITenants Tenants { get; }
+
+    /// <summary>Namespaces domain (get/list/suspend/resume/update). See <see cref="INamespaces"/>.</summary>
+    INamespaces Namespaces { get; }
+
+    /// <summary>Exact searchable metadata attachments. See <see cref="ITags"/>.</summary>
+    ITags Tags { get; }
+
+    /// <summary>External-outbox domain (sources/quarantine/requeue/discard). See <see cref="IOutbox"/>.</summary>
+    IOutbox Outbox { get; }
+
+    /// <summary>Cross-resource ledger reads (audit trail, overview, which ledger). See <see cref="ILedger"/>.</summary>
+    ILedger Ledger { get; }
+
+    /// <summary>The durable provider backing this runtime (surfaced by the capabilities read).</summary>
+    DbProvider Provider { get; }
 }

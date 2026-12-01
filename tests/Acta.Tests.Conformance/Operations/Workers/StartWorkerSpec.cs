@@ -225,7 +225,7 @@ public sealed class StartWorkerSpec : ActaStorageTestBase<ConformanceFixture>
 
         await Assert.ThrowsAsync<ArgumentException>(() => StartAsync("sys", "v1", WorkerRef.New().Value, ct));
 
-        var page = await Services.GetRequiredService<INamespaces>().ListAsync(new ListNamespacesQuery(NameContains: "sys"), ct);
+        var page = await Services.GetRequiredService<IJobs>().Namespaces.ListAsync(new ListNamespacesQuery(NameContains: "sys"), ct);
         Assert.Contains(page.Items, item => item.JobNamespace == "sys");
     }
 }

@@ -9,7 +9,7 @@ internal static class RegisterTenantEndpoint
 {
     public static void Map(RouteGroupBuilder controls) =>
         controls
-            .MapPost("/tenants", async Task<IResult> (HttpContext http, IActaOperations operations, CancellationToken ct) =>
+            .MapPost("/tenants", async Task<IResult> (HttpContext http, IJobs jobs, CancellationToken ct) =>
             {
                 var (request, bodyError) = await ControlEndpointValidation.ReadJsonBodyAsync(
                     http,
@@ -55,12 +55,7 @@ internal static class RegisterTenantEndpoint
                         NameSyntax.ExtendedMaxLength,
                         reserveSystem: true
                     );
-                    var response = await operations.Tenants.RegisterAsync(
-                        canonicalTenantName,
-                        request.DisplayName,
-                        request.Description,
-                        ct
-                    );
+                    var response = await jobs.Tenants.RegisterAsync(canonicalTenantName, request.DisplayName, request.Description, ct);
                     return Results.Json(response, ActaApiJsonContext.Relaxed.RegisterTenantResponse);
                 }
                 catch (ArgumentException ex)

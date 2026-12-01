@@ -65,7 +65,7 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
         );
         await _shop.EnsureCreatedAsync(Ct);
         await _store.EnsureCreatedAsync(Ct);
-        _slot = (await _host.Operations.Schedules.GetAsync(Schedule, Ct))!.JobRef!.Value;
+        _slot = (await _host.Jobs.Schedules.GetAsync(Schedule, Ct))!.JobRef!.Value;
     }
 
     public async ValueTask DisposeAsync()
@@ -136,7 +136,7 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
 
         // A manual trigger syncs the backlog and moves the watermark; the cursor stays where the firing left it.
         await _shop.AppendAsync(10, Ct);
-        Assert.Equal(ControlAction.Applied, (await _host.Operations.Schedules.TriggerAsync(Schedule, ct: Ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await _host.Jobs.Schedules.TriggerAsync(Schedule, ct: Ct)).Action);
         Assert.Equal(ActaRunStatus.Completed, await _host.RunOnceAsync(_slot, Ct));
         Assert.Equal(10, await WatermarkAsync());
         Assert.Equal(afterFiring, await NextOccurrenceAsync());
@@ -278,14 +278,12 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
     private async Task<DateTime?> NextOccurrenceAsync() =>
         Assert
             .Single(
-                (
-                    await _host.Operations.Schedules.ListAsync(new ListSchedulesQuery(JobNamespace: Namespace, JobName: "sync-orders"), Ct)
-                ).Items
+                (await _host.Jobs.Schedules.ListAsync(new ListSchedulesQuery(JobNamespace: Namespace, JobName: "sync-orders"), Ct)).Items
             )
             .NextOccurrenceAtUtc;
 
     private async Task<IReadOnlyList<ListEventsItem>> EventsAsync(EventCode code) =>
-        (await _host.Operations.Ledger.ListEventsAsync(new ListEventsQuery(Job: _slot, EventCode: code, PageSize: 100), Ct)).Items;
+        (await _host.Jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: _slot, EventCode: code, PageSize: 100), Ct)).Items;
 
     /// <summary>
     /// The lab's crash point, as a test can hold it: the attempt that wrote the watermark at CrashAfter stalls there

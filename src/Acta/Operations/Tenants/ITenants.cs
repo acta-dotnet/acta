@@ -2,7 +2,7 @@ namespace Acta;
 
 /// <summary>
 /// Tenants domain: register a tenant in the Acta-owned catalog plus the tenant list. Reached
-/// through <see cref="IActaOperations.Tenants"/>.
+/// through <see cref="IJobs.Tenants"/>.
 /// </summary>
 public interface ITenants
 {

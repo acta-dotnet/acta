@@ -21,7 +21,7 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
 {
     private const string Cron5 = "*/5 * * * *";
 
-    private ISchedules Schedules => Services.GetRequiredService<IActaOperations>().Schedules;
+    private ISchedules Schedules => Services.GetRequiredService<IJobs>().Schedules;
 
     private (IDbSession Db, ISqlDialect Dialect) Store() => (Db, Services.GetRequiredService<ISqlDialect>());
 

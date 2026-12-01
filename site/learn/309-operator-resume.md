@@ -74,7 +74,7 @@ Each control leaves an event that carries the reason it was given.
 The lines that matter:
 
 ```csharp
-var events = await queries.Ledger.ListEventsAsync(new ListEventsQuery(Job: handle));
+var events = await jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: handle));
 foreach (var ev in events.Items)
 {
     if (ev.EventCode is EventCode.JobPaused or EventCode.JobResumed)
@@ -90,7 +90,7 @@ Console.WriteLine($"Job finished with status={status}");
 var rejectedResult = await jobs.PauseAsync(handle, "too late");
 Console.WriteLine($"PauseAsync on terminal -> action={rejectedResult.Action} blocking-status={rejectedResult.Status}");
 
-var events = await queries.Ledger.ListEventsAsync(new ListEventsQuery(Job: handle));
+var events = await jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: handle));
 foreach (var ev in events.Items)
 {
     if (ev.EventCode is EventCode.JobPaused or EventCode.JobResumed)

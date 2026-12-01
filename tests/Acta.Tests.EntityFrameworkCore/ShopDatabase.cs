@@ -214,6 +214,6 @@ public sealed class ShopDatabase : IAsyncDisposable
             await db.Orders.CountAsync(o => o.Number.StartsWith(key));
             await db.Notes.CountAsync(n => n.Text.StartsWith(key));
         }
-        return await Host.Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: Namespace, CorrelationKey: key));
+        return await Host.Jobs.ListAsync(new ListJobsQuery(JobNamespace: Namespace, CorrelationKey: key));
     }
 }

@@ -4,20 +4,20 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>How to list and page through jobs · Acta, durable execution for .NET</title>
-  <meta name="description" content="How to list and page through jobs with Acta, durable execution for .NET. operations.Ledger lists jobs with filters, pages through them by cursor, counts them, and answers the health counters an operator's screen opens with." />
+  <meta name="description" content="How to list and page through jobs with Acta, durable execution for .NET. jobs.ListAsync lists jobs with filters, pages through them by cursor, and counts them, and jobs.Ledger answers the health counters an operator's screen opens with." />
   <link rel="canonical" href="https://useacta.net/learn/409-operator-queries" />
   <meta name="theme-color" content="#0B0E15" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Acta for .NET" />
   <meta property="og:title" content="How to list and page through jobs · Acta, durable execution for .NET" />
-  <meta property="og:description" content="How to list and page through jobs with Acta, durable execution for .NET. operations.Ledger lists jobs with filters, pages through them by cursor, counts them, and answers the health counters an operator's screen opens with." />
+  <meta property="og:description" content="How to list and page through jobs with Acta, durable execution for .NET. jobs.ListAsync lists jobs with filters, pages through them by cursor, and counts them, and jobs.Ledger answers the health counters an operator's screen opens with." />
   <meta property="og:url" content="https://useacta.net/learn/409-operator-queries" />
   <meta property="og:image" content="https://useacta.net/assets/social-card.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to list and page through jobs","description":"How to list and page through jobs with Acta, durable execution for .NET. operations.Ledger lists jobs with filters, pages through them by cursor, counts them, and answers the health counters an operator's screen opens with.","url":"https://useacta.net/learn/409-operator-queries","inLanguage":"en","articleSection":"Watch and control running work","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to list and page through jobs","description":"How to list and page through jobs with Acta, durable execution for .NET. jobs.ListAsync lists jobs with filters, pages through them by cursor, and counts them, and jobs.Ledger answers the health counters an operator's screen opens with.","url":"https://useacta.net/learn/409-operator-queries","inLanguage":"en","articleSection":"Watch and control running work","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Watch and control running work","item":"https://useacta.net/learn#s-operate"},{"@type":"ListItem","position":3,"name":"How to list and page through jobs","item":"https://useacta.net/learn/409-operator-queries"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
@@ -62,7 +62,7 @@
     <header class="wrap page-head howto-head">
       <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-operate">watch and control running work</a></p>
       <h1>How to list and page through jobs</h1>
-      <p class="lede"><code>operations.Ledger</code> lists jobs with filters, pages through them by cursor, counts them, and answers the health counters an operator's screen opens with.</p>
+      <p class="lede"><code>jobs.ListAsync</code> lists jobs with filters, pages through them by cursor, and counts them, and <code>jobs.Ledger</code> answers the health counters an operator's screen opens with.</p>
       <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
@@ -73,26 +73,24 @@
       <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>List jobs with a filter</h2>
-<p>ListJobsAsync with a namespace filter: all jobs in this namespace, three to a page, with the total.</p>
+<p>ListAsync with a namespace filter: all jobs in this namespace, three to a page, with the total.</p>
 <figure class="listing"><figcaption><span class="file">operator-queries.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-queries.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// Allow the worker to process the others.</span>
 <span class="k">await</span> Task.Delay(800);
 
-Console.WriteLine(<span class="s">&quot;=== ListJobsAsync (namespace filter, page size 3) ===&quot;</span>);
+Console.WriteLine(<span class="s">&quot;=== ListAsync (namespace filter, page size 3) ===&quot;</span>);
 
-<span class="hl"><span class="k">var</span> page1 = <span class="k">await</span> queries.Ledger.ListJobsAsync(<span class="k">new</span> ListJobsQuery(JobNamespace: <span class="s">&quot;operator-queries&quot;</span>, PageSize: 3, IncludeTotal: <span class="k">true</span>));</span>
+<span class="hl"><span class="k">var</span> page1 = <span class="k">await</span> jobs.ListAsync(<span class="k">new</span> ListJobsQuery(JobNamespace: <span class="s">&quot;operator-queries&quot;</span>, PageSize: 3, IncludeTotal: <span class="k">true</span>));</span>
 Console.WriteLine(<span class="s">$&quot;Page 1: {page1.Items.Count} items, total={page1.TotalCount}, hasMore={page1.HasMore}&quot;</span>);
 <span class="k">foreach</span> (<span class="k">var</span> item <span class="k">in</span> page1.Items)
     Console.WriteLine(<span class="s">$&quot;  {item.JobRef} [{item.JobName}] status={item.Status}&quot;</span>);</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Fetch the next page by its cursor</h2>
 <p>The same query with the cursor the last page handed back.</p>
-<figure class="listing"><figcaption><span class="file">operator-queries.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-queries.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// ListJobsAsync keyset paging: fetch the second page via NextCursor.</span>
+<figure class="listing"><figcaption><span class="file">operator-queries.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-queries.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// ListAsync keyset paging: fetch the second page via NextCursor.</span>
 Console.WriteLine(<span class="s">&quot;=== Keyset paging: second page via NextCursor ===&quot;</span>);
 <span class="k">if</span> (page1.HasMore &amp;&amp; page1.NextCursor <span class="k">is</span> <span class="k">not</span> <span class="k">null</span>)
 {
-<span class="hl">    <span class="k">var</span> page2 = <span class="k">await</span> queries.Ledger.ListJobsAsync(</span>
-<span class="hl">        <span class="k">new</span> ListJobsQuery(JobNamespace: <span class="s">&quot;operator-queries&quot;</span>, PageSize: 3, Cursor: page1.NextCursor)</span>
-<span class="hl">    );</span>
+<span class="hl">    <span class="k">var</span> page2 = <span class="k">await</span> jobs.ListAsync(<span class="k">new</span> ListJobsQuery(JobNamespace: <span class="s">&quot;operator-queries&quot;</span>, PageSize: 3, Cursor: page1.NextCursor));</span>
     Console.WriteLine(<span class="s">$&quot;Page 2: {page2.Items.Count} items, hasMore={page2.HasMore}&quot;</span>);
     <span class="k">foreach</span> (<span class="k">var</span> item <span class="k">in</span> page2.Items)
         Console.WriteLine(<span class="s">$&quot;  {item.JobRef} [{item.JobName}] status={item.Status}&quot;</span>);
@@ -103,10 +101,10 @@ Console.WriteLine(<span class="s">&quot;=== Keyset paging: second page via NextC
 }</code></pre></figure>
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>Read the health counters</h2>
-<p>GetOverviewAsync: one-shot health counters for the whole system. Schedules, workers, and alerts are listed through <code>operations.Schedules</code>, <code>operations.Workers</code> and <code>operations.Alerts</code>; the event timeline is how-to 404. <code>queries</code> above and <code>operations</code> here are the same <code>IActaOperations</code> from the host's services.</p>
+<p>GetOverviewAsync: one-shot health counters for the whole system. Schedules, workers, and alerts are listed through <code>jobs.Schedules</code>, <code>jobs.Workers</code> and <code>jobs.Alerts</code>; the event timeline is how-to 404.</p>
 <figure class="listing"><figcaption><span class="file">operator-queries.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-queries.cs">Copy</button></figcaption><pre><code class="language-csharp">Console.WriteLine(<span class="s">&quot;=== GetOverviewAsync (system-wide) ===&quot;</span>);
 
-<span class="hl"><span class="k">var</span> overview = <span class="k">await</span> operations.Ledger.GetOverviewAsync(<span class="k">new</span> GetOverviewQuery());</span>
+<span class="hl"><span class="k">var</span> overview = <span class="k">await</span> jobs.Ledger.GetOverviewAsync(<span class="k">new</span> GetOverviewQuery());</span>
 Console.WriteLine(<span class="s">$&quot;Ready={overview.ReadyCount} Executing={overview.ExecutingCount} Failed={overview.FailedCount}&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;UnresolvedAlerts={overview.UnresolvedAlertCount} DeadWorkers={overview.DeadWorkerCount}&quot;</span>);
 

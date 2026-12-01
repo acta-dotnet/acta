@@ -25,7 +25,7 @@ public sealed class ListEventsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var ct = TestContext.Current.CancellationToken;
         var dialect = Services.GetRequiredService<ISqlDialect>();
         var serializers = Services.GetRequiredService<IJobPayloadSerializerRegistry>();
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         var payload = serializers.Resolve(JobPayloadFormat.Json.Id).Serialize(new AddNumbers(1, 2));
         var enqueued = (
@@ -89,14 +89,11 @@ public sealed class ListEventsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         // pinned to an independently counted value rather than merely bounded against the page size -
         // that bound is true by construction (a page can never exceed its filter's total) and would
         // still pass with a badly wrong TotalCount.
-        var expectedTotal = (await Operations.Ledger.ListEventsAsync(new ListEventsQuery(Job: enqueued[0].JobRef, PageSize: 100), ct))
+        var expectedTotal = (await Jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: enqueued[0].JobRef, PageSize: 100), ct))
             .Items
             .Count;
 
-        var page = await Operations.Ledger.ListEventsAsync(
-            new ListEventsQuery(Job: enqueued[0].JobRef, PageSize: 2, IncludeTotal: true),
-            ct
-        );
+        var page = await Jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: enqueued[0].JobRef, PageSize: 2, IncludeTotal: true), ct);
         var (rows, total) = (page.Items, page.TotalCount);
 
         Assert.NotEmpty(rows);

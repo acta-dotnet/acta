@@ -65,7 +65,7 @@ public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ct = TestContext.Current.CancellationToken;
         var (_, _) = Store();
         var name = Unique("ten-known");
-        var tenantId = (await Operations.Tenants.RegisterAsync(name, null, null, ct)).TenantId;
+        var tenantId = (await Jobs.Tenants.RegisterAsync(name, null, null, ct)).TenantId;
 
         var result = (await EnqueueTestOps.EnqueueJobsAsync(Services, [Row(tenantName: name)], ct)).Jobs;
         var job = await ReadJobAsync(result[0].JobId, ct);
@@ -92,8 +92,8 @@ public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ct = TestContext.Current.CancellationToken;
         var (db, dialect) = Store();
         var name = Unique("ten-off");
-        await Operations.Tenants.RegisterAsync(name, null, null, ct);
-        await Operations.Tenants.SuspendAsync(name, null, null, ct);
+        await Jobs.Tenants.RegisterAsync(name, null, null, ct);
+        await Jobs.Tenants.SuspendAsync(name, null, null, ct);
         var before = await CountJobsAsync(ct);
 
         // A second benign row keeps this on the batch routine (single-row lists route to EnqueueJob).
@@ -110,7 +110,7 @@ public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ct = TestContext.Current.CancellationToken;
         var (db, dialect) = Store();
         var good = Unique("ten-good");
-        await Operations.Tenants.RegisterAsync(good, null, null, ct);
+        await Jobs.Tenants.RegisterAsync(good, null, null, ct);
         var before = await CountJobsAsync(ct);
 
         JobEnqueueValues[] command = [Row(tenantName: good), Row(tenantName: Unique("ten-missing"))];
@@ -125,7 +125,7 @@ public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ct = TestContext.Current.CancellationToken;
         var (_, _) = Store();
         var name = Unique("ten-parent");
-        var tenantId = (await Operations.Tenants.RegisterAsync(name, null, null, ct)).TenantId;
+        var tenantId = (await Jobs.Tenants.RegisterAsync(name, null, null, ct)).TenantId;
 
         var parent = (await EnqueueTestOps.EnqueueJobsAsync(Services, [Row(tenantName: name)], ct)).Jobs;
         var child = (await EnqueueTestOps.EnqueueJobsAsync(Services, [Row(tenantName: null, parentId: parent[0].JobId)], ct)).Jobs;
@@ -142,8 +142,8 @@ public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixtur
         var (_, _) = Store();
         var parentName = Unique("ten-p2");
         var childName = Unique("ten-c2");
-        await Operations.Tenants.RegisterAsync(parentName, null, null, ct);
-        var childTenantId = (await Operations.Tenants.RegisterAsync(childName, null, null, ct)).TenantId;
+        await Jobs.Tenants.RegisterAsync(parentName, null, null, ct);
+        var childTenantId = (await Jobs.Tenants.RegisterAsync(childName, null, null, ct)).TenantId;
 
         var parent = (await EnqueueTestOps.EnqueueJobsAsync(Services, [Row(tenantName: parentName)], ct)).Jobs;
         var child = (
@@ -166,8 +166,8 @@ public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixtur
         var (db, dialect) = Store();
         var parentName = Unique("ten-p3");
         var childName = Unique("ten-c3");
-        await Operations.Tenants.RegisterAsync(parentName, null, null, ct);
-        await Operations.Tenants.RegisterAsync(childName, null, null, ct);
+        await Jobs.Tenants.RegisterAsync(parentName, null, null, ct);
+        await Jobs.Tenants.RegisterAsync(childName, null, null, ct);
 
         var parent = (await EnqueueTestOps.EnqueueJobsAsync(Services, [Row(tenantName: parentName)], ct)).Jobs;
         var before = await CountJobsAsync(ct);
@@ -187,7 +187,7 @@ public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ct = TestContext.Current.CancellationToken;
         var (_, _) = Store();
         var childName = Unique("ten-c4");
-        var childTenantId = (await Operations.Tenants.RegisterAsync(childName, null, null, ct)).TenantId;
+        var childTenantId = (await Jobs.Tenants.RegisterAsync(childName, null, null, ct)).TenantId;
 
         var parent = (await EnqueueTestOps.EnqueueJobsAsync(Services, [Row(tenantName: null)], ct)).Jobs;
         var child = (await EnqueueTestOps.EnqueueJobsAsync(Services, [Row(tenantName: childName, parentId: parent[0].JobId)], ct)).Jobs;
@@ -205,8 +205,8 @@ public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ct = TestContext.Current.CancellationToken;
         var tenantA = Unique("ten-a");
         var tenantB = Unique("ten-b");
-        await Operations.Tenants.RegisterAsync(tenantA, null, null, ct);
-        await Operations.Tenants.RegisterAsync(tenantB, null, null, ct);
+        await Jobs.Tenants.RegisterAsync(tenantA, null, null, ct);
+        await Jobs.Tenants.RegisterAsync(tenantB, null, null, ct);
         var key = Unique("order-7");
         var payload = Services
             .GetRequiredService<IJobPayloadSerializerRegistry>()
@@ -241,20 +241,16 @@ public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ct = TestContext.Current.CancellationToken;
         var (db, dialect) = Store();
         var name = Unique("ten-filter");
-        var tenantId = (await Operations.Tenants.RegisterAsync(name, null, null, ct)).TenantId;
+        var tenantId = (await Jobs.Tenants.RegisterAsync(name, null, null, ct)).TenantId;
 
         var enqueued = (await EnqueueTestOps.EnqueueJobsAsync(Services, [Row(tenantName: name)], ct)).Jobs;
         var jobId = enqueued[0].JobId;
 
-        var matched = (
-            await Operations.Ledger.ListJobsAsync(new ListJobsQuery(TestNamespace, TenantId: tenantId, PageSize: 100), ct)
-        ).Items;
+        var matched = (await Jobs.ListAsync(new ListJobsQuery(TestNamespace, TenantId: tenantId, PageSize: 100), ct)).Items;
         Assert.Contains(matched, r => r.JobId == jobId && r.TenantId == tenantId);
 
         // A different (non-existent) tenant id excludes the row.
-        var other = (
-            await Operations.Ledger.ListJobsAsync(new ListJobsQuery(TestNamespace, TenantId: tenantId + 100_000, PageSize: 100), ct)
-        ).Items;
+        var other = (await Jobs.ListAsync(new ListJobsQuery(TestNamespace, TenantId: tenantId + 100_000, PageSize: 100), ct)).Items;
         Assert.DoesNotContain(other, r => r.JobId == jobId);
     }
 }

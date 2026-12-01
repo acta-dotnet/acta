@@ -245,7 +245,7 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
         var staged = db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
         await db.SaveChangesAsync(Ct);
 
-        var relay = await Host.Operations.Schedules.TriggerAsync(new ScheduleLookup(Database.Namespace, "sys.outbox", "default"), ct: Ct);
+        var relay = await Host.Jobs.Schedules.TriggerAsync(new ScheduleLookup(Database.Namespace, "sys.outbox", "default"), ct: Ct);
         Assert.Equal(ActaRunStatus.Completed, await Host.RunOnceAsync(relay.JobRef!.Value, Ct));
 
         Assert.Empty(await RowsAsync(key, ShopDatabase.RelayTable));

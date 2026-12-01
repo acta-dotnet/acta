@@ -30,7 +30,7 @@ public sealed class EnqueueJobRejectionTaxonomySpec : ActaRuntimeTestBase<Confor
     public async Task Namespace_suspended()
     {
         var ct = TestContext.Current.CancellationToken;
-        await Operations.Namespaces.SuspendAsync(TestNamespace, null, "op", ct);
+        await Jobs.Namespaces.SuspendAsync(TestNamespace, null, "op", ct);
         var ex = await Assert.ThrowsAsync<EnqueueRejectedException>(async () => await Jobs.EnqueueAsync(Request(), ct));
         Assert.Equal(EnqueueRejectionReason.NamespaceSuspended, ex.Reason);
     }
@@ -40,8 +40,8 @@ public sealed class EnqueueJobRejectionTaxonomySpec : ActaRuntimeTestBase<Confor
     {
         var ct = TestContext.Current.CancellationToken;
         var key = Unique("tax-susp");
-        await Operations.Tenants.RegisterAsync(key, null, null, ct);
-        await Operations.Tenants.SuspendAsync(key, null, null, ct);
+        await Jobs.Tenants.RegisterAsync(key, null, null, ct);
+        await Jobs.Tenants.SuspendAsync(key, null, null, ct);
         var ex = await Assert.ThrowsAsync<EnqueueRejectedException>(async () => await Jobs.EnqueueAsync(Request(tenantName: key), ct));
         Assert.Equal(EnqueueRejectionReason.TenantSuspended, ex.Reason);
     }
@@ -60,7 +60,7 @@ public sealed class EnqueueJobRejectionTaxonomySpec : ActaRuntimeTestBase<Confor
     public async Task Batch_namespace_suspended()
     {
         var ct = TestContext.Current.CancellationToken;
-        await Operations.Namespaces.SuspendAsync(TestNamespace, null, "op", ct);
+        await Jobs.Namespaces.SuspendAsync(TestNamespace, null, "op", ct);
         var ex = await Assert.ThrowsAsync<EnqueueRejectedException>(async () => await Jobs.EnqueueJobsAsync([Request(), Request()], ct));
         Assert.Equal(EnqueueRejectionReason.NamespaceSuspended, ex.Reason);
     }
@@ -70,7 +70,7 @@ public sealed class EnqueueJobRejectionTaxonomySpec : ActaRuntimeTestBase<Confor
     {
         var ct = TestContext.Current.CancellationToken;
         var parent = await Jobs.EnqueueAsync(Request(), ct);
-        await Operations.Namespaces.SuspendAsync(TestNamespace, null, "op", ct);
+        await Jobs.Namespaces.SuspendAsync(TestNamespace, null, "op", ct);
 
         var child = await Jobs.EnqueueAsync(Request() with { ParentJobId = parent.JobId }, ct);
         var batch = await Jobs.EnqueueJobsAsync(

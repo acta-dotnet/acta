@@ -123,7 +123,7 @@ public sealed class FiringFailurePolicySpec : ActaRuntimeTestBase<ConformanceFix
 
     private ExecutionOperations Execution => Services.GetRequiredService<ExecutionOperations>();
 
-    private ISchedules Schedules => Services.GetRequiredService<IActaOperations>().Schedules;
+    private ISchedules Schedules => Services.GetRequiredService<IJobs>().Schedules;
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {

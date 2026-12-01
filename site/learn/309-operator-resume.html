@@ -107,7 +107,7 @@ Console.WriteLine(<span class="s">$&quot;ResumeAsync -&gt; action={resumeResult.
 <span class="k">var</span> rejectedResult = <span class="k">await</span> jobs.PauseAsync(handle, <span class="s">&quot;too late&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;PauseAsync on terminal -&gt; action={rejectedResult.Action} blocking-status={rejectedResult.Status}&quot;</span>);
 
-<span class="hl"><span class="k">var</span> events = <span class="k">await</span> queries.Ledger.ListEventsAsync(<span class="k">new</span> ListEventsQuery(Job: handle));</span>
+<span class="hl"><span class="k">var</span> events = <span class="k">await</span> jobs.Ledger.ListEventsAsync(<span class="k">new</span> ListEventsQuery(Job: handle));</span>
 <span class="hl"><span class="k">foreach</span> (<span class="k">var</span> ev <span class="k">in</span> events.Items)</span>
 <span class="hl">{</span>
 <span class="hl">    <span class="k">if</span> (ev.EventCode <span class="k">is</span> EventCode.JobPaused or EventCode.JobResumed)</span>

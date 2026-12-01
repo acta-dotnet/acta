@@ -1,5 +1,5 @@
 // How to raise an alert from a handler
-// `AlertAsync` in a handler raises an alert for the people who operate the system, and `operations.Alerts` reads it
+// `AlertAsync` in a handler raises an alert for the people who operate the system, and `jobs.Alerts` reads it
 // back.
 using Acta;
 using Acta.Learn.Alerts;
@@ -23,11 +23,9 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 await jobs.EnqueueAsync(new VerifyBackup("photos", Healthy: false));
 await Task.Delay(800);
 
-var queries = host.Services.GetRequiredService<IActaOperations>();
-
 // learn: 2. Read the alerts back
 // An alert is a row: the list answers its severity, its channel, and whether it was delivered.
-var alerts = await queries.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "alerts"));
+var alerts = await jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "alerts"));
 
 // learn: end
 foreach (var alert in alerts.Items)

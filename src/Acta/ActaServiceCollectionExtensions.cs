@@ -92,14 +92,11 @@ public static class ActaServiceCollectionExtensions
     }
 
     /// <summary>
-    /// The operator facade and every group with a public interface, groups in alphabetical order: each group's handlers,
-    /// its shared helpers, then its operations class and interface.
+    /// Every group with a public interface, groups in alphabetical order: each group's handlers, its shared helpers, then
+    /// its operations class. <see cref="IJobs"/> is the one interface the container resolves, and reaches the other groups.
     /// </summary>
     private static void AddOperations(IServiceCollection services)
     {
-        // Application code injects IJobs alone; dashboards, CLIs, and operator hosts inject IActaOperations.
-        services.TryAddSingleton<IActaOperations, ActaOperations>();
-
         services.TryAddSingleton<AcknowledgeAlertHandler>();
         services.TryAddSingleton<ListAlertableEventsHandler>();
         services.TryAddSingleton<GetAlertFloorHandler>();
@@ -113,7 +110,6 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<ResolveAlertsHandler>();
         services.TryAddSingleton<UpdateAlertDeliveryHandler>();
         services.TryAddSingleton<AlertsOperations>();
-        services.TryAddSingleton<IAlerts>(sp => sp.GetRequiredService<AlertsOperations>());
 
         services.TryAddSingleton<ListDefinitionContractsHandler>();
         services.TryAddSingleton<ListDefinitionManifestsHandler>();
@@ -127,7 +123,6 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<CancelDefinitionJobsHandler>();
         services.TryAddSingleton<UpdateDefinitionOverridesHandler>();
         services.TryAddSingleton<DefinitionsOperations>();
-        services.TryAddSingleton<IDefinitions>(sp => sp.GetRequiredService<DefinitionsOperations>());
 
         services.TryAddSingleton<CancelJobHandler>();
         services.TryAddSingleton<EnqueueJobHandler>();
@@ -166,7 +161,6 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<ListJobsHandler>();
         services.TryAddSingleton<RegisterLedgerHandler>();
         services.TryAddSingleton<LedgerOperations>();
-        services.TryAddSingleton<ILedger>(sp => sp.GetRequiredService<LedgerOperations>());
 
         services.TryAddSingleton<GetNamespaceHandler>();
         services.TryAddSingleton<ListNamespacesHandler>();
@@ -174,7 +168,6 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<SuspendNamespaceHandler>();
         services.TryAddSingleton<UpdateNamespaceHandler>();
         services.TryAddSingleton<NamespacesOperations>();
-        services.TryAddSingleton<INamespaces>(sp => sp.GetRequiredService<NamespacesOperations>());
 
         services.TryAddSingleton<ConsumeOutboxSignalHandler>();
         services.TryAddSingleton<DiscardOutboxHandler>();
@@ -185,7 +178,6 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<PlanOutboxSignalHandler>();
         services.TryAddSingleton<RequeueOutboxHandler>();
         services.TryAddSingleton<OutboxOperations>();
-        services.TryAddSingleton<IOutbox>(sp => sp.GetRequiredService<OutboxOperations>());
 
         services.TryAddSingleton<ListScheduleStatesHandler>();
         services.TryAddSingleton<ListDueSchedulesHandler>();
@@ -200,7 +192,6 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<ResumeScheduleHandler>();
         services.TryAddSingleton<TriggerScheduleHandler>();
         services.TryAddSingleton<SchedulesOperations>();
-        services.TryAddSingleton<ISchedules>(sp => sp.GetRequiredService<SchedulesOperations>());
 
         services.TryAddSingleton<ArchiveCalendarHandler>();
         services.TryAddSingleton<GetCalendarPublicationHandler>();
@@ -216,7 +207,6 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<ListCalendarsHandler>();
         services.TryAddSingleton<SaveCalendarDraftHandler>();
         services.TryAddSingleton<CalendarsOperations>();
-        services.TryAddSingleton<ICalendars>(sp => sp.GetRequiredService<CalendarsOperations>());
 
         services.TryAddSingleton<ListTagsHandler>();
         services.TryAddSingleton<RemoveTagHandler>();
@@ -224,7 +214,6 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<GetTagTargetHandler>();
         services.TryAddSingleton<UpsertTagHandler>();
         services.TryAddSingleton<TagsOperations>();
-        services.TryAddSingleton<ITags>(sp => sp.GetRequiredService<TagsOperations>());
 
         services.TryAddSingleton<GetTenantHandler>();
         services.TryAddSingleton<GetTenantNameHandler>();
@@ -234,7 +223,6 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<SuspendTenantHandler>();
         services.TryAddSingleton<UpdateTenantHandler>();
         services.TryAddSingleton<TenantsOperations>();
-        services.TryAddSingleton<ITenants>(sp => sp.GetRequiredService<TenantsOperations>());
 
         services.TryAddSingleton<ExtendWorkerLeasesHandler>();
         services.TryAddSingleton<GetWorkerHandler>();
@@ -244,7 +232,6 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<StartWorkerHandler>();
         services.TryAddSingleton<StopWorkerHandler>();
         services.TryAddSingleton<WorkersOperations>();
-        services.TryAddSingleton<IWorkers>(sp => sp.GetRequiredService<WorkersOperations>());
     }
 
     /// <summary>The groups only the engine calls, in the same order as <see cref="AddOperations"/>.</summary>
@@ -403,7 +390,7 @@ public static class ActaServiceCollectionExtensions
         {
             services.AddSingleton(sp => new OutboxRelayRegistry(
                 builder.Workers,
-                sp.GetRequiredService<JobsOperations>(),
+                sp.GetRequiredService<JobsOperations>,
                 sp.GetService<ILoggerFactory>()
             ));
         }

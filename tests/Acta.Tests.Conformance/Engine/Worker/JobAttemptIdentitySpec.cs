@@ -36,7 +36,7 @@ public sealed class JobAttemptIdentitySpec : ActaRuntimeTestBase<ConformanceFixt
 
         Assert.Equal(JobStatusCode.Succeeded, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
 
-        var notes = await Operations.Ledger.ListEventsAsync(
+        var notes = await Jobs.Ledger.ListEventsAsync(
             new ListEventsQuery(Job: enqueued.JobRef, EventCode: EventCode.JobNoteRecorded, PageSize: 50),
             ct
         );
@@ -55,7 +55,7 @@ public sealed class JobAttemptIdentitySpec : ActaRuntimeTestBase<ConformanceFixt
 
         // The worker the handler named is the one running it, which is what makes the value usable for
         // correlating handler logs with the ledger's worker rows.
-        var workers = await Operations.Workers.ListAsync(new ListWorkersQuery(JobNamespace: TestNamespace), ct);
+        var workers = await Jobs.Workers.ListAsync(new ListWorkersQuery(JobNamespace: TestNamespace), ct);
         var worker = Assert.Single(workers.Items);
         Assert.All(identities, pair => Assert.Equal(worker.WorkerId, pair.Read.WorkerId));
     }

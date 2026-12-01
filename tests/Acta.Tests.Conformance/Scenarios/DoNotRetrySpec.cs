@@ -91,8 +91,8 @@ public sealed class DoNotRetrySpec : ActaTestBase<ConformanceFixture>
         var ct = TestContext.Current.CancellationToken;
         await using var host = await StartHostAsync(static j => j.DoNotRetry<ArgumentException>(), ct);
         var lookup = new ScheduleLookup(TestNamespace, "do-not-retry-scheduled", "default");
-        Assert.Equal(ControlAction.Applied, (await host.Operations.Schedules.TriggerAsync(lookup, ct: ct)).Action);
-        var slot = (await host.Operations.Schedules.GetAsync(lookup, ct))!.JobRef!.Value;
+        Assert.Equal(ControlAction.Applied, (await host.Jobs.Schedules.TriggerAsync(lookup, ct: ct)).Action);
+        var slot = (await host.Jobs.Schedules.GetAsync(lookup, ct))!.JobRef!.Value;
 
         Assert.Equal(ActaRunStatus.Failed, await host.RunOnceAsync(slot, ct));
 
@@ -128,7 +128,7 @@ public sealed class DoNotRetrySpec : ActaTestBase<ConformanceFixture>
         Assert.Empty(await EventsAsync(host, enqueued.JobId, EventCode.JobExecutionFailed, ct));
     }
 
-    private Task<EnqueueJobResponse> EnqueueAsync(IActaTestHost host, string jobName, CancellationToken ct) =>
+    private Task<JobHandle> EnqueueAsync(IActaTestHost host, string jobName, CancellationToken ct) =>
         host.Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, jobName, JobPayload.None), ct);
 
     private static async Task<IReadOnlyList<EventEntity>> EventsAsync(

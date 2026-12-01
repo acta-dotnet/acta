@@ -41,7 +41,7 @@ public static class ChaosCase
         var jobs = host.Services.GetRequiredService<IJobs>();
         foreach (var tenant in Tenants)
         {
-            await host.Services.GetRequiredService<IActaOperations>().Tenants.RegisterAsync(tenant, tenant, ct: ct);
+            await jobs.Tenants.RegisterAsync(tenant, tenant, ct: ct);
         }
         var executors = scenario.Executors;
         var workers = scenario.Workers[environment.Provider];

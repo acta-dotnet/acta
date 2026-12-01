@@ -65,7 +65,7 @@ public sealed class PurgeExpiredEventsSpec : ActaRuntimeTestBase<ConformanceFixt
     {
         var ct = TestContext.Current.CancellationToken;
         var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
-        var tenants = Services.GetRequiredService<ITenants>();
+        var tenants = Services.GetRequiredService<IJobs>().Tenants;
         var key = Unique("retention-tenant");
         var tenantId = (await tenants.RegisterAsync(key, null, null, ct)).TenantId;
 

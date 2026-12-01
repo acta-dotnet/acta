@@ -17,7 +17,7 @@ namespace Acta.Tests.Conformance.Operations.Tenants;
 )]
 public sealed class ListTenantsSpec : ActaStorageTestBase<ConformanceFixture>
 {
-    private ITenants Tenants => Services.GetRequiredService<ITenants>();
+    private ITenants Tenants => Services.GetRequiredService<IJobs>().Tenants;
 
     [Fact(DisplayName = "Walking the cursor visits a registered tenant once with no duplicates")]
     public async Task Contains_registered_tenant_with_no_duplicates()

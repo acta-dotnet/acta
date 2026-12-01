@@ -59,7 +59,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         await using var other = await HeldNamespaceAsync(ct);
 
         // Work the checks below act on, made before the hold so only the operation under test runs inside it.
-        var tenant = (await Services.GetRequiredService<ITenants>().RegisterAsync(Unique("tenant"), ct: ct)).TenantName;
+        var tenant = (await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(Unique("tenant"), ct: ct)).TenantName;
         var failed = await Jobs.EnqueueAsync(Request("on-final-failure-probe", null), ct);
         await RunToEndAsync(failed, ct);
         var alertsOwner = await EnqueueAndRunAsync("add-numbers", new AddNumbers(1, 2), ct);
@@ -68,7 +68,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         var forReset = await Jobs.EnqueueAsync(Request("add-numbers", new AddNumbers(2, 2)) with { DelaySeconds = 3600 }, ct);
         var resetFence = await ExecutionFenceStaging.ExecutingAsync(Db, forReset.JobId, ct);
         // The recurring job's schedule comes due a minute ago, so admission has an occurrence to settle.
-        var schedules = Services.GetRequiredService<ISchedules>();
+        var schedules = Services.GetRequiredService<IJobs>().Schedules;
         var recurring = new ScheduleLookup(TestNamespace, "recurring-ping", "every-5-minutes");
         var slot = await ScheduleTestOps.SlotIdAsync(Db, NamespaceId, "recurring-ping", ct);
         var due = DateTime.UtcNow.AddMinutes(-1);
@@ -78,7 +78,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
             .UpdateOnlyAsync(() => new ScheduleStateEntity { NextOccurrenceAtUtc = due, NextEvaluationAtUtc = due }, ct);
         // A finished, tagged job past its retention, so the sweep deletes a job and its tags.
         var expired = await EnqueueAndRunAsync("add-numbers", new AddNumbers(4, 4), ct);
-        await Services.GetRequiredService<ITags>().UpsertAsync(TagTarget.ForJob(expired), new TagInput("isolation", "expired"), ct);
+        await Services.GetRequiredService<IJobs>().Tags.UpsertAsync(TagTarget.ForJob(expired), new TagInput("isolation", "expired"), ct);
         await Db.From<JobStateEntity>()
             .Where(r => r.Id == expired.JobId)
             .UpdateOnlyAsync(() => new JobStateEntity { RetentionUntilUtc = DateTime.UtcNow.AddDays(-1) }, ct);
@@ -192,8 +192,8 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         await other.ReleaseAsync(ct);
 
         var projected = await Services
-            .GetRequiredService<IAlerts>()
-            .ListAsync(new ListAlertsQuery(TestNamespace, JobLookup.ById(failed.JobId)), ct);
+            .GetRequiredService<IJobs>()
+            .Alerts.ListAsync(new ListAlertsQuery(TestNamespace, JobLookup.ById(failed.JobId)), ct);
         Assert.True(projected.Items.Count > 0, "the alerts pass projected no alert for the failed job");
     }
 
@@ -234,7 +234,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         var ct = TestContext.Current.CancellationToken;
         await using var other = await HeldNamespaceAsync(ct);
 
-        var definitions = Services.GetRequiredService<IDefinitions>();
+        var definitions = Services.GetRequiredService<IJobs>().Definitions;
         var completed = await EnqueueAndRunAsync("add-numbers", new AddNumbers(1, 2), ct);
         var definitionVersion = (await definitions.GetAsync(TestNamespace, "add-numbers", ct))!.Version;
         var retireVersion = (await definitions.GetAsync(TestNamespace, "job-note", ct))!.Version;
@@ -270,7 +270,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
             Applied(updated.Action, "overrides update");
         });
         await other.Check("deploy", t => CatalogTestOps.DeployAsync(Services, t));
-        var schedules = Services.GetRequiredService<ISchedules>();
+        var schedules = Services.GetRequiredService<IJobs>().Schedules;
         await other.Check("trigger a schedule", async t => Applied((await schedules.TriggerAsync(schedule, ct: t)).Action, "trigger"));
         await other.Check("pause and resume a schedule", async t =>
         {
@@ -283,7 +283,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         await other.Check("deploy and record the version", t =>
             Services.GetRequiredService<CatalogDeployer>().DeployAsync(force: false, dryRun: false, t)
         );
-        var namespaces = Services.GetRequiredService<INamespaces>();
+        var namespaces = Services.GetRequiredService<IJobs>().Namespaces;
         await other.Check("update, suspend, and resume the namespace", async t =>
         {
             var version = (await namespaces.GetAsync(TestNamespace, t))!.Version;
@@ -291,7 +291,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
             Applied((await namespaces.SuspendAsync(TestNamespace, ct: t)).Action, "namespace suspend");
             Applied((await namespaces.ResumeAsync(TestNamespace, ct: t)).Action, "namespace resume");
         });
-        var tenants = Services.GetRequiredService<ITenants>();
+        var tenants = Services.GetRequiredService<IJobs>().Tenants;
         await other.Check("register, update, suspend, and resume a tenant", async t =>
         {
             var tenant = (await tenants.RegisterAsync(Unique("tenant"), ct: t)).TenantName;
@@ -303,7 +303,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         await other.Check("tag a job, a definition, and the namespace, and replace the namespace's tags", async t =>
         {
             await TagAsync(Services, TestNamespace, completed, t);
-            var tags = Services.GetRequiredService<ITags>();
+            var tags = Services.GetRequiredService<IJobs>().Tags;
             Applied(
                 (await tags.ReplaceAsync(TagTarget.ForNamespace(TestNamespace), [new TagInput("isolation", "replaced")], t)).Action,
                 "tag replace"
@@ -313,9 +313,9 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         {
             var calendar = new CalendarLookup(TestNamespace, Unique("calendar"));
             await PublishCalendarAsync(Services, calendar, t);
-            Applied((await Services.GetRequiredService<ICalendars>().ArchiveAsync(calendar, ct: t)).Action, "calendar archive");
+            Applied((await Services.GetRequiredService<IJobs>().Calendars.ArchiveAsync(calendar, ct: t)).Action, "calendar archive");
         });
-        var alerts = Services.GetRequiredService<IAlerts>();
+        var alerts = Services.GetRequiredService<IJobs>().Alerts;
         await other.Check("acknowledge and resolve an alert", async t =>
         {
             Applied((await alerts.AcknowledgeAsync(alert, ct: t)).Action, "alert acknowledge");
@@ -349,8 +349,8 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         await TagAsync(Services, TestNamespace, completed, ct);
         var calendar = new CalendarLookup(TestNamespace, Unique("calendar"));
         await PublishCalendarAsync(Services, calendar, ct);
-        var tenant = (await Services.GetRequiredService<ITenants>().RegisterAsync(Unique("tenant"), ct: ct)).TenantName;
-        var workers = Services.GetRequiredService<IWorkers>();
+        var tenant = (await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(Unique("tenant"), ct: ct)).TenantName;
+        var workers = Services.GetRequiredService<IJobs>().Workers;
         var worker = (await workers.ListAsync(new ListWorkersQuery(TestNamespace), ct)).Items[0].WorkerRef;
 
         await other.HoldAsync(ct);
@@ -370,7 +370,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
             Assert.NotNull(await Jobs.GetCheckpointValueAsync(waiting.JobRef, CheckpointKindCode.Variable, "ran.before", t))
         );
         await other.Check("map a job's lineage", async t => Assert.NotNull(await Jobs.GetLineageMapAsync(parent, ct: t)));
-        var definitions = Services.GetRequiredService<IDefinitions>();
+        var definitions = Services.GetRequiredService<IJobs>().Definitions;
         await other.Check("read a definition", async t => Assert.NotNull(await definitions.GetAsync(TestNamespace, "add-numbers", t)));
         await other.Check("read a definition's input template", async t =>
             Assert.NotNull(await definitions.GetInputTemplateAsync(TestNamespace, "add-numbers", t))
@@ -389,34 +389,38 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         await other.Check("read a definition's performance", async t =>
             Assert.NotNull(await definitions.GetPerformanceAsync(performance, t))
         );
-        var schedules = Services.GetRequiredService<ISchedules>();
+        var schedules = Services.GetRequiredService<IJobs>().Schedules;
         await other.Check("read a schedule", async t =>
             Assert.NotNull(await schedules.GetAsync(new ScheduleLookup(TestNamespace, "recurring-ping", "every-5-minutes"), t))
         );
         await other.Check("list the namespace's schedules", t =>
             schedules.ListAsync(new ListSchedulesQuery(JobNamespace: TestNamespace, IncludeTotal: true), t)
         );
-        var alerts = Services.GetRequiredService<IAlerts>();
+        var alerts = Services.GetRequiredService<IJobs>().Alerts;
         await other.Check("read an alert", async t => Assert.NotNull(await alerts.GetAsync(alert, t)));
         await other.Check("list the namespace's alerts", t =>
             alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace, IncludeTotal: true), t)
         );
         await other.Check("list the namespace's jobs", t =>
-            Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, IncludeTotal: true), t)
+            Jobs.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, IncludeTotal: true), t)
         );
         await other.Check("list the namespace's events", t =>
-            Operations.Ledger.ListEventsAsync(new ListEventsQuery(JobNamespace: TestNamespace), t)
+            Jobs.Ledger.ListEventsAsync(new ListEventsQuery(JobNamespace: TestNamespace), t)
         );
-        await other.Check("read the namespace's overview", t => Operations.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace), t));
+        await other.Check("read the namespace's overview", t => Jobs.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace), t));
         await other.Check("list the namespace's workers", t =>
             workers.ListAsync(new ListWorkersQuery(TestNamespace, IncludeTotal: true), t)
         );
         await other.Check("read a worker", async t => Assert.NotNull(await workers.GetAsync(worker, t)));
         await other.Check("list the namespace's tags", t =>
-            Services.GetRequiredService<ITags>().ListAsync(new ListTagsQuery(TagTarget.ForNamespace(TestNamespace), IncludeTotal: true), t)
+            Services
+                .GetRequiredService<IJobs>()
+                .Tags.ListAsync(new ListTagsQuery(TagTarget.ForNamespace(TestNamespace), IncludeTotal: true), t)
         );
-        await other.Check("read a tenant", async t => Assert.NotNull(await Services.GetRequiredService<ITenants>().GetAsync(tenant, t)));
-        var calendars = Services.GetRequiredService<ICalendars>();
+        await other.Check("read a tenant", async t =>
+            Assert.NotNull(await Services.GetRequiredService<IJobs>().Tenants.GetAsync(tenant, t))
+        );
+        var calendars = Services.GetRequiredService<IJobs>().Calendars;
         await other.Check("read a calendar", async t => Assert.NotNull(await calendars.GetAsync(calendar, ct: t)));
         await other.Check("list a calendar's versions", t =>
             calendars.ListVersionsAsync(new ListCalendarVersionsQuery(calendar, IncludeTotal: true), t)
@@ -472,14 +476,14 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
             "isolation-" + jobId.ToString(CultureInfo.InvariantCulture),
             ct
         );
-        return (await services.GetRequiredService<IAlerts>().ListAsync(new ListAlertsQuery(jobNamespace, JobLookup.ById(jobId)), ct))
+        return (await services.GetRequiredService<IJobs>().Alerts.ListAsync(new ListAlertsQuery(jobNamespace, JobLookup.ById(jobId)), ct))
             .Items[0]
             .AlertRef;
     }
 
     private static async Task TagAsync(IServiceProvider services, string jobNamespace, EnqueueJobResponse job, CancellationToken ct)
     {
-        var tags = services.GetRequiredService<ITags>();
+        var tags = services.GetRequiredService<IJobs>().Tags;
         Applied((await tags.UpsertAsync(TagTarget.ForJob(job), new TagInput("isolation", "job"), ct)).Action, "job tag");
         Applied(
             (await tags.UpsertAsync(TagTarget.ForDefinition(jobNamespace, "add-numbers"), new TagInput("isolation"), ct)).Action,
@@ -497,7 +501,7 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         int latestVersion = 0
     )
     {
-        var calendars = services.GetRequiredService<ICalendars>();
+        var calendars = services.GetRequiredService<IJobs>().Calendars;
         var at = DateTime.UtcNow.Date.AddDays(30 + latestVersion).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
         var draft = await calendars.SaveDraftAsync(
             calendar,

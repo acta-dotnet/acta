@@ -16,7 +16,7 @@ internal static class GetJobDetailEndpoint
             {
                 var job = RouteKeys.Job(http);
                 var snapshot = await call.Jobs.GetAsync(job, call.Ct) ?? throw new TargetNotFoundException("Job", job.NotFoundHint());
-                return await GetJobDetailResponse.ComposeAsync(call.Jobs, call.Operations, snapshot, call.Ct);
+                return await GetJobDetailResponse.ComposeAsync(call.Jobs, snapshot, call.Ct);
             }
         );
 }

@@ -44,8 +44,7 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 await jobs.EnqueueAsync(new CheckDiskSpace("db-server", FreePercent: 4));
 await Task.Delay(800);
 
-var queries = host.Services.GetRequiredService<IActaOperations>();
-var alerts = await queries.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "alert-channel"));
+var alerts = await jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "alert-channel"));
 foreach (var alert in alerts.Items)
 {
     Console.WriteLine($"alert [{alert.Severity}] {alert.Title} -> channel '{alert.ChannelName}'");

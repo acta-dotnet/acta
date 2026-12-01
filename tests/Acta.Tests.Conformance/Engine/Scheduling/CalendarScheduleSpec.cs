@@ -98,9 +98,9 @@ public sealed class CalendarScheduleSpec : ActaRuntimeTestBase<ConformanceFixtur
 
     private DateTime Start { get; set; }
 
-    private ISchedules Schedules => Services.GetRequiredService<IActaOperations>().Schedules;
+    private ISchedules Schedules => Services.GetRequiredService<IJobs>().Schedules;
 
-    private ICalendars Calendars => Services.GetRequiredService<IActaOperations>().Calendars;
+    private ICalendars Calendars => Services.GetRequiredService<IJobs>().Calendars;
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {

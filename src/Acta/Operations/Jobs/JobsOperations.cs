@@ -13,6 +13,7 @@ internal sealed class JobsOperations(
     IWorkerWakeup wakeup,
     GetJobIdHandler getJobId,
     GetJobHandler getJob,
+    ListJobsHandler listJobs,
     ExplainJobHandler explainJob,
     GetJobLineageMapHandler getJobLineageMap,
     GetJobStatusHandler getJobStatus,
@@ -34,25 +35,40 @@ internal sealed class JobsOperations(
     ClearJobSignalHandler clearJobSignal,
     ResetJobStateHandler resetJobState,
     ListJobsByRefHandler listJobsByRef,
-    IDbSession session
+    IDbSession session,
+    SelectedProvider provider,
+    AlertsOperations alerts,
+    CalendarsOperations calendars,
+    DefinitionsOperations definitions,
+    LedgerOperations ledger,
+    NamespacesOperations namespaces,
+    OutboxOperations outbox,
+    SchedulesOperations schedules,
+    TagsOperations tags,
+    TenantsOperations tenants,
+    WorkersOperations workers
 ) : IJobs
 {
-    public Task<EnqueueJobResponse> EnqueueAsync(EnqueueJobRequest request, CancellationToken ct = default) =>
-        enqueueJob.HandleAsync(new EnqueueJobCommand(request), ct);
+    public async Task<JobHandle> EnqueueAsync(EnqueueJobRequest request, CancellationToken ct = default)
+    {
+        // The handle carries the committed id, so each of its verbs is one round trip.
+        var enqueued = await enqueueJob.HandleAsync(new EnqueueJobCommand(request), ct);
+        return new JobHandle(this, enqueued.JobId, enqueued.JobRef, enqueued.Action);
+    }
 
     public Task<JobHandle> EnqueueAsync<TInput>(
         TInput input,
         Action<JobEnqueueOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
-        where TInput : notnull => HandleAsync(routing.FromInput(input, Options(configure)), ct);
+        where TInput : notnull => EnqueueAsync(routing.FromInput(input, Options(configure)), ct);
 
     public Task<JobHandle> EnqueueAsync<TInput>(
         JobCall<TInput> job,
         Action<JobEnqueueOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
-        where TInput : notnull => HandleAsync(routing.FromCall(job, Options(configure)), ct);
+        where TInput : notnull => EnqueueAsync(routing.FromCall(job, Options(configure)), ct);
 
     public Task<JobHandle<TResult>> EnqueueAsync<TInput, TResult>(
         JobCall<TInput, TResult> job,
@@ -130,6 +146,8 @@ internal sealed class JobsOperations(
             : null;
 
     public Task<GetJobResponse?> GetAsync(JobLookup job, CancellationToken ct = default) => getJob.HandleAsync(new GetJobQuery(job), ct);
+
+    public Task<ListJobsResponse> ListAsync(ListJobsQuery query, CancellationToken ct = default) => listJobs.HandleAsync(query, ct);
 
     public Task<ExplainJobResponse?> ExplainAsync(JobLookup job, CancellationToken ct = default) =>
         explainJob.HandleAsync(new ExplainJobQuery(job), ct);
@@ -282,6 +300,28 @@ internal sealed class JobsOperations(
         CancellationToken ct = default
     ) => clearJobSignal.HandleAsync(new ClearJobSignalCommand(job, name, actor), ct);
 
+    public ISchedules Schedules => schedules;
+
+    public ICalendars Calendars => calendars;
+
+    public IDefinitions Definitions => definitions;
+
+    public IWorkers Workers => workers;
+
+    public IAlerts Alerts => alerts;
+
+    public ITenants Tenants => tenants;
+
+    public INamespaces Namespaces => namespaces;
+
+    public ITags Tags => tags;
+
+    public IOutbox Outbox => outbox;
+
+    public ILedger Ledger => ledger;
+
+    public DbProvider Provider => provider.Provider;
+
     /// <summary>
     /// Cancels the non-terminal descendants of a job its own handler cancelled, stamped as an ancestor's cancellation by
     /// the system actor. Wakes every worker namespace once if a cancel promoted a lane member.
@@ -341,13 +381,6 @@ internal sealed class JobsOperations(
 
     internal Task<ListJobsByRefResponse> ListJobsByRefAsync(IReadOnlyList<Guid> jobRefs, CancellationToken ct) =>
         listJobsByRef.HandleAsync(new ListJobsByRefQuery(jobRefs), ct);
-
-    // A typed enqueue's handle carries the committed id, so each of its verbs is one round trip.
-    private async Task<JobHandle> HandleAsync(EnqueueJobRequest request, CancellationToken ct)
-    {
-        var enqueued = await EnqueueAsync(request, ct);
-        return new JobHandle(this, enqueued.JobId, enqueued.JobRef, enqueued.Action);
-    }
 
     private async Task<JobHandle<TResult>> HandleAsync<TResult>(EnqueueJobRequest request, CancellationToken ct)
         where TResult : notnull

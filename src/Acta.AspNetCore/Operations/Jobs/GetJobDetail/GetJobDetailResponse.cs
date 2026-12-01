@@ -48,19 +48,14 @@ internal sealed record GetJobDetailResponse(
     /// GetIdAsync. Eligible workers are fetched only while the job is claimable, matching the
     /// dashboard's own <c>status === 'ready'</c> gate.
     /// </summary>
-    public static async Task<GetJobDetailResponse> ComposeAsync(
-        IJobs jobs,
-        IActaOperations operations,
-        GetJobResponse job,
-        CancellationToken ct
-    )
+    public static async Task<GetJobDetailResponse> ComposeAsync(IJobs jobs, GetJobResponse job, CancellationToken ct)
     {
         var byId = JobLookup.ById(job.JobId);
 
         var checkpoints = await jobs.ListCheckpointsAsync(new ListJobCheckpointsQuery(byId, IncludeTotal: true), ct);
         var explain = await jobs.ExplainAsync(byId, ct);
         var lineage = await jobs.GetLineageMapAsync(byId, new GetJobLineageMapOptions(ChildLimit), ct);
-        var schedules = await operations.Schedules.ListAsync(
+        var schedules = await jobs.Schedules.ListAsync(
             new ListSchedulesQuery(
                 JobNamespace: job.JobNamespace,
                 JobName: job.JobName,
@@ -70,12 +65,12 @@ internal sealed record GetJobDetailResponse(
             ),
             ct
         );
-        var definition = await operations.Definitions.GetAsync(job.JobNamespace, job.JobName, ct);
+        var definition = await jobs.Definitions.GetAsync(job.JobNamespace, job.JobName, ct);
         // Every worker in the namespace, not just the live ones: the "why isn't this running?" panel
         // needs the whole set to tell "no workers at all" from "workers, none of them active".
         var workers =
             job.Status == JobStatusCode.Ready
-                ? await operations.Workers.ListAsync(
+                ? await jobs.Workers.ListAsync(
                     new ListWorkersQuery(JobNamespace: job.JobNamespace, PageSize: WorkerPageSize, IncludeTotal: true),
                     ct
                 )

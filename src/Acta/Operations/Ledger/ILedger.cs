@@ -1,15 +1,12 @@
 namespace Acta;
 
 /// <summary>
-/// Cross-resource reads over the ledger: the job list, its audit trail, the aggregate health snapshot, and which
-/// ledger the database is. Reached through <see cref="IActaOperations.Ledger"/>. Single-job reads stay on
-/// <see cref="IJobs"/> (lookup-addressed); per-resource lists stay on their own domains.
+/// Cross-resource reads over the ledger: its audit trail, the aggregate health snapshot, and which ledger the database
+/// is. Reached through <see cref="IJobs.Ledger"/>. The job reads and the job list stay on <see cref="IJobs"/>;
+/// per-resource lists stay on their own domains.
 /// </summary>
 public interface ILedger
 {
-    /// <summary>List jobs newest first, optionally filtered by namespace, status, definition, tenant, correlation id, or tags.</summary>
-    Task<ListJobsResponse> ListJobsAsync(ListJobsQuery query, CancellationToken ct = default);
-
     /// <summary>List audit events newest first, optionally scoped to a job, lineage, namespace, or event code.</summary>
     Task<ListEventsResponse> ListEventsAsync(ListEventsQuery query, CancellationToken ct = default);
 

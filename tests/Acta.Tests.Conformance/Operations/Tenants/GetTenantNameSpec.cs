@@ -14,7 +14,7 @@ namespace Acta.Tests.Conformance.Operations.Tenants;
 )]
 public sealed class GetTenantNameSpec : ActaStorageTestBase<ConformanceFixture>
 {
-    private ITenants Tenants => Services.GetRequiredService<ITenants>();
+    private ITenants Tenants => Services.GetRequiredService<IJobs>().Tenants;
 
     private async Task<string?> ReadAsync(int tenantId, CancellationToken ct) =>
         (await Services.GetRequiredService<GetTenantNameHandler>().HandleAsync(new GetTenantNameQuery(tenantId), ct))?.TenantName;

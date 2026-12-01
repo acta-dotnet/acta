@@ -29,10 +29,7 @@ public sealed class GetScheduleFiringSpec : ActaStorageTestBase<ConformanceFixtu
         var jobName = Unique("firing");
         var slotId = await RegisterAsync(jobName, DateTime.UtcNow.AddHours(6), ct);
         var lookup = new ScheduleLookup(TestNamespace, jobName, "only");
-        Assert.Equal(
-            ControlAction.Applied,
-            (await Services.GetRequiredService<IActaOperations>().Schedules.TriggerAsync(lookup, ct: ct)).Action
-        );
+        Assert.Equal(ControlAction.Applied, (await Services.GetRequiredService<IJobs>().Schedules.TriggerAsync(lookup, ct: ct)).Action);
         var fence = await ExecutionFenceStaging.ExecutingAsync(Db, slotId, ct);
 
         var read = await ReadAsync(fence, ct);

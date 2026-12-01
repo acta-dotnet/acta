@@ -26,7 +26,7 @@ internal static class DefinitionsEndpoints
                 IncludeTotal: query.Bool("includeTotal") ?? false,
                 Tags: query.Tags()
             ),
-            static (call, query) => call.Operations.Definitions.ListAsync(query, call.Ct),
+            static (call, query) => call.Jobs.Definitions.ListAsync(query, call.Ct),
             [
                 new QueryParameterDoc("jobNamespace", QueryParameterKind.String, "Only definitions registered in this namespace."),
                 new QueryParameterDoc("nameContains", QueryParameterKind.String, "Case-insensitive substring match on the job name."),
@@ -47,7 +47,7 @@ internal static class DefinitionsEndpoints
             "Read one job definition and its effective policy",
             "Definition",
             ActaApiJsonContext.Relaxed.GetDefinitionResponse,
-            static (http, call) => call.Operations.Definitions.GetAsync(Key(http).Namespace, Key(http).Name, call.Ct)
+            static (http, call) => call.Jobs.Definitions.GetAsync(Key(http).Namespace, Key(http).Name, call.Ct)
         );
         // The enqueue form's shape hint. A job this host never registered is the 404, which the form reads as no template.
         reads.MapDetail(
@@ -56,7 +56,7 @@ internal static class DefinitionsEndpoints
             "Read a JSON template of the definition's input",
             "Input template",
             ActaApiJsonContext.Relaxed.GetDefinitionInputTemplateResponse,
-            static (http, call) => call.Operations.Definitions.GetInputTemplateAsync(Key(http).Namespace, Key(http).Name, call.Ct)
+            static (http, call) => call.Jobs.Definitions.GetInputTemplateAsync(Key(http).Namespace, Key(http).Name, call.Ct)
         );
         reads
             .MapDetail(
@@ -70,7 +70,7 @@ internal static class DefinitionsEndpoints
                         (FromUtc: query.DateTime("fromUtc"), ToUtc: query.DateTime("toUtc"), IntervalSeconds: query.Int("intervalSeconds"))
                     )
                         is { FromUtc: { } fromUtc, ToUtc: { } toUtc, IntervalSeconds: { } intervalSeconds }
-                        ? call.Operations.Definitions.GetPerformanceAsync(
+                        ? call.Jobs.Definitions.GetPerformanceAsync(
                             new GetDefinitionPerformanceQuery(Key(http).Namespace, Key(http).Name, fromUtc, toUtc, intervalSeconds),
                             call.Ct
                         )
@@ -93,8 +93,7 @@ internal static class DefinitionsEndpoints
             "definition",
             ActaPermissions.Admin,
             static http => TagTarget.ForDefinition(Key(http).Namespace, Key(http).Name),
-            static async (http, call) =>
-                await call.Operations.Definitions.GetAsync(Key(http).Namespace, Key(http).Name, call.Ct) is not null
+            static async (http, call) => await call.Jobs.Definitions.GetAsync(Key(http).Namespace, Key(http).Name, call.Ct) is not null
         );
 
         controls.MapUpdate(
@@ -107,7 +106,7 @@ internal static class DefinitionsEndpoints
             [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             Key,
             static (call, key) =>
-                call.Operations.Definitions.UpdateOverridesAsync(
+                call.Jobs.Definitions.UpdateOverridesAsync(
                     key.Namespace,
                     key.Name,
                     call.Body!.ExpectedVersion
@@ -128,7 +127,7 @@ internal static class DefinitionsEndpoints
             [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             Key,
             static (call, key) =>
-                call.Operations.Definitions.RetireAsync(
+                call.Jobs.Definitions.RetireAsync(
                     key.Namespace,
                     key.Name,
                     call.Body!.ExpectedVersion ?? throw new InvalidControlException("Invalid request.", "expectedVersion is required."),

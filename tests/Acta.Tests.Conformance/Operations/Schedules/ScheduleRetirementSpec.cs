@@ -171,11 +171,11 @@ public sealed class ScheduleRetirementSpec : ActaRuntimeTestBase<ConformanceFixt
 
     private async Task RetireAsync(string jobName, CancellationToken ct)
     {
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, jobName, ct);
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, jobName, ct);
         Assert.NotNull(definition);
         Assert.Equal(
             ControlAction.Applied,
-            (await Operations.Definitions.RetireAsync(TestNamespace, jobName, definition!.Version, ct: ct)).Action
+            (await Jobs.Definitions.RetireAsync(TestNamespace, jobName, definition!.Version, ct: ct)).Action
         );
     }
 

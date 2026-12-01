@@ -76,7 +76,7 @@ public sealed class SuspendNamespaceReachSpec : ActaRuntimeTestBase<ConformanceF
         Assert.Equal(0, (await Runtime.AdmitOnceAsync(TestNamespace, ct)).Admitted);
         Assert.All(await StatusesAsync(slots, ct), status => Assert.Equal(JobStatusCode.Idle, status));
 
-        await Operations.Namespaces.ResumeAsync(TestNamespace, ct: ct);
+        await Jobs.Namespaces.ResumeAsync(TestNamespace, ct: ct);
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
         Assert.All(await StatusesAsync(slots, ct), status => Assert.Equal(JobStatusCode.Ready, status));
     }
@@ -95,7 +95,7 @@ public sealed class SuspendNamespaceReachSpec : ActaRuntimeTestBase<ConformanceF
     }
 
     private async Task SuspendAsync(CancellationToken ct) =>
-        Assert.Equal(ControlAction.Applied, (await Operations.Namespaces.SuspendAsync(TestNamespace, "hold", "op-1", ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Namespaces.SuspendAsync(TestNamespace, "hold", "op-1", ct)).Action);
 
     private async Task<List<JobStatusCode>> StatusesAsync(List<long?> jobIds, CancellationToken ct)
     {

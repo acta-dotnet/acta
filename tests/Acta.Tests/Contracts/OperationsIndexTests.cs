@@ -21,7 +21,7 @@ public sealed partial class OperationsIndexTests
 {
     private static readonly string[] Dialects = ["pg", "mssql", "sqlite"];
 
-    // The facades a route or the CLI reaches through: IJobs directly, the rest through IActaOperations.
+    // The facades a route or the CLI reaches through: IJobs directly, the rest through its properties.
     private static readonly string[] Facades =
     [
         "Jobs",

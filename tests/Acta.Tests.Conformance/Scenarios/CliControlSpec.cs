@@ -253,7 +253,6 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         output = new StringWriter();
         return new CliCommandRunner(
             Jobs,
-            Operations,
             [Runtime],
             [TestNamespace],
             output,

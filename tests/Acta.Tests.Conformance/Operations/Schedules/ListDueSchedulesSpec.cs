@@ -57,7 +57,7 @@ public sealed class ListDueSchedulesSpec : ActaStorageTestBase<ConformanceFixtur
 
         var retiredJob = Unique("retired");
         var retiredSlot = await RegisterAsync(retiredJob, [("only", now.AddMinutes(-1))], ct);
-        var definitions = Services.GetRequiredService<IActaOperations>().Definitions;
+        var definitions = Services.GetRequiredService<IJobs>().Definitions;
         var definition = await definitions.GetAsync(TestNamespace, retiredJob, ct);
         Assert.Equal(ControlAction.Applied, (await definitions.RetireAsync(TestNamespace, retiredJob, definition!.Version, ct: ct)).Action);
 

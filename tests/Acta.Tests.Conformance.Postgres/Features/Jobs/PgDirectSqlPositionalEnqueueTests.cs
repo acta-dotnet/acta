@@ -58,7 +58,7 @@ public sealed class PgDirectSqlPositionalEnqueueTests : ActaRuntimeTestBase<PgCo
         );
         Assert.True(read.NextRunAtUtc > read.CreatedAtUtc.AddMinutes(59), $"next run {read.NextRunAtUtc:O} is not an hour out");
 
-        var tags = (await Operations.Tags.ListAsync(new ListTagsQuery(TagTarget.ForJob(JobLookup.ById(first.JobId))), ct)).Items;
+        var tags = (await Jobs.Tags.ListAsync(new ListTagsQuery(TagTarget.ForJob(JobLookup.ById(first.JobId))), ct)).Items;
         Assert.Equal(new ListTagsItem("region", "EU-West"), Assert.Single(tags));
     }
 

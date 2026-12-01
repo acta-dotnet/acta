@@ -60,7 +60,7 @@ public class CliRunnerClipboardTests
         var output = new StringWriter();
         var error = new StringWriter();
         var jobs = new NothingJobs();
-        var runner = new CliCommandRunner(jobs, jobs, [], ["shop"], output, error, clipboard);
+        var runner = new CliCommandRunner(jobs, [], ["shop"], output, error, clipboard);
 
         var exitCode = await runner.RunAsync(
             new CliCommand(CliVerb.Info, Target: null, null, null, null, null, Json: false),
@@ -108,7 +108,7 @@ public class CliRunnerClipboardTests
     {
         var error = new StringWriter();
         var jobs = new NothingJobs();
-        var runner = new CliCommandRunner(jobs, jobs, [], ["shop"], new StringWriter(), error, () =>
+        var runner = new CliCommandRunner(jobs, [], ["shop"], new StringWriter(), error, () =>
             throw new InvalidOperationException("clipboard must not be read")
         );
 
@@ -292,7 +292,7 @@ public class CliRunnerClipboardTests
     {
         var jobs = new NothingJobs();
         var invocation = new CliInvocation(["info", $"job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d@{NothingJobs.RefusedLedger}"], ["shop"]);
-        var services = new ServiceCollection().AddSingleton<IJobs>(jobs).AddSingleton<IActaOperations>(jobs).BuildServiceProvider();
+        var services = new ServiceCollection().AddSingleton<IJobs>(jobs).BuildServiceProvider();
         var error = new StringWriter();
 
         var exit = await new CliCommandHost(invocation, services).RunAsync(
@@ -339,7 +339,7 @@ public class CliRunnerClipboardTests
         var output = new StringWriter();
         var error = new StringWriter();
         var jobs = new NothingJobs();
-        var runner = new CliCommandRunner(jobs, jobs, [], ["shop", "billing"], output, error, () => null);
+        var runner = new CliCommandRunner(jobs, [], ["shop", "billing"], output, error, () => null);
 
         Assert.True(CliCommandParser.TryParse(args, out var command, out var parseError), parseError);
         var exit = await runner.RunAsync(command, TestContext.Current.CancellationToken);
@@ -352,7 +352,7 @@ public class CliRunnerClipboardTests
         var output = new StringWriter();
         var error = new StringWriter();
         var jobs = new NothingJobs();
-        var runner = new CliCommandRunner(jobs, jobs, [], ["shop"], output, error, () =>
+        var runner = new CliCommandRunner(jobs, [], ["shop"], output, error, () =>
             throw new InvalidOperationException("clipboard must not be read")
         );
 
@@ -368,7 +368,7 @@ public class CliRunnerClipboardTests
     public async Task Signal_without_value_raises_presence_only()
     {
         var jobs = new NothingJobs();
-        var runner = new CliCommandRunner(jobs, jobs, [], ["shop"], new StringWriter(), new StringWriter(), () => null);
+        var runner = new CliCommandRunner(jobs, [], ["shop"], new StringWriter(), new StringWriter(), () => null);
 
         var exit = await runner.RunAsync(
             new CliCommand(
@@ -392,7 +392,7 @@ public class CliRunnerClipboardTests
     public async Task Signal_with_value_passes_a_json_payload_through()
     {
         var jobs = new NothingJobs();
-        var runner = new CliCommandRunner(jobs, jobs, [], ["shop"], new StringWriter(), new StringWriter(), () => null);
+        var runner = new CliCommandRunner(jobs, [], ["shop"], new StringWriter(), new StringWriter(), () => null);
         const string json = "{\"approved\":true}";
 
         var exit = await runner.RunAsync(
@@ -421,7 +421,7 @@ public class CliRunnerClipboardTests
     {
         // A raise repeating the signal's first value changed nothing and is no failure, as HTTP answers it 200.
         var jobs = new NothingJobs { SignalAction = answer };
-        var runner = new CliCommandRunner(jobs, jobs, [], ["shop"], new StringWriter(), new StringWriter(), () => null);
+        var runner = new CliCommandRunner(jobs, [], ["shop"], new StringWriter(), new StringWriter(), () => null);
 
         var exit = await runner.RunAsync(
             new CliCommand(
@@ -444,7 +444,7 @@ public class CliRunnerClipboardTests
     {
         var jobs = new NothingJobs();
         var error = new StringWriter();
-        var runner = new CliCommandRunner(jobs, jobs, [], ["shop"], new StringWriter(), error, () => null);
+        var runner = new CliCommandRunner(jobs, [], ["shop"], new StringWriter(), error, () => null);
 
         var exit = await runner.RunAsync(
             new CliCommand(
@@ -501,14 +501,14 @@ public class CliRunnerClipboardTests
         var output = new StringWriter();
         var error = new StringWriter();
         var jobs = new NothingJobs { JobVanishedAfterResolve = vanished };
-        var runner = new CliCommandRunner(jobs, jobs, [], ["shop"], output, error, () => null);
+        var runner = new CliCommandRunner(jobs, [], ["shop"], output, error, () => null);
 
         Assert.True(CliCommandParser.TryParse([verb, NothingJobs.KnownIdempotencyKey], out var command, out var parseError), parseError);
         var exit = await runner.RunAsync(command, TestContext.Current.CancellationToken);
         return (exit, output.ToString(), error.ToString());
     }
 
-    private sealed class NothingJobs : IJobs, IActaOperations, ILedger
+    private sealed class NothingJobs : IJobs, ILedger
     {
         /// <summary>The one job this fake resolves, by this id, its ref, or its key in shop; every other target reads as absent.</summary>
         public const long KnownJobId = 42;
@@ -605,8 +605,7 @@ public class CliRunnerClipboardTests
             CancellationToken ct = default
         ) => Task.FromResult<GetJobLineageMapResponse?>(null);
 
-        public Task<EnqueueJobResponse> EnqueueAsync(EnqueueJobRequest request, CancellationToken ct = default) =>
-            throw new NotSupportedException();
+        public Task<JobHandle> EnqueueAsync(EnqueueJobRequest request, CancellationToken ct = default) => throw new NotSupportedException();
 
         public ISchedules Schedules => throw new NotSupportedException();
         public ICalendars Calendars => throw new NotSupportedException();
@@ -620,8 +619,7 @@ public class CliRunnerClipboardTests
         public ILedger Ledger => this;
         public DbProvider Provider => DbProvider.Sqlite;
 
-        public Task<ListJobsResponse> ListJobsAsync(ListJobsQuery query, CancellationToken ct = default) =>
-            throw new NotSupportedException();
+        public Task<ListJobsResponse> ListAsync(ListJobsQuery query, CancellationToken ct = default) => throw new NotSupportedException();
 
         /// <summary>The job carries no retained events; whether it still exists is the status read.</summary>
         public Task<ListEventsResponse> ListEventsAsync(ListEventsQuery query, CancellationToken ct = default) =>

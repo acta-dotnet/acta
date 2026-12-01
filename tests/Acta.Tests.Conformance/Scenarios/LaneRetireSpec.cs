@@ -45,13 +45,13 @@ public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, Job
             new EnqueueJobRequest(TestNamespace, "lane-defined", JobPayload.Json(new LaneDefinedStep("other")), Lane: "orders"),
             ct
         );
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, "lane-step", ct);
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, "lane-step", ct);
 
         using var caller = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _wakeups.Cancel = caller;
         try
         {
-            await Operations.Definitions.RetireAsync(TestNamespace, "lane-step", definition!.Version, "tester", "retired", caller.Token);
+            await Jobs.Definitions.RetireAsync(TestNamespace, "lane-step", definition!.Version, "tester", "retired", caller.Token);
         }
         catch (OperationCanceledException)
         {
@@ -78,9 +78,9 @@ public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var headB = await Jobs.EnqueueAsync(Step("b", "head-b", "b"), ct);
         var followerB = await Jobs.EnqueueAsync(Step("b", "follower-b", "b"), ct);
         var otherB = await Jobs.EnqueueAsync(Other("b"), ct);
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, "lane-step", ct);
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, "lane-step", ct);
 
-        var retired = await Operations.Definitions.RetireAsync(TestNamespace, "lane-step", definition!.Version, "tester", "retired", ct);
+        var retired = await Jobs.Definitions.RetireAsync(TestNamespace, "lane-step", definition!.Version, "tester", "retired", ct);
 
         Assert.Equal(ControlAction.Applied, retired.Action);
         foreach (var job in new[] { looseOne, looseTwo, headA, headB, followerB })
@@ -106,8 +106,8 @@ public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 
         var run = Runtime.RunOnceAsync(head, ct);
         await ChaosProbes.WaitStartedAsync(head.JobId, ct);
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, "chaos-holding", ct);
-        await Operations.Definitions.RetireAsync(TestNamespace, "chaos-holding", definition!.Version, "retired mid-run", "tester", ct);
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, "chaos-holding", ct);
+        await Jobs.Definitions.RetireAsync(TestNamespace, "chaos-holding", definition!.Version, "retired mid-run", "tester", ct);
         await RunAnsweredHeartbeatAsync(ct);
         ChaosProbes.Fail(head.JobId);
 

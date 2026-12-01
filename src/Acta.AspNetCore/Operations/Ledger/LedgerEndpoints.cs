@@ -44,7 +44,7 @@ internal static class LedgerEndpoints
                         Parent: query.Job("parentJobRef")
                     ),
                 static async (call, bound) =>
-                    await call.Operations.Ledger.ListJobsAsync(bound.Query with { Parent = await call.JobIdAsync(bound.Parent) }, call.Ct),
+                    await call.Jobs.ListAsync(bound.Query with { Parent = await call.JobIdAsync(bound.Parent) }, call.Ct),
                 [
                     new QueryParameterDoc("jobNamespace", QueryParameterKind.String, "Only jobs in this namespace."),
                     new QueryParameterDoc("jobName", QueryParameterKind.String, "Exact job name."),
@@ -96,14 +96,14 @@ internal static class LedgerEndpoints
                         Worker: query.Worker("workerRef")
                     ),
                 static async (call, bound) =>
-                    await call.Operations.Ledger.ListEventsAsync(
+                    await call.Jobs.Ledger.ListEventsAsync(
                         bound.Query with
                         {
                             Job = await call.JobIdAsync(bound.Job),
                             LineageRoot = await call.JobIdAsync(bound.Lineage),
                             // A worker has no lookup by id, so the list reads the ref again after this read answers the 404.
                             Worker =
-                                bound.Worker is { } worker && await call.Operations.Workers.GetAsync(worker, call.Ct) is null
+                                bound.Worker is { } worker && await call.Jobs.Workers.GetAsync(worker, call.Ct) is null
                                     ? throw new TargetNotFoundException("Worker")
                                     : bound.Worker,
                         },
@@ -166,7 +166,7 @@ internal static class LedgerEndpoints
                         )
                     ),
                 static async (call, bound) =>
-                    await call.Operations.Ledger.ListEventsAsync(bound.Query with { Job = await call.JobIdAsync(bound.Job) }, call.Ct),
+                    await call.Jobs.Ledger.ListEventsAsync(bound.Query with { Job = await call.JobIdAsync(bound.Job) }, call.Ct),
                 [
                     .. QueryParameterDocExtensions.EventCode,
                     .. QueryParameterDocExtensions.PagingCore,
@@ -195,9 +195,9 @@ internal static class LedgerEndpoints
                     ),
                 static async (call, bound) =>
                 {
-                    var definition = await call.Operations.Definitions.GetAsync(bound.Namespace, bound.Name, call.Ct)
+                    var definition = await call.Jobs.Definitions.GetAsync(bound.Namespace, bound.Name, call.Ct)
                         ?? throw new TargetNotFoundException("Definition");
-                    return await call.Operations.Ledger.ListEventsAsync(
+                    return await call.Jobs.Ledger.ListEventsAsync(
                         // The namespace lets the read seek the namespace and event-code index; no index leads with the definition.
                         bound.Query with
                         {

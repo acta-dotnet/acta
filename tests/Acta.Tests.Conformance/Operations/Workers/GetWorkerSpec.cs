@@ -33,7 +33,7 @@ public sealed class GetWorkerSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
             workerRef.Value
         );
 
-        var worker = await Operations.Workers.GetAsync(workerRef, ct);
+        var worker = await Jobs.Workers.GetAsync(workerRef, ct);
 
         Assert.NotNull(worker);
         Assert.Equal(started.WorkerId, worker!.WorkerId);
@@ -51,7 +51,7 @@ public sealed class GetWorkerSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     [Fact(DisplayName = "An unknown worker id returns null")]
     public async Task Returns_null_for_unknown_id()
     {
-        var worker = await Operations.Workers.GetAsync(WorkerRef.New(), TestContext.Current.CancellationToken);
+        var worker = await Jobs.Workers.GetAsync(WorkerRef.New(), TestContext.Current.CancellationToken);
 
         Assert.Null(worker);
     }

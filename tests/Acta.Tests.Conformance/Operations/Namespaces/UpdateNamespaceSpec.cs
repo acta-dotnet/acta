@@ -29,7 +29,7 @@ public sealed class UpdateNamespaceSpec : ActaRuntimeTestBase<ConformanceFixture
         var nsId = Runtime.RegisteredNamespaceIds[TestNamespace];
         var v = (await ReadNsAsync(ct))!.Version;
 
-        var outcome = await Operations.Namespaces.UpdateAsync(TestNamespace, v, "team-a", "new-desc", "edit", "op-1", ct);
+        var outcome = await Jobs.Namespaces.UpdateAsync(TestNamespace, v, "team-a", "new-desc", "edit", "op-1", ct);
 
         Assert.Equal(ControlAction.Applied, outcome.Action);
         var row = await ReadNsAsync(ct);
@@ -44,7 +44,7 @@ public sealed class UpdateNamespaceSpec : ActaRuntimeTestBase<ConformanceFixture
     {
         var ct = TestContext.Current.CancellationToken;
         var v = (await ReadNsAsync(ct))!.Version;
-        await Operations.Namespaces.UpdateAsync(TestNamespace, v, null, null, null, "op-1", ct);
+        await Jobs.Namespaces.UpdateAsync(TestNamespace, v, null, null, null, "op-1", ct);
         var row = await ReadNsAsync(ct);
         Assert.Null(row!.OwnerTeam);
         Assert.Null(row.Description);
@@ -56,7 +56,7 @@ public sealed class UpdateNamespaceSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         var nsId = Runtime.RegisteredNamespaceIds[TestNamespace];
         var v = (await ReadNsAsync(ct))!.Version;
-        var outcome = await Operations.Namespaces.UpdateAsync(TestNamespace, v + 5, "x", null, null, "op-1", ct);
+        var outcome = await Jobs.Namespaces.UpdateAsync(TestNamespace, v + 5, "x", null, null, "op-1", ct);
         Assert.Equal(ControlAction.VersionConflict, outcome.Action);
         Assert.Equal(v, outcome.Version);
         Assert.Equal(0, await EventCountAsync(nsId, ct));
@@ -68,15 +68,13 @@ public sealed class UpdateNamespaceSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         var before = await Db.From<NamespaceEntity>().Where(n => n.Id == 1).SingleOrDefaultAsync(ct);
 
-        await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await Operations.Namespaces.UpdateAsync("sys", 0, "x", null, null, null, ct)
-        );
+        await Assert.ThrowsAsync<ArgumentException>(async () => await Jobs.Namespaces.UpdateAsync("sys", 0, "x", null, null, null, ct));
 
         var after = await Db.From<NamespaceEntity>().Where(n => n.Id == 1).SingleOrDefaultAsync(ct);
         Assert.Equal(before!.OwnerTeam, after!.OwnerTeam);
         Assert.Equal(before.Version, after.Version);
 
-        var page = await Operations.Namespaces.ListAsync(new ListNamespacesQuery(NameContains: "sys"), ct);
+        var page = await Jobs.Namespaces.ListAsync(new ListNamespacesQuery(NameContains: "sys"), ct);
         Assert.Contains(page.Items, item => item.JobNamespace == "sys");
     }
 
@@ -86,15 +84,7 @@ public sealed class UpdateNamespaceSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
 
         await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await Operations.Namespaces.UpdateAsync(
-                TestNamespace,
-                0,
-                new string('x', TextLimits.NamespaceOwnerTeam + 1),
-                null,
-                null,
-                null,
-                ct
-            )
+            await Jobs.Namespaces.UpdateAsync(TestNamespace, 0, new string('x', TextLimits.NamespaceOwnerTeam + 1), null, null, null, ct)
         );
     }
 }

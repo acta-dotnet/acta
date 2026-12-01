@@ -51,7 +51,7 @@ internal static class NodeStopCase
         var jobs = host.Services.GetRequiredService<IJobs>();
         foreach (var tenant in Tenants)
         {
-            await host.Services.GetRequiredService<IActaOperations>().Tenants.RegisterAsync(tenant, tenant, ct: ct);
+            await jobs.Tenants.RegisterAsync(tenant, tenant, ct: ct);
         }
         List<OwnedWorker> workers = [];
         var memberStopped = false;

@@ -44,7 +44,7 @@ queries select the fields that prove the lesson, and the text below explains the
 
 Expect one `jobs_view` row, two `schedules_view` rows, and several `events_view` executions. The view
 queries are operator/learning surfaces; code should normally use `IJobs` and
-`IActaOperations.Schedules`.
+`IJobs.Schedules`.
 
 ## Break it
 

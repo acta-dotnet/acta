@@ -106,7 +106,6 @@ internal static partial class ActaOpenApiDocument
         var fakes = StagedFakes.Create();
         var faults = new FacadeFaults();
         builder.Services.AddSingleton(faults.Wrap<IJobs>(fakes.Jobs));
-        builder.Services.AddSingleton(faults.Wrap<IActaOperations>(fakes));
         // The staged provider is SQLite, whose tables live in main.
         builder.Services.AddSingleton(new SqlProviderOptions { Schema = "main" });
         // The permission mount's policies, which no caller satisfies, so each of its routes answers its 403.

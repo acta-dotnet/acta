@@ -14,7 +14,7 @@ public abstract class OutboxRelayHostBase : ActaRuntimeTestBase<ConformanceFixtu
 {
     private protected string SourceTable => "acta_outbox_op_" + TestId;
 
-    private protected IOutbox Outbox => Operations.Outbox;
+    private protected IOutbox Outbox => Jobs.Outbox;
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {

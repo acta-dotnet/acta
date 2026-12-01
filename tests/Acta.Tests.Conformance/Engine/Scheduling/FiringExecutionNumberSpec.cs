@@ -40,7 +40,7 @@ public sealed class FiringExecutionNumberSpec : ActaRuntimeTestBase<ConformanceF
         await RunAndAssertSettledAsync(slotId, ct);
 
         var lookup = new ScheduleLookup(TestNamespace, RescheduleSlotManifest.JobName, RescheduleSlotManifest.ScheduleName);
-        Assert.Equal(ControlAction.Applied, (await Operations.Schedules.TriggerAsync(lookup, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Schedules.TriggerAsync(lookup, ct: ct)).Action);
         Assert.Equal((CheckpointStatusCode.Pending, (long?)null), await FiringAsync(slotId, ct));
         await RunAndAssertSettledAsync(slotId, ct);
 

@@ -43,9 +43,9 @@ Run with `--all-columns` to execute the visible `SELECT *` Explore query first. 
 queries select the fields that prove the lesson, and the text below explains their meaning.
 
 The lab uses `jobs_view` and `events_view`, joining the internal tenant catalog only to decode the tenant name.
-It proves parent/child inheritance and also exercises the operator ledger read `IActaOperations.Ledger.ListJobsAsync` with its tenant filter and a fresh
+It proves parent/child inheritance and also exercises the job list `IJobs.ListAsync` with its tenant filter and a fresh
 correlation key, so repeated runs still report exactly the current parent and child. Application code
-should use `IActaOperations.Tenants` and `IJobs`; the underlying catalog table is not a compatibility contract.
+should use `IJobs` and `IJobs.Tenants`; the underlying catalog table is not a compatibility contract.
 
 ## Break it
 

@@ -19,7 +19,7 @@ namespace Acta.Tests.Conformance.Operations.Tenants;
 )]
 public sealed class RegisterTenantSpec : ActaStorageTestBase<ConformanceFixture>
 {
-    private ITenants Tenants() => Services.GetRequiredService<ITenants>();
+    private ITenants Tenants() => Services.GetRequiredService<IJobs>().Tenants;
 
     private async Task<TenantEntity?> ReadAsync(string key, CancellationToken ct)
     {

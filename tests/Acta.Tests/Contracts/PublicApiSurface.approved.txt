@@ -118,7 +118,6 @@ sealed class Acta.Testing.ActaTestHostOptions
     System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? ConfigureServices { get;set; }
     System.String? Schema { get;set; }
 interface Acta.Testing.IActaTestHost : System.IAsyncDisposable
-    Acta.IActaOperations Operations { get; }
     Acta.IJobs Jobs { get; }
     System.IServiceProvider Services { get; }
     System.String Schema { get; }
@@ -1106,18 +1105,6 @@ interface Acta.IActaBuilder
     Acta.IActaBuilder Run<TManifest>(System.String jobNamespace, System.String? ownerTeam = null, System.String? description = null) where TManifest : class, Acta.IJobManifest
     Acta.IActaBuilder UseJsonPayloads(System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver resolver)
     Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
-interface Acta.IActaOperations
-    Acta.DbProvider Provider { get; }
-    Acta.IAlerts Alerts { get; }
-    Acta.ICalendars Calendars { get; }
-    Acta.IDefinitions Definitions { get; }
-    Acta.ILedger Ledger { get; }
-    Acta.INamespaces Namespaces { get; }
-    Acta.IOutbox Outbox { get; }
-    Acta.ISchedules Schedules { get; }
-    Acta.ITags Tags { get; }
-    Acta.ITenants Tenants { get; }
-    Acta.IWorkers Workers { get; }
 interface Acta.IAlertControlResponse : Acta.IControlResponse
     Acta.AlertRef AlertRef { get; }
     System.Nullable<System.DateTime> AcknowledgedAtUtc { get; }
@@ -1168,9 +1155,19 @@ interface Acta.IJobPayloadSerializerRegistry
 interface Acta.IJobPipelineBehavior
     System.Threading.Tasks.ValueTask<Acta.JobHandlerOutput> InvokeAsync(System.Object request, Acta.JobContext ctx, Acta.JobBehaviorDelegate next, System.Threading.CancellationToken ct)
 interface Acta.IJobs
+    Acta.DbProvider Provider { get; }
+    Acta.IAlerts Alerts { get; }
+    Acta.ICalendars Calendars { get; }
+    Acta.IDefinitions Definitions { get; }
+    Acta.ILedger Ledger { get; }
+    Acta.INamespaces Namespaces { get; }
+    Acta.IOutbox Outbox { get; }
+    Acta.ISchedules Schedules { get; }
+    Acta.ITags Tags { get; }
+    Acta.ITenants Tenants { get; }
+    Acta.IWorkers Workers { get; }
     System.Threading.Tasks.Task<Acta.CancelJobResponse> CancelAsync(Acta.JobLookup job, System.String? reasonMessage = null, System.String? actor = null, System.Nullable<System.Int64> expectedVersion = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ClearJobSignalResponse> ClearSignalAsync(Acta.JobLookup job, System.String name, System.String? actor = null, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueAsync(Acta.EnqueueJobRequest request, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueAsync(System.Data.Common.DbTransaction transaction, Acta.EnqueueJobRequest request, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueAsync<TInput, TResult>(System.Data.Common.DbTransaction transaction, Acta.JobCall<TInput, TResult> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull where TResult : notnull
     System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueAsync<TInput>(System.Data.Common.DbTransaction transaction, Acta.JobCall<TInput> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull
@@ -1187,6 +1184,7 @@ interface Acta.IJobs
     System.Threading.Tasks.Task<Acta.GetJobStatusResponse?> GetStatusAsync(Acta.JobLookup job, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.JobHandle<TResult>> EnqueueAsync<TInput, TResult>(Acta.JobCall<TInput, TResult> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull where TResult : notnull
     System.Threading.Tasks.Task<Acta.JobHandle<TResult>?> GetHandleAsync<TResult>(Acta.JobRef jobRef, System.Threading.CancellationToken ct = default) where TResult : notnull
+    System.Threading.Tasks.Task<Acta.JobHandle> EnqueueAsync(Acta.EnqueueJobRequest request, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.JobHandle> EnqueueAsync<TInput>(Acta.JobCall<TInput> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull
     System.Threading.Tasks.Task<Acta.JobHandle> EnqueueAsync<TInput>(TInput input, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull
     System.Threading.Tasks.Task<Acta.JobHandle?> GetHandleAsync(Acta.JobRef jobRef, System.Threading.CancellationToken ct = default)
@@ -1197,6 +1195,7 @@ interface Acta.IJobs
     System.Threading.Tasks.Task<Acta.JobOutcome> WaitAsync(Acta.JobLookup job, System.Nullable<System.TimeSpan> timeout = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ListJobCheckpointsResponse> ListCheckpointsAsync(Acta.ListJobCheckpointsQuery query, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ListJobStepsResponse> ListStepsAsync(Acta.ListJobStepsQuery query, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<Acta.ListJobsResponse> ListAsync(Acta.ListJobsQuery query, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.PauseJobResponse> PauseAsync(Acta.JobLookup job, System.String? reasonMessage = null, System.String? actor = null, System.Nullable<System.Int64> expectedVersion = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.RaiseJobSignalResponse> RaiseSignalAsync(Acta.JobLookup job, System.String name, Acta.JobPayload value, System.String? actor = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.RaiseJobSignalResponse> RaiseSignalAsync(Acta.JobLookup job, System.String name, Acta.JobPayload value, System.Threading.CancellationToken ct)
@@ -1218,7 +1217,6 @@ interface Acta.ILedger
     System.Threading.Tasks.Task<Acta.GetLedgerResponse?> GetAsync(System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.GetOverviewResponse> GetOverviewAsync(Acta.GetOverviewQuery query, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ListEventsResponse> ListEventsAsync(Acta.ListEventsQuery query, System.Threading.CancellationToken ct = default)
-    System.Threading.Tasks.Task<Acta.ListJobsResponse> ListJobsAsync(Acta.ListJobsQuery query, System.Threading.CancellationToken ct = default)
 interface Acta.INamespaces
     System.Threading.Tasks.Task<Acta.GetNamespaceResponse?> GetAsync(System.String jobNamespace, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ListNamespacesResponse> ListAsync(Acta.ListNamespacesQuery query, System.Threading.CancellationToken ct = default)

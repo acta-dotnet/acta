@@ -16,11 +16,8 @@ public interface IActaTestHost : IAsyncDisposable
     /// <summary>The built service provider: escape hatch for resolving anything the runtime registered.</summary>
     IServiceProvider Services { get; }
 
-    /// <summary>The public job control / enqueue surface.</summary>
+    /// <summary>The public surface: enqueue, the job reads and controls, and every other group.</summary>
     IJobs Jobs { get; }
-
-    /// <summary>The operator facade (list reads, domain facades, overview).</summary>
-    IActaOperations Operations { get; }
 
     /// <summary>Claim + execute at most one job in <paramref name="jobNamespace"/>; returns what happened.</summary>
     Task<ActaRunStatus> RunOnceAsync(string jobNamespace, CancellationToken ct = default);

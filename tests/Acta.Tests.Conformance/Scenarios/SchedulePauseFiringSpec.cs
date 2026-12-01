@@ -29,7 +29,7 @@ public sealed class SchedulePauseFiringSpec : ActaRuntimeTestBase<ConformanceFix
 
     private FakeClock Clock { get; set; } = null!;
 
-    private ISchedules Schedules => Services.GetRequiredService<IActaOperations>().Schedules;
+    private ISchedules Schedules => Services.GetRequiredService<IJobs>().Schedules;
 
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {

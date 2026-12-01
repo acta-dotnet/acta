@@ -82,8 +82,8 @@ internal static class DefinitionTestOps
         CancellationToken ct
     ) =>
         await services
-            .GetRequiredService<IDefinitions>()
-            .UpdateOverridesAsync(jobNamespace, jobName, expectedVersion, overrides, reasonMessage, actor, ct);
+            .GetRequiredService<IJobs>()
+            .Definitions.UpdateOverridesAsync(jobNamespace, jobName, expectedVersion, overrides, reasonMessage, actor, ct);
 
     /// <summary>
     /// A retire's first transaction alone, as a retire stopped before its first pass leaves it: the definition Retired,
@@ -98,7 +98,7 @@ internal static class DefinitionTestOps
         CancellationToken ct
     )
     {
-        var definition = (await services.GetRequiredService<IDefinitions>().GetAsync(jobNamespace, jobName, ct))!;
+        var definition = (await services.GetRequiredService<IJobs>().Definitions.GetAsync(jobNamespace, jobName, ct))!;
         var row = await services
             .GetRequiredService<RetireDefinitionHandler>()
             .FlipAsync(

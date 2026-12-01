@@ -7,20 +7,20 @@ namespace Acta;
 /// Resolves the outbox relay composition for a worker namespace. Built from the declared <see cref="WorkerRegistration"/>s
 /// at startup, so each namespace with a relay keeps its own source (schema, table, provider factory, quarantine
 /// threshold) and <c>sys.outbox</c>, executing under a namespace, resolves its own registration with a source and
-/// <see cref="OutboxRelay"/> bound to it; there is no process-wide winner, two namespaces relay two independent
-/// sources, and a namespace without a relay is never registered here. The per-namespace relay and source are created
-/// lazily on first tick and cached, opening no source connection until used.
+/// <see cref="OutboxRelay"/> bound to it; two namespaces relay two independent sources, and a namespace without a
+/// relay is never registered here. A relay and its source are created on first tick and cached, opening no source
+/// connection until used; the jobs operations are resolved then too, since their outbox group's reads take this registry.
 /// </summary>
 internal sealed class OutboxRelayRegistry(
     IEnumerable<WorkerRegistration> workers,
-    JobsOperations jobs,
+    Func<JobsOperations> jobs,
     ILoggerFactory? loggerFactory = null
 )
 {
     private readonly Dictionary<string, OutboxRelayRegistration> _byNamespace = workers
         .Where(w => w.Relay is not null)
         .ToDictionary(w => w.NamespaceName, w => w.Relay!, StringComparer.Ordinal);
-    private readonly JobsOperations _jobs = jobs;
+    private readonly Func<JobsOperations> _jobs = jobs;
     private readonly ILoggerFactory? _loggerFactory = loggerFactory;
     private readonly ConcurrentDictionary<string, OutboxRelay> _services = new(StringComparer.Ordinal);
 
@@ -44,6 +44,6 @@ internal sealed class OutboxRelayRegistry(
         {
             var registration = Registration(ns);
             var source = OutboxOperations.OpenSource(registration.SourceFactory.Create(registration.Schema, registration.Table));
-            return new OutboxRelay(source, _jobs, _loggerFactory?.CreateLogger<OutboxRelay>());
+            return new OutboxRelay(source, _jobs(), _loggerFactory?.CreateLogger<OutboxRelay>());
         });
 }

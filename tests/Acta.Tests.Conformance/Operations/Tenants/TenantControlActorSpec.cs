@@ -26,7 +26,7 @@ public sealed class TenantControlActorSpec : ActaStorageTestBase<ConformanceFixt
     public async Task Operator_is_the_events_actor(string verb, EventCode recorded)
     {
         var ct = TestContext.Current.CancellationToken;
-        var tenants = Services.GetRequiredService<ITenants>();
+        var tenants = Services.GetRequiredService<IJobs>().Tenants;
         var key = Unique("actor");
         var id = (await tenants.RegisterAsync(key, null, null, ct)).TenantId;
         if (verb == "resume")

@@ -29,7 +29,7 @@ public sealed class SlotFiringRaceSpec : ActaRuntimeTestBase<ConformanceFixture,
             JobStatusCode.Idle,
             CheckpointStatusCode.Succeeded,
             "trigger_schedule",
-            () => Operations.Schedules.TriggerAsync(lookup, ct: ct),
+            () => Jobs.Schedules.TriggerAsync(lookup, ct: ct),
             ct
         );
 

@@ -16,17 +16,16 @@ internal static class SchedulingCases
         var state = environment.Trial(bundle.Resolve($"repro/state/{tag}"));
         using var host = await RuntimeHost.StartAsync(state.Provider, state.ConnectionString, state.Schema, false, true, ct);
         var jobs = host.Services.GetRequiredService<IJobs>();
-        var operations = host.Services.GetRequiredService<IActaOperations>();
         if (scenario.Id == "rate-meters")
         {
-            var definition = await operations.Definitions.GetAsync("verify", "work", ct)
+            var definition = await jobs.Definitions.GetAsync("verify", "work", ct)
                 ?? throw new InvalidOperationException("Missing workload definition.");
-            await operations.Definitions.UpdateOverridesAsync("verify", "work", definition.Version, new(RateLimit: "10/s"), ct: ct);
+            await jobs.Definitions.UpdateOverridesAsync("verify", "work", definition.Version, new(RateLimit: "10/s"), ct: ct);
         }
         if (scenario.Id == "priority-tenant-contention")
         {
-            await operations.Tenants.RegisterAsync("one", "Tenant one", ct: ct);
-            await operations.Tenants.RegisterAsync("two", "Tenant two", ct: ct);
+            await jobs.Tenants.RegisterAsync("one", "Tenant one", ct: ct);
+            await jobs.Tenants.RegisterAsync("two", "Tenant two", ct: ct);
         }
         // rate-meters offers more jobs than its widest window's budget, so a meter that over-admits fails every window.
         var count =
@@ -77,7 +76,7 @@ internal static class SchedulingCases
         await plan.DrainAsync(() => reader.UnfinishedRootsAsync(ct), plan.Deadline(count, 0, state.DrainRate), ct);
         var actual = await reader.OutcomesAsync(ct);
         var checks = OutcomeCheck.Reconcile(WorkloadModel.Expected(input), actual).ToList();
-        var notes = await NotesAsync(operations, ct);
+        var notes = await NotesAsync(jobs, ct);
         // In the order the product reads events: an event id promises no write order.
         var entries = notes.Where(IsBegin).OrderBy(n => n.CreatedAtUtc).ThenBy(n => n.ExecutionNumber).ThenBy(n => n.EventId).ToArray();
         checks.Add(
@@ -207,13 +206,13 @@ internal static class SchedulingCases
 
     private static bool IsBegin(ListEventsItem note) => note.Message?.StartsWith("begin ", StringComparison.Ordinal) == true;
 
-    private static async Task<ListEventsItem[]> NotesAsync(IActaOperations operations, CancellationToken ct)
+    private static async Task<ListEventsItem[]> NotesAsync(IJobs jobs, CancellationToken ct)
     {
         List<ListEventsItem> notes = [];
         string? cursor = null;
         do
         {
-            var page = await operations.Ledger.ListEventsAsync(
+            var page = await jobs.Ledger.ListEventsAsync(
                 new(JobNamespace: "verify", EventCode: EventCode.JobNoteRecorded, PageSize: 100, Cursor: cursor),
                 ct
             );

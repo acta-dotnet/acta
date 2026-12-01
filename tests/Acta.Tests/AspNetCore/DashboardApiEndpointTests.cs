@@ -54,7 +54,7 @@ public sealed class DashboardApiEndpointTests
     public async Task Unhandled_api_exceptions_map_to_generic_500_without_leaking_message()
     {
         var fakes = new FakeOperations();
-        fakes.Ledger.ListJobs = (_, _) => throw new InvalidOperationException("Server=prod-db;Password=secret;connect failed");
+        fakes.Jobs.List = (_, _) => throw new InvalidOperationException("Server=prod-db;Password=secret;connect failed");
         var (app, client) = await TestDashboardHost.StartAsync(
             configureBuilder: builder =>
                 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolverChain.Clear()),
@@ -75,7 +75,7 @@ public sealed class DashboardApiEndpointTests
     public async Task Database_failures_map_to_503_with_sanitized_unreachable_reason()
     {
         var fakes = new FakeOperations();
-        fakes.Ledger.ListJobs = (_, _) => throw new TimeoutException("Server=prod-db;Password=secret;connect failed");
+        fakes.Jobs.List = (_, _) => throw new TimeoutException("Server=prod-db;Password=secret;connect failed");
         var (app, client) = await TestDashboardHost.StartAsync(fakes: fakes);
         await using var _ = app;
 
@@ -582,7 +582,7 @@ public sealed class DashboardApiEndpointTests
         // Only the typed validation exceptions map to 400. A plain ArgumentException thrown by a
         // server-side bug must reach the sanitized 500 handler and must not echo its message.
         var fakes = new FakeOperations();
-        fakes.Ledger.ListJobs = (_, _) => throw new ArgumentException("secret internal detail");
+        fakes.Jobs.List = (_, _) => throw new ArgumentException("secret internal detail");
         var (app, client) = await TestDashboardHost.StartAsync(fakes: fakes);
         await using var _ = app;
 
@@ -601,7 +601,7 @@ public sealed class DashboardApiEndpointTests
         var fakes = new FakeOperations();
         // The read holds until the request's token cancels, so the abort surfaces as a real
         // OperationCanceledException carrying RequestAborted, as a client disconnecting mid-read does.
-        fakes.Ledger.ListJobs = async (_, ct) =>
+        fakes.Jobs.List = async (_, ct) =>
         {
             readStarted.TrySetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, ct);
@@ -663,7 +663,7 @@ public sealed class DashboardApiEndpointTests
     {
         var provider = new RecordingLoggerProvider();
         var fakes = new FakeOperations();
-        fakes.Ledger.ListJobs = (_, _) => throw new TaskCanceledException("provider timeout");
+        fakes.Jobs.List = (_, _) => throw new TaskCanceledException("provider timeout");
         var (app, client) = await TestDashboardHost.StartAsync(fakes: fakes, configureBuilder: b => b.Logging.AddProvider(provider));
         await using var _ = app;
 
@@ -916,7 +916,7 @@ public sealed class DashboardApiEndpointTests
 
         var ok = await client.GetAsync("/acta/api/v1/jobs?tenantName=acme", ct);
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
-        Assert.Equal("acme", fakes.Ledger.LastJobsQuery!.TenantName);
+        Assert.Equal("acme", fakes.Jobs.LastJobsQuery!.TenantName);
 
         // tenantId left the wire: the route no longer declares it, so it is refused by name and never filters.
         var retired = await client.GetAsync("/acta/api/v1/jobs?tenantId=abc", ct);
@@ -935,7 +935,7 @@ public sealed class DashboardApiEndpointTests
         var ok = await client.GetAsync("/acta/api/v1/jobs?lane=customer-42", ct);
 
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
-        Assert.Equal("customer-42", fakes.Ledger.LastJobsQuery!.Lane);
+        Assert.Equal("customer-42", fakes.Jobs.LastJobsQuery!.Lane);
     }
 
     [Fact]
@@ -948,11 +948,11 @@ public sealed class DashboardApiEndpointTests
 
         var permanent = await client.GetAsync("/acta/api/v1/jobs?kind=permanent", ct);
         Assert.Equal(HttpStatusCode.OK, permanent.StatusCode);
-        Assert.Equal(JobKindCode.Permanent, fakes.Ledger.LastJobsQuery!.Kind);
+        Assert.Equal(JobKindCode.Permanent, fakes.Jobs.LastJobsQuery!.Kind);
 
         var ordinary = await client.GetAsync("/acta/api/v1/jobs?kind=ordinary", ct);
         Assert.Equal(HttpStatusCode.OK, ordinary.StatusCode);
-        Assert.Equal(JobKindCode.Ordinary, fakes.Ledger.LastJobsQuery!.Kind);
+        Assert.Equal(JobKindCode.Ordinary, fakes.Jobs.LastJobsQuery!.Kind);
 
         foreach (var refused in new[] { "Permanent", "PERMANENT", "20", "permanent-slot" })
         {
@@ -1140,7 +1140,6 @@ public sealed class DashboardApiEndpointTests
         builder.WebHost.UseTestServer();
         var fakes = new FakeOperations();
         builder.Services.AddSingleton<IJobs>(fakes.Jobs);
-        builder.Services.AddSingleton<IActaOperations>(fakes);
         var app = builder.Build();
         app.MapActaApi("/ops/api");
         await app.StartAsync(TestContext.Current.CancellationToken);

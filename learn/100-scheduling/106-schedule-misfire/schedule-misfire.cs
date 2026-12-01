@@ -25,8 +25,8 @@ builder.Services.UseActa(j =>
 using var host = builder.Build();
 await host.StartAsync();
 
-var operations = host.Services.GetRequiredService<IActaOperations>();
-var schedules = operations.Schedules;
+var jobs = host.Services.GetRequiredService<IJobs>();
+var schedules = jobs.Schedules;
 
 // The development start deploys the three schedules before the worker starts, so their rows exist once StartAsync returns.
 Console.WriteLine("Pausing all three schedules, then letting about three occurrences pass...");
@@ -60,7 +60,7 @@ await lab.ShowAsync(
 );
 
 // A resume keeps the cursor: the decision about the missed stretch belongs to the next admission pass.
-var since = (await operations.Ledger.ListEventsAsync(new ListEventsQuery(JobNamespace: jobNamespace, PageSize: 1))).Items[0].EventId;
+var since = (await jobs.Ledger.ListEventsAsync(new ListEventsQuery(JobNamespace: jobNamespace, PageSize: 1))).Items[0].EventId;
 Console.WriteLine("Resuming all three: each cursor stays where it was, and the misfire policy decides at the next pass...");
 foreach (var lookup in lookups)
 {
@@ -70,9 +70,7 @@ foreach (var lookup in lookups)
 
 // The resume instant by the database's clock, which decides every occurrence; the host's clock decides none.
 var resumedAt = (
-    await operations.Ledger.ListEventsAsync(
-        new ListEventsQuery(JobNamespace: jobNamespace, EventCode: EventCode.ScheduleResumed, PageSize: 1)
-    )
+    await jobs.Ledger.ListEventsAsync(new ListEventsQuery(JobNamespace: jobNamespace, EventCode: EventCode.ScheduleResumed, PageSize: 1))
 )
     .Items[0]
     .CreatedAtUtc;

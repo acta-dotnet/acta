@@ -81,7 +81,7 @@ public sealed class ChildRetentionSpec : ActaRuntimeTestBase<ConformanceFixture,
         var (parent, childId) = await FinishedTreeAsync(ct);
         foreach (var jobId in (long[])[parent.JobId, childId])
         {
-            await Operations.Tags.UpsertAsync(TagTarget.ForJob(JobLookup.ById(jobId)), new TagInput("tree", "kept"), ct: ct);
+            await Jobs.Tags.UpsertAsync(TagTarget.ForJob(JobLookup.ById(jobId)), new TagInput("tree", "kept"), ct: ct);
             await ExpireAsync(jobId, ct);
         }
         Assert.NotEmpty(await Db.From<CheckpointEntity>().Where(c => c.JobId == parent.JobId).ToListAsync(ct));

@@ -82,7 +82,6 @@ internal sealed class CliCommandHost(CliInvocation invocation, IServiceProvider 
 
             var runner = new CliCommandRunner(
                 services.GetRequiredService<IJobs>(),
-                services.GetRequiredService<IActaOperations>(),
                 services.GetServices<WorkerRuntime>().ToArray(),
                 invocation.Namespaces,
                 output,

@@ -1,6 +1,6 @@
 # How to raise an alert from a handler
 
-`AlertAsync` in a handler raises an alert for the people who operate the system, and `operations.Alerts` reads it back.
+`AlertAsync` in a handler raises an alert for the people who operate the system, and `jobs.Alerts` reads it back.
 
 ## 1. Raise the alert from the handler
 
@@ -48,19 +48,19 @@ An alert is a row: the list answers its severity, its channel, and whether it wa
 The lines that matter:
 
 ```csharp
-var alerts = await queries.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "alerts"));
+var alerts = await jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "alerts"));
 ```
 
 In `alerts.cs` (excerpt):
 
 ```csharp
+var jobs = host.Services.GetRequiredService<IJobs>();
+
 // Handler raises an operator alert; read it back through the read-only operator query surface.
 await jobs.EnqueueAsync(new VerifyBackup("photos", Healthy: false));
 await Task.Delay(800);
 
-var queries = host.Services.GetRequiredService<IActaOperations>();
-
-var alerts = await queries.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "alerts"));
+var alerts = await jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "alerts"));
 foreach (var alert in alerts.Items)
 {
     Console.WriteLine($"alert [{alert.Severity}] {alert.Title} -> channel '{alert.ChannelName}', delivery {alert.DeliveryStatus}");

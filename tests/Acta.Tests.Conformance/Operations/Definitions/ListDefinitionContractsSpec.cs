@@ -87,8 +87,8 @@ public sealed class ListDefinitionContractsSpec : ActaStorageTestBase<Conformanc
         var id = await RegisterAsync(TestNamespaceId, name, 3, ct);
 
         var retired = await Services
-            .GetRequiredService<IDefinitions>()
-            .RetireAsync(TestNamespace, name, await VersionAsync(id, ct), "left the build", "tester", ct);
+            .GetRequiredService<IJobs>()
+            .Definitions.RetireAsync(TestNamespace, name, await VersionAsync(id, ct), "left the build", "tester", ct);
         Assert.Equal(ControlAction.Applied, retired.Action);
 
         Assert.Equal(DefinitionStatusCode.Retired, Assert.Single(await ReadAsync(TestNamespaceId, ct)).Status);

@@ -352,7 +352,7 @@ public sealed class TagEndpointTests
         var response = await client.GetAsync("/acta/api/v1/jobs?tag=env:prod&tag=team", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.NotNull(fakes.Ledger.LastJobsQuery?.Tags);
-        Assert.Equal([new TagFilter("env", "prod"), new TagFilter("team")], fakes.Ledger.LastJobsQuery!.Tags);
+        Assert.NotNull(fakes.Jobs.LastJobsQuery?.Tags);
+        Assert.Equal([new TagFilter("env", "prod"), new TagFilter("team")], fakes.Jobs.LastJobsQuery!.Tags);
     }
 }

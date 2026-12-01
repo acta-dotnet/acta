@@ -72,7 +72,7 @@ Every call takes a bare ref, and an address when the ledger answers to its name:
 - **Namespace: who owns and runs the work.** A service or work domain (`billing`, `kyc`) owning its workers, definitions, schedules, and system jobs; it is the claim filter. Never a customer, environment, or worker (`tenant-acme`, `prod`, `worker-a`).
 - **Tenant: who the work is about.** Set per job at enqueue (`TenantName`, a name such as `acme-corp`), immutable, and inherited by children; a child naming another tenant is rejected unless it passes `overrideParent: true`. It scopes audit, queries, and `JobContext.TenantName`, never claims, schedules, idempotency, or concurrency keys.
 
-Register tenants with `operations.Tenants.RegisterAsync(tenantName, displayName?, description?)`, and suspend, resume, or update them through the same API: `SuspendAsync`, `ResumeAsync` and `UpdateAsync` on `operations.Tenants`, and the same pair for a namespace on `operations.Namespaces`. Enqueuing an unknown or suspended tenant is rejected, and `[Job(TenantRequirement = Required)]` (or `Forbidden`) makes the choice durable. The catalog is global per store, and suspension is admission control: jobs already admitted keep running.
+Register tenants with `jobs.Tenants.RegisterAsync(tenantName, displayName?, description?)`, and suspend, resume, or update them through the same API: `SuspendAsync`, `ResumeAsync` and `UpdateAsync` on `jobs.Tenants`, and the same pair for a namespace on `jobs.Namespaces`. Enqueuing an unknown or suspended tenant is rejected, and `[Job(TenantRequirement = Required)]` (or `Forbidden`) makes the choice durable. The catalog is global per store, and suspension is admission control: jobs already admitted keep running.
 
 A tenant is not a security boundary. Acta does not authorize callers or isolate data per tenant; your application enforces access using `JobContext.TenantName`.
 
@@ -857,7 +857,7 @@ Sizing workers and executors against the database is in the operator guide: [Wor
 
 ### Handler Policy Lives Elsewhere
 
-Retries, backoff, execution timeout, deadline, retention, alert profile, event recording, priority, concurrency limit, and rate limit are declared on `[Job(...)]`, and schedule policy on `[Schedule(...)]`, not on `JobsOptions`. An operator overrides the job policy without a deploy through `IActaOperations.Definitions.UpdateOverridesAsync`, `PUT /definitions/{jobNamespace}/{jobName}/overrides`, or the dashboard: the call replaces the whole override set, a null field clears an override, and the definition's `version` guards a concurrent edit. Over HTTP the body's `overrides` carries every field, and one it leaves out answers 400; `GET /definitions/{jobNamespace}/{jobName}` answers `overrides` in the same shape, so a client changes fields of it and sends it back whole. Workers pick the change up on their next heartbeat, within `JobsOptions.HeartbeatInterval` (45 seconds by default). Priority and event recording are copied onto each job when it is enqueued, so an override of either reaches the jobs enqueued after it, and `IJobs.ReprioritizeAsync` moves a queued one. A permanent job, one job that lives on, takes a new event recording at once, and a new priority at once when it is Idle; one with a firing outstanding takes the priority at the next deploy that finds it Idle.
+Retries, backoff, execution timeout, deadline, retention, alert profile, event recording, priority, concurrency limit, and rate limit are declared on `[Job(...)]`, and schedule policy on `[Schedule(...)]`, not on `JobsOptions`. An operator overrides the job policy without a deploy through `IJobs.Definitions.UpdateOverridesAsync`, `PUT /definitions/{jobNamespace}/{jobName}/overrides`, or the dashboard: the call replaces the whole override set, a null field clears an override, and the definition's `version` guards a concurrent edit. Over HTTP the body's `overrides` carries every field, and one it leaves out answers 400; `GET /definitions/{jobNamespace}/{jobName}` answers `overrides` in the same shape, so a client changes fields of it and sends it back whole. Workers pick the change up on their next heartbeat, within `JobsOptions.HeartbeatInterval` (45 seconds by default). Priority and event recording are copied onto each job when it is enqueued, so an override of either reaches the jobs enqueued after it, and `IJobs.ReprioritizeAsync` moves a queued one. A permanent job, one job that lives on, takes a new event recording at once, and a new priority at once when it is Idle; one with a firing outstanding takes the priority at the next deploy that finds it Idle.
 
 The default retry policy (`MaxAttempts = 15`, backoff `"1m..1d x2 ~10%"`) keeps a failing job retrying for about 4.4 days before it lands Failed.
 
@@ -900,7 +900,7 @@ Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 - `IJobs.WaitAsync(jobRef)` waits on a job another process enqueued, and `IJobs.GetHandleAsync(jobRef)` rebuilds a handle for it, or answers null when no job matches; `GetHandleAsync<Receipt>(jobRef)` rebuilds the typed handle a call of a result job answers.
 - `ScheduleAsync` takes a `TimeSpan`, counted on the database clock and rounded up to whole seconds, or a `DateTimeOffset`, and it accepts the same `configure` callback as `EnqueueAsync`; the time wins over one set there. It creates one job; a recurring schedule is `[Schedule]`.
 - `CallAsync` is enqueue then wait in one call; its `JobExecutionOptions` carry the enqueue options plus the wait: `new JobExecutionOptions { IdempotencyKey = "invoice-8", WaitTimeout = TimeSpan.FromMinutes(1) }`. A typed result comes through the job's call, `jobs.CallAsync(BillingJobs.SendInvoice(new SendInvoice(7)))`, which answers `JobOutcome<Receipt>`; with an input alone it answers `JobOutcome`.
-- The raw `EnqueueJobRequest`, batch, transactional, and child enqueues answer the plain `EnqueueJobResponse`.
+- The raw `EnqueueJobRequest` enqueue answers a `JobHandle` too; the batch, transactional, and child enqueues answer the plain `EnqueueJobResponse`.
 
 ## Transactional enqueue and the external outbox
 
@@ -1006,7 +1006,7 @@ An ambient `TransactionScope` is rejected: Acta connections never enlist. Use on
 - A pass that quarantines a row succeeds: the row keeps its last error and the source's status counts it. While the source holds quarantined rows, `sys.outbox` keeps one critical alert open for the namespace, deduplication key `sys.outbox.quarantine`: later quarantines collapse onto it, the first pass that finds the quarantine empty resolves it, and a pass that finds rows with the alert resolved opens it again, so acknowledge it instead.
 - A worker that dies mid-relay holds the whole source, pending rows included, until recovery reclaims `sys.outbox` itself, on the first pass after its lease lapses; its claimed rows come back with it. A redelivered row finds its job by the ref and is settled without a second job only while that job exists, so give definitions the outbox targets a `JobRetention` well past that.
 - A lane's rows are claimed head first, one per lane per claim, so a laned backlog drains one row per lane per round trip.
-- Quarantined rows stay in the table until an operator requeues or discards them through `IActaOperations.Outbox`, `POST /outbox/{jobNamespace}/requeue` or `/discard`, or the dashboard's outbox panel. The dashboard lists them on a host that registered the namespace's relay.
+- Quarantined rows stay in the table until an operator requeues or discards them through `IJobs.Outbox`, `POST /outbox/{jobNamespace}/requeue` or `/discard`, or the dashboard's outbox panel. The dashboard lists them on a host that registered the namespace's relay.
 
 ## Schedules and calendars
 
@@ -1075,7 +1075,7 @@ The package is test-framework-agnostic (xUnit, NUnit, MSTest, TUnit). Its types 
 | Type | Role |
 |------|------|
 | `ActaTestHost.StartAsync(...)` | Stands up the full Acta runtime on a throwaway schema and returns the host; `ActaTestHostOptions` adds services and picks the schema |
-| `IActaTestHost` | `Jobs` (the public `IJobs` surface), `Operations`, `Services`, `Schema`, `RunOnceAsync`, `RunRecoveryOnceAsync`, `AdmitOnceAsync`, and the `Force...DueAsync` helpers that make a retry, timer, wait timeout, schedule, or the job itself due now, plus `ExpireExecutionLeaseAsync` |
+| `IActaTestHost` | `Jobs` (the public `IJobs` surface), `Services`, `Schema`, `RunOnceAsync`, `RunRecoveryOnceAsync`, `AdmitOnceAsync`, and the `Force...DueAsync` helpers that make a retry, timer, wait timeout, schedule, or the job itself due now, plus `ExpireExecutionLeaseAsync` |
 | `ActaRunStatus` | What one drive tick did: `NothingClaimed`, `Completed`, `Failed`, `Rearmed` |
 
 ### The model
@@ -1297,7 +1297,7 @@ runs the firing like any job, and a success returns it to `Idle`.
 
 ```csharp
 var lookup = new ScheduleLookup("shipping", "sync-orders", "every-5s");
-var job = (await host.Operations.Schedules.GetAsync(lookup))!.JobRef!.Value;
+var job = (await host.Jobs.Schedules.GetAsync(lookup))!.JobRef!.Value;
 await host.ForceScheduleDueAsync(lookup);
 Assert.Equal(1, (await host.AdmitOnceAsync("shipping")).Admitted);
 Assert.Equal(ActaRunStatus.Completed, await host.RunOnceAsync(job));
@@ -1365,9 +1365,9 @@ var result = await enqueued.GetResultAsync<AddNumbersResult>();
 Assert.Equal(5, result.Sum);
 ```
 
-For everything `IJobs` does not project (audit timeline, tags, lease rows), resolve what you need
-from `host.Services` or query the schema directly: `host.Schema` names it, and
-[`data-model.md`](./reference/data-model.md) documents every table.
+The audit timeline and tags are on `host.Jobs` too (`host.Jobs.Ledger.ListEventsAsync`, `host.Jobs.Tags`).
+For what `IJobs` does not project, such as lease rows, query the schema directly: `host.Schema` names it,
+and [`data-model.md`](./reference/data-model.md) documents every table.
 
 ### Tests that run in parallel
 

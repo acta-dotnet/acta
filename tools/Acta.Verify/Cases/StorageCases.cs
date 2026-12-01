@@ -231,10 +231,9 @@ internal static class StorageCases
         var state = environment.Trial(bundle.Resolve($"repro/state/{tag}"));
         using var host = await RuntimeHost.StartAsync(state.Provider, state.ConnectionString, state.Schema, false, true, ct);
         var jobs = host.Services.GetRequiredService<IJobs>();
-        var operations = host.Services.GetRequiredService<IActaOperations>();
-        var definition = await operations.Definitions.GetAsync("verify", "work", ct)
+        var definition = await jobs.Definitions.GetAsync("verify", "work", ct)
             ?? throw new InvalidOperationException("Missing work definition.");
-        await operations.Definitions.UpdateOverridesAsync("verify", "work", definition.Version, new(JobRetentionSeconds: 0), ct: ct);
+        await jobs.Definitions.UpdateOverridesAsync("verify", "work", definition.Version, new(JobRetentionSeconds: 0), ct: ct);
         using var worker = OwnedWorker.Start(state);
         await worker.ReadyAsync(ct);
         var input = new WorkInput(
@@ -254,7 +253,7 @@ internal static class StorageCases
         );
         List<Check> checks = [];
         var maintenance = host.Services.GetRequiredService<MaintenanceOperations>();
-        var ns = (await operations.Namespaces.ListAsync(new(), ct)).Items.Single(n => n.JobNamespace == "verify").NamespaceId;
+        var ns = (await jobs.Namespaces.ListAsync(new(), ct)).Items.Single(n => n.JobNamespace == "verify").NamespaceId;
         var traffic = Enumerable.Range(0, 30).Select(i => new WorkInput($"traffic-{i}", WorkMs: 10)).ToArray();
         foreach (var work in traffic)
         {

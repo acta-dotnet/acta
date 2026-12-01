@@ -19,7 +19,7 @@ public sealed class ScheduleControlActorSpec : ActaStorageTestBase<ConformanceFi
 {
     private const string Operator = "Jože Kovač";
 
-    private ISchedules Schedules => Services.GetRequiredService<IActaOperations>().Schedules;
+    private ISchedules Schedules => Services.GetRequiredService<IJobs>().Schedules;
 
     [Theory(DisplayName = "The operator who applied a schedule verb is the event's actor, and the details name no actor")]
     [InlineData("pause", ScheduledDeliveryCode.Permanent, EventCode.SchedulePaused)]

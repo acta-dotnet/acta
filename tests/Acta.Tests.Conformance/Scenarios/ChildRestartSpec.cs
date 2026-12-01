@@ -380,7 +380,7 @@ public sealed class ChildRestartSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(42, (await Jobs.GetResultAsync<ChildEchoResult>(parent, ct)).Doubled);
     }
 
-    private Task<EnqueueJobResponse> StartTryWaitParentAsync(CancellationToken ct) =>
+    private Task<JobHandle> StartTryWaitParentAsync(CancellationToken ct) =>
         Jobs.EnqueueAsync(
             new EnqueueJobRequest(TestNamespace, "job-parent-try-wait-child", JobPayload.Json(new TryWaitChildStart("job-child-quick"))),
             ct

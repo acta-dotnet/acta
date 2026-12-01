@@ -19,7 +19,7 @@ public sealed class GetScheduleHorizonSpec : ActaStorageTestBase<ConformanceFixt
 {
     private const string Cron5 = "*/5 * * * *";
 
-    private ISchedules Schedules => Services.GetRequiredService<IActaOperations>().Schedules;
+    private ISchedules Schedules => Services.GetRequiredService<IJobs>().Schedules;
 
     [Fact(DisplayName = "The horizon follows the earliest next evaluation and is null once every schedule is paused indefinitely")]
     public async Task The_horizon_follows_the_earliest_next_evaluation()

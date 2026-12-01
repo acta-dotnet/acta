@@ -20,7 +20,7 @@ public sealed class PgExclusiveScheduleLockSpec : ActaRuntimeTestBase<PgConforma
 
         var suspended = await UnderScheduleLockAsync(
             "suspend_namespace_lock",
-            () => Operations.Namespaces.SuspendAsync(TestNamespace, ct: ct),
+            () => Jobs.Namespaces.SuspendAsync(TestNamespace, ct: ct),
             ct
         );
 
@@ -33,12 +33,12 @@ public sealed class PgExclusiveScheduleLockSpec : ActaRuntimeTestBase<PgConforma
     public async Task An_override_waits_for_the_schedule_lock_another_session_holds()
     {
         var ct = TestContext.Current.CancellationToken;
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
 
         var updated = await UnderScheduleLockAsync(
             "update_definition_overrides_lock",
             () =>
-                Operations.Definitions.UpdateOverridesAsync(
+                Jobs.Definitions.UpdateOverridesAsync(
                     TestNamespace,
                     "add-numbers",
                     definition!.Version,

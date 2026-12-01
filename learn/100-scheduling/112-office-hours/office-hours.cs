@@ -22,7 +22,7 @@ long current;
     using var seedHost = seed.Build();
     await seedHost.StartAsync();
 
-    var calendars = seedHost.Services.GetRequiredService<IActaOperations>().Calendars;
+    var calendars = seedHost.Services.GetRequiredService<IJobs>().Calendars;
 
     // learn: 2. Preview the draft, then publish it
     // The preview answers the draft's next windows from any instant, in the zone you name, so the hours can be read
@@ -56,11 +56,11 @@ await host.StartAsync();
 
 // The cron ticks every quarter of an hour, day and night; the schedule's next occurrence is the first tick inside a
 // window. The namespace also lists the system jobs' schedules (alerts, retention), so the read names the job.
-var operations = host.Services.GetRequiredService<IActaOperations>();
-var schedule = (await operations.Schedules.ListAsync(new ListSchedulesQuery(JobNamespace: "crm", JobName: "sync-crm"))).Items.Single();
+var jobs = host.Services.GetRequiredService<IJobs>();
+var schedule = (await jobs.Schedules.ListAsync(new ListSchedulesQuery(JobNamespace: "crm", JobName: "sync-crm"))).Items.Single();
 var next = schedule.NextOccurrenceAtUtc!.Value;
 var from = new DateTimeOffset(next, TimeSpan.Zero);
-var open = (await operations.Calendars.PreviewAsync(officeHours, current, from, count: 1, timeZoneId: "Europe/Ljubljana"))!.Windows[0];
+var open = (await jobs.Calendars.PreviewAsync(officeHours, current, from, count: 1, timeZoneId: "Europe/Ljubljana"))!.Windows[0];
 Console.WriteLine($"Next firing {Local(next, "ddd yyyy-MM-dd HH:mm")}; inside office hours: {open.StartUtc <= next && next < open.EndUtc}");
 
 await host.StopAsync();

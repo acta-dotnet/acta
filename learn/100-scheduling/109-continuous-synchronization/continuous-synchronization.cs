@@ -99,7 +99,7 @@ builder.Services.UseActa(j =>
 using var host = builder.Build();
 await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
-var schedules = host.Services.GetRequiredService<IActaOperations>().Schedules;
+var schedules = jobs.Schedules;
 
 if (mode == "more")
 {

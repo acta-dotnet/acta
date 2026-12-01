@@ -58,7 +58,7 @@ public sealed class ResolveAlertSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var ct = TestContext.Current.CancellationToken;
         var (alertRef, jobId) = await RaiseAlertAsync(ct);
 
-        var result = await Operations.Alerts.ResolveAsync(alertRef, "handled", "spec-actor", ct);
+        var result = await Jobs.Alerts.ResolveAsync(alertRef, "handled", "spec-actor", ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
         Assert.Null(result.AcknowledgedAtUtc);
@@ -80,8 +80,8 @@ public sealed class ResolveAlertSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var ct = TestContext.Current.CancellationToken;
         var (alertRef, jobId) = await RaiseAlertAsync(ct);
 
-        var first = await Operations.Alerts.ResolveAsync(alertRef, ct: ct);
-        var second = await Operations.Alerts.ResolveAsync(alertRef, ct: ct);
+        var first = await Jobs.Alerts.ResolveAsync(alertRef, ct: ct);
+        var second = await Jobs.Alerts.ResolveAsync(alertRef, ct: ct);
 
         Assert.Equal(ControlAction.Applied, second.Action);
         Assert.Equal(first.ResolvedAtUtc, second.ResolvedAtUtc);
@@ -129,8 +129,8 @@ public sealed class ResolveAlertSpec : ActaRuntimeTestBase<ConformanceFixture, J
             ).Updated
         );
 
-        Assert.Equal(ControlAction.Applied, (await Operations.Alerts.ResolveAsync(queuedRef, ct: ct)).Action);
-        Assert.Equal(ControlAction.Applied, (await Operations.Alerts.ResolveAsync(sentRef, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Alerts.ResolveAsync(queuedRef, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Alerts.ResolveAsync(sentRef, ct: ct)).Action);
 
         // The queued notification is cancelled: the condition it was about has been declared cleared.
         var resolvedQueued = await AlertRowAsync(queuedJobId, ct);

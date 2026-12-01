@@ -195,14 +195,14 @@ public sealed class StepIdempotencyKeySpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Equal(again, await ReadKeyAsync(enqueued.JobId, "charge", ct));
     }
 
-    private Task<EnqueueJobResponse> EnqueueAsync(StepKeyPlan plan, CancellationToken ct) =>
+    private Task<JobHandle> EnqueueAsync(StepKeyPlan plan, CancellationToken ct) =>
         Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-key", JobPayload.Json(plan)), ct);
 
     // A manual firing of the permanent job, run to its end: the job is Idle again for the next one.
     private async Task FireAsync(string jobName, long slot, CancellationToken ct)
     {
         var lookup = new ScheduleLookup(TestNamespace, jobName, "daily");
-        Assert.Equal(ControlAction.Applied, (await Operations.Schedules.TriggerAsync(lookup, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Schedules.TriggerAsync(lookup, ct: ct)).Action);
         await Runtime.RunOnceAsync(slot, ct);
         Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slot, ct)).Status);
     }

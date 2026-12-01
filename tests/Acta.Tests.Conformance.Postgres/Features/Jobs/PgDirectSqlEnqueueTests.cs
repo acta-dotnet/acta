@@ -52,7 +52,7 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, jobId, ct));
         var read = await ReadAsync(jobId, ct);
         Assert.Equal(("order 42", "trace 7", "tenant a"), (read.IdempotencyKey, read.CorrelationKey, read.ConcurrencyKey));
-        var listed = (await Operations.Ledger.ListJobsAsync(new ListJobsQuery(TestNamespace, PageSize: 100), ct)).Items;
+        var listed = (await Jobs.ListAsync(new ListJobsQuery(TestNamespace, PageSize: 100), ct)).Items;
         Assert.Equal("order 42", Assert.Single(listed, j => j.JobId == jobId).IdempotencyKey);
     }
 
@@ -150,11 +150,11 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
             ct
         );
 
-        var tags = (await Operations.Tags.ListAsync(new ListTagsQuery(TagTarget.ForJob(JobLookup.ById(jobId))), ct)).Items;
+        var tags = (await Jobs.Tags.ListAsync(new ListTagsQuery(TagTarget.ForJob(JobLookup.ById(jobId))), ct)).Items;
         Assert.Equal(new ListTagsItem("region", "EU-West"), Assert.Single(tags));
         // The search value is the value trimmed and upper-cased, as the API writes it, so the API's filter finds the job.
         var filter = new ListJobsQuery(TestNamespace, PageSize: 100, Tags: [new TagFilter("region", "eu-west")]);
-        Assert.Contains((await Operations.Ledger.ListJobsAsync(filter, ct)).Items, j => j.JobId == jobId);
+        Assert.Contains((await Jobs.ListAsync(filter, ct)).Items, j => j.JobId == jobId);
     }
 
     [Theory(DisplayName = "A key that is empty or only spaces is refused, since every later enqueue would share it")]
@@ -180,8 +180,8 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
         SkipNamedArgumentsOnCockroach();
         var ct = TestContext.Current.CancellationToken;
         var (parentTenant, childTenant) = (Unique("sql-tenant-a"), Unique("sql-tenant-b"));
-        await Operations.Tenants.RegisterAsync(parentTenant, ct: ct);
-        await Operations.Tenants.RegisterAsync(childTenant, ct: ct);
+        await Jobs.Tenants.RegisterAsync(parentTenant, ct: ct);
+        await Jobs.Tenants.RegisterAsync(childTenant, ct: ct);
         var parent = await EnqueueAsync($"p_tenant_name => '{parentTenant}'", ct);
 
         // A child inherits its parent's tenant and may name another only with the override.

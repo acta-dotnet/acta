@@ -14,7 +14,7 @@ public sealed class PgAlertControlLockSpec : ActaStorageTestBase<PgConformanceFi
     // A fact holds an alert row until the control waits on it, which would stall any spec that scans alerts.
     protected override bool OwnSchema => true;
 
-    private IAlerts Alerts => Services.GetRequiredService<IAlerts>();
+    private IAlerts Alerts => Services.GetRequiredService<IJobs>().Alerts;
 
     [Fact(DisplayName = "An acknowledge that waits for its alert row answers the holder's instant and audits nothing")]
     public Task An_acknowledge_behind_a_held_row_reads_it_after_the_wait() =>

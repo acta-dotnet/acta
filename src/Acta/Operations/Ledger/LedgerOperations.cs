@@ -2,7 +2,6 @@ namespace Acta;
 
 /// <summary><see cref="ILedger"/>, one line per operation.</summary>
 internal sealed class LedgerOperations(
-    ListJobsHandler listJobs,
     ListEventsHandler listEvents,
     GetOverviewHandler getOverview,
     GetLedgerHandler getLedger,
@@ -10,8 +9,6 @@ internal sealed class LedgerOperations(
     LedgerRegistry registry
 ) : ILedger
 {
-    public Task<ListJobsResponse> ListJobsAsync(ListJobsQuery query, CancellationToken ct = default) => listJobs.HandleAsync(query, ct);
-
     public Task<ListEventsResponse> ListEventsAsync(ListEventsQuery query, CancellationToken ct = default) =>
         listEvents.HandleAsync(query, ct);
 

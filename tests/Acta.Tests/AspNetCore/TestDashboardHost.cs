@@ -25,7 +25,6 @@ internal static class TestDashboardHost
         builder.WebHost.UseTestServer();
         var world = fakes ?? new FakeOperations();
         builder.Services.AddSingleton<IJobs>(world.Jobs);
-        builder.Services.AddSingleton<IActaOperations>(world);
         configureBuilder?.Invoke(builder);
 
         var app = builder.Build();

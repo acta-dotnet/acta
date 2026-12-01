@@ -75,7 +75,7 @@ SELECT worker_id, host_name, deployment_version, created_at_utc, modified_at_utc
  ORDER BY modified_at_utc DESC;
 ```
 
-The same rows are readable through `IActaOperations.Workers.ListAsync`, filtered with
+The same rows are readable through `IJobs.Workers.ListAsync`, filtered with
 `new ListWorkersQuery(Status: WorkerStatusCode.Dead)`.
 
 ## Common queries
@@ -221,7 +221,7 @@ current version instead of overwriting someone else's decision.
 
 ### Schedule controls
 
-A schedule has verbs of its own, addressed by path through `operations.Schedules` and `/schedules/{jobNamespace}/{jobName}/{scheduleName}`: trigger, pause, resume, and preview. Trigger now, misfire catch-up, normal cursor movement, and historical backfill are deliberately different operations; [trigger, pause, resume, and preview](./scheduling.md#trigger-pause-resume-and-preview) says what each verb does, which job an applied trigger answers, and where a schedule's events are read.
+A schedule has verbs of its own, addressed by path through `jobs.Schedules` and `/schedules/{jobNamespace}/{jobName}/{scheduleName}`: trigger, pause, resume, and preview. Trigger now, misfire catch-up, normal cursor movement, and historical backfill are deliberately different operations; [trigger, pause, resume, and preview](./scheduling.md#trigger-pause-resume-and-preview) says what each verb does, which job an applied trigger answers, and where a schedule's events are read.
 
 ### What each verb does from each status
 
@@ -301,12 +301,12 @@ are still claimed and run.
 Suspension is reversible and status-only.
 
 ```csharp
-await operations.Tenants.SuspendAsync("cust-4711", "billing hold");
-await operations.Tenants.ResumeAsync("cust-4711");
-await operations.Tenants.UpdateAsync("cust-4711", displayName: "ACME Corp", description: null, expectedVersion: version);
-await operations.Namespaces.SuspendAsync("billing", "incident 1042");
-await operations.Namespaces.ResumeAsync("billing");
-await operations.Namespaces.UpdateAsync("billing", ownerTeam: "payments", description: null, expectedVersion: version);
+await jobs.Tenants.SuspendAsync("cust-4711", "billing hold");
+await jobs.Tenants.ResumeAsync("cust-4711");
+await jobs.Tenants.UpdateAsync("cust-4711", displayName: "ACME Corp", description: null, expectedVersion: version);
+await jobs.Namespaces.SuspendAsync("billing", "incident 1042");
+await jobs.Namespaces.ResumeAsync("billing");
+await jobs.Namespaces.UpdateAsync("billing", ownerTeam: "payments", description: null, expectedVersion: version);
 ```
 
 Suspend/resume are idempotent (already-in-state succeeds as a no-op, reported as already-in-state, with no event); metadata updates are
@@ -635,7 +635,7 @@ Running `jobs deploy`, or `jobs migrate` under the deploy login, as a step befor
 
 #### Ledger identity
 
-A ledger is one Acta database. Its identity is the one row of the database's `ledgers` table: a ref, `ldg_` and 32 hex digits, which Acta only prints; a name; and the aliases, display name and description an operator sets by hand ([Rename Or Describe The Ledger](#rename-or-describe-the-ledger)). The table refuses a second row, since its key, `ledger_id`, is always 1. `operations.Ledger.GetAsync()` reads it. A host holds the copy it loaded or its own deploy committed, which `operations.Ledger.Current` and the `ledger` of `GET /capabilities` answer without a read, null while it holds none.
+A ledger is one Acta database. Its identity is the one row of the database's `ledgers` table: a ref, `ldg_` and 32 hex digits, which Acta only prints; a name; and the aliases, display name and description an operator sets by hand ([Rename Or Describe The Ledger](#rename-or-describe-the-ledger)). The table refuses a second row, since its key, `ledger_id`, is always 1. `jobs.Ledger.GetAsync()` reads it. A host holds the copy it loaded or its own deploy committed, which `jobs.Ledger.Current` and the `ledger` of `GET /capabilities` answer without a read, null while it holds none.
 
 - The database's first committed deploy from a host that runs a worker adds the row and mints its ref: `jobs deploy`, `jobs migrate`, or a start under `MigrateOnStartup`. A dry run and a refused deploy add none, and the schema script and `{Provider}Migrations.ApplyAsync`, which deploy nothing, leave the table empty, so two databases provisioned from one migrated copy get two refs.
 - A name is optional: up to 16 lowercase letters, digits and inner hyphens, starting with a letter, such as `eu` or `eu-west-1`. There is no default name and no reserved one, and a ledger with no name prints every ref bare.
@@ -690,7 +690,7 @@ Deploy: run `<app> jobs migrate`, start the new workers, stop the old ones once 
 - Under `ContractDriftMode.Fail` a deploy is refused while a stored payload contract differs from the build's own or the build removes a durable name ([Contract drift](#contract-drift)), and `--force` deploys it, a rollback included. A worker start does not check it.
 - Migrations are forward-only and additive, and an older build never rewrites what a newer one migrated.
 
-Jobs of a definition only the withdrawn build carried stay `Ready` until a build with the handler returns or an operator retires the definition (`IActaOperations.Definitions.RetireAsync`, `POST /definitions/{namespace}/{name}/retire`, or the dashboard). Retiring cancels the definition's parked jobs with `definition-retired`, lets running attempts finish, and rejects new enqueues. A retired definition stays retired while workers that still carry it start; the next deploy by a build that declares it reactivates it. Until then, a long run of such jobs slows the claims of every worker that lacks the handler.
+Jobs of a definition only the withdrawn build carried stay `Ready` until a build with the handler returns or an operator retires the definition (`IJobs.Definitions.RetireAsync`, `POST /definitions/{namespace}/{name}/retire`, or the dashboard). Retiring cancels the definition's parked jobs with `definition-retired`, lets running attempts finish, and rejects new enqueues. A retired definition stays retired while workers that still carry it start; the next deploy by a build that declares it reactivates it. Until then, a long run of such jobs slows the claims of every worker that lacks the handler.
 
 ### Coexisting with your application's packages
 
@@ -960,7 +960,7 @@ w.AddAlertChannel("ops-slack", AlertTransportKinds.SlackWebhook,
 
 ### Operator surface
 
-`IActaOperations.Alerts` lists, reads, acknowledges, and resolves alerts, as do the dashboard and `POST /alerts/{alertRef}/acknowledge|resolve`. Acknowledging does not stop reminders; resolving does. Neither changes the job. An alert is deleted with its job by retention, and otherwise ages out on `Retention`. The how-tos `402-alerts`, `403-alert-channel`, `405-real-alert-routing`, `406-automatic-failure-alerts`, and `411-alert-escalation` run each part.
+`IJobs.Alerts` lists, reads, acknowledges, and resolves alerts, as do the dashboard and `POST /alerts/{alertRef}/acknowledge|resolve`. Acknowledging does not stop reminders; resolving does. Neither changes the job. An alert is deleted with its job by retention, and otherwise ages out on `Retention`. The how-tos `402-alerts`, `403-alert-channel`, `405-real-alert-routing`, `406-automatic-failure-alerts`, and `411-alert-escalation` run each part.
 
 ## What happens if…
 
@@ -1210,7 +1210,7 @@ Pause is sticky. A paused job does not auto-resume unless the paused object is a
 an `until` timestamp. Resume a paused job with `IJobs.ResumeAsync`, the CLI, or an enabled dashboard
 control endpoint.
 
-Schedules have their own control surface through `operations.Schedules`; pausing a schedule is distinct
+Schedules have their own control surface through `jobs.Schedules`; pausing a schedule is distinct
 from pausing the job itself.
 
 A permanent job whose schedules are all paused, exhausted, or removed by a deploy sits `Idle` with
@@ -1266,7 +1266,7 @@ If a producer staged an `acta_outbox` row and no Acta job appeared, check the re
 - A row the relay could not deliver is quarantined in place (`outbox_status_code = 90`) and excluded from claims.
   The pass still succeeds, and one critical alert for the namespace (deduplication key `sys.outbox.quarantine`)
   stays open while the source holds quarantined rows: acknowledge it rather than resolve it, since a pass that
-  finds rows and no open alert opens it again, and the first pass that finds none resolves it. Requeue or discard it through `IActaOperations.Outbox`, `POST /outbox/{jobNamespace}/requeue` or
+  finds rows and no open alert opens it again, and the first pass that finds none resolves it. Requeue or discard it through `IJobs.Outbox`, `POST /outbox/{jobNamespace}/requeue` or
   `/discard`, or the dashboard's outbox panel; the
   [quarantine SQL recipes](#quarantined-outbox-rows) are the unaudited fallback. A requeue without
   `jobRefs` takes every quarantined row of the namespace. A discard names its rows in `jobRefs` or
@@ -1688,7 +1688,7 @@ These recipes run against the **producer** database's external-outbox table, not
 schema. The default physical name is `acta_outbox` in the provider's default schema; substitute your
 configured table/schema. Status codes are `10` Pending, `20` Claimed, `90` Quarantined. Only requeue or
 delete rows the relay has quarantined (`outbox_status_code = 90`); leave Pending and Claimed rows to the relay.
-Prefer the audited verbs, `IActaOperations.Outbox.RequeueAsync` and `DiscardAsync` or
+Prefer the audited verbs, `IJobs.Outbox.RequeueAsync` and `DiscardAsync` or
 `POST /outbox/{jobNamespace}/requeue` and `/discard`, which write `outbox.requeued` and
 `outbox.discarded` events; these statements leave no audit trail.
 Background: [transactional enqueue and the external outbox](./developer-guide.md#relay-behaviour).
@@ -1778,7 +1778,7 @@ UPDATE acta_ledgers
 ```
 
 `display_name` and `description` are display text, set the same way (on SQL Server, write `N'...'` for text
-beyond ASCII). Acta answers them, in `operations.Ledger.GetAsync()`, the `ledger` object `jobs deploy --json`
+beyond ASCII). Acta answers them, in `jobs.Ledger.GetAsync()`, the `ledger` object `jobs deploy --json`
 prints and the `ledger` of `GET /capabilities`, and compares neither:
 
 ```sql

@@ -5,7 +5,7 @@ namespace Acta;
 /// <c>sys.outbox</c> relays into the ledger. Reads compose from each namespace's relay job (sources) or
 /// from the source database itself (quarantine listing, host-local); the control verbs park durable
 /// commands on the relay job's signal inbox, applied by the next relay pass. Reached through
-/// <see cref="IActaOperations.Outbox"/>.
+/// <see cref="IJobs.Outbox"/>.
 /// </summary>
 public interface IOutbox
 {

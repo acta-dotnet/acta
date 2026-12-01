@@ -204,7 +204,7 @@ public sealed class PerOccurrenceChargeSpec : ActaRuntimeTestBase<ConformanceFix
         var (schedule, root) = await FinishedRootAsync(ct);
 
         var definition = await Db.From<DefinitionEntity>().Where(d => d.Id == schedule.DefinitionId).SingleOrDefaultAsync(ct);
-        var retire = await Operations.Definitions.RetireAsync(
+        var retire = await Jobs.Definitions.RetireAsync(
             TestNamespace,
             PerOccurrenceChargeManifest.OneAttemptJobName,
             definition!.Version,
@@ -289,7 +289,7 @@ public sealed class PerOccurrenceChargeSpec : ActaRuntimeTestBase<ConformanceFix
     private async Task<JobEntity> TriggerAsync(string jobName, CancellationToken ct)
     {
         var lookup = new ScheduleLookup(TestNamespace, jobName, PerOccurrenceChargeManifest.ScheduleName);
-        var triggered = await Operations.Schedules.TriggerAsync(lookup, ct: ct);
+        var triggered = await Jobs.Schedules.TriggerAsync(lookup, ct: ct);
         Assert.Equal(ControlAction.Applied, triggered.Action);
         var jobRef = triggered.JobRef!.Value.Value;
         var root = await Db.From<JobEntity>().Where(j => j.JobRef == jobRef).SingleOrDefaultAsync(ct);

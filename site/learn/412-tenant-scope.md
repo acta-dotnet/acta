@@ -9,7 +9,7 @@ A tenant is a row in the catalog. An enqueue names it, and the name must resolve
 The lines that matter:
 
 ```csharp
-var acmeId = (await operations.Tenants.RegisterAsync("acme", "Acme GmbH", "Active customer used by the lab")).TenantId;
+var acmeId = (await jobs.Tenants.RegisterAsync("acme", "Acme GmbH", "Active customer used by the lab")).TenantId;
 ```
 
 In `tenant-scope.cs` (excerpt):
@@ -18,11 +18,10 @@ In `tenant-scope.cs` (excerpt):
 using var host = builder.Build();
 await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
-var operations = host.Services.GetRequiredService<IActaOperations>();
 
-var acmeId = (await operations.Tenants.RegisterAsync("acme", "Acme GmbH", "Active customer used by the lab")).TenantId;
-await operations.Tenants.RegisterAsync("held-customer", "Held customer");
-await operations.Tenants.SuspendAsync("held-customer", "Held for the lab's rejection demo");
+var acmeId = (await jobs.Tenants.RegisterAsync("acme", "Acme GmbH", "Active customer used by the lab")).TenantId;
+await jobs.Tenants.RegisterAsync("held-customer", "Held customer");
+await jobs.Tenants.SuspendAsync("held-customer", "Held for the lab's rejection demo");
 
 var runId = $"tenant-scope-{Guid.CreateVersion7():N}";
 ```
@@ -40,9 +39,9 @@ var parent = await jobs.EnqueueAsync(new ExportAccount("acme"), options => optio
 In `tenant-scope.cs` (excerpt):
 
 ```csharp
-var acmeId = (await operations.Tenants.RegisterAsync("acme", "Acme GmbH", "Active customer used by the lab")).TenantId;
-await operations.Tenants.RegisterAsync("held-customer", "Held customer");
-await operations.Tenants.SuspendAsync("held-customer", "Held for the lab's rejection demo");
+var acmeId = (await jobs.Tenants.RegisterAsync("acme", "Acme GmbH", "Active customer used by the lab")).TenantId;
+await jobs.Tenants.RegisterAsync("held-customer", "Held customer");
+await jobs.Tenants.SuspendAsync("held-customer", "Held for the lab's rejection demo");
 
 var runId = $"tenant-scope-{Guid.CreateVersion7():N}";
 
@@ -61,7 +60,7 @@ The filter finds the parent and the child that inherited its tenant.
 The lines that matter:
 
 ```csharp
-var byTenant = await operations.Ledger.ListJobsAsync(
+var byTenant = await jobs.ListAsync(
     new ListJobsQuery(JobNamespace: jobNamespace, TenantId: acmeId, CorrelationKey: runId, IncludeTotal: true)
 );
 ```
@@ -69,7 +68,7 @@ var byTenant = await operations.Ledger.ListJobsAsync(
 In `tenant-scope.cs` (excerpt):
 
 ```csharp
-var byTenant = await operations.Ledger.ListJobsAsync(
+var byTenant = await jobs.ListAsync(
     new ListJobsQuery(JobNamespace: jobNamespace, TenantId: acmeId, CorrelationKey: runId, IncludeTotal: true)
 );
 Console.WriteLine(
@@ -166,9 +165,9 @@ Run with `--all-columns` to execute the visible `SELECT *` Explore query first. 
 queries select the fields that prove the lesson, and the text below explains their meaning.
 
 The lab uses `jobs_view` and `events_view`, joining the internal tenant catalog only to decode the tenant name.
-It proves parent/child inheritance and also exercises the operator ledger read `IActaOperations.Ledger.ListJobsAsync` with its tenant filter and a fresh
+It proves parent/child inheritance and also exercises the job list `IJobs.ListAsync` with its tenant filter and a fresh
 correlation key, so repeated runs still report exactly the current parent and child. Application code
-should use `IActaOperations.Tenants` and `IJobs`; the underlying catalog table is not a compatibility contract.
+should use `IJobs` and `IJobs.Tenants`; the underlying catalog table is not a compatibility contract.
 
 ### Break it
 

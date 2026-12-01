@@ -41,7 +41,7 @@ public sealed class RecurringSlotFromAnotherBuildSpec : ActaRuntimeTestBase<Conf
 
         await using var laterBuild = BuildProvider<JobsOf<RecurringSlotFromAnotherBuildSpec>>("later-build");
         await CatalogTestOps.DeployAsync(laterBuild, ct);
-        var triggered = await Operations.Schedules.TriggerAsync(
+        var triggered = await Jobs.Schedules.TriggerAsync(
             new ScheduleLookup(TestNamespace, UnscheduledPingManifest.JobName, ScheduleName),
             ct: ct
         );

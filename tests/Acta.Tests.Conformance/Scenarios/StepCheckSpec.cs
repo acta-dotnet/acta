@@ -338,10 +338,10 @@ public sealed class StepCheckSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.Equal(StepStatusCode.Interrupted, (await ReadStepAsync(enqueued.JobId, "charge", ct)).Status);
     }
 
-    private Task<EnqueueJobResponse> EnqueueAsync(string jobName, CancellationToken ct) =>
+    private Task<JobHandle> EnqueueAsync(string jobName, CancellationToken ct) =>
         Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, jobName, JobPayload.None), ct);
 
-    private Task<EnqueueJobResponse> EnqueueAsync<TInput>(string jobName, TInput input, CancellationToken ct) =>
+    private Task<JobHandle> EnqueueAsync<TInput>(string jobName, TInput input, CancellationToken ct) =>
         Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, jobName, JobPayload.Json(input)), ct);
 
     private async Task ProceedAsync(EnqueueJobResponse enqueued, CancellationToken ct)

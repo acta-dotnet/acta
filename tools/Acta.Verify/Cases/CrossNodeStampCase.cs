@@ -60,10 +60,10 @@ internal static class CrossNodeStampCase
             ct
         );
         // Stretch retry backoff so attempt 2 runs only when explicitly rescheduled onto the target node.
-        var operations = clientHost.Services.GetRequiredService<IActaOperations>();
-        var definition = await operations.Definitions.GetAsync("verify", "work", ct)
+        var jobs = clientHost.Services.GetRequiredService<IJobs>();
+        var definition = await jobs.Definitions.GetAsync("verify", "work", ct)
             ?? throw new InvalidOperationException("Missing workload definition.");
-        await operations.Definitions.UpdateOverridesAsync("verify", "work", definition.Version, new(Backoff: "10m..10m"), ct: ct);
+        await jobs.Definitions.UpdateOverridesAsync("verify", "work", definition.Version, new(Backoff: "10m..10m"), ct: ct);
 
         Dictionary<int, int> workerNodeById = [];
         List<WorkInput> allInputs = [];

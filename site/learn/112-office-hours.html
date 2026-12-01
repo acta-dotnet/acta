@@ -90,7 +90,7 @@
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Preview the draft, then publish it</h2>
 <p>The preview answers the draft's next windows from any instant, in the zone you name, so the hours can be read before a schedule follows them. This one starts on the Friday before a public holiday.</p>
-<figure class="listing"><figcaption><span class="file">office-hours.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy office-hours.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> calendars = seedHost.Services.GetRequiredService&lt;IActaOperations&gt;().Calendars;
+<figure class="listing"><figcaption><span class="file">office-hours.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy office-hours.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> calendars = seedHost.Services.GetRequiredService&lt;IJobs&gt;().Calendars;
 
 <span class="hl"><span class="k">var</span> draft = <span class="k">await</span> calendars.SaveDraftAsync(officeHours, CalendarRoleCode.Availability, Definitions.OfficeHours);</span>
 <span class="hl"><span class="k">var</span> friday = <span class="k">new</span> DateTimeOffset(2027, 10, 29, 0, 0, 0, TimeSpan.Zero);</span>

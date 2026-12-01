@@ -75,17 +75,17 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
             );
         Assert.Equal(CompleteExecutionsAction.Completed, cr3.Action);
 
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         // JobName scopes out the recurring-ping slot job so only seeded rows appear in the Ready set
-        var readyPage = await queries.Ledger.ListJobsAsync(
+        var readyPage = await queries.ListAsync(
             new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers", Status: JobStatusCode.Ready, IncludeTotal: true),
             ct
         );
         Assert.Equal([j1, j2], readyPage.Items.Select(static i => i.JobId).ToHashSet());
         Assert.Equal(2L, readyPage.TotalCount);
 
-        var failedPage = await queries.Ledger.ListJobsAsync(
+        var failedPage = await queries.ListAsync(
             new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers", Status: JobStatusCode.Failed),
             ct
         );
@@ -119,10 +119,10 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
         );
         Assert.Equal(CompleteExecutionsAction.Completed, completed.Action);
 
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         // Finished true: only the failed row survives; the Ready sibling is excluded and the total matches.
-        var finishedPage = await queries.Ledger.ListJobsAsync(
+        var finishedPage = await queries.ListAsync(
             new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers", Finished: true, IncludeTotal: true),
             ct
         );
@@ -131,7 +131,7 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
 
         // Kind: the recurring-ping permanent slot and the enqueued ordinary rows share the namespace, and each
         // is listed only under its own kind.
-        var slotPage = await queries.Ledger.ListJobsAsync(
+        var slotPage = await queries.ListAsync(
             new ListJobsQuery(JobNamespace: TestNamespace, Kind: JobKindCode.Permanent, IncludeTotal: true),
             ct
         );
@@ -139,7 +139,7 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
         Assert.DoesNotContain(slotPage.Items, i => i.JobId == ready || i.JobId == failed);
         Assert.Equal((long)slotPage.Items.Count, slotPage.TotalCount);
 
-        var ordinaryPage = await queries.Ledger.ListJobsAsync(
+        var ordinaryPage = await queries.ListAsync(
             new ListJobsQuery(JobNamespace: TestNamespace, Kind: JobKindCode.Ordinary, IncludeTotal: true),
             ct
         );
@@ -179,8 +179,8 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
         Assert.Equal(CompleteExecutionsAction.Completed, completed.Action);
         Assert.Single(await execution.ClaimJobAsync(ns, worker.Id, LeaseTtl, executing, ct));
 
-        var queries = Services.GetRequiredService<IActaOperations>();
-        var unfinishedPage = await queries.Ledger.ListJobsAsync(
+        var queries = Services.GetRequiredService<IJobs>();
+        var unfinishedPage = await queries.ListAsync(
             new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers", Finished: false, IncludeTotal: true),
             ct
         );
@@ -206,13 +206,13 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
         var children2 = await EnqueueAsync([AddNumbersRow(parentId: p2)], ct);
         var c3 = children2[0].JobId;
 
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
-        var p1Page = await queries.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, Parent: parents[0].JobRef), ct);
+        var p1Page = await queries.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, Parent: parents[0].JobRef), ct);
         Assert.Equal([c1, c2], p1Page.Items.Select(static i => i.JobId).ToHashSet());
         Assert.DoesNotContain(p1Page.Items, i => i.JobId == c3);
 
-        var p2Page = await queries.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, Parent: parents[1].JobRef), ct);
+        var p2Page = await queries.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, Parent: parents[1].JobRef), ct);
         Assert.Equal([c3], p2Page.Items.Select(static i => i.JobId).ToHashSet());
         Assert.DoesNotContain(p2Page.Items, i => i.JobId == c1 || i.JobId == c2);
     }
@@ -223,10 +223,7 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
         var ct = TestContext.Current.CancellationToken;
         await EnqueueAsync([AddNumbersRow()], ct);
 
-        var page = await Operations.Ledger.ListJobsAsync(
-            new ListJobsQuery(JobNamespace: TestNamespace, Parent: JobRef.New(), IncludeTotal: true),
-            ct
-        );
+        var page = await Jobs.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, Parent: JobRef.New(), IncludeTotal: true), ct);
 
         Assert.Empty(page.Items);
         Assert.Equal(0L, page.TotalCount);
@@ -240,8 +237,8 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
 
         var t1Key = Unique("t1");
         var t2Key = Unique("t2");
-        var t1Id = (await Operations.Tenants.RegisterAsync(t1Key, null, null, ct)).TenantId;
-        var t2Id = (await Operations.Tenants.RegisterAsync(t2Key, null, null, ct)).TenantId;
+        var t1Id = (await Jobs.Tenants.RegisterAsync(t1Key, null, null, ct)).TenantId;
+        var t2Id = (await Jobs.Tenants.RegisterAsync(t2Key, null, null, ct)).TenantId;
 
         // Two jobs under T1, one under T2
         var t1Outcomes = (
@@ -252,25 +249,22 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
         var tb = t1Outcomes[1].JobId;
         var tc = t2Outcomes[0].JobId;
 
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
-        var t1Page = await queries.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, TenantId: t1Id), ct);
+        var t1Page = await queries.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, TenantId: t1Id), ct);
         Assert.Equal([ta, tb], t1Page.Items.Select(static i => i.JobId).ToHashSet());
         Assert.DoesNotContain(t1Page.Items, i => i.JobId == tc);
 
-        var t2Page = await queries.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, TenantId: t2Id), ct);
+        var t2Page = await queries.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, TenantId: t2Id), ct);
         Assert.Equal([tc], t2Page.Items.Select(static i => i.JobId).ToHashSet());
 
         // The key filter selects the same rows as the id filter, and list rows carry the resolved key.
-        var keyPage = await queries.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, TenantName: t1Key), ct);
+        var keyPage = await queries.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, TenantName: t1Key), ct);
         Assert.Equal([ta, tb], keyPage.Items.Select(static i => i.JobId).ToHashSet());
         Assert.All(keyPage.Items, i => Assert.Equal(t1Key, i.TenantName));
 
         // The filter-wide total counts under the same key filter as the page.
-        var counted = await queries.Ledger.ListJobsAsync(
-            new ListJobsQuery(JobNamespace: TestNamespace, TenantName: t1Key, IncludeTotal: true),
-            ct
-        );
+        var counted = await queries.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, TenantName: t1Key, IncludeTotal: true), ct);
         Assert.Equal(2, counted.TotalCount);
     }
 
@@ -302,11 +296,11 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
         ).Jobs;
         var j3 = ns2Outcomes[0].JobId;
 
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         // Scope the primary namespace to the add-numbers job so the recurring-ping slot is excluded.
         // The first two rows should be present, the second namespace row absent, and the total exact.
-        var ns1Page = await queries.Ledger.ListJobsAsync(
+        var ns1Page = await queries.ListAsync(
             new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers", IncludeTotal: true),
             ct
         );
@@ -315,7 +309,7 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
         Assert.Equal(2L, ns1Page.TotalCount);
 
         // The second namespace contains only its own row and reports the matching total.
-        var ns2Page = await queries.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: ns2Name, IncludeTotal: true), ct);
+        var ns2Page = await queries.ListAsync(new ListJobsQuery(JobNamespace: ns2Name, IncludeTotal: true), ct);
         Assert.Equal([j3], ns2Page.Items.Select(static i => i.JobId).ToHashSet());
         Assert.Equal(1L, ns2Page.TotalCount);
     }
@@ -340,9 +334,9 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
         var b1 = outcomes[2].JobId;
         var none = outcomes[3].JobId;
 
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
-        var aPage = await queries.Ledger.ListJobsAsync(
+        var aPage = await queries.ListAsync(
             new ListJobsQuery(JobNamespace: TestNamespace, CorrelationKey: "trace-a", IncludeTotal: true),
             ct
         );
@@ -351,7 +345,7 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
         // The projected value round-trips onto the list item.
         Assert.All(aPage.Items, i => Assert.Equal("trace-a", i.CorrelationKey));
 
-        var bPage = await queries.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, CorrelationKey: "trace-b"), ct);
+        var bPage = await queries.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, CorrelationKey: "trace-b"), ct);
         Assert.Equal([b1], bPage.Items.Select(static i => i.JobId).ToHashSet());
         Assert.DoesNotContain(bPage.Items, i => i.JobId == a1 || i.JobId == a2 || i.JobId == none);
     }
@@ -383,15 +377,15 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
         var e1 = echoOutcomes[0].JobId;
         var e2 = echoOutcomes[1].JobId;
 
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         // add-numbers filter: includes seeded add-numbers rows; excludes echo rows
-        var addPage = await queries.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers"), ct);
+        var addPage = await queries.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers"), ct);
         var addIds = addPage.Items.Select(static i => i.JobId).ToHashSet();
         Assert.Equal([an1, an2], addIds);
 
         // echo filter: includes echo rows; excludes add-numbers rows
-        var echoPage = await queries.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, JobName: "echo"), ct);
+        var echoPage = await queries.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, JobName: "echo"), ct);
         var echoIds = echoPage.Items.Select(static i => i.JobId).ToHashSet();
         Assert.Equal([e1, e2], echoIds);
     }
@@ -415,11 +409,11 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
         var us = outcomes[2].JobId;
         var presenceOnly = outcomes[3].JobId;
 
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         foreach (var value in new[] { "eu-west", "EU-WEST", "Eu-West" })
         {
-            var page = await queries.Ledger.ListJobsAsync(
+            var page = await queries.ListAsync(
                 new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers", Tags: [new TagFilter("region", value)]),
                 ct
             );
@@ -427,13 +421,13 @@ public sealed class ListJobsFilterMatrixSpec : ActaRuntimeTestBase<ConformanceFi
             Assert.DoesNotContain(page.Items, i => i.JobId == us || i.JobId == presenceOnly);
         }
 
-        var presencePage = await queries.Ledger.ListJobsAsync(
+        var presencePage = await queries.ListAsync(
             new ListJobsQuery(JobNamespace: TestNamespace, JobName: "add-numbers", Tags: [new TagFilter("region")]),
             ct
         );
         Assert.Equal([eu1, eu2, us, presenceOnly], presencePage.Items.Select(static i => i.JobId).ToHashSet());
 
-        var andPage = await queries.Ledger.ListJobsAsync(
+        var andPage = await queries.ListAsync(
             new ListJobsQuery(
                 JobNamespace: TestNamespace,
                 JobName: "add-numbers",

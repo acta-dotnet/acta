@@ -49,8 +49,8 @@ public sealed class ScheduleRecurringJobPauseSpec : ActaRuntimeTestBase<Conforma
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(await SlotAsync(ct), ct: ct)).Action);
         var lookup = Schedule;
 
-        Assert.Equal(ControlAction.Applied, (await Operations.Schedules.PauseAsync(lookup, ct: ct)).Action);
-        Assert.Equal(ControlAction.Applied, (await Operations.Schedules.ResumeAsync(lookup, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Schedules.PauseAsync(lookup, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Schedules.ResumeAsync(lookup, ct: ct)).Action);
 
         Assert.Equal(JobStatusCode.Paused, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
         Assert.Equal(ControlAction.Applied, (await Jobs.ResumeAsync(await SlotAsync(ct), ct: ct)).Action);
@@ -64,12 +64,12 @@ public sealed class ScheduleRecurringJobPauseSpec : ActaRuntimeTestBase<Conforma
         Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(await SlotAsync(ct), ct: ct)).Action);
         var lookup = Schedule;
 
-        Assert.Equal(ControlAction.Applied, (await Operations.Schedules.PauseAsync(lookup, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Schedules.PauseAsync(lookup, ct: ct)).Action);
         Assert.Equal(JobStatusCode.Paused, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
-        Assert.Equal(ControlAction.Applied, (await Operations.Schedules.ResumeAsync(lookup, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Schedules.ResumeAsync(lookup, ct: ct)).Action);
         Assert.Equal(JobStatusCode.Paused, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
 
-        Assert.Equal(ControlAction.Rejected, (await Operations.Schedules.TriggerAsync(lookup, ct: ct)).Action);
+        Assert.Equal(ControlAction.Rejected, (await Jobs.Schedules.TriggerAsync(lookup, ct: ct)).Action);
         Assert.Equal(JobStatusCode.Paused, (await Jobs.GetStatusAsync(await SlotAsync(ct), ct))?.Status);
     }
 

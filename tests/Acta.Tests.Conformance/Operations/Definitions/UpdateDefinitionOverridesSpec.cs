@@ -420,8 +420,8 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             Services
-                .GetRequiredService<IDefinitions>()
-                .UpdateOverridesAsync(
+                .GetRequiredService<IJobs>()
+                .Definitions.UpdateOverridesAsync(
                     TestNamespace,
                     name,
                     before.Version,
@@ -450,8 +450,8 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
         var before = await ReadAsync(name, ct);
 
         var result = await Services
-            .GetRequiredService<IDefinitions>()
-            .UpdateOverridesAsync(
+            .GetRequiredService<IJobs>()
+            .Definitions.UpdateOverridesAsync(
                 TestNamespace,
                 name,
                 before.Version,

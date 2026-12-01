@@ -73,7 +73,7 @@
       <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Tag the job when you enqueue it</h2>
-<p>Tags are labels for filtering and grouping jobs in queries or a dashboard. Find them with <code>operations.Ledger.ListJobsAsync(new ListJobsQuery(Tags: [new TagFilter(&quot;campaign&quot;, &quot;spring&quot;)]))</code>.</p>
+<p>Tags are labels for filtering and grouping jobs in queries or a dashboard. Find them with <code>jobs.ListAsync(new ListJobsQuery(Tags: [new TagFilter(&quot;campaign&quot;, &quot;spring&quot;)]))</code>.</p>
 <figure class="listing"><figcaption><span class="file">tags.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy tags.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">using</span> <span class="k">var</span> host = builder.Build();
 <span class="k">await</span> host.StartAsync();
 

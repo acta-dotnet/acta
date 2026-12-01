@@ -27,7 +27,7 @@ internal static class CalendarsEndpoints
                 Cursor: query.Text("cursor"),
                 IncludeTotal: query.Bool("includeTotal") ?? false
             ),
-            static (call, query) => call.Operations.Calendars.ListAsync(query, call.Ct),
+            static (call, query) => call.Jobs.Calendars.ListAsync(query, call.Ct),
             [
                 new QueryParameterDoc(
                     "jobNamespace",
@@ -58,7 +58,7 @@ internal static class CalendarsEndpoints
                 "Calendar",
                 ActaApiJsonContext.Relaxed.GetCalendarResponse,
                 static async (http, call) =>
-                    await call.Operations.Calendars.GetAsync(
+                    await call.Jobs.Calendars.GetAsync(
                         Key(http),
                         QueryReader.Bind(http.Request, static query => query.Long("version")),
                         call.Ct
@@ -83,7 +83,7 @@ internal static class CalendarsEndpoints
                 ),
                 static async (call, query) =>
                     await FamilyExistsAsync(call, query.Calendar)
-                        ? await call.Operations.Calendars.ListVersionsAsync(query, call.Ct)
+                        ? await call.Jobs.Calendars.ListVersionsAsync(query, call.Ct)
                         : throw new TargetNotFoundException("Calendar"),
                 [.. QueryParameterDocExtensions.PagingCore, .. QueryParameterDocExtensions.IncludeTotal]
             )
@@ -102,7 +102,7 @@ internal static class CalendarsEndpoints
                 ),
                 static async (call, query) =>
                     await FamilyExistsAsync(call, query.Calendar)
-                        ? await call.Operations.Calendars.ListDependentsAsync(query, call.Ct)
+                        ? await call.Jobs.Calendars.ListDependentsAsync(query, call.Ct)
                         : throw new TargetNotFoundException("Calendar"),
                 [.. QueryParameterDocExtensions.PagingCore, .. QueryParameterDocExtensions.IncludeTotal]
             )
@@ -124,7 +124,7 @@ internal static class CalendarsEndpoints
                         )
                     )
                         is { Version: { } version } preview
-                        ? call.Operations.Calendars.PreviewAsync(
+                        ? call.Jobs.Calendars.PreviewAsync(
                             Key(http),
                             version,
                             preview.FromUtc,
@@ -166,7 +166,7 @@ internal static class CalendarsEndpoints
             {
                 try
                 {
-                    return await call.Operations.Calendars.SaveDraftAsync(
+                    return await call.Jobs.Calendars.SaveDraftAsync(
                         calendar,
                         call.Body!.Role,
                         call.Body.Definition.ValueKind == JsonValueKind.Object
@@ -196,7 +196,7 @@ internal static class CalendarsEndpoints
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Key,
             static (call, calendar) =>
-                call.Operations.Calendars.PublishAsync(
+                call.Jobs.Calendars.PublishAsync(
                     calendar,
                     call.Body!.CandidateVersion
                         ?? throw new InvalidControlException("Invalid calendar request.", "candidateVersion is required."),
@@ -218,13 +218,7 @@ internal static class CalendarsEndpoints
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Key,
             static (call, calendar) =>
-                call.Operations.Calendars.ArchiveAsync(
-                    calendar,
-                    call.Body!.ExpectedCurrentVersion,
-                    call.ReasonMessage,
-                    call.Actor,
-                    call.Ct
-                ),
+                call.Jobs.Calendars.ArchiveAsync(calendar, call.Body!.ExpectedCurrentVersion, call.ReasonMessage, call.Actor, call.Ct),
             bodyRequired: true
         );
     }
@@ -234,7 +228,7 @@ internal static class CalendarsEndpoints
     /// family, and the route answers 404.
     /// </summary>
     private static async ValueTask<bool> FamilyExistsAsync(ReadCall call, CalendarLookup calendar) =>
-        (await call.Operations.Calendars.ListVersionsAsync(new ListCalendarVersionsQuery(calendar, PageSize: 1), call.Ct)).Items.Count > 0;
+        (await call.Jobs.Calendars.ListVersionsAsync(new ListCalendarVersionsQuery(calendar, PageSize: 1), call.Ct)).Items.Count > 0;
 
     /// <summary>The route's family; its namespace may be <c>sys</c>, which holds the shared families, and its calendar name may not.</summary>
     private static CalendarLookup Key(HttpContext http)

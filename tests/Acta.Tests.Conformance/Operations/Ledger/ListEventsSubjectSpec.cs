@@ -21,12 +21,12 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
 {
     private async Task<ListEventsItem> SingleEventAsync(ListEventsQuery query, EntityCode entity, CancellationToken ct)
     {
-        var listed = Assert.Single((await Operations.Ledger.ListEventsAsync(query, ct)).Items);
+        var listed = Assert.Single((await Jobs.Ledger.ListEventsAsync(query, ct)).Items);
         Assert.Equal(entity, listed.Entity);
         return listed;
     }
 
-    private Task<EnqueueJobResponse> EnqueueAsync(CancellationToken ct) =>
+    private Task<JobHandle> EnqueueAsync(CancellationToken ct) =>
         Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2))), ct);
 
     [Fact(DisplayName = "A job event's subject is the job's ref")]
@@ -93,7 +93,7 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
             ct
         );
         var alertRef = new AlertRef(raised.AlertRef);
-        Assert.Equal(ControlAction.Applied, (await Operations.Alerts.AcknowledgeAsync(alertRef, "seen", "op-1", ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Alerts.AcknowledgeAsync(alertRef, "seen", "op-1", ct)).Action);
 
         var listed = await SingleEventAsync(
             new ListEventsQuery(LineageRoot: enqueued.JobRef, EventCode: EventCode.AlertAcknowledged),
@@ -109,7 +109,7 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
     {
         var ct = TestContext.Current.CancellationToken;
         var name = Unique("subject-hours");
-        var saved = await Operations.Calendars.SaveDraftAsync(
+        var saved = await Jobs.Calendars.SaveDraftAsync(
             new CalendarLookup(TestNamespace, name),
             CalendarRoleCode.Availability,
             CalendarTestOps.AvailabilityDefinition,
@@ -130,7 +130,7 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
     public async Task A_definition_events_subject_is_its_path()
     {
         var ct = TestContext.Current.CancellationToken;
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
         var updated = await DefinitionTestOps.UpdateOverridesAsync(
             Services,
             TestNamespace,
@@ -156,10 +156,10 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
     public async Task A_namespace_events_subject_is_its_name()
     {
         var ct = TestContext.Current.CancellationToken;
-        var version = (await Operations.Namespaces.GetAsync(TestNamespace, ct))!.Version;
+        var version = (await Jobs.Namespaces.GetAsync(TestNamespace, ct))!.Version;
         Assert.Equal(
             ControlAction.Applied,
-            (await Operations.Namespaces.UpdateAsync(TestNamespace, version, "team-a", null, null, "op-1", ct)).Action
+            (await Jobs.Namespaces.UpdateAsync(TestNamespace, version, "team-a", null, null, "op-1", ct)).Action
         );
 
         var listed = await SingleEventAsync(
@@ -176,8 +176,8 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
     {
         var ct = TestContext.Current.CancellationToken;
         var tenantName = Unique("subject-tenant");
-        var tenantId = (await Operations.Tenants.RegisterAsync(tenantName, null, null, ct)).TenantId;
-        Assert.Equal(ControlAction.Applied, (await Operations.Tenants.SuspendAsync(tenantName, "hold", "op-1", ct)).Action);
+        var tenantId = (await Jobs.Tenants.RegisterAsync(tenantName, null, null, ct)).TenantId;
+        Assert.Equal(ControlAction.Applied, (await Jobs.Tenants.SuspendAsync(tenantName, "hold", "op-1", ct)).Action);
 
         var listed = await SingleEventAsync(
             new ListEventsQuery(Entity: EntityCode.Tenant, EntityId: tenantId, EventCode: EventCode.TenantSuspended),

@@ -22,7 +22,7 @@ public sealed class GetDefinitionIdSpec : ActaRuntimeTestBase<ConformanceFixture
     public async Task A_registered_name_resolves_to_its_id()
     {
         var ct = TestContext.Current.CancellationToken;
-        var page = await Operations.Definitions.ListAsync(new ListDefinitionsQuery(TestNamespace, PageSize: 1), ct);
+        var page = await Jobs.Definitions.ListAsync(new ListDefinitionsQuery(TestNamespace, PageSize: 1), ct);
         var expected = Assert.Single(page.Items);
 
         var resolved = await ResolveAsync(expected.JobNamespace, expected.JobName, ct);

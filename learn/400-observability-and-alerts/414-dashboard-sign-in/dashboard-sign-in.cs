@@ -135,7 +135,7 @@ app.MapActa("/acta", options =>
 await app.StartAsync();
 
 var jobs = app.Services.GetRequiredService<IJobs>();
-var namespaces = app.Services.GetRequiredService<INamespaces>();
+var namespaces = jobs.Namespaces;
 var site = new Uri(app.Urls.First(url => url.StartsWith("http://", StringComparison.Ordinal)));
 
 // An earlier run may have left the namespace suspended, from the dashboard or by stopping midway; it would refuse the job.

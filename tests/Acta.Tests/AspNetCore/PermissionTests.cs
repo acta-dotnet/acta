@@ -564,7 +564,6 @@ public sealed class PermissionTests
         builder.WebHost.UseTestServer();
         var fakes = new FakeOperations();
         builder.Services.AddSingleton<IJobs>(fakes.Jobs);
-        builder.Services.AddSingleton<IActaOperations>(fakes);
         AddHostAuthorization(builder, HeaderScheme, Permissions);
         var app = builder.Build();
         app.MapActaApi("/ops/api", options => options.RequirePermissions = true);

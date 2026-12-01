@@ -15,7 +15,7 @@ internal sealed class OutboxJob(
     OutboxRelayRegistry registry,
     OutboxOperations outbox,
     AlertsOperations alerts,
-    IDefinitions definitions,
+    DefinitionsOperations definitions,
     IOptions<JobsOptions> options
 )
 {

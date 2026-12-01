@@ -107,7 +107,7 @@ public sealed class UpdateDefinitionOverridesBindMatrixSpec : ActaStorageTestBas
         Assert.Equal(ControlAction.Applied, outcome.Action);
 
         // The definition read gathers each override column into its own member of the overrides it answers.
-        Assert.Equal(written, (await Services.GetRequiredService<IDefinitions>().GetAsync(TestNamespace, name, ct))?.Overrides);
+        Assert.Equal(written, (await Services.GetRequiredService<IJobs>().Definitions.GetAsync(TestNamespace, name, ct))?.Overrides);
 
         var after = await ReadAsync(name, ct);
 

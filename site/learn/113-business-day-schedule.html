@@ -89,7 +89,7 @@
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Preview the draft, then publish it</h2>
 <p>The preview answers the draft's next occurrences from any instant, in the zone you name. December 2027 ends on a Friday the definition lists as a holiday, so that month settles a day earlier.</p>
-<figure class="listing"><figcaption><span class="file">business-day-schedule.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy business-day-schedule.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> calendars = seedHost.Services.GetRequiredService&lt;IActaOperations&gt;().Calendars;
+<figure class="listing"><figcaption><span class="file">business-day-schedule.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy business-day-schedule.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> calendars = seedHost.Services.GetRequiredService&lt;IJobs&gt;().Calendars;
 
 <span class="hl"><span class="k">var</span> draft = <span class="k">await</span> calendars.SaveDraftAsync(settlementDays, CalendarRoleCode.Occurrence, Definitions.SettlementDays);</span>
 <span class="hl"><span class="k">var</span> october = <span class="k">new</span> DateTimeOffset(2027, 10, 1, 0, 0, 0, TimeSpan.Zero);</span>

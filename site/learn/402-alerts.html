@@ -4,20 +4,20 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>How to raise an alert from a handler · Acta, durable execution for .NET</title>
-  <meta name="description" content="How to raise an alert from a handler with Acta, durable execution for .NET. AlertAsync in a handler raises an alert for the people who operate the system, and operations.Alerts reads it back." />
+  <meta name="description" content="How to raise an alert from a handler with Acta, durable execution for .NET. AlertAsync in a handler raises an alert for the people who operate the system, and jobs.Alerts reads it back." />
   <link rel="canonical" href="https://useacta.net/learn/402-alerts" />
   <meta name="theme-color" content="#0B0E15" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Acta for .NET" />
   <meta property="og:title" content="How to raise an alert from a handler · Acta, durable execution for .NET" />
-  <meta property="og:description" content="How to raise an alert from a handler with Acta, durable execution for .NET. AlertAsync in a handler raises an alert for the people who operate the system, and operations.Alerts reads it back." />
+  <meta property="og:description" content="How to raise an alert from a handler with Acta, durable execution for .NET. AlertAsync in a handler raises an alert for the people who operate the system, and jobs.Alerts reads it back." />
   <meta property="og:url" content="https://useacta.net/learn/402-alerts" />
   <meta property="og:image" content="https://useacta.net/assets/social-card.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to raise an alert from a handler","description":"How to raise an alert from a handler with Acta, durable execution for .NET. AlertAsync in a handler raises an alert for the people who operate the system, and operations.Alerts reads it back.","url":"https://useacta.net/learn/402-alerts","inLanguage":"en","articleSection":"Get told when something breaks","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to raise an alert from a handler","description":"How to raise an alert from a handler with Acta, durable execution for .NET. AlertAsync in a handler raises an alert for the people who operate the system, and jobs.Alerts reads it back.","url":"https://useacta.net/learn/402-alerts","inLanguage":"en","articleSection":"Get told when something breaks","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Get told when something breaks","item":"https://useacta.net/learn#s-alerts"},{"@type":"ListItem","position":3,"name":"How to raise an alert from a handler","item":"https://useacta.net/learn/402-alerts"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
@@ -62,7 +62,7 @@
     <header class="wrap page-head howto-head">
       <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-alerts">get told when something breaks</a></p>
       <h1>How to raise an alert from a handler</h1>
-      <p class="lede"><code>AlertAsync</code> in a handler raises an alert for the people who operate the system, and <code>operations.Alerts</code> reads it back.</p>
+      <p class="lede"><code>AlertAsync</code> in a handler raises an alert for the people who operate the system, and <code>jobs.Alerts</code> reads it back.</p>
       <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
@@ -96,13 +96,13 @@
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Read the alerts back</h2>
 <p>An alert is a row: the list answers its severity, its channel, and whether it was delivered.</p>
-<figure class="listing"><figcaption><span class="file">alerts.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy alerts.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// Handler raises an operator alert; read it back through the read-only operator query surface.</span>
+<figure class="listing"><figcaption><span class="file">alerts.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy alerts.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
+
+<span class="c">// Handler raises an operator alert; read it back through the read-only operator query surface.</span>
 <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> VerifyBackup(<span class="s">&quot;photos&quot;</span>, Healthy: <span class="k">false</span>));
 <span class="k">await</span> Task.Delay(800);
 
-<span class="k">var</span> queries = host.Services.GetRequiredService&lt;IActaOperations&gt;();
-
-<span class="hl"><span class="k">var</span> alerts = <span class="k">await</span> queries.Alerts.ListAsync(<span class="k">new</span> ListAlertsQuery(JobNamespace: <span class="s">&quot;alerts&quot;</span>));</span>
+<span class="hl"><span class="k">var</span> alerts = <span class="k">await</span> jobs.Alerts.ListAsync(<span class="k">new</span> ListAlertsQuery(JobNamespace: <span class="s">&quot;alerts&quot;</span>));</span>
 <span class="k">foreach</span> (<span class="k">var</span> alert <span class="k">in</span> alerts.Items)
 {
     Console.WriteLine(<span class="s">$&quot;alert [{alert.Severity}] {alert.Title} -&gt; channel '{alert.ChannelName}', delivery {alert.DeliveryStatus}&quot;</span>);

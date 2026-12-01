@@ -88,7 +88,7 @@ public sealed class ScheduleAndAlertNamesByRefSpec : ActaRuntimeTestBase<Conform
         Clock.AdvanceTo(occurrence);
         await Runtime.AdmitOnceAsync(TestNamespace, ct);
         var lookup = new ScheduleLookup(TestNamespace, JobName, schedule.ScheduleName);
-        Assert.Equal(ControlAction.Applied, (await Operations.Schedules.TriggerAsync(lookup, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Schedules.TriggerAsync(lookup, ct: ct)).Action);
         var roots = (await Db.From<JobEntity>().Where(j => j.ScheduleId == schedule.Id).ToListAsync(ct)).InStampOrder().ToList();
         Assert.Equal(2, roots.Count);
         Assert.All(roots, j =>

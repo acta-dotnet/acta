@@ -18,7 +18,6 @@ using var host = builder.Build();
 await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
-var queries = host.Services.GetRequiredService<IActaOperations>();
 
 // Enqueue with a 5-second delay so the job sits in a schedulable state and the pause lands before
 // the worker can claim it. The delay is resolved on the database clock (db_now + 5s).
@@ -59,7 +58,7 @@ Console.WriteLine($"PauseAsync on terminal -> action={rejectedResult.Action} blo
 
 // learn: 4. Read the reasons on the timeline
 // Each control leaves an event that carries the reason it was given.
-var events = await queries.Ledger.ListEventsAsync(new ListEventsQuery(Job: handle));
+var events = await jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: handle));
 foreach (var ev in events.Items)
 {
     if (ev.EventCode is EventCode.JobPaused or EventCode.JobResumed)

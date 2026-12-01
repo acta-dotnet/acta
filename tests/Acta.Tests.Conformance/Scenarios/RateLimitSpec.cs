@@ -565,7 +565,7 @@ public sealed class RateLimitSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     /// <summary>The database's clock, which the meter judges every turn on.</summary>
     private IActaClock Database => Services.GetRequiredService<IActaClock>();
 
-    private IDefinitions Definitions => Operations.Definitions;
+    private IDefinitions Definitions => Jobs.Definitions;
 
     // The composition the runner uses: namespace id, the rate discriminator, and the meter, a name folded to lowercase.
     private string Bucket(string key) => $"{NamespaceId}.rate.{NameSyntax.Canonicalize(key, nameof(key), NameSyntax.ExtendedMaxLength)}";

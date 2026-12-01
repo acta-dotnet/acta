@@ -19,7 +19,7 @@ internal static class WorkersEndpoints
                 Cursor: query.Text("cursor"),
                 IncludeTotal: query.Bool("includeTotal") ?? false
             ),
-            static (call, query) => call.Operations.Workers.ListAsync(query, call.Ct),
+            static (call, query) => call.Jobs.Workers.ListAsync(query, call.Ct),
             [
                 new QueryParameterDoc("jobNamespace", QueryParameterKind.String, "Only workers registered for this namespace."),
                 new QueryParameterDoc(
@@ -38,7 +38,7 @@ internal static class WorkersEndpoints
             "Read one worker",
             "Worker",
             ActaApiJsonContext.Relaxed.GetWorkerResponse,
-            static (http, call) => call.Operations.Workers.GetAsync(RouteKeys.Worker(http), call.Ct)
+            static (http, call) => call.Jobs.Workers.GetAsync(RouteKeys.Worker(http), call.Ct)
         );
     }
 }

@@ -17,7 +17,7 @@ internal static class CalendarTestOps
         {"kind":"explicit-instants","timeZone":"UTC","instants":["2027-01-15T16:00:00Z","2027-02-15T16:00:00Z"]}
         """;
 
-    public static ICalendars Calendars(IServiceProvider services) => services.GetRequiredService<IActaOperations>().Calendars;
+    public static ICalendars Calendars(IServiceProvider services) => services.GetRequiredService<IJobs>().Calendars;
 
     /// <summary>
     /// <paramref name="definition"/> with a description naming <paramref name="revision"/>: other content, so it saves as a new

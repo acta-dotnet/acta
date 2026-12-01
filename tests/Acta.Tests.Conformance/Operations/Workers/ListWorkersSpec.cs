@@ -22,7 +22,7 @@ public sealed class ListWorkersSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
     public async Task Walks_workers_in_descending_last_seen_order()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         await WorkerTestOps.StartAsync(Services, TestNamespace, "test", null, "host-b", "v2", "engine-b", ".NET test", 1002, 8, ct);
         await WorkerTestOps.StartAsync(Services, TestNamespace, "test", null, "host-c", "v3", "engine-c", ".NET test", 1003, 16, ct);
@@ -65,8 +65,8 @@ public sealed class ListWorkersSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         await WorkerTestOps.StartAsync(Services, TestNamespace, "test", null, "host-c", "v3", "engine-c", ".NET test", 1003, 16, ct);
 
         var page = await Services
-            .GetRequiredService<IWorkers>()
-            .ListAsync(new ListWorkersQuery(TestNamespace, PageSize: 2, IncludeTotal: true), ct);
+            .GetRequiredService<IJobs>()
+            .Workers.ListAsync(new ListWorkersQuery(TestNamespace, PageSize: 2, IncludeTotal: true), ct);
         var rows = page.Items;
 
         Assert.Equal(2, rows.Count);

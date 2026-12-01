@@ -219,8 +219,8 @@ public sealed class LaneRunOrderSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var older = await Jobs.EnqueueAsync(Request("lane-defined", new LaneDefinedStep("c"), lane), ct);
         await SwapPositionsAsync(younger, older, ct);
 
-        var definition = (await Operations.Definitions.GetAsync(TestNamespace, "lane-step", ct))!;
-        var retired = await Operations.Definitions.RetireAsync(TestNamespace, "lane-step", definition.Version, "tester", "retired", ct);
+        var definition = (await Jobs.Definitions.GetAsync(TestNamespace, "lane-step", ct))!;
+        var retired = await Jobs.Definitions.RetireAsync(TestNamespace, "lane-step", definition.Version, "tester", "retired", ct);
 
         Assert.Equal(ControlAction.Applied, retired.Action);
         Assert.Equal(JobStatusCode.Cancelled, await StatusAsync(head, ct));

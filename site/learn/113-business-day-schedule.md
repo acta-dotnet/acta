@@ -58,7 +58,7 @@ await calendars.PublishAsync(settlementDays, draft.Version.Value, reasonMessage:
 In `business-day-schedule.cs` (excerpt):
 
 ```csharp
-var calendars = seedHost.Services.GetRequiredService<IActaOperations>().Calendars;
+var calendars = seedHost.Services.GetRequiredService<IJobs>().Calendars;
 
 var draft = await calendars.SaveDraftAsync(settlementDays, CalendarRoleCode.Occurrence, Definitions.SettlementDays);
 var october = new DateTimeOffset(2027, 10, 1, 0, 0, 0, TimeSpan.Zero);

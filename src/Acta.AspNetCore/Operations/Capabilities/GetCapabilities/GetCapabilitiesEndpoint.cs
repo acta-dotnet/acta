@@ -14,7 +14,7 @@ internal static class GetCapabilitiesEndpoint
 {
     public static void Map(RouteGroupBuilder reads, ActaEndpointOptions options) =>
         reads
-            .MapGet("/capabilities", async (HttpContext http, IActaOperations operations) =>
+            .MapGet("/capabilities", async (HttpContext http, IJobs jobs) =>
             {
                 var version = typeof(IJobs).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                     ?? typeof(IJobs).Assembly.GetName().Version?.ToString()
@@ -26,12 +26,12 @@ internal static class GetCapabilitiesEndpoint
                 var body = new GetCapabilitiesResponse(
                     ControlsEnabled: options.EnableControls,
                     EngineVersion: version,
-                    Provider: ProviderCode(operations.Provider),
+                    Provider: ProviderCode(jobs.Provider),
                     Schema: schema,
                     ConfirmationHeader: options.ControlConfirmationHeaderName,
                     // Without RequirePermissions no policy exists to ask, and every route serves whoever reaches it.
                     Permissions: options.RequirePermissions ? await PermissionFilter.HeldAsync(http) : PermissionFilter.Permissions,
-                    Ledger: operations.Ledger.Current
+                    Ledger: jobs.Ledger.Current
                 );
                 return Results.Json(body, ActaApiJsonContext.Relaxed.GetCapabilitiesResponse);
             })

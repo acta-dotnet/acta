@@ -77,7 +77,7 @@ public sealed class RetireDefinitionSlotSpec : ActaRuntimeTestBase<ConformanceFi
         var comeback = DateTime.UtcNow;
         await StartBuildAsync("comeback", ct);
 
-        Assert.Equal(DefinitionStatusCode.Active, (await Operations.Definitions.GetAsync(TestNamespace, "recurring-ping", ct))!.Status);
+        Assert.Equal(DefinitionStatusCode.Active, (await Jobs.Definitions.GetAsync(TestNamespace, "recurring-ping", ct))!.Status);
         Assert.Equal(slotId, await AlertTestOps.RecurringSlotIdAsync(Services, TestNamespace, "recurring-ping", ct));
         Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
         var resumed = await ScheduleTestOps.ReadAsync(Db, slotId, ct);
@@ -211,8 +211,8 @@ public sealed class RetireDefinitionSlotSpec : ActaRuntimeTestBase<ConformanceFi
 
     private async Task<RetireDefinitionResponse> RetireAsync(string jobName, CancellationToken ct)
     {
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, jobName, ct);
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, jobName, ct);
         Assert.NotNull(definition);
-        return await Operations.Definitions.RetireAsync(TestNamespace, jobName, definition!.Version, Reason, Actor, ct);
+        return await Jobs.Definitions.RetireAsync(TestNamespace, jobName, definition!.Version, Reason, Actor, ct);
     }
 }

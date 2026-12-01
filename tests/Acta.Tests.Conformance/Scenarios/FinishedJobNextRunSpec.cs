@@ -59,9 +59,9 @@ public sealed class FinishedJobNextRunSpec : ActaRuntimeTestBase<ConformanceFixt
         var ct = TestContext.Current.CancellationToken;
         var delayed = await Jobs.EnqueueAsync(AddNumbers() with { DelaySeconds = 3600 }, ct);
 
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
         Assert.NotNull(definition);
-        var retired = await Operations.Definitions.RetireAsync(TestNamespace, "add-numbers", definition!.Version, "gone", "spec", ct);
+        var retired = await Jobs.Definitions.RetireAsync(TestNamespace, "add-numbers", definition!.Version, "gone", "spec", ct);
         Assert.Equal(ControlAction.Applied, retired.Action);
 
         await AssertFinishedAsync(delayed.JobId, JobStatusCode.Cancelled, ct);

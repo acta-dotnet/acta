@@ -158,7 +158,7 @@ public sealed class PayloadSizeLimitSpec : ActaRuntimeTestBase<ConformanceFixtur
         }
     }
 
-    private Task<EnqueueJobResponse> EnqueueOversizeResultAsync(int length, CancellationToken ct) =>
+    private Task<JobHandle> EnqueueOversizeResultAsync(int length, CancellationToken ct) =>
         Jobs.EnqueueAsync(
             new EnqueueJobRequest(TestNamespace, "oversize-result-probe", JobPayload.Json(new OversizeResultInput(length))),
             ct

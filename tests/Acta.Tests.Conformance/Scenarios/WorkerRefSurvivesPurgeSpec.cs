@@ -66,9 +66,7 @@ public sealed class WorkerRefSurvivesPurgeSpec : ActaRuntimeTestBase<Conformance
         await PurgeWithTheDefaultWindowAsync(ns, ct);
 
         Assert.NotNull(await Db.From<WorkerEntity>().Where(w => w.Id == workerId).SingleOrDefaultAsync(ct));
-        var events = (
-            await Operations.Ledger.ListEventsAsync(new ListEventsQuery(Worker: workerRef, JobNamespace: TestNamespace), ct)
-        ).Items;
+        var events = (await Jobs.Ledger.ListEventsAsync(new ListEventsQuery(Worker: workerRef, JobNamespace: TestNamespace), ct)).Items;
         Assert.Equal(
             [EventCode.JobExecutionSucceeded, EventCode.WorkerStarted, EventCode.WorkerStopped],
             events.Select(e => e.EventCode).Order()
@@ -126,7 +124,7 @@ public sealed class WorkerRefSurvivesPurgeSpec : ActaRuntimeTestBase<Conformance
 
         Assert.NotNull(await Db.From<WorkerEntity>().Where(w => w.Id == workerId).SingleOrDefaultAsync(ct));
         var orphaned = Assert.Single(
-            (await Operations.Ledger.ListEventsAsync(new ListEventsQuery(Worker: workerRef, JobNamespace: TestNamespace), ct)).Items,
+            (await Jobs.Ledger.ListEventsAsync(new ListEventsQuery(Worker: workerRef, JobNamespace: TestNamespace), ct)).Items,
             e => e.JobRef == jobRef && e.EventCode == EventCode.JobExecutionOrphaned
         );
         Assert.Equal<WorkerRef?>(workerRef, orphaned.WorkerRef);

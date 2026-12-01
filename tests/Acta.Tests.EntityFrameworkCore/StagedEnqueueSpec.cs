@@ -931,14 +931,7 @@ public abstract class StagedEnqueueSpec(Provider provider, TestDatabases databas
 
     /// <summary>The jobs carrying <paramref name="correlationKey"/>, committed ones only.</summary>
     private async Task<int> JobsAsync(string correlationKey) =>
-        (
-            await Host.Operations.Ledger.ListJobsAsync(
-                new ListJobsQuery(JobNamespace: Database.Namespace, CorrelationKey: correlationKey),
-                Ct
-            )
-        )
-            .Items
-            .Count;
+        (await Host.Jobs.ListAsync(new ListJobsQuery(JobNamespace: Database.Namespace, CorrelationKey: correlationKey), Ct)).Items.Count;
 
     private async Task<int> OrdersAsync(string prefix)
     {

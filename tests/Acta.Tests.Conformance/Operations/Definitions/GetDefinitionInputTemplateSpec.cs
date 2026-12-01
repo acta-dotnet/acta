@@ -19,11 +19,7 @@ public sealed class GetDefinitionInputTemplateSpec : ActaRuntimeTestBase<Conform
     [Fact(DisplayName = "A Json job reports its input type, format, and a skeleton of its members")]
     public async Task Json_job_reports_its_template()
     {
-        var template = await Operations.Definitions.GetInputTemplateAsync(
-            TestNamespace,
-            "add-numbers",
-            TestContext.Current.CancellationToken
-        );
+        var template = await Jobs.Definitions.GetInputTemplateAsync(TestNamespace, "add-numbers", TestContext.Current.CancellationToken);
 
         Assert.NotNull(template);
         Assert.Equal(typeof(AddNumbers).FullName, template.InputTypeName);
@@ -34,7 +30,7 @@ public sealed class GetDefinitionInputTemplateSpec : ActaRuntimeTestBase<Conform
     [Fact(DisplayName = "A job that takes no input reports the NoInput type and no skeleton")]
     public async Task No_input_job_has_no_template()
     {
-        var template = await Operations.Definitions.GetInputTemplateAsync(
+        var template = await Jobs.Definitions.GetInputTemplateAsync(
             TestNamespace,
             "job-wait-signal",
             TestContext.Current.CancellationToken
@@ -49,8 +45,8 @@ public sealed class GetDefinitionInputTemplateSpec : ActaRuntimeTestBase<Conform
     public async Task Unregistered_job_reads_null()
     {
         var ct = TestContext.Current.CancellationToken;
-        Assert.Null(await Operations.Definitions.GetInputTemplateAsync(TestNamespace, "no-such-job", ct));
-        Assert.Null(await Operations.Definitions.GetInputTemplateAsync(Unique("other-ns"), "add-numbers", ct));
+        Assert.Null(await Jobs.Definitions.GetInputTemplateAsync(TestNamespace, "no-such-job", ct));
+        Assert.Null(await Jobs.Definitions.GetInputTemplateAsync(Unique("other-ns"), "add-numbers", ct));
     }
 
     [Fact(DisplayName = "A definition another build deployed answers its stored template on a host without its descriptor")]
@@ -67,7 +63,7 @@ public sealed class GetDefinitionInputTemplateSpec : ActaRuntimeTestBase<Conform
         await DefinitionTestOps.RegisterAsync(Services, Runtime.RegisteredNamespaceIds[TestNamespace], [descriptor], ct);
         Assert.Null(Services.GetRequiredService<JobDescriptorRegistry>().Find(TestNamespace, jobName));
 
-        var template = await Operations.Definitions.GetInputTemplateAsync(TestNamespace, jobName, ct);
+        var template = await Jobs.Definitions.GetInputTemplateAsync(TestNamespace, jobName, ct);
 
         Assert.NotNull(template);
         Assert.Equal(

@@ -18,7 +18,7 @@ public sealed class PgUpsertTagLockSpec : ActaStorageTestBase<PgConformanceFixtu
     public async Task An_upsert_behind_a_held_target_counts_the_tags_after_the_wait()
     {
         var ct = TestContext.Current.CancellationToken;
-        var tags = Services.GetRequiredService<ITags>();
+        var tags = Services.GetRequiredService<IJobs>().Tags;
         var target = TagTarget.ForNamespace(TestNamespace);
         await tags.ReplaceAsync(
             target,

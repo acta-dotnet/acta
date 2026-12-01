@@ -160,8 +160,7 @@ public sealed class AdminEndpointTests
     public async Task Enqueue_rejection_maps_to_409()
     {
         var fakes = new FakeOperations();
-        fakes.Ledger.ListJobs = (_, _) =>
-            throw new EnqueueRejectedException(EnqueueRejectionReason.NamespaceSuspended, "namespace suspended");
+        fakes.Jobs.List = (_, _) => throw new EnqueueRejectedException(EnqueueRejectionReason.NamespaceSuspended, "namespace suspended");
         var (app, client) = await TestDashboardHost.StartAsync(
             options => options.EnableControls = true,
             builder => builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolverChain.Clear()),

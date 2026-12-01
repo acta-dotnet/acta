@@ -21,7 +21,7 @@ public sealed class PgAdvisoryLockKeySpec : ActaRuntimeTestBase<PgConformanceFix
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, "recurring-ping", ct);
         var lookup = new ScheduleLookup(TestNamespace, "recurring-ping", "every-5-minutes");
 
-        var triggered = await UnderScheduleLockAsync("trigger_schedule_lock", () => Operations.Schedules.TriggerAsync(lookup, ct: ct), ct);
+        var triggered = await UnderScheduleLockAsync("trigger_schedule_lock", () => Jobs.Schedules.TriggerAsync(lookup, ct: ct), ct);
         Assert.Equal(ControlAction.Applied, triggered.Action);
 
         var completed = await UnderScheduleLockAsync("complete_executions", () => Runtime.RunOnceAsync(slotId, ct), ct);

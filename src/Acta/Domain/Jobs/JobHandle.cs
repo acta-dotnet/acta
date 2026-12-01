@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary>
-/// What a typed enqueue answers: the <see cref="EnqueueJobResponse"/> plus the reads and verbs that follow the job,
+/// What one enqueue outside a transaction answers: the <see cref="EnqueueJobResponse"/> plus the reads and verbs that follow the job,
 /// each forwarded to <see cref="IJobs"/> by its committed id, so none pays an extra lookup. Being the response, it
 /// passes wherever one is taken. <see cref="IJobs.GetHandleAsync(JobRef, CancellationToken)"/> rebuilds one from a ref in another process.
 /// </summary>

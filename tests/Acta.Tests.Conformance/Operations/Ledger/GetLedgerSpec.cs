@@ -38,7 +38,7 @@ public sealed class GetLedgerSpec : LedgerSpecBase
     {
         var ct = TestContext.Current.CancellationToken;
 
-        Assert.Null(await Services.GetRequiredService<ILedger>().GetAsync(ct));
+        Assert.Null(await Services.GetRequiredService<IJobs>().Ledger.GetAsync(ct));
     }
 
     [Fact(DisplayName = "A second ledger row added by hand is refused, whether it leaves ledger_id to its default or names another id")]
@@ -150,7 +150,7 @@ public sealed class GetLedgerSpec : LedgerSpecBase
             ContractDriftMode.Fail,
             "deploy"
         );
-        var ledger = provider.GetRequiredService<ILedger>();
+        var ledger = provider.GetRequiredService<IJobs>().Ledger;
 
         Assert.Null(ledger.Current);
         var read = Assert.IsType<GetLedgerResponse>(await ledger.GetAsync(ct));
@@ -177,6 +177,6 @@ public sealed class GetLedgerSpec : LedgerSpecBase
         var services = new ServiceCollection();
         services.UseActa(j => Fixture.ApplyProvider(j, Schema.SchemaName));
         await using var provider = services.BuildServiceProvider();
-        return await provider.GetRequiredService<ILedger>().GetAsync(ct);
+        return await provider.GetRequiredService<IJobs>().Ledger.GetAsync(ct);
     }
 }

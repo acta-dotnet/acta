@@ -5,7 +5,8 @@ namespace Acta.Tests.AspNetCore.Fakes;
 /// <summary>
 /// <see cref="IJobs"/> over one canned job, id 42 at <see cref="FoundJobRef"/>, plus every job enqueued through it. A
 /// control verb applies to any ref but two: <see cref="MissingJobRef"/> reports not found and <see cref="RejectedJobRef"/>
-/// rejected. An expectedVersion other than <see cref="CurrentJobVersion"/> conflicts.
+/// rejected. An expectedVersion other than <see cref="CurrentJobVersion"/> conflicts. The job list is
+/// <see cref="ListedJob"/> alone, and records the query it was bound to. The other groups are the fakes named for them.
 /// </summary>
 internal sealed class FakeJobs : IJobs
 {
@@ -21,6 +22,29 @@ internal sealed class FakeJobs : IJobs
     /// <summary>Ref whose control verbs report rejected.</summary>
     public static readonly JobRef RejectedJobRef = new(Guid.Parse("00000000-0000-0000-0000-000000000043"));
 
+    public static readonly ListJobsItem ListedJob = new(
+        JobId: 42,
+        JobRef: FoundJobRef,
+        JobNamespace: "billing",
+        JobName: "send-invoice",
+        TenantId: null,
+        TenantName: null,
+        ParentJobId: null,
+        ParentJobRef: null,
+        LineageRootJobId: null,
+        LineageRootJobRef: null,
+        IdempotencyKey: "ck-1",
+        CorrelationKey: "trace-1",
+        Status: JobStatusCode.Ready,
+        Priority: JobPriorityCode.Normal,
+        Lane: null,
+        CreatedAtUtc: new DateTime(2026, 6, 12, 6, 0, 0, DateTimeKind.Utc),
+        ModifiedAtUtc: new DateTime(2026, 6, 12, 6, 0, 0, DateTimeKind.Utc),
+        NextRunAtUtc: null,
+        ExecutionNumber: 0,
+        FailureCount: 0
+    );
+
     /// <summary>The version the found job carries; any other expectedVersion is a conflict.</summary>
     public const int CurrentJobVersion = 7;
 
@@ -33,6 +57,13 @@ internal sealed class FakeJobs : IJobs
     public FakeJobs()
     {
         Get = (job, _) => Task.FromResult(Detail(job));
+        List = (query, _) =>
+        {
+            LastJobsQuery = query;
+            return query.Cursor is not null
+                ? throw new InvalidPageCursorException("Cursor operation does not match this query.")
+                : Task.FromResult(new ListJobsResponse([ListedJob], null, false, 50, null));
+        };
         GetId = (job, _) => Task.FromResult<GetJobIdResponse?>(Resolve(job) is { } id ? new GetJobIdResponse(id) : null);
         GetInput = (job, _) => Task.FromResult<GetJobInputResponse?>(Input(job) is { } input ? new GetJobInputResponse(input) : null);
         GetResult = (job, _) =>
@@ -138,7 +169,33 @@ internal sealed class FakeJobs : IJobs
 
     public List<EnqueueJobRequest> EnqueueRequests { get; } = [];
 
+    public ListJobsQuery? LastJobsQuery { get; private set; }
+
+    public FakeLedger Ledger { get; } = new();
+
+    public FakeSchedules Schedules { get; } = new();
+
+    public FakeCalendars Calendars { get; } = new();
+
+    public FakeDefinitions Definitions { get; } = new();
+
+    public FakeWorkers Workers { get; } = new();
+
+    public FakeAlerts Alerts { get; } = new();
+
+    public FakeTenants Tenants { get; } = new();
+
+    public FakeNamespaces Namespaces { get; } = new();
+
+    public FakeTags Tags { get; } = new();
+
+    public FakeOutbox Outbox { get; } = new();
+
+    public DbProvider Provider { get; set; } = DbProvider.Sqlite;
+
     public Func<JobLookup, CancellationToken, Task<GetJobResponse?>> Get { get; set; }
+
+    public Func<ListJobsQuery, CancellationToken, Task<ListJobsResponse>> List { get; set; }
 
     public Func<JobLookup, CancellationToken, Task<GetJobIdResponse?>> GetId { get; set; }
 
@@ -190,7 +247,29 @@ internal sealed class FakeJobs : IJobs
 
     public Func<JobLookup, string, string?, CancellationToken, Task<ClearJobSignalResponse>> ClearSignal { get; set; }
 
+    ILedger IJobs.Ledger => Ledger;
+
+    ISchedules IJobs.Schedules => Schedules;
+
+    ICalendars IJobs.Calendars => Calendars;
+
+    IDefinitions IJobs.Definitions => Definitions;
+
+    IWorkers IJobs.Workers => Workers;
+
+    IAlerts IJobs.Alerts => Alerts;
+
+    ITenants IJobs.Tenants => Tenants;
+
+    INamespaces IJobs.Namespaces => Namespaces;
+
+    ITags IJobs.Tags => Tags;
+
+    IOutbox IJobs.Outbox => Outbox;
+
     Task<GetJobResponse?> IJobs.GetAsync(JobLookup job, CancellationToken ct) => Get(job, ct);
+
+    Task<ListJobsResponse> IJobs.ListAsync(ListJobsQuery query, CancellationToken ct) => List(query, ct);
 
     Task<GetJobIdResponse?> IJobs.GetIdAsync(JobLookup job, CancellationToken ct) => GetId(job, ct);
 
@@ -215,7 +294,11 @@ internal sealed class FakeJobs : IJobs
     Task<GetJobLineageMapResponse?> IJobs.GetLineageMapAsync(JobLookup job, GetJobLineageMapOptions? options, CancellationToken ct) =>
         GetLineageMap(job, options, ct);
 
-    Task<EnqueueJobResponse> IJobs.EnqueueAsync(EnqueueJobRequest request, CancellationToken ct) => Enqueue(request, ct);
+    async Task<JobHandle> IJobs.EnqueueAsync(EnqueueJobRequest request, CancellationToken ct)
+    {
+        var enqueued = await Enqueue(request, ct);
+        return new JobHandle(this, enqueued.JobId, enqueued.JobRef, enqueued.Action);
+    }
 
     Task<PauseJobResponse> IJobs.PauseAsync(
         JobLookup job,

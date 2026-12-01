@@ -83,8 +83,8 @@ internal static class StagedFakes
                     : null
             );
 
-        var listJobs = fakes.Ledger.ListJobs;
-        fakes.Ledger.ListJobs = async (query, ct) => await listJobs(query, ct) with { Items = [JobItem] };
+        var listJobs = fakes.Jobs.List;
+        fakes.Jobs.List = async (query, ct) => await listJobs(query, ct) with { Items = [JobItem] };
         var definitions = fakes.Definitions.List;
         fakes.Definitions.List = (query, ct) => definitions(query with { JobNamespace = "billing" }, ct);
 

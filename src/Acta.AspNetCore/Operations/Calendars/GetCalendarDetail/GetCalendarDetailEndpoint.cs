@@ -19,7 +19,7 @@ internal static class GetCalendarDetailEndpoint
                 ActaApiJsonContext.Relaxed.GetCalendarDetailResponse,
                 (http, call) =>
                     GetCalendarDetailResponse.ComposeAsync(
-                        call.Operations.Calendars,
+                        call.Jobs.Calendars,
                         key(http),
                         QueryReader.Bind(http.Request, static query => query.Long("version")),
                         call.Ct

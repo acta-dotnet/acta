@@ -22,7 +22,7 @@ public sealed class ListDefinitionsSpec : ActaRuntimeTestBase<ConformanceFixture
     public async Task Walks_catalog_in_ascending_order_and_total_matches()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IActaOperations>();
+        var queries = Services.GetRequiredService<IJobs>();
 
         var seen = new List<ListDefinitionsItem>();
         string? cursor = null;

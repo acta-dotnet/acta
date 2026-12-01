@@ -34,7 +34,7 @@ public sealed class JobIdentifierShapeSpec : ActaRuntimeTestBase<ConformanceFixt
         var job = Assert.IsType<GetJobResponse>(await Jobs.GetAsync(JobLookup.ById(enqueued.JobId), ct));
         Assert.Equal(TestNamespace, job.JobNamespace);
         Assert.Equal("add-numbers", job.JobName);
-        Assert.NotNull(await Operations.Definitions.GetAsync(TestNamespace.ToUpperInvariant(), "Add-Numbers", ct));
+        Assert.NotNull(await Jobs.Definitions.GetAsync(TestNamespace.ToUpperInvariant(), "Add-Numbers", ct));
     }
 
     [Fact(DisplayName = "A tag name Billing.Send registers as billing.send and resolves in any case")]
@@ -43,13 +43,13 @@ public sealed class JobIdentifierShapeSpec : ActaRuntimeTestBase<ConformanceFixt
         var ct = TestContext.Current.CancellationToken;
         var target = TagTarget.ForNamespace(TestNamespace);
 
-        await Operations.Tags.UpsertAsync(target, new TagInput("Billing.Send", "on"), ct: ct);
+        await Jobs.Tags.UpsertAsync(target, new TagInput("Billing.Send", "on"), ct: ct);
 
-        var tags = await Operations.Tags.ListAsync(new ListTagsQuery(TagTarget.ForNamespace(TestNamespace.ToUpperInvariant())), ct);
+        var tags = await Jobs.Tags.ListAsync(new ListTagsQuery(TagTarget.ForNamespace(TestNamespace.ToUpperInvariant())), ct);
         Assert.Equal([new ListTagsItem("billing.send", "on")], tags.Items);
 
-        await Operations.Tags.RemoveAsync(target, "BILLING.SEND", ct: ct);
-        Assert.Empty((await Operations.Tags.ListAsync(new ListTagsQuery(target), ct)).Items);
+        await Jobs.Tags.RemoveAsync(target, "BILLING.SEND", ct: ct);
+        Assert.Empty((await Jobs.Tags.ListAsync(new ListTagsQuery(target), ct)).Items);
     }
 
     [Fact(DisplayName = "A lane ORDER-1 is the lane order-1")]
@@ -70,10 +70,10 @@ public sealed class JobIdentifierShapeSpec : ActaRuntimeTestBase<ConformanceFixt
         var ct = TestContext.Current.CancellationToken;
         var tenant = Unique("ACME");
 
-        var registered = await Operations.Tenants.RegisterAsync(tenant, null, null, ct);
+        var registered = await Jobs.Tenants.RegisterAsync(tenant, null, null, ct);
 
         Assert.Equal(tenant.ToLowerInvariant(), registered.TenantName);
-        Assert.Equal(registered.TenantId, (await Operations.Tenants.RegisterAsync(tenant.ToLowerInvariant(), null, null, ct)).TenantId);
+        Assert.Equal(registered.TenantId, (await Jobs.Tenants.RegisterAsync(tenant.ToLowerInvariant(), null, null, ct)).TenantId);
     }
 
     [Fact(DisplayName = "A signal raised as GO releases the wait on go")]
@@ -122,11 +122,7 @@ public sealed class JobIdentifierShapeSpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Equal([mixed.JobId], await Correlated(key + " "));
 
         async Task<long[]> Correlated(string filter) =>
-            [
-                .. (await Operations.Ledger.ListJobsAsync(new ListJobsQuery(TestNamespace, CorrelationKey: filter), ct)).Items.Select(j =>
-                    j.JobId
-                ),
-            ];
+            [.. (await Jobs.ListAsync(new ListJobsQuery(TestNamespace, CorrelationKey: filter), ct)).Items.Select(j => j.JobId)];
     }
 
     [Fact(DisplayName = "Concurrency keys that differ only by case do not share a lock")]
@@ -211,9 +207,9 @@ public sealed class JobIdentifierShapeSpec : ActaRuntimeTestBase<ConformanceFixt
         await Assert.ThrowsAnyAsync<ArgumentException>(async () =>
             await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload(), IdempotencyKey: "SYS.x"), ct)
         );
-        await Assert.ThrowsAnyAsync<ArgumentException>(async () => await Operations.Tenants.RegisterAsync("SYS.x", null, null, ct));
+        await Assert.ThrowsAnyAsync<ArgumentException>(async () => await Jobs.Tenants.RegisterAsync("SYS.x", null, null, ct));
         await Assert.ThrowsAnyAsync<ArgumentException>(async () =>
-            await Operations.Tags.UpsertAsync(TagTarget.ForNamespace(TestNamespace), new TagInput("SYS.x"), ct: ct)
+            await Jobs.Tags.UpsertAsync(TagTarget.ForNamespace(TestNamespace), new TagInput("SYS.x"), ct: ct)
         );
     }
 
@@ -222,9 +218,9 @@ public sealed class JobIdentifierShapeSpec : ActaRuntimeTestBase<ConformanceFixt
     {
         var ct = TestContext.Current.CancellationToken;
 
-        Assert.Equal(NameSyntax.SystemNamespaceId, (await Operations.Namespaces.GetAsync("SYS", ct))?.NamespaceId);
-        await Operations.Tags.ListAsync(new ListTagsQuery(TagTarget.ForNamespace("SYS")), ct);
-        await Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: "Sys", JobName: "Sys.Retention"), ct);
+        Assert.Equal(NameSyntax.SystemNamespaceId, (await Jobs.Namespaces.GetAsync("SYS", ct))?.NamespaceId);
+        await Jobs.Tags.ListAsync(new ListTagsQuery(TagTarget.ForNamespace("SYS")), ct);
+        await Jobs.ListAsync(new ListJobsQuery(JobNamespace: "Sys", JobName: "Sys.Retention"), ct);
     }
 
     private static JobPayload Payload() => JobPayload.Json(new AddNumbers(1, 2));

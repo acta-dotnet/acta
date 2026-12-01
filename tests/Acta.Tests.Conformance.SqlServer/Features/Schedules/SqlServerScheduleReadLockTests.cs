@@ -52,7 +52,7 @@ public sealed class SqlServerScheduleReadLockTests
             ct
         );
 
-        var overview = Services.GetRequiredService<ILedger>().GetOverviewAsync(new GetOverviewQuery(), ct);
+        var overview = Services.GetRequiredService<IJobs>().Ledger.GetOverviewAsync(new GetOverviewQuery(), ct);
         var first = await Task.WhenAny(overview, Task.Delay(SpecWaits.Gate, ct));
         Assert.True(first == overview, "the overview waited on an uncommitted schedule state");
         await overview;
@@ -94,7 +94,7 @@ public sealed class SqlServerScheduleReadLockTests
     public async Task Calendar_list_skips_an_uncommitted_schedule()
     {
         var ct = TestContext.Current.CancellationToken;
-        var calendars = Services.GetRequiredService<ICalendars>();
+        var calendars = Services.GetRequiredService<IJobs>().Calendars;
         var shared = await SharedDraftAsync(calendars, ct);
         await using var holder = await Db.OpenConnectionAsync(ct);
         await using var hold = await holder.BeginTransactionAsync(ct);
@@ -110,7 +110,7 @@ public sealed class SqlServerScheduleReadLockTests
     public async Task Dependents_list_skips_an_uncommitted_schedule()
     {
         var ct = TestContext.Current.CancellationToken;
-        var calendars = Services.GetRequiredService<ICalendars>();
+        var calendars = Services.GetRequiredService<IJobs>().Calendars;
         var shared = await SharedDraftAsync(calendars, ct);
         await using var holder = await Db.OpenConnectionAsync(ct);
         await using var hold = await holder.BeginTransactionAsync(ct);
@@ -138,8 +138,8 @@ public sealed class SqlServerScheduleReadLockTests
         }
 
         var list = Services
-            .GetRequiredService<INamespaces>()
-            .ListAsync(new ListNamespacesQuery(NameContains: TestNamespace, IncludeTotal: true), ct);
+            .GetRequiredService<IJobs>()
+            .Namespaces.ListAsync(new ListNamespacesQuery(NameContains: TestNamespace, IncludeTotal: true), ct);
         var first = await Task.WhenAny(list, Task.Delay(SpecWaits.Gate, ct));
         Assert.True(first == list, "the namespaces list waited on an uncommitted namespace");
         Assert.Equal(TestNamespace, Assert.Single((await list).Items).JobNamespace);

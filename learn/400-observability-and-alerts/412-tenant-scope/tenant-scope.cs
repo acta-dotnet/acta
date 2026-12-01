@@ -21,15 +21,14 @@ builder.Services.UseActa(j =>
 using var host = builder.Build();
 await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
-var operations = host.Services.GetRequiredService<IActaOperations>();
 
 // learn: 1. Register the tenant
 // A tenant is a row in the catalog. An enqueue names it, and the name must resolve to a tenant that is not suspended.
-var acmeId = (await operations.Tenants.RegisterAsync("acme", "Acme GmbH", "Active customer used by the lab")).TenantId;
+var acmeId = (await jobs.Tenants.RegisterAsync("acme", "Acme GmbH", "Active customer used by the lab")).TenantId;
 
 // learn: end
-await operations.Tenants.RegisterAsync("held-customer", "Held customer");
-await operations.Tenants.SuspendAsync("held-customer", "Held for the lab's rejection demo");
+await jobs.Tenants.RegisterAsync("held-customer", "Held customer");
+await jobs.Tenants.SuspendAsync("held-customer", "Held for the lab's rejection demo");
 
 var runId = $"tenant-scope-{Guid.CreateVersion7():N}";
 
@@ -47,7 +46,7 @@ if (parentTerminal.Status != JobStatusCode.Succeeded)
 
 // learn: 3. List the jobs of one tenant
 // The filter finds the parent and the child that inherited its tenant.
-var byTenant = await operations.Ledger.ListJobsAsync(
+var byTenant = await jobs.ListAsync(
     new ListJobsQuery(JobNamespace: jobNamespace, TenantId: acmeId, CorrelationKey: runId, IncludeTotal: true)
 );
 
@@ -73,7 +72,7 @@ if (suspendActive)
     var preExisting = await jobs.EnqueueAsync(new TenantLifecycleProbe("acme"), options =>
         options.TenantName("acme").CorrelationKey(runId).Delayed(TimeSpan.FromSeconds(2))
     );
-    await operations.Tenants.SuspendAsync("acme", "tenant lifecycle lab", "lab-user");
+    await jobs.Tenants.SuspendAsync("acme", "tenant lifecycle lab", "lab-user");
     try
     {
         try
@@ -100,7 +99,7 @@ if (suspendActive)
     }
     finally
     {
-        await operations.Tenants.ResumeAsync("acme", "restore repeatable lab state", "lab-user");
+        await jobs.Tenants.ResumeAsync("acme", "restore repeatable lab state", "lab-user");
     }
 }
 

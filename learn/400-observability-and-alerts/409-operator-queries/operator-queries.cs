@@ -1,6 +1,6 @@
 // How to list and page through jobs
-// `operations.Ledger` lists jobs with filters, pages through them by cursor, counts them, and answers the health
-// counters an operator's screen opens with.
+// `jobs.ListAsync` lists jobs with filters, pages through them by cursor, and counts them, and `jobs.Ledger` answers
+// the health counters an operator's screen opens with.
 using Acta;
 using Acta.Learn.OperatorQueries;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,8 +18,6 @@ using var host = builder.Build();
 await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
-var operations = host.Services.GetRequiredService<IActaOperations>();
-var queries = host.Services.GetRequiredService<IActaOperations>();
 
 // Enqueue several jobs so there is data to query against.
 Console.WriteLine("Enqueuing jobs across two definitions...");
@@ -35,33 +33,31 @@ await jobs.CancelAsync(o1);
 // Allow the worker to process the others.
 await Task.Delay(800);
 
-Console.WriteLine("=== ListJobsAsync (namespace filter, page size 3) ===");
+Console.WriteLine("=== ListAsync (namespace filter, page size 3) ===");
 
 // learn: 1. List jobs with a filter
-// ListJobsAsync with a namespace filter: all jobs in this namespace, three to a page, with the total.
-var page1 = await queries.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: "operator-queries", PageSize: 3, IncludeTotal: true));
+// ListAsync with a namespace filter: all jobs in this namespace, three to a page, with the total.
+var page1 = await jobs.ListAsync(new ListJobsQuery(JobNamespace: "operator-queries", PageSize: 3, IncludeTotal: true));
 
 // learn: end
 Console.WriteLine($"Page 1: {page1.Items.Count} items, total={page1.TotalCount}, hasMore={page1.HasMore}");
 foreach (var item in page1.Items)
     Console.WriteLine($"  {item.JobRef} [{item.JobName}] status={item.Status}");
 
-// ListJobsAsync with a status filter.
-Console.WriteLine("=== ListJobsAsync (status=Cancelled filter) ===");
-var cancelled = await queries.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: "operator-queries", Status: JobStatusCode.Cancelled));
+// ListAsync with a status filter.
+Console.WriteLine("=== ListAsync (status=Cancelled filter) ===");
+var cancelled = await jobs.ListAsync(new ListJobsQuery(JobNamespace: "operator-queries", Status: JobStatusCode.Cancelled));
 Console.WriteLine($"Cancelled jobs: {cancelled.Items.Count}");
 foreach (var item in cancelled.Items)
     Console.WriteLine($"  {item.JobRef} [{item.JobName}] status={item.Status}");
 
-// ListJobsAsync keyset paging: fetch the second page via NextCursor.
+// ListAsync keyset paging: fetch the second page via NextCursor.
 Console.WriteLine("=== Keyset paging: second page via NextCursor ===");
 if (page1.HasMore && page1.NextCursor is not null)
 {
     // learn: 2. Fetch the next page by its cursor
     // The same query with the cursor the last page handed back.
-    var page2 = await queries.Ledger.ListJobsAsync(
-        new ListJobsQuery(JobNamespace: "operator-queries", PageSize: 3, Cursor: page1.NextCursor)
-    );
+    var page2 = await jobs.ListAsync(new ListJobsQuery(JobNamespace: "operator-queries", PageSize: 3, Cursor: page1.NextCursor));
     // learn: end
     Console.WriteLine($"Page 2: {page2.Items.Count} items, hasMore={page2.HasMore}");
     foreach (var item in page2.Items)
@@ -74,17 +70,16 @@ else
 
 // IncludeTotal: total count across the filter.
 Console.WriteLine("=== IncludeTotal: total across namespace ===");
-var withTotal = await queries.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: "operator-queries", PageSize: 1, IncludeTotal: true));
+var withTotal = await jobs.ListAsync(new ListJobsQuery(JobNamespace: "operator-queries", PageSize: 1, IncludeTotal: true));
 Console.WriteLine($"TotalCount across namespace: {withTotal.TotalCount}");
 
 Console.WriteLine("=== GetOverviewAsync (system-wide) ===");
 
 // learn: 3. Read the health counters
 // GetOverviewAsync: one-shot health counters for the whole system.
-// Schedules, workers, and alerts are listed through `operations.Schedules`, `operations.Workers` and
-// `operations.Alerts`; the event timeline is how-to 404. `queries` above and `operations` here are the same
-// `IActaOperations` from the host's services.
-var overview = await operations.Ledger.GetOverviewAsync(new GetOverviewQuery());
+// Schedules, workers, and alerts are listed through `jobs.Schedules`, `jobs.Workers` and `jobs.Alerts`; the event
+// timeline is how-to 404.
+var overview = await jobs.Ledger.GetOverviewAsync(new GetOverviewQuery());
 
 // learn: end
 Console.WriteLine($"Ready={overview.ReadyCount} Executing={overview.ExecutingCount} Failed={overview.FailedCount}");

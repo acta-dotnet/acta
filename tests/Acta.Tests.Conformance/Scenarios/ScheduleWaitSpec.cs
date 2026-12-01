@@ -25,7 +25,7 @@ public sealed class ScheduleWaitSpec : ActaStorageTestBase<ConformanceFixture>
     // Each fact holds a schedules row locked until a holder waits on it, which would stall any spec that scans schedules.
     protected override bool OwnSchema => true;
 
-    private ISchedules Schedules => Services.GetRequiredService<IActaOperations>().Schedules;
+    private ISchedules Schedules => Services.GetRequiredService<IJobs>().Schedules;
 
     [Fact(DisplayName = "A completion that waited on an admission parking its member on the busy slot wakes that member")]
     public async Task A_completion_behind_an_admission_wakes_the_parked_member()

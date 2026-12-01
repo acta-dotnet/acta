@@ -1,5 +1,5 @@
 // How to pause and resume a schedule
-// `operations.Schedules` pauses a schedule from outside the handler, for good or until an instant, and resumes it.
+// `jobs.Schedules` pauses a schedule from outside the handler, for good or until an instant, and resumes it.
 using Acta;
 using Acta.Learn.ScheduleControl;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,8 +16,7 @@ builder.Services.UseActa(j =>
 using var host = builder.Build();
 await host.StartAsync();
 
-var schedules = host.Services.GetRequiredService<IActaOperations>().Schedules;
-var queries = host.Services.GetRequiredService<IActaOperations>();
+var schedules = host.Services.GetRequiredService<IJobs>().Schedules;
 
 // learn: 1. Name the schedule
 // A schedule is named by its namespace, its job, and its own name.
@@ -54,7 +53,7 @@ var r3 = await schedules.ResumeAsync(lookup, reasonMessage: "drain complete");
 Console.WriteLine($"After resume: status={r3.Status} next-run={r3.NextOccurrenceAtUtc?.ToString("O") ?? "(none)"}");
 
 // Confirm via the query surface that the schedule is active again and has a next-run time.
-var page = await queries.Schedules.ListAsync(new ListSchedulesQuery(JobNamespace: "schedule-control"));
+var page = await schedules.ListAsync(new ListSchedulesQuery(JobNamespace: "schedule-control"));
 var item = page.Items.FirstOrDefault(i => i.ScheduleName == "every-hour");
 Console.WriteLine($"Query confirms: status={item?.Status} next-run={item?.NextOccurrenceAtUtc?.ToString("O") ?? "(none)"}");
 

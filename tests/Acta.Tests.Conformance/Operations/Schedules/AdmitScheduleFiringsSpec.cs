@@ -22,7 +22,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
 
     private IJobs Jobs => Services.GetRequiredService<IJobs>();
 
-    private INamespaces Namespaces => Services.GetRequiredService<IActaOperations>().Namespaces;
+    private INamespaces Namespaces => Services.GetRequiredService<IJobs>().Namespaces;
 
     [Fact(DisplayName = "An applied admitting group makes the slot Ready with the envelope, advances the member, and audits the admission")]
     public async Task An_applied_group_admits_the_firing()
@@ -170,7 +170,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         var jobName = Unique("released");
         var (defId, _) = await RegisterAsync(jobName, ScheduledDeliveryCode.PerOccurrence, [Schedule("only", now.AddMinutes(-1))], ct);
         var scheduleId = (await Db.From<ScheduleEntity>().Where(s => s.DefinitionId == defId).SingleOrDefaultAsync(ct))!.Id;
-        var schedules = Services.GetRequiredService<IActaOperations>().Schedules;
+        var schedules = Services.GetRequiredService<IJobs>().Schedules;
         var triggered = await schedules.TriggerAsync(new ScheduleLookup(TestNamespace, jobName, "only"), ct: ct);
         Assert.Equal(ControlAction.Applied, triggered.Action);
 
@@ -343,7 +343,7 @@ public sealed class AdmitScheduleFiringsSpec : ActaStorageTestBase<ConformanceFi
         var lookup = new ScheduleLookup(TestNamespace, jobName, "only");
         var target = await Services.GetRequiredService<GetScheduleTargetHandler>().HandleAsync(new GetScheduleTargetQuery(lookup), ct);
         Assert.Equal(NamespaceStatusCode.Active, target!.NamespaceStatus);
-        var schedules = Services.GetRequiredService<IActaOperations>().Schedules;
+        var schedules = Services.GetRequiredService<IJobs>().Schedules;
         var pending = schedules.TriggerAsync(lookup, ct: ct);
         var firingSql = Db.Provider == DbProvider.SqlServer ? "@p_schedule_id" : "pg_advisory_xact_lock_shared";
         await LockWaitProbe.WaitAsync(Db, firingSql, LockWait.ApplicationLock, pending, suspension, ct);

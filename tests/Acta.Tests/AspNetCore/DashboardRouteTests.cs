@@ -106,7 +106,6 @@ public sealed partial class DashboardRouteTests
         builder.WebHost.UseTestServer();
         var fakes = new FakeOperations();
         builder.Services.AddSingleton<IJobs>(fakes.Jobs);
-        builder.Services.AddSingleton<IActaOperations>(fakes);
         await using var api = builder.Build();
         api.MapActaApi("/acta/api", options => options.EnableControls = true);
         await api.StartAsync(TestContext.Current.CancellationToken);

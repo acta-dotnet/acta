@@ -22,7 +22,7 @@ internal static class OutboxEndpoints
                 PageSize: query.Int("pageSize"),
                 Cursor: query.Text("cursor")
             ),
-            static (call, query) => call.Operations.Outbox.ListSourcesAsync(query, call.Ct),
+            static (call, query) => call.Jobs.Outbox.ListSourcesAsync(query, call.Ct),
             [
                 new QueryParameterDoc("jobNamespace", QueryParameterKind.String, "Scope to one relay source's namespace; omit for all."),
                 .. QueryParameterDocExtensions.PagingCore,
@@ -44,7 +44,7 @@ internal static class OutboxEndpoints
                 {
                     try
                     {
-                        return await call.Operations.Outbox.ListQuarantinedAsync(query, call.Ct);
+                        return await call.Jobs.Outbox.ListQuarantinedAsync(query, call.Ct);
                     }
                     catch (InvalidOperationException ex)
                     {
@@ -66,7 +66,7 @@ internal static class OutboxEndpoints
             [StatusCodes.Status202Accepted, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             Namespace,
             static (call, jobNamespace) =>
-                call.Operations.Outbox.RequeueAsync(jobNamespace, call.Body?.JobRefs, call.ReasonMessage, call.Actor, call.Ct)
+                call.Jobs.Outbox.RequeueAsync(jobNamespace, call.Body?.JobRefs, call.ReasonMessage, call.Actor, call.Ct)
         );
         controls.MapCommand(
             "/outbox/{jobNamespace}/discard",
@@ -79,14 +79,7 @@ internal static class OutboxEndpoints
             Namespace,
             static (call, jobNamespace) =>
                 call.Body!.JobRefs is null == call.Body.All
-                    ? call.Operations.Outbox.DiscardAsync(
-                        jobNamespace,
-                        call.Body.JobRefs,
-                        call.Body.All,
-                        call.ReasonMessage,
-                        call.Actor,
-                        call.Ct
-                    )
+                    ? call.Jobs.Outbox.DiscardAsync(jobNamespace, call.Body.JobRefs, call.Body.All, call.ReasonMessage, call.Actor, call.Ct)
                     : throw new InvalidControlException("Invalid outbox command.", "Send jobRefs or all: true, exactly one."),
             bodyRequired: true
         );

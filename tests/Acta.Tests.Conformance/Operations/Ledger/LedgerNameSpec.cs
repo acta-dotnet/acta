@@ -223,7 +223,7 @@ public sealed class LedgerNameSpec : LedgerSpecBase
 
         await using (var host = await StartHostAsync(Unique("start"), "alpha", ct))
         {
-            Assert.Equal("gamma", (await host.Operations.Ledger.GetAsync(ct))?.LedgerName);
+            Assert.Equal("gamma", (await host.Jobs.Ledger.GetAsync(ct))?.LedgerName);
         }
 
         var deployed = await DeployAsync(Unique("deploy"), "alpha", ct);
@@ -241,7 +241,7 @@ public sealed class LedgerNameSpec : LedgerSpecBase
         var deployed = await DeployAsync(Unique("unnamed"), ledgerName: null, ct);
         await using (var host = await StartHostAsync(Unique("start"), ledgerName: null, ct))
         {
-            Assert.Equal("alpha", (await host.Operations.Ledger.GetAsync(ct))?.LedgerName);
+            Assert.Equal("alpha", (await host.Jobs.Ledger.GetAsync(ct))?.LedgerName);
         }
 
         Assert.True(deployed.ExitCode == 0, deployed.Error);

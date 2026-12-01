@@ -78,7 +78,7 @@
 
 Console.WriteLine(<span class="s">&quot;event timeline for the lineage:&quot;</span>);
 
-<span class="hl"><span class="k">var</span> eventsPage = <span class="k">await</span> queries.Ledger.ListEventsAsync(<span class="k">new</span> ListEventsQuery(LineageRoot: parent, PageSize: 100));</span>
+<span class="hl"><span class="k">var</span> eventsPage = <span class="k">await</span> jobs.Ledger.ListEventsAsync(<span class="k">new</span> ListEventsQuery(LineageRoot: parent, PageSize: 100));</span>
 <span class="hl"><span class="k">var</span> events = eventsPage.Items.Reverse().ToList();</span>
 <span class="k">foreach</span> (<span class="k">var</span> e <span class="k">in</span> events)
 {

@@ -33,7 +33,7 @@ public sealed class OpenCallerTransactionSpec : ActaRuntimeTestBase<ConformanceF
             new EnqueueJobRequest(TestNamespace, "echo", JobPayload.Json(new Echo("parent")), DelaySeconds: 3600),
             ct
         );
-        var retired = await Operations.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
+        var retired = await Jobs.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
 
         await using var connection = await Db.OpenConnectionAsync(ct);
         await using var application = await connection.BeginTransactionAsync(ct);
@@ -58,12 +58,12 @@ public sealed class OpenCallerTransactionSpec : ActaRuntimeTestBase<ConformanceF
             AlertTestOps.RunAlertsJobAsync(Services, TestNamespace, ns, parent.JobId, options: null, drain: null, ct)
         );
         await PromptlyAsync("a retire", async () =>
-            await Operations.Definitions.RetireAsync(TestNamespace, "add-numbers", retired!.Version, ct: ct)
+            await Jobs.Definitions.RetireAsync(TestNamespace, "add-numbers", retired!.Version, ct: ct)
         );
         await PromptlyAsync("ListJobs", async () =>
-            await Operations.Ledger.ListJobsAsync(new ListJobsQuery(TestNamespace, IncludeTotal: true, Lane: lane), ct)
+            await Jobs.ListAsync(new ListJobsQuery(TestNamespace, IncludeTotal: true, Lane: lane), ct)
         );
-        await PromptlyAsync("GetOverview", async () => await Operations.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace), ct));
+        await PromptlyAsync("GetOverview", async () => await Jobs.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace), ct));
         await PromptlyAsync("the parent's lineage map", async () => await Jobs.GetLineageMapAsync(JobLookup.ById(parent.JobId), ct: ct));
 
         await application.RollbackAsync(ct);

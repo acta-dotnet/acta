@@ -55,7 +55,7 @@ public sealed class GetJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         Assert.Equal(TestNamespace, snapshot.JobNamespace);
         Assert.Equal("add-numbers", snapshot.JobName);
         // The job's namespace+name pair addresses the catalog row its definition id points at.
-        var definition = await Services.GetRequiredService<IDefinitions>().GetAsync(snapshot.JobNamespace, snapshot.JobName, ct);
+        var definition = await Services.GetRequiredService<IJobs>().Definitions.GetAsync(snapshot.JobNamespace, snapshot.JobName, ct);
         Assert.NotNull(definition);
         Assert.Equal("add-numbers", definition!.JobName);
         Assert.Equal(TestNamespace, definition.JobNamespace);
@@ -75,7 +75,7 @@ public sealed class GetJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         var ct = TestContext.Current.CancellationToken;
         var serializers = Services.GetRequiredService<IJobPayloadSerializerRegistry>();
         var tenantName = Unique("get-job-ten");
-        var tenantId = (await Operations.Tenants.RegisterAsync(tenantName, null, null, ct)).TenantId;
+        var tenantId = (await Jobs.Tenants.RegisterAsync(tenantName, null, null, ct)).TenantId;
 
         var payload = serializers.Resolve(JobPayloadFormat.Json.Id).Serialize(new AddNumbers(1, 2));
         var results = (

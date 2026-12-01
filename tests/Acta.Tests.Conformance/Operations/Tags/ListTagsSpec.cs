@@ -17,12 +17,12 @@ namespace Acta.Tests.Conformance.Operations.Tags;
 )]
 public sealed class ListTagsSpec : ActaStorageTestBase<ConformanceFixture>
 {
-    private ITags Tags => Services.GetRequiredService<ITags>();
+    private ITags Tags => Services.GetRequiredService<IJobs>().Tags;
 
     private async Task<TagTarget> TenantAsync(string name, CancellationToken ct)
     {
         var key = Unique(name);
-        await Services.GetRequiredService<ITenants>().RegisterAsync(key, null, null, ct);
+        await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(key, null, null, ct);
         return TagTarget.ForTenant(key);
     }
 
@@ -69,7 +69,7 @@ public sealed class ListTagsSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         var tenantName = Unique("list-case");
-        await Services.GetRequiredService<ITenants>().RegisterAsync(tenantName, null, null, ct);
+        await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(tenantName, null, null, ct);
         await Tags.UpsertAsync(TagTarget.ForTenant(tenantName), new TagInput("tier", "gold"), ct: ct);
 
         var jobName = Unique("list-case-job");
@@ -142,7 +142,7 @@ public sealed class ListTagsSpec : ActaStorageTestBase<ConformanceFixture>
 
         var cursor = (await Tags.ListAsync(new ListTagsQuery(first, PageSize: 1), ct)).NextCursor;
         Assert.NotNull(cursor);
-        var tenants = await Services.GetRequiredService<ITenants>().ListAsync(new ListTenantsQuery(PageSize: 1), ct);
+        var tenants = await Services.GetRequiredService<IJobs>().Tenants.ListAsync(new ListTenantsQuery(PageSize: 1), ct);
         Assert.NotNull(tenants.NextCursor);
 
         await Assert.ThrowsAsync<InvalidPageCursorException>(async () =>

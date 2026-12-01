@@ -109,7 +109,7 @@ public sealed class CheckpointExecutionNumberSpec : ActaRuntimeTestBase<Conforma
         Assert.Null(await ExecutionNumberAsync(parent.JobId, CheckpointKindCode.Child, latch, ct));
     }
 
-    private Task<EnqueueJobResponse> EnqueueAsync(CancellationToken ct) =>
+    private Task<JobHandle> EnqueueAsync(CancellationToken ct) =>
         Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(2, 3))), ct);
 
     private Task<AccessJobCheckpointResponse> AccessAsync(

@@ -88,7 +88,7 @@
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Preview the draft, then publish it</h2>
 <p>The preview answers the draft's next occurrences from any instant, in the zone you name. This one starts on the Friday before a Monday holiday. When the list changes, save the new definition and publish it again: every schedule that names the calendar follows the new version.</p>
-<figure class="listing"><figcaption><span class="file">holiday-calendar.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy holiday-calendar.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> calendars = seedHost.Services.GetRequiredService&lt;IActaOperations&gt;().Calendars;
+<figure class="listing"><figcaption><span class="file">holiday-calendar.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy holiday-calendar.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> calendars = seedHost.Services.GetRequiredService&lt;IJobs&gt;().Calendars;
 
 <span class="hl"><span class="k">var</span> draft = <span class="k">await</span> calendars.SaveDraftAsync(workingDays, CalendarRoleCode.Occurrence, Definitions.WorkingDays);</span>
 <span class="hl"><span class="k">var</span> friday = <span class="k">new</span> DateTimeOffset(2027, 10, 29, 0, 0, 0, TimeSpan.Zero);</span>

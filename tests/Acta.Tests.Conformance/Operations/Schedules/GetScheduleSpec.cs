@@ -21,7 +21,7 @@ public sealed class GetScheduleSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
     private const string JobName = "recurring-ping";
     private const string ScheduleName = "every-5-minutes";
 
-    private ISchedules Schedules => Services.GetRequiredService<IActaOperations>().Schedules;
+    private ISchedules Schedules => Services.GetRequiredService<IJobs>().Schedules;
 
     [Fact(DisplayName = "A schedule reads member for member as the list's row for it")]
     public async Task A_schedule_reads_as_its_list_row()

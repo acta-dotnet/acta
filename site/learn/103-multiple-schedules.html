@@ -126,7 +126,7 @@ fired by [fast, faster]</code></pre></figure>
 <p>The twelve-second run lets the five- and ten-second cursors move before printing the proof.</p>
 <h3>Rows to inspect</h3>
 <p>Run with <code>--all-columns</code> to execute the visible <code>SELECT *</code> Explore query first. The default Notice queries select the fields that prove the lesson, and the text below explains their meaning.</p>
-<p>Expect one <code>jobs_view</code> row, two <code>schedules_view</code> rows, and several <code>events_view</code> executions. The view queries are operator/learning surfaces; code should normally use <code>IJobs</code> and <code>IActaOperations.Schedules</code>.</p>
+<p>Expect one <code>jobs_view</code> row, two <code>schedules_view</code> rows, and several <code>events_view</code> executions. The view queries are operator/learning surfaces; code should normally use <code>IJobs</code> and <code>IJobs.Schedules</code>.</p>
 <h3>Break it</h3>
 <p>Stop the process for more than a minute, restart it, and inspect how the misfire policy advances the cursors (this lab declares none, so the default <code>Skip</code> applies; a cursor less than a minute overdue at a start still fires). Lab <a href="/learn/106-schedule-misfire"><code>106-schedule-misfire</code></a> isolates the <code>Skip</code> versus <code>CatchUpOnce</code> decision.</p>
 <h3>When not to use</h3>

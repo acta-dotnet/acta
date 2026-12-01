@@ -92,11 +92,8 @@ Console.WriteLine(<span class="s">&quot;pipeline done&quot;</span>);</code></pre
 <span class="c">// read pulls every job on a trace - parent and inherited children - with the id already on each row.</span>
 <span class="c">// (It is also on GetJobResponse via GetAsync when you want the full per-job detail.)</span>
 Console.WriteLine(<span class="s">$&quot;operator read: ListJobs filtered by CorrelationKey={correlationKey}&quot;</span>);
-<span class="k">var</span> operations = host.Services.GetRequiredService&lt;IActaOperations&gt;();
 
-<span class="hl"><span class="k">var</span> trace = <span class="k">await</span> operations.Ledger.ListJobsAsync(</span>
-<span class="hl">    <span class="k">new</span> ListJobsQuery(JobNamespace: <span class="s">&quot;correlation-id&quot;</span>, CorrelationKey: correlationKey, PageSize: 10)</span>
-<span class="hl">);</span>
+<span class="hl"><span class="k">var</span> trace = <span class="k">await</span> jobs.ListAsync(<span class="k">new</span> ListJobsQuery(JobNamespace: <span class="s">&quot;correlation-id&quot;</span>, CorrelationKey: correlationKey, PageSize: 10));</span>
 <span class="k">foreach</span> (<span class="k">var</span> item <span class="k">in</span> trace.Items)
 {
     Console.WriteLine(<span class="s">$&quot;  id={item.JobId} job={item.JobName} correlation_key={item.CorrelationKey}&quot;</span>);

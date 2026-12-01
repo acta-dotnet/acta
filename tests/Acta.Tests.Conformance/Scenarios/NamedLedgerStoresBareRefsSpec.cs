@@ -131,24 +131,21 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
         await Fixture.SeedOutboxRowAsync(SourceTable, malformed);
         await RunRelayPassAsync(ct);
         var address = new JobRef(malformed.JobRef, LedgerName);
-        Assert.Equal(ControlAction.Accepted, (await Operations.Outbox.RequeueAsync(TestNamespace, [address], "fixed", "op-1", ct)).Action);
+        Assert.Equal(ControlAction.Accepted, (await Jobs.Outbox.RequeueAsync(TestNamespace, [address], "fixed", "op-1", ct)).Action);
         strays.AddRange(await StraysAsync("the parked requeue", ct));
         await RunRelayPassAsync(ct);
         strays.AddRange(await StraysAsync("the requeue", ct));
         strays.AddRange(SourceStrays(await Fixture.ReadOutboxRowAsync(SourceTable, malformed.JobRef)));
-        Assert.Equal(ControlAction.Accepted, (await Operations.Outbox.DiscardAsync(TestNamespace, [address], ct: ct)).Action);
+        Assert.Equal(ControlAction.Accepted, (await Jobs.Outbox.DiscardAsync(TestNamespace, [address], ct: ct)).Action);
         strays.AddRange(await StraysAsync("the parked discard", ct));
         await RunRelayPassAsync(ct);
         Assert.False((await Fixture.ReadOutboxRowAsync(SourceTable, malformed.JobRef)).Exists);
 
         // An acknowledge by address, and a trigger whose root's ref is minted for it.
-        var incident = (await Operations.Alerts.ListAsync(new ListAlertsQuery(Job: failed.JobRef), ct)).Items[0];
-        var acknowledged = await Operations.Alerts.AcknowledgeAsync(incident.AlertRef, "seen", "op-1", ct);
+        var incident = (await Jobs.Alerts.ListAsync(new ListAlertsQuery(Job: failed.JobRef), ct)).Items[0];
+        var acknowledged = await Jobs.Alerts.AcknowledgeAsync(incident.AlertRef, "seen", "op-1", ct);
         Assert.Equal(ControlAction.Applied, acknowledged.Action);
-        var triggered = await Operations.Schedules.TriggerAsync(
-            new ScheduleLookup(TestNamespace, "named-ledger-scheduled", "daily"),
-            ct: ct
-        );
+        var triggered = await Jobs.Schedules.TriggerAsync(new ScheduleLookup(TestNamespace, "named-ledger-scheduled", "daily"), ct: ct);
         Assert.Equal(ControlAction.Applied, triggered.Action);
         var root = await Jobs.GetIdAsync(triggered.JobRef!.Value, ct);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(root!.JobId, ct));
@@ -156,11 +153,11 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
 
         // Stamping is on: what the engine handed the handler and the caller, what it logged, and what it reads back.
         var handed = NamedLedgerProbes.Handed[probe.JobId];
-        var worker = Assert.Single((await Operations.Workers.ListAsync(new ListWorkersQuery(JobNamespace: TestNamespace), ct)).Items);
+        var worker = Assert.Single((await Jobs.Workers.ListAsync(new ListWorkersQuery(JobNamespace: TestNamespace), ct)).Items);
         var events = new List<ListEventsItem>();
         for (string? cursor = null; ; )
         {
-            var page = await Operations.Ledger.ListEventsAsync(new ListEventsQuery(JobNamespace: TestNamespace, Cursor: cursor), ct);
+            var page = await Jobs.Ledger.ListEventsAsync(new ListEventsQuery(JobNamespace: TestNamespace, Cursor: cursor), ct);
             events.AddRange(page.Items);
             if (!page.HasMore)
             {
@@ -177,13 +174,13 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
             ("the acknowledge", acknowledged.AlertRef.ToString()),
             ("the trigger", triggered.JobRef.ToString()),
             ("the job", (await Jobs.GetAsync(probe, ct))!.JobRef.ToString()),
-            ("the alert", (await Operations.Alerts.GetAsync(handed.Alert.Bare, ct))!.AlertRef.ToString()),
+            ("the alert", (await Jobs.Alerts.GetAsync(handed.Alert.Bare, ct))!.AlertRef.ToString()),
             ("the alert's job", incident.JobRef.ToString()),
             ("the worker", worker.WorkerRef.ToString()),
-            ("the worker read", (await Operations.Workers.GetAsync(worker.WorkerRef.Bare, ct))!.WorkerRef.ToString()),
+            ("the worker read", (await Jobs.Workers.GetAsync(worker.WorkerRef.Bare, ct))!.WorkerRef.ToString()),
             ("the handle", (await Jobs.GetHandleAsync(probe.JobRef.Bare, ct))!.JobRef.ToString()),
         };
-        var listed = (await Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace), ct)).Items;
+        var listed = (await Jobs.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace), ct)).Items;
         refs.AddRange(
             listed.SelectMany(j => new[] { j.JobRef, j.ParentJobRef, j.LineageRootJobRef }).Select(r => ("the list", r?.ToString()))
         );
@@ -213,15 +210,15 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
     public async Task Named_subjects_keep_their_names()
     {
         var ct = TestContext.Current.CancellationToken;
-        var version = (await Operations.Namespaces.GetAsync(TestNamespace, ct))!.Version;
+        var version = (await Jobs.Namespaces.GetAsync(TestNamespace, ct))!.Version;
         Assert.Equal(
             ControlAction.Applied,
-            (await Operations.Namespaces.UpdateAsync(TestNamespace, version, "team-a", null, null, "op-1", ct)).Action
+            (await Jobs.Namespaces.UpdateAsync(TestNamespace, version, "team-a", null, null, "op-1", ct)).Action
         );
         var tenantName = Unique("named-tenant");
-        var tenantId = (await Operations.Tenants.RegisterAsync(tenantName, null, null, ct)).TenantId;
-        Assert.Equal(ControlAction.Applied, (await Operations.Tenants.SuspendAsync(tenantName, "hold", "op-1", ct)).Action);
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, "echo", ct);
+        var tenantId = (await Jobs.Tenants.RegisterAsync(tenantName, null, null, ct)).TenantId;
+        Assert.Equal(ControlAction.Applied, (await Jobs.Tenants.SuspendAsync(tenantName, "hold", "op-1", ct)).Action);
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, "echo", ct);
         var overrides = new DefinitionPolicyOverrides(MaxAttempts: 3);
         Assert.Equal(
             ControlAction.Applied,
@@ -239,7 +236,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
             ).Action
         );
         var calendar = Unique("named-hours");
-        var saved = await Operations.Calendars.SaveDraftAsync(
+        var saved = await Jobs.Calendars.SaveDraftAsync(
             new CalendarLookup(TestNamespace, calendar),
             CalendarRoleCode.Availability,
             CalendarTestOps.AvailabilityDefinition,
@@ -287,7 +284,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
     }
 
     private async Task<string?> SubjectAsync(ListEventsQuery query, CancellationToken ct) =>
-        Assert.Single((await Operations.Ledger.ListEventsAsync(query, ct)).Items).Subject;
+        Assert.Single((await Jobs.Ledger.ListEventsAsync(query, ct)).Items).Subject;
 
     /// <summary>
     /// Every text this fact stored that holds an address: a ref followed by an @, or the ledger's name anywhere outside

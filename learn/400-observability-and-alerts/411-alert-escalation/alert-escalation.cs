@@ -25,7 +25,6 @@ using var host = builder.Build();
 await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
-var queries = host.Services.GetRequiredService<IActaOperations>();
 
 // MaxAttempts = 4, Backoff = "0s": four quick failures exhaust the budget.
 var outcome = await jobs.EnqueueAsync(new UnstableReport("quarterly"));
@@ -48,7 +47,7 @@ Console.WriteLine("waiting for the sys.alerts sweep...");
 IReadOnlyList<ListAlertsItem> alertItems = [];
 while (true)
 {
-    var page = await queries.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "alert-escalation"));
+    var page = await jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "alert-escalation"));
     alertItems = page.Items;
     if (alertItems.Any(a => a.Kind == AlertKindCode.FinalFailure))
         break;

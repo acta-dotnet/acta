@@ -4,20 +4,20 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>How to pause and resume a schedule · Acta, durable execution for .NET</title>
-  <meta name="description" content="How to pause and resume a schedule with Acta, durable execution for .NET. operations.Schedules pauses a schedule from outside the handler, for good or until an instant, and resumes it." />
+  <meta name="description" content="How to pause and resume a schedule with Acta, durable execution for .NET. jobs.Schedules pauses a schedule from outside the handler, for good or until an instant, and resumes it." />
   <link rel="canonical" href="https://useacta.net/learn/105-schedule-control" />
   <meta name="theme-color" content="#0B0E15" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Acta for .NET" />
   <meta property="og:title" content="How to pause and resume a schedule · Acta, durable execution for .NET" />
-  <meta property="og:description" content="How to pause and resume a schedule with Acta, durable execution for .NET. operations.Schedules pauses a schedule from outside the handler, for good or until an instant, and resumes it." />
+  <meta property="og:description" content="How to pause and resume a schedule with Acta, durable execution for .NET. jobs.Schedules pauses a schedule from outside the handler, for good or until an instant, and resumes it." />
   <meta property="og:url" content="https://useacta.net/learn/105-schedule-control" />
   <meta property="og:image" content="https://useacta.net/assets/social-card.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to pause and resume a schedule","description":"How to pause and resume a schedule with Acta, durable execution for .NET. operations.Schedules pauses a schedule from outside the handler, for good or until an instant, and resumes it.","url":"https://useacta.net/learn/105-schedule-control","inLanguage":"en","articleSection":"Run work on a schedule","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to pause and resume a schedule","description":"How to pause and resume a schedule with Acta, durable execution for .NET. jobs.Schedules pauses a schedule from outside the handler, for good or until an instant, and resumes it.","url":"https://useacta.net/learn/105-schedule-control","inLanguage":"en","articleSection":"Run work on a schedule","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Run work on a schedule","item":"https://useacta.net/learn#s-schedule"},{"@type":"ListItem","position":3,"name":"How to pause and resume a schedule","item":"https://useacta.net/learn/105-schedule-control"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
@@ -62,7 +62,7 @@
     <header class="wrap page-head howto-head">
       <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-schedule">run work on a schedule</a></p>
       <h1>How to pause and resume a schedule</h1>
-      <p class="lede"><code>operations.Schedules</code> pauses a schedule from outside the handler, for good or until an instant, and resumes it.</p>
+      <p class="lede"><code>jobs.Schedules</code> pauses a schedule from outside the handler, for good or until an instant, and resumes it.</p>
       <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
@@ -77,8 +77,7 @@
 <figure class="listing"><figcaption><span class="file">schedule-control.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy schedule-control.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">using</span> <span class="k">var</span> host = builder.Build();
 <span class="k">await</span> host.StartAsync();
 
-<span class="k">var</span> schedules = host.Services.GetRequiredService&lt;IActaOperations&gt;().Schedules;
-<span class="k">var</span> queries = host.Services.GetRequiredService&lt;IActaOperations&gt;();
+<span class="k">var</span> schedules = host.Services.GetRequiredService&lt;IJobs&gt;().Schedules;
 
 <span class="hl"><span class="k">var</span> lookup = <span class="k">new</span> ScheduleLookup(<span class="s">&quot;schedule-control&quot;</span>, <span class="s">&quot;hourly-report&quot;</span>, <span class="s">&quot;every-hour&quot;</span>);</span>
 
@@ -89,7 +88,9 @@ Console.WriteLine(<span class="s">$&quot;After indefinite pause: status={r1.Stat
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Pause it until someone resumes it</h2>
 <p>An indefinite pause: the schedule does not fire until an operator explicitly resumes it.</p>
-<figure class="listing"><figcaption><span class="file">schedule-control.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy schedule-control.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> lookup = <span class="k">new</span> ScheduleLookup(<span class="s">&quot;schedule-control&quot;</span>, <span class="s">&quot;hourly-report&quot;</span>, <span class="s">&quot;every-hour&quot;</span>);
+<figure class="listing"><figcaption><span class="file">schedule-control.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy schedule-control.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> schedules = host.Services.GetRequiredService&lt;IJobs&gt;().Schedules;
+
+<span class="k">var</span> lookup = <span class="k">new</span> ScheduleLookup(<span class="s">&quot;schedule-control&quot;</span>, <span class="s">&quot;hourly-report&quot;</span>, <span class="s">&quot;every-hour&quot;</span>);
 
 Console.WriteLine(<span class="s">&quot;Pausing schedule indefinitely...&quot;</span>);
 
@@ -126,7 +127,7 @@ Console.WriteLine(<span class="s">$&quot;After resume: status={r3.Status} next-r
 Console.WriteLine(<span class="s">$&quot;After resume: status={r3.Status} next-run={r3.NextOccurrenceAtUtc?.ToString(&quot;O&quot;) ?? &quot;(none)&quot;}&quot;</span>);
 
 <span class="c">// Confirm via the query surface that the schedule is active again and has a next-run time.</span>
-<span class="k">var</span> page = <span class="k">await</span> queries.Schedules.ListAsync(<span class="k">new</span> ListSchedulesQuery(JobNamespace: <span class="s">&quot;schedule-control&quot;</span>));
+<span class="k">var</span> page = <span class="k">await</span> schedules.ListAsync(<span class="k">new</span> ListSchedulesQuery(JobNamespace: <span class="s">&quot;schedule-control&quot;</span>));
 <span class="k">var</span> item = page.Items.FirstOrDefault(i =&gt; i.ScheduleName == <span class="s">&quot;every-hour&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;Query confirms: status={item?.Status} next-run={item?.NextOccurrenceAtUtc?.ToString(&quot;O&quot;) ?? &quot;(none)&quot;}&quot;</span>);</code></pre></figure>
 </section>

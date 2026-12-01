@@ -8,13 +8,8 @@ namespace Acta.Learn.PayloadFormats;
 /// <see cref="IJobs.EnqueueJobsAsync"/>. Every job round-trips a single Guid; only the wire
 /// format differs.
 /// </summary>
-internal sealed class Primer(
-    IJobs jobs,
-    IActaOperations operations,
-    IJobPayloadSerializerRegistry serializers,
-    LearnLab lab,
-    IHostApplicationLifetime lifetime
-) : BackgroundService
+internal sealed class Primer(IJobs jobs, IJobPayloadSerializerRegistry serializers, LearnLab lab, IHostApplicationLifetime lifetime)
+    : BackgroundService
 {
     private const string Namespace = "payload-formats";
     private const int RowsPerFormat = 250;
@@ -36,7 +31,7 @@ internal sealed class Primer(
         completionTimeout.CancelAfter(TimeSpan.FromMinutes(2));
         while (true)
         {
-            var done = await operations.Ledger.ListJobsAsync(
+            var done = await jobs.ListAsync(
                 new ListJobsQuery(
                     JobNamespace: Namespace,
                     Status: JobStatusCode.Succeeded,

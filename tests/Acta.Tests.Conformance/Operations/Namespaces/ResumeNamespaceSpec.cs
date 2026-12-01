@@ -24,8 +24,8 @@ public sealed class ResumeNamespaceSpec : ActaRuntimeTestBase<ConformanceFixture
     {
         var ct = TestContext.Current.CancellationToken;
         var nsId = Runtime.RegisteredNamespaceIds[TestNamespace];
-        await Operations.Namespaces.SuspendAsync(TestNamespace, null, "op-1", ct);
-        var outcome = await Operations.Namespaces.ResumeAsync(TestNamespace, "back", "op-1", ct);
+        await Jobs.Namespaces.SuspendAsync(TestNamespace, null, "op-1", ct);
+        var outcome = await Jobs.Namespaces.ResumeAsync(TestNamespace, "back", "op-1", ct);
         Assert.Equal(ControlAction.Applied, outcome.Action);
         Assert.Equal(NamespaceStatusCode.Active, (await ReadNsAsync(ct))!.Status);
         Assert.Equal(
@@ -40,7 +40,7 @@ public sealed class ResumeNamespaceSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         var before = await Db.From<NamespaceEntity>().Where(n => n.Id == 1).SingleOrDefaultAsync(ct);
 
-        await Assert.ThrowsAsync<ArgumentException>(async () => await Operations.Namespaces.ResumeAsync("sys", null, null, ct));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await Jobs.Namespaces.ResumeAsync("sys", null, null, ct));
 
         var after = await Db.From<NamespaceEntity>().Where(n => n.Id == 1).SingleOrDefaultAsync(ct);
         Assert.Equal(NamespaceStatusCode.Active, after!.Status);

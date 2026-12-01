@@ -5,7 +5,7 @@ namespace Anvil;
 
 /// <summary>Builds the single state snapshot polled by the Anvil cockpit.</summary>
 public sealed class AnvilStateReader(
-    IActaOperations operations,
+    IJobs jobs,
     WorkerProcessLauncher launcher,
     AnvilSession session,
     RateTelemetry telemetry,
@@ -37,8 +37,8 @@ public sealed class AnvilStateReader(
     private async ValueTask<AnvilState> ReadFromDbAsync(CancellationToken ct)
     {
         var runCountsTask = runCounts.ReadAsync();
-        var workerRowsTask = operations.Workers.ListAsync(new ListWorkersQuery(_namespaceName, PageSize: 50), ct);
-        var eventsTask = operations.Ledger.ListEventsAsync(new ListEventsQuery(JobNamespace: _namespaceName, PageSize: 100), ct);
+        var workerRowsTask = jobs.Workers.ListAsync(new ListWorkersQuery(_namespaceName, PageSize: 50), ct);
+        var eventsTask = jobs.Ledger.ListEventsAsync(new ListEventsQuery(JobNamespace: _namespaceName, PageSize: 100), ct);
         await Task.WhenAll(runCountsTask, workerRowsTask, eventsTask);
 
         var run = await runCountsTask;

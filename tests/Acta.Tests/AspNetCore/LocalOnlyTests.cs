@@ -391,7 +391,6 @@ public sealed class LocalOnlyTests
         builder.WebHost.UseTestServer();
         var fakes = new FakeOperations();
         builder.Services.AddSingleton<IJobs>(fakes.Jobs);
-        builder.Services.AddSingleton<IActaOperations>(fakes);
         AuthenticateEveryone(builder);
 
         var app = builder.Build();
@@ -439,7 +438,6 @@ public sealed class LocalOnlyTests
         builder.WebHost.UseTestServer();
         var fakes = new FakeOperations();
         builder.Services.AddSingleton<IJobs>(fakes.Jobs);
-        builder.Services.AddSingleton<IActaOperations>(fakes);
 
         var app = builder.Build();
         RemoteAddress("203.0.113.10")(app);

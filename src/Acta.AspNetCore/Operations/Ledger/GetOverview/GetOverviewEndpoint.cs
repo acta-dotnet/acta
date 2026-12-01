@@ -9,11 +9,11 @@ internal static class GetOverviewEndpoint
 {
     public static void Map(RouteGroupBuilder reads) =>
         reads
-            .MapGet("/overview", static (HttpContext http, IActaOperations operations, CancellationToken ct) =>
+            .MapGet("/overview", static (HttpContext http, IJobs jobs, CancellationToken ct) =>
             {
                 var query = QueryReader.Bind(http.Request, static query => new GetOverviewQuery(JobNamespace: query.Text("jobNamespace")));
                 return RouteTable.Run(async () =>
-                    Results.Json(await operations.Ledger.GetOverviewAsync(query, ct), ActaApiJsonContext.Relaxed.GetOverviewResponse)
+                    Results.Json(await jobs.Ledger.GetOverviewAsync(query, ct), ActaApiJsonContext.Relaxed.GetOverviewResponse)
                 );
             })
             .WithMetadata(new ActaOperationAttribute("getOverview", ActaPermissions.Read))

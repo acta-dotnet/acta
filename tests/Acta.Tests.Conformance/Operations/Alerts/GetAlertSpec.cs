@@ -23,7 +23,7 @@ public sealed class GetAlertSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var job = await EnqueueAsync(ct);
         var row = await RaiseAsync(job.JobId, deduplicationKey: null, ct);
 
-        var detail = await Operations.Alerts.GetAsync(new AlertRef(row.AlertRef), ct);
+        var detail = await Jobs.Alerts.GetAsync(new AlertRef(row.AlertRef), ct);
 
         Assert.NotNull(detail);
         Assert.Equal(TestNamespace, detail.JobNamespace);
@@ -38,7 +38,7 @@ public sealed class GetAlertSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
     {
         var ct = TestContext.Current.CancellationToken;
 
-        Assert.Null(await Operations.Alerts.GetAsync(AlertRef.New(), ct));
+        Assert.Null(await Jobs.Alerts.GetAsync(AlertRef.New(), ct));
     }
 
     [Fact(DisplayName = "GetAsync reflects the row after a delivery settle, an acknowledge, and a resolve")]
@@ -57,17 +57,17 @@ public sealed class GetAlertSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
                     .UpdateAlertDeliveryAsync(raised.Id, raised.Version, AlertDeliveryStatusCode.Retrying, 3, retryAfter, ct)
             ).Updated
         );
-        var settled = await Operations.Alerts.GetAsync(alertRef, ct);
+        var settled = await Jobs.Alerts.GetAsync(alertRef, ct);
         Assert.NotNull(settled);
         Assert.Equal(AlertDeliveryStatusCode.Retrying, settled.DeliveryStatus);
         Assert.Equal(3, settled.RetryCount);
         Assert.Equal(retryAfter, settled.RetryAfterUtc);
 
-        var acknowledged = await Operations.Alerts.AcknowledgeAsync(alertRef, ct: ct);
-        Assert.Equal(acknowledged.AcknowledgedAtUtc, (await Operations.Alerts.GetAsync(alertRef, ct))!.AcknowledgedAtUtc);
+        var acknowledged = await Jobs.Alerts.AcknowledgeAsync(alertRef, ct: ct);
+        Assert.Equal(acknowledged.AcknowledgedAtUtc, (await Jobs.Alerts.GetAsync(alertRef, ct))!.AcknowledgedAtUtc);
 
-        var resolved = await Operations.Alerts.ResolveAsync(alertRef, ct: ct);
-        var detail = await Operations.Alerts.GetAsync(alertRef, ct);
+        var resolved = await Jobs.Alerts.ResolveAsync(alertRef, ct: ct);
+        var detail = await Jobs.Alerts.GetAsync(alertRef, ct);
         Assert.NotNull(detail);
         Assert.Equal(resolved.ResolvedAtUtc, detail.ResolvedAtUtc);
         AssertMatchesRow(await RowAsync(raised.Id, ct), detail);
@@ -79,7 +79,7 @@ public sealed class GetAlertSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var ct = TestContext.Current.CancellationToken;
         var row = await RaiseAsync(jobId: null, deduplicationKey: null, ct);
 
-        var detail = await Operations.Alerts.GetAsync(new AlertRef(row.AlertRef), ct);
+        var detail = await Jobs.Alerts.GetAsync(new AlertRef(row.AlertRef), ct);
 
         Assert.NotNull(detail);
         Assert.Null(detail.JobId);
@@ -97,18 +97,18 @@ public sealed class GetAlertSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         var key = Unique("incident");
         var firstRow = await RaiseAsync(job.JobId, key, ct);
         var first = new AlertRef(firstRow.AlertRef);
-        Assert.Equal(ControlAction.Applied, (await Operations.Alerts.ResolveAsync(first, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Alerts.ResolveAsync(first, ct: ct)).Action);
 
         var secondRow = await RaiseAsync(job.JobId, key, ct);
         Assert.NotEqual(firstRow.AlertRef, secondRow.AlertRef);
         Assert.Equal(2, (await ReadAlertsAsync(Runtime.RegisteredNamespaceIds[TestNamespace], ct)).Count(a => a.DeduplicationKey == key));
 
-        var closed = await Operations.Alerts.GetAsync(first, ct);
+        var closed = await Jobs.Alerts.GetAsync(first, ct);
         Assert.NotNull(closed);
         Assert.Equal(firstRow.Id, closed.AlertId);
         Assert.NotNull(closed.ResolvedAtUtc);
 
-        var fresh = await Operations.Alerts.GetAsync(new AlertRef(secondRow.AlertRef), ct);
+        var fresh = await Jobs.Alerts.GetAsync(new AlertRef(secondRow.AlertRef), ct);
         Assert.NotNull(fresh);
         Assert.Equal(secondRow.Id, fresh.AlertId);
         Assert.Null(fresh.ResolvedAtUtc);
@@ -136,7 +136,7 @@ public sealed class GetAlertSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.Equal(row.AcknowledgedAtUtc, detail.AcknowledgedAtUtc);
     }
 
-    private Task<EnqueueJobResponse> EnqueueAsync(CancellationToken ct) =>
+    private Task<JobHandle> EnqueueAsync(CancellationToken ct) =>
         Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(2, 3))), ct);
 
     private async Task<AlertEntity> RowAsync(long alertId, CancellationToken ct) =>

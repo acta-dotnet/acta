@@ -2,7 +2,7 @@ namespace Acta;
 
 /// <summary>
 /// Schedules domain: operator pause/resume of a single named schedule, the point read of one schedule, and the
-/// keyset-paginated schedule list. Reached through <see cref="IActaOperations.Schedules"/>.
+/// keyset-paginated schedule list. Reached through <see cref="IJobs.Schedules"/>.
 /// </summary>
 public interface ISchedules
 {

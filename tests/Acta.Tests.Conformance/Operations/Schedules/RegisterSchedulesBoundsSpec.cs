@@ -23,7 +23,7 @@ public sealed class RegisterSchedulesBoundsSpec : ActaStorageTestBase<Conformanc
     private const string Cron5 = "*/5 * * * *";
     private const string ScheduleName = "only";
 
-    private ISchedules Schedules => Services.GetRequiredService<IActaOperations>().Schedules;
+    private ISchedules Schedules => Services.GetRequiredService<IJobs>().Schedules;
 
     [Fact(DisplayName = "A schedule's bounds are stored and read back, and dropping them is a timing change")]
     public async Task Bounds_are_stored_read_back_and_fingerprinted()

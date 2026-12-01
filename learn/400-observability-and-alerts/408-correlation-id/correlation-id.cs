@@ -49,14 +49,11 @@ Console.WriteLine("pipeline done");
 // read pulls every job on a trace - parent and inherited children - with the id already on each row.
 // (It is also on GetJobResponse via GetAsync when you want the full per-job detail.)
 Console.WriteLine($"operator read: ListJobs filtered by CorrelationKey={correlationKey}");
-var operations = host.Services.GetRequiredService<IActaOperations>();
 
 // learn: 2. Find every job of one trace
 // One list read finds the parent and the children that inherited its key. The program also captures the handlers' log
 // scopes: every line carries `ActaCorrelationKey`.
-var trace = await operations.Ledger.ListJobsAsync(
-    new ListJobsQuery(JobNamespace: "correlation-id", CorrelationKey: correlationKey, PageSize: 10)
-);
+var trace = await jobs.ListAsync(new ListJobsQuery(JobNamespace: "correlation-id", CorrelationKey: correlationKey, PageSize: 10));
 
 // learn: end
 foreach (var item in trace.Items)

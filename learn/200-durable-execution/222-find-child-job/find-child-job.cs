@@ -22,14 +22,13 @@ using var host = builder.Build();
 await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
-var operations = host.Services.GetRequiredService<IActaOperations>();
 
 var parent = await jobs.EnqueueAsync(new SendInvoices([5, 6, 7]));
 await parent.WaitAsync();
 
 // learn: 2. List the parent's children
 // `Parent` restricts the job list to the children of one job. Each child shows the name it was started under.
-var children = await operations.Ledger.ListJobsAsync(new ListJobsQuery(Parent: parent));
+var children = await jobs.ListAsync(new ListJobsQuery(Parent: parent));
 foreach (var child in children.Items.OrderBy(child => child.IdempotencyKey, StringComparer.Ordinal))
 {
     Console.WriteLine($"{child.IdempotencyKey}: {child.Status.Code}");

@@ -74,12 +74,12 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
     {
         var ct = TestContext.Current.CancellationToken;
 
-        var before = await Operations.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct);
+        var before = await Jobs.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct);
         Assert.NotNull(before);
         var retired = await RetireAsync("job-wait-signal", ct);
         Assert.Equal(ControlAction.Applied, retired.Action);
 
-        var after = await Operations.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct);
+        var after = await Jobs.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct);
         Assert.NotNull(after);
         Assert.Equal(DefinitionStatusCode.Retired, after!.Status);
         Assert.True(after.Version > before!.Version);
@@ -268,24 +268,24 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
     public async Task Unknown_is_not_found_and_a_stale_version_is_a_version_conflict()
     {
         var ct = TestContext.Current.CancellationToken;
-        var before = await Operations.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
+        var before = await Jobs.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
         var eventsBefore = await CountDefinitionEventsAsync(before!.DefinitionId, ct);
         var parked = await Jobs.EnqueueAsync(
             new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1))),
             ct
         );
 
-        var missing = await Operations.Definitions.RetireAsync(TestNamespace, "no-such-job", 0, Reason, Actor, ct);
+        var missing = await Jobs.Definitions.RetireAsync(TestNamespace, "no-such-job", 0, Reason, Actor, ct);
         Assert.Equal(ControlAction.NotFound, missing.Action);
         Assert.Null(missing.Version);
 
-        var stale = await Operations.Definitions.RetireAsync(TestNamespace, "add-numbers", 9999, Reason, Actor, ct);
+        var stale = await Jobs.Definitions.RetireAsync(TestNamespace, "add-numbers", 9999, Reason, Actor, ct);
         Assert.Equal(ControlAction.VersionConflict, stale.Action);
         Assert.Equal(before.Version, stale.Version);
 
         // Neither call wrote: the row keeps its status and version, its parked job is still Ready, and
         // no definition-level event was recorded.
-        var after = await Operations.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
+        var after = await Jobs.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
         Assert.Equal(DefinitionStatusCode.Active, after!.Status);
         Assert.Equal(before.Version, after.Version);
         Assert.Equal(JobStatusCode.Ready, (await Jobs.GetStatusAsync(parked, ct))?.Status);
@@ -300,16 +300,16 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         var parked = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
         Assert.Equal(ControlAction.Applied, (await RetireAsync("job-wait-signal", ct)).Action);
 
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct);
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct);
         var eventsBefore = await CountDefinitionEventsAsync(definition!.DefinitionId, ct);
 
-        var second = await Operations.Definitions.RetireAsync(TestNamespace, "job-wait-signal", definition.Version, Reason, Actor, ct);
+        var second = await Jobs.Definitions.RetireAsync(TestNamespace, "job-wait-signal", definition.Version, Reason, Actor, ct);
         Assert.Equal(ControlAction.Applied, second.Action);
         Assert.Equal(definition.Version, second.Version);
 
         Assert.Equal(eventsBefore, await CountDefinitionEventsAsync(definition.DefinitionId, ct));
         Assert.Equal(1, await CountEventsAsync(parked.JobId, EventCode.JobCancelled, ct));
-        Assert.Equal(definition.Version, (await Operations.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct))!.Version);
+        Assert.Equal(definition.Version, (await Jobs.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct))!.Version);
     }
 
     [Fact(
@@ -326,13 +326,13 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
             ControlAction.Applied,
             await DefinitionTestOps.RetireWithoutPassesAsync(Services, TestNamespace, "job-wait-signal", Actor, Reason, ct)
         );
-        var definition = (await Operations.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct))!;
+        var definition = (await Jobs.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct))!;
         Assert.Equal(DefinitionStatusCode.Retired, definition.Status);
         Assert.Equal(JobStatusCode.Ready, (await ReadJobAsync(ready.JobId, ct)).Status);
         Assert.Equal(JobStatusCode.Paused, (await ReadJobAsync(paused.JobId, ct)).Status);
         var eventsBefore = await CountDefinitionEventsAsync(definition.DefinitionId, ct);
 
-        var second = await Operations.Definitions.RetireAsync(TestNamespace, "job-wait-signal", definition.Version, Reason, Actor, ct);
+        var second = await Jobs.Definitions.RetireAsync(TestNamespace, "job-wait-signal", definition.Version, Reason, Actor, ct);
 
         Assert.Equal(ControlAction.Applied, second.Action);
         Assert.Equal(definition.Version, second.Version);
@@ -375,7 +375,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(ControlAction.Applied, (await RetireAsync("add-numbers", ct)).Action);
 
         await DefinitionTestOps.RegisterAsync(Services, ns, descriptors, ct);
-        Assert.Equal(DefinitionStatusCode.Active, (await Operations.Definitions.GetAsync(TestNamespace, "add-numbers", ct))!.Status);
+        Assert.Equal(DefinitionStatusCode.Active, (await Jobs.Definitions.GetAsync(TestNamespace, "add-numbers", ct))!.Status);
 
         var accepted = await Jobs.EnqueueAsync(
             new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1))),
@@ -386,9 +386,9 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
 
     private async Task<RetireDefinitionResponse> RetireAsync(string jobName, CancellationToken ct)
     {
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, jobName, ct);
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, jobName, ct);
         Assert.NotNull(definition);
-        return await Operations.Definitions.RetireAsync(TestNamespace, jobName, definition!.Version, Reason, Actor, ct);
+        return await Jobs.Definitions.RetireAsync(TestNamespace, jobName, definition!.Version, Reason, Actor, ct);
     }
 
     /// <summary>Ticks the namespace claim until one claims a row, and answers that tick's outcome.</summary>

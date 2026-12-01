@@ -145,7 +145,7 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
         await using var host = await StartHostAsync(ct, FakeClock.AtRealMinute());
         // The lookup canonicalizes like every schedule verb, so the name's casing does not matter.
         var lookup = new ScheduleLookup(TestNamespace, "recurring-ping", "Every-5-Minutes");
-        var slot = (await host.Operations.Schedules.GetAsync(lookup, ct))!.JobRef!.Value;
+        var slot = (await host.Jobs.Schedules.GetAsync(lookup, ct))!.JobRef!.Value;
 
         Assert.Equal(JobStatusCode.Idle, (await host.Jobs.GetStatusAsync(slot, ct))?.Status);
         Assert.Equal(0, (await host.AdmitOnceAsync(TestNamespace, ct)).Admitted);

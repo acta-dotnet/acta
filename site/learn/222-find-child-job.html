@@ -98,12 +98,11 @@
 <section class="step" id="step-2"><h2><span class="step-n">2</span>List the parent's children</h2>
 <p><code>Parent</code> restricts the job list to the children of one job. Each child shows the name it was started under.</p>
 <figure class="listing"><figcaption><span class="file">find-child-job.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy find-child-job.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
-<span class="k">var</span> operations = host.Services.GetRequiredService&lt;IActaOperations&gt;();
 
 <span class="k">var</span> parent = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> SendInvoices([5, 6, 7]));
 <span class="k">await</span> parent.WaitAsync();
 
-<span class="hl"><span class="k">var</span> children = <span class="k">await</span> operations.Ledger.ListJobsAsync(<span class="k">new</span> ListJobsQuery(Parent: parent));</span>
+<span class="hl"><span class="k">var</span> children = <span class="k">await</span> jobs.ListAsync(<span class="k">new</span> ListJobsQuery(Parent: parent));</span>
 <span class="hl"><span class="k">foreach</span> (<span class="k">var</span> child <span class="k">in</span> children.Items.OrderBy(child =&gt; child.IdempotencyKey, StringComparer.Ordinal))</span>
 <span class="hl">{</span>
 <span class="hl">    Console.WriteLine(<span class="s">$&quot;{child.IdempotencyKey}: {child.Status.Code}&quot;</span>);</span>
@@ -117,7 +116,7 @@ Console.WriteLine(<span class="s">$&quot;invoice 7: {why.Headline} {why.Reason}&
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>Pick the child that carries the item's key</h2>
 <p>The key is the one the map was given for that item, so a page that shows invoice 7 gets from the invoice to its job, and from there to what the job did.</p>
-<figure class="listing"><figcaption><span class="file">find-child-job.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy find-child-job.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> children = <span class="k">await</span> operations.Ledger.ListJobsAsync(<span class="k">new</span> ListJobsQuery(Parent: parent));
+<figure class="listing"><figcaption><span class="file">find-child-job.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy find-child-job.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> children = <span class="k">await</span> jobs.ListAsync(<span class="k">new</span> ListJobsQuery(Parent: parent));
 <span class="k">foreach</span> (<span class="k">var</span> child <span class="k">in</span> children.Items.OrderBy(child =&gt; child.IdempotencyKey, StringComparer.Ordinal))
 {
     Console.WriteLine(<span class="s">$&quot;{child.IdempotencyKey}: {child.Status.Code}&quot;</span>);

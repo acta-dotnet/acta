@@ -18,7 +18,6 @@ using var host = builder.Build();
 await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
-var queries = host.Services.GetRequiredService<IActaOperations>();
 
 // Enqueue the parent; it will start a child that deliberately fails.
 Console.WriteLine("enqueuing parent job...");
@@ -36,7 +35,7 @@ Console.WriteLine("event timeline for the lineage:");
 // Query the full lineage event timeline scoped to the lineage root (the parent job).
 // Events are returned newest-first; reverse to print in chronological order. The parent starts a `collect`
 // child that fails with "data origin unavailable", which is the reason the timeline shows.
-var eventsPage = await queries.Ledger.ListEventsAsync(new ListEventsQuery(LineageRoot: parent, PageSize: 100));
+var eventsPage = await jobs.Ledger.ListEventsAsync(new ListEventsQuery(LineageRoot: parent, PageSize: 100));
 var events = eventsPage.Items.Reverse().ToList();
 
 // learn: end

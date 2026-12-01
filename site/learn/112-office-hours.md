@@ -60,7 +60,7 @@ await calendars.PublishAsync(officeHours, draft.Version.Value, reasonMessage: "O
 In `office-hours.cs` (excerpt):
 
 ```csharp
-var calendars = seedHost.Services.GetRequiredService<IActaOperations>().Calendars;
+var calendars = seedHost.Services.GetRequiredService<IJobs>().Calendars;
 
 var draft = await calendars.SaveDraftAsync(officeHours, CalendarRoleCode.Availability, Definitions.OfficeHours);
 var friday = new DateTimeOffset(2027, 10, 29, 0, 0, 0, TimeSpan.Zero);

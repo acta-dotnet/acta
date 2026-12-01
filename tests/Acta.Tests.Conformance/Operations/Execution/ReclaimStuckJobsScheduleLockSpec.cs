@@ -50,7 +50,7 @@ public sealed class ReclaimStuckJobsScheduleLockSpec : ActaStorageTestBase<Confo
             ],
             ct
         );
-        var schedules = Services.GetRequiredService<IActaOperations>().Schedules;
+        var schedules = Services.GetRequiredService<IJobs>().Schedules;
         Assert.Equal(
             ControlAction.Applied,
             (await schedules.TriggerAsync(new ScheduleLookup(TestNamespace, jobName, "only"), ct: ct)).Action

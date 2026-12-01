@@ -93,7 +93,7 @@ public sealed class UpdateJobInputSpec : ActaRuntimeTestBase<ConformanceFixture,
             }
         }
 
-        var page = await Operations.Ledger.ListEventsAsync(new ListEventsQuery(Job: JobLookup.ById(enqueued.JobId), PageSize: 100), ct);
+        var page = await Jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: JobLookup.ById(enqueued.JobId), PageSize: 100), ct);
         Assert.Contains(page.Items, i => i.EventCode == EventCode.JobInputUpdated && i.DetailsText is not null);
         foreach (var item in page.Items)
         {

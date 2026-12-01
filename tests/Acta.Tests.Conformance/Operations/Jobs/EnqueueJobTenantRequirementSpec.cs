@@ -44,7 +44,7 @@ public sealed class EnqueueJobTenantRequirementSpec : ActaRuntimeTestBase<Confor
     private async Task<string> RegisterTenantAsync(string hint, CancellationToken ct)
     {
         var key = Unique(hint);
-        await Operations.Tenants.RegisterAsync(key, null, null, ct);
+        await Jobs.Tenants.RegisterAsync(key, null, null, ct);
         return key;
     }
 

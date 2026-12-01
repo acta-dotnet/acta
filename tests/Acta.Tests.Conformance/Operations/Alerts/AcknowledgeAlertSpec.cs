@@ -58,7 +58,7 @@ public sealed class AcknowledgeAlertSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ct = TestContext.Current.CancellationToken;
         var (alertRef, jobId) = await RaiseAlertAsync(ct);
 
-        var result = await Operations.Alerts.AcknowledgeAsync(alertRef, "looks fine", "spec-actor", ct);
+        var result = await Jobs.Alerts.AcknowledgeAsync(alertRef, "looks fine", "spec-actor", ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
         Assert.NotNull(result.AcknowledgedAtUtc);
@@ -75,16 +75,10 @@ public sealed class AcknowledgeAlertSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Contains($"alert {alertRef}", evt.EventMessage);
         Assert.Contains("looks fine", evt.EventMessage);
 
-        var acknowledgedOnly = await Operations.Alerts.ListAsync(
-            new ListAlertsQuery(JobNamespace: TestNamespace, AcknowledgedOnly: true),
-            ct
-        );
+        var acknowledgedOnly = await Jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace, AcknowledgedOnly: true), ct);
         Assert.Contains(acknowledgedOnly.Items, a => a.AlertRef == alertRef);
 
-        var unacknowledgedOnly = await Operations.Alerts.ListAsync(
-            new ListAlertsQuery(JobNamespace: TestNamespace, AcknowledgedOnly: false),
-            ct
-        );
+        var unacknowledgedOnly = await Jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace, AcknowledgedOnly: false), ct);
         Assert.DoesNotContain(unacknowledgedOnly.Items, a => a.AlertRef == alertRef);
     }
 
@@ -94,8 +88,8 @@ public sealed class AcknowledgeAlertSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ct = TestContext.Current.CancellationToken;
         var (alertRef, jobId) = await RaiseAlertAsync(ct);
 
-        var first = await Operations.Alerts.AcknowledgeAsync(alertRef, ct: ct);
-        var second = await Operations.Alerts.AcknowledgeAsync(alertRef, ct: ct);
+        var first = await Jobs.Alerts.AcknowledgeAsync(alertRef, ct: ct);
+        var second = await Jobs.Alerts.AcknowledgeAsync(alertRef, ct: ct);
 
         Assert.Equal(ControlAction.Applied, second.Action);
         Assert.Equal(first.AcknowledgedAtUtc, second.AcknowledgedAtUtc);
@@ -135,7 +129,7 @@ public sealed class AcknowledgeAlertSpec : ActaRuntimeTestBase<ConformanceFixtur
         );
         Assert.Contains(due.Alerts, a => a.AlertId == row.Id);
 
-        Assert.Equal(ControlAction.Applied, (await Operations.Alerts.AcknowledgeAsync(alertRef, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.Alerts.AcknowledgeAsync(alertRef, ct: ct)).Action);
 
         // Acknowledging says an operator has seen it, not that the condition cleared - only resolving says
         // that. It bumps the row (modified_at_utc, version), and the reminder still fires: an alert nobody
@@ -152,12 +146,12 @@ public sealed class AcknowledgeAlertSpec : ActaRuntimeTestBase<ConformanceFixtur
     {
         var ct = TestContext.Current.CancellationToken;
 
-        var ack = await Operations.Alerts.AcknowledgeAsync(AlertRef.New(), ct: ct);
+        var ack = await Jobs.Alerts.AcknowledgeAsync(AlertRef.New(), ct: ct);
         Assert.Equal(ControlAction.NotFound, ack.Action);
         Assert.Null(ack.AcknowledgedAtUtc);
         Assert.Null(ack.ResolvedAtUtc);
 
-        var resolve = await Operations.Alerts.ResolveAsync(AlertRef.New(), ct: ct);
+        var resolve = await Jobs.Alerts.ResolveAsync(AlertRef.New(), ct: ct);
         Assert.Equal(ControlAction.NotFound, resolve.Action);
         Assert.Null(resolve.AcknowledgedAtUtc);
         Assert.Null(resolve.ResolvedAtUtc);

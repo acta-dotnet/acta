@@ -15,7 +15,7 @@ namespace Acta.Tests.Conformance.Operations.Outbox;
 )]
 public sealed class RequeueOutboxSpec : OutboxRelayIntegrationBase
 {
-    private IOutbox Outbox => Services.GetRequiredService<IActaOperations>().Outbox;
+    private IOutbox Outbox => Services.GetRequiredService<IJobs>().Outbox;
 
     // A ledger job standing in for the namespace's sys.outbox slot: resolved through its definition's name
     // and its kind, with the jobs_state row the status read and the evidence event's join expect.

@@ -9,7 +9,7 @@ Query the full lineage event timeline scoped to the lineage root (the parent job
 The lines that matter:
 
 ```csharp
-var eventsPage = await queries.Ledger.ListEventsAsync(new ListEventsQuery(LineageRoot: parent, PageSize: 100));
+var eventsPage = await jobs.Ledger.ListEventsAsync(new ListEventsQuery(LineageRoot: parent, PageSize: 100));
 var events = eventsPage.Items.Reverse().ToList();
 ```
 
@@ -20,7 +20,7 @@ Console.WriteLine($"parent finished with status: {finished.Status}");
 
 Console.WriteLine("event timeline for the lineage:");
 
-var eventsPage = await queries.Ledger.ListEventsAsync(new ListEventsQuery(LineageRoot: parent, PageSize: 100));
+var eventsPage = await jobs.Ledger.ListEventsAsync(new ListEventsQuery(LineageRoot: parent, PageSize: 100));
 var events = eventsPage.Items.Reverse().ToList();
 foreach (var e in events)
 {

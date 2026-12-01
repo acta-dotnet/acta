@@ -21,7 +21,7 @@ public sealed class ListNamespacesSpec : ActaRuntimeTestBase<ConformanceFixture,
 
     // The name is this run's own, so filtering on it reaches the row in a database holding earlier runs.
     private async Task<ListNamespacesItem> FindAsync(string name, CancellationToken ct) =>
-        (await Operations.Namespaces.ListAsync(new ListNamespacesQuery(NameContains: name), ct)).Items.Single(r => r.JobNamespace == name);
+        (await Jobs.Namespaces.ListAsync(new ListNamespacesQuery(NameContains: name), ct)).Items.Single(r => r.JobNamespace == name);
 
     [Fact(DisplayName = "The admin row carries the namespace id, status, owner team, description, and version")]
     public async Task Row_carries_status_fields_and_version()
@@ -32,7 +32,7 @@ public sealed class ListNamespacesSpec : ActaRuntimeTestBase<ConformanceFixture,
         // Write distinct non-null owner_team/description and bump the version off its default so a broken
         // projection cannot pass by reading a stray null or a stray 0.
         var current = (await Db.From<NamespaceEntity>().Where(n => n.NamespaceName == TestNamespace).SingleOrDefaultAsync(ct))!;
-        var updated = await Operations.Namespaces.UpdateAsync(
+        var updated = await Jobs.Namespaces.UpdateAsync(
             TestNamespace,
             current.Version,
             "platform-team",
@@ -57,7 +57,7 @@ public sealed class ListNamespacesSpec : ActaRuntimeTestBase<ConformanceFixture,
     {
         var ct = TestContext.Current.CancellationToken;
 
-        var page = await Operations.Namespaces.ListAsync(new ListNamespacesQuery(NameContains: "sys", IncludeTotal: true), ct);
+        var page = await Jobs.Namespaces.ListAsync(new ListNamespacesQuery(NameContains: "sys", IncludeTotal: true), ct);
         var sys = page.Items.Single(r => r.JobNamespace == "sys");
         Assert.Equal(1, sys.NamespaceId);
         Assert.Equal(NamespaceStatusCode.Active, sys.Status);

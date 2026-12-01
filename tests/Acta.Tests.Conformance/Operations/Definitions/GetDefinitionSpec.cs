@@ -22,10 +22,10 @@ public sealed class GetDefinitionSpec : ActaRuntimeTestBase<ConformanceFixture, 
     {
         var ct = TestContext.Current.CancellationToken;
 
-        var page = await Operations.Definitions.ListAsync(new ListDefinitionsQuery(TestNamespace, PageSize: 1), ct);
+        var page = await Jobs.Definitions.ListAsync(new ListDefinitionsQuery(TestNamespace, PageSize: 1), ct);
         var expected = Assert.Single(page.Items);
 
-        var def = await Operations.Definitions.GetAsync(expected.JobNamespace, expected.JobName, ct);
+        var def = await Jobs.Definitions.GetAsync(expected.JobNamespace, expected.JobName, ct);
 
         Assert.NotNull(def);
         Assert.Equal(expected.DefinitionId, def!.DefinitionId);
@@ -41,7 +41,7 @@ public sealed class GetDefinitionSpec : ActaRuntimeTestBase<ConformanceFixture, 
     {
         var ct = TestContext.Current.CancellationToken;
 
-        var def = await Operations.Definitions.GetAsync(TestNamespace, "no-such-job", ct);
+        var def = await Jobs.Definitions.GetAsync(TestNamespace, "no-such-job", ct);
 
         Assert.Null(def);
     }
@@ -51,10 +51,10 @@ public sealed class GetDefinitionSpec : ActaRuntimeTestBase<ConformanceFixture, 
     {
         var ct = TestContext.Current.CancellationToken;
 
-        var page = await Operations.Definitions.ListAsync(new ListDefinitionsQuery(TestNamespace, PageSize: 1), ct);
+        var page = await Jobs.Definitions.ListAsync(new ListDefinitionsQuery(TestNamespace, PageSize: 1), ct);
         var definition = Assert.Single(page.Items);
 
-        var before = await Operations.Definitions.GetAsync(definition.JobNamespace, definition.JobName, ct);
+        var before = await Jobs.Definitions.GetAsync(definition.JobNamespace, definition.JobName, ct);
         Assert.NotNull(before);
 
         const string displayName = "Renamed By Operator";
@@ -72,7 +72,7 @@ public sealed class GetDefinitionSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         // The dashboard save/reload cycle reads back through this exact projection - if it omitted
         // these two columns, a save would look applied but the reload would show them as unset.
-        var after = await Operations.Definitions.GetAsync(definition.JobNamespace, definition.JobName, ct);
+        var after = await Jobs.Definitions.GetAsync(definition.JobNamespace, definition.JobName, ct);
 
         Assert.NotNull(after);
         Assert.Equal(displayName, after!.Overrides.DisplayName);

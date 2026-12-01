@@ -22,7 +22,7 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
 
         foreach (var target in targets.All)
         {
-            var tags = await Operations.Tags.ListAsync(new ListTagsQuery(target, IncludeTotal: true), ct);
+            var tags = await Jobs.Tags.ListAsync(new ListTagsQuery(target, IncludeTotal: true), ct);
             Assert.Empty(tags.Items);
             Assert.False(tags.HasMore);
             Assert.Equal(0, tags.TotalCount);
@@ -30,14 +30,14 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
 
         foreach (var target in MissingTargets())
         {
-            var tags = await Operations.Tags.ListAsync(new ListTagsQuery(target, IncludeTotal: true), ct);
+            var tags = await Jobs.Tags.ListAsync(new ListTagsQuery(target, IncludeTotal: true), ct);
             Assert.Empty(tags.Items);
             Assert.False(tags.HasMore);
             Assert.Null(tags.NextCursor);
             Assert.Equal(0, tags.TotalCount);
-            Assert.Equal(ControlAction.NotFound, (await Operations.Tags.UpsertAsync(target, new TagInput("missing"), ct: ct)).Action);
-            Assert.Equal(ControlAction.NotFound, (await Operations.Tags.RemoveAsync(target, "missing", ct: ct)).Action);
-            Assert.Equal(ControlAction.NotFound, (await Operations.Tags.ReplaceAsync(target, [], ct: ct)).Action);
+            Assert.Equal(ControlAction.NotFound, (await Jobs.Tags.UpsertAsync(target, new TagInput("missing"), ct: ct)).Action);
+            Assert.Equal(ControlAction.NotFound, (await Jobs.Tags.RemoveAsync(target, "missing", ct: ct)).Action);
+            Assert.Equal(ControlAction.NotFound, (await Jobs.Tags.ReplaceAsync(target, [], ct: ct)).Action);
         }
     }
 
@@ -50,13 +50,13 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
 
         try
         {
-            Assert.Equal(ControlAction.Applied, (await Operations.Tags.UpsertAsync(target, new TagInput(name, "value"), ct: ct)).Action);
-            var tags = await Operations.Tags.ListAsync(new ListTagsQuery(target), ct);
+            Assert.Equal(ControlAction.Applied, (await Jobs.Tags.UpsertAsync(target, new TagInput(name, "value"), ct: ct)).Action);
+            var tags = await Jobs.Tags.ListAsync(new ListTagsQuery(target), ct);
             Assert.Contains(new ListTagsItem(name, "value"), tags.Items);
         }
         finally
         {
-            await Operations.Tags.RemoveAsync(target, name, ct: CancellationToken.None);
+            await Jobs.Tags.RemoveAsync(target, name, ct: CancellationToken.None);
         }
     }
 
@@ -71,7 +71,7 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
             Assert.Equal(
                 ControlAction.Applied,
                 (
-                    await Operations.Tags.ReplaceAsync(
+                    await Jobs.Tags.ReplaceAsync(
                         target,
                         [new TagInput("z-last"), new TagInput("a0"), new TagInput("a-a"), new TagInput("a-first", "One")],
                         ct: ct
@@ -79,27 +79,24 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
                 ).Action
             );
 
-            var ordered = await Operations.Tags.ListAsync(new ListTagsQuery(target), ct);
+            var ordered = await Jobs.Tags.ListAsync(new ListTagsQuery(target), ct);
             Assert.Equal(
                 [new ListTagsItem("a-a"), new ListTagsItem("a-first", "One"), new ListTagsItem("a0"), new ListTagsItem("z-last")],
                 ordered.Items
             );
 
-            Assert.Equal(ControlAction.Applied, (await Operations.Tags.RemoveAsync(target, "a-a", ct: ct)).Action);
-            Assert.Equal(ControlAction.Applied, (await Operations.Tags.RemoveAsync(target, "a0", ct: ct)).Action);
-            Assert.Equal(ControlAction.Applied, (await Operations.Tags.UpsertAsync(target, new TagInput("a-first", "Two"), ct: ct)).Action);
-            Assert.Equal(
-                ControlAction.Applied,
-                (await Operations.Tags.UpsertAsync(target, new TagInput("middle", "Value"), ct: ct)).Action
-            );
-            Assert.Equal(ControlAction.Applied, (await Operations.Tags.RemoveAsync(target, "does-not-exist", ct: ct)).Action);
-            Assert.Equal(ControlAction.Applied, (await Operations.Tags.RemoveAsync(target, "z-last", ct: ct)).Action);
+            Assert.Equal(ControlAction.Applied, (await Jobs.Tags.RemoveAsync(target, "a-a", ct: ct)).Action);
+            Assert.Equal(ControlAction.Applied, (await Jobs.Tags.RemoveAsync(target, "a0", ct: ct)).Action);
+            Assert.Equal(ControlAction.Applied, (await Jobs.Tags.UpsertAsync(target, new TagInput("a-first", "Two"), ct: ct)).Action);
+            Assert.Equal(ControlAction.Applied, (await Jobs.Tags.UpsertAsync(target, new TagInput("middle", "Value"), ct: ct)).Action);
+            Assert.Equal(ControlAction.Applied, (await Jobs.Tags.RemoveAsync(target, "does-not-exist", ct: ct)).Action);
+            Assert.Equal(ControlAction.Applied, (await Jobs.Tags.RemoveAsync(target, "z-last", ct: ct)).Action);
 
-            var converged = await Operations.Tags.ListAsync(new ListTagsQuery(target), ct);
+            var converged = await Jobs.Tags.ListAsync(new ListTagsQuery(target), ct);
             Assert.Equal([new ListTagsItem("a-first", "Two"), new ListTagsItem("middle", "Value")], converged.Items);
 
-            Assert.Equal(ControlAction.Applied, (await Operations.Tags.ReplaceAsync(target, [], ct: ct)).Action);
-            Assert.Empty((await Operations.Tags.ListAsync(new ListTagsQuery(target), ct)).Items);
+            Assert.Equal(ControlAction.Applied, (await Jobs.Tags.ReplaceAsync(target, [], ct: ct)).Action);
+            Assert.Empty((await Jobs.Tags.ListAsync(new ListTagsQuery(target), ct)).Items);
         }
     }
 
@@ -113,7 +110,7 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
         var facet = Unique("blue");
         foreach (var target in targets.All)
         {
-            await Operations.Tags.ReplaceAsync(
+            await Jobs.Tags.ReplaceAsync(
                 target,
                 [new TagInput("facet", facet.ToUpperInvariant()), new TagInput("release", "stable")],
                 ct: ct
@@ -123,30 +120,29 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
         TagFilter[] filters = [new("facet", facet), new("release", "STABLE")];
         TagFilter[] mismatch = [new("facet", facet), new("release", "other")];
 
-        var tenants = await Operations.Tenants.ListAsync(new ListTenantsQuery(Tags: filters), ct);
+        var tenants = await Jobs.Tenants.ListAsync(new ListTenantsQuery(Tags: filters), ct);
         Assert.Contains(tenants.Items, x => x.TenantName == targets.TenantName);
-        Assert.DoesNotContain((await Operations.Tenants.ListAsync(new ListTenantsQuery(Tags: mismatch), ct)).Items, x =>
+        Assert.DoesNotContain((await Jobs.Tenants.ListAsync(new ListTenantsQuery(Tags: mismatch), ct)).Items, x =>
             x.TenantName == targets.TenantName
         );
 
-        var namespaces = await Operations.Namespaces.ListAsync(new ListNamespacesQuery(Tags: filters), ct);
+        var namespaces = await Jobs.Namespaces.ListAsync(new ListNamespacesQuery(Tags: filters), ct);
         Assert.Contains(namespaces.Items, x => x.JobNamespace == TestNamespace);
-        Assert.DoesNotContain((await Operations.Namespaces.ListAsync(new ListNamespacesQuery(Tags: mismatch), ct)).Items, x =>
+        Assert.DoesNotContain((await Jobs.Namespaces.ListAsync(new ListNamespacesQuery(Tags: mismatch), ct)).Items, x =>
             x.JobNamespace == TestNamespace
         );
 
-        var definitions = await Operations.Definitions.ListAsync(new ListDefinitionsQuery(JobNamespace: TestNamespace, Tags: filters), ct);
+        var definitions = await Jobs.Definitions.ListAsync(new ListDefinitionsQuery(JobNamespace: TestNamespace, Tags: filters), ct);
         Assert.Contains(definitions.Items, x => x.DefinitionId == targets.DefinitionId);
         Assert.DoesNotContain(
-            (await Operations.Definitions.ListAsync(new ListDefinitionsQuery(JobNamespace: TestNamespace, Tags: mismatch), ct)).Items,
+            (await Jobs.Definitions.ListAsync(new ListDefinitionsQuery(JobNamespace: TestNamespace, Tags: mismatch), ct)).Items,
             x => x.DefinitionId == targets.DefinitionId
         );
 
-        var jobs = await Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, Tags: filters), ct);
+        var jobs = await Jobs.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, Tags: filters), ct);
         Assert.Contains(jobs.Items, x => x.JobId == targets.JobId);
-        Assert.DoesNotContain(
-            (await Operations.Ledger.ListJobsAsync(new ListJobsQuery(JobNamespace: TestNamespace, Tags: mismatch), ct)).Items,
-            x => x.JobId == targets.JobId
+        Assert.DoesNotContain((await Jobs.ListAsync(new ListJobsQuery(JobNamespace: TestNamespace, Tags: mismatch), ct)).Items, x =>
+            x.JobId == targets.JobId
         );
     }
 
@@ -171,7 +167,7 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
                 new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(i, i))),
                 ct
             );
-            await Operations.Tags.ReplaceAsync(TagTarget.ForJob(job), [new TagInput("variant", values[i])], ct: ct);
+            await Jobs.Tags.ReplaceAsync(TagTarget.ForJob(job), [new TagInput("variant", values[i])], ct: ct);
             jobs[i] = job.JobId;
         }
 
@@ -181,7 +177,7 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
 
         async Task<long[]> Tagged(string value) =>
             [
-                .. (await Operations.Ledger.ListJobsAsync(new ListJobsQuery(TestNamespace, Tags: [new("variant", value)]), ct))
+                .. (await Jobs.ListAsync(new ListJobsQuery(TestNamespace, Tags: [new("variant", value)]), ct))
                     .Items.Select(x => x.JobId)
                     .Order(),
             ];
@@ -216,7 +212,7 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
         Assert.Equal(EnqueueJobAction.Inserted, first.Action);
         Assert.Equal(EnqueueJobAction.Deduplicated, second.Action);
         Assert.Equal(first.JobId, second.JobId);
-        var tags = await Operations.Tags.ListAsync(new ListTagsQuery(TagTarget.ForJob(first)), ct);
+        var tags = await Jobs.Tags.ListAsync(new ListTagsQuery(TagTarget.ForJob(first)), ct);
         Assert.Equal([new ListTagsItem("version", "first")], tags.Items);
     }
 
@@ -233,7 +229,7 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(lookup, ct: ct)).Action);
         await RetentionTestOps.AgeJobAsync(Services, jobId, ct);
 
-        var mutationTask = Operations.Tags.UpsertAsync(TagTarget.ForJob(lookup), new TagInput("race", "mutation"), ct: ct);
+        var mutationTask = Jobs.Tags.UpsertAsync(TagTarget.ForJob(lookup), new TagInput("race", "mutation"), ct: ct);
         var deleteTask = RetentionTestOps.SweepUntilGoneAsync(Services, Runtime.RegisteredNamespaceIds[TestNamespace], jobId, ct);
         await Task.WhenAll(mutationTask, deleteTask);
 
@@ -245,7 +241,7 @@ public sealed class TagsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<Ta
     private async Task<TestTargets> CreateTargetsAsync(CancellationToken ct)
     {
         var tenantName = Unique("tenant");
-        await Operations.Tenants.RegisterAsync(tenantName, ct: ct);
+        await Jobs.Tenants.RegisterAsync(tenantName, ct: ct);
 
         var namespaceId = Runtime.RegisteredNamespaceIds[TestNamespace];
         var definition = Assert.Single(

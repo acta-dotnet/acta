@@ -818,9 +818,8 @@ internal static class LoadTrial
                     }
                     if (spec.QueriesPerSecond > 0 && cycle >= nextQuery)
                     {
-                        var operations = host.Services.GetRequiredService<IActaOperations>();
-                        await operations.Ledger.ListJobsAsync(new(JobNamespace: "verify", PageSize: 20), token);
-                        await operations.Ledger.ListEventsAsync(new(JobNamespace: "verify", PageSize: 20), token);
+                        await jobs.ListAsync(new(JobNamespace: "verify", PageSize: 20), token);
+                        await jobs.Ledger.ListEventsAsync(new(JobNamespace: "verify", PageSize: 20), token);
                         queryLatency.Record(Ms(Stopwatch.GetTimestamp() - cycle));
                         nextQuery += (long)(Stopwatch.Frequency / spec.QueriesPerSecond);
                     }

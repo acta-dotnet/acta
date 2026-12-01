@@ -4,7 +4,7 @@ namespace Acta;
 /// The calendar catalog: named calendar families a namespace keeps as data, each a numbered series of immutable versions
 /// whose one Published version is current. An operator saves drafts, publishes, and archives. A schedule names a
 /// calendar, and the name resolves at every evaluation: the namespace's current family, then the shared one in
-/// <c>sys</c>. Reached through <see cref="IActaOperations.Calendars"/>.
+/// <c>sys</c>. Reached through <see cref="IJobs.Calendars"/>.
 /// </summary>
 public interface ICalendars
 {

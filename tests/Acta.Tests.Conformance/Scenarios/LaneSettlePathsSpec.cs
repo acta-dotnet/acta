@@ -61,9 +61,9 @@ public sealed class LaneSettlePathsSpec : ActaRuntimeTestBase<ConformanceFixture
         var next = await Jobs.EnqueueAsync(Request("lane-defined", new LaneDefinedStep("b"), "orders"), ct);
         Assert.Equal(JobStatusCode.Blocked, (await ReadJobAsync(next.JobId, ct)).Status);
 
-        var definition = await Operations.Definitions.GetAsync(TestNamespace, "lane-step", ct);
+        var definition = await Jobs.Definitions.GetAsync(TestNamespace, "lane-step", ct);
         Assert.NotNull(definition);
-        var retired = await Operations.Definitions.RetireAsync(TestNamespace, "lane-step", definition!.Version, "tester", "retired", ct);
+        var retired = await Jobs.Definitions.RetireAsync(TestNamespace, "lane-step", definition!.Version, "tester", "retired", ct);
 
         Assert.Equal(ControlAction.Applied, retired.Action);
         Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(head.JobId, ct)).Status);
