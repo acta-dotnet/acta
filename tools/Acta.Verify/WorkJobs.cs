@@ -43,6 +43,11 @@ public sealed class WorkHandler(EffectClient effects)
         {
             await ctx.NoteAsync("begin " + input.Key);
         }
+        if (input.Boundary == "hold" && ctx.ExecutionNumber == 1)
+        {
+            // Held until its worker is killed, the lease keeps renewing meanwhile; the reclaimed attempt runs on.
+            await Task.Delay(Timeout.InfiniteTimeSpan, CancellationToken.None);
+        }
         if (input.Boundary == "claim" && ctx.ExecutionNumber == 1)
         {
             // The held body ignores its attempt token, so an attempt whose lease lapsed at the barrier still returns a

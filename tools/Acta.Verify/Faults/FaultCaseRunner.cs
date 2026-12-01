@@ -16,6 +16,7 @@ internal static class FaultCaseRunner
                 or "parent-dies-during-fan-out"
                 or "kill-busy-worker"
                 or "kill-all-workers"
+                or "mass-orphan"
                 or "non-idempotent-sink"
                 or "idempotent-sink-crash"
                 or "check-step";

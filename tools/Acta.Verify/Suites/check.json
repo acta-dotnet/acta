@@ -69,6 +69,7 @@
     "timeout-late-attempt",
     "kill-busy-worker",
     "kill-all-workers",
+    "mass-orphan",
     "pause-beyond-lease",
     "database-disconnect",
     "database-crash",

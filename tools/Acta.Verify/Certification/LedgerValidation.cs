@@ -175,7 +175,8 @@ internal static partial class LedgerValidation
     /// <summary>
     /// A check's statement for <paramref name="provider"/>: <c>{s}</c> becomes <paramref name="prefix"/>, and
     /// <c>{reclaim_due}</c> the instant <paramref name="window"/> after <c>r.lease_expires_at_utc</c> in the provider's
-    /// instant encoding.
+    /// instant encoding, and <c>{reclaim_batch}</c> the most orphaned events one instant may hold: a reclaim batch, two on
+    /// SQLite, whose millisecond instant two consecutive batches can share.
     /// </summary>
     internal static string Render(string sql, string prefix, string provider, TimeSpan window)
     {
@@ -186,7 +187,10 @@ internal static partial class LedgerValidation
             "mssql" => $"DATEADD(MILLISECOND, {milliseconds}, r.lease_expires_at_utc)",
             _ => $"(r.lease_expires_at_utc + {milliseconds} * INTERVAL '1 millisecond')",
         };
-        return sql.Replace("{s}", prefix, StringComparison.Ordinal).Replace("{reclaim_due}", due, StringComparison.Ordinal);
+        var batch = ReclaimStuckJobsCommand.BatchSize * (provider == "sqlite" ? 2 : 1);
+        return sql.Replace("{s}", prefix, StringComparison.Ordinal)
+            .Replace("{reclaim_due}", due, StringComparison.Ordinal)
+            .Replace("{reclaim_batch}", batch.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
     private static async Task<(List<(string Column, object? Value)[]> Rows, int Total)> ReadAsync(

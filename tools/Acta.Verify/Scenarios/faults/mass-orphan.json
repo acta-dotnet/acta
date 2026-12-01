@@ -1,0 +1,24 @@
+{
+  "title": "Every worker killed over more than a thousand running jobs",
+  "question": "When every worker is killed at once while more than a thousand handlers are running, does recovery on the workers that start next reclaim them in bounded batches, once each, and finish every job with its expected result?",
+  "runner": "mass-orphan",
+  "jobs": {
+    "pg": 1500,
+    "mssql": 1500,
+    "sqlite": 1100,
+    "cockroach": 1500,
+    "yugabyte": 1500,
+    "cockroach-cluster": 1500,
+    "yugabyte-cluster": 1500
+  },
+  "workers": {
+    "pg": 3,
+    "mssql": 3,
+    "sqlite": 2,
+    "cockroach": 3,
+    "yugabyte": 3,
+    "cockroach-cluster": 3,
+    "yugabyte-cluster": 3
+  },
+  "executors": 600
+}

@@ -13,7 +13,8 @@
 --
 -- `{s}` is the schema prefix: the trial's schema on PostgreSQL and SQL Server, `main.acta_` on SQLite.
 -- `{reclaim_due}` is the instant, in the dialect's instant encoding, one reclaim window after `r.lease_expires_at_utc`:
--- the trial's longest lease plus heartbeat. The runner substitutes both.
+-- the trial's longest lease plus heartbeat. `{reclaim_batch}` is the most orphaned events one instant may hold (check 19).
+-- The runner substitutes all three.
 --
 -- Every code literal names its member, `4 /* EntityCode.Job */`, and CertificationTests checks each value
 -- against Acta's enums. The attempt endings are the four job.execution-* events and job.failed: one per ended attempt.
@@ -410,3 +411,20 @@ WHERE  e.entity_code = 4 /* EntityCode.Job */
            9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */, 11 /* EventCode.JobExecutionSucceeded */,
            13 /* EventCode.JobFailed */)
   AND  e.execution_number IS NULL;
+
+-- ---------------------------------------------------------------------------------------------
+-- 19. no reclaim took more than its batch                [any time]
+-- ---------------------------------------------------------------------------------------------
+-- One reclaim call settles at most a batch of stuck jobs in one transaction, and a recovery pass calls until a call
+-- settles none. A call stamps every orphaned event it writes with one instant: the transaction's now() on PostgreSQL,
+-- CockroachDB and YugabyteDB, the routine's @now on SQL Server, the one statement that inserts them on SQLite. More
+-- orphaned events of one namespace at one instant than a batch is therefore one call that took too many, the unbounded
+-- transaction that outran its command timeout and rolled back on YugabyteDB.
+--
+-- `{reclaim_batch}` is the batch size, doubled on SQLite: its instant is a millisecond, so two consecutive batches can
+-- share one, and a count past two batches is a call that took too many.
+SELECT 'reclaim-batch' AS check_name, namespace_id, created_at_utc, COUNT(*) AS orphaned
+FROM   {s}events
+WHERE  entity_code = 4 /* EntityCode.Job */ AND event_code = 10 /* EventCode.JobExecutionOrphaned */
+GROUP  BY namespace_id, created_at_utc
+HAVING COUNT(*) > {reclaim_batch};

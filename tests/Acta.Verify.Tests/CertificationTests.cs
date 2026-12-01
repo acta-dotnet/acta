@@ -15,6 +15,8 @@ public sealed class CertificationTests
     private const byte Job = (byte)EntityCode.Job;
     private const byte Succeeded = (byte)EventCode.JobExecutionSucceeded;
     private const byte Note = (byte)EventCode.JobNoteRecorded;
+    private const byte Orphaned = (byte)EventCode.JobExecutionOrphaned;
+    private const byte JobFailed = (byte)EventCode.JobFailed;
     private const byte Executing = (byte)JobStatusCode.Executing;
 
     [Fact]
@@ -102,6 +104,36 @@ public sealed class CertificationTests
         );
 
         Assert.Equal([2L], StrandedJobs(db, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void Reclaim_batch_names_a_namespace_instant_holding_more_orphaned_events_than_a_batch()
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        // Namespace 1 has a batch of 100 orphaned events at instant 5000, the most one call may write, and 101 at 6000: one call that took
+        // too many. Namespace 2 has 100 at 6000, so counts of two namespaces never add. 150 job.failed events at 7000 and 150 notes at
+        // 8000 are not orphaned events.
+        Execute(
+            db,
+            $"""
+            CREATE TABLE events (entity_code INTEGER, event_code INTEGER, namespace_id INTEGER, created_at_utc INTEGER);
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 150)
+            INSERT INTO events
+                SELECT {Job}, {Orphaned}, 1, 5000 FROM n WHERE i <= 100
+                UNION ALL SELECT {Job}, {Orphaned}, 1, 6000 FROM n WHERE i <= 101
+                UNION ALL SELECT {Job}, {Orphaned}, 2, 6000 FROM n WHERE i <= 100
+                UNION ALL SELECT {Job}, {JobFailed}, 1, 7000 FROM n
+                UNION ALL SELECT {Job}, {Note}, 1, 8000 FROM n;
+            """
+        );
+
+        Assert.Equal([(1L, 6000L, 101L)], OrphanedAt(db, "pg"));
+        Assert.Equal([(1L, 6000L, 101L)], OrphanedAt(db, "yugabyte"));
+        // SQLite stamps a millisecond, which two consecutive batches can share: only more than two batches is one call too many.
+        Assert.Empty(OrphanedAt(db, "sqlite"));
+        Execute(db, $"INSERT INTO events SELECT {Job}, {Orphaned}, 1, 9000 FROM events LIMIT 201");
+        Assert.Equal([(1L, 9000L, 201L)], OrphanedAt(db, "sqlite"));
     }
 
     [Fact]
@@ -289,6 +321,26 @@ public sealed class CertificationTests
         var statement = CertifySql().Split(";\n").Single(chunk => chunk.Contains($"'{name}' AS check_name", StringComparison.Ordinal));
         return string.Join('\n', statement.Split('\n').Where(line => !line.TrimStart().StartsWith("--", StringComparison.Ordinal)))
             .Replace("{s}", "", StringComparison.Ordinal);
+    }
+
+    private static List<(long Namespace, long Instant, long Orphaned)> OrphanedAt(SqliteConnection db, string provider)
+    {
+        using var command = db.CreateCommand();
+        command.CommandText = LedgerValidation.Render(Check("reclaim-batch"), "", provider, TimeSpan.Zero);
+        using var reader = command.ExecuteReader();
+        List<(long, long, long)> instants = [];
+        while (reader.Read())
+        {
+            instants.Add(
+                (
+                    reader.GetInt64(reader.GetOrdinal("namespace_id")),
+                    reader.GetInt64(reader.GetOrdinal("created_at_utc")),
+                    reader.GetInt64(reader.GetOrdinal("orphaned"))
+                )
+            );
+        }
+
+        return instants;
     }
 
     private static List<long> StrandedJobs(SqliteConnection db, TimeSpan window)

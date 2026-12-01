@@ -38,6 +38,7 @@ public static class ScenarioRunner
         ["timeout-wakeup"] = r => RepeatAsync(r, n => TimeoutAndWakeupCases.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, r.Ct, n)),
         ["outbox"] = r => RepeatAsync(r, n => OutboxCase.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, r.Ct, n)),
         ["node-stop"] = r => RepeatAsync(r, n => NodeStopCase.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, n, r.Ct)),
+        ["mass-orphan"] = r => RepeatAsync(r, n => MassOrphanCase.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, n, r.Ct)),
         ["cross-node-stamps"] = async r =>
             await r.Record(await CrossNodeStampCase.RunAsync(r.Plan, r.Scenario, r.Environment, r.Bundle, r.Ct)),
     };
@@ -67,6 +68,7 @@ public static class ScenarioRunner
         ["fault"] = ["work"],
         ["chaos"] = ["jobs", "workers", "executors", "seconds", "settings"],
         ["node-stop"] = ["jobs", "workers", "executors", "settings"],
+        ["mass-orphan"] = ["jobs", "workers", "executors"],
         ["cross-node-stamps"] = ["jobs"],
         ["storage"] = ["settings"],
     };
@@ -118,7 +120,7 @@ public static class ScenarioRunner
         var active = scenario.Runner switch
         {
             "rate-ladder" or "overload" => scenario.Rates.Keys,
-            "drain" or "chaos" or "node-stop" or "cross-node-stamps" => scenario.Jobs.Keys,
+            "drain" or "chaos" or "node-stop" or "mass-orphan" or "cross-node-stamps" => scenario.Jobs.Keys,
             _ => [],
         };
         foreach (var provider in active.Where(p => !scenario.Skip.ContainsKey(p)))
@@ -171,6 +173,13 @@ public static class ScenarioRunner
             {
                 throw new InvalidOperationException(
                     $"Scenario {scenario.Id} writes load for {provider} without workers and namespaces for it."
+                );
+            }
+            if (scenario.Runner == "mass-orphan" && !MassOrphanCase.Fits(scenario.Jobs[provider], workers, scenario.Executors))
+            {
+                throw new InvalidOperationException(
+                    $"Scenario {scenario.Id} writes {scenario.Jobs[provider]} jobs for {provider}: more than {MassOrphanCase.MinimumJobs} "
+                        + $"are owed, and {workers} workers of {scenario.Executors} executors must hold them all at once."
                 );
             }
             if (
@@ -371,7 +380,8 @@ public static class ScenarioRunner
         scenario.Skip.TryGetValue(provider, out var skipped) ? skipped
         : scenario.Runner is "rate-ladder" or "overload" && !scenario.Rates.ContainsKey(provider)
             ? $"The scenario writes no rate for {provider}."
-        : scenario.Runner is "drain" or "chaos" or "node-stop" or "cross-node-stamps" && !scenario.Jobs.ContainsKey(provider)
+        : scenario.Runner is "drain" or "chaos" or "node-stop" or "mass-orphan" or "cross-node-stamps"
+        && !scenario.Jobs.ContainsKey(provider)
             ? $"The scenario writes no cohort for {provider}."
         : null;
 
