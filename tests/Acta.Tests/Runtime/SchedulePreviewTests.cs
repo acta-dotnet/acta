@@ -21,7 +21,7 @@ public sealed class SchedulePreviewTests
         // and 07:00Z under CEST (UTC+2, from 2026-03-29, the last Sunday of March, the documented
         // Ljubljana spring-forward switch). The walk crosses that boundary: instant 5 -> 6 advances by
         // only 23 hours instead of the usual 24, which is the DST evidence this test is pinned on.
-        var runs = NextOccurrenceCalculator.Walk("0 9 * * *", "Europe/Ljubljana", ScheduleExpressionKindCode.Cron, Utc(2026, 3, 24), 10);
+        var runs = NativeSchedule.Walk("0 9 * * *", "Europe/Ljubljana", ScheduleExpressionKindCode.Cron, Utc(2026, 3, 24), 10);
 
         Assert.Equal(
             [
@@ -44,7 +44,7 @@ public sealed class SchedulePreviewTests
     public void Iso_interval_walk_is_evenly_spaced()
     {
         var start = Utc(2026, 1, 1);
-        var runs = NextOccurrenceCalculator.Walk("PT1H", null, ScheduleExpressionKindCode.Interval, start, 5);
+        var runs = NativeSchedule.Walk("PT1H", null, ScheduleExpressionKindCode.Interval, start, 5);
 
         Assert.Equal([start.AddHours(1), start.AddHours(2), start.AddHours(3), start.AddHours(4), start.AddHours(5)], runs);
     }
@@ -54,9 +54,9 @@ public sealed class SchedulePreviewTests
     {
         var start = Utc(2026, 1, 1);
 
-        var tooMany = NextOccurrenceCalculator.Walk("PT1M", null, ScheduleExpressionKindCode.Interval, start, 500);
-        var tooFew = NextOccurrenceCalculator.Walk("PT1M", null, ScheduleExpressionKindCode.Interval, start, 0);
-        var negative = NextOccurrenceCalculator.Walk("PT1M", null, ScheduleExpressionKindCode.Interval, start, -5);
+        var tooMany = NativeSchedule.Walk("PT1M", null, ScheduleExpressionKindCode.Interval, start, 500);
+        var tooFew = NativeSchedule.Walk("PT1M", null, ScheduleExpressionKindCode.Interval, start, 0);
+        var negative = NativeSchedule.Walk("PT1M", null, ScheduleExpressionKindCode.Interval, start, -5);
 
         Assert.Equal(50, tooMany.Count);
         Assert.Equal(start.AddMinutes(50), tooMany[^1]);
@@ -69,7 +69,7 @@ public sealed class SchedulePreviewTests
     {
         // "0 0 30 2 *" (Feb 30) can never be satisfied: the same canonical unsatisfiable example
         // documented on NextOccurrenceCalculator.Next.
-        var runs = NextOccurrenceCalculator.Walk("0 0 30 2 *", null, ScheduleExpressionKindCode.Cron, Utc(2026, 1, 1), 10);
+        var runs = NativeSchedule.Walk("0 0 30 2 *", null, ScheduleExpressionKindCode.Cron, Utc(2026, 1, 1), 10);
 
         Assert.Empty(runs);
     }

@@ -19,7 +19,7 @@ public sealed class NextOccurrenceCalculatorTimeZoneTests
         new(year, month, day, hour, minute, 0, DateTimeKind.Utc);
 
     private static DateTime? NextCron(string expression, string? timeZone, DateTime afterUtc) =>
-        NextOccurrenceCalculator.Next(expression, timeZone, ScheduleExpressionKindCode.Cron, afterUtc);
+        NativeSchedule.Next(expression, timeZone, ScheduleExpressionKindCode.Cron, afterUtc);
 
     [Fact]
     public void Daily_cron_keeps_wall_clock_across_both_dst_offsets()

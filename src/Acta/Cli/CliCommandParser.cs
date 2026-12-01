@@ -112,46 +112,35 @@ internal static class CliCommandParser
                 case "--dry-run":
                     dryRun = true;
                     break;
-                case "--reason" or "--ns" or "--value" or "--take" or "--after" or "--actor":
-                    if (i + 1 >= args.Count)
+                case "--reason" or "--ns" or "--value" or "--take" or "--after" or "--actor" when i + 1 >= args.Count:
+                    error = $"Flag '{token}' requires a value.";
+                    return false;
+                case "--reason":
+                    reason = args[++i];
+                    break;
+                case "--ns":
+                    ns = args[++i];
+                    break;
+                case "--value":
+                    signalValue = args[++i];
+                    break;
+                case "--after":
+                    cursor = args[++i];
+                    break;
+                case "--take":
+                    if (!int.TryParse(args[++i], out var parsed) || parsed <= 0)
                     {
-                        error = $"Flag '{token}' requires a value.";
+                        error = "Flag '--take' requires a positive integer.";
                         return false;
                     }
-                    var flagValue = args[++i];
-                    if (string.Equals(token, "--reason", StringComparison.Ordinal))
+                    take = parsed;
+                    break;
+                case "--actor":
+                    actor = args[++i];
+                    if (string.IsNullOrWhiteSpace(actor))
                     {
-                        reason = flagValue;
-                    }
-                    else if (string.Equals(token, "--ns", StringComparison.Ordinal))
-                    {
-                        ns = flagValue;
-                    }
-                    else if (string.Equals(token, "--take", StringComparison.Ordinal))
-                    {
-                        if (!int.TryParse(flagValue, out var parsed) || parsed <= 0)
-                        {
-                            error = "Flag '--take' requires a positive integer.";
-                            return false;
-                        }
-                        take = parsed;
-                    }
-                    else if (string.Equals(token, "--after", StringComparison.Ordinal))
-                    {
-                        cursor = flagValue;
-                    }
-                    else if (string.Equals(token, "--actor", StringComparison.Ordinal))
-                    {
-                        if (string.IsNullOrWhiteSpace(flagValue))
-                        {
-                            error = "Flag '--actor' requires a name.";
-                            return false;
-                        }
-                        actor = flagValue;
-                    }
-                    else
-                    {
-                        signalValue = flagValue;
+                        error = "Flag '--actor' requires a name.";
+                        return false;
                     }
                     break;
                 default:

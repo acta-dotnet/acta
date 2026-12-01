@@ -114,67 +114,51 @@ internal static class JobDefinitionRegistration
         var backoff = descriptor.Backoff ?? DefaultBackoffExpression;
         if (!IsBackoff(backoff))
         {
-            throw new ArgumentException(
-                $"Job definition \"{descriptor.JobName}\" (namespace {namespaceLabel}) has an invalid Backoff expression "
-                    + $"\"{backoff}\": it must be a valid Acta backoff expression of at most {ActaTextLimits.DefinitionBackoff} characters."
+            throw Invalid(
+                $"has an invalid Backoff expression \"{backoff}\": it must be a valid Acta backoff expression of at most "
+                    + $"{ActaTextLimits.DefinitionBackoff} characters."
             );
         }
 
         if (descriptor.MaxAttempts is < 1 or > MaxMaxAttempts)
         {
-            throw new ArgumentException(
-                $"Job definition \"{descriptor.JobName}\" (namespace {namespaceLabel}) declares MaxAttempts "
-                    + $"{descriptor.MaxAttempts}: it must be between 1 and {MaxMaxAttempts}."
-            );
+            throw Invalid($"declares MaxAttempts {descriptor.MaxAttempts}: it must be between 1 and {MaxMaxAttempts}.");
         }
 
         // A hand-authored IJobManifest descriptor bypasses the generator's priority check, and no claim reads a
         // priority that is not a band, so the definition's jobs would be stored and never run.
-        if (descriptor.Priority == JobPriorityCode.Unspecified || !Enum.IsDefined(descriptor.Priority))
+        if (!descriptor.Priority.IsSpecified)
         {
-            throw new ArgumentException(
-                $"Job definition \"{descriptor.JobName}\" (namespace {namespaceLabel}) declares Priority "
-                    + $"{descriptor.Priority}: it must be a priority band."
-            );
+            throw Invalid($"declares Priority {descriptor.Priority}: it must be a priority band.");
         }
 
         // A hand-authored IJobManifest descriptor bypasses the generator's level check, and a row at any other level
         // would record none of the failures its alerts read.
         if (descriptor.EventRecording is not (EventRecordingCode.Failures or EventRecordingCode.Audit))
         {
-            throw new ArgumentException(
-                $"Job definition \"{descriptor.JobName}\" (namespace {namespaceLabel}) declares EventRecording "
-                    + $"{descriptor.EventRecording}: it must be Failures or Audit."
-            );
+            throw Invalid($"declares EventRecording {descriptor.EventRecording}: it must be Failures or Audit.");
         }
 
         // A hand-authored IJobManifest descriptor bypasses the generator's profile check, and a row at a profile
         // with no member would raise no alert while it records the attempts one reads.
-        if (descriptor.AlertProfile == AlertProfileCode.Unspecified || !Enum.IsDefined(descriptor.AlertProfile))
+        if (!descriptor.AlertProfile.IsSpecified)
         {
-            throw new ArgumentException(
-                $"Job definition \"{descriptor.JobName}\" (namespace {namespaceLabel}) declares AlertProfile "
-                    + $"{descriptor.AlertProfile}: it must be one of the alert profiles."
-            );
+            throw Invalid($"declares AlertProfile {descriptor.AlertProfile}: it must be one of the alert profiles.");
         }
 
         // A hand-authored IJobManifest descriptor bypasses the generator's requirement check, and the enqueue
         // routines read a requirement with no member as optional, without saying so.
-        if (descriptor.TenantRequirement == TenantRequirementCode.Unspecified || !Enum.IsDefined(descriptor.TenantRequirement))
+        if (!descriptor.TenantRequirement.IsSpecified)
         {
-            throw new ArgumentException(
-                $"Job definition \"{descriptor.JobName}\" (namespace {namespaceLabel}) declares TenantRequirement "
-                    + $"{descriptor.TenantRequirement}: it must be Optional, Required or Forbidden."
-            );
+            throw Invalid($"declares TenantRequirement {descriptor.TenantRequirement}: it must be Optional, Required or Forbidden.");
         }
 
         // A hand-authored IJobManifest descriptor bypasses the generator's compile-time range check,
         // so this is the last gate before an unsatisfiable concurrency limit reaches the definitions row.
         if (descriptor.ConcurrencyLimit is < MinConcurrencyLimit or > MaxConcurrencyLimit)
         {
-            throw new ArgumentException(
-                $"Job definition \"{descriptor.JobName}\" (namespace {namespaceLabel}) declares a ConcurrencyLimit of "
-                    + $"{descriptor.ConcurrencyLimit}: it must be between {MinConcurrencyLimit} and {MaxConcurrencyLimit}."
+            throw Invalid(
+                $"declares a ConcurrencyLimit of {descriptor.ConcurrencyLimit}: it must be between {MinConcurrencyLimit} and {MaxConcurrencyLimit}."
             );
         }
 
@@ -182,10 +166,7 @@ internal static class JobDefinitionRegistration
         // hand-authored IJobManifest descriptor reaches registration unchecked.
         if (descriptor.RateLimit is { } rateLimit && !RateLimitSpec.TryParse(rateLimit, out _, out var rateError))
         {
-            throw new ArgumentException(
-                $"Job definition \"{descriptor.JobName}\" (namespace {namespaceLabel}) declares a RateLimit of "
-                    + $"\"{rateLimit}\", which is not a rate limit. {rateError}"
-            );
+            throw Invalid($"declares a RateLimit of \"{rateLimit}\", which is not a rate limit. {rateError}");
         }
         if (descriptor.RateName is { } rateName)
         {
@@ -197,10 +178,9 @@ internal static class JobDefinitionRegistration
             _ = NameSyntax.Canonicalize(lane, nameof(descriptor.Lane), NameSyntax.ExtendedMaxLength, reserveSystem: true);
             if (!descriptor.Schedules.IsDefaultOrEmpty)
             {
-                throw new ArgumentException(
-                    $"Job definition \"{descriptor.JobName}\" (namespace {namespaceLabel}) declares the lane \"{lane}\" and a schedule. "
-                        + "A permanent job never finishes, so it would hold its lane forever; drop the lane, or enqueue laned work "
-                        + "from the scheduled job."
+                throw Invalid(
+                    $"declares the lane \"{lane}\" and a schedule. A permanent job never finishes, so it would hold its lane forever; "
+                        + "drop the lane, or enqueue laned work from the scheduled job."
                 );
             }
         }
@@ -208,9 +188,8 @@ internal static class JobDefinitionRegistration
         var executionTimeout = descriptor.ExecutionTimeoutSeconds ?? DefaultExecutionTimeoutSeconds;
         if (executionTimeout > MaxExecutionTimeoutSeconds)
         {
-            throw new ArgumentException(
-                $"Job definition \"{descriptor.JobName}\" (namespace {namespaceLabel}) declares an ExecutionTimeout of {executionTimeout} seconds: "
-                    + $"the ceiling is {MaxExecutionTimeoutSeconds} seconds."
+            throw Invalid(
+                $"declares an ExecutionTimeout of {executionTimeout} seconds: the ceiling is {MaxExecutionTimeoutSeconds} seconds."
             );
         }
         var contract = ContractOf(descriptor);
@@ -221,22 +200,17 @@ internal static class JobDefinitionRegistration
         }
         if (descriptor.RunbookUrl is { } runbookUrl && !IsRunbookUrl(runbookUrl))
         {
-            throw new ArgumentException(
-                $"Job definition \"{descriptor.JobName}\" (namespace {namespaceLabel}) has an invalid RunbookUrl: "
-                    + $"it must be at most {ActaTextLimits.DefinitionRunbookUrl} printable ASCII characters."
+            throw Invalid(
+                $"has an invalid RunbookUrl: it must be at most {ActaTextLimits.DefinitionRunbookUrl} printable ASCII characters."
             );
         }
         if (descriptor.DisplayName is { Length: > ActaTextLimits.DefinitionDisplayName })
         {
-            throw new ArgumentException(
-                $"Job definition \"{descriptor.JobName}\" (namespace {namespaceLabel}) has a DisplayName longer than {ActaTextLimits.DefinitionDisplayName} characters."
-            );
+            throw Invalid($"has a DisplayName longer than {ActaTextLimits.DefinitionDisplayName} characters.");
         }
         if (descriptor.Description is { Length: > ActaTextLimits.DefinitionDescription })
         {
-            throw new ArgumentException(
-                $"Job definition \"{descriptor.JobName}\" (namespace {namespaceLabel}) has a Description longer than {ActaTextLimits.DefinitionDescription} characters."
-            );
+            throw Invalid($"has a Description longer than {ActaTextLimits.DefinitionDescription} characters.");
         }
 
         // SQL Server stores the name in a VARCHAR column, which cannot keep a character outside its code page.
@@ -244,12 +218,13 @@ internal static class JobDefinitionRegistration
         {
             if (!IsPrintableAscii(typeName, ActaTextLimits.DefinitionTypeName))
             {
-                throw new ArgumentException(
-                    $"Job definition \"{descriptor.JobName}\" (namespace {namespaceLabel}) has the {side} type \"{typeName}\": a contract "
-                        + $"type name must be at most {ActaTextLimits.DefinitionTypeName} printable ASCII characters. Rename the type, "
-                        + "its namespace, or its generic arguments."
+                throw Invalid(
+                    $"has the {side} type \"{typeName}\": a contract type name must be at most {ActaTextLimits.DefinitionTypeName} "
+                        + "printable ASCII characters. Rename the type, its namespace, or its generic arguments."
                 );
             }
         }
+
+        ArgumentException Invalid(string problem) => new($"Job definition \"{descriptor.JobName}\" (namespace {namespaceLabel}) {problem}");
     }
 }

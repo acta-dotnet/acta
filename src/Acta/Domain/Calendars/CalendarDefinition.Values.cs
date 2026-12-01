@@ -9,108 +9,91 @@ internal static partial class CalendarDefinition
     // zone, a list, and the check that an object holds only its own members. The kinds are in CalendarDefinition.cs.
     private sealed partial class DefinitionReader
     {
-        private List<LocalWindow> Windows(JsonElement? e, string path)
+        private List<LocalWindow> Windows(JsonElement? e, string path) => ListOf(e, path, Window);
+
+        private List<DayOfWeek> Weekdays(JsonElement? e, string path) => ListOf(e, path, Weekday, "list at least one weekday.");
+
+        private List<DateOnly> Dates(JsonElement? e, string path) => ListOf(e, path, ListedDate);
+
+        private List<TimeOnly> Times(JsonElement? e, string path) =>
+            ListOf(e, path, (item, itemPath) => Time(item, itemPath), "list at least one time.");
+
+        /// <summary>
+        /// The items of a list, each read at its own path by <paramref name="read"/>, which names an item's problem and
+        /// answers null for it. A present member that yields no item is told <paramref name="emptyProblem"/> when one is given.
+        /// </summary>
+        private List<T> ListOf<T>(JsonElement? e, string path, Func<JsonElement, string, T?> read, string? emptyProblem = null)
+            where T : struct
         {
-            var windows = new List<LocalWindow>();
+            var values = new List<T>();
             var i = 0;
             foreach (var item in Items(e, path))
             {
-                var itemPath = $"{path}[{i++}]";
-                if (item.ValueKind != JsonValueKind.Array || item.GetArrayLength() != 2)
+                if (read(item, $"{path}[{i++}]") is { } value)
                 {
-                    Problem(itemPath, "a window is a pair [\"09:00\", \"17:00\"].");
-                    continue;
+                    values.Add(value);
                 }
-
-                var start = Time(item[0], $"{itemPath}[0]");
-                var endText = item[1].ValueKind == JsonValueKind.String ? item[1].GetString() : null;
-                var endOfDay = endText == "24:00";
-                var end = endOfDay ? TimeOnly.MinValue : Time(item[1], $"{itemPath}[1]");
-                if (start is null || end is null)
-                {
-                    continue;
-                }
-
-                if (!endOfDay && end == start)
-                {
-                    Problem(itemPath, "a window ends after it starts; an overnight window ends on the next date.");
-                    continue;
-                }
-
-                windows.Add(new LocalWindow(start.Value, end.Value, endOfDay));
             }
 
-            return windows;
+            if (i == 0 && e is not null && emptyProblem is not null)
+            {
+                Problem(path, emptyProblem);
+            }
+
+            return values;
         }
 
-        private List<DayOfWeek> Weekdays(JsonElement? e, string path)
+        private LocalWindow? Window(JsonElement item, string path)
         {
-            var days = new List<DayOfWeek>();
-            var i = 0;
-            foreach (var item in Items(e, path))
+            if (item.ValueKind != JsonValueKind.Array || item.GetArrayLength() != 2)
             {
-                var itemPath = $"{path}[{i++}]";
-                // By name alone: an enum parse would also take a number, a padded name, and a comma-separated list.
-                var day =
-                    item.ValueKind == JsonValueKind.String
-                        ? Array.FindIndex(WeekdayNames, name => name.Equals(item.GetString(), StringComparison.OrdinalIgnoreCase))
-                        : -1;
-                if (day >= 0)
-                {
-                    days.Add((DayOfWeek)day);
-                }
-                else
-                {
-                    Problem(itemPath, "a weekday is Monday to Sunday.");
-                }
+                Problem(path, "a window is a pair [\"09:00\", \"17:00\"].");
+                return null;
             }
 
-            if (i == 0 && e is not null)
+            var start = Time(item[0], $"{path}[0]");
+            var endText = item[1].ValueKind == JsonValueKind.String ? item[1].GetString() : null;
+            var endOfDay = endText == "24:00";
+            var end = endOfDay ? TimeOnly.MinValue : Time(item[1], $"{path}[1]");
+            if (start is null || end is null)
             {
-                Problem(path, "list at least one weekday.");
+                return null;
             }
 
-            return days;
+            if (!endOfDay && end == start)
+            {
+                Problem(path, "a window ends after it starts; an overnight window ends on the next date.");
+                return null;
+            }
+
+            return new LocalWindow(start.Value, end.Value, endOfDay);
         }
 
-        private List<DateOnly> Dates(JsonElement? e, string path)
+        private DayOfWeek? Weekday(JsonElement item, string path)
         {
-            var dates = new List<DateOnly>();
-            var i = 0;
-            foreach (var item in Items(e, path))
+            // By name alone: an enum parse would also take a number, a padded name, and a comma-separated list.
+            var day =
+                item.ValueKind == JsonValueKind.String
+                    ? Array.FindIndex(WeekdayNames, name => name.Equals(item.GetString(), StringComparison.OrdinalIgnoreCase))
+                    : -1;
+            if (day >= 0)
             {
-                var itemPath = $"{path}[{i++}]";
-                if (item.ValueKind == JsonValueKind.String && Date(item.GetString()!, itemPath) is { } date)
-                {
-                    dates.Add(date);
-                }
-                else if (item.ValueKind != JsonValueKind.String)
-                {
-                    Problem(itemPath, "a date is a string yyyy-MM-dd.");
-                }
+                return (DayOfWeek)day;
             }
 
-            return dates;
+            Problem(path, "a weekday is Monday to Sunday.");
+            return null;
         }
 
-        private List<TimeOnly> Times(JsonElement? e, string path)
+        private DateOnly? ListedDate(JsonElement item, string path)
         {
-            var times = new List<TimeOnly>();
-            var i = 0;
-            foreach (var item in Items(e, path))
+            if (item.ValueKind == JsonValueKind.String)
             {
-                if (Time(item, $"{path}[{i++}]") is { } time)
-                {
-                    times.Add(time);
-                }
+                return Date(item.GetString()!, path);
             }
 
-            if (i == 0 && e is not null)
-            {
-                Problem(path, "list at least one time.");
-            }
-
-            return times;
+            Problem(path, "a date is a string yyyy-MM-dd.");
+            return null;
         }
 
         private TimeOnly? Time(JsonElement? e, string path)

@@ -120,30 +120,19 @@ public static class IdempotencyKey
         return ordinal;
     }
 
+    private static readonly (long Ticks, string Suffix)[] BucketUnits =
+    [
+        (TimeSpan.TicksPerDay, "d"),
+        (TimeSpan.TicksPerHour, "h"),
+        (TimeSpan.TicksPerMinute, "m"),
+        (TimeSpan.TicksPerSecond, "s"),
+        (TimeSpan.TicksPerMillisecond, "ms"),
+        (1, "ticks"),
+    ];
+
     private static string FormatBucketSize(TimeSpan bucketSize)
     {
-        if (bucketSize.Ticks % TimeSpan.TicksPerDay == 0)
-        {
-            return $"{(bucketSize.Ticks / TimeSpan.TicksPerDay).ToString(CultureInfo.InvariantCulture)}d";
-        }
-
-        if (bucketSize.Ticks % TimeSpan.TicksPerHour == 0)
-        {
-            return $"{(bucketSize.Ticks / TimeSpan.TicksPerHour).ToString(CultureInfo.InvariantCulture)}h";
-        }
-
-        if (bucketSize.Ticks % TimeSpan.TicksPerMinute == 0)
-        {
-            return $"{(bucketSize.Ticks / TimeSpan.TicksPerMinute).ToString(CultureInfo.InvariantCulture)}m";
-        }
-
-        if (bucketSize.Ticks % TimeSpan.TicksPerSecond == 0)
-        {
-            return $"{(bucketSize.Ticks / TimeSpan.TicksPerSecond).ToString(CultureInfo.InvariantCulture)}s";
-        }
-
-        return bucketSize.Ticks % TimeSpan.TicksPerMillisecond == 0
-            ? $"{(bucketSize.Ticks / TimeSpan.TicksPerMillisecond).ToString(CultureInfo.InvariantCulture)}ms"
-            : $"{bucketSize.Ticks.ToString(CultureInfo.InvariantCulture)}ticks";
+        var (unit, suffix) = BucketUnits.First(u => bucketSize.Ticks % u.Ticks == 0);
+        return $"{(bucketSize.Ticks / unit).ToString(CultureInfo.InvariantCulture)}{suffix}";
     }
 }

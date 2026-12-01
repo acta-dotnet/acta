@@ -168,10 +168,8 @@ internal static partial class CliOutput
     private static void WriteDeployments(Utf8JsonWriter w, IReadOnlyList<NamespaceDeployment> deployments)
     {
         w.WriteBoolean("refused", deployments.Any(d => d.Refused));
-        w.WriteStartArray("namespaces");
-        foreach (var d in deployments)
+        WriteArray(w, "namespaces", deployments, d =>
         {
-            w.WriteStartObject();
             w.WriteString("namespace", d.NamespaceName);
             w.WriteString("deploymentVersion", d.DeploymentVersion);
             WriteJsonStringOrNull(w, "environment", d.EnvironmentName);
@@ -182,46 +180,30 @@ internal static partial class CliOutput
             w.WriteNumber("unchanged", d.Unchanged);
             WriteNames(w, "undeclared", d.Undeclared);
             w.WriteBoolean("refused", d.Refused);
-            w.WriteStartArray("payloadChanges");
-            foreach (var drift in d.PayloadDrifts)
+            WriteArray(w, "payloadChanges", d.PayloadDrifts, drift =>
             {
-                w.WriteStartObject();
                 w.WriteString("job", drift.JobName);
                 w.WriteString("change", ContractDriftPolicy.Changes(drift.Stored, drift.Incoming));
-                w.WriteEndObject();
-            }
-            w.WriteEndArray();
-            w.WriteStartArray("nameChanges");
-            foreach (var drift in d.NameDrifts)
+            });
+            WriteArray(w, "nameChanges", d.NameDrifts.SelectMany(drift => drift.Changes.Select(c => (drift.JobName, Change: c))), named =>
             {
-                foreach (var c in drift.Changes)
+                var c = named.Change;
+                w.WriteString("job", named.JobName);
+                w.WriteString("kind", c.Kind);
+                w.WriteString("name", c.Name);
+                w.WriteString("change", c.Change);
+                if (c.Change == DurableNameChange.Guard)
                 {
-                    w.WriteStartObject();
-                    w.WriteString("job", drift.JobName);
-                    w.WriteString("kind", c.Kind);
-                    w.WriteString("name", c.Name);
-                    w.WriteString("change", c.Change);
-                    if (c.Change == DurableNameChange.Guard)
-                    {
-                        w.WriteString("storedGuard", c.StoredGuard);
-                        w.WriteString("buildGuard", c.BuildGuard);
-                    }
-                    w.WriteEndObject();
+                    w.WriteString("storedGuard", c.StoredGuard);
+                    w.WriteString("buildGuard", c.BuildGuard);
                 }
-            }
-            w.WriteEndArray();
-            w.WriteStartArray("unknown");
-            foreach (var drift in d.NameDrifts.Where(n => n.Unknown.Count > 0))
+            });
+            WriteArray(w, "unknown", d.NameDrifts.Where(n => n.Unknown.Count > 0), drift =>
             {
-                w.WriteStartObject();
                 w.WriteString("job", drift.JobName);
                 WriteNames(w, "kinds", drift.Unknown);
-                w.WriteEndObject();
-            }
-            w.WriteEndArray();
-            w.WriteEndObject();
-        }
-        w.WriteEndArray();
+            });
+        });
     }
 
     private static void WriteLedger(Utf8JsonWriter w, GetLedgerResponse? ledger)

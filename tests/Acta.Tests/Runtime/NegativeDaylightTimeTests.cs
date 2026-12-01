@@ -202,8 +202,8 @@ public sealed class NegativeDaylightTimeTests
             var (here, there) = (evening, evening);
             for (var step = 0; step < 40; step++)
             {
-                here = NextOccurrenceCalculator.Next(expression, Dublin, ScheduleExpressionKindCode.Cron, here)!.Value;
-                there = NextOccurrenceCalculator.Next(expression, London.Id, ScheduleExpressionKindCode.Cron, there)!.Value;
+                here = NativeSchedule.Next(expression, Dublin, ScheduleExpressionKindCode.Cron, here)!.Value;
+                there = NativeSchedule.Next(expression, London.Id, ScheduleExpressionKindCode.Cron, there)!.Value;
                 Assert.Equal(there, here);
             }
         }

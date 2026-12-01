@@ -35,73 +35,65 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
     {
         // A value off the hour is rejected rather than rounded, because either direction silently moves a destructive
         // boundary the operator wrote down in their own units.
-        if (
+        Fail(
+            failures,
             options.Retention < TimeSpan.FromHours(1)
-            || options.Retention > TimeSpan.FromDays(24_855)
-            || options.Retention.Ticks % TimeSpan.TicksPerHour != 0
-        )
-        {
-            failures.Add(
-                "JobsOptions.Retention must be a whole number of hours from 1 hour to 24855 days: retention is destructive, "
-                    + "and a definition stores it in int seconds."
-            );
-        }
+                || options.Retention > TimeSpan.FromDays(24_855)
+                || options.Retention.Ticks % TimeSpan.TicksPerHour != 0,
+            "JobsOptions.Retention must be a whole number of hours from 1 hour to 24855 days: retention is destructive, "
+                + "and a definition stores it in int seconds."
+        );
     }
 
     /// <summary>The per-knob floors of the claim loop, the executors, payloads, and alert delivery.</summary>
     private static void CheckLowerBounds(JobsOptions options, List<string> failures)
     {
-        if (options.SafetyPollInterval < TimeSpan.FromSeconds(1))
-        {
-            failures.Add("JobsOptions.SafetyPollInterval must be >= 1s: it is the idle claim loop's DB-traffic bound.");
-        }
-
-        if (options.MinPollFloor <= TimeSpan.Zero || options.MinPollFloor > options.SafetyPollInterval)
-        {
-            failures.Add("JobsOptions.MinPollFloor must be > 0 and <= SafetyPollInterval: it is the anti-spin clamp on idle sleep.");
-        }
-
-        if (options.ClaimIdleJitterMax < TimeSpan.Zero || options.ClaimIdleJitterMax > TimeSpan.FromSeconds(1))
-        {
-            failures.Add("JobsOptions.ClaimIdleJitterMax must be between 0 and 1s.");
-        }
-
-        if (options.MaxConcurrentExecutors < 1)
-        {
-            failures.Add("JobsOptions.MaxConcurrentExecutors must be >= 1: a worker with no executors claims nothing.");
-        }
-
-        if (options.RetirePassSize < 1)
-        {
-            failures.Add("JobsOptions.RetirePassSize must be >= 1: a retire pass of no jobs cancels none.");
-        }
-
-        if (options.ConcurrencyKeyBounceDelaySeconds < 0)
-        {
-            failures.Add(
-                "JobsOptions.ConcurrencyKeyBounceDelaySeconds must be >= 0: it is the re-arm delay for a keyed job whose key lock is held."
-            );
-        }
-
-        if (options.MaxInlinePayloadBytes < 1)
-        {
-            failures.Add("JobsOptions.MaxInlinePayloadBytes must be >= 1: it is the hard cap on inline payload size.");
-        }
-
-        if (options.AlertDeliveryMaxRetries < 1)
-        {
-            failures.Add("JobsOptions.AlertDeliveryMaxRetries must be >= 1: at least one delivery attempt must be allowed.");
-        }
-
-        if (options.AlertFailureThreshold < 1)
-        {
-            failures.Add("JobsOptions.AlertFailureThreshold must be >= 1: it is the failure count that escalates severity.");
-        }
-
-        if (options.AlertReminderInterval <= TimeSpan.Zero)
-        {
-            failures.Add("JobsOptions.AlertReminderInterval must be > 0: it is the re-notification spacing for an unresolved alert.");
-        }
+        Fail(
+            failures,
+            options.SafetyPollInterval < TimeSpan.FromSeconds(1),
+            "JobsOptions.SafetyPollInterval must be >= 1s: it is the idle claim loop's DB-traffic bound."
+        );
+        Fail(
+            failures,
+            options.MinPollFloor <= TimeSpan.Zero || options.MinPollFloor > options.SafetyPollInterval,
+            "JobsOptions.MinPollFloor must be > 0 and <= SafetyPollInterval: it is the anti-spin clamp on idle sleep."
+        );
+        Fail(
+            failures,
+            options.ClaimIdleJitterMax < TimeSpan.Zero || options.ClaimIdleJitterMax > TimeSpan.FromSeconds(1),
+            "JobsOptions.ClaimIdleJitterMax must be between 0 and 1s."
+        );
+        Fail(
+            failures,
+            options.MaxConcurrentExecutors < 1,
+            "JobsOptions.MaxConcurrentExecutors must be >= 1: a worker with no executors claims nothing."
+        );
+        Fail(failures, options.RetirePassSize < 1, "JobsOptions.RetirePassSize must be >= 1: a retire pass of no jobs cancels none.");
+        Fail(
+            failures,
+            options.ConcurrencyKeyBounceDelaySeconds < 0,
+            "JobsOptions.ConcurrencyKeyBounceDelaySeconds must be >= 0: it is the re-arm delay for a keyed job whose key lock is held."
+        );
+        Fail(
+            failures,
+            options.MaxInlinePayloadBytes < 1,
+            "JobsOptions.MaxInlinePayloadBytes must be >= 1: it is the hard cap on inline payload size."
+        );
+        Fail(
+            failures,
+            options.AlertDeliveryMaxRetries < 1,
+            "JobsOptions.AlertDeliveryMaxRetries must be >= 1: at least one delivery attempt must be allowed."
+        );
+        Fail(
+            failures,
+            options.AlertFailureThreshold < 1,
+            "JobsOptions.AlertFailureThreshold must be >= 1: it is the failure count that escalates severity."
+        );
+        Fail(
+            failures,
+            options.AlertReminderInterval <= TimeSpan.Zero,
+            "JobsOptions.AlertReminderInterval must be > 0: it is the re-notification spacing for an unresolved alert."
+        );
     }
 
     /// <summary>The lease, heartbeat, and dead-worker windows, alone and against each other.</summary>
@@ -120,43 +112,32 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
         var leaseValid = options.LeaseTtlSeconds > 0;
         var heartbeatValid = heartbeat > TimeSpan.Zero;
 
-        if (!leaseValid)
-        {
-            failures.Add(
-                "JobsOptions.HeartbeatInterval must be at least 250 ms: the lease window, LeaseTtl, is four heartbeats in whole seconds and must be at least one."
-            );
-        }
-
-        if (!heartbeatValid)
-        {
-            failures.Add("JobsOptions.HeartbeatInterval must be > 0: it is the lease-refresh cadence.");
-        }
-
-        if (options.WorkerDeadAfter <= TimeSpan.Zero)
-        {
-            failures.Add("JobsOptions.WorkerDeadAfter must be > 0: it is the no-heartbeat window before a worker is marked Dead.");
-        }
-
-        if (leaseValid && heartbeatValid && leaseTtl < heartbeat * 2)
-        {
-            failures.Add(
-                "JobsOptions.LeaseTtl must be >= 2x HeartbeatInterval: a lease at or below twice the heartbeat reclaims a live worker's own jobs mid-run (double execution); 4x is the recommended margin."
-            );
-        }
-
-        if (heartbeatValid && options.WorkerDeadAfter < heartbeat * 3)
-        {
-            failures.Add(
-                "JobsOptions.WorkerDeadAfter must be >= 3x HeartbeatInterval: a smaller window retires a worker that has only missed a beat or two."
-            );
-        }
-
-        if (leaseValid && options.WorkerDeadAfter > TimeSpan.Zero && options.WorkerDeadAfter <= leaseTtl)
-        {
-            failures.Add(
-                "JobsOptions.WorkerDeadAfter must be > LeaseTtl: a worker whose leases just lapsed must not be retired while it might still recover."
-            );
-        }
+        Fail(
+            failures,
+            !leaseValid,
+            "JobsOptions.HeartbeatInterval must be at least 250 ms: the lease window, LeaseTtl, is four heartbeats in whole seconds and must be at least one."
+        );
+        Fail(failures, !heartbeatValid, "JobsOptions.HeartbeatInterval must be > 0: it is the lease-refresh cadence.");
+        Fail(
+            failures,
+            options.WorkerDeadAfter <= TimeSpan.Zero,
+            "JobsOptions.WorkerDeadAfter must be > 0: it is the no-heartbeat window before a worker is marked Dead."
+        );
+        Fail(
+            failures,
+            leaseValid && heartbeatValid && leaseTtl < heartbeat * 2,
+            "JobsOptions.LeaseTtl must be >= 2x HeartbeatInterval: a lease at or below twice the heartbeat reclaims a live worker's own jobs mid-run (double execution); 4x is the recommended margin."
+        );
+        Fail(
+            failures,
+            heartbeatValid && options.WorkerDeadAfter < heartbeat * 3,
+            "JobsOptions.WorkerDeadAfter must be >= 3x HeartbeatInterval: a smaller window retires a worker that has only missed a beat or two."
+        );
+        Fail(
+            failures,
+            leaseValid && options.WorkerDeadAfter > TimeSpan.Zero && options.WorkerDeadAfter <= leaseTtl,
+            "JobsOptions.WorkerDeadAfter must be > LeaseTtl: a worker whose leases just lapsed must not be retired while it might still recover."
+        );
     }
 
     /// <summary>The plausibility ceilings on every sized knob.</summary>
@@ -165,46 +146,36 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
         // Upper bounds. Generous plausibility ceilings, not policy: they catch unit mistakes
         // (milliseconds bound where seconds were meant, ticks, ms-vs-days) before a huge value
         // overflows an int-second conversion or parks data for decades.
-        if (options.SafetyPollInterval > TimeSpan.FromHours(1))
-        {
-            failures.Add("JobsOptions.SafetyPollInterval must be <= 1h: it bounds discovery of work with no delivered wake.");
-        }
-
-        if (options.MaxConcurrentExecutors > 1024)
-        {
-            failures.Add("JobsOptions.MaxConcurrentExecutors must be <= 1024.");
-        }
-
-        if (options.ConcurrencyKeyBounceDelaySeconds > 3600)
-        {
-            failures.Add("JobsOptions.ConcurrencyKeyBounceDelaySeconds must be <= 3600 (1 hour).");
-        }
-
-        if (options.MaxInlinePayloadBytes > 256 * 1024 * 1024)
-        {
-            failures.Add("JobsOptions.MaxInlinePayloadBytes must be <= 256 MB: larger payloads belong behind a blob reference.");
-        }
+        Fail(
+            failures,
+            options.SafetyPollInterval > TimeSpan.FromHours(1),
+            "JobsOptions.SafetyPollInterval must be <= 1h: it bounds discovery of work with no delivered wake."
+        );
+        Fail(failures, options.MaxConcurrentExecutors > 1024, "JobsOptions.MaxConcurrentExecutors must be <= 1024.");
+        Fail(
+            failures,
+            options.ConcurrencyKeyBounceDelaySeconds > 3600,
+            "JobsOptions.ConcurrencyKeyBounceDelaySeconds must be <= 3600 (1 hour)."
+        );
+        Fail(
+            failures,
+            options.MaxInlinePayloadBytes > 256 * 1024 * 1024,
+            "JobsOptions.MaxInlinePayloadBytes must be <= 256 MB: larger payloads belong behind a blob reference."
+        );
 
         // The heartbeat cap is the lease-day ceiling seen from the derived side; the message names
         // the knob a deployment can actually assign.
-        if (options.HeartbeatInterval > TimeSpan.FromHours(6))
-        {
-            failures.Add(
-                "JobsOptions.HeartbeatInterval must be <= 6 hours: the lease window derives from it at 4x and is capped at one day."
-            );
-        }
-
-        if (options.LeaseTtlSeconds > 86_400)
-        {
-            failures.Add(
-                "JobsOptions.LeaseTtl must be <= 86400 seconds (1 day): long-running handlers stay alive through heartbeating, not a giant lease."
-            );
-        }
-
-        if (options.WorkerDeadAfter > TimeSpan.FromDays(30))
-        {
-            failures.Add("JobsOptions.WorkerDeadAfter must be <= 30 days.");
-        }
+        Fail(
+            failures,
+            options.HeartbeatInterval > TimeSpan.FromHours(6),
+            "JobsOptions.HeartbeatInterval must be <= 6 hours: the lease window derives from it at 4x and is capped at one day."
+        );
+        Fail(
+            failures,
+            options.LeaseTtlSeconds > 86_400,
+            "JobsOptions.LeaseTtl must be <= 86400 seconds (1 day): long-running handlers stay alive through heartbeating, not a giant lease."
+        );
+        Fail(failures, options.WorkerDeadAfter > TimeSpan.FromDays(30), "JobsOptions.WorkerDeadAfter must be <= 30 days.");
     }
 
     /// <summary>The enum knobs hold a defined member.</summary>
@@ -212,14 +183,23 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
     {
         // Config binding accepts any numeric literal for an enum; an undefined value would otherwise
         // flow into switches as a silent no-match.
-        if (!Enum.IsDefined(options.AlertChannelValidationMode))
-        {
-            failures.Add($"JobsOptions.AlertChannelValidationMode has undefined value {(byte)options.AlertChannelValidationMode}.");
-        }
+        Fail(
+            failures,
+            !Enum.IsDefined(options.AlertChannelValidationMode),
+            $"JobsOptions.AlertChannelValidationMode has undefined value {(byte)options.AlertChannelValidationMode}."
+        );
+        Fail(
+            failures,
+            !Enum.IsDefined(options.ContractDriftMode),
+            $"JobsOptions.ContractDriftMode has undefined value {(byte)options.ContractDriftMode}."
+        );
+    }
 
-        if (!Enum.IsDefined(options.ContractDriftMode))
+    private static void Fail(List<string> failures, bool failed, string message)
+    {
+        if (failed)
         {
-            failures.Add($"JobsOptions.ContractDriftMode has undefined value {(byte)options.ContractDriftMode}.");
+            failures.Add(message);
         }
     }
 }

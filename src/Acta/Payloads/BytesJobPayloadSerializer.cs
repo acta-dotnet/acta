@@ -34,9 +34,7 @@ public sealed class BytesJobPayloadSerializer : IJobPayloadSerializer
             return JobPayload.CopyBytes(Format, mem.Span);
         }
 
-        throw new InvalidOperationException(
-            $"BytesJobPayloadSerializer cannot serialize {typeof(T).FullName}. " + "Expected byte[] or ReadOnlyMemory<byte>."
-        );
+        throw Unsupported<T>("serialize");
     }
 
     public T Deserialize<T>(JobPayload payload)
@@ -58,8 +56,9 @@ public sealed class BytesJobPayloadSerializer : IJobPayloadSerializer
             return (T)(object)(ReadOnlyMemory<byte>)payload.Data.ToArray();
         }
 
-        throw new InvalidOperationException(
-            $"BytesJobPayloadSerializer cannot deserialize into {typeof(T).FullName}. " + "Expected byte[] or ReadOnlyMemory<byte>."
-        );
+        throw Unsupported<T>("deserialize into");
     }
+
+    private static InvalidOperationException Unsupported<T>(string action) =>
+        new($"BytesJobPayloadSerializer cannot {action} {typeof(T).FullName}. Expected byte[] or ReadOnlyMemory<byte>.");
 }

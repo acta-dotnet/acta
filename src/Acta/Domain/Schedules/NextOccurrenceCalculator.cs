@@ -61,15 +61,8 @@ internal static class NextOccurrenceCalculator
     /// unsatisfiable cron (e.g. <c>0 0 30 2 *</c>), a non-positive interval, a calendar with no instant left, an
     /// availability calendar with no open window left, or nothing before the timing's end.
     /// </summary>
-    public static DateTime? Next(ScheduleSource source, DateTime afterUtc)
-    {
-        var after = DateTime.SpecifyKind(afterUtc, DateTimeKind.Utc);
-        return FirstAfter(source, source.Timing.IntervalAnchorAtUtc ?? after, after);
-    }
-
-    /// <summary>The cron and interval form of <see cref="Next(ScheduleSource, DateTime)"/>, for a caller with no binding.</summary>
-    public static DateTime? Next(string expression, string? timeZone, ScheduleExpressionKindCode kind, DateTime afterUtc) =>
-        Next(ScheduleSource.Native(expression, timeZone, kind), afterUtc);
+    public static DateTime? Next(ScheduleSource source, DateTime afterUtc) =>
+        FirstAfter(source, source.Timing.IntervalAnchorAtUtc ?? afterUtc, afterUtc);
 
     /// <summary>
     /// First occurrence strictly after <paramref name="nowUtc"/>, anchored at a known prior occurrence
@@ -84,14 +77,6 @@ internal static class NextOccurrenceCalculator
         return Open(source, RawNext(source, now, anchor), anchor);
     }
 
-    public static DateTime? FirstAfter(
-        string expression,
-        string? timeZone,
-        ScheduleExpressionKindCode kind,
-        DateTime anchorUtc,
-        DateTime nowUtc
-    ) => FirstAfter(ScheduleSource.Native(expression, timeZone, kind), anchorUtc, nowUtc);
-
     /// <summary>
     /// Up to <paramref name="count"/> (clamped to [1, <see cref="MaxWalk"/>]) occurrences strictly after <paramref name="fromUtc"/>, each
     /// computed from the previous, an interval on the grid of its anchor or of <paramref name="fromUtc"/>: since the
@@ -102,7 +87,7 @@ internal static class NextOccurrenceCalculator
     {
         var clamped = Math.Clamp(count, 1, MaxWalk);
         var results = new List<DateTime>(clamped);
-        var current = DateTime.SpecifyKind(fromUtc, DateTimeKind.Utc);
+        var current = fromUtc;
         var anchor = source.Timing.IntervalAnchorAtUtc ?? current;
         for (var i = 0; i < clamped; i++)
         {
@@ -117,14 +102,6 @@ internal static class NextOccurrenceCalculator
 
         return results;
     }
-
-    public static IReadOnlyList<DateTime> Walk(
-        string expression,
-        string? timeZone,
-        ScheduleExpressionKindCode kind,
-        DateTime fromUtc,
-        int count
-    ) => Walk(ScheduleSource.Native(expression, timeZone, kind), fromUtc, count);
 
     // Parsed once per distinct expression: an evaluation steps a cron many times, and the expressions a process meets
     // are the registered declarations and what the operator previews, so the cache stays small.

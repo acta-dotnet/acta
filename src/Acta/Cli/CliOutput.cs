@@ -34,14 +34,7 @@ internal static partial class CliOutput
                 w.WriteString("verb", verb);
                 w.WriteString("jobRef", jobRef.ToString());
                 w.WriteString("action", Code(result.Action));
-                if (result.Status is { } status)
-                {
-                    w.WriteString("status", status.Code);
-                }
-                else
-                {
-                    w.WriteNull("status");
-                }
+                WriteJsonStringOrNull(w, "status", result.Status?.Code);
                 if (reason is not null)
                 {
                     w.WriteString("reason", reason);
@@ -69,14 +62,7 @@ internal static partial class CliOutput
                 w.WriteString("jobNamespace", snapshot.JobNamespace);
                 w.WriteString("jobName", snapshot.JobName);
                 WriteJsonStringOrNull(w, "tenantName", snapshot.TenantName);
-                if (snapshot.IdempotencyKey is { } key)
-                {
-                    w.WriteString("idempotencyKey", key);
-                }
-                else
-                {
-                    w.WriteNull("idempotencyKey");
-                }
+                WriteJsonStringOrNull(w, "idempotencyKey", snapshot.IdempotencyKey);
                 w.WriteString("status", snapshot.Status.Code);
                 w.WriteString("createdAtUtc", snapshot.CreatedAtUtc);
                 w.WriteNumber("failureCount", snapshot.FailureCount);
@@ -155,30 +141,22 @@ internal static partial class CliOutput
                     w.WriteNull("lease");
                 }
 
-                w.WriteStartArray("steps");
-                foreach (var s in x.Steps)
+                WriteArray(w, "steps", x.Steps, s =>
                 {
-                    w.WriteStartObject();
                     w.WriteString("name", s.Name);
                     w.WriteString("status", s.Status.Code);
                     w.WriteString("explanation", s.Explanation);
-                    w.WriteEndObject();
-                }
-                w.WriteEndArray();
+                });
                 w.WriteBoolean("stepsHasMore", x.StepsHasMore);
 
                 WriteJsonStringOrNull(w, "lastExecutedBy", x.LastExecutedBy);
                 WriteJsonStringOrNull(w, "reason", x.Reason);
 
-                w.WriteStartArray("nextActions");
-                foreach (var a in x.NextActions)
+                WriteArray(w, "nextActions", x.NextActions, a =>
                 {
-                    w.WriteStartObject();
                     w.WriteString("kind", a.Kind);
                     w.WriteString("description", a.Description);
-                    w.WriteEndObject();
-                }
-                w.WriteEndArray();
+                });
             });
             return;
         }
@@ -295,10 +273,8 @@ internal static partial class CliOutput
             WriteJson(writer, w =>
             {
                 w.WriteString("jobRef", jobRef.ToString());
-                w.WriteStartArray("events");
-                foreach (var e in page.Items)
+                WriteArray(w, "events", page.Items, e =>
                 {
-                    w.WriteStartObject();
                     w.WriteString("createdAtUtc", e.CreatedAtUtc);
                     w.WriteString("eventCode", e.EventCode.Code);
                     WriteJsonStringOrNull(w, "message", e.Message);
@@ -312,9 +288,7 @@ internal static partial class CliOutput
                     {
                         w.WriteNumber("executionNumber", en);
                     }
-                    w.WriteEndObject();
-                }
-                w.WriteEndArray();
+                });
                 WriteJsonStringOrNull(w, "nextCursor", page.HasMore ? page.NextCursor : null);
             });
             return;
@@ -366,6 +340,18 @@ internal static partial class CliOutput
         }
     }
 
+    private static void WriteArray<T>(Utf8JsonWriter w, string name, IEnumerable<T> items, Action<T> writeMembers)
+    {
+        w.WriteStartArray(name);
+        foreach (var item in items)
+        {
+            w.WriteStartObject();
+            writeMembers(item);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
     /// <summary>
     /// Writes a debug-run verdict: the targeted job, the single-run outcome, and the job's
     /// status after the run (null when the row is gone).
@@ -379,14 +365,7 @@ internal static partial class CliOutput
             {
                 w.WriteString("jobRef", jobRef.ToString());
                 w.WriteString("run", runCode);
-                if (status is { } s)
-                {
-                    w.WriteString("status", s.Code);
-                }
-                else
-                {
-                    w.WriteNull("status");
-                }
+                WriteJsonStringOrNull(w, "status", status?.Code);
             });
             return;
         }

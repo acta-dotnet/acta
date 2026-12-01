@@ -7,10 +7,6 @@ namespace Acta;
 /// </summary>
 internal sealed record ScheduleSource(ScheduleTiming Timing, IActaCalendar? Calendar, IActaAvailabilityCalendar? Availability)
 {
-    /// <summary>A cron or interval timing with no calendars, which needs no catalog.</summary>
-    public static ScheduleSource Native(string expression, string? timeZoneId, ScheduleExpressionKindCode kind) =>
-        new(new ScheduleTiming(expression, kind, timeZoneId, null), null, null);
-
     /// <summary>Why the occurrence calendar resolved to nothing, when the catalog holds a version of that name; null says none is published.</summary>
     public string? CalendarProblem { get; init; }
 

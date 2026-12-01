@@ -20,10 +20,11 @@ internal sealed class CliCommandRunner(
     IClockOperations? clock = null
 )
 {
-    private const int ExitOk = 0;
-    private const int ExitRejected = 1;
-    private const int ExitNotFound = 2;
-    private const int ExitUsage = 64;
+    internal const int ExitOk = 0;
+    internal const int ExitRejected = 1;
+    internal const int ExitNotFound = 2;
+    internal const int ExitUsage = 64;
+    internal const int ExitCancelled = 130;
 
     private const string IdPrefix = "id:";
 

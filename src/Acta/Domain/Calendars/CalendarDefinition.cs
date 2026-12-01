@@ -262,18 +262,7 @@ internal static partial class CalendarDefinition
                 }
             }
 
-            var exclusions = new List<ExcludedRange>();
-            if (Optional(e, "excludedRanges") is { } x)
-            {
-                var i = 0;
-                foreach (var range in Items(x, $"{path}.excludedRanges"))
-                {
-                    if (Exclusion(range, $"{path}.excludedRanges[{i++}]") is { } exclusion)
-                    {
-                        exclusions.Add(exclusion);
-                    }
-                }
-            }
+            var exclusions = ListOf(Optional(e, "excludedRanges"), $"{path}.excludedRanges", Exclusion);
 
             if (weekly.Count == 0 && overrides.Count == 0)
             {

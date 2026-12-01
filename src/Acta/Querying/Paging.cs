@@ -200,42 +200,23 @@ internal static class PageCursorCodec
         }
     }
 
-    private static object ReadKey(JsonElement element, CursorKeyKind kind, int index)
-    {
-        switch (kind)
+    private static object ReadKey(JsonElement element, CursorKeyKind kind, int index) =>
+        kind switch
         {
-            case CursorKeyKind.Utc when element.ValueKind == JsonValueKind.String:
-                if (
-                    DateTime.TryParseExact(
+            CursorKeyKind.Utc
+                when element.ValueKind == JsonValueKind.String
+                    && DateTime.TryParseExact(
                         element.GetString(),
                         "O",
                         CultureInfo.InvariantCulture,
                         DateTimeStyles.RoundtripKind,
                         out var utc
-                    )
-                )
-                {
-                    return DateTime.SpecifyKind(utc.ToUniversalTime(), DateTimeKind.Utc);
-                }
-                break;
-            case CursorKeyKind.Long when element.ValueKind == JsonValueKind.Number:
-                if (element.TryGetInt64(out var longKey))
-                {
-                    return longKey;
-                }
-                break;
-            case CursorKeyKind.Int when element.ValueKind == JsonValueKind.Number:
-                if (element.TryGetInt32(out var intKey))
-                {
-                    return intKey;
-                }
-                break;
-            case CursorKeyKind.Text when element.ValueKind == JsonValueKind.String:
-                return element.GetString()!;
-        }
-
-        throw new InvalidPageCursorException($"Cursor keyset value {index} is not a valid {kind} value.");
-    }
+                    ) => DateTime.SpecifyKind(utc.ToUniversalTime(), DateTimeKind.Utc),
+            CursorKeyKind.Long when element.ValueKind == JsonValueKind.Number && element.TryGetInt64(out var longKey) => longKey,
+            CursorKeyKind.Int when element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out var intKey) => intKey,
+            CursorKeyKind.Text when element.ValueKind == JsonValueKind.String => element.GetString()!,
+            _ => throw new InvalidPageCursorException($"Cursor keyset value {index} is not a valid {kind} value."),
+        };
 
     private static void RequireNumber(JsonElement root, string property, int expected, string label)
     {

@@ -1,4 +1,5 @@
 using System.Reflection;
+using Acta.Tests.Runtime;
 using Xunit;
 
 namespace Acta.Tests.Abstractions;
@@ -29,7 +30,7 @@ public sealed class CronTests
     public void Constant_is_a_valid_and_satisfiable_cron_expression(string name, string expression)
     {
         var anchor = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var next = NextOccurrenceCalculator.Next(expression, timeZone: null, ScheduleExpressionKindCode.Cron, anchor);
+        var next = NativeSchedule.Next(expression, timeZone: null, ScheduleExpressionKindCode.Cron, anchor);
         Assert.True(next is not null, $"Cron.{name} ('{expression}') produced no next occurrence.");
     }
 }

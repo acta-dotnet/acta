@@ -45,7 +45,7 @@ internal sealed class CliCommandHost(CliInvocation invocation, IServiceProvider 
         {
             await error.WriteLineAsync(parseError);
             CliOutput.WriteUsage(error, invocation.Namespaces);
-            return 64;
+            return CliCommandRunner.ExitUsage;
         }
 
         try
@@ -67,7 +67,7 @@ internal sealed class CliCommandHost(CliInvocation invocation, IServiceProvider 
                 }
 
                 CliOutput.WriteMigrate(output, schema, applied, ledger, deployed, command.Json);
-                return deployed.Any(d => d.Refused) ? 1 : 0;
+                return deployed.Any(d => d.Refused) ? CliCommandRunner.ExitRejected : CliCommandRunner.ExitOk;
             }
 
             if (command.Verb == CliVerb.Deploy)
@@ -77,7 +77,7 @@ internal sealed class CliCommandHost(CliInvocation invocation, IServiceProvider 
                     .GetRequiredService<CatalogDeployer>()
                     .DeployAsync(command.Force, command.DryRun, ct);
                 CliOutput.WriteDeploy(output, ledger, deployed, command.DryRun, command.Json);
-                return deployed.Any(d => d.Refused) ? 1 : 0;
+                return deployed.Any(d => d.Refused) ? CliCommandRunner.ExitRejected : CliCommandRunner.ExitOk;
             }
 
             var runner = new CliCommandRunner(
@@ -94,23 +94,23 @@ internal sealed class CliCommandHost(CliInvocation invocation, IServiceProvider 
         }
         catch (OperationCanceledException)
         {
-            return 130;
+            return CliCommandRunner.ExitCancelled;
         }
         catch (LedgerMismatchException ex)
         {
             // A target addressed to another ledger is the operator's input, refused as a malformed one is.
             await error.WriteLineAsync(ex.Message);
-            return 64;
+            return CliCommandRunner.ExitUsage;
         }
         catch (Exception ex) when (command.IsRead && services.GetService<ISqlDialect>()?.IsSchemaMissing(ex) == true)
         {
             await error.WriteLineAsync("not provisioned; run `<app> jobs migrate`");
-            return 1;
+            return CliCommandRunner.ExitRejected;
         }
         catch (Exception ex)
         {
             await error.WriteLineAsync(string.IsNullOrEmpty(ex.Message) ? ex.GetType().Name : ex.Message);
-            return 1;
+            return CliCommandRunner.ExitRejected;
         }
     }
 

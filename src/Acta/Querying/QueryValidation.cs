@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Acta;
 
 /// <summary>
@@ -22,6 +24,8 @@ internal static class QueryValidation
     public static string? ValidateExtendedName(string? value, string paramName) =>
         string.IsNullOrWhiteSpace(value) ? null : Canonicalize(value, paramName, NameSyntax.ExtendedMaxLength);
 
+    private static readonly SearchValues<char> FragmentChars = SearchValues.Create("abcdefghijklmnopqrstuvwxyz0123456789-.");
+
     /// <summary>
     /// Validates an optional fragment of a name, such as a namespace or a job name under its cap, trimmed and folded to
     /// lowercase like every name, or null when it is blank. Looser than a name: a fragment may be partial and match
@@ -42,15 +46,9 @@ internal static class QueryValidation
             throw new InvalidQueryException($"{paramName} must be at most {maxLength} characters.");
         }
 
-        foreach (var ch in value)
-        {
-            if (!char.IsAsciiLetterLower(ch) && !char.IsAsciiDigit(ch) && ch != '-' && ch != '.')
-            {
-                throw new InvalidQueryException($"{paramName} must contain only lowercase kebab characters (a-z, 0-9, '-') and '.'.");
-            }
-        }
-
-        return value;
+        return value.AsSpan().ContainsAnyExcept(FragmentChars)
+            ? throw new InvalidQueryException($"{paramName} must contain only lowercase kebab characters (a-z, 0-9, '-') and '.'.")
+            : value;
     }
 
     /// <summary>

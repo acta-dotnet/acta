@@ -14,18 +14,8 @@ public sealed class JobRequestBuilder
 {
     private readonly string _jobNamespace;
     private readonly string _jobName;
+    private readonly JobEnqueueOptionsBuilder _options = new();
     private JobPayload _input;
-    private string? _idempotencyKey;
-    private string? _correlationKey;
-    private string? _concurrencyKey;
-    private string? _lane;
-    private JobPriorityCode? _priority;
-    private DateTime? _nextRunAtUtc;
-    private int? _delaySeconds;
-    private long? _parentId;
-    private string? _tenantName;
-    private bool _overrideParentTenant;
-    private readonly Dictionary<string, TagInput> _tags = new(StringComparer.Ordinal);
 
     private JobRequestBuilder(string jobNamespace, string jobName)
     {
@@ -101,8 +91,7 @@ public sealed class JobRequestBuilder
     /// </summary>
     public JobRequestBuilder IdempotencyKey(string idempotencyKey)
     {
-        idempotencyKey = Acta.IdempotencyKey.Canonicalize(idempotencyKey, nameof(idempotencyKey));
-        _idempotencyKey = idempotencyKey;
+        _options.IdempotencyKey(idempotencyKey);
         return this;
     }
 
@@ -112,7 +101,7 @@ public sealed class JobRequestBuilder
     /// </summary>
     public JobRequestBuilder CorrelationKey(string correlationKey)
     {
-        _correlationKey = KeySyntax.Canonicalize(correlationKey, nameof(correlationKey), NameSyntax.DefaultMaxLength);
+        _options.CorrelationKey(correlationKey);
         return this;
     }
 
@@ -124,8 +113,7 @@ public sealed class JobRequestBuilder
     /// </summary>
     public JobRequestBuilder ConcurrencyKey(string concurrencyKey)
     {
-        concurrencyKey = KeySyntax.Canonicalize(concurrencyKey, nameof(concurrencyKey));
-        _concurrencyKey = concurrencyKey;
+        _options.ConcurrencyKey(concurrencyKey);
         return this;
     }
 
@@ -136,7 +124,7 @@ public sealed class JobRequestBuilder
     /// </summary>
     public JobRequestBuilder Lane(string lane)
     {
-        _lane = NameSyntax.Canonicalize(lane, nameof(lane), NameSyntax.ExtendedMaxLength, reserveSystem: true);
+        _options.Lane(lane);
         return this;
     }
 
@@ -146,7 +134,7 @@ public sealed class JobRequestBuilder
     /// </summary>
     public JobRequestBuilder Priority(JobPriorityCode priority)
     {
-        _priority = priority;
+        _options.Priority(priority);
         return this;
     }
 
@@ -157,8 +145,7 @@ public sealed class JobRequestBuilder
     /// </summary>
     public JobRequestBuilder NextRunAt(DateTimeOffset utc)
     {
-        _nextRunAtUtc = utc.UtcDateTime;
-        _delaySeconds = null;
+        _options.NextRunAt(utc);
         return this;
     }
 
@@ -170,8 +157,7 @@ public sealed class JobRequestBuilder
     /// </summary>
     public JobRequestBuilder Delayed(TimeSpan delay)
     {
-        _delaySeconds = DurationSyntax.ToWholeSeconds(delay, nameof(delay));
-        _nextRunAtUtc = null;
+        _options.Delayed(delay);
         return this;
     }
 
@@ -182,8 +168,7 @@ public sealed class JobRequestBuilder
     /// </summary>
     public JobRequestBuilder ParentJobId(long parentJobId)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(parentJobId);
-        _parentId = parentJobId;
+        _options.ParentJobId(parentJobId);
         return this;
     }
 
@@ -195,8 +180,7 @@ public sealed class JobRequestBuilder
     /// </summary>
     public JobRequestBuilder TenantName(string tenantName, bool overrideParent = false)
     {
-        _tenantName = NameSyntax.Canonicalize(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
-        _overrideParentTenant = overrideParent;
+        _options.TenantName(tenantName, overrideParent);
         return this;
     }
 
@@ -212,12 +196,7 @@ public sealed class JobRequestBuilder
     /// </summary>
     public JobRequestBuilder Tag(string name, string? value = null)
     {
-        name = NameSyntax.Canonicalize(name, nameof(name), NameSyntax.ExtendedMaxLength, reserveSystem: true);
-        if (value is { } tagValue)
-        {
-            TextLimits.ValidateDisplayValue(tagValue, nameof(value), NameSyntax.ExtendedMaxLength);
-        }
-        _tags[name] = new TagInput(name, value);
+        _options.Tag(name, value);
         return this;
     }
 
@@ -246,38 +225,22 @@ public sealed class JobRequestBuilder
     /// </summary>
     public EnqueueJobRequest Build()
     {
+        var options = _options.Build();
         return new EnqueueJobRequest(
             JobNamespace: _jobNamespace,
             JobName: _jobName,
             Input: _input,
-            IdempotencyKey: _idempotencyKey,
-            CorrelationKey: _correlationKey,
-            Priority: _priority
-        )
-        {
-            Tags = SnapshotTags(),
-            ConcurrencyKey = _concurrencyKey,
-            Lane = _lane,
-            NextRunAtUtc = _nextRunAtUtc,
-            DelaySeconds = _delaySeconds,
-            ParentJobId = _parentId,
-            TenantName = _tenantName,
-            OverrideParentTenant = _overrideParentTenant,
-        };
-    }
-
-    private TagInput[]? SnapshotTags()
-    {
-        if (_tags.Count == 0)
-        {
-            return null;
-        }
-        var snapshot = new TagInput[_tags.Count];
-        var i = 0;
-        foreach (var tag in _tags.Values)
-        {
-            snapshot[i++] = tag;
-        }
-        return snapshot;
+            IdempotencyKey: options.IdempotencyKey,
+            CorrelationKey: options.CorrelationKey,
+            ConcurrencyKey: options.ConcurrencyKey,
+            Priority: options.Priority,
+            NextRunAtUtc: options.NextRunAtUtc,
+            DelaySeconds: options.DelaySeconds,
+            Tags: options.Tags?.ToArray(),
+            ParentJobId: options.ParentJobId,
+            TenantName: options.TenantName,
+            OverrideParentTenant: options.OverrideParentTenant,
+            Lane: options.Lane
+        );
     }
 }
