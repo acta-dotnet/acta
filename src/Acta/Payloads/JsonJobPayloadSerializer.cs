@@ -191,4 +191,5 @@ internal sealed class BareRefJsonConverter<TRef>(JsonConverter<TRef> printed, Fu
 [JsonSerializable(typeof(JobRef))]
 [JsonSerializable(typeof(WorkerRef))]
 [JsonSerializable(typeof(AlertRef))]
+[JsonSerializable(typeof(LedgerRef))]
 internal sealed partial class ActaSystemJobJsonContext : JsonSerializerContext;
