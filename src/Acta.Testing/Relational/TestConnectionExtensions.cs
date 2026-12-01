@@ -1,5 +1,3 @@
-using System.Data.Common;
-
 namespace Acta.Testing;
 
 /// <summary>
@@ -37,7 +35,7 @@ internal static class TestConnectionExtensions
                 );
                 foreach (var (name, value) in parameters)
                 {
-                    AddParameter(cmd, db.Provider, name, value);
+                    cmd.AddParameter(name, value, value?.GetType() ?? typeof(object), db.Provider);
                 }
                 var affected = await cmd.ExecuteNonQueryAsync(token);
                 await transaction.CommitAsync(token);
@@ -45,13 +43,4 @@ internal static class TestConnectionExtensions
             },
             ct
         );
-
-    private static void AddParameter(DbCommand cmd, DbProvider provider, string name, object? value)
-    {
-        var p = cmd.CreateParameter();
-        p.ParameterName = name;
-        p.Value = DbValueCoercion.Coerce(value, value?.GetType() ?? typeof(object), provider);
-        DbValueCoercion.ApplyType(p, value?.GetType() ?? typeof(object), provider);
-        cmd.Parameters.Add(p);
-    }
 }

@@ -42,67 +42,56 @@ internal sealed class DbFrom<TEntity>
         return this;
     }
 
-    public async Task<IReadOnlyList<TEntity>> ToListAsync(CancellationToken ct)
-    {
-        var (conn, cmd) = await BuildCommand(ct);
-        await using (conn)
-        await using (cmd)
-        await using (var reader = await cmd.ExecuteReaderAsync(ct))
-        {
-            var list = new List<TEntity>();
-            while (await reader.ReadAsync(ct))
+    public Task<IReadOnlyList<TEntity>> ToListAsync(CancellationToken ct) =>
+        RunAsync<IReadOnlyList<TEntity>>(
+            AppendSelect,
+            async (cmd, token) =>
             {
-                list.Add(EntityBinder.Bind<TEntity>(reader));
-            }
-            return list;
-        }
-    }
+                await using var reader = await cmd.ExecuteReaderAsync(token);
+                var list = new List<TEntity>();
+                while (await reader.ReadAsync(token))
+                {
+                    list.Add(EntityBinder.Bind<TEntity>(reader));
+                }
+                return list;
+            },
+            ct
+        );
 
-    public async Task<TEntity?> SingleOrDefaultAsync(CancellationToken ct)
-    {
-        var (conn, cmd) = await BuildCommand(ct);
-        await using (conn)
-        await using (cmd)
-        await using (var reader = await cmd.ExecuteReaderAsync(ct))
-        {
-            if (!await reader.ReadAsync(ct))
+    public Task<TEntity?> SingleOrDefaultAsync(CancellationToken ct) =>
+        RunAsync<TEntity?>(
+            AppendSelect,
+            async (cmd, token) =>
             {
-                return null;
-            }
-            var first = EntityBinder.Bind<TEntity>(reader);
-            return await reader.ReadAsync(ct)
-                ? throw new InvalidOperationException($"SingleOrDefaultAsync on {typeof(TEntity).Name} matched more than one row.")
-                : first;
-        }
-    }
+                await using var reader = await cmd.ExecuteReaderAsync(token);
+                if (!await reader.ReadAsync(token))
+                {
+                    return null;
+                }
+                var first = EntityBinder.Bind<TEntity>(reader);
+                return await reader.ReadAsync(token)
+                    ? throw new InvalidOperationException($"SingleOrDefaultAsync on {typeof(TEntity).Name} matched more than one row.")
+                    : first;
+            },
+            ct
+        );
 
-    public async Task<int> CountAsync(CancellationToken ct)
-    {
-        await using var conn = await _session.OpenConnectionAsync(ct);
-        await using var cmd = conn.CreateCommand();
-        var sb = new StringBuilder();
-        sb.Append("SELECT COUNT(*) FROM ").Append(QualifyTable());
-        AppendWhere(sb, cmd);
-        cmd.CommandText = sb.ToString();
-        var result = await cmd.ExecuteScalarAsync(ct);
-        return Convert.ToInt32(result, CultureInfo.InvariantCulture);
-    }
+    public Task<int> CountAsync(CancellationToken ct) =>
+        RunAsync(
+            (sb, _) => sb.Append("SELECT COUNT(*) FROM ").Append(QualifyTable()),
+            async (cmd, token) => Convert.ToInt32(await cmd.ExecuteScalarAsync(token), CultureInfo.InvariantCulture),
+            ct
+        );
 
     /// <summary>
     /// Update only the columns assigned in <paramref name="set"/> (a <c>() =&gt; new T { Col = value }</c>
     /// member-init) for rows matching the accumulated <see cref="Where"/> filter. Returns the number of
     /// rows affected. A write with no filter throws.
     /// </summary>
-    public Task<int> UpdateOnlyAsync(Expression<Func<TEntity>> set, CancellationToken ct)
-    {
-        RequireFilter();
-        return _session.RunWithRetryAsync(
-            async token =>
+    public Task<int> UpdateOnlyAsync(Expression<Func<TEntity>> set, CancellationToken ct) =>
+        WriteAsync(
+            (sb, cmd) =>
             {
-                await using var conn = await _session.OpenConnectionAsync(token);
-                await using var cmd = conn.CreateCommand();
-                var sb = new StringBuilder();
-
                 var seek = SeeksKeys();
                 sb.Append("UPDATE ").Append(seek ? SeekAlias : QualifyTable()).Append(" SET ");
                 DbSetClauseBuilder.Append(set.Body, _entity, _session.Provider, sb, cmd);
@@ -110,39 +99,23 @@ internal sealed class DbFrom<TEntity>
                 {
                     sb.Append(" FROM ").Append(QualifyTable()).Append(SeekHint);
                 }
-                AppendWhere(sb, cmd);
-
-                cmd.CommandText = sb.ToString();
-                return await cmd.ExecuteNonQueryAsync(token);
             },
             ct
         );
-    }
 
     /// <summary>
     /// Delete rows matching the accumulated <see cref="Where"/> filter. Returns the number of rows
     /// affected. A write with no filter throws.
     /// </summary>
-    public Task<int> DeleteAsync(CancellationToken ct)
-    {
-        RequireFilter();
-        return _session.RunWithRetryAsync(
-            async token =>
+    public Task<int> DeleteAsync(CancellationToken ct) =>
+        WriteAsync(
+            (sb, _) =>
             {
-                await using var conn = await _session.OpenConnectionAsync(token);
-                await using var cmd = conn.CreateCommand();
-                var sb = new StringBuilder();
-
                 var seek = SeeksKeys();
                 sb.Append(seek ? $"DELETE {SeekAlias} FROM " : "DELETE FROM ").Append(QualifyTable()).Append(seek ? SeekHint : "");
-                AppendWhere(sb, cmd);
-
-                cmd.CommandText = sb.ToString();
-                return await cmd.ExecuteNonQueryAsync(token);
             },
             ct
         );
-    }
 
     /// <summary>
     /// Insert <paramref name="entity"/>, omitting the DB-assigned identity column and any server-default
@@ -186,16 +159,7 @@ internal sealed class DbFrom<TEntity>
             columns.Add(col);
         }
 
-        sb.Append("INSERT INTO ").Append(QualifyTable()).Append(" (");
-        for (var i = 0; i < columns.Count; i++)
-        {
-            if (i > 0)
-            {
-                sb.Append(", ");
-            }
-            sb.Append(columns[i].Name);
-        }
-        sb.Append(')');
+        sb.Append("INSERT INTO ").Append(QualifyTable()).Append(" (").AppendJoin(", ", columns.Select(c => c.Name)).Append(')');
 
         if (identity is not null && _session.Provider == DbProvider.SqlServer)
         {
@@ -212,11 +176,7 @@ internal sealed class DbFrom<TEntity>
             var name = "@i" + i.ToString(CultureInfo.InvariantCulture);
             sb.Append(name);
             var (value, clrType) = ReadProperty(entity, columns[i].ClrPropertyName);
-            var p = cmd.CreateParameter();
-            p.ParameterName = name;
-            p.Value = DbValueCoercion.Coerce(value, clrType, _session.Provider);
-            DbValueCoercion.ApplyType(p, clrType, _session.Provider);
-            cmd.Parameters.Add(p);
+            cmd.AddParameter(name, value, clrType, _session.Provider);
         }
         sb.Append(')');
 
@@ -255,40 +215,31 @@ internal sealed class DbFrom<TEntity>
         return (pi.GetValue(entity), pi.PropertyType);
     }
 
-    private async Task<(DbConnection conn, DbCommand cmd)> BuildCommand(CancellationToken ct)
+    /// <summary>A write under the session's transient-conflict retry, each attempt on a connection of its own.</summary>
+    private Task<int> WriteAsync(Action<StringBuilder, DbCommand> head, CancellationToken ct)
     {
-        var conn = await _session.OpenConnectionAsync(ct);
-        DbCommand? cmd = null;
-        try
-        {
-            cmd = conn.CreateCommand();
-            var sb = new StringBuilder();
-
-            sb.Append("SELECT ");
-            for (var i = 0; i < _entity.Columns.Count; i++)
-            {
-                if (i > 0)
-                {
-                    sb.Append(", ");
-                }
-                sb.Append(_entity.Columns[i].Name);
-            }
-            sb.Append(" FROM ").Append(QualifyTable());
-            AppendWhere(sb, cmd);
-
-            cmd.CommandText = sb.ToString();
-            return (conn, cmd);
-        }
-        catch
-        {
-            if (cmd is not null)
-            {
-                await cmd.DisposeAsync();
-            }
-            await conn.DisposeAsync();
-            throw;
-        }
+        RequireFilter();
+        return _session.RunWithRetryAsync(token => RunAsync(head, static (cmd, t) => cmd.ExecuteNonQueryAsync(t), token), ct);
     }
+
+    /// <summary>Runs the statement <paramref name="head"/> starts and the accumulated filter ends, on a connection of its own.</summary>
+    private async Task<T> RunAsync<T>(
+        Action<StringBuilder, DbCommand> head,
+        Func<DbCommand, CancellationToken, Task<T>> run,
+        CancellationToken ct
+    )
+    {
+        await using var conn = await _session.OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        var sb = new StringBuilder();
+        head(sb, cmd);
+        AppendWhere(sb, cmd);
+        cmd.CommandText = sb.ToString();
+        return await run(cmd, ct);
+    }
+
+    private void AppendSelect(StringBuilder sb, DbCommand _) =>
+        sb.Append("SELECT ").AppendJoin(", ", _entity.Columns.Select(c => c.Name)).Append(" FROM ").Append(QualifyTable());
 
     private void AppendWhere(StringBuilder sb, DbCommand cmd)
     {
@@ -516,10 +467,7 @@ internal sealed class WhereVisitor(
     {
         var name = "@p" + ParamCounter.ToString(CultureInfo.InvariantCulture);
         ParamCounter++;
-        var p = command.CreateParameter();
-        p.ParameterName = name;
-        p.Value = DbValueCoercion.Coerce(value, clrType, provider);
-        DbValueCoercion.ApplyType(p, clrType, provider);
+        var p = command.AddParameter(name, value, clrType, provider);
         // SQL Server binds a string as nvarchar, and comparing a varchar column to it converts the column, so the
         // read scans the table; with read-committed snapshot off that scan share-locks every page it passes. The size
         // never falls below the value's, so a longer value is compared whole, never cut to the column's width.
@@ -528,7 +476,6 @@ internal sealed class WhereVisitor(
             p.DbType = System.Data.DbType.AnsiString;
             p.Size = column.Size is { } width && text.Length <= 8000 ? Math.Max(width, text.Length) : -1;
         }
-        command.Parameters.Add(p);
         return name;
     }
 }
@@ -588,11 +535,7 @@ internal static class DbSetClauseBuilder
             sb.Append(col.Name).Append(" = ").Append(name);
 
             var value = Expression.Lambda(assign.Expression).Compile().DynamicInvoke();
-            var p = cmd.CreateParameter();
-            p.ParameterName = name;
-            p.Value = DbValueCoercion.Coerce(value, assign.Expression.Type, provider);
-            DbValueCoercion.ApplyType(p, assign.Expression.Type, provider);
-            cmd.Parameters.Add(p);
+            cmd.AddParameter(name, value, assign.Expression.Type, provider);
         }
     }
 

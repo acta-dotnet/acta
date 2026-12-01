@@ -77,4 +77,21 @@ internal static class DbValueCoercion
             parameter.DbType = System.Data.DbType.DateTime2;
         }
     }
+
+    /// <summary>Adds <paramref name="value"/> to the command as <paramref name="name"/>, coerced and typed as above.</summary>
+    public static System.Data.Common.DbParameter AddParameter(
+        this System.Data.Common.DbCommand command,
+        string name,
+        object? value,
+        Type clrType,
+        DbProvider provider
+    )
+    {
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.Value = Coerce(value, clrType, provider);
+        ApplyType(parameter, clrType, provider);
+        command.Parameters.Add(parameter);
+        return parameter;
+    }
 }

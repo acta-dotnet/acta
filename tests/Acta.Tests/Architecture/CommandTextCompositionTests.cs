@@ -109,11 +109,8 @@ public sealed class CommandTextCompositionTests
         // executes SQL the test author wrote. Neither has an untrusted caller - the caller is the
         // test - and both bind every value through DbValueCoercion as a DbParameter, so no value is
         // ever concatenated into the text even here.
-        ["Acta.Testing/Relational/DbSessionQueryExtensions.cs::CountAsync"] = (1, "generated column metadata, values parameterized"),
-        ["Acta.Testing/Relational/DbSessionQueryExtensions.cs::UpdateOnlyAsync"] = (1, "generated column metadata, values parameterized"),
-        ["Acta.Testing/Relational/DbSessionQueryExtensions.cs::DeleteAsync"] = (1, "generated column metadata, values parameterized"),
+        ["Acta.Testing/Relational/DbSessionQueryExtensions.cs::RunAsync"] = (1, "generated column metadata, values parameterized"),
         ["Acta.Testing/Relational/DbSessionQueryExtensions.cs::InsertCoreAsync"] = (1, "generated column metadata, values parameterized"),
-        ["Acta.Testing/Relational/DbSessionQueryExtensions.cs::BuildCommand"] = (1, "generated column metadata, values parameterized"),
         ["Acta.Testing/Relational/TestConnectionExtensions.cs::ExecuteRawAsync"] = (1, "spec-authored raw SQL, {schema} substitution only"),
     };
 
