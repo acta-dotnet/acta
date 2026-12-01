@@ -53,10 +53,16 @@ public static class SqlServerOutboxStagingExtensions
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = sql;
+        AddParameters(command.Parameters, row);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        return new JobRef(row.JobRef);
+    }
 
-        var p = command.Parameters;
+    /// <summary>The insert's parameters, each declared as the outbox column it writes.</summary>
+    internal static void AddParameters(DbParameterCollection p, OutboxStagingValues row)
+    {
         p.Add(new SqlParameter("@job_ref", SqlDbType.UniqueIdentifier) { Value = row.JobRef });
-        p.Add(new SqlParameter("@namespace_name", SqlDbType.VarChar, 64) { Value = row.JobNamespace });
+        p.Add(new SqlParameter("@namespace_name", SqlDbType.VarChar, 128) { Value = row.JobNamespace });
         p.Add(new SqlParameter("@job_name", SqlDbType.VarChar, 128) { Value = row.JobName });
         p.Add(new SqlParameter("@input_format_id", SqlDbType.TinyInt) { Value = row.InputFormatId });
         p.Add(new SqlParameter("@input", SqlDbType.VarBinary, -1) { Value = (object?)row.Input ?? DBNull.Value });
@@ -69,8 +75,5 @@ public static class SqlServerOutboxStagingExtensions
         p.Add(new SqlParameter("@delay_seconds", SqlDbType.Int) { Value = (object?)row.DelaySeconds ?? DBNull.Value });
         p.Add(new SqlParameter("@tenant_name", SqlDbType.VarChar, 128) { Value = (object?)row.TenantName ?? DBNull.Value });
         p.Add(new SqlParameter("@meta", SqlDbType.NVarChar, -1) { Value = (object?)row.Meta ?? DBNull.Value });
-
-        await command.ExecuteNonQueryAsync(cancellationToken);
-        return new JobRef(row.JobRef);
     }
 }
