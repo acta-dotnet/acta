@@ -11,11 +11,11 @@ internal static class OutboxSlot
     /// </summary>
     public static async ValueTask<GetJobResponse?> FindAsync(
         GetJobIdBySlotHandler slots,
-        IJobs jobs,
+        GetJobHandler getJob,
         string jobNamespace,
         CancellationToken ct
     ) =>
         await slots.HandleAsync(new GetJobIdBySlotQuery(jobNamespace, JobName), ct) is { } slot
-            ? await jobs.GetAsync(JobLookup.ById(slot.JobId), ct)
+            ? await getJob.HandleAsync(new GetJobQuery(JobLookup.ById(slot.JobId)), ct)
             : null;
 }

@@ -10,8 +10,8 @@ namespace Acta;
 internal sealed class ListOutboxSourcesHandler(
     GetJobIdBySlotHandler getJobIdBySlot,
     GetJobCheckpointValueHandler getJobCheckpointValue,
-    IJobs jobs,
-    INamespaces namespaces,
+    GetJobHandler getJob,
+    ListNamespacesHandler listNamespaces,
     OutboxRelayRegistry? registry = null
 )
 {
@@ -30,7 +30,7 @@ internal sealed class ListOutboxSourcesHandler(
         }
         else
         {
-            var page = await namespaces.ListAsync(new ListNamespacesQuery(PageSize: pageSize, Cursor: query.Cursor), ct);
+            var page = await listNamespaces.HandleAsync(new ListNamespacesQuery(PageSize: pageSize, Cursor: query.Cursor), ct);
             (names, nextCursor, hasMore) = ([.. page.Items.Select(item => item.JobNamespace)], page.NextCursor, page.HasMore);
         }
 
@@ -48,7 +48,7 @@ internal sealed class ListOutboxSourcesHandler(
 
     private async ValueTask<ListOutboxSourcesItem?> ComposeAsync(string jobNamespace, CancellationToken ct)
     {
-        if (await OutboxSlot.FindAsync(getJobIdBySlot, jobs, jobNamespace, ct) is not { } slot)
+        if (await OutboxSlot.FindAsync(getJobIdBySlot, getJob, jobNamespace, ct) is not { } slot)
         {
             return null;
         }

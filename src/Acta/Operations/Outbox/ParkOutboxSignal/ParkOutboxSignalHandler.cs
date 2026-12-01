@@ -10,7 +10,7 @@ namespace Acta;
 internal sealed class ParkOutboxSignalHandler(
     IDbSession session,
     GetJobIdBySlotHandler getJobIdBySlot,
-    IJobs jobs,
+    GetJobHandler getJob,
     IActaClock clock,
     IOptions<JobsOptions> options,
     GetOutboxSignalHandler getSignal,
@@ -59,7 +59,7 @@ internal sealed class ParkOutboxSignalHandler(
             await getLedger.CheckAsync(jobRef, ct);
         }
 
-        if (await OutboxSlot.FindAsync(getJobIdBySlot, jobs, jobNamespace, ct) is not { } slot)
+        if (await OutboxSlot.FindAsync(getJobIdBySlot, getJob, jobNamespace, ct) is not { } slot)
         {
             return (ControlAction.NotFound, null);
         }
