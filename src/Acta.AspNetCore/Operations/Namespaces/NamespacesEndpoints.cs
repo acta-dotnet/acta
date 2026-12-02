@@ -69,7 +69,7 @@ internal static class NamespacesEndpoints
             "Suspend the namespace: new work is rejected at enqueue",
             options,
             ActaApiJsonContext.Relaxed.SuspendNamespaceRequest,
-            "Invalid namespace jobNamespace.",
+            "Invalid namespace name.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Name,
             static (call, name) => call.Jobs.Namespaces.SuspendAsync(name, call.ReasonMessage, call.Actor, call.Ct)
@@ -80,7 +80,7 @@ internal static class NamespacesEndpoints
             "Resume a suspended namespace",
             options,
             ActaApiJsonContext.Relaxed.ResumeNamespaceRequest,
-            "Invalid namespace jobNamespace.",
+            "Invalid namespace name.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Name,
             static (call, name) => call.Jobs.Namespaces.ResumeAsync(name, call.ReasonMessage, call.Actor, call.Ct)

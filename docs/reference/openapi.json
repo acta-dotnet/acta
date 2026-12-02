@@ -3447,7 +3447,7 @@
                   "suspendNamespace": {
                     "value": {
                       "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
-                      "title": "Invalid namespace jobNamespace.",
+                      "title": "Invalid namespace name.",
                       "status": 400,
                       "detail": "Identifier 'bad key' is not kebab-case or dotted-kebab (each segment must match `[a-z][a-z0-9-]*`). (Parameter 'jobNamespace')"
                     }
@@ -3648,7 +3648,7 @@
                   "resumeNamespace": {
                     "value": {
                       "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
-                      "title": "Invalid namespace jobNamespace.",
+                      "title": "Invalid namespace name.",
                       "status": 400,
                       "detail": "Identifier 'bad key' is not kebab-case or dotted-kebab (each segment must match `[a-z][a-z0-9-]*`). (Parameter 'jobNamespace')"
                     }
