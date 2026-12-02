@@ -261,11 +261,11 @@
             <li><b>proof-id</b><span class="v">variable</span><span class="d">Created once and stored for this job. Every retry, child job, approval request, and publication uses the same proof identity.</span></li>
             <li><b>prepare</b><span class="v">parallel children</span><span class="d">Both children read the same immutable manuscript revision independently. PDF creation and reference validation must both succeed before review is requested.</span></li>
             <li><b>request-review</b><span class="v">step</span><span class="d">Creates the review request after preparation completes. Its operation key is the proof ID, so replay cannot create a second request.</span></li>
-            <li><b>author / editor</b><span class="v">signal waits</span><span class="d">Each reviewer has 14 days from when their wait first begins. The stored deadline survives retries and restarts. The job releases its worker while waiting; a timed-out wait brings no approval, which cancels the job and prevents publication. Both approvals must name this proof ID.</span></li>
+            <li><b>author / editor</b><span class="v">signal waits</span><span class="d">Each reviewer has 14 days from when their wait begins, and the stored deadline survives retries and restarts. The job holds no worker while it waits. A wait that times out, or an approval of another proof, cancels the job.</span></li>
             <li><b>publish</b><span class="v">step</span><span class="d">Publishes the exact stored PDF that was approved. The publishing adapter must be idempotent by proof ID.</span></li>
           </ol>
         </div>
-        <p class="hint"><b>Application contract.</b> One job handles one immutable manuscript revision. <code>ProofApproval</code> carries <code>ProofId</code> and <code>Approved</code>. The PDF child stores a complete, immutable artifact before succeeding; the reference checker fails its child job if validation does not pass. Corrections start a new proof workflow. Review and publication adapters must deduplicate by proof ID. The 14-day timeout is an illustrative policy for each reviewer separately, not one deadline for the whole approval process.</p>
+        <p class="hint"><b>Application contract.</b> One job handles one manuscript revision, and a correction starts a new job. The review and publication adapters deduplicate by proof ID.</p>
         <div class="actions">
           <a class="button primary" href="/how-it-works#steps">Explore durable workflows</a>
           <a class="button" href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/215-map-wait-children">Run the fan-out lab</a>
