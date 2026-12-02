@@ -1,5 +1,8 @@
+using Acta;
 using Acta.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+
+[assembly: JobNamespace("entity-framework-core")]
 
 namespace Acta.Tests.EntityFrameworkCore;
 

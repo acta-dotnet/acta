@@ -1,6 +1,8 @@
 using System.Text.Json.Serialization;
 using Acta;
 
+[assembly: JobNamespace("anvil")]
+
 namespace Anvil;
 
 // The five stable job shapes behind Anvil's named workloads.

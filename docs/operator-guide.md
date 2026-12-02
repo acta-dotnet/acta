@@ -1330,14 +1330,14 @@ Every verb but `migrate` expects a provisioned schema, and only `deploy` writes 
 `CS0246: The type or namespace name 'ShippingJobs' could not be found` on the `j.AddWorker<...>` line
 means the generated manifest exists but is not in scope, or has another name. The generator names it
 from the namespace the project declares plus `Jobs` (`[assembly: JobNamespace("shipping")]` gives
-`ShippingJobs`), and for a project that declares none from the last segment of its `RootNamespace`
-(`Acme.Shipping.Web` gives `WebJobs`). It emits it into the root namespace, while top-level statements
-live in the global namespace.
+`ShippingJobs`), and emits it into the project's root namespace, while top-level statements live in the
+global namespace. A project with jobs and no `[assembly: JobNamespace]` line gets no manifest: the build
+reports `ACTA0154` first, and adding the line it names clears both errors.
 
 Add `using <RootNamespace>;` at the top of `Program.cs`, or fully qualify the type. If the name
 still surprises you, check the `[assembly: JobNamespace]` line and the `RootNamespace` property in the
-project file; a name that already ends in `Jobs` gets `Manifest` appended instead, so `Acme.Jobs` gives
-`JobsManifest`. A build with no `[Job]` methods at all generates no manifest, and the same
+project file; a name that already ends in `Jobs` gets `Manifest` appended instead, so `"test-jobs"` gives
+`TestJobsManifest`. A build with no `[Job]` methods at all generates no manifest, and the same
 error then means the attribute is missing, not the `using`.
 
 ## SQL recipes

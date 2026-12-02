@@ -4,8 +4,8 @@ using static Acta.Tests.Generators.ManifestGeneratorDiagnosticTests;
 namespace Acta.Tests.Generators;
 
 /// <summary>
-/// The namespace a project's jobs run in is a compile-time fact: <c>[assembly: JobNamespace]</c> names it, or it is
-/// <c>"default"</c>; the manifest is named for it and carries it, every generated call carries it, and the manifest
+/// The namespace a project's jobs run in is a compile-time fact that <c>[assembly: JobNamespace]</c> names, and a project
+/// with jobs declares it; the manifest is named for it and carries it, every generated call carries it, and the manifest
 /// registers itself from a module initializer so an input finds its job with no registration call.
 /// </summary>
 public sealed class ManifestNamespaceTests
@@ -23,14 +23,10 @@ public sealed class ManifestNamespaceTests
         }
         """;
 
-    /// <summary>The handler in a project that declares <paramref name="name"/> as its namespace.</summary>
-    private static string Declaring(string name) =>
-        Handler.Replace("namespace GenTests;", $"[assembly: JobNamespace(\"{name}\")]\nnamespace GenTests;");
-
     [Fact]
     public void A_declared_namespace_names_the_manifest_and_rides_every_call()
     {
-        var result = RunGenerator(Declaring("orders.eu-west"), "GenTests", out var compilation);
+        var result = RunGenerator(Handler, "GenTests", out var compilation, jobNamespace: "orders.eu-west");
 
         Assert.Empty(result.Diagnostics);
         AssertCompilesCleanly(compilation);
@@ -43,44 +39,101 @@ public sealed class ManifestNamespaceTests
     }
 
     [Fact]
-    public void A_project_that_declares_none_keeps_its_area_name_and_runs_in_default()
+    public void A_project_with_jobs_that_declares_no_namespace_errors_ACTA0154_and_generates_no_manifest()
     {
-        var source = Assert.Single(RunGenerator(Handler, "GenTests").GeneratedTrees).ToString();
+        var result = RunGenerator(Handler, "GenTests", jobNamespace: null);
 
-        Assert.Contains("public sealed class GenTestsJobs : global::Acta.IJobManifest", source);
-        Assert.Contains("JobNamespace: \"default\",", source);
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(("ACTA0154", Microsoft.CodeAnalysis.DiagnosticSeverity.Error), (diagnostic.Id, diagnostic.Severity));
+        Assert.Equal(
+            "This project has jobs and declares no namespace. Add [assembly: JobNamespace(\"...\")] with the name its jobs are stored under.",
+            diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture)
+        );
+        Assert.Empty(result.GeneratedTrees);
+    }
+
+    // One diagnostic for the project, on the [Job] declared first, whatever the jobs' names.
+    [Fact]
+    public void ACTA0154_is_reported_once_at_the_first_declared_job()
+    {
+        var result = RunGenerator(
+            """
+            using Acta;
+            namespace GenTests;
+
+            public static class Handlers
+            {
+                [Job("zeta")]
+                public static void Zeta() { }
+
+                [Job("alpha")]
+                public static void Alpha() { }
+            }
+            """,
+            "GenTests",
+            jobNamespace: null
+        );
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal("ACTA0154", diagnostic.Id);
+        Assert.Equal(
+            "Zeta",
+            diagnostic.Location.SourceTree!.GetText(TestContext.Current.CancellationToken).ToString(diagnostic.Location.SourceSpan)
+        );
+    }
+
+    [Fact]
+    public void A_project_with_no_job_and_no_namespace_reports_nothing()
+    {
+        var result = RunGenerator(
+            """
+            namespace GenTests;
+
+            public static class Shipping
+            {
+                public static void Ship() { }
+            }
+            """,
+            "GenTests",
+            jobNamespace: null
+        );
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(result.GeneratedTrees);
     }
 
     [Fact]
     public void A_declared_namespace_is_trimmed_and_lowercased_as_the_runtime_stores_it()
     {
-        var source = Assert.Single(RunGenerator(Declaring(" Payments "), "GenTests").GeneratedTrees).ToString();
+        var source = Assert.Single(RunGenerator(Handler, "GenTests", jobNamespace: " Payments ").GeneratedTrees).ToString();
 
         Assert.Contains("public sealed class PaymentsJobs", source);
         Assert.Contains("JobNamespace: \"payments\",", source);
     }
 
-    // A name already ending in "Jobs" takes "Manifest", as an area of that shape does.
+    // A name already ending in "Jobs" takes "Manifest" in place of "Jobs".
     [Theory]
     [InlineData("payments", "PaymentsJobs")]
     [InlineData("orders.eu-west", "OrdersEuWestJobs")]
     [InlineData("child-jobs", "ChildJobsManifest")]
+    [InlineData("default", "DefaultJobs")]
     public void The_manifest_is_named_for_its_namespace(string jobNamespace, string typeName) =>
         Assert.Contains(
             $"public sealed class {typeName} :",
-            Assert.Single(RunGenerator(Declaring(jobNamespace), "GenTests").GeneratedTrees).ToString()
+            Assert.Single(RunGenerator(Handler, "GenTests", jobNamespace: jobNamespace).GeneratedTrees).ToString()
         );
 
-    // Any segment of the type's own namespace would shadow a type of the same name, as the area rule already guards.
+    // Any segment of the type's own namespace would shadow a type of the same name.
     [Theory]
     [InlineData("Shop.PaymentsJobs")]
     [InlineData("Shop.PaymentsJobs.Worker")]
     public void A_manifest_name_equal_to_a_segment_of_its_namespace_takes_the_manifest_suffix(string rootNamespace)
     {
         var result = RunGenerator(
-            Declaring("payments").Replace("namespace GenTests;", $"namespace {rootNamespace};"),
+            Handler.Replace("namespace GenTests;", $"namespace {rootNamespace};"),
             rootNamespace,
-            out var compilation
+            out var compilation,
+            jobNamespace: "payments"
         );
 
         AssertCompilesCleanly(compilation);
@@ -97,7 +150,7 @@ public sealed class ManifestNamespaceTests
     [InlineData("a2345678901234567890123456789012345678901234567890123456789012345")]
     public void A_namespace_no_worker_could_run_in_errors_ACTA0153_and_generates_no_manifest(string name)
     {
-        var result = RunGenerator(Declaring(name), "GenTests");
+        var result = RunGenerator(Handler, "GenTests", jobNamespace: name);
 
         var diagnostic = Assert.Single(result.Diagnostics);
         Assert.Equal(("ACTA0153", Microsoft.CodeAnalysis.DiagnosticSeverity.Error), (diagnostic.Id, diagnostic.Severity));
@@ -123,14 +176,16 @@ public sealed class ManifestNamespaceTests
         );
     }
 
-    // The framework's own jobs run in every worker's namespace, not in the one its manifest declares.
+    // The framework's own jobs run in every worker's namespace, not in one its manifest declares: its assembly declares
+    // none, and its manifest keeps its name and registers in no namespace.
     [Fact]
-    public void The_framework_manifest_registers_in_no_namespace()
+    public void The_framework_manifest_declares_no_namespace_and_registers_in_none()
     {
-        var source = Assert
-            .Single(RunGenerator(Handler.Replace("namespace GenTests;", "namespace Acta;"), "Acta").GeneratedTrees)
-            .ToString();
+        var result = RunGenerator(Handler.Replace("namespace GenTests;", "namespace Acta;"), "Acta", jobNamespace: null);
 
+        Assert.Empty(result.Diagnostics);
+        var source = Assert.Single(result.GeneratedTrees).ToString();
+        Assert.Contains("public sealed class ActaJobs : global::Acta.IJobManifest", source);
         Assert.DoesNotContain("ModuleInitializer", source, StringComparison.Ordinal);
     }
 }

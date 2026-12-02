@@ -749,6 +749,8 @@ The generator reports these at build time. All are errors unless noted, and an e
 | `ACTA0142` | A duration written with an uppercase or calendar unit; durations use lowercase `ms`, `s`, `m`, `h`, or `d`. |
 | `ACTA0151` | A `catch` in handler code that can take Acta's control flow (a wait, a sleep, a reschedule or a pause ends the attempt by throwing); catch narrower, or rethrow `JobControlException`. |
 | `ACTA0152` | A step, variable, signal, timer, child or group name that can never be valid, so the job would fail on it at once. |
+| `ACTA0153` | Invalid `[assembly: JobNamespace]` name; dotted kebab-case, at most 64 chars, `sys` and the `sys.` prefix reserved for the system namespace. No manifest is generated. |
+| `ACTA0154` | A project with a `[Job]` and no `[assembly: JobNamespace]` line. No manifest is generated. |
 
 Placement on anything but a method (for example a request DTO) is rejected by `[AttributeUsage(AttributeTargets.Method)]` at compile time, not by a diagnostic.
 
@@ -808,6 +810,47 @@ builder.Services.UseActa(j =>
 for the namespace the project declares once with `[assembly: JobNamespace("billing")]`. A process that does not run
 handlers registers nothing to enqueue: a generated call such as `BillingJobs.ChargeOrder(order)` carries its
 namespace and job name.
+
+When the process that enqueues must not reference the worker's assembly, share a contracts assembly. It holds the
+input record, the two stored names, and a typed call written by hand. It has no `[Job]`, so it declares no namespace:
+
+```csharp
+// Billing.Contracts
+public sealed record ChargeOrder(string OrderId, decimal Amount);
+
+public static class BillingContract
+{
+    public const string Namespace = "billing";
+    public const string ChargeOrderJob = "charge-order";
+
+    public static JobCall<ChargeOrder> Charge(ChargeOrder order) =>
+        new(new JobContract(Namespace, ChargeOrderJob, JobPayloadFormat.Json), order);
+}
+```
+
+The worker project is the one place the namespace line lives, and it takes both names from the contracts assembly:
+
+```csharp
+// Billing.Worker
+[assembly: JobNamespace(BillingContract.Namespace)]
+
+public static class ChargeOrderHandler
+{
+    [Job(BillingContract.ChargeOrderJob)]
+    public static Task Handle(ChargeOrder order, CancellationToken ct) => Task.CompletedTask;
+}
+```
+
+The API references the contracts assembly only and registers nothing:
+
+```csharp
+await jobs.EnqueueAsync(BillingContract.Charge(new ChargeOrder("order-7", 99.90m)));
+```
+
+The call written by hand carries what the worker's generated `BillingJobs.ChargeOrder(order)` carries: the namespace,
+the job name, and the format the input travels in. Nothing in the build compares that format with the job's, so a job
+that sets `InputFormat` needs the same format in the call. A producer that shares no types enqueues the raw request,
+`new EnqueueJobRequest("billing", "charge-order", JobPayload.Json(order))`.
 
 ### Provider Options
 

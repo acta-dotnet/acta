@@ -9,8 +9,8 @@
     <TargetFramework>$(ConsumerFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <!-- The generated manifest type is named from the root namespace's last segment, and the shared
-         Program.cs refers to it as SmokeJobs. Same sources, same generated name, different project. -->
+    <!-- The generated manifest is emitted into the root namespace, and the shared Program.cs refers to
+         it as SmokeJobs. Same sources, same namespace, different project. -->
     <RootNamespace>Smoke</RootNamespace>
     <!-- run.ps1 consumes each provider in turn via -p:ActaProvider; the version comes from CPM. -->
     <ActaProvider Condition="'$(ActaProvider)' == ''">Acta.Sqlite</ActaProvider>

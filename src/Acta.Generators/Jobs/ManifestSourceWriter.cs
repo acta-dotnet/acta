@@ -11,19 +11,17 @@ namespace Acta.Generators;
 internal static class ManifestSourceWriter
 {
     /// <summary>
-    /// Manifest type name = the declared namespace's name ("payments" to "PaymentsJobs", "orders.eu-west" to
-    /// "OrdersEuWestJobs"), or with none declared the assembly's area (RootNamespace's last segment, "HelloActa" to
-    /// "HelloActaJobs"). A name already ending in "Jobs" keeps a "Manifest" suffix ("TestJobs" to "TestJobsManifest",
-    /// "Jobs" to "JobsManifest") because "{Area}" alone would equal the type's own namespace segment and the namespace
-    /// would shadow it; a namespace-derived name equal to any segment of the C# namespace takes the suffix too
-    /// ("PaymentsJobsManifest" in "Shop.PaymentsJobs" and in "Shop.PaymentsJobs.Worker").
+    /// Manifest type name = the declared namespace's name plus "Jobs" ("payments" to "PaymentsJobs", "orders.eu-west" to
+    /// "OrdersEuWestJobs"). A name already ending in "Jobs" takes "Manifest" in place of "Jobs" ("test-jobs" to
+    /// "TestJobsManifest"). A type name equal to any segment of the C# namespace appends "Manifest"
+    /// ("PaymentsJobsManifest" in "Shop.PaymentsJobs" and in "Shop.PaymentsJobs.Worker"), since the namespace segment
+    /// would shadow the type.
     /// </summary>
-    internal static string ManifestTypeName(string rootNamespace, string? jobNamespace)
+    internal static string ManifestTypeName(string rootNamespace, string jobNamespace)
     {
-        var segments = rootNamespace.Split('.');
-        var name = jobNamespace is null ? segments[segments.Length - 1] : PascalCase(jobNamespace);
+        var name = PascalCase(jobNamespace);
         var typeName = name.EndsWith("Jobs", StringComparison.Ordinal) ? name + "Manifest" : name + "Jobs";
-        return Array.IndexOf(segments, typeName) >= 0 ? typeName + "Manifest" : typeName;
+        return Array.IndexOf(rootNamespace.Split('.'), typeName) >= 0 ? typeName + "Manifest" : typeName;
     }
 
     /// <summary>The argument record of a job taking several parameters, unless its generated names collide.</summary>

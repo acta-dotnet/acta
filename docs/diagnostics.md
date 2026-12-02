@@ -282,3 +282,15 @@ manifest is not generated until it is corrected.
 ```csharp
 [assembly: JobNamespace("payments")]       // not "payments_v2", "sys.payments", or "9-payments"
 ```
+
+## ACTA0154 <a id="acta0154"></a>
+
+**A project with jobs declares no namespace.** The name `[assembly: JobNamespace(...)]` gives is the namespace every
+job of the project is stored under, and the generated manifest is named for it, so a project with a `[Job]` and no
+such line gets no manifest. The error is reported once, at the project's first `[Job]`. Add the line once in the
+project, with the name its jobs are stored under: a project that ran its worker with `Run<T>("payments")` declares
+`"payments"`, because its stored jobs are under that name.
+
+```csharp
+[assembly: JobNamespace("payments")]       // the name the project's jobs are stored under
+```

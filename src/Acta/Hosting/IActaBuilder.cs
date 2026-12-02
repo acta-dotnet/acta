@@ -26,8 +26,8 @@ public interface IActaBuilder
     IActaBuilder ConfigureOptions(Action<JobsOptions> configure);
 
     /// <summary>
-    /// Declare a worker for the namespace <typeparamref name="TManifest"/> declares (its <see cref="JobNamespaceAttribute"/>,
-    /// or <c>"default"</c>); <paramref name="configure"/> sets its alert channels, outbox relay, owner team and description.
+    /// Declare a worker for the namespace <typeparamref name="TManifest"/> declares (its <see cref="JobNamespaceAttribute"/>);
+    /// <paramref name="configure"/> sets its alert channels, outbox relay, owner team and description.
     /// A deploy (<c>jobs deploy</c> or a development start) writes the <c>namespaces</c> row and the manifest's
     /// <c>definitions</c> and schedules; the worker's start writes its <c>workers</c> row and refuses a namespace nothing
     /// deployed. A process hosts one worker per namespace, and a second for one throws. Enqueueing registers nothing.

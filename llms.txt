@@ -114,10 +114,10 @@ public static class ShippingHandlers
   chunks replayed, without spending budget.
 - `ShippingJobs` is the source-generated manifest, named from the namespace the project declares plus `Jobs`
   (`[assembly: JobNamespace("shipping")]` → `ShippingJobs`, `"orders.eu-west"` → `OrdersEuWestJobs`; a name already
-  ending in `Jobs` gets `Manifest` instead: `"test-jobs"` → `TestJobsManifest`). A project that declares no namespace
-  gets the LAST segment of its `RootNamespace` plus `Jobs` (`Users` → `UsersJobs`) and runs its jobs in the namespace
-  `default`. The manifest is generated into the project's root namespace, so a `Program.cs` of top-level statements,
-  which sit in the global namespace, needs `using Shipping;` to see it.
+  ending in `Jobs` gets `Manifest` instead: `"test-jobs"` → `TestJobsManifest`). The line is required: a project with
+  jobs and no namespace fails the build with `ACTA0154`. The manifest is generated into the project's root
+  namespace, so a `Program.cs` of top-level statements, which sit in the global namespace, needs `using Shipping;` to
+  see it.
 - `"shipping"` in `[assembly: JobNamespace("shipping")]` is the namespace, and it is permanent. It is the name the
   worker's jobs, schedules, idempotency keys, locks and rate meters are stored under, and the dashboard, the CLI,
   the HTTP API (`jobNamespace`) and SQL show it beside every job. There is no rename: jobs stored under an old name
@@ -166,7 +166,12 @@ public static class ShippingHandlers
   assembly it enqueues with the generated call (`ShippingJobs.ShipOrder(...)`), which carries the namespace and the
   job name, and without one it enqueues by the raw route contract (`EnqueueJobRequest`). In such a process prefer the
   generated call to a bare input: `EnqueueAsync(new ShipOrder(7))` finds its job only once the assembly that declares
-  the job has loaded.
+  the job has loaded. With a contracts-only assembly between the two, keep the namespace and the job name there as
+  constants, declare the namespace in the worker project with `[assembly: JobNamespace(ShippingContract.Namespace)]`
+  and the job with `[Job(ShippingContract.ShipOrderJob)]`, and give the API a typed call written by hand in the
+  contracts assembly: `new JobCall<ShipOrder>(new JobContract(ShippingContract.Namespace,
+  ShippingContract.ShipOrderJob, JobPayloadFormat.Json), order)`. A contracts assembly has no `[Job]`, so it declares
+  no namespace.
 - Never enable `MigrateOnStartup` outside an explicitly local or development configuration. There, startup applies the schema and writes the app's jobs and schedules, so one `dotnet run` is enough. An app that owns its SQLite file, such as a desktop tool or a single-file exe, is such a local configuration.
 - Production runs `<app> jobs migrate` from a deploy step before the new build starts: it applies the schema, deploys the app's job definitions and schedules, and records the app's version. `<app> jobs deploy` does the deploy alone and needs no DDL right. A worker start writes no definition or schedule, and refuses a namespace its build's version has not deployed in.
 - Once `jobs migrate` or `jobs deploy` has deployed a namespace, a `MigrateOnStartup` start writes no definition or schedule there, on a local database too: a new or changed job then takes `jobs deploy`, or a fresh local database.

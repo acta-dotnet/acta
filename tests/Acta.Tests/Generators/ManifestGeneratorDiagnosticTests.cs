@@ -13,18 +13,27 @@ namespace Acta.Tests.Generators;
 /// </summary>
 public class ManifestGeneratorDiagnosticTests
 {
-    internal static GeneratorDriverRunResult RunGenerator(string source, string? rootNamespace = null) =>
-        RunGenerator(source, rootNamespace, out _);
+    /// <summary>The namespace a test's project declares unless the test names another; its manifest is <c>GenTestsJobs</c>.</summary>
+    internal const string GenTestsNamespace = "gen-tests";
+
+    internal static GeneratorDriverRunResult RunGenerator(
+        string source,
+        string? rootNamespace = null,
+        string? jobNamespace = GenTestsNamespace
+    ) => RunGenerator(source, rootNamespace, out _, jobNamespace: jobNamespace);
 
     /// <summary>
-    /// Runs the generator and hands back the compilation with the generated source added. <paramref name="enableAotAnalyzer"/>
-    /// is the <c>EnableAotAnalyzer</c> build property as the SDK hands it to analyzers, absent when null.
+    /// Runs the generator and hands back the compilation with the generated source added. The project declares
+    /// <paramref name="jobNamespace"/> in a file of its own beside <paramref name="source"/>, or no namespace when it is
+    /// null, as a test of ACTA0154 or of the framework assembly needs. <paramref name="enableAotAnalyzer"/> is the
+    /// <c>EnableAotAnalyzer</c> build property as the SDK hands it to analyzers, absent when null.
     /// </summary>
     internal static GeneratorDriverRunResult RunGenerator(
         string source,
         string? rootNamespace,
         out Compilation output,
-        string? enableAotAnalyzer = null
+        string? enableAotAnalyzer = null,
+        string? jobNamespace = GenTestsNamespace
     )
     {
         var referencePaths = new HashSet<string>(
@@ -35,9 +44,10 @@ public class ManifestGeneratorDiagnosticTests
             typeof(JobAttribute).Assembly.Location,
         };
 
+        var declaration = jobNamespace is null ? "" : $"[assembly: global::Acta.JobNamespace(\"{jobNamespace}\")]";
         var compilation = CSharpCompilation.Create(
             "GeneratorDiagnosticTests",
-            [CSharpSyntaxTree.ParseText(source)],
+            [CSharpSyntaxTree.ParseText(source), CSharpSyntaxTree.ParseText(declaration)],
             referencePaths.Select(p => MetadataReference.CreateFromFile(p)),
             // The two warnings every SDK build turns off: a reference built against an older framework assembly
             // unifies with the newer one in hand, as Acta's does when these tests run on a later runtime.
@@ -202,7 +212,8 @@ public class ManifestGeneratorDiagnosticTests
                 public static void Run() { }
             }
             """,
-            rootNamespace: "Acta"
+            rootNamespace: "Acta",
+            jobNamespace: null
         );
 
         Assert.Empty(result.Diagnostics);

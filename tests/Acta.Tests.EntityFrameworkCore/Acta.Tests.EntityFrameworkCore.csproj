@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
-    <!-- The generated manifest takes the last segment: EntityFrameworkCoreJobs. -->
+    <!-- The generated manifest, EntityFrameworkCoreJobs, is emitted into this namespace. -->
     <RootNamespace>Acta.Tests.EntityFrameworkCore</RootNamespace>
   </PropertyGroup>
 

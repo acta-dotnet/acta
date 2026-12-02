@@ -252,6 +252,16 @@ internal static class ManifestDiagnostics
         helpLinkUri: HelpBase + "acta0153"
     );
 
+    internal static readonly DiagnosticDescriptor UndeclaredNamespace = new(
+        id: "ACTA0154",
+        title: "A project with jobs must declare its namespace",
+        messageFormat: "{0}",
+        category: "Acta",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        helpLinkUri: HelpBase + "acta0154"
+    );
+
     /// <summary>
     /// ACTA0101: duplicate [Job] name within the manifest.
     /// </summary>
@@ -280,6 +290,16 @@ internal static class ManifestDiagnostics
             InvalidNamespace,
             $"`[assembly: JobNamespace(\"{declared.Name}\")]` is not a valid namespace name. Names are dotted kebab-case (`[a-z][a-z0-9-]*` segments joined by `.`, no trailing dash), at most 64 chars; `sys` and the `sys.` prefix are reserved for the system namespace.",
             declared.Location.ToLocation()
+        );
+
+    /// <summary>
+    /// ACTA0154: a project with jobs and no [assembly: JobNamespace], reported at one of its jobs.
+    /// </summary>
+    public static DiagnosticRecord UndeclaredJobNamespace(DiscoveredJob job) =>
+        new(
+            UndeclaredNamespace,
+            "This project has jobs and declares no namespace. Add [assembly: JobNamespace(\"...\")] with the name its jobs are stored under.",
+            job.Location
         );
 
     /// <summary>
