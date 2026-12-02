@@ -2,7 +2,24 @@
 
 A parent starts a child in another worker's namespace and waits across the boundary.
 
-## 1. Run a worker for each namespace
+## 1. Declare the billing namespace in its own project
+
+A project declares one namespace, so the billing jobs live in a class library that the program references. The generator names the library's manifest `BillingJobs` after its namespace.
+
+The lines that matter:
+
+```csharp
+[assembly: JobNamespace("billing")]
+```
+
+In `Billing/BillingJobs.cs` (excerpt):
+
+```csharp
+[assembly: JobNamespace("billing")]
+namespace Acta.Learn.CrossNamespaceChild.Billing;
+```
+
+## 2. Run a worker for each namespace
 
 A child can target any registered namespace: the parent's wait is released when the child finishes, whichever namespace ran it.
 
@@ -32,46 +49,39 @@ await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 ```
 
-## 2. Name the child's namespace and job
+## 3. Start the child with its generated call
 
-The raw EnqueueChildAsync overload names an explicit (namespace, job) route. The first argument is the child's name: on a re-entry the same name finds the child already enqueued, so it is sent once.
+`BillingJobs.ChargePayment` carries the namespace and the job name, so the parent names neither. The first argument is the child's name: on a re-entry the same name finds the child already enqueued, so it is sent once.
 
 The lines that matter:
 
 ```csharp
-var charge = await ctx.EnqueueChildAsync(
-    "charge",
-    "billing",
-    "charge-payment",
-    JobPayload.Json(new ChargePayment(order.OrderId, order.Amount))
-);
+var charge = await ctx.EnqueueChildAsync("charge", BillingJobs.ChargePayment(new(order.OrderId, order.Amount)));
 ```
 
 In `cross-namespace-child.cs` (excerpt):
 
 ```csharp
-[Job("place-order")]
-public async Task<OrderConfirmation> Handle(PlaceOrder order, JobContext ctx)
+public sealed class OrderJobs
 {
-    var charge = await ctx.EnqueueChildAsync(
-        "charge",
-        "billing",
-        "charge-payment",
-        JobPayload.Json(new ChargePayment(order.OrderId, order.Amount))
-    );
-
-    var outcome = await ctx.WaitChildAsync(charge);
-    if (!outcome.Succeeded)
+    [Job("place-order")]
+    public async Task<OrderConfirmation> Handle(PlaceOrder order, JobContext ctx)
     {
-        await ctx.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason");
-    }
+        var charge = await ctx.EnqueueChildAsync("charge", BillingJobs.ChargePayment(new(order.OrderId, order.Amount)));
 
-    var receipt = await ctx.GetChildResultAsync<PaymentReceipt>(charge);
-    return new OrderConfirmation(order.OrderId, receipt.TransactionId);
+        var outcome = await ctx.WaitChildAsync(charge);
+        if (!outcome.Succeeded)
+        {
+            await ctx.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason");
+        }
+
+        var receipt = await ctx.GetChildResultAsync<PaymentReceipt>(charge);
+        return new OrderConfirmation(order.OrderId, receipt.TransactionId);
+    }
 }
 ```
 
-## 3. Wait for the child and read its result
+## 4. Wait for the child and read its result
 
 The lines that matter:
 
@@ -88,28 +98,26 @@ var receipt = await ctx.GetChildResultAsync<PaymentReceipt>(charge);
 In `cross-namespace-child.cs` (excerpt):
 
 ```csharp
-[Job("place-order")]
-public async Task<OrderConfirmation> Handle(PlaceOrder order, JobContext ctx)
+public sealed class OrderJobs
 {
-    var charge = await ctx.EnqueueChildAsync(
-        "charge",
-        "billing",
-        "charge-payment",
-        JobPayload.Json(new ChargePayment(order.OrderId, order.Amount))
-    );
-
-    var outcome = await ctx.WaitChildAsync(charge);
-    if (!outcome.Succeeded)
+    [Job("place-order")]
+    public async Task<OrderConfirmation> Handle(PlaceOrder order, JobContext ctx)
     {
-        await ctx.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason");
-    }
+        var charge = await ctx.EnqueueChildAsync("charge", BillingJobs.ChargePayment(new(order.OrderId, order.Amount)));
 
-    var receipt = await ctx.GetChildResultAsync<PaymentReceipt>(charge);
-    return new OrderConfirmation(order.OrderId, receipt.TransactionId);
+        var outcome = await ctx.WaitChildAsync(charge);
+        if (!outcome.Succeeded)
+        {
+            await ctx.FailAsync($"billing declined ({outcome.Status}); see the child's job events for the reason");
+        }
+
+        var receipt = await ctx.GetChildResultAsync<PaymentReceipt>(charge);
+        return new OrderConfirmation(order.OrderId, receipt.TransactionId);
+    }
 }
 ```
 
-## 4. Run it and check the output
+## 5. Run it and check the output
 
 From a clone of the repository, with the .NET 10 SDK:
 
@@ -132,7 +140,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 - A parent and its children are each stored under their own job name. The names in `[Job("place-order")]` and `[Job("charge-payment")]` and the namespaces `"storefront"` and `"billing"` are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `PlaceOrder` is stored with each job as its input, and `OrderConfirmation` as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `place-order-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
-[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/704-cross-namespace-child/cross-namespace-child.cs)
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/tree/main/learn/700-topology-and-deployment/704-cross-namespace-child)
 
 Verified with every Acta release
 

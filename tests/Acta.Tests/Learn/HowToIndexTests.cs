@@ -134,11 +134,11 @@ public sealed partial class HowToIndexTests
                 continue;
             }
 
-            var howToDir = Directory.GetParent(proj)!;
-            var category = howToDir.Parent!.Name;
-            var folder = howToDir.Name;
+            // The category and the how-to are the first two folders, so a project nested in a how-to's folder belongs to
+            // that how-to.
             var relPath = Path.GetRelativePath(learnDir, proj).Replace('\\', '/');
-            yield return (category, folder, relPath);
+            var folders = relPath.Split('/');
+            yield return (folders[0], folders[1], relPath);
         }
     }
 

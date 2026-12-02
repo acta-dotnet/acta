@@ -113,7 +113,9 @@
   <Folder Name="/700-topology-and-deployment/">
     <Project Path="700-topology-and-deployment/701-enqueue-only/701-enqueue-only.csproj" />
     <Project Path="700-topology-and-deployment/703-namespaces-in-one-process/703-namespaces-in-one-process.csproj" />
+    <Project Path="700-topology-and-deployment/703-namespaces-in-one-process/Payments/703-payments.csproj" />
     <Project Path="700-topology-and-deployment/704-cross-namespace-child/704-cross-namespace-child.csproj" />
+    <Project Path="700-topology-and-deployment/704-cross-namespace-child/Billing/704-billing.csproj" />
     <Project Path="700-topology-and-deployment/705-worker-crash-recovery/705-worker-crash-recovery.csproj" />
     <Project Path="700-topology-and-deployment/706-sqlite-restart/706-sqlite-restart.csproj" />
     <Project Path="700-topology-and-deployment/707-orleans-integration/707-orleans-integration.csproj" />

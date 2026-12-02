@@ -2,5 +2,9 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>Acta.Learn.CrossNamespaceChild</RootNamespace>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Billing\**</DefaultItemExcludes>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="Billing\704-billing.csproj" />
+  </ItemGroup>
 </Project>

@@ -72,7 +72,12 @@
     <div class="wrap howto-body">
       <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<section class="step" id="step-1"><h2><span class="step-n">1</span>Run a worker for each namespace</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Declare the billing namespace in its own project</h2>
+<p>A project declares one namespace, so the billing jobs live in a class library that the program references. The generator names the library's manifest <code>BillingJobs</code> after its namespace.</p>
+<figure class="listing"><figcaption><span class="file">Billing/BillingJobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Billing/BillingJobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl">[assembly: JobNamespace(<span class="s">&quot;billing&quot;</span>)]</span>
+<span class="k">namespace</span> Acta.Learn.CrossNamespaceChild.Billing;</code></pre></figure>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Run a worker for each namespace</h2>
 <p>A child can target any registered namespace: the parent's wait is released when the child finishes, whichever namespace ran it.</p>
 <figure class="listing"><figcaption><span class="file">cross-namespace-child.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy cross-namespace-child.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
 
@@ -89,50 +94,46 @@ builder.Services.UseActa(j =&gt;
 
 <span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();</code></pre></figure>
 </section>
-<section class="step" id="step-2"><h2><span class="step-n">2</span>Name the child's namespace and job</h2>
-<p>The raw EnqueueChildAsync overload names an explicit (namespace, job) route. The first argument is the child's name: on a re-entry the same name finds the child already enqueued, so it is sent once.</p>
-<figure class="listing"><figcaption><span class="file">cross-namespace-child.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy cross-namespace-child.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;place-order&quot;</span>)]</span>
-<span class="k">public</span> <span class="k">async</span> Task&lt;OrderConfirmation&gt; Handle(PlaceOrder order, JobContext ctx)
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Start the child with its generated call</h2>
+<p><code>BillingJobs.ChargePayment</code> carries the namespace and the job name, so the parent names neither. The first argument is the child's name: on a re-entry the same name finds the child already enqueued, so it is sent once.</p>
+<figure class="listing"><figcaption><span class="file">cross-namespace-child.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy cross-namespace-child.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> OrderJobs
 {
-<span class="hl">    <span class="k">var</span> charge = <span class="k">await</span> ctx.EnqueueChildAsync(</span>
-<span class="hl">        <span class="s ct" data-ct="child" tabindex="0">&quot;charge&quot;</span>,</span>
-<span class="hl">        <span class="s">&quot;billing&quot;</span>,</span>
-<span class="hl">        <span class="s">&quot;charge-payment&quot;</span>,</span>
-<span class="hl">        JobPayload.Json(<span class="k">new</span> ChargePayment(order.OrderId, order.Amount))</span>
-<span class="hl">    );</span>
-
-    <span class="k">var</span> outcome = <span class="k">await</span> ctx.WaitChildAsync(charge);
-    <span class="k">if</span> (!outcome.Succeeded)
+    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;place-order&quot;</span>)]</span>
+    <span class="k">public</span> <span class="k">async</span> Task&lt;OrderConfirmation&gt; Handle(PlaceOrder order, JobContext ctx)
     {
-        <span class="k">await</span> ctx.FailAsync(<span class="s">$&quot;billing declined ({outcome.Status}); see the child's job events for the reason&quot;</span>);
+<span class="hl">        <span class="k">var</span> charge = <span class="k">await</span> ctx.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;charge&quot;</span>, BillingJobs.ChargePayment(<span class="k">new</span>(order.OrderId, order.Amount)));</span>
+
+        <span class="k">var</span> outcome = <span class="k">await</span> ctx.WaitChildAsync(charge);
+        <span class="k">if</span> (!outcome.Succeeded)
+        {
+            <span class="k">await</span> ctx.FailAsync(<span class="s">$&quot;billing declined ({outcome.Status}); see the child's job events for the reason&quot;</span>);
+        }
+
+        <span class="k">var</span> receipt = <span class="k">await</span> ctx.GetChildResultAsync&lt;PaymentReceipt&gt;(charge);
+        <span class="k">return</span> <span class="k">new</span> OrderConfirmation(order.OrderId, receipt.TransactionId);
     }
-
-    <span class="k">var</span> receipt = <span class="k">await</span> ctx.GetChildResultAsync&lt;PaymentReceipt&gt;(charge);
-    <span class="k">return</span> <span class="k">new</span> OrderConfirmation(order.OrderId, receipt.TransactionId);
 }</code></pre></figure>
 </section>
-<section class="step" id="step-3"><h2><span class="step-n">3</span>Wait for the child and read its result</h2>
-<figure class="listing"><figcaption><span class="file">cross-namespace-child.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy cross-namespace-child.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;place-order&quot;</span>)]</span>
-<span class="k">public</span> <span class="k">async</span> Task&lt;OrderConfirmation&gt; Handle(PlaceOrder order, JobContext ctx)
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Wait for the child and read its result</h2>
+<figure class="listing"><figcaption><span class="file">cross-namespace-child.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy cross-namespace-child.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> OrderJobs
 {
-    <span class="k">var</span> charge = <span class="k">await</span> ctx.EnqueueChildAsync(
-        <span class="s ct" data-ct="child" tabindex="0">&quot;charge&quot;</span>,
-        <span class="s">&quot;billing&quot;</span>,
-        <span class="s">&quot;charge-payment&quot;</span>,
-        JobPayload.Json(<span class="k">new</span> ChargePayment(order.OrderId, order.Amount))
-    );
+    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;place-order&quot;</span>)]</span>
+    <span class="k">public</span> <span class="k">async</span> Task&lt;OrderConfirmation&gt; Handle(PlaceOrder order, JobContext ctx)
+    {
+        <span class="k">var</span> charge = <span class="k">await</span> ctx.EnqueueChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;charge&quot;</span>, BillingJobs.ChargePayment(<span class="k">new</span>(order.OrderId, order.Amount)));
 
-<span class="hl">    <span class="k">var</span> outcome = <span class="k">await</span> ctx.WaitChildAsync(charge);</span>
-<span class="hl">    <span class="k">if</span> (!outcome.Succeeded)</span>
-<span class="hl">    {</span>
-<span class="hl">        <span class="k">await</span> ctx.FailAsync(<span class="s">$&quot;billing declined ({outcome.Status}); see the child's job events for the reason&quot;</span>);</span>
-<span class="hl">    }</span>
+<span class="hl">        <span class="k">var</span> outcome = <span class="k">await</span> ctx.WaitChildAsync(charge);</span>
+<span class="hl">        <span class="k">if</span> (!outcome.Succeeded)</span>
+<span class="hl">        {</span>
+<span class="hl">            <span class="k">await</span> ctx.FailAsync(<span class="s">$&quot;billing declined ({outcome.Status}); see the child's job events for the reason&quot;</span>);</span>
+<span class="hl">        }</span>
 <span class="hl"> </span>
-<span class="hl">    <span class="k">var</span> receipt = <span class="k">await</span> ctx.GetChildResultAsync&lt;PaymentReceipt&gt;(charge);</span>
-    <span class="k">return</span> <span class="k">new</span> OrderConfirmation(order.OrderId, receipt.TransactionId);
+<span class="hl">        <span class="k">var</span> receipt = <span class="k">await</span> ctx.GetChildResultAsync&lt;PaymentReceipt&gt;(charge);</span>
+        <span class="k">return</span> <span class="k">new</span> OrderConfirmation(order.OrderId, receipt.TransactionId);
+    }
 }</code></pre></figure>
 </section>
-<section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
+<section class="step" id="step-5"><h2><span class="step-n">5</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/700-topology-and-deployment/704-cross-namespace-child</code></pre></figure>
 <figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">EUR for order-7
@@ -140,7 +141,7 @@ order finished: OrderConfirmation { OrderId = order-7, TransactionId = tx-order-
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
 <section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li><code>&quot;charge&quot;</code> is how <code>place-order</code> finds the payment it already started in the other namespace. A renamed child is new work: the payment is charged again.</li><li>A parent and its children are each stored under their own job name. The names in <code>[Job(&quot;place-order&quot;)]</code> and <code>[Job(&quot;charge-payment&quot;)]</code> and the namespaces <code>&quot;storefront&quot;</code> and <code>&quot;billing&quot;</code> are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>PlaceOrder</code> is stored with each job as its input, and <code>OrderConfirmation</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>place-order-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
-<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/704-cross-namespace-child/cross-namespace-child.cs">View complete source on GitHub</a></p>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/tree/main/learn/700-topology-and-deployment/704-cross-namespace-child">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
 <section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/601-fan-out">How to enqueue many independent jobs from a handler</a><span>Split work across child jobs</span></li></ul></section>

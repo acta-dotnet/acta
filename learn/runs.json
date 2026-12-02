@@ -269,12 +269,12 @@
   "602-chained-jobs": ["ingested report.md", "rendered report.md -> PDF", "archived report.md - pipeline done"],
   "701-enqueue-only": ["[worker] executed welcome-user for alice", "Job status after worker drain: Succeeded"],
   "703-namespaces-in-one-process": [
-    "processed EU-1",
-    "processed EU-2",
-    "processed EU-3",
-    "processed US-1",
-    "processed US-2",
-    "processed US-3"
+    "processed order-1",
+    "processed order-2",
+    "processed order-3",
+    "charged order-1",
+    "charged order-2",
+    "charged order-3"
   ],
   "704-cross-namespace-child": [
     "EUR for order-7",

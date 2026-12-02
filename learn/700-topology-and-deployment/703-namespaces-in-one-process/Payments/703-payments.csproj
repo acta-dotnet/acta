@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Acta.Learn.NamespacesInOneProcess.Payments</RootNamespace>
+  </PropertyGroup>
+</Project>
