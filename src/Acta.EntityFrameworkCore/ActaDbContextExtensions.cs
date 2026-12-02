@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Acta.EntityFrameworkCore;
 
 /// <summary>
-/// Stages a job on a context registered with <c>UseActa()</c> or <c>UseActaOutbox(...)</c>. The next <c>SaveChangesAsync</c>
+/// Stages a job on a context registered with <c>UseActa()</c> or <c>UseActaOutbox()</c>. The next <c>SaveChangesAsync</c>
 /// writes it in the transaction that writes the changes: its own, opened even for one statement or for no other write, or
 /// the one the application opened on the context. <c>UseActa</c> enqueues it and wakes a worker once it commits;
 /// <c>UseActaOutbox</c> writes it as an outbox row. A failed or cancelled save keeps the job staged, as EF Core keeps
@@ -20,7 +20,7 @@ public static class ActaDbContextExtensions
             (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job, configure, ct),
             () => job,
             configure,
-            (manifest, descriptor) => manifest == job.Contract.ManifestType && descriptor.JobName == job.Contract.JobName
+            builtAtSave: null
         );
 
     /// <summary>Stages <paramref name="job"/>, built now, for the next <c>SaveChangesAsync</c> to write.</summary>
@@ -36,7 +36,7 @@ public static class ActaDbContextExtensions
             (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job, configure, ct),
             () => job,
             configure,
-            (manifest, descriptor) => manifest == job.Contract.ManifestType && descriptor.JobName == job.Contract.JobName
+            builtAtSave: null
         );
 
     /// <summary>
@@ -60,7 +60,7 @@ public static class ActaDbContextExtensions
             (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job(Saved(db, entity)), configure, ct),
             () => job(Saved(db, entity)),
             configure,
-            (_, descriptor) => descriptor.InputType == typeof(TInput)
+            builtAtSave: typeof(TInput)
         );
     }
 
@@ -82,7 +82,7 @@ public static class ActaDbContextExtensions
             (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job(Saved(db, entity)), configure, ct),
             () => job(Saved(db, entity)),
             configure,
-            (_, descriptor) => descriptor.InputType == typeof(TInput) && descriptor.ResultType == typeof(TResult)
+            builtAtSave: typeof(TInput)
         );
     }
 

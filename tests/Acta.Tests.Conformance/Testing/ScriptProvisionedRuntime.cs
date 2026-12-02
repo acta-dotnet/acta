@@ -52,7 +52,11 @@ public static class ScriptProvisionedRuntime
             (j, s) =>
             {
                 applyProvider(j, s);
-                j.Run<JobsOf<TSpec>>(Namespace, ownerTeam: "test", description: nameof(ScriptProvisionedRuntime));
+                j.AddWorker<JobsOf<TSpec>>(Namespace, w =>
+                {
+                    w.OwnerTeam = "test";
+                    w.Description = nameof(ScriptProvisionedRuntime);
+                });
             },
             new ActaTestHostOptions
             {

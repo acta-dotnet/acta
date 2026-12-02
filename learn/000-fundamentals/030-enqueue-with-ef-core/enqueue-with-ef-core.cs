@@ -10,6 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("enqueue-with-ef-core")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 // The duplicate order below fails on purpose, and EF Core would log its failure as an error.
@@ -25,7 +27,7 @@ if (!LocalDatabase.IsSqlite(provider))
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<EnqueueWithEfCoreJobs>("enqueue-with-ef-core");
+    j.AddWorker<EnqueueWithEfCoreJobs>();
 });
 
 // learn: 1. Register the context with UseActa()

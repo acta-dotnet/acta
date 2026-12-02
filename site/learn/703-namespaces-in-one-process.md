@@ -1,16 +1,16 @@
 # How to run two namespaces in one process
 
-Each `Run` starts a worker for one namespace. Two of them in one process share the process and the database, and never each other's jobs.
+Each `AddWorker` starts a worker for one namespace. Two of them in one process share the process and the database, and never each other's jobs.
 
 ## 1. Run a worker for each namespace
 
-Each Run starts an independent worker owning a distinct namespace (own claim loop, lease identity, heartbeat); they share process and database but never each other's jobs.
+Each AddWorker starts an independent worker owning a distinct namespace (own claim loop, lease identity, heartbeat); they share process and database but never each other's jobs.
 
 The lines that matter:
 
 ```csharp
-j.Run<NamespacesInOneProcessJobs>("orders-eu");
-j.Run<NamespacesInOneProcessJobs>("orders-us");
+j.AddWorker<OrdersEuJobs>();
+j.AddWorker<OrdersUsJobs>();
 ```
 
 In `namespaces-in-one-process.cs` (excerpt):
@@ -22,8 +22,8 @@ builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
 
-    j.Run<NamespacesInOneProcessJobs>("orders-eu");
-    j.Run<NamespacesInOneProcessJobs>("orders-us");
+    j.AddWorker<OrdersEuJobs>();
+    j.AddWorker<OrdersUsJobs>();
 });
 
 using var host = builder.Build();

@@ -77,7 +77,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
-- An operator can pause, resume or restart a job long after it was enqueued, and the job asks for its handler by name. The name in `[Job("big-export")]` and the namespace in `Run<OperatorCancelJobs>("operator-cancel")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- An operator can pause, resume or restart a job long after it was enqueued, and the job asks for its handler by name. The name in `[Job("big-export")]` and the namespace in `[assembly: JobNamespace("operator-cancel")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `BigExport` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `big-export-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/300-failure-and-recovery/305-operator-cancel/operator-cancel.cs)

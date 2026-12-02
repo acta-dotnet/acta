@@ -14,6 +14,8 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Options;
 
+[assembly: JobNamespace("http-api-authorization")]
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Suppress framework noise so the program's output stays readable.
@@ -22,7 +24,7 @@ builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<HttpApiAuthorizationJobs>("http-api-authorization");
+    j.AddWorker<HttpApiAuthorizationJobs>();
 });
 
 // The host owns authentication: Acta ships none. This header scheme stands in for the host's own (cookies, JWT bearer

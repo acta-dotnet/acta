@@ -199,7 +199,7 @@ public sealed class CliRegistrationTests
                     useProvider(j);
                 }
 
-                j.Run<FakeManifest>("payments");
+                j.AddWorker<FakeManifest>("payments");
             });
         }
         finally
@@ -258,6 +258,6 @@ public sealed class CliRegistrationTests
 
     private sealed class FakeManifest : IJobManifest
     {
-        public static JobDescriptorManifest Descriptors { get; } = new([]);
+        public static JobDescriptorManifest Descriptors { get; } = new("default", []);
     }
 }

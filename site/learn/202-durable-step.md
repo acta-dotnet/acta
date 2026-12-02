@@ -102,7 +102,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 - When the outside system can be asked whether it saw the effect, give the step a check: [Ask the provider before repeating a step after a crash](/learn/224-check-step.md).
 - When one more attempt would be worse than not knowing, such as capturing a payment, use an at-most-once step: [Refuse to repeat a side effect after a crash](/learn/220-at-most-once-step.md).
 - `"start-freeze-cycle"` is the key to the step's stored result. Rename it and the step runs again for every box that already ran it.
-- The name in `[Job("freeze-box")]` and the namespace in `Run<DurableStepJobs>("durable-step")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- The name in `[Job("freeze-box")]` and the namespace in `[assembly: JobNamespace("durable-step")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `FreezeBox` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `freeze-box-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
 ## Check yourself

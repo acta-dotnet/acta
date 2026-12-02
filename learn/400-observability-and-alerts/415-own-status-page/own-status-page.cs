@@ -7,12 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("own-status-page")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<OwnStatusPageJobs>("own-status-page");
+    j.AddWorker<OwnStatusPageJobs>();
 });
 
 // The first attempt fails on purpose, to show a job between retries; quiet the framework's warning for it.

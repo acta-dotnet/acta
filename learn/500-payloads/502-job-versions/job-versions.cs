@@ -7,6 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("job-versions")]
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.Logging.AddFilter("Acta", LogLevel.Error);
 builder.Services.AddSingleton<Invoices>();
@@ -14,7 +16,7 @@ builder.Services.AddSingleton<Invoices>();
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<JobVersionsJobs>("job-versions");
+    j.AddWorker<JobVersionsJobs>();
 });
 
 using var host = builder.Build();

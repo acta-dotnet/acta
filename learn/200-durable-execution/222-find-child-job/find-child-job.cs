@@ -7,12 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("find-child-job")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<FindChildJobJobs>("find-child-job");
+    j.AddWorker<FindChildJobJobs>();
 });
 
 // One invoice fails on purpose; quiet the framework's warning for it.

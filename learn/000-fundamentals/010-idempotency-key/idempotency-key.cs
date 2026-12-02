@@ -5,12 +5,14 @@ using Acta.Learn.IdempotencyKey;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("idempotency-key")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<IdempotencyKeyJobs>("idempotency-key");
+    j.AddWorker<IdempotencyKeyJobs>();
 });
 
 using var host = builder.Build();

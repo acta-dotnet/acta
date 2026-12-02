@@ -8,6 +8,8 @@ using Acta.Learn.ContinuousSynchronization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("continuous-sync")]
+
 const string jobNamespace = "continuous-sync";
 const string jobName = "sync-orders";
 const string scheduleName = "every-5s";
@@ -85,14 +87,10 @@ builder.Services.UseActa(j =>
     j.UseLocalDatabase(builder.Configuration);
     if (mode is "tour" or "worker")
     {
-        j.Run<ContinuousSynchronizationJobs>(jobNamespace);
+        j.AddWorker<ContinuousSyncJobs>();
         // One knob shortens the whole coordination triple in proportion: a 1 s beat gives a 4 s lease and a 7 s
         // dead-worker window, so a restarted worker recovers a lost firing in seconds instead of minutes.
         j.ConfigureOptions(o => o.HeartbeatInterval = TimeSpan.FromSeconds(1));
-    }
-    else
-    {
-        j.Reference<ContinuousSynchronizationJobs>(jobNamespace);
     }
 });
 

@@ -24,10 +24,10 @@ public interface IJobs
 
     /// <summary>
     /// Typed enqueue: <c>jobs.EnqueueAsync(input, o =&gt; o.IdempotencyKey("final-key"))</c>. Resolves
-    /// <typeparamref name="TInput"/> to its registered job (namespace, name, payload format) from the generated manifest,
-    /// serializes <paramref name="input"/>, and enqueues. Returns a <see cref="JobHandle"/> to follow the job; it converts
-    /// implicitly to <see cref="JobLookup"/> for the read and control verbs. Throws when the input type is unregistered or
-    /// ambiguous across namespaces (set <c>o.JobNamespace(...)</c>, or enqueue the job's generated call).
+    /// <typeparamref name="TInput"/> to the one job that takes it (namespace, name, payload format) among the generated
+    /// manifests the process has loaded, serializes <paramref name="input"/>, and enqueues. Returns a <see cref="JobHandle"/>
+    /// to follow the job; it converts implicitly to <see cref="JobLookup"/> for the read and control verbs. Throws when no
+    /// job takes the input type or several do (set <c>o.JobNamespace(...)</c>, or enqueue the job's generated call).
     /// </summary>
     Task<JobHandle> EnqueueAsync<TInput>(TInput input, Action<JobEnqueueOptionsBuilder>? configure = null, CancellationToken ct = default)
         where TInput : notnull;
@@ -43,9 +43,9 @@ public interface IJobs
         where TInput : notnull;
 
     /// <summary>
-    /// Enqueue a generated call: <c>jobs.EnqueueAsync(ShippingJobs.ShipOrder(order))</c>. The call names its job, so
-    /// nothing is inferred from the input's type: the namespace and input format come from the manifest's registration.
-    /// Throws when the manifest is unregistered, or bound to more than one namespace with no <c>JobNamespace</c> set.
+    /// Enqueue a generated call: <c>jobs.EnqueueAsync(ShippingJobs.ShipOrder(order))</c>. The call carries its job's
+    /// route, the namespace its manifest declares, the job name and the input format, so nothing is inferred from the
+    /// input's type and nothing needs registering. <c>o.JobNamespace(...)</c> sends it to the same-named job there.
     /// </summary>
     Task<JobHandle> EnqueueAsync<TInput>(
         JobCall<TInput> job,
@@ -56,7 +56,7 @@ public interface IJobs
 
     /// <summary>
     /// Enqueue a generated call of a job that returns a result. The <see cref="JobHandle{TResult}"/> waits for and reads
-    /// the result as <typeparamref name="TResult"/>, which is checked against the job's registered result before the enqueue.
+    /// the result as <typeparamref name="TResult"/>, the job's own result type.
     /// </summary>
     Task<JobHandle<TResult>> EnqueueAsync<TInput, TResult>(
         JobCall<TInput, TResult> job,

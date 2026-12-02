@@ -21,4 +21,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- The specs stage into a namespace of the run's own through the outbox's internal namespace binding. -->
+    <InternalsVisibleTo Include="Acta.Tests.EntityFrameworkCore" />
+  </ItemGroup>
 </Project>

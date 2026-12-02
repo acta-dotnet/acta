@@ -15,9 +15,23 @@ j.UseRedisWakeup(redis);
 In `redis-wakeup.cs` (excerpt):
 
 ```csharp
-j.UseLocalDatabase(builder.Configuration);
+var redis = builder.Configuration.GetConnectionString("redis") ?? Environment.GetEnvironmentVariable("ACTA_TEST_REDIS") ?? "localhost:6379";
 
-j.UseRedisWakeup(redis);
+builder.Services.UseActa(j =>
+{
+    j.UseLocalDatabase(builder.Configuration);
+
+    j.UseRedisWakeup(redis);
+
+    // An enqueue needs no registration, so the "enqueue" process adds no worker and runs no claim loop.
+    if (role != "enqueue")
+    {
+        j.AddWorker<RedisWakeupJobs>();
+
+        // Poll once a minute on purpose: a millisecond start then proves it was the Redis wake, not the poll.
+        j.ConfigureOptions(o => o.SafetyPollInterval = TimeSpan.FromSeconds(60));
+    }
+});
 ```
 
 ## 2. The job it acts on
@@ -45,7 +59,7 @@ Proven by other suites. The release check does not run this program. Needs a Red
 
 ## Remember
 
-- The name in `[Job("ping")]` and the namespace in `Reference<RedisWakeupJobs>("redis-wakeup")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- The name in `[Job("ping")]` and the namespace in `[assembly: JobNamespace("redis-wakeup")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `Ping` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `ping-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/900-runtime-and-tuning/903-redis-wakeup/redis-wakeup.cs)

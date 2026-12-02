@@ -17,7 +17,7 @@ public sealed class PerOccurrenceChargeManifest : IJobManifest
     public const string ScheduleName = "every-5-minutes";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([Descriptor(TwoAttemptsJobName, maxAttempts: 2), Descriptor(OneAttemptJobName, maxAttempts: 1)]);
+        new("default", [Descriptor(TwoAttemptsJobName, maxAttempts: 2), Descriptor(OneAttemptJobName, maxAttempts: 1)]);
 
     private static JobDescriptor Descriptor(string jobName, int maxAttempts) =>
         new(

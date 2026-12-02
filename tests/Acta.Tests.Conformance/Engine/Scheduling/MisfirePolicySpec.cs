@@ -16,21 +16,24 @@ public sealed class MisfirePolicyManifest : IJobManifest
     public const string ScheduleName = "recurring";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([
-            Descriptor(BacklogSlotJobName, ScheduledDeliveryCode.Permanent, 1, null, ScheduleExpireActionCode.Unspecified),
-            Descriptor(BacklogRootsJobName, ScheduledDeliveryCode.PerOccurrence, 2, null, ScheduleExpireActionCode.Unspecified),
-            Descriptor(ExpireContinueJobName, ScheduledDeliveryCode.Permanent, 1, 120, ScheduleExpireActionCode.Continue),
-            Descriptor(ExpirePauseJobName, ScheduledDeliveryCode.Permanent, 1, 120, ScheduleExpireActionCode.Pause),
-            Descriptor(
-                BacklogSecondsJobName,
-                ScheduledDeliveryCode.Permanent,
-                1,
-                null,
-                ScheduleExpireActionCode.Unspecified,
-                "* * * * * *",
-                MisfireStrategyCode.CatchUpLatest
-            ),
-        ]);
+        new(
+            "default",
+            [
+                Descriptor(BacklogSlotJobName, ScheduledDeliveryCode.Permanent, 1, null, ScheduleExpireActionCode.Unspecified),
+                Descriptor(BacklogRootsJobName, ScheduledDeliveryCode.PerOccurrence, 2, null, ScheduleExpireActionCode.Unspecified),
+                Descriptor(ExpireContinueJobName, ScheduledDeliveryCode.Permanent, 1, 120, ScheduleExpireActionCode.Continue),
+                Descriptor(ExpirePauseJobName, ScheduledDeliveryCode.Permanent, 1, 120, ScheduleExpireActionCode.Pause),
+                Descriptor(
+                    BacklogSecondsJobName,
+                    ScheduledDeliveryCode.Permanent,
+                    1,
+                    null,
+                    ScheduleExpireActionCode.Unspecified,
+                    "* * * * * *",
+                    MisfireStrategyCode.CatchUpLatest
+                ),
+            ]
+        );
 
     private static JobDescriptor Descriptor(
         string jobName,

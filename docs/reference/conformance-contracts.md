@@ -1065,8 +1065,7 @@
   - A call's configure callback applies its options
   - A call runs and waits for the outcome, with or without its result type
   - A scheduled call holds its job until the delay passes
-  - A hand-built call with the wrong input type throws before enqueue
-  - A hand-built call with the wrong result type throws before enqueue
+  - A default call throws before enqueue
 
 ### A typed enqueue's handle waits for the outcome without stopping the job
 - **Contract:** A typed enqueue's handle waits for the terminal outcome and typed result, and a timed-out or cancelled wait leaves the job running.
@@ -1101,6 +1100,11 @@
   - Setting both delay channels is rejected before any SQL
   - Builders map relative delay to an integer, round sub-second up, and clear the other channel last-write-wins
 
+### An enqueue-only host typed-enqueues without running a worker
+- **Contract:** A host with no worker enqueues a typed input or a generated call by the manifest's jobs, and the namespace's worker completes it.
+- **Guarantees:**
+  - An enqueue-only host enqueues an input and a call, hosts no worker, and the worker executes its rows
+
 ### Typed enqueue resolves the route and delayed jobs gate on next_run
 - **Contract:** The typed IJobs façade resolves the route from the input type, applies idempotency-key dedupe and delayed-run options, and CallAsync waits.
 - **Guarantees:**
@@ -1117,11 +1121,6 @@
   - A typed wait that sees a restarted success on every read answers TimedOut at its budget
   - CallAsync honors WaitTimeout when PollInterval exceeds it
   - CallAsync rejects non-positive wait options before enqueue
-
-### A Reference-only host typed-enqueues without running a worker
-- **Contract:** j.Reference<TManifest> feeds the typed route index without declaring a worker, so the host typed-enqueues and the namespace's Run worker completes it.
-- **Guarantees:**
-  - Reference resolves typed routes and hosts no worker while the Run worker executes its enqueued rows
 
 ## Execution
 

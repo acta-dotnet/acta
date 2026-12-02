@@ -45,24 +45,27 @@ public sealed class PerOccurrenceManifest : IJobManifest
     public const string ScheduleName = "every-5-minutes";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([
-            Descriptor(WaitingJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false),
-            Descriptor(SkippingJobName, 1, ScheduleFullBehaviorCode.Skip, fails: false),
-            Descriptor(ControlledJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false),
-            Descriptor(TriggeredJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false),
-            Descriptor(FailingJobName, 2, ScheduleFullBehaviorCode.Wait, fails: true),
-            Descriptor(LostJobName, 2, ScheduleFullBehaviorCode.Wait, fails: true),
-            Descriptor(HeldJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false),
-            Descriptor(DeadlineJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false, deadlineSeconds: 60),
-            Descriptor(StaleJobName, 2, ScheduleFullBehaviorCode.Wait, fails: false),
-            Descriptor(CancelledJobName, 2, ScheduleFullBehaviorCode.Wait, fails: false),
-            Descriptor(RetiredJobName, 3, ScheduleFullBehaviorCode.Wait, fails: false, waits: true),
-            Descriptor(SettledRetireJobName, 2, ScheduleFullBehaviorCode.Wait, fails: false),
-            Descriptor(SettledCancelJobName, 2, ScheduleFullBehaviorCode.Wait, fails: false),
-            Descriptor(PendingRestartJobName, 2, ScheduleFullBehaviorCode.Wait, fails: false),
-            Descriptor(ReadmittedJobName, 3, ScheduleFullBehaviorCode.Wait, fails: false),
-            Descriptor(BesideJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false),
-        ]);
+        new(
+            "default",
+            [
+                Descriptor(WaitingJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false),
+                Descriptor(SkippingJobName, 1, ScheduleFullBehaviorCode.Skip, fails: false),
+                Descriptor(ControlledJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false),
+                Descriptor(TriggeredJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false),
+                Descriptor(FailingJobName, 2, ScheduleFullBehaviorCode.Wait, fails: true),
+                Descriptor(LostJobName, 2, ScheduleFullBehaviorCode.Wait, fails: true),
+                Descriptor(HeldJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false),
+                Descriptor(DeadlineJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false, deadlineSeconds: 60),
+                Descriptor(StaleJobName, 2, ScheduleFullBehaviorCode.Wait, fails: false),
+                Descriptor(CancelledJobName, 2, ScheduleFullBehaviorCode.Wait, fails: false),
+                Descriptor(RetiredJobName, 3, ScheduleFullBehaviorCode.Wait, fails: false, waits: true),
+                Descriptor(SettledRetireJobName, 2, ScheduleFullBehaviorCode.Wait, fails: false),
+                Descriptor(SettledCancelJobName, 2, ScheduleFullBehaviorCode.Wait, fails: false),
+                Descriptor(PendingRestartJobName, 2, ScheduleFullBehaviorCode.Wait, fails: false),
+                Descriptor(ReadmittedJobName, 3, ScheduleFullBehaviorCode.Wait, fails: false),
+                Descriptor(BesideJobName, 1, ScheduleFullBehaviorCode.Wait, fails: false),
+            ]
+        );
 
     /// <summary>One PerOccurrence definition with its five-minute schedule, for this manifest and the specs that need one more.</summary>
     internal static JobDescriptor Descriptor(

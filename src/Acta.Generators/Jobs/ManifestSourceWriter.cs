@@ -11,16 +11,19 @@ namespace Acta.Generators;
 internal static class ManifestSourceWriter
 {
     /// <summary>
-    /// Manifest type name = the assembly's area (RootNamespace's last segment). Non-"Jobs" areas get
-    /// the short "{Area}Jobs" (e.g. "HelloActa" to "HelloActaJobs"). An area already ending in "Jobs"
-    /// keeps a "Manifest" suffix ("TestJobs" to "TestJobsManifest", "Jobs" to "JobsManifest") because
-    /// "{Area}" alone would equal the type's own namespace segment and the namespace would shadow it.
+    /// Manifest type name = the declared namespace's name ("payments" to "PaymentsJobs", "orders.eu-west" to
+    /// "OrdersEuWestJobs"), or with none declared the assembly's area (RootNamespace's last segment, "HelloActa" to
+    /// "HelloActaJobs"). A name already ending in "Jobs" keeps a "Manifest" suffix ("TestJobs" to "TestJobsManifest",
+    /// "Jobs" to "JobsManifest") because "{Area}" alone would equal the type's own namespace segment and the namespace
+    /// would shadow it; a namespace-derived name equal to any segment of the C# namespace takes the suffix too
+    /// ("PaymentsJobsManifest" in "Shop.PaymentsJobs" and in "Shop.PaymentsJobs.Worker").
     /// </summary>
-    internal static string ManifestTypeName(string rootNamespace)
+    internal static string ManifestTypeName(string rootNamespace, string? jobNamespace)
     {
-        var dot = rootNamespace.LastIndexOf('.');
-        var segment = dot < 0 ? rootNamespace : rootNamespace.Substring(dot + 1);
-        return segment.EndsWith("Jobs", StringComparison.Ordinal) ? segment + "Manifest" : segment + "Jobs";
+        var segments = rootNamespace.Split('.');
+        var name = jobNamespace is null ? segments[segments.Length - 1] : PascalCase(jobNamespace);
+        var typeName = name.EndsWith("Jobs", StringComparison.Ordinal) ? name + "Manifest" : name + "Jobs";
+        return Array.IndexOf(segments, typeName) >= 0 ? typeName + "Manifest" : typeName;
     }
 
     /// <summary>The argument record of a job taking several parameters, unless its generated names collide.</summary>
@@ -29,6 +32,8 @@ internal static class ManifestSourceWriter
     internal static string BuildManifestSource(
         string rootNamespace,
         string manifestTypeName,
+        string jobNamespace,
+        bool registers,
         DiscoveredJob[] jobs,
         IReadOnlyDictionary<string, byte> customFormatById,
         ISet<string> contractCollisions
@@ -58,21 +63,23 @@ internal static class ManifestSourceWriter
         sb.AppendLine();
         sb.AppendLine($"namespace {namespaceName};");
         sb.AppendLine();
+        var jobNamespaceLiteral = FormatString(jobNamespace);
         sb.AppendLine("/// <summary>");
-        sb.AppendLine("/// Generator-emitted manifest for this assembly. Bound to a namespace at registration");
-        sb.AppendLine($"/// time via <c>IActaBuilder.Run&lt;{manifestTypeName}&gt;(jobNamespace)</c>.");
+        sb.AppendLine($"/// Generator-emitted manifest of this assembly's jobs, which run in namespace <c>{jobNamespace}</c>:");
+        sb.AppendLine($"/// <c>IActaBuilder.AddWorker&lt;{manifestTypeName}&gt;()</c> runs them.");
         sb.AppendLine("/// </summary>");
         sb.AppendLine($"public sealed class {manifestTypeName} : global::Acta.IJobManifest");
         sb.AppendLine("{");
         sb.AppendLine("    public static global::Acta.JobDescriptorManifest Descriptors { get; } =");
         sb.AppendLine("        new global::Acta.JobDescriptorManifest(");
+        sb.AppendLine($"            JobNamespace: {jobNamespaceLiteral},");
         sb.AppendLine("            Descriptors: global::System.Collections.Immutable.ImmutableArray.Create<global::Acta.JobDescriptor>(");
         for (var i = 0; i < jobs.Length; i++)
         {
             EmitDescriptor(sb, jobs[i], namespaceName, jobs[i].DispatchSuffix(i), i == jobs.Length - 1 ? "" : ",", customFormatById);
         }
         sb.AppendLine("            ));");
-        EmitCalls(sb, jobs, manifestTypeName, contractCollisions);
+        EmitCalls(sb, jobs, jobNamespaceLiteral, contractCollisions, customFormatById);
         foreach (var (job, name) in argumentRecords)
         {
             var parameters = job.InputParameters.Select(p => $"{ArgumentTypeName(p.Type)} {GeneratorText.EscapeIdentifier(p.Name)}");
@@ -87,6 +94,19 @@ internal static class ManifestSourceWriter
         }
         sb.AppendLine("}");
         sb.AppendLine();
+        if (registers)
+        {
+            // A module initializer runs before anything in the assembly is used, so an input finds its job with no
+            // registration call.
+            sb.AppendLine("file static class GeneratedManifestRegistration");
+            sb.AppendLine("{");
+            sb.AppendLine("    [global::System.Runtime.CompilerServices.ModuleInitializer]");
+            sb.AppendLine(
+                $"    internal static void Register() => global::Acta.JobManifestRegistry.Register<global::{namespaceName}.{manifestTypeName}>();"
+            );
+            sb.AppendLine("}");
+            sb.AppendLine();
+        }
         EmitGeneratedHandlerDispatchClass(sb, jobs);
         return sb.ToString();
     }
@@ -176,10 +196,16 @@ internal static class ManifestSourceWriter
     private static string? StringPolicyLine(string member, string? value) => value is null ? null : $"{member} = {FormatString(value)},";
 
     /// <summary>
-    /// One factory per job, taking the handler's input parameters and returning the job's call: its contract with the
-    /// input they make. An input that carries no data is fabricated, as dispatch does.
+    /// One factory per job, taking the handler's input parameters and returning the job's call: its contract, the route
+    /// it enqueues by, with the input they make. An input that carries no data is fabricated, as dispatch does.
     /// </summary>
-    internal static void EmitCalls(StringBuilder sb, DiscoveredJob[] jobs, string manifestTypeName, ISet<string> contractCollisions)
+    internal static void EmitCalls(
+        StringBuilder sb,
+        DiscoveredJob[] jobs,
+        string jobNamespaceLiteral,
+        ISet<string> contractCollisions,
+        IReadOnlyDictionary<string, byte> customFormatById
+    )
     {
         foreach (var j in jobs.Where(j => !contractCollisions.Contains(j.JobName)))
         {
@@ -202,7 +228,10 @@ internal static class ManifestSourceWriter
             );
             sb.AppendLine("    /// </summary>");
             sb.AppendLine($"    {ContractAccessibility(j)} static global::Acta.JobCall<{types}> {PascalCase(j.JobName)}({parameters}) =>");
-            sb.AppendLine($"        new(new global::Acta.JobContract<{types}>(typeof({manifestTypeName}), \"{j.JobName}\"), {value});");
+            var format = PayloadFormatExpression(j.InputPayloadFormatName, customFormatById);
+            sb.AppendLine(
+                $"        new(new global::Acta.JobContract<{types}>({jobNamespaceLiteral}, \"{j.JobName}\", {format}), {value});"
+            );
         }
     }
 

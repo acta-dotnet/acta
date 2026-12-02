@@ -7,13 +7,15 @@ using Acta.Learn.OfficeHours;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("crm")]
+
 // A family in sys is shared: every namespace binds it by its plain name.
 var officeHours = new CalendarLookup("sys", "office-hours");
 var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Ljubljana");
 string Local(DateTime utc, string format) =>
     TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone).ToString(format, CultureInfo.InvariantCulture);
 
-// Phase 1: a deploy step publishes the calendar before the jobs that name it start. An enqueue-only host (no Run<>)
+// Phase 1: a deploy step publishes the calendar before the jobs that name it start. An enqueue-only host (no AddWorker)
 // still bootstraps the schema, and the operations need no worker.
 long current;
 {
@@ -48,7 +50,7 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<OfficeHoursJobs>("crm");
+    j.AddWorker<CrmJobs>();
 });
 
 using var host = builder.Build();

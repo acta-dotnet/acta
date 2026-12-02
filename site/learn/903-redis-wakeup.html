@@ -74,9 +74,23 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Turn the Redis wake-up on in every process</h2>
 <p>Redis pub/sub wake: an enqueue in any process wakes workers in every process. Redis is a latency accelerator, not a correctness dependency; if it's down, workers fall back to polling at their <code>SafetyPollInterval</code>. <code>redis</code> is a StackExchange.Redis configuration string such as &quot;localhost:6379&quot;, and the call comes from the <code>Acta.Redis</code> package.</p>
-<figure class="listing"><figcaption><span class="file">redis-wakeup.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy redis-wakeup.cs">Copy</button></figcaption><pre><code class="language-csharp">j.UseLocalDatabase(builder.Configuration);
+<figure class="listing"><figcaption><span class="file">redis-wakeup.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy redis-wakeup.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> redis = builder.Configuration.GetConnectionString(<span class="s">&quot;redis&quot;</span>) ?? Environment.GetEnvironmentVariable(<span class="s">&quot;ACTA_TEST_REDIS&quot;</span>) ?? <span class="s">&quot;localhost:6379&quot;</span>;
 
-<span class="hl">j.UseRedisWakeup(redis);</span></code></pre></figure>
+builder.Services.UseActa(j =&gt;
+{
+    j.UseLocalDatabase(builder.Configuration);
+
+<span class="hl">    j.UseRedisWakeup(redis);</span>
+
+    <span class="c">// An enqueue needs no registration, so the &quot;enqueue&quot; process adds no worker and runs no claim loop.</span>
+    <span class="k">if</span> (role != <span class="s">&quot;enqueue&quot;</span>)
+    {
+        j.AddWorker&lt;RedisWakeupJobs&gt;();
+
+        <span class="c">// Poll once a minute on purpose: a millisecond start then proves it was the Redis wake, not the poll.</span>
+        j.ConfigureOptions(o =&gt; o.SafetyPollInterval = TimeSpan.FromSeconds(60));
+    }
+});</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>The job it acts on</h2>
 <figure class="listing"><figcaption><span class="file">redis-wakeup.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy redis-wakeup.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> PingJob
@@ -91,7 +105,7 @@
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/900-runtime-and-tuning/903-redis-wakeup</code></pre></figure>
 <p class="proof proven"><b>Proven by other suites.</b> The release check does not run this program. Needs a Redis server and a second process that enqueues while this one waits; RedisWakeupTests and Verify's throughput-redis rate ladder prove the same behaviour.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;ping&quot;)]</code> and the namespace in <code>Reference&lt;RedisWakeupJobs&gt;(&quot;redis-wakeup&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>Ping</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>ping-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;ping&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;redis-wakeup&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>Ping</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>ping-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/900-runtime-and-tuning/903-redis-wakeup/redis-wakeup.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>

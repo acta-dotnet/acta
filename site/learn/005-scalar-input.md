@@ -34,14 +34,6 @@ await jobs.EnqueueAsync(ScalarInputJobs.Shout("durable jobs are simple"));
 In `scalar-input.cs` (excerpt):
 
 ```csharp
-var builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =>
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run<ScalarInputJobs>("scalar-input");
-});
-
 using var host = builder.Build();
 await host.StartAsync();
 
@@ -72,7 +64,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
-- The name in `[Job("shout")]` and the namespace in `Run<ScalarInputJobs>("scalar-input")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- The name in `[Job("shout")]` and the namespace in `[assembly: JobNamespace("scalar-input")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/005-scalar-input/scalar-input.cs)
 

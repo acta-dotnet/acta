@@ -21,13 +21,16 @@ public sealed class DurableNamesFirstManifest : IJobManifest
     public static JobDescriptorManifest Descriptors { get; } = With(Names);
 
     internal static JobDescriptorManifest With(string names, int extraAttempts = 0) =>
-        new([
-            TestJobsManifest.Descriptors.Descriptors.Single(d => d.JobName == Job) with
-            {
-                DurableNames = names,
-                MaxAttempts = TestJobsManifest.Descriptors.Descriptors.Single(d => d.JobName == Job).MaxAttempts + extraAttempts,
-            },
-        ]);
+        new(
+            "default",
+            [
+                TestJobsManifest.Descriptors.Descriptors.Single(d => d.JobName == Job) with
+                {
+                    DurableNames = names,
+                    MaxAttempts = TestJobsManifest.Descriptors.Descriptors.Single(d => d.JobName == Job).MaxAttempts + extraAttempts,
+                },
+            ]
+        );
 }
 
 /// <summary>The next release, which renames the step to <c>charge</c>.</summary>
@@ -58,7 +61,7 @@ public sealed class DurableNamesRetriedManifest : IJobManifest
 public sealed class DurableNamesRetypedManifest : IJobManifest
 {
     public static JobDescriptorManifest Descriptors { get; } =
-        new([DurableNamesFirstManifest.Descriptors.Descriptors[0] with { InputType = typeof(string) }]);
+        new("default", [DurableNamesFirstManifest.Descriptors.Descriptors[0] with { InputType = typeof(string) }]);
 }
 
 /// <summary>A release that changes the job's input template and none of its names or its contract.</summary>
@@ -67,7 +70,7 @@ public sealed class DurableNamesRetemplatedManifest : IJobManifest
     public const string Template = """{"left":0,"right":0,"note":""}""";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([DurableNamesFirstManifest.Descriptors.Descriptors[0] with { InputTemplateJson = Template }]);
+        new("default", [DurableNamesFirstManifest.Descriptors.Descriptors[0] with { InputTemplateJson = Template }]);
 }
 
 /// <summary>A release whose one job, <c>recurring-ping</c>, runs on its schedule.</summary>
@@ -76,7 +79,7 @@ public sealed class ScheduledPingManifest : IJobManifest
     public const string JobName = "recurring-ping";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([.. TestJobsManifest.Descriptors.Descriptors.Where(d => d.JobName == JobName)]);
+        new("default", [.. TestJobsManifest.Descriptors.Descriptors.Where(d => d.JobName == JobName)]);
 }
 
 /// <summary>Runs <c>jobs deploy</c> and <c>jobs migrate</c> as a release's own process, as <see cref="DeployVerbSpec"/> does.</summary>
@@ -124,7 +127,7 @@ public abstract class DeployDurableNamesBase : ActaStorageTestBase<ConformanceFi
         CancellationToken ct,
         params string[] args
     )
-        where TManifest : class, IJobManifest => await RunAsync(j => j.Run<TManifest>(ns), version, mode, ct, args);
+        where TManifest : class, IJobManifest => await RunAsync(j => j.AddWorker<TManifest>(ns), version, mode, ct, args);
 
     private protected async Task<(int ExitCode, string[] Lines, string Error)> RunAsync(
         Action<IActaBuilder> declare,
@@ -460,13 +463,13 @@ public sealed class DeployDurableNamesSpec : DeployDurableNamesBase
     {
         var ct = TestContext.Current.CancellationToken;
         var ns = Unique("names-startup");
-        await using (var first = Build(j => j.Run<DurableNamesFirstManifest>(ns), First, ContractDriftMode.Fail))
+        await using (var first = Build(j => j.AddWorker<DurableNamesFirstManifest>(ns), First, ContractDriftMode.Fail))
         {
             await first.GetRequiredService<CatalogDeployer>().DeployUnrecordedAsync(ct);
         }
         var before = await ReadDefinitionAsync(ns, ct);
 
-        await using var renamed = Build(j => j.Run<DurableNamesRenamedManifest>(ns), Second, ContractDriftMode.Fail);
+        await using var renamed = Build(j => j.AddWorker<DurableNamesRenamedManifest>(ns), Second, ContractDriftMode.Fail);
         var thrown = await Assert.ThrowsAsync<ContractDriftException>(() =>
             renamed.GetRequiredService<CatalogDeployer>().DeployUnrecordedAsync(ct)
         );
@@ -490,8 +493,8 @@ public sealed class DeployDurableNamesSpec : DeployDurableNamesBase
         var (exitCode, lines, _) = await RunAsync(
             j =>
             {
-                j.Run<DurableNamesRetriedManifest>(written);
-                j.Run<DurableNamesRenamedManifest>(refused);
+                j.AddWorker<DurableNamesRetriedManifest>(written);
+                j.AddWorker<DurableNamesRenamedManifest>(refused);
             },
             Second,
             ContractDriftMode.Fail,

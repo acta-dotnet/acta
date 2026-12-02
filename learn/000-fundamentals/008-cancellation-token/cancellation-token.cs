@@ -6,12 +6,14 @@ using Acta.Learn.Cancellation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("cancellation-token")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<CancellationJobs>("cancellation-token");
+    j.AddWorker<CancellationTokenJobs>();
 });
 
 using var host = builder.Build();

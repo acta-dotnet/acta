@@ -4,27 +4,11 @@
 
 ## 1. Declare the channel on the worker
 
-`w` is the worker builder of `j.Run("alert-channel", w => { w.AddManifest<AlertChannelJobs>(); ... })`, the form of `Run` that takes more than a manifest. Alert channels declare process-local delivery configuration. Alert rows persist only the selected channel name; endpoints and secrets stay in app configuration. MinSeverity = Warning suppresses lower-severity alerts at delivery.
+`w` is the worker builder of `j.AddWorker<AlertChannelJobs>(w => { ... })`. Alert channels declare process-local delivery configuration. Alert rows persist only the selected channel name; endpoints and secrets stay in app configuration. MinSeverity = Warning suppresses lower-severity alerts at delivery.
 
-The lines that matter:
-
-```csharp
-w.AddAlertChannel(
-    "ops",
-    AlertTransportKinds.Log,
-    endpoint: "ops", // the log transport ignores the endpoint; a Slack channel passes its URL here
-    o =>
-    {
-        o.MinSeverity = AlertSeverityCode.Warning;
-    }
-);
-```
-
-In `alert-channel.cs` (excerpt):
+`alert-channel.cs` (excerpt):
 
 ```csharp
-w.AddManifest<AlertChannelJobs>();
-
 w.AddAlertChannel(
     "ops",
     AlertTransportKinds.Log,

@@ -4,7 +4,7 @@ using Xunit;
 namespace Acta.Tests.Outbox;
 
 /// <summary>
-/// Wiring-level proof that a multi-Run host binds each namespace's outbox relay to ITS OWN source: two
+/// Wiring-level proof that a multi-worker host binds each namespace's outbox relay to ITS OWN source: two
 /// namespaces registering two SQLite sources (distinct tables) resolve, through the real composition root,
 /// to distinct relay registrations, source store factories, and lazily-built services. Nothing is
 /// process-global and no source connection is opened (the factory builds its store without connecting).
@@ -18,28 +18,20 @@ public sealed class OutboxRelayWiringTests
         services.UseActa(j =>
         {
             j.UseSqlite(o => o.ConnectionString = "Data Source=ledger.db");
-            j.Run("relay-ns-a", w =>
-            {
-                w.AddManifest<TestManifest>();
-                w.AddOutboxRelay("src-a", s =>
+            j.AddWorker<TestManifest>("relay-ns-a", w => w.AddOutboxRelay("src-a", s =>
                 {
                     s.Table = "acta_outbox_a";
                     s.QuarantineThreshold = 3;
                     s.UseSqlite("Data Source=source-a.db");
-                });
-            });
-            j.Run("relay-ns-b", w =>
-            {
-                w.AddManifest<TestManifest>();
-                w.AddOutboxRelay("src-b", s =>
+                }));
+            j.AddWorker<TestManifest>("relay-ns-b", w => w.AddOutboxRelay("src-b", s =>
                 {
                     s.Table = "acta_outbox_b";
                     s.QuarantineThreshold = 7;
                     s.UseSqlite("Data Source=source-b.db");
-                });
-            });
+                }));
             // A third namespace with no relay must never appear in the registry.
-            j.Run("plain-ns", w => w.AddManifest<TestManifest>());
+            j.AddWorker<TestManifest>("plain-ns");
         });
         return services.BuildServiceProvider();
     }
@@ -89,6 +81,6 @@ public sealed class OutboxRelayWiringTests
 
     private sealed class TestManifest : IJobManifest
     {
-        public static JobDescriptorManifest Descriptors => new([]);
+        public static JobDescriptorManifest Descriptors { get; } = new("default", []);
     }
 }

@@ -20,47 +20,50 @@ public sealed class ScheduledSlotPriorityManifest : IJobManifest
     private const string ScheduleName = "beat";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([
-            new JobDescriptor(
-                JobName: JobName,
-                HandlerType: typeof(PrioritySlotHandler),
-                MethodName: nameof(PrioritySlotHandler.Run),
-                InputType: typeof(NoInput),
-                ResultType: null,
-                InputPayloadFormat: JobPayloadFormat.None,
-                ResultPayloadFormat: null,
-                Priority: JobPriorityCode.Critical,
-                MaxAttempts: 2,
-                EventRecording: EventRecordingCode.Audit,
-                AlertProfile: AlertProfileCode.OnFailure,
-                FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-                ScheduledDelivery: ScheduledDeliveryCode.Permanent,
-                Invoker: static async (_, _, ctx, ct) =>
+        new(
+            "default",
+            [
+                new JobDescriptor(
+                    JobName: JobName,
+                    HandlerType: typeof(PrioritySlotHandler),
+                    MethodName: nameof(PrioritySlotHandler.Run),
+                    InputType: typeof(NoInput),
+                    ResultType: null,
+                    InputPayloadFormat: JobPayloadFormat.None,
+                    ResultPayloadFormat: null,
+                    Priority: JobPriorityCode.Critical,
+                    MaxAttempts: 2,
+                    EventRecording: EventRecordingCode.Audit,
+                    AlertProfile: AlertProfileCode.OnFailure,
+                    FiringFailurePolicy: FiringFailurePolicyCode.Continue,
+                    ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                    Invoker: static async (_, _, ctx, ct) =>
+                    {
+                        await PrioritySlotHandler.Run(ctx, ct);
+                        return new JobHandlerOutput(false, null);
+                    },
+                    DeserializeInput: static (_, _) => new NoInput(),
+                    SerializeResult: null
+                )
                 {
-                    await PrioritySlotHandler.Run(ctx, ct);
-                    return new JobHandlerOutput(false, null);
+                    Schedules =
+                    [
+                        new ScheduleDescriptor(
+                            JobName: JobName,
+                            ScheduleName: ScheduleName,
+                            Expression: "PT30S",
+                            TimeZoneId: null,
+                            MisfireStrategy: MisfireStrategyCode.Skip,
+                            ExpressionKind: ScheduleExpressionKindCode.Interval,
+                            Description: null,
+                            Environments: []
+                        ),
+                    ],
+                    CreateDefaultInput = static () => new NoInput(),
+                    SerializeInput = null,
                 },
-                DeserializeInput: static (_, _) => new NoInput(),
-                SerializeResult: null
-            )
-            {
-                Schedules =
-                [
-                    new ScheduleDescriptor(
-                        JobName: JobName,
-                        ScheduleName: ScheduleName,
-                        Expression: "PT30S",
-                        TimeZoneId: null,
-                        MisfireStrategy: MisfireStrategyCode.Skip,
-                        ExpressionKind: ScheduleExpressionKindCode.Interval,
-                        Description: null,
-                        Environments: []
-                    ),
-                ],
-                CreateDefaultInput = static () => new NoInput(),
-                SerializeInput = null,
-            },
-        ]);
+            ]
+        );
 }
 
 /// <summary>

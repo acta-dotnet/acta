@@ -7,12 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("durable-variable")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<DurableVariableJobs>("durable-variable");
+    j.AddWorker<DurableVariableJobs>();
 });
 
 // Handler fails once to show retry; quiet the framework failure warning/alert.

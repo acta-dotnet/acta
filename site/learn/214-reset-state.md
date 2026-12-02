@@ -32,7 +32,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 ## Remember
 
 - `"reading-count"` is the key to the stored count. A renamed variable reads as absent.
-- The name in `[Job("collect-metrics")]` and the namespace in `Run<ResetStateJobs>("reset-state")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- The name in `[Job("collect-metrics")]` and the namespace in `[assembly: JobNamespace("reset-state")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/214-reset-state/reset-state.cs)
 

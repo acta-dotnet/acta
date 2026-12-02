@@ -7,11 +7,13 @@ using Acta.Learn.CalendarCatalog;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("calendar-catalog")]
+
 // A family in sys is shared: every namespace binds it by its plain name.
 var officeHours = new CalendarLookup("sys", "office-hours");
 
 // Phase 1: the calendar is published before the job that binds it deploys, as an operator would do it from
-// the dashboard. An enqueue-only host (no Run<>) still bootstraps the schema, and the operations need no worker.
+// the dashboard. An enqueue-only host (no AddWorker) still bootstraps the schema, and the operations need no worker.
 {
     var seed = Host.CreateApplicationBuilder(args);
     seed.Services.UseActa(j => j.UseLocalDatabase(seed.Configuration));
@@ -40,7 +42,7 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<CalendarCatalogJobs>("calendar-catalog");
+    j.AddWorker<CalendarCatalogJobs>();
 });
 
 using var host = builder.Build();

@@ -119,13 +119,8 @@ public sealed class NullResultSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "void-child", JobPayload.None), ct);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(job, ct));
 
-        // A routing that registers no definition reads the job as one this process does not register.
-        var unregistered = new JobRequestRouting(
-            Services.GetRequiredService<IJobPayloadSerializerRegistry>(),
-            Services.GetRequiredService<JobTypeRegistry>(),
-            Services.GetRequiredService<JobContractRegistry>(),
-            JobDescriptorRegistry.Build([])
-        );
+        // A routing that binds no manifest reads the job as one this process does not know.
+        var unregistered = new JobRequestRouting(Services.GetRequiredService<IJobPayloadSerializerRegistry>(), JobRouteRegistry.Empty);
         var outcome = await JobRunAndWait.WaitAsync<NullResultOutput>(
             Jobs,
             Services.GetRequiredService<IWorkerWakeup>(),

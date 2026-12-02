@@ -87,8 +87,10 @@
 }</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Register the services, Acta and the dashboard</h2>
-<p>The handlers take <code>Carrier</code> and <code>LabelPrinter</code> in their constructor, so both are registered: a service DI cannot build fails the job on its first attempt. <code>Run&lt;ShippingJobs&gt;(&quot;shipping&quot;)</code> runs every job of the project under the namespace <code>shipping</code>, and <code>MapActa</code> serves the dashboard at /acta.</p>
-<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> builder = WebApplication.CreateBuilder(args);
+<p>The handlers take <code>Carrier</code> and <code>LabelPrinter</code> in their constructor, so both are registered: a service DI cannot build fails the job on its first attempt. <code>AddWorker&lt;ShippingJobs&gt;()</code> runs every job of the project in the namespace <code>shipping</code> that <code>[assembly: JobNamespace]</code> names, and <code>MapActa</code> serves the dashboard at /acta.</p>
+<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp">[assembly: JobNamespace(<span class="s">&quot;shipping&quot;</span>)]
+
+<span class="k">var</span> builder = WebApplication.CreateBuilder(args);
 
 <span class="hl">builder.Services.AddSingleton&lt;Carrier&gt;();</span>
 <span class="hl">builder.Services.AddSingleton&lt;LabelPrinter&gt;();</span>
@@ -100,7 +102,7 @@
 <span class="hl">        sqlite.ConnectionString = <span class="s">&quot;Data Source=acta-local.db&quot;</span>;</span>
 <span class="hl">        sqlite.MigrateOnStartup = <span class="k">true</span>; <span class="c">// local development only; in production a deploy step runs &quot;jobs migrate&quot;</span></span>
 <span class="hl">    });</span>
-<span class="hl">    j.Run&lt;ShippingJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;shipping&quot;</span>);</span>
+<span class="hl">    j.AddWorker&lt;ShippingJobs&gt;();</span>
 <span class="hl">});</span>
 <span class="hl"> </span>
 <span class="hl"><span class="k">var</span> app = builder.Build();</span>
@@ -202,7 +204,7 @@ app.MapGet(<span class="s">&quot;/jobs/{jobRef}/explain&quot;</span>, <span clas
 Now listening on: http://127.0.0.1:</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The names in <code>[Job(&quot;ship-order&quot;)]</code> and <code>[Job(&quot;print-label&quot;)]</code>, and the namespace in <code>Run&lt;ShippingJobs&gt;(&quot;shipping&quot;)</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ShipOrder</code> is stored with each job as its input, and <code>ShipmentLabel</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>ship-order-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The names in <code>[Job(&quot;ship-order&quot;)]</code> and <code>[Job(&quot;print-label&quot;)]</code>, and the namespace in <code>[assembly: JobNamespace(&quot;shipping&quot;)]</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ShipOrder</code> is stored with each job as its input, and <code>ShipmentLabel</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>ship-order-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/tree/main/learn/000-fundamentals/026-first-job">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p></div>
 <section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/009-typed-enqueue">How to enqueue by the input's type</a><span>Start jobs</span></li></ul></section>

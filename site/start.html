@@ -117,6 +117,8 @@ using Acta;
 using Acta.Dashboard;
 using Acta.Sqlite;
 
+[assembly: JobNamespace("shipping")]   // the namespace every job of this project is stored under
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.UseActa(j =&gt;
@@ -126,7 +128,7 @@ builder.Services.UseActa(j =&gt;
         sqlite.ConnectionString = "Data Source=acta-local.db";
         sqlite.MigrateOnStartup = true;   // local development only; in production a deploy step runs "jobs migrate"
     });
-    j.Run&lt;ShippingJobs&gt;("shipping");
+    j.AddWorker&lt;ShippingJobs&gt;();
 });
 
 var app = builder.Build();
@@ -166,7 +168,7 @@ public static class ShippingHandlers
       <p class="record">Existing app?</p>
       <h2>Add Acta to what you already run.</h2>
       <p class="lede">Keep your host and your database. Add the provider package that matches your server (<code>Acta.Postgres</code>, <code>Acta.SqlServer</code>, or <code>Acta.Sqlite</code>), register with your existing connection string, and put one real job behind <code>[Job("...")]</code>. Handlers resolve through DI, so your services inject as they always did. Production schema comes from a deploy step that runs <code>jobs migrate</code>, never from startup migration.</p>
-      <p class="hint">Separate API and worker processes? The worker calls <code>Run&lt;TManifest&gt;</code>; a process that only enqueues calls <code>Reference&lt;TManifest&gt;</code>. See <a href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md#wiring-shape">Wiring shape</a>.</p>
+      <p class="hint">Separate API and worker processes? The worker calls <code>AddWorker&lt;TManifest&gt;</code>; a process that only enqueues registers nothing. See <a href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md#wiring-shape">Wiring shape</a>.</p>
     </section>
 
     <section class="wrap">

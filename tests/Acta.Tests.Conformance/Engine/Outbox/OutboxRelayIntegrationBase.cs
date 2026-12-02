@@ -147,11 +147,11 @@ public abstract class OutboxRelayIntegrationBase : ActaRuntimeTestBase<Conforman
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.Run<JobsOf<OutboxRelayIntegrationBase>>(
-                namespaceName,
-                ownerTeam: "test",
-                description: GetType().FullName + ":" + namespaceName
-            );
+            j.AddWorker<JobsOf<OutboxRelayIntegrationBase>>(namespaceName, w =>
+            {
+                w.OwnerTeam = "test";
+                w.Description = GetType().FullName + ":" + namespaceName;
+            });
         });
         services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
         return services.BuildServiceProvider(validateScopes: true);

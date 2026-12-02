@@ -76,16 +76,16 @@ public sealed class TypedEnqueueAmbiguityTests
         Assert.Equal(RegistryMessage(services), ex.Message);
     }
 
-    // The test manifest referenced in two namespaces gives each of its input types two jobs. A map first reads the
+    // The test manifest bound to two namespaces gives each of its input types two jobs. A map first reads the
     // children it already started, and finds none; any other call would be a write the throw should have prevented.
     private static ServiceProvider Services() =>
         new ScriptedSession(call =>
             call.Stem == "ListChildJobsByName" ? Array.Empty<ListChildJobsByNameItem>() : throw new NotSupportedException(call.Stem)
-        ).Services(acta => acta.Reference<TestJobsManifest>("billing").Reference<TestJobsManifest>("payments"));
+        ).Services(acta => acta.BindNamespace<TestJobsManifest>("billing").BindNamespace<TestJobsManifest>("payments"));
 
     private static string RegistryMessage(IServiceProvider services) =>
         Assert
-            .Throws<InvalidOperationException>(() => services.GetRequiredService<JobTypeRegistry>().Resolve(typeof(AddNumbers), null))
+            .Throws<InvalidOperationException>(() => services.GetRequiredService<JobRouteRegistry>().Resolve(typeof(AddNumbers), null))
             .Message;
 
     private static RuntimeJobContext Context(IServiceProvider services) =>

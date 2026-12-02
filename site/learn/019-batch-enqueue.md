@@ -64,7 +64,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
-- The name in `[Job("ping")]` and the namespace in `Run<BatchEnqueueJobs>("batch-enqueue")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- The name in `[Job("ping")]` and the namespace in `[assembly: JobNamespace("batch-enqueue")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/019-batch-enqueue/batch-enqueue.cs)
 

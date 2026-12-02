@@ -6,16 +6,16 @@ using Acta.Learn.RealAlertRouting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("real-alert-routing")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
 
-    j.Run("real-alert-routing", w =>
+    j.AddWorker<RealAlertRoutingJobs>(w =>
     {
-        w.AddManifest<RealAlertRoutingJobs>();
-
         // learn: 1. Declare a Slack channel with its URL from configuration
         // Built-in Slack incoming-webhook transport, with the webhook URL from configuration
         // (Alerts:SlackWebhookUrl). Without one the channel logs instead, so a plain run sends nothing.

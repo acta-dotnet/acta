@@ -80,15 +80,13 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatusCode>? s
     }
 
     private protected override Task<EnqueueJobResponse> EnqueueChildCallCoreAsync<TInput>(
-        Type? manifestType,
-        string? jobName,
+        JobRoute route,
         TInput input,
-        Type? resultType,
         JobEnqueueOptions options,
         CancellationToken ct
     )
     {
-        Events.Add($"call:{jobName}:{resultType?.Name ?? "none"}");
+        Events.Add($"call:{route.Namespace}/{route.JobName}");
         return EnqueueChildCoreAsync(input, options, ct);
     }
 

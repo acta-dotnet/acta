@@ -1,20 +1,11 @@
 namespace Acta;
 
 /// <summary>
-/// Per-worker configuration surface passed to the
-/// <see cref="IActaBuilder.Run(string, System.Action{IWorkerBuilder})"/> overload. A worker hosts the manifests
-/// declared here under its own namespace, which is how distinct namespaces get distinct job catalogs in a
-/// multi-worker process; manifests are never added globally.
+/// Per-worker configuration passed to <see cref="IActaBuilder.AddWorker{TManifest}(System.Action{IWorkerBuilder})"/>:
+/// the worker's alert channels, outbox relay, and the owner team and description its namespace row records.
 /// </summary>
 public interface IWorkerBuilder
 {
-    /// <summary>
-    /// Add <typeparamref name="TManifest"/> to this worker's catalog. A deploy writes every declared manifest's
-    /// <c>definitions</c> rows under the worker's namespace. Adding the same manifest twice is a no-op.
-    /// </summary>
-    IWorkerBuilder AddManifest<TManifest>()
-        where TManifest : class, IJobManifest;
-
     /// <summary>
     /// Declares an alert delivery channel for this worker namespace: process configuration, not a database row, since
     /// alert rows persist only the channel name and delivery resolves it from the worker's startup configuration.

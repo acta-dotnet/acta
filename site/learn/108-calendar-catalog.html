@@ -75,7 +75,7 @@
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Save the calendar as a draft and publish it</h2>
 <p>A calendar is a JSON definition saved as a draft, then published. <code>officeHours</code> names the family <code>office-hours</code> in <code>sys</code>, which every namespace binds by its plain name, and <code>Definitions.OpenAllDay</code> is a definition open all day, every day. A deploy step names no versions, so it runs again as it is: a definition the latest version already holds saves nothing and answers AlreadyInState with that version, and publishing the current version again changes nothing.</p>
 <figure class="listing"><figcaption><span class="file">calendar-catalog.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy calendar-catalog.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// Phase 1: the calendar is published before the job that binds it deploys, as an operator would do it from</span>
-<span class="c">// the dashboard. An enqueue-only host (no Run&lt;&gt;) still bootstraps the schema, and the operations need no worker.</span>
+<span class="c">// the dashboard. An enqueue-only host (no AddWorker) still bootstraps the schema, and the operations need no worker.</span>
 {
     <span class="k">var</span> seed = Host.CreateApplicationBuilder(args);
     seed.Services.UseActa(j =&gt; j.UseLocalDatabase(seed.Configuration));
@@ -122,7 +122,7 @@ Published: Applied; retimed [calendar-catalog/tick/every-10s-in-hours]
 Watching 15s for a tick that must not come...</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;tick&quot;)]</code> and the namespace in <code>Run&lt;CalendarCatalogJobs&gt;(&quot;calendar-catalog&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;tick&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;calendar-catalog&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/108-calendar-catalog/calendar-catalog.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>

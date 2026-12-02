@@ -12,7 +12,7 @@ namespace Acta;
 internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
 {
     private readonly List<WorkerRegistration> _workers = [];
-    private readonly List<CatalogDeclaration> _references = [];
+    private readonly List<(string JobNamespace, JobDescriptorManifest Manifest)> _bindings = [];
     private readonly List<Func<IServiceProvider, IJobPipelineBehavior>> _pipelineBehaviors = [];
     private readonly HashSet<Type> _pipelineBehaviorTypes = [];
     private readonly HashSet<Type> _doNotRetryTypes = [];
@@ -20,19 +20,23 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
     public IServiceCollection Services { get; } = services;
 
     /// <summary>
-    /// Workers declared via <c>Run</c>, in declaration order. Read by
+    /// Workers declared via <c>AddWorker</c>, in declaration order. Read by
     /// <see cref="ActaServiceCollectionExtensions.UseActa"/> after the configure callback to
     /// fan out one <c>WorkerRuntime</c> per worker.
     /// </summary>
     internal IReadOnlyList<WorkerRegistration> Workers => _workers;
 
     /// <summary>
-    /// Catalogs visible to typed enqueue: every <c>Reference</c> plus every <c>Run</c> worker's
-    /// namespace and manifests. Read by
-    /// <see cref="ActaServiceCollectionExtensions.UseActa"/> to build the JobTypeRegistry.
+    /// The routes of a container that holds a manifest under a namespace of its own choosing, every worker's included,
+    /// or null for one that holds none, which routes by the namespaces its manifests declare.
     /// </summary>
-    internal IEnumerable<CatalogDeclaration> Catalogs =>
-        _references.Concat(_workers.Select(w => new CatalogDeclaration(w.NamespaceName, w.Manifests)));
+    internal JobRouteRegistry? BoundRoutes =>
+        _bindings.Count == 0
+            ? null
+            : _workers
+                .Select(w => (JobNamespace: w.NamespaceName, w.Manifest))
+                .Concat(_bindings)
+                .Aggregate(JobRouteRegistry.Empty, (routes, binding) => routes.With(binding.JobNamespace, binding.Manifest));
 
     /// <summary>
     /// Pipeline-behavior resolvers in registration order (outermost first). Read by
@@ -53,21 +57,23 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
         return this;
     }
 
-    public IActaBuilder Run<TManifest>(string jobNamespace, string? ownerTeam = null, string? description = null)
-        where TManifest : class, IJobManifest => Run(jobNamespace, w =>
-        {
-            w.OwnerTeam = ownerTeam;
-            w.Description = description;
-            w.AddManifest<TManifest>();
-        });
+    public IActaBuilder AddWorker<TManifest>(Action<IWorkerBuilder>? configure = null)
+        where TManifest : class, IJobManifest
+    {
+        var manifest = TManifest.Descriptors;
+        return AddWorker(manifest.JobNamespace, manifest, configure);
+    }
 
-    public IActaBuilder Run(string jobNamespace, Action<IWorkerBuilder> configure)
+    /// <summary>
+    /// A worker for <paramref name="manifest"/> under <paramref name="jobNamespace"/>; the namespace the manifest declares
+    /// unless a test binds it to another.
+    /// </summary>
+    internal IActaBuilder AddWorker(string jobNamespace, JobDescriptorManifest manifest, Action<IWorkerBuilder>? configure)
     {
         jobNamespace = NameSyntax.Canonicalize(jobNamespace, nameof(jobNamespace), reserveSystem: true);
-        ArgumentNullException.ThrowIfNull(configure);
 
         var builder = new WorkerBuilder();
-        configure(builder);
+        configure?.Invoke(builder);
 
         if (builder.OwnerTeam is not null && string.IsNullOrWhiteSpace(builder.OwnerTeam))
         {
@@ -88,22 +94,22 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
         }
 
         _workers.Add(
-            new WorkerRegistration(
-                jobNamespace,
-                builder.OwnerTeam,
-                builder.Description,
-                builder.Manifests,
-                builder.AlertChannels,
-                builder.Relay
-            )
+            new WorkerRegistration(jobNamespace, builder.OwnerTeam, builder.Description, manifest, builder.AlertChannels, builder.Relay)
         );
         return this;
     }
 
-    public IActaBuilder Reference<TManifest>(string jobNamespace)
-        where TManifest : class, IJobManifest
+    /// <summary>
+    /// Holds <paramref name="manifest"/> under <paramref name="jobNamespace"/> in this container: its generated calls and
+    /// its inputs enqueue there. A test binds a manifest to the namespace it isolates its rows in.
+    /// </summary>
+    internal IActaBuilder Bind(string jobNamespace, JobDescriptorManifest manifest)
     {
-        CatalogDeclaration.Reference<TManifest>(_references, jobNamespace);
+        var binding = (NameSyntax.Canonicalize(jobNamespace, nameof(jobNamespace), reserveSystem: true), manifest);
+        if (!_bindings.Contains(binding))
+        {
+            _bindings.Add(binding);
+        }
         return this;
     }
 
@@ -144,35 +150,20 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
 }
 
 /// <summary>
-/// Default <see cref="IWorkerBuilder"/> implementation. Collects the worker's <see cref="ManifestRegistration"/>s
-/// and identity for <c>ActaBuilder.Run</c> to fold into a <c>WorkerRegistration</c>; never instantiated by
-/// consumer code.
+/// Default <see cref="IWorkerBuilder"/> implementation. Collects the worker's identity, alert channels, and relay for
+/// <c>ActaBuilder.AddWorker</c> to fold into a <c>WorkerRegistration</c>; never instantiated by consumer code.
 /// </summary>
 internal sealed class WorkerBuilder : IWorkerBuilder
 {
-    private readonly List<ManifestRegistration> _manifests = [];
     private readonly List<AlertChannelDeclaration> _alertChannels = [];
 
     public string? OwnerTeam { get; set; }
 
     public string? Description { get; set; }
 
-    internal IReadOnlyList<ManifestRegistration> Manifests => _manifests;
-
     internal IReadOnlyList<AlertChannelDeclaration> AlertChannels => _alertChannels;
 
     internal OutboxRelayRegistration? Relay { get; private set; }
-
-    public IWorkerBuilder AddManifest<TManifest>()
-        where TManifest : class, IJobManifest
-    {
-        var type = typeof(TManifest);
-        if (!_manifests.Any(m => m.ManifestType == type))
-        {
-            _manifests.Add(new ManifestRegistration(type, static () => TManifest.Descriptors));
-        }
-        return this;
-    }
 
     public IWorkerBuilder AddAlertChannel(string name, string transportKind, string endpoint, Action<AlertChannelOptions>? configure = null)
     {
@@ -207,7 +198,7 @@ internal sealed class WorkerBuilder : IWorkerBuilder
 
         // The provider extension (source.UseXxx) sets the builder's single store factory, not a shared
         // container registration: each namespace's relay keeps a distinct factory instead of one
-        // winner-takes-all singleton. A supported multi-Run host attaches one source per namespace, so
+        // winner-takes-all singleton. A supported multi-worker host attaches one source per namespace, so
         // the factory is carried on the per-namespace registration.
         var source = new OutboxSourceBuilder(sourceName);
         configure(source);

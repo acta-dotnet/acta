@@ -8,6 +8,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("redis-wakeup")]
+
 // Two roles ("worker"/"enqueue") so a wake can cross a process boundary via Redis.
 var role = args.Length > 0 ? args[0] : "worker";
 
@@ -28,14 +30,10 @@ builder.Services.UseActa(j =>
     j.UseRedisWakeup(redis);
     // learn: end
 
-    if (role == "enqueue")
+    // An enqueue needs no registration, so the "enqueue" process adds no worker and runs no claim loop.
+    if (role != "enqueue")
     {
-        // Reference gives typed enqueue with no worker loop in this process.
-        j.Reference<RedisWakeupJobs>("redis-wakeup");
-    }
-    else
-    {
-        j.Run<RedisWakeupJobs>("redis-wakeup");
+        j.AddWorker<RedisWakeupJobs>();
 
         // Poll once a minute on purpose: a millisecond start then proves it was the Redis wake, not the poll.
         j.ConfigureOptions(o => o.SafetyPollInterval = TimeSpan.FromSeconds(60));

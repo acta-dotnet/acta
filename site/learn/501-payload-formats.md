@@ -48,6 +48,8 @@ builder.Services.AddSingleton<IJobPayloadSerializer, JsonGzipSerializer>();
 In `Program.cs` (excerpt):
 
 ```csharp
+[assembly: JobNamespace("payload-formats")]
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddSingleton(new LearnLab(builder.Configuration, args));
 
@@ -57,7 +59,7 @@ builder.Services.AddSingleton<IJobPayloadSerializer, JsonGzipSerializer>();
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<PayloadFormatsJobs>("payload-formats");
+    j.AddWorker<PayloadFormatsJobs>();
 });
 builder.Services.AddHostedService<Primer>();
 
@@ -113,7 +115,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
-- The names in `[Job("echo-scalar")]`, `[Job("echo-gzip")]` and `[Job("echo-json")]`, and the namespace in `Run<PayloadFormatsJobs>("payload-formats")`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- The names in `[Job("echo-scalar")]`, `[Job("echo-gzip")]` and `[Job("echo-json")]`, and the namespace in `[assembly: JobNamespace("payload-formats")]`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `EchoGzip` is stored with each job as its input and as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `echo-gzip-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
 ## Check yourself

@@ -6,6 +6,8 @@ using Acta.AspNetCore;
 using Acta.Learn.HttpApiControls;
 using Microsoft.AspNetCore.TestHost;
 
+[assembly: JobNamespace("http-api-controls")]
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Suppress framework noise so the program's output stays readable.
@@ -14,7 +16,7 @@ builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<HttpApiControlsJobs>("http-api-controls");
+    j.AddWorker<HttpApiControlsJobs>();
 });
 
 // UseTestServer skips binding to a real port: the HttpClient talks in-process.

@@ -6,6 +6,8 @@ using Acta.Learn.WorkerTuning;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("worker-tuning")]
+
 const int Cap = 3;
 
 var builder = Host.CreateApplicationBuilder(args);
@@ -31,7 +33,7 @@ builder.Services.UseActa(j =>
         // learn: end
     });
 
-    j.Run<WorkerTuningJobs>("worker-tuning");
+    j.AddWorker<WorkerTuningJobs>();
 });
 
 using var host = builder.Build();

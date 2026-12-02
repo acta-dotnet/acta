@@ -6,12 +6,14 @@ using Acta.Learn.JobResult;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("job-result")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<JobResultJobs>("job-result");
+    j.AddWorker<JobResultJobs>();
 });
 
 using var host = builder.Build();

@@ -15,7 +15,10 @@ public sealed class UnscheduledPingManifest : IJobManifest
     public const string JobName = "recurring-ping";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([.. TestJobsManifest.Descriptors.Descriptors.Where(d => d.JobName == JobName).Select(d => d with { Schedules = [] })]);
+        new(
+            "default",
+            [.. TestJobsManifest.Descriptors.Descriptors.Where(d => d.JobName == JobName).Select(d => d with { Schedules = [] })]
+        );
 }
 
 /// <summary>

@@ -23,8 +23,7 @@ public static class ActaTestHost
     /// <summary>
     /// Build and initialize a test host. <paramref name="configureJobs"/> receives the
     /// <see cref="IActaBuilder"/> and the schema to offer the provider; the integrator calls e.g.
-    /// <c>j.UsePostgres(opts =&gt; { opts.ConnectionString = …; opts.Schema = schema; opts.MigrateOnStartup = true; }).Run&lt;TManifest&gt;(ns)</c>
-    /// (or <c>j.Run(ns, w =&gt; w.AddManifest&lt;TManifest&gt;())</c> for several manifests).
+    /// <c>j.UsePostgres(opts =&gt; { opts.ConnectionString = …; opts.Schema = schema; opts.MigrateOnStartup = true; }).AddWorker&lt;TManifest&gt;()</c>.
     /// <para>
     /// Set the provider's <c>MigrateOnStartup</c> whenever the host owns its schema: nothing has
     /// provisioned a throwaway schema, so without it the bootstrap's migration-history preflight throws
@@ -110,13 +109,11 @@ public static class ActaTestHost
         {
             if (runtimes.Length == 0)
             {
-                throw new InvalidOperationException(
-                    "RunOnceAsync requires a worker. Call Run<TManifest>(namespace) in the start callback."
-                );
+                throw new InvalidOperationException("RunOnceAsync requires a worker. Call AddWorker<TManifest>() in the start callback.");
             }
 
             // Multi-worker hosts route by the job's own namespace, so Scenario drive helpers work
-            // regardless of how many Run(...) namespaces the host registered.
+            // regardless of how many workers the host registered.
             WorkerRuntime runtime;
             long jobId;
             if (runtimes.Length == 1)
@@ -284,7 +281,7 @@ public static class ActaTestHost
         {
             return runtimes.Length == 0
                     ? throw new InvalidOperationException(
-                        "RunOnceAsync requires a worker. Call Run<TManifest>(namespace) in the start callback."
+                        "RunOnceAsync requires a worker. Call AddWorker<TManifest>() in the start callback."
                     )
                 : runtimes.Length == 1 ? runtimes[0]
                 : runtimes.Single(r => r.RegisteredNamespaceIds.ContainsKey(jobNamespace));

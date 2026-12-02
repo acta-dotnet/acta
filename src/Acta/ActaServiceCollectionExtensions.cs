@@ -8,8 +8,8 @@ namespace Acta;
 
 /// <summary>
 /// Entry point for wiring Acta into a DI container: <c>services.UseActa(j =&gt; { j.UseSqlServer(...);
-/// j.Run&lt;UsersJobs&gt;("users", ownerTeam: "growth"); })</c>, where <c>UsersJobs</c> is the source-generated manifest
-/// for the project, not a class you write.
+/// j.AddWorker&lt;UsersJobs&gt;(); })</c>, where <c>UsersJobs</c> is the source-generated manifest for the project's
+/// namespace, not a class you write.
 /// </summary>
 public static class ActaServiceCollectionExtensions
 {
@@ -347,26 +347,22 @@ public static class ActaServiceCollectionExtensions
             );
         });
 
-        // Type to enqueue-route index backing the typed IJobs.EnqueueAsync<TInput> and CallAsync
-        // facade. The raw EnqueueJobRequest path needs no index. Captured here because the namespace
-        // is assigned per Reference/Run call, not on the namespace-neutral manifest.
-        var typeRegistry = JobTypeRegistry.Build(builder.Catalogs);
-        services.AddSingleton(typeRegistry);
+        // A container that binds a manifest to a namespace of its own routes by its bindings, which JobRequestRouting
+        // takes from here; every other container routes by the manifests the process has loaded.
+        var bound = builder.BoundRoutes;
+        if (bound is not null)
+        {
+            services.AddSingleton(bound);
+        }
 
-        // Contract index: (manifest type, job name) -> route, backing the IJobs overloads that take a
-        // generated JobCall. Same catalogs as JobTypeRegistry.
-        var contractRegistry = JobContractRegistry.Build(builder.Catalogs);
-        services.AddSingleton(contractRegistry);
-
-        // Descriptor index: (namespace, job name) -> generated descriptor, backing the type checks of typed reads.
-        // Same catalogs again, so an enqueue-only host checks every job it references.
-        services.AddSingleton(JobDescriptorRegistry.Build(builder.Catalogs));
-
-        // The reflection-off JSON check of every declared job. It rides JobsOptions validation because every host runs
-        // that as it starts, the CLI and the test host included.
-        var catalogs = builder.Catalogs;
+        // The reflection-off JSON check of every job a worker runs or this container routes to. It rides JobsOptions
+        // validation because every host runs that as it starts, the CLI and the test host included.
+        IReadOnlyList<WorkerRegistration> workers = [.. builder.Workers];
         services.TryAddEnumerable(
-            ServiceDescriptor.Singleton<IValidateOptions<JobsOptions>, JsonMetadataValidator>(sp => new JsonMetadataValidator(catalogs, sp))
+            ServiceDescriptor.Singleton<IValidateOptions<JobsOptions>, JsonMetadataValidator>(sp => new JsonMetadataValidator(
+                () => workers.SelectMany(w => w.Manifest.Descriptors).Concat((bound ?? JobManifestRegistry.Routes).Descriptors),
+                sp
+            ))
         );
 
         // Each behavior type was registered scoped by AddPipelineBehavior; this singleton holds only
@@ -375,7 +371,7 @@ public static class ActaServiceCollectionExtensions
         services.AddSingleton(new JobBehaviorPipeline(builder.PipelineBehaviors.ToArray()));
         services.AddSingleton(new NonRetryableExceptions([.. builder.DoNotRetryTypes]));
 
-        // One WorkerRuntime per declared worker: a process running several j.Run(...) calls fans out
+        // One WorkerRuntime per declared worker: a process running several j.AddWorker(...) calls fans out
         // one claim/dispatch/heartbeat trio per namespace. Each runtime binds the per-worker
         // WorkerRegistration; the rest of each runtime's collaborators resolve as shared singletons.
         foreach (var worker in builder.Workers)
@@ -405,7 +401,11 @@ public static class ActaServiceCollectionExtensions
         var cliArgs = CliArgsOverride.Value is { } over ? over() : CliCommandParser.DetectInvocation(Environment.GetCommandLineArgs());
         if (cliArgs is not null)
         {
-            var namespaces = builder.Catalogs.Select(c => c.NamespaceName).Distinct(StringComparer.Ordinal).ToArray();
+            var namespaces = builder
+                .Workers.Select(w => w.NamespaceName)
+                .Concat(builder.BoundRoutes?.Namespaces ?? [])
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
             services.AddSingleton(new CliInvocation(cliArgs, namespaces));
             services.AddHostedService<CliCommandHost>();
 

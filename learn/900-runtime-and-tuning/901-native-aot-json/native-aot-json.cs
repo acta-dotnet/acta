@@ -12,6 +12,8 @@ using Acta.Learn.NativeAotJson;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("native-aot-json")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
@@ -21,7 +23,7 @@ builder.Services.UseActa(j =>
     // Wire the source-generated resolver so payload (de)serialization needs no reflection.
     j.UseJsonPayloads(AotPayloadContext.Default);
     // learn: end
-    j.Run<NativeAotJsonJobs>("native-aot-json");
+    j.AddWorker<NativeAotJsonJobs>();
 });
 
 using var host = builder.Build();

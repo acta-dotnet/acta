@@ -21,11 +21,10 @@ public abstract class OutboxRelayHostBase : ActaRuntimeTestBase<ConformanceFixtu
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.Run(testNamespace, w =>
+            j.AddWorker<JobsOf<OutboxRelayHostBase>>(testNamespace, w =>
             {
                 w.OwnerTeam = "test";
                 w.Description = GetType().FullName;
-                w.AddManifest<JobsOf<OutboxRelayHostBase>>();
                 w.AddOutboxRelay("operator-src", source =>
                 {
                     source.Table = SourceTable;

@@ -5,12 +5,14 @@ using Acta.Learn.CallVsEnqueue;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("call-vs-enqueue")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<CallVsEnqueueJobs>("call-vs-enqueue");
+    j.AddWorker<CallVsEnqueueJobs>();
 });
 
 using var host = builder.Build();

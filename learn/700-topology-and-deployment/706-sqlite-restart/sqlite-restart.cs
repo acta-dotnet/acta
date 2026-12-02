@@ -8,6 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("sqlite-restart")]
+
 // The program plays the app twice. Started plainly it is the restarted app; before that it starts a copy of itself,
 // "first-run", which enqueues an export and is killed in the middle of it.
 var firstRun = args is ["first-run", _];
@@ -28,7 +30,7 @@ builder.Services.AddSingleton(new AppRun(firstRun));
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<SqliteRestartJobs>("sqlite-restart");
+    j.AddWorker<SqliteRestartJobs>();
 });
 
 // The lost attempt is reported as a warning when it is taken back; the program prints what matters itself.

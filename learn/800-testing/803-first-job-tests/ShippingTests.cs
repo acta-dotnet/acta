@@ -32,7 +32,7 @@ public sealed class ShippingTests : IAsyncLifetime
                     sqlite.ConnectionString = $"Data Source={_database}";
                     sqlite.MigrateOnStartup = true;
                 });
-                j.Run<ShippingJobs>("shipping");
+                j.AddWorker<ShippingJobs>();
             },
             new ActaTestHostOptions { ConfigureServices = services => services.AddSingleton(_carrier).AddSingleton(_printer) },
             Ct

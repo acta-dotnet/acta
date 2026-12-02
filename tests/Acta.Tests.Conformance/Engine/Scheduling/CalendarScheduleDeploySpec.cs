@@ -33,7 +33,11 @@ public sealed class CalendarScheduleDeploySpec : ActaTestBase<ConformanceFixture
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.Run<CalendarScheduleManifest>(testNamespace, ownerTeam: "test", description: GetType().FullName);
+            j.AddWorker<CalendarScheduleManifest>(testNamespace, w =>
+            {
+                w.OwnerTeam = "test";
+                w.Description = GetType().FullName;
+            });
         });
         services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
     }

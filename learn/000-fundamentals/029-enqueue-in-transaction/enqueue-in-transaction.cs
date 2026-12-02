@@ -7,6 +7,8 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("enqueue-in-transaction")]
+
 var builder = Host.CreateApplicationBuilder(args);
 var provider = LocalDatabase.ResolveProvider(builder.Configuration);
 if (!LocalDatabase.IsSqlite(provider))
@@ -19,7 +21,7 @@ if (!LocalDatabase.IsSqlite(provider))
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<EnqueueInTransactionJobs>("enqueue-in-transaction");
+    j.AddWorker<EnqueueInTransactionJobs>();
 });
 
 using var host = builder.Build();

@@ -92,11 +92,13 @@ using Acta.Dashboard;
 using Acta.Sqlite;
 using Shipping; // the generated manifest lands in your project's root namespace
 
+[assembly: JobNamespace("shipping")]
+
 var builder = WebApplication.CreateBuilder(args);
 
 // The handlers take `Carrier` and `LabelPrinter` in their constructor, so both are registered: a service DI cannot
-// build fails the job on its first attempt. `Run<ShippingJobs>("shipping")` runs every job of the project under the
-// namespace `shipping`, and `MapActa` serves the dashboard at /acta.
+// build fails the job on its first attempt. `AddWorker<ShippingJobs>()` runs every job of the project in the namespace
+// `shipping` that `[assembly: JobNamespace]` names, and `MapActa` serves the dashboard at /acta.
 builder.Services.AddSingleton<Carrier>();
 builder.Services.AddSingleton<LabelPrinter>();
 
@@ -107,7 +109,7 @@ builder.Services.UseActa(j =>
         sqlite.ConnectionString = "Data Source=acta-local.db";
         sqlite.MigrateOnStartup = true; // local development only; in production a deploy step runs "jobs migrate"
     });
-    j.Run<ShippingJobs>("shipping");
+    j.AddWorker<ShippingJobs>();
 });
 
 var app = builder.Build();
@@ -190,7 +192,7 @@ curl -X POST http://localhost:5090/orders/1043/ship-now  # 200 with the label: e
 
 `acta-local.db` holds the rows. Open `/acta` on the same port: the Jobs screen lists both orders as succeeded.
 
-`"shipping"` in `Run<ShippingJobs>("shipping")` is the namespace the jobs are stored under, and it is permanent: every job row, the dashboard and the CLI carry it, and there is no rename, so choose it for the work the app owns, not for an environment or a version.
+`"shipping"` in `[assembly: JobNamespace("shipping")]` is the namespace the jobs are stored under, and it is permanent: every job row, the dashboard and the CLI carry it, and there is no rename, so choose it for the work the app owns, not for an environment or a version.
 
 `ShippingJobs` is the manifest: at build time Acta's source generator writes it from every `[Job]` handler in the project, with a typed call for each job. `using Shipping;` is needed because the manifest is generated into the project's root namespace, and top-level statements live in the global one. The naming rule is in [Troubleshooting](./operator-guide.md#the-generated-manifest-type-does-not-resolve).
 
@@ -354,7 +356,7 @@ public sealed class ShippingTests : IAsyncLifetime
                     sqlite.ConnectionString = $"Data Source={_database}";
                     sqlite.MigrateOnStartup = true;
                 });
-                j.Run<ShippingJobs>("shipping");
+                j.AddWorker<ShippingJobs>();
             },
             new ActaTestHostOptions { ConfigureServices = services => services.AddSingleton(_carrier).AddSingleton(_printer) },
             Ct
@@ -469,6 +471,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Shipping;
 
+[assembly: JobNamespace("shipping")]
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddSingleton<Carrier>();
 builder.Services.AddSingleton<LabelPrinter>();
@@ -480,7 +484,7 @@ builder.Services.UseActa(j =>
         sqlite.ConnectionString = "Data Source=acta-local.db";
         sqlite.MigrateOnStartup = true;
     });
-    j.Run<ShippingJobs>("shipping");
+    j.AddWorker<ShippingJobs>();
 });
 
 using var host = builder.Build();

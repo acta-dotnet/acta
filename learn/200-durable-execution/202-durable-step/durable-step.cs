@@ -7,13 +7,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("durable-step")]
+
 var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<DurableStepJobs>("durable-step");
+    j.AddWorker<DurableStepJobs>();
 });
 
 // Handler fails once to show retry; quiet the framework failure warning/alert.

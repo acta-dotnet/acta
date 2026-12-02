@@ -17,7 +17,7 @@ _host = await ActaTestHost.StartAsync(
             sqlite.ConnectionString = $"Data Source={_database}";
             sqlite.MigrateOnStartup = true;
         });
-        j.Run<ShippingJobs>("shipping");
+        j.AddWorker<ShippingJobs>();
     },
     new ActaTestHostOptions { ConfigureServices = services => services.AddSingleton(_carrier).AddSingleton(_printer) },
     Ct
@@ -39,7 +39,7 @@ public async ValueTask InitializeAsync()
                 sqlite.ConnectionString = $"Data Source={_database}";
                 sqlite.MigrateOnStartup = true;
             });
-            j.Run<ShippingJobs>("shipping");
+            j.AddWorker<ShippingJobs>();
         },
         new ActaTestHostOptions { ConfigureServices = services => services.AddSingleton(_carrier).AddSingleton(_printer) },
         Ct
@@ -114,7 +114,7 @@ Runs as a test. This program is a test project: it passes or fails with the test
 
 ## Remember
 
-- The namespace in `Run<ShippingJobs>("shipping")` and the job names this test drives are the same strings the app stores with every job. Treat them as permanent once jobs exist under them: renaming one in the app and in the test together keeps the test green, and leaves the jobs already stored with no handler to run them.
+- The namespace in `[assembly: JobNamespace("shipping")]` and the job names this test drives are the same strings the app stores with every job. Treat them as permanent once jobs exist under them: renaming one in the app and in the test together keeps the test green, and leaves the jobs already stored with no handler to run them.
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/800-testing/803-first-job-tests/ShippingTests.cs)
 

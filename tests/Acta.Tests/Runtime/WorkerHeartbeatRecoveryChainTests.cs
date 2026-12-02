@@ -42,7 +42,7 @@ public sealed class WorkerHeartbeatRecoveryChainTests
         listener.SetMeasurementEventCallback<long>((_, _, _, _) => throw new InvalidOperationException("synthetic listener fault"));
         listener.Start();
 
-        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], [])) { RunsRecovery = true };
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), [])) { RunsRecovery = true };
         context.NamespaceId = 1;
         context.WorkerId = 1;
         var heartbeat = new WorkerHeartbeat(

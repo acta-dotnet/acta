@@ -14,6 +14,8 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
 
+[assembly: JobNamespace("dashboard-sign-in")]
+
 const string jobNamespace = "dashboard-sign-in";
 const string tokenField = "__RequestVerificationToken";
 
@@ -25,7 +27,7 @@ builder.Logging.AddFilter("Microsoft.AspNetCore.Diagnostics", LogLevel.None);
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<DashboardSignInJobs>(jobNamespace);
+    j.AddWorker<DashboardSignInJobs>();
 });
 
 // The host owns sign-in: Acta ships none. This is ASP.NET Core's cookie handler with no Identity behind it. The ticket is

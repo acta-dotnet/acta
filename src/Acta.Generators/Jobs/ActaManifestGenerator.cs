@@ -12,9 +12,10 @@ using static Acta.Generators.ScheduleReader;
 namespace Acta.Generators;
 
 /// <summary>
-/// Emits a per-assembly <c>{Area}JobsManifest : IJobManifest</c> (area = RootNamespace's last segment) with one
-/// <c>JobDescriptor</c> per <c>[Job]</c>-annotated handler, plus the <c>GeneratedHandlerDispatch</c> delegates the
-/// runtime calls per attempt.
+/// Emits a per-assembly manifest (<c>{Namespace}Jobs</c> for a declared <c>[assembly: JobNamespace]</c>, otherwise
+/// <c>{Area}Jobs</c>, area = RootNamespace's last segment) with one <c>JobDescriptor</c> per <c>[Job]</c>-annotated
+/// handler, the module initializer that registers it, and the <c>GeneratedHandlerDispatch</c> delegates the runtime
+/// calls per attempt.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class ActaManifestGenerator : IIncrementalGenerator
@@ -75,10 +76,17 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
 
         context.RegisterSourceOutput(orphanSchedules, static (spc, d) => ReportDiagnostic(spc, d!));
 
-        var collected = discoveredJobs.Collect().Combine(customFormats.Collect()).Combine(rootNamespace).Combine(aotAnalysis);
+        var declaredNamespace = context.CompilationProvider.Select(static (c, _) => DeclaredNamespace.Read(c.Assembly));
+
+        var collected = discoveredJobs
+            .Collect()
+            .Combine(customFormats.Collect())
+            .Combine(rootNamespace)
+            .Combine(aotAnalysis)
+            .Combine(declaredNamespace);
 
         context.RegisterSourceOutput(collected, static (spc, tuple) =>
-            Emit(spc, tuple.Left.Left.Left, tuple.Left.Left.Right, tuple.Left.Right, tuple.Right)
+            Emit(spc, tuple.Left.Left.Left.Left, tuple.Left.Left.Left.Right, tuple.Left.Left.Right, tuple.Left.Right, tuple.Right)
         );
     }
 
@@ -324,7 +332,8 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         ImmutableArray<DiscoveredJob> jobs,
         ImmutableArray<CustomPayloadFormat> customFormats,
         string rootNamespace,
-        bool aotAnalysis
+        bool aotAnalysis,
+        DeclaredNamespace? declaredNamespace
     )
     {
         // The framework assembly alone may use the reserved `sys.` name prefix.
@@ -336,6 +345,13 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         foreach (var customName in customFormatById.Keys)
         {
             validFormatNames.Add(customName);
+        }
+
+        // ACTA0153: a namespace no worker could run in stops the manifest, whose name and calls it would give.
+        if (declaredNamespace is not null && !KebabName.IsValid(declaredNamespace.Name, maxLength: 64))
+        {
+            ReportDiagnostic(spc, ManifestDiagnostics.InvalidJobNamespace(declaredNamespace));
+            return;
         }
 
         if (jobs.IsDefaultOrEmpty)
@@ -438,7 +454,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         // Compared case-insensitively so members that differ only by a capital (SendMail vs Sendmail) also
         // count as a collision. Warn and omit those members; Descriptors and the typed/raw enqueue paths are
         // unaffected.
-        var manifestTypeName = ManifestTypeName(rootNamespace);
+        var manifestTypeName = ManifestTypeName(rootNamespace, declaredNamespace?.Name);
         var reservedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "Descriptors",
@@ -470,11 +486,23 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             }
         }
 
-        var manifest = BuildManifestSource(rootNamespace, manifestTypeName, valid, customFormatById, contractCollisions);
+        // The framework's own jobs run in every worker's namespace, so its manifest registers in none.
+        var manifest = BuildManifestSource(
+            rootNamespace,
+            manifestTypeName,
+            declaredNamespace?.Name ?? DefaultJobNamespace,
+            registers: !isFrameworkAssembly,
+            valid,
+            customFormatById,
+            contractCollisions
+        );
         spc.AddSource($"{manifestTypeName}.g.cs", manifest);
     }
 
     internal static readonly string[] BuiltinFormatNames = ["json", "bytes", "none"];
+
+    /// <summary>The namespace of a project that declares none.</summary>
+    internal const string DefaultJobNamespace = "default";
 
     /// <summary>
     /// ACTA0131: declaration validity; returns the name-to-id map of the clean declarations.

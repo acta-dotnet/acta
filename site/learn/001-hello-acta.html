@@ -81,8 +81,10 @@
 }</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Register Acta and start a worker</h2>
-<p><code>UseSqlite</code> says where the job rows live: one file, no server. Swap it for <code>UsePostgres</code> or <code>UseSqlServer</code>, with that server's connection string, to target a server; later how-tos fold this setup into <code>UseLocalDatabase</code>. <code>Run&lt;HelloActaJobs&gt;(&quot;hello-acta&quot;)</code> registers every job of the project under the namespace <code>hello-acta</code> and starts a worker for it. <code>HelloActaJobs</code> is generated at build time from the <code>[Job]</code> methods.</p>
-<figure class="listing"><figcaption><span class="file">hello-acta.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy hello-acta.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
+<p><code>UseSqlite</code> says where the job rows live: one file, no server. Swap it for <code>UsePostgres</code> or <code>UseSqlServer</code>, with that server's connection string, to target a server; later how-tos fold this setup into <code>UseLocalDatabase</code>. <code>AddWorker&lt;HelloActaJobs&gt;()</code> starts a worker for every job of the project, in the namespace <code>hello-acta</code> that <code>[assembly: JobNamespace]</code> names. <code>HelloActaJobs</code> is generated at build time from the <code>[Job]</code> methods.</p>
+<figure class="listing"><figcaption><span class="file">hello-acta.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy hello-acta.cs">Copy</button></figcaption><pre><code class="language-csharp">[assembly: JobNamespace(<span class="s">&quot;hello-acta&quot;</span>)]
+
+<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =&gt;
 {
@@ -92,7 +94,7 @@ builder.Services.UseActa(j =&gt;
 <span class="hl">            ?? <span class="s">$&quot;Data Source={Path.Combine(Path.GetTempPath(), &quot;acta-local.db&quot;)}&quot;</span>;</span>
 <span class="hl">        sqlite.MigrateOnStartup = <span class="k">true</span>;</span>
 <span class="hl">    });</span>
-<span class="hl">    j.Run&lt;HelloActaJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;hello-acta&quot;</span>);</span>
+<span class="hl">    j.AddWorker&lt;HelloActaJobs&gt;();</span>
 });
 
 <span class="k">using</span> <span class="k">var</span> host = builder.Build();
@@ -119,7 +121,7 @@ Console.WriteLine(<span class="s">&quot;Enqueued. The worker is running - press 
 <figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">Hello, World!</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;hello&quot;)]</code> goes into the database, the dashboard, and alerts. Keep it lowercase with dashes, and treat it as permanent once jobs exist under it.</li><li>The namespace in <code>Run&lt;HelloActaJobs&gt;(&quot;hello-acta&quot;)</code> is permanent too: every job is stored under it and there is no rename. Name it for the work the app owns, such as <code>billing</code>, not for an environment or a version.</li><li><code>MigrateOnStartup = true</code> is for your own machine. In production a deploy step runs <code>jobs migrate</code>.</li><li>The process that enqueues can also run the job. You can split the two later without changing the handler.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;hello&quot;)]</code> goes into the database, the dashboard, and alerts. Keep it lowercase with dashes, and treat it as permanent once jobs exist under it.</li><li>The namespace in <code>[assembly: JobNamespace(&quot;hello-acta&quot;)]</code> is permanent too: every job is stored under it and there is no rename. Name it for the work the app owns, such as <code>billing</code>, not for an environment or a version.</li><li><code>MigrateOnStartup = true</code> is for your own machine. In production a deploy step runs <code>jobs migrate</code>.</li><li>The process that enqueues can also run the job. You can split the two later without changing the handler.</li></ul></section>
 <section class="step plain-step" id="check-yourself"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q"><code>EnqueueAsync</code> has returned and the worker has not picked the job up yet. Where is the job?</p><ol class="check-options"><li><button type="button">In the memory of the running process</button></li><li><button type="button">In a row of the SQLite file</button></li><li><button type="button">In a separate queue service</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>In a row of the SQLite file.</b> The job is a durable row before anything runs it. Stop the process now and the row is still there for the next start.</p></details></div></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/001-hello-acta/hello-acta.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p></div>

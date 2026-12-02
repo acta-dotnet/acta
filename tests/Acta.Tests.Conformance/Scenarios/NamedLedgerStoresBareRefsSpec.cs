@@ -52,18 +52,17 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.Run(testNamespace, w =>
+            j.AddWorker<JobsOf<NamedLedgerStoresBareRefsSpec>>(testNamespace, w =>
             {
                 w.OwnerTeam = "test";
                 w.Description = GetType().FullName;
-                w.AddManifest<JobsOf<NamedLedgerStoresBareRefsSpec>>();
                 w.AddOutboxRelay("named-src", source =>
                 {
                     source.Table = SourceTable;
                     Fixture.ApplyOutboxSource(source);
                 });
             });
-            j.Reference<TestJobsManifest>(testNamespace);
+            j.BindNamespace<TestJobsManifest>(testNamespace);
         });
         services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
         services.Configure<SqlProviderOptions>(o => o.LedgerName = LedgerName);

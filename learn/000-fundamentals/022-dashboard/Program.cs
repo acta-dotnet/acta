@@ -5,13 +5,15 @@ using Acta.Dashboard;
 using Acta.Labs;
 using Acta.Learn.DashboardSample;
 
+[assembly: JobNamespace("dashboard-sample")]
+
 var builder = WebApplication.CreateBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<DashboardSampleJobs>("dashboard-sample");
+    j.AddWorker<DashboardSampleJobs>();
 });
 
 // The failed/retrying rows are intentional fixtures; preserve their evidence without startup stack-trace noise.

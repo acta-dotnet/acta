@@ -18,47 +18,50 @@ public sealed class RescheduleSlotManifest : IJobManifest
     public const string ScheduleName = "every-5-minutes";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([
-            new JobDescriptor(
-                JobName: JobName,
-                HandlerType: typeof(SlotHandler),
-                MethodName: nameof(SlotHandler.Run),
-                InputType: typeof(NoInput),
-                ResultType: null,
-                InputPayloadFormat: JobPayloadFormat.None,
-                ResultPayloadFormat: null,
-                Priority: JobPriorityCode.Normal,
-                MaxAttempts: 3,
-                EventRecording: EventRecordingCode.Audit,
-                AlertProfile: AlertProfileCode.None,
-                FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-                ScheduledDelivery: ScheduledDeliveryCode.Permanent,
-                Invoker: static async (_, _, ctx, ct) =>
+        new(
+            "default",
+            [
+                new JobDescriptor(
+                    JobName: JobName,
+                    HandlerType: typeof(SlotHandler),
+                    MethodName: nameof(SlotHandler.Run),
+                    InputType: typeof(NoInput),
+                    ResultType: null,
+                    InputPayloadFormat: JobPayloadFormat.None,
+                    ResultPayloadFormat: null,
+                    Priority: JobPriorityCode.Normal,
+                    MaxAttempts: 3,
+                    EventRecording: EventRecordingCode.Audit,
+                    AlertProfile: AlertProfileCode.None,
+                    FiringFailurePolicy: FiringFailurePolicyCode.Continue,
+                    ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                    Invoker: static async (_, _, ctx, ct) =>
+                    {
+                        await SlotHandler.Run(ctx, ct);
+                        return new JobHandlerOutput(false, null);
+                    },
+                    DeserializeInput: static (_, _) => new NoInput(),
+                    SerializeResult: null
+                )
                 {
-                    await SlotHandler.Run(ctx, ct);
-                    return new JobHandlerOutput(false, null);
+                    Schedules =
+                    [
+                        new ScheduleDescriptor(
+                            JobName: JobName,
+                            ScheduleName: ScheduleName,
+                            Expression: "*/5 * * * *",
+                            TimeZoneId: null,
+                            MisfireStrategy: MisfireStrategyCode.Skip,
+                            ExpressionKind: ScheduleExpressionKindCode.Cron,
+                            Description: null,
+                            Environments: []
+                        ),
+                    ],
+                    CreateDefaultInput = static () => new NoInput(),
+                    SerializeInput = null,
                 },
-                DeserializeInput: static (_, _) => new NoInput(),
-                SerializeResult: null
-            )
-            {
-                Schedules =
-                [
-                    new ScheduleDescriptor(
-                        JobName: JobName,
-                        ScheduleName: ScheduleName,
-                        Expression: "*/5 * * * *",
-                        TimeZoneId: null,
-                        MisfireStrategy: MisfireStrategyCode.Skip,
-                        ExpressionKind: ScheduleExpressionKindCode.Cron,
-                        Description: null,
-                        Environments: []
-                    ),
-                ],
-                CreateDefaultInput = static () => new NoInput(),
-                SerializeInput = null,
-            },
-        ]);
+            ]
+        );
 }
 
 /// <summary>

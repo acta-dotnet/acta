@@ -17,7 +17,7 @@ builder.UseOrleans(silo =>
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<WalletsJobs>("wallets");
+    j.AddWorker<WalletsJobs>();
 });
 ```
 
@@ -37,7 +37,7 @@ builder.UseOrleans(silo =>
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<WalletsJobs>("wallets");
+    j.AddWorker<WalletsJobs>();
 });
 
 using var host = builder.Build();
@@ -316,7 +316,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 - A grain can do this alone, and where that is enough it should: it saves how far the top-up got and takes the provider's confirmation as another call. To retry by itself, or to notice a confirmation that never came, it also needs a reminder and its own count of attempts. A job brings those: recorded steps, a wait, a retry policy, and a history an operator can read.
 - This program runs the silo and the worker in one application, with localhost clustering and the grain's state in memory storage. It shows nothing about a worker in another process or a cluster of several silos.
 - `"request-payment"`, `"add-to-balance"` and `"send-receipt"` are the keys to each step's stored result, and `"payment-confirmed"` names the signal the job waits on. Rename `"request-payment"` and the provider is asked again for a payment it already took.
-- A job that waits for a signal or a timer can stay stored for days. The name in `[Job("top-up-wallet")]` and the namespace in `Run<WalletsJobs>("wallets")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- A job that waits for a signal or a timer can stay stored for days. The name in `[Job("top-up-wallet")]` and the namespace in `[assembly: JobNamespace("wallets")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `TopUpWallet` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `top-up-wallet-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
 ## Check yourself

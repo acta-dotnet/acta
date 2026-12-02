@@ -164,7 +164,7 @@ public sealed class RouteNameEndpointTests
                 o.ConnectionString = new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString;
                 o.MigrateOnStartup = true;
             });
-            j.Run<TestJobs.TestJobsManifest>(Namespace, ownerTeam: "test");
+            j.AddWorker<TestJobs.TestJobsManifest>(Namespace, w => w.OwnerTeam = "test");
         });
         builder.Services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
         var app = builder.Build();

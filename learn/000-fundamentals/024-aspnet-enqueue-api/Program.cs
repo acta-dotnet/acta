@@ -4,12 +4,14 @@
 using Acta;
 using Acta.Learn.AspNetEnqueueApi;
 
+[assembly: JobNamespace("aspnet-enqueue-api")]
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<AspNetEnqueueApiJobs>("aspnet-enqueue-api");
+    j.AddWorker<AspnetEnqueueApiJobs>();
 });
 
 var app = builder.Build();

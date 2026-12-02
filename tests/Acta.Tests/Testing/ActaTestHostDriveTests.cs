@@ -93,7 +93,7 @@ public sealed class ActaTestHostDriveTests
                     o.ConnectionString = connectionString;
                     o.MigrateOnStartup = true;
                 });
-                j.Run<TestJobs.TestJobsManifest>("host-drive", ownerTeam: "test");
+                j.AddWorker<TestJobs.TestJobsManifest>("host-drive", w => w.OwnerTeam = "test");
             },
             new ActaTestHostOptions
             {

@@ -43,9 +43,8 @@ static class Acta.EntityFrameworkCore.ActaDbContextExtensions
     static Acta.EntityFrameworkCore.StagedJob Enqueue<TInput>(this Microsoft.EntityFrameworkCore.DbContext db, Acta.JobCall<TInput> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
 static class Acta.EntityFrameworkCore.ActaDbContextOptionsBuilderExtensions
     static TBuilder UseActa<TBuilder>(this TBuilder options) where TBuilder : Microsoft.EntityFrameworkCore.DbContextOptionsBuilder
-    static TBuilder UseActaOutbox<TBuilder>(this TBuilder options, System.Action<Acta.EntityFrameworkCore.IActaOutboxBuilder> configure) where TBuilder : Microsoft.EntityFrameworkCore.DbContextOptionsBuilder
+    static TBuilder UseActaOutbox<TBuilder>(this TBuilder options, System.Action<Acta.EntityFrameworkCore.IActaOutboxBuilder>? configure = null) where TBuilder : Microsoft.EntityFrameworkCore.DbContextOptionsBuilder
 interface Acta.EntityFrameworkCore.IActaOutboxBuilder
-    Acta.EntityFrameworkCore.IActaOutboxBuilder Reference<TManifest>(System.String jobNamespace) where TManifest : class, Acta.IJobManifest
     System.String? Schema { get;set; }
     System.String? Table { get;set; }
 sealed class Acta.EntityFrameworkCore.StagedJob
@@ -1101,11 +1100,9 @@ sealed class Acta.HandlerPauseException : Acta.JobControlException
 interface Acta.IActaBuilder
     Acta.IActaBuilder AddPayloadSerializer<TSerializer>() where TSerializer : class, Acta.IJobPayloadSerializer
     Acta.IActaBuilder AddPipelineBehavior<TBehavior>(Microsoft.Extensions.DependencyInjection.ServiceLifetime lifetime = Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped) where TBehavior : class, Acta.IJobPipelineBehavior
+    Acta.IActaBuilder AddWorker<TManifest>(System.Action<Acta.IWorkerBuilder>? configure = null) where TManifest : class, Acta.IJobManifest
     Acta.IActaBuilder ConfigureOptions(System.Action<Acta.JobsOptions> configure)
     Acta.IActaBuilder DoNotRetry<TException>() where TException : System.Exception
-    Acta.IActaBuilder Reference<TManifest>(System.String jobNamespace) where TManifest : class, Acta.IJobManifest
-    Acta.IActaBuilder Run(System.String jobNamespace, System.Action<Acta.IWorkerBuilder> configure)
-    Acta.IActaBuilder Run<TManifest>(System.String jobNamespace, System.String? ownerTeam = null, System.String? description = null) where TManifest : class, Acta.IJobManifest
     Acta.IActaBuilder UseJsonPayloads(System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver resolver)
     Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
 interface Acta.IAlertControlResponse : Acta.IControlResponse
@@ -1270,7 +1267,6 @@ interface Acta.ITenants
     System.Threading.Tasks.Task<Acta.UpdateTenantResponse> UpdateAsync(System.String tenantName, System.Int64 expectedVersion, System.String? displayName, System.String? description, System.String? reasonMessage = null, System.String? actor = null, System.Threading.CancellationToken ct = default)
 interface Acta.IWorkerBuilder
     Acta.IWorkerBuilder AddAlertChannel(System.String name, System.String transportKind, System.String endpoint, System.Action<Acta.AlertChannelOptions>? configure = null)
-    Acta.IWorkerBuilder AddManifest<TManifest>() where TManifest : class, Acta.IJobManifest
     Acta.IWorkerBuilder AddOutboxRelay(System.String sourceName, System.Action<Acta.IOutboxSourceBuilder> configure)
     System.String? Description { get;set; }
     System.String? OwnerTeam { get;set; }
@@ -1409,15 +1405,17 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task<TResult> RunStepWithCheckAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult?>> check) where TResult : class?
     System.Threading.Tasks.Task<TResult> RunWithLockAsync<TResult>(System.String key, System.Func<System.Threading.Tasks.Task<TResult>> action, System.Nullable<System.TimeSpan> timeout = null)
 record struct Acta.JobContract<TInput>
-    .ctor(System.Type ManifestType, System.String JobName)
+    .ctor(System.String JobNamespace, System.String JobName, Acta.JobPayloadFormat InputFormat)
+    Acta.JobPayloadFormat InputFormat { get;init; }
     System.String JobName { get;init; }
+    System.String JobNamespace { get;init; }
     System.String ToString()
-    System.Type ManifestType { get;init; }
 record struct Acta.JobContract<TInput, TResult>
-    .ctor(System.Type ManifestType, System.String JobName)
+    .ctor(System.String JobNamespace, System.String JobName, Acta.JobPayloadFormat InputFormat)
+    Acta.JobPayloadFormat InputFormat { get;init; }
     System.String JobName { get;init; }
+    System.String JobNamespace { get;init; }
     System.String ToString()
-    System.Type ManifestType { get;init; }
 abstract class Acta.JobControlException : Acta.ActaException
     System.String? ReasonMessage { get; }
 sealed record Acta.JobDescriptor
@@ -1458,8 +1456,9 @@ sealed record Acta.JobDescriptor
     System.Type InputType { get;init; }
     System.Type? ResultType { get;init; }
 sealed record Acta.JobDescriptorManifest
-    .ctor(System.Collections.Immutable.ImmutableArray<Acta.JobDescriptor> Descriptors)
+    .ctor(System.String JobNamespace, System.Collections.Immutable.ImmutableArray<Acta.JobDescriptor> Descriptors)
     System.Collections.Immutable.ImmutableArray<Acta.JobDescriptor> Descriptors { get;init; }
+    System.String JobNamespace { get;init; }
 class Acta.JobEnqueueOptions
     .ctor()
     System.Boolean OverrideParentTenant { get;init; }
@@ -1558,6 +1557,11 @@ enum Acta.JobLookupKind : System.Byte
     JobId = 3
     JobRef = 1
     None = 0
+static class Acta.JobManifestRegistry
+    static System.Void Register<TManifest>() where TManifest : class, Acta.IJobManifest
+sealed class Acta.JobNamespaceAttribute : System.Attribute
+    .ctor(System.String name)
+    System.String Name { get; }
 class Acta.JobOutcome
     Acta.JobRef JobRef { get; }
     Acta.JobStatusCode Status { get; }

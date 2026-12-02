@@ -35,7 +35,7 @@ public sealed class WorkerHeartbeatDefinitionReloadTests
 
     private static WorkerHeartbeat Heartbeat(ScriptedSession session)
     {
-        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
         var services = session.Services();

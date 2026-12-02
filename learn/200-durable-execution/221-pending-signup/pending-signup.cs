@@ -7,13 +7,15 @@ using Acta.Learn.PendingSignup;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("pending-signup")]
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddSingleton<UserStore>();
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<PendingSignupJobs>("pending-signup");
+    j.AddWorker<PendingSignupJobs>();
 });
 
 using var host = builder.Build();

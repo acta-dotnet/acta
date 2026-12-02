@@ -1,10 +1,12 @@
 // How to run two namespaces in one process
-// Each `Run` starts a worker for one namespace. Two of them in one process share the process and the database, and
-// never each other's jobs.
+// Each `AddWorker` starts a worker for one namespace. Two of them in one process share the process and the database,
+// and never each other's jobs.
 using Acta;
 using Acta.Learn.NamespacesInOneProcess;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+
+[assembly: JobNamespace("orders-eu")]
 
 var builder = Host.CreateApplicationBuilder(args);
 
@@ -13,10 +15,10 @@ builder.Services.UseActa(j =>
     j.UseLocalDatabase(builder.Configuration);
 
     // learn: 1. Run a worker for each namespace
-    // Each Run starts an independent worker owning a distinct namespace (own claim loop, lease
+    // Each AddWorker starts an independent worker owning a distinct namespace (own claim loop, lease
     // identity, heartbeat); they share process and database but never each other's jobs.
-    j.Run<NamespacesInOneProcessJobs>("orders-eu");
-    j.Run<NamespacesInOneProcessJobs>("orders-us");
+    j.AddWorker<OrdersEuJobs>();
+    j.AddWorker<OrdersUsJobs>();
     // learn: end
 });
 
@@ -56,5 +58,12 @@ namespace Acta.Learn.NamespacesInOneProcess
     {
         [Job("process-order")]
         public static void Handle(ProcessOrder input) => Console.WriteLine($"processed {input.OrderId}");
+    }
+
+    // A project declares one namespace, so the second namespace's manifest is this project's jobs declared again under
+    // "orders-us".
+    public sealed class OrdersUsJobs : IJobManifest
+    {
+        public static JobDescriptorManifest Descriptors { get; } = OrdersEuJobs.Descriptors with { JobNamespace = "orders-us" };
     }
 }

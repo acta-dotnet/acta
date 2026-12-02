@@ -34,6 +34,7 @@ public sealed class IncompatibleFixtureJobs : IJobManifest
 {
     public static JobDescriptorManifest Descriptors =>
         new(
+            VerifyJobs.Descriptors.JobNamespace,
             VerifyJobs
                 .Descriptors.Descriptors.Select(d =>
                     d.JobName == "evolution-fixture" ? d with { InputType = typeof(IncompatibleFixtureInput) } : d

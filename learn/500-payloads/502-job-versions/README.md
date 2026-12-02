@@ -7,7 +7,7 @@
 - Use a new versioned name, `send-invoice-v2`, when the stored rows would be misread or rejected: a renamed, removed or retyped field, a changed meaning, or required data they cannot supply, such as `Currency`.
 - Put the new version right under the old one. From then on there are two to maintain, until the old one's jobs have finished.
 - Keep the old handler registered until none of its jobs can still run, wait or be restarted. Dropping it cancels nothing: its jobs stay Ready with no handler to run them.
-- The name in `[Job("send-invoice")]` and the namespace in `Run<JobVersionsJobs>("job-versions")` are stored with every job too. A version is a new name beside the old one, never a rename.
+- The name in `[Job("send-invoice")]` and the namespace in `[assembly: JobNamespace("job-versions")]` are stored with every job too. A version is a new name beside the old one, never a rename.
 - Inside a handler, a step, signal, timer, variable and child name is a key into what the job has stored. A renamed step runs again.
 
 ## Check yourself

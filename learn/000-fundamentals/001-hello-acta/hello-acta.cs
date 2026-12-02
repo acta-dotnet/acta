@@ -7,6 +7,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("hello-acta")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
@@ -14,15 +16,15 @@ builder.Services.UseActa(j =>
     // learn: 2. Register Acta and start a worker
     // `UseSqlite` says where the job rows live: one file, no server. Swap it for `UsePostgres` or `UseSqlServer`, with
     // that server's connection string, to target a server; later how-tos fold this setup into `UseLocalDatabase`.
-    // `Run<HelloActaJobs>("hello-acta")` registers every job of the project under the namespace `hello-acta` and
-    // starts a worker for it. `HelloActaJobs` is generated at build time from the `[Job]` methods.
+    // `AddWorker<HelloActaJobs>()` starts a worker for every job of the project, in the namespace `hello-acta` that
+    // `[assembly: JobNamespace]` names. `HelloActaJobs` is generated at build time from the `[Job]` methods.
     j.UseSqlite(sqlite =>
     {
         sqlite.ConnectionString = builder.Configuration.GetConnectionString("acta")
             ?? $"Data Source={Path.Combine(Path.GetTempPath(), "acta-local.db")}";
         sqlite.MigrateOnStartup = true;
     });
-    j.Run<HelloActaJobs>("hello-acta");
+    j.AddWorker<HelloActaJobs>();
     // learn: end
 });
 

@@ -214,8 +214,12 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
             (j, schema) =>
             {
                 Fixture.ApplyProvider(j, schema);
-                j.Run<JobsOf<TestHostHelpersSpec>>(TestNamespace, ownerTeam: "test", description: GetType().FullName);
-                j.Reference<TestJobsManifest>(TestNamespace);
+                j.AddWorker<JobsOf<TestHostHelpersSpec>>(TestNamespace, w =>
+                {
+                    w.OwnerTeam = "test";
+                    w.Description = GetType().FullName;
+                });
+                j.BindNamespace<TestJobsManifest>(TestNamespace);
             },
             new ActaTestHostOptions
             {

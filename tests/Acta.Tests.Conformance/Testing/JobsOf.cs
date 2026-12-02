@@ -23,12 +23,15 @@ public sealed class JobsOf<TSpec> : IJobManifest
                 $"{spec.Name} names no jobs to deploy. Put [Deploys(...)] on it, with no name for none."
             );
         var byName = TestJobsManifest.Descriptors.Descriptors.ToDictionary(d => d.JobName, StringComparer.Ordinal);
-        return new([
-            .. deploys.JobNames.Select(name =>
-                byName.TryGetValue(name, out var descriptor)
-                    ? descriptor
-                    : throw new InvalidOperationException($"{spec.Name} deploys '{name}', which is no test job.")
-            ),
-        ]);
+        return new(
+            TestJobsManifest.Descriptors.JobNamespace,
+            [
+                .. deploys.JobNames.Select(name =>
+                    byName.TryGetValue(name, out var descriptor)
+                        ? descriptor
+                        : throw new InvalidOperationException($"{spec.Name} deploys '{name}', which is no test job.")
+                ),
+            ]
+        );
     }
 }

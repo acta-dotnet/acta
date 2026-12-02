@@ -5,24 +5,25 @@ using Microsoft.Extensions.Options;
 namespace Acta;
 
 /// <summary>
-/// Refuses a reflection-off (Native AOT) start while a registered job's JSON input or result type has no metadata in the
+/// Refuses a reflection-off (Native AOT) start while a known job's JSON input or result type has no metadata in the
 /// JSON serializer that will run, listing every such job in one failure. It rides <see cref="JobsOptions"/> validation,
-/// which a host runs as it starts. With reflection on it answers at once, and the registry is resolved only when it is off.
+/// which a host runs as it starts. With reflection on it answers at once, and the jobs and the registry are read only
+/// when it is off.
 /// </summary>
-internal sealed class JsonMetadataValidator(IEnumerable<CatalogDeclaration> catalogs, IServiceProvider services)
+internal sealed class JsonMetadataValidator(Func<IEnumerable<JobDescriptor>> jobs, IServiceProvider services)
     : IValidateOptions<JobsOptions>
 {
     public ValidateOptionsResult Validate(string? name, JobsOptions options) =>
         JsonSerializer.IsReflectionEnabledByDefault
-        || Refusal(catalogs, services.GetRequiredService<IJobPayloadSerializerRegistry>()) is not { } refusal
+        || Refusal(jobs(), services.GetRequiredService<IJobPayloadSerializerRegistry>()) is not { } refusal
             ? ValidateOptionsResult.Skip
             : ValidateOptionsResult.Fail(refusal);
 
     /// <summary>
-    /// The refusal for the registered jobs whose JSON types <paramref name="serializers"/> cannot resolve, or null when
-    /// there are none. Only Acta's own JSON serializer can be asked; one the host registered for the format is trusted.
+    /// The refusal for the jobs whose JSON types <paramref name="serializers"/> cannot resolve, or null when there are
+    /// none. Only Acta's own JSON serializer can be asked; one the host registered for the format is trusted.
     /// </summary>
-    internal static string? Refusal(IEnumerable<CatalogDeclaration> catalogs, IJobPayloadSerializerRegistry serializers)
+    internal static string? Refusal(IEnumerable<JobDescriptor> jobs, IJobPayloadSerializerRegistry serializers)
     {
         if (
             !serializers.IsRegistered(JobPayloadFormat.Json.Id)
@@ -33,7 +34,7 @@ internal sealed class JsonMetadataValidator(IEnumerable<CatalogDeclaration> cata
         }
 
         var missing = new List<string>();
-        foreach (var descriptor in catalogs.SelectMany(c => c.Manifests).SelectMany(m => m.GetDescriptors().Descriptors).Distinct())
+        foreach (var descriptor in jobs.Distinct())
         {
             if (descriptor.InputPayloadFormat.Id == JobPayloadFormat.Json.Id && !json.Options.TryGetTypeInfo(descriptor.InputType, out _))
             {

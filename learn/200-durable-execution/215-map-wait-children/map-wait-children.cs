@@ -6,12 +6,14 @@ using Acta.Learn.MapWaitChildren;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("photos")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<MapWaitChildrenJobs>("photos");
+    j.AddWorker<PhotosJobs>();
 });
 
 using var host = builder.Build();
@@ -24,7 +26,7 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 //   EnqueueChildAsync + WaitChildrenAsync - a few named children at once,
 //   MapAsync                              - one child per item, keyed by a stable key.
 var outcome = await jobs.CallAsync(
-    MapWaitChildrenJobs.ProcessPhoto(new ProcessPhoto("asset-42", "https://example.com/photos/asset-42/original.jpg"))
+    PhotosJobs.ProcessPhoto(new ProcessPhoto("asset-42", "https://example.com/photos/asset-42/original.jpg"))
 );
 
 var result = outcome.ValueOrThrow();

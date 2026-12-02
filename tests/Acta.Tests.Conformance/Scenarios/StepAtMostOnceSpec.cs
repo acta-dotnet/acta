@@ -120,14 +120,17 @@ public sealed class AtMostOnceStepManifest : IJobManifest
     public const string NestedOutcomeUnknownProbe = "at-most-once-nested-outcome-unknown";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([
-            Probe(UncaughtProbe, AtMostOnceStepHandler.RunUncaughtAsync),
-            Probe(OutcomeUnknownProbe, AtMostOnceStepHandler.RunOutcomeUnknownAsync),
-            Probe(NestedOutcomeUnknownProbe, AtMostOnceStepHandler.RunNestedOutcomeUnknownAsync),
-            Probe(CaughtProbe, AtMostOnceStepHandler.RunCaughtAsync),
-            Probe(WaitInsideProbe, AtMostOnceStepHandler.RunWaitInsideAsync),
-            Probe(CarriedWaitProbe, AtMostOnceStepHandler.RunCarriedWaitAsync),
-        ]);
+        new(
+            "default",
+            [
+                Probe(UncaughtProbe, AtMostOnceStepHandler.RunUncaughtAsync),
+                Probe(OutcomeUnknownProbe, AtMostOnceStepHandler.RunOutcomeUnknownAsync),
+                Probe(NestedOutcomeUnknownProbe, AtMostOnceStepHandler.RunNestedOutcomeUnknownAsync),
+                Probe(CaughtProbe, AtMostOnceStepHandler.RunCaughtAsync),
+                Probe(WaitInsideProbe, AtMostOnceStepHandler.RunWaitInsideAsync),
+                Probe(CarriedWaitProbe, AtMostOnceStepHandler.RunCarriedWaitAsync),
+            ]
+        );
 
     private static JobDescriptor Probe(string name, Func<JobContext, CancellationToken, Task> run) =>
         new(

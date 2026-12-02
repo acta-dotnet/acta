@@ -34,30 +34,33 @@ public sealed class FiringFailurePolicyManifest : IJobManifest
     public const string ScheduleName = "every-5-minutes";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([
-            Descriptor(PausingJobName, FiringFailurePolicyCode.Pause),
-            Descriptor(ContinuingJobName, FiringFailurePolicyCode.Continue),
-            Descriptor(NonRetryableJobName, FiringFailurePolicyCode.Continue) with
-            {
-                HandlerType = typeof(UnsupportedPingHandler),
-                MaxAttempts = 3,
-                Invoker = static async (_, _, ctx, ct) =>
+        new(
+            "default",
+            [
+                Descriptor(PausingJobName, FiringFailurePolicyCode.Pause),
+                Descriptor(ContinuingJobName, FiringFailurePolicyCode.Continue),
+                Descriptor(NonRetryableJobName, FiringFailurePolicyCode.Continue) with
                 {
-                    await UnsupportedPingHandler.Run(ctx, ct);
-                    return new JobHandlerOutput(false, null);
+                    HandlerType = typeof(UnsupportedPingHandler),
+                    MaxAttempts = 3,
+                    Invoker = static async (_, _, ctx, ct) =>
+                    {
+                        await UnsupportedPingHandler.Run(ctx, ct);
+                        return new JobHandlerOutput(false, null);
+                    },
                 },
-            },
-            Descriptor(SelfFailingJobName, FiringFailurePolicyCode.Pause) with
-            {
-                HandlerType = typeof(SelfFailingPingHandler),
-                Invoker = static async (_, _, ctx, ct) =>
+                Descriptor(SelfFailingJobName, FiringFailurePolicyCode.Pause) with
                 {
-                    await SelfFailingPingHandler.Run(ctx, ct);
-                    return new JobHandlerOutput(false, null);
+                    HandlerType = typeof(SelfFailingPingHandler),
+                    Invoker = static async (_, _, ctx, ct) =>
+                    {
+                        await SelfFailingPingHandler.Run(ctx, ct);
+                        return new JobHandlerOutput(false, null);
+                    },
                 },
-            },
-            PerOccurrenceManifest.Descriptor(PerOccurrenceBatchJobName, 2, ScheduleFullBehaviorCode.Wait, fails: true),
-        ]);
+                PerOccurrenceManifest.Descriptor(PerOccurrenceBatchJobName, 2, ScheduleFullBehaviorCode.Wait, fails: true),
+            ]
+        );
 
     private static JobDescriptor Descriptor(string jobName, FiringFailurePolicyCode policy) =>
         new(

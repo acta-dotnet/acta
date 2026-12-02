@@ -51,7 +51,7 @@ internal static class StepFailureProbes
 public sealed class StepFailureManifest : IJobManifest
 {
     public static JobDescriptorManifest Descriptors { get; } =
-        new([Probe("step-fail-replay", StepFailureProbes.FailReplay), Probe("step-fail-restart", StepFailureProbes.Fail)]);
+        new("default", [Probe("step-fail-replay", StepFailureProbes.FailReplay), Probe("step-fail-restart", StepFailureProbes.Fail)]);
 
     private static JobDescriptor Probe(string name, Func<JobContext, CancellationToken, Task> run) =>
         new(

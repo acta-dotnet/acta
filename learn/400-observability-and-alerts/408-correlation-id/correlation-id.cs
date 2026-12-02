@@ -7,12 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("correlation-id")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<CorrelationKeyJobs>("correlation-id");
+    j.AddWorker<CorrelationIdJobs>();
 });
 
 // Log the program's own handler output at Information so the log-scope demo is visible.

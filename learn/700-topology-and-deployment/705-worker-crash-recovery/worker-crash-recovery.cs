@@ -7,7 +7,8 @@ using Acta.Learn.WorkerCrashRecovery;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-const string jobNamespace = "worker-crash-recovery";
+[assembly: JobNamespace("worker-crash-recovery")]
+
 var currentJobFile = Path.Combine(Path.GetTempPath(), "acta-worker-crash-recovery-current-job.txt");
 var currentSessionFile = Path.Combine(Path.GetTempPath(), "acta-worker-crash-recovery-current-session.txt");
 var mode = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal))?.ToLowerInvariant();
@@ -59,7 +60,7 @@ builder.Services.UseActa(j =>
     j.UseLocalDatabase(builder.Configuration, applyMigrations: mode == "worker-a");
     if (mode is "worker-a" or "worker-b")
     {
-        j.Run<WorkerCrashRecoveryJobs>(jobNamespace);
+        j.AddWorker<WorkerCrashRecoveryJobs>();
         j.ConfigureOptions(o =>
         {
             // learn: 2. Shorten the heartbeat only to watch the recovery
@@ -70,10 +71,6 @@ builder.Services.UseActa(j =>
             // learn: end
             o.DeploymentVersion = $"{mode}:{sessionId[..8]}";
         });
-    }
-    else
-    {
-        j.Reference<WorkerCrashRecoveryJobs>(jobNamespace);
     }
 });
 

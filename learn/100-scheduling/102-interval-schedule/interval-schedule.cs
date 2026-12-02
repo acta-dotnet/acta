@@ -5,12 +5,14 @@ using Acta;
 using Acta.Learn.IntervalSchedule;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("interval-schedule")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<IntervalScheduleJobs>("interval-schedule");
+    j.AddWorker<IntervalScheduleJobs>();
 });
 
 // The [Schedule] below recurs on a fixed interval, so there's nothing to enqueue.

@@ -13,6 +13,8 @@ builder.Services.AddSingleton<IEmailSender, ConsoleEmailSender>();
 In `dependency-injection.cs` (excerpt):
 
 ```csharp
+[assembly: JobNamespace("dependency-injection")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.AddSingleton<IEmailSender, ConsoleEmailSender>();
@@ -20,7 +22,7 @@ builder.Services.AddSingleton<IEmailSender, ConsoleEmailSender>();
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<DependencyInjectionJobs>("dependency-injection");
+    j.AddWorker<DependencyInjectionJobs>();
 });
 ```
 
@@ -57,7 +59,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
-- The name in `[Job("send-welcome-email")]` and the namespace in `Run<DependencyInjectionJobs>("dependency-injection")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- The name in `[Job("send-welcome-email")]` and the namespace in `[assembly: JobNamespace("dependency-injection")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `SendWelcomeEmail` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `send-welcome-email-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/007-dependency-injection/dependency-injection.cs)

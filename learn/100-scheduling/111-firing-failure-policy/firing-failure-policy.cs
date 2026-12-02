@@ -10,6 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("firing-failure")]
+
 const string jobNamespace = "firing-failure";
 
 var builder = Host.CreateApplicationBuilder(args);
@@ -21,7 +23,7 @@ var lab = new LearnLab(builder.Configuration, args);
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<FiringFailurePolicyJobs>(jobNamespace);
+    j.AddWorker<FiringFailureJobs>();
 });
 
 using var host = builder.Build();

@@ -99,7 +99,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 - The parent wakes only when the child it is waiting on lands, so it can run several times before the group is done. Keep the work before the wait in a step.
 - A group does not limit how many of its children run at once; that is `ConcurrencyLimit` on the child's definition.
 - `"chunk"` is how the parent finds the children it already started. A renamed child is new work: every chunk is added up again.
-- A parent and its children are each stored under their own job name. The names in `[Job("add-numbers")]` and `[Job("sum-range")]`, and the namespace in `Run<FanOutJoinJobs>("fan-out-join")`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- A parent and its children are each stored under their own job name. The names in `[Job("add-numbers")]` and `[Job("sum-range")]`, and the namespace in `[assembly: JobNamespace("fan-out-join")]`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `AddNumbers` is stored with each job as its input, and `SumResult` as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `add-numbers-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/212-fan-out-join/fan-out-join.cs)

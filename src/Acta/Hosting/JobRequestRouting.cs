@@ -4,18 +4,16 @@ namespace Acta;
 /// Builds what the typed <see cref="IJobs"/> overloads pass on, and decodes what they read back. An enqueue request
 /// resolves the route, serializes the input, and folds the options on; a None-format input carries
 /// <see cref="JobPayload.None"/> with no serializer round-trip. A signal value serializes as JSON, and a typed read
-/// decodes through its payload's own format.
+/// decodes through its payload's own format. A container that binds no namespace (<paramref name="bound"/> null)
+/// routes by the manifests the process has loaded.
 /// </summary>
-internal sealed class JobRequestRouting(
-    IJobPayloadSerializerRegistry serializers,
-    JobTypeRegistry typeRegistry,
-    JobContractRegistry contractRegistry,
-    JobDescriptorRegistry descriptors
-)
+internal sealed class JobRequestRouting(IJobPayloadSerializerRegistry serializers, JobRouteRegistry? bound = null)
 {
+    private JobRouteRegistry Routes => bound ?? JobManifestRegistry.Routes;
+
     /// <summary>
-    /// The request for an input whose CLR type maps to exactly one registered job. A generated call passed as the input,
-    /// as a call named <c>input:</c> or a map's child factory returns it, is enqueued by the job it names.
+    /// The request for an input whose CLR type maps to exactly one job. A generated call passed as the input, as a call
+    /// named <c>input:</c> or a map's child factory returns it, is enqueued by the job it names.
     /// </summary>
     public EnqueueJobRequest FromInput<TInput>(TInput input, JobEnqueueOptions? options)
         where TInput : notnull
@@ -26,7 +24,7 @@ internal sealed class JobRequestRouting(
             return call.Accept(new CallRoute(this, options));
         }
 
-        var route = typeRegistry.Resolve(typeof(TInput), options?.JobNamespace);
+        var route = Routes.Resolve(typeof(TInput), options?.JobNamespace);
         return Request(route.Namespace, route.JobName, Serialize(route.InputFormat, input), options);
     }
 
@@ -40,44 +38,31 @@ internal sealed class JobRequestRouting(
             where TResult : notnull => routing.FromCall(call, options);
     }
 
-    /// <summary>
-    /// The request for a generated call, checked against the registered descriptor so a hand-built call with the wrong
-    /// input type fails here.
-    /// </summary>
+    /// <summary>The request for a generated call, by the route its contract carries.</summary>
     public EnqueueJobRequest FromCall<TInput>(JobCall<TInput> call, JobEnqueueOptions? options)
-        where TInput : notnull => FromContract(call.Contract.ManifestType, call.Contract.JobName, call.Input, options, null);
+        where TInput : notnull => FromContract(call.Contract.Route, call.Input, options);
 
-    /// <summary>The request for a generated call of a job that returns a result, its result type checked too.</summary>
+    /// <inheritdoc cref="FromCall{TInput}(JobCall{TInput}, JobEnqueueOptions)"/>
     public EnqueueJobRequest FromCall<TInput, TResult>(JobCall<TInput, TResult> call, JobEnqueueOptions? options)
         where TInput : notnull
-        where TResult : notnull => FromContract(call.Contract.ManifestType, call.Contract.JobName, call.Input, options, typeof(TResult));
+        where TResult : notnull => FromContract(call.Contract.Route, call.Input, options);
 
-    internal EnqueueJobRequest FromContract<TInput>(
-        Type? manifestType,
-        string? jobName,
-        TInput input,
-        JobEnqueueOptions? options,
-        Type? expectedResultType
-    )
+    /// <summary>
+    /// The request for a contract's route. <c>JobEnqueueOptions.JobNamespace</c> sends it to the same-named job in that
+    /// namespace; a container that binds the manifest's namespace sends it where it binds it. A default call is refused
+    /// here rather than by an incidental NullReferenceException downstream.
+    /// </summary>
+    internal EnqueueJobRequest FromContract<TInput>(JobRoute route, TInput input, JobEnqueueOptions? options)
     {
+        // Before the input: a default call has none either, and this message says what is wrong with it.
+        if (string.IsNullOrWhiteSpace(route.Namespace) || string.IsNullOrWhiteSpace(route.JobName))
+        {
+            throw new ArgumentException("The call is uninitialized (default); use the manifest's generated call.");
+        }
         ArgumentNullException.ThrowIfNull(input);
-        var route = contractRegistry.Resolve(ValidateContract(manifestType, jobName), jobName!, options?.JobNamespace);
-        if (route.InputType != typeof(TInput))
-        {
-            throw new ArgumentException(
-                $"The call of '{route.JobName}' carries input '{typeof(TInput).FullName}' but the job takes "
-                    + $"'{route.InputType.FullName}'. Use the manifest's generated call."
-            );
-        }
-        if (expectedResultType is not null && route.ResultType != expectedResultType)
-        {
-            throw new ArgumentException(
-                $"The call of '{route.JobName}' expects result '{expectedResultType.FullName}' but the job produces "
-                    + $"'{route.ResultType?.FullName ?? "none"}'."
-            );
-        }
 
-        return Request(route.Namespace, route.JobName, Serialize(route.InputFormat, input), options);
+        var jobNamespace = options?.JobNamespace ?? (bound is null ? route.Namespace : bound.Bind(route.Namespace, route.JobName));
+        return Request(jobNamespace, route.JobName, Serialize(route.InputFormat, input), options);
     }
 
     /// <summary>
@@ -106,16 +91,16 @@ internal sealed class JobRequestRouting(
     }
 
     /// <summary>
-    /// Refuses to read a registered job's result as another type, a <c>T</c> result as <c>T?</c> excepted. An idempotency
-    /// key shared across definitions hands back the other definition's job, and a lenient decode of its result would fill
-    /// the missing members with defaults. A job this process does not register decodes as the caller says.
+    /// Refuses to read a known job's result as another type, a <c>T</c> result as <c>T?</c> excepted. An idempotency key
+    /// shared across definitions hands back the other definition's job, and a lenient decode of its result would fill
+    /// the missing members with defaults. A job no manifest this process routes by declares decodes as the caller says.
     /// </summary>
     public void EnsureResultType<TResult>(string jobNamespace, string jobName)
     {
         // Nullable is set aside on both sides, so a descriptor written with a nullable result type reads as its own type.
         static Type? Bare(Type? type) => type is null ? null : Nullable.GetUnderlyingType(type) ?? type;
 
-        if (descriptors.Find(jobNamespace, jobName) is { } descriptor && Bare(descriptor.ResultType) != Bare(typeof(TResult)))
+        if (Routes.Find(jobNamespace, jobName) is { } descriptor && Bare(descriptor.ResultType) != Bare(typeof(TResult)))
         {
             throw new InvalidOperationException(
                 $"Job '{jobNamespace}/{jobName}' produces '{descriptor.ResultType?.FullName ?? "no result"}', not "
@@ -126,8 +111,8 @@ internal sealed class JobRequestRouting(
     }
 
     /// <summary>
-    /// A stored input read as <typeparamref name="TInput"/>, refused when the job carries none, and when this process
-    /// registers the job with another input type, for the reason <see cref="EnsureResultType{TResult}"/> gives.
+    /// A stored input read as <typeparamref name="TInput"/>, refused when the job carries none, and when a manifest this
+    /// process routes by declares the job with another input type, for the reason <see cref="EnsureResultType{TResult}"/> gives.
     /// </summary>
     public TInput DecodeInput<TInput>(GetJobInputRow row)
     {
@@ -137,7 +122,7 @@ internal sealed class JobRequestRouting(
                 $"Job '{row.JobNamespace}/{row.JobName}' carries no input, so there is none to read as '{typeof(TInput).FullName}'."
             );
         }
-        if (descriptors.Find(row.JobNamespace, row.JobName) is { } descriptor && descriptor.InputType != typeof(TInput))
+        if (Routes.Find(row.JobNamespace, row.JobName) is { } descriptor && descriptor.InputType != typeof(TInput))
         {
             throw new InvalidOperationException(
                 $"Job '{row.JobNamespace}/{row.JobName}' takes '{descriptor.InputType.FullName}', not '{typeof(TInput).FullName}': "
@@ -151,18 +136,6 @@ internal sealed class JobRequestRouting(
 
     private JobPayload Serialize<TInput>(JobPayloadFormat format, TInput input) =>
         format.IsNone ? JobPayload.None : serializers.Resolve(format.Id).Serialize(input);
-
-    /// <summary>A default call is rejected here rather than by an incidental NullReferenceException downstream.</summary>
-    private static Type ValidateContract(Type? manifestType, string? jobName)
-    {
-        if (manifestType is null || string.IsNullOrWhiteSpace(jobName))
-        {
-            throw new ArgumentException("The call is uninitialized (default); use the manifest's generated call.");
-        }
-        return !typeof(IJobManifest).IsAssignableFrom(manifestType)
-            ? throw new ArgumentException($"The call's manifest type '{manifestType.FullName}' is not an IJobManifest.")
-            : manifestType;
-    }
 
     private static EnqueueJobRequest Request(string jobNamespace, string jobName, JobPayload input, JobEnqueueOptions? options) =>
         new(

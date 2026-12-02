@@ -24,11 +24,10 @@ public sealed class OutboxRelayDispatchSpec : ActaRuntimeTestBase<ConformanceFix
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.Run(testNamespace, w =>
+            j.AddWorker<JobsOf<OutboxRelayDispatchSpec>>(testNamespace, w =>
             {
                 w.OwnerTeam = "test";
                 w.Description = GetType().FullName;
-                w.AddManifest<JobsOf<OutboxRelayDispatchSpec>>();
                 w.AddOutboxRelay("wired-src", source =>
                 {
                     // A source table that is never created, so the relay tick fails on first contact.

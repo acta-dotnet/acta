@@ -28,17 +28,17 @@ public sealed class ChildAsyncOverloadTests
     [Fact]
     public async Task Every_form_given_a_call_starts_the_job_the_call_names()
     {
-        var plain = new JobCall<Probe>(new JobContract<Probe>(typeof(ChildAsyncOverloadTests), "probe"), new Probe());
-        var typed = new JobCall<Probe, int>(new JobContract<Probe, int>(typeof(ChildAsyncOverloadTests), "probe"), new Probe());
+        var plain = new JobCall<Probe>(new JobContract<Probe>("plain", "probe", JobPayloadFormat.None), new Probe());
+        var typed = new JobCall<Probe, int>(new JobContract<Probe, int>("typed", "probe", JobPayloadFormat.None), new Probe());
         var minute = TimeSpan.FromMinutes(1);
         (string Sink, Func<RecordingJobContext, Task> Call)[] forms =
         [
-            ("call:probe:none", c => c.EnqueueChildAsync("child", plain)),
-            ("call:probe:Int32", c => c.EnqueueChildAsync("child", typed)),
-            ("call:probe:none", c => c.CallChildAsync("child", plain)),
-            ("call:probe:none", c => c.CallChildAsync("child", plain, minute)),
-            ("call:probe:Int32", c => c.CallChildAsync("child", typed)),
-            ("call:probe:Int32", c => c.CallChildAsync("child", typed, minute)),
+            ("call:plain/probe", c => c.EnqueueChildAsync("child", plain)),
+            ("call:typed/probe", c => c.EnqueueChildAsync("child", typed)),
+            ("call:plain/probe", c => c.CallChildAsync("child", plain)),
+            ("call:plain/probe", c => c.CallChildAsync("child", plain, minute)),
+            ("call:typed/probe", c => c.CallChildAsync("child", typed)),
+            ("call:typed/probe", c => c.CallChildAsync("child", typed, minute)),
         ];
 
         foreach (var (sink, call) in forms)
@@ -54,7 +54,7 @@ public sealed class ChildAsyncOverloadTests
     public async Task A_call_of_a_job_with_a_result_answers_the_outcome_with_its_value()
     {
         var ctx = new RecordingJobContext { SeededChildResult = 42 };
-        var call = new JobCall<Probe, int>(new JobContract<Probe, int>(typeof(ChildAsyncOverloadTests), "probe"), new Probe());
+        var call = new JobCall<Probe, int>(new JobContract<Probe, int>("typed", "probe", JobPayloadFormat.None), new Probe());
 
         JobOutcome<int> outcome = await ctx.CallChildAsync("child", call);
 

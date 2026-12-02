@@ -8,7 +8,8 @@ using Acta.Learn.CheckStep;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-const string jobNamespace = "check-step";
+[assembly: JobNamespace("check-step")]
+
 var currentOrderFile = Path.Combine(Path.GetTempPath(), "acta-check-step-current-order.txt");
 
 var mode = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal))?.ToLowerInvariant();
@@ -34,7 +35,7 @@ builder.Services.AddSingleton<Carrier>();
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<CheckStepJobs>(jobNamespace);
+    j.AddWorker<CheckStepJobs>();
     j.ConfigureOptions(o =>
     {
         // Lab-only timing: production should keep the documented, generous heartbeat margin. The

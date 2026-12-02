@@ -4,12 +4,14 @@ using Acta;
 using Acta.Learn.Recurring;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("recurring-job")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<RecurringJobs>("recurring-job");
+    j.AddWorker<RecurringJobJobs>();
 });
 
 // No enqueue: the deploy creates one permanent job for the [Schedule] below, and it fires on its cron cadence.

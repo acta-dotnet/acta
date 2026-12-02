@@ -57,7 +57,7 @@ internal sealed class WorkerExecutorHarness(
     private InFlightJob? _entry;
 
     // The worker state the executor and finalizer read, held here so a fact can retire the definition mid-attempt.
-    private readonly WorkerContext _context = new(new WorkerRegistration("harness", null, null, [], []));
+    private readonly WorkerContext _context = new(new WorkerRegistration("harness", null, null, new("default", []), []));
     private readonly ScriptedExecutionStore _store = new(stepOutcome, completionAction, unmatchedRowStatus, replayedStepResult);
     private readonly ScriptedLockStore _locks = new(
         slotGranted,

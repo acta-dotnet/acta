@@ -71,7 +71,6 @@
     </header>
     <div class="wrap howto-body">
       <article class="howto">
-<p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Start the real runtime on a throwaway database</h2>
 <p>The real runtime on a throwaway SQLite file; no claim loop runs, so nothing executes until a test drives a tick.</p>
 <figure class="listing"><figcaption><span class="file">ShippingTests.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy ShippingTests.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">private</span> <span class="k">static</span> CancellationToken Ct =&gt; TestContext.Current.CancellationToken;
@@ -86,7 +85,7 @@
 <span class="hl">                sqlite.ConnectionString = <span class="s">$&quot;Data Source={_database}&quot;</span>;</span>
 <span class="hl">                sqlite.MigrateOnStartup = <span class="k">true</span>;</span>
 <span class="hl">            });</span>
-<span class="hl">            j.Run&lt;ShippingJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;shipping&quot;</span>);</span>
+<span class="hl">            j.AddWorker&lt;ShippingJobs&gt;();</span>
 <span class="hl">        },</span>
 <span class="hl">        <span class="k">new</span> ActaTestHostOptions { ConfigureServices = services =&gt; services.AddSingleton(_carrier).AddSingleton(_printer) },</span>
 <span class="hl">        Ct</span>
@@ -126,7 +125,7 @@
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet test learn/800-testing/803-first-job-tests</code></pre></figure>
 <p class="proof checked"><b>Runs as a test.</b> This program is a test project: it passes or fails with the test suite.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The namespace in <code>Run&lt;ShippingJobs&gt;(&quot;shipping&quot;)</code> and the job names this test drives are the same strings the app stores with every job. Treat them as permanent once jobs exist under them: renaming one in the app and in the test together keeps the test green, and leaves the jobs already stored with no handler to run them.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The namespace in <code>[assembly: JobNamespace(&quot;shipping&quot;)]</code> and the job names this test drives are the same strings the app stores with every job. Treat them as permanent once jobs exist under them: renaming one in the app and in the test together keeps the test green, and leaves the jobs already stored with no handler to run them.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/800-testing/803-first-job-tests/ShippingTests.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p></div>
 <section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/804-continuous-synchronization-tests">How to test a recurring synchronization job</a><span>Test without sleeps or polling</span></li></ul></section>

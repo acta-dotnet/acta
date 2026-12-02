@@ -54,11 +54,14 @@ public sealed class SwallowedControlManifest : IJobManifest
     public const string CleanupInFinallyProbe = "cleanup-in-finally";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([
-            Probe(SwallowedWaitProbe, SwallowedControlHandler.RunSwallowedWaitAsync),
-            Probe(SwallowedWaitInStepProbe, SwallowedControlHandler.RunSwallowedWaitInStepAsync),
-            Probe(CleanupInFinallyProbe, SwallowedControlHandler.RunCleanupInFinallyAsync),
-        ]);
+        new(
+            "default",
+            [
+                Probe(SwallowedWaitProbe, SwallowedControlHandler.RunSwallowedWaitAsync),
+                Probe(SwallowedWaitInStepProbe, SwallowedControlHandler.RunSwallowedWaitInStepAsync),
+                Probe(CleanupInFinallyProbe, SwallowedControlHandler.RunCleanupInFinallyAsync),
+            ]
+        );
 
     private static JobDescriptor Probe(string name, Func<JobContext, CancellationToken, Task> run) =>
         new(

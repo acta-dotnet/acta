@@ -58,6 +58,7 @@ public sealed class InvalidBackoffManifest : IJobManifest
 {
     public static JobDescriptorManifest Descriptors { get; } =
         new(
+            "default",
             ImmutableArray.Create(
                 new JobDescriptor(
                     JobName: "gated-job",

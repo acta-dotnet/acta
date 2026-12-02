@@ -5,6 +5,8 @@ using Acta.Learn.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("dependency-injection")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 // learn: 1. Register the service as you would for any other code
@@ -15,7 +17,7 @@ builder.Services.AddSingleton<IEmailSender, ConsoleEmailSender>();
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<DependencyInjectionJobs>("dependency-injection");
+    j.AddWorker<DependencyInjectionJobs>();
 });
 
 using var host = builder.Build();

@@ -7,10 +7,12 @@ using Acta.Learn.DurableCheckout;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("checkout-lab")]
+
 var builder = Host.CreateApplicationBuilder(args);
 var runId = Guid.NewGuid().ToString("N")[..16];
 var scenario = new CheckoutLabScenario(
-    Namespace: $"checkout-lab-{runId}",
+    Namespace: CheckoutLabJobs.Descriptors.JobNamespace,
     OrderId: $"order-{runId}",
     RejectFraudReview: args.Contains("--reject", StringComparer.OrdinalIgnoreCase)
 );
@@ -21,7 +23,7 @@ builder.Services.AddSingleton(new LearnLab(builder.Configuration, args));
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<DurableCheckoutJobs>(scenario.Namespace);
+    j.AddWorker<CheckoutLabJobs>();
 });
 
 builder.Services.AddHostedService<Primer>();

@@ -26,7 +26,7 @@ builder.Services.UseActa(j =>
         o.SafetyPollInterval = TimeSpan.FromSeconds(1);
     });
 
-    j.Run<WorkerTuningJobs>("worker-tuning");
+    j.AddWorker<WorkerTuningJobs>();
 });
 ```
 
@@ -54,7 +54,7 @@ builder.Services.UseActa(j =>
         o.SafetyPollInterval = TimeSpan.FromSeconds(1);
     });
 
-    j.Run<WorkerTuningJobs>("worker-tuning");
+    j.AddWorker<WorkerTuningJobs>();
 });
 ```
 
@@ -110,7 +110,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
-- The name in `[Job("slow-task")]` and the namespace in `Run<WorkerTuningJobs>("worker-tuning")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- The name in `[Job("slow-task")]` and the namespace in `[assembly: JobNamespace("worker-tuning")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `SlowTask` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `slow-task-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/900-runtime-and-tuning/904-worker-tuning/worker-tuning.cs)

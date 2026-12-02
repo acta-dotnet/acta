@@ -11,9 +11,11 @@ public sealed class WorkerDescriptionLimitTests
     {
         var builder = new ActaBuilder(new ServiceCollection());
 
-        builder.Run("wide", w => w.Description = new string('x', TextLimits.NamespaceDescription));
+        builder.AddWorker<TestJobs.TestJobsManifest>("wide", w => w.Description = new string('x', TextLimits.NamespaceDescription));
         var refused = Assert.Throws<ArgumentException>(() =>
-            builder.Run("too-wide", w => w.Description = new string('x', TextLimits.NamespaceDescription + 1))
+            builder.AddWorker<TestJobs.TestJobsManifest>("too-wide", w =>
+                w.Description = new string('x', TextLimits.NamespaceDescription + 1)
+            )
         );
 
         Assert.Equal(TextLimits.NamespaceDescription, builder.Workers.Single().Description!.Length);

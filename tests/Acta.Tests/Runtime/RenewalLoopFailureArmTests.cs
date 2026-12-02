@@ -28,7 +28,7 @@ public sealed class RenewalLoopFailureArmTests
     private static IOptions<JobsOptions> LoopOptions() =>
         Options.Create(new JobsOptions { HeartbeatInterval = Interval, LeaseTtlSeconds = LeaseTtlSeconds });
 
-    private static readonly WorkerRegistration Registration = new("orders", null, null, [], []);
+    private static readonly WorkerRegistration Registration = new("orders", null, null, new("default", []), []);
 
     [Fact]
     public async Task A_periodic_worker_heartbeat_tick_that_fails_is_logged_as_retrying_next_tick()

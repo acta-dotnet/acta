@@ -1,10 +1,12 @@
 // How to enqueue from a process that runs no worker
-// `Reference<TManifest>()` lets a process enqueue a namespace's jobs by type without running a worker for it.
-// `Run<TManifest>()` is the process that executes them.
+// A process that only enqueues registers nothing: a job's generated call carries its namespace and job name.
+// `AddWorker<TManifest>()` is the process that executes them.
 using Acta;
 using Acta.Learn.EnqueueOnlyReference;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+
+[assembly: JobNamespace("enqueue-only-reference")]
 
 // In production, these are two separate processes (see demos/ApiWorkerSplit).
 // One process here so the how-to is self-contained and runnable without a second terminal.
@@ -15,8 +17,8 @@ workerBuilder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(workerBuilder.Configuration);
     // learn: 3. Run the jobs in the worker process
-    // `Run` is the other side: the process that owns the namespace, claims its jobs, and executes them.
-    j.Run<EnqueueOnlyReferenceJobs>("enqueue-only-reference");
+    // `AddWorker` is the other side: the process that owns the namespace, claims its jobs, and executes them.
+    j.AddWorker<EnqueueOnlyReferenceJobs>();
     // learn: end
 });
 using var workerHost = workerBuilder.Build();
@@ -24,29 +26,29 @@ await workerHost.StartAsync();
 
 Console.WriteLine("Worker host started: owns the namespace, runs the claim loop.");
 
-// Frontend host: Reference only - no claim loop, so it never runs a handler. This demo keeps both hosts in one
-// assembly; a real frontend references only the shared manifest and contracts.
-// Any process that can reach the same database and knows the manifest type can enqueue.
+// Frontend host: no worker, so no claim loop and no handler runs here. This demo keeps both hosts in one assembly; a
+// real frontend references only the shared manifest and contracts. Any process that can reach the same database can
+// enqueue.
 var frontendBuilder = Host.CreateApplicationBuilder(args);
 frontendBuilder.Services.UseActa(j =>
 {
+    // learn: 1. Register Acta, and no worker, in the process that only enqueues
+    // Nothing about the jobs is registered: with no `AddWorker` the process starts no claim loop and never runs a
+    // handler.
     j.UseLocalDatabase(frontendBuilder.Configuration);
-    // learn: 1. Reference the jobs in the process that only enqueues
-    // `Reference` makes the jobs enqueueable by type and starts no claim loop, so this process never runs a handler.
-    j.Reference<EnqueueOnlyReferenceJobs>("enqueue-only-reference");
     // learn: end
 });
 using var frontendHost = frontendBuilder.Build();
 await frontendHost.StartAsync();
 
-Console.WriteLine("Frontend host started: Reference only - no worker, so no handler runs here.");
+Console.WriteLine("Frontend host started: no worker, so no handler runs here.");
 
-// Enqueue from the frontend host; it can reach the job type through the reference.
 var frontendJobs = frontendHost.Services.GetRequiredService<IJobs>();
 
-// learn: 2. Enqueue as usual
-// The job is a row in the shared database; the worker process claims it from there.
-var handle = await frontendJobs.EnqueueAsync(new WelcomeUser("alice"));
+// learn: 2. Enqueue with the job's generated call
+// The call names the job and its namespace, so the enqueue needs no registration. The job is a row in the shared
+// database; the worker process claims it from there.
+var handle = await frontendJobs.EnqueueAsync(EnqueueOnlyReferenceJobs.WelcomeUser(new WelcomeUser("alice")));
 
 // learn: end
 Console.WriteLine($"Frontend enqueued job {handle.JobRef} (action={handle.Action})");

@@ -5,12 +5,14 @@ using Acta.Learn.RunWithLock;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("run-with-lock")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<RunWithLockJobs>("run-with-lock");
+    j.AddWorker<RunWithLockJobs>();
 });
 
 using var host = builder.Build();

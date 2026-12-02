@@ -6,12 +6,14 @@ using Acta.Learn.CallOutcomeTimeout;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("call-outcome-timeout")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<CallOutcomeTimeoutJobs>("call-outcome-timeout");
+    j.AddWorker<CallOutcomeTimeoutJobs>();
 });
 
 using var host = builder.Build();

@@ -7,12 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("backoff-curve")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<BackoffCurveJobs>("backoff-curve");
+    j.AddWorker<BackoffCurveJobs>();
 });
 
 // Quiet expected-failure noise; the handler always throws on purpose.

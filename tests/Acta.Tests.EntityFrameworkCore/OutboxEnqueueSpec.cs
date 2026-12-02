@@ -171,7 +171,7 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
         ShopDatabase.UseShop(options, provider, Database.ConnectionString, retry: false);
 
         var e = Assert.Throws<InvalidOperationException>(() =>
-            outboxFirst ? options.UseActaOutbox(Reference).UseActa() : options.UseActa().UseActaOutbox(Reference)
+            outboxFirst ? options.UseActaOutbox(StageInRunNamespace).UseActa() : options.UseActa().UseActaOutbox(StageInRunNamespace)
         );
 
         Assert.Contains("ShopDb is configured with both UseActa and UseActaOutbox", e.Message, StringComparison.Ordinal);
@@ -208,7 +208,7 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
     {
         var key = Unique("plain");
         var options = new DbContextOptionsBuilder<ShopDb>();
-        ShopDatabase.UseShop(options, provider, Database.ConnectionString, retry: false).UseActaOutbox(Reference);
+        ShopDatabase.UseShop(options, provider, Database.ConnectionString, retry: false).UseActaOutbox(StageInRunNamespace);
         await using var db = new ShopDb(options.Options);
         var staged = db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(7, key)), o => o.CorrelationKey(key));
 
@@ -345,29 +345,23 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
     }
 
     [Fact]
-    public async Task Enqueue_refuses_a_namespace_the_outbox_does_not_reference_and_a_job_referenced_under_two()
+    public async Task Enqueue_stages_a_call_for_its_own_namespace_or_the_one_JobNamespace_names()
     {
         var key = Unique("namespace");
+        var named = Unique("named");
         var options = new DbContextOptionsBuilder<ShopDb>();
-        ShopDatabase
-            .UseShop(options, provider, Database.ConnectionString, retry: false)
-            .UseActaOutbox(outbox => outbox.Reference<EntityFrameworkCoreJobs>(Database.Namespace).Reference<EntityFrameworkCoreJobs>(key));
+        ShopDatabase.UseShop(options, provider, Database.ConnectionString, retry: false).UseActaOutbox(StageInRunNamespace);
         await using var db = new ShopDb(options.Options);
         var order = new Order { Number = key };
         db.Orders.Add(order);
 
         var elsewhere = Unique("elsewhere");
-        Assert.Throws<InvalidOperationException>(() =>
-            db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(0, key)), o => o.CorrelationKey(key).JobNamespace(elsewhere))
-        );
-        Assert.Throws<InvalidOperationException>(() => db.Enqueue(order, Invoice, o => o.CorrelationKey(key).JobNamespace(elsewhere)));
-        Assert.Throws<InvalidOperationException>(() =>
-            db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(0, key)), o => o.CorrelationKey(key))
-        );
-        var staged = db.Enqueue(order, Invoice, o => o.CorrelationKey(key).JobNamespace(Database.Namespace));
+        db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(0, named)), o => o.CorrelationKey(named).JobNamespace(elsewhere));
+        db.Enqueue(order, Invoice, o => o.CorrelationKey(key));
         await db.SaveChangesAsync(Ct);
 
-        Assert.Equal(staged.Ref?.Value, Assert.Single(await RowsAsync(key)).JobRef);
+        Assert.Equal(elsewhere, await NamespaceAsync(named));
+        Assert.Equal(Database.Namespace, await NamespaceAsync(key));
     }
 
     [Fact]
@@ -380,7 +374,7 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
             options.UseActaOutbox(outbox =>
             {
                 options.UseActa();
-                Reference(outbox);
+                StageInRunNamespace(outbox);
             })
         );
 
@@ -396,7 +390,7 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
         }
         var key = Unique("derived");
         await using var connection = new ShopSqliteConnection(Database.ConnectionString);
-        var options = new DbContextOptionsBuilder<ShopDb>().UseSqlite(connection).UseActaOutbox(Reference);
+        var options = new DbContextOptionsBuilder<ShopDb>().UseSqlite(connection).UseActaOutbox(StageInRunNamespace);
         await using var db = new ShopDb(options.Options);
         var staged = db.Enqueue(EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(7, key)), o => o.CorrelationKey(key));
 
@@ -511,7 +505,9 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
     private static JobCall<SendInvoice> Invoice(Order order) =>
         EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(order.Id, order.Number));
 
-    private void Reference(IActaOutboxBuilder outbox) => outbox.Reference<EntityFrameworkCoreJobs>(Database.Namespace);
+    /// <summary>Stages the shop's jobs for the run's namespace, which the host deployed them in.</summary>
+    private void StageInRunNamespace(IActaOutboxBuilder outbox) =>
+        ((ActaOutboxBuilder)outbox).BindNamespace<EntityFrameworkCoreJobs>(Database.Namespace);
 
     /// <summary>
     /// The application's container for one spec: the shop context, configured for the outbox, and nothing of Acta's.
@@ -532,7 +528,7 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
             before?.Invoke(o);
             o.UseActaOutbox(outbox =>
             {
-                Reference(outbox);
+                StageInRunNamespace(outbox);
                 outbox.Table = table;
             });
             configure?.Invoke(o);
@@ -565,6 +561,21 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
             rows.Add((reader.GetGuid(0), input!));
         }
         return rows;
+    }
+
+    /// <summary>The namespace the one committed outbox row carrying <paramref name="correlationKey"/> is staged for.</summary>
+    private async Task<string> NamespaceAsync(string correlationKey)
+    {
+        await using var db = Plain();
+        var connection = db.Database.GetDbConnection();
+        await connection.OpenAsync(Ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT namespace_name FROM acta_outbox WHERE correlation_key = @key";
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "@key";
+        parameter.Value = correlationKey;
+        command.Parameters.Add(parameter);
+        return Assert.IsType<string>(await command.ExecuteScalarAsync(Ct));
     }
 
     /// <summary>The rows of <paramref name="table"/> whose <paramref name="column"/> is <paramref name="key"/>, as the context's open transaction sees them.</summary>

@@ -5,6 +5,8 @@ using Acta;
 using Acta.Labs;
 using Acta.Learn.PayloadFormats;
 
+[assembly: JobNamespace("payload-formats")]
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddSingleton(new LearnLab(builder.Configuration, args));
 
@@ -18,7 +20,7 @@ builder.Services.AddSingleton<IJobPayloadSerializer, JsonGzipSerializer>();
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<PayloadFormatsJobs>("payload-formats");
+    j.AddWorker<PayloadFormatsJobs>();
 });
 builder.Services.AddHostedService<Primer>();
 

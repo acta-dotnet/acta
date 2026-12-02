@@ -94,26 +94,22 @@ internal sealed class CatalogRegistrar(
     {
         var ns = registration.NamespaceName;
 
-        // System jobs (e.g. sys.retention) auto-register into every worker namespace ahead
-        // of the user manifests (the Acta assembly's own generated ActaJobs), so each namespace carries
+        // System jobs (e.g. sys.retention) auto-register into every worker namespace ahead of the
+        // worker's manifest (the Acta assembly's own generated ActaJobs), so each namespace carries
         // its maintenance catalog (unless JobsOptions.RunSystemJobs is off, e.g. external
-        // maintenance). System jobs are identified by their reserved sys. names; every manifest's
-        // descriptors land under this one worker's namespace.
-        var manifests = new List<JobDescriptorManifest>();
-
+        // maintenance). System jobs are identified by their reserved sys. names.
         var frameworkNames = SystemJobs.For(options.RunSystemJobs, registration.Relay is not null);
-        if (frameworkNames.Count > 0)
-        {
-            manifests.Add(new JobDescriptorManifest([.. ActaJobs.Descriptors.Descriptors.Where(d => frameworkNames.Contains(d.JobName))]));
-        }
-        manifests.AddRange(registration.Manifests.Select(r => r.GetDescriptors()));
 
-        // A deploy registers every manifest's descriptors in ONE batch (system + all user manifests): one round
+        // A deploy registers the system and the manifest's descriptors in ONE batch: one round
         // trip, one set for the shape checks below, and every definition arrives with its complete
         // schedule set, which register_schedules needs because it orphans, on each slot it is
         // given, the schedules that slot's batch omits. Registration touches nothing
         // the batch does not name, so a definition absent from it keeps running.
-        ImmutableArray<JobDescriptor> allDescriptors = [.. manifests.SelectMany(m => m.Descriptors)];
+        ImmutableArray<JobDescriptor> allDescriptors =
+        [
+            .. ActaJobs.Descriptors.Descriptors.Where(d => frameworkNames.Contains(d.JobName)),
+            .. registration.Manifest.Descriptors,
+        ];
         ValidateHasDescriptors(ns, allDescriptors);
         ValidateUniqueJobNames(allDescriptors);
         ValidateScheduleTimeZones(allDescriptors);
@@ -146,7 +142,7 @@ internal sealed class CatalogRegistrar(
     /// <summary>
     /// A manifest-less worker with framework jobs disabled would claim namespace jobs it can never
     /// dispatch; the claimed rows would rot until lease recovery. Enqueue-only deployments don't
-    /// call Run() and never reach this registrar.
+    /// call AddWorker() and never reach this registrar.
     /// </summary>
     internal static void ValidateHasDescriptors(string namespaceName, ImmutableArray<JobDescriptor> descriptors)
     {
@@ -154,8 +150,8 @@ internal sealed class CatalogRegistrar(
         {
             throw new InvalidOperationException(
                 $"Worker namespace '{namespaceName}' registers no job descriptors, so it would claim jobs it can never "
-                    + "dispatch. Register at least one manifest on the worker builder, enable "
-                    + "JobsOptions.RunSystemJobs, or use the enqueue-only registration instead of Run()."
+                    + "dispatch. Give its manifest a job, enable JobsOptions.RunSystemJobs, or add no worker in a "
+                    + "process that only enqueues."
             );
         }
     }

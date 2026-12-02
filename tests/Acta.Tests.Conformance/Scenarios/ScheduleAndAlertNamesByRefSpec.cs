@@ -15,15 +15,18 @@ public sealed class ScheduleAndAlertNamesManifest : IJobManifest
     public const string JobName = "roots-alert";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([
-            PerOccurrenceManifest.Descriptor(
-                JobName,
-                2,
-                ScheduleFullBehaviorCode.Wait,
-                fails: true,
-                alertProfile: AlertProfileCode.OnFailure
-            ),
-        ]);
+        new(
+            "default",
+            [
+                PerOccurrenceManifest.Descriptor(
+                    JobName,
+                    2,
+                    ScheduleFullBehaviorCode.Wait,
+                    fails: true,
+                    alertProfile: AlertProfileCode.OnFailure
+                ),
+            ]
+        );
 }
 
 /// <summary>

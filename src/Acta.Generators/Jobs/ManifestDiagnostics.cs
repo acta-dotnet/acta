@@ -242,6 +242,16 @@ internal static class ManifestDiagnostics
         helpLinkUri: HelpBase + "acta0152"
     );
 
+    internal static readonly DiagnosticDescriptor InvalidNamespace = new(
+        id: "ACTA0153",
+        title: "A job namespace's name must be valid",
+        messageFormat: "{0}",
+        category: "Acta",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        helpLinkUri: HelpBase + "acta0153"
+    );
+
     /// <summary>
     /// ACTA0101: duplicate [Job] name within the manifest.
     /// </summary>
@@ -260,6 +270,16 @@ internal static class ManifestDiagnostics
             InvalidName,
             $"`[Job(\"{job.JobName}\")]` is not a valid JobName. Names are dotted kebab-case (`[a-z][a-z0-9-]*` segments joined by `.`, no trailing dash), at most 128 chars; the `sys.` prefix is reserved for system jobs.",
             job.Location
+        );
+
+    /// <summary>
+    /// ACTA0153: an [assembly: JobNamespace] name no worker could run in.
+    /// </summary>
+    public static DiagnosticRecord InvalidJobNamespace(DeclaredNamespace declared) =>
+        new(
+            InvalidNamespace,
+            $"`[assembly: JobNamespace(\"{declared.Name}\")]` is not a valid namespace name. Names are dotted kebab-case (`[a-z][a-z0-9-]*` segments joined by `.`, no trailing dash), at most 64 chars; `sys` and the `sys.` prefix are reserved for the system namespace.",
+            declared.Location.ToLocation()
         );
 
     /// <summary>

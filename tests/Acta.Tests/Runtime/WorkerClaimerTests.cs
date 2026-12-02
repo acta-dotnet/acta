@@ -166,7 +166,7 @@ public sealed class WorkerClaimerTests
         int executors = Executors
     )
     {
-        var context = new WorkerContext(new WorkerRegistration(Namespace, null, null, [], []));
+        var context = new WorkerContext(new WorkerRegistration(Namespace, null, null, new("default", []), []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
         var options = new JobsOptions { SafetyPollInterval = safetyPoll, MaxConcurrentExecutors = executors };

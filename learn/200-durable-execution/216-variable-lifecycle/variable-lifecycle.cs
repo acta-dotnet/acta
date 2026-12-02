@@ -6,12 +6,14 @@ using Acta.Learn.VariableLifecycle;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("variable-lifecycle")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<VariableLifecycleJobs>("variable-lifecycle");
+    j.AddWorker<VariableLifecycleJobs>();
 });
 
 using var host = builder.Build();

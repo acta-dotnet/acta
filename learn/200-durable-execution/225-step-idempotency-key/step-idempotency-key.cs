@@ -12,6 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("step-idempotency-key")]
+
 const string jobNamespace = "step-idempotency-key";
 
 // The program plays the app twice. Started plainly it is the restarted app; before that it starts a copy of itself,
@@ -34,7 +36,7 @@ builder.Services.AddSingleton<Shop>();
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<StepIdempotencyKeyJobs>(jobNamespace);
+    j.AddWorker<StepIdempotencyKeyJobs>();
 });
 
 // The lost attempt is reported as a warning when it is taken back; the program prints what matters itself.

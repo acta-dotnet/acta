@@ -74,15 +74,7 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Schedule the job instead of enqueueing it</h2>
 <p>ScheduleAsync counts the delay on the database clock (db_now + 5s); this host's clock does not affect timing.</p>
-<figure class="listing"><figcaption><span class="file">delayed-job.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy delayed-job.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;DelayedJobJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;delayed-job&quot;</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
+<figure class="listing"><figcaption><span class="file">delayed-job.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy delayed-job.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">using</span> <span class="k">var</span> host = builder.Build();
 <span class="k">await</span> host.StartAsync();
 
 <span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
@@ -108,7 +100,7 @@ Console.WriteLine(<span class="s">&quot;Worker is running - press Ctrl+C to stop
 <figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">Reminder fired for Sam at</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li><code>ScheduleAsync(input, DateTimeOffset)</code> runs the job at an instant instead of after a delay. Work that recurs is a <code>[Schedule]</code>, not a job that schedules itself.</li><li>A delayed job can sit in the database for days before it runs. The name in <code>[Job(&quot;send-reminder&quot;)]</code> and the namespace in <code>Run&lt;DelayedJobJobs&gt;(&quot;delayed-job&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SendReminder</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>send-reminder-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li><code>ScheduleAsync(input, DateTimeOffset)</code> runs the job at an instant instead of after a delay. Work that recurs is a <code>[Schedule]</code>, not a job that schedules itself.</li><li>A delayed job can sit in the database for days before it runs. The name in <code>[Job(&quot;send-reminder&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;delayed-job&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SendReminder</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>send-reminder-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/011-delayed-job/delayed-job.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>

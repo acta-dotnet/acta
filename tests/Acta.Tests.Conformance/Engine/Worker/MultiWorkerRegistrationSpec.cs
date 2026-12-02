@@ -7,9 +7,9 @@ using Xunit;
 namespace Acta.Tests.Conformance.Engine.Worker;
 
 /// <summary>
-/// Conformance for multi-worker-per-process registration. Three <c>j.Run(...)</c> calls in one process
+/// Conformance for multi-worker-per-process registration. Three <c>j.AddWorker(...)</c> calls in one process
 /// register three workers - each owning its own namespace and manifest catalog - and each claims and runs
-/// jobs only in its own namespace. Proves the per-worker fan-out (one runtime trio per <c>Run</c>).
+/// jobs only in its own namespace. Proves the per-worker fan-out (one runtime trio per <c>AddWorker</c>).
 /// </summary>
 [ConformanceSpec(
     "multi-worker.registration",
@@ -31,7 +31,7 @@ public sealed class MultiWorkerRegistrationSpec : ActaTestBase<ConformanceFixtur
             Fixture.ApplyProvider(j, Schema.SchemaName);
             foreach (var ns in Namespaces)
             {
-                j.Run<JobsOf<MultiWorkerRegistrationSpec>>(ns, ownerTeam: "test");
+                j.AddWorker<JobsOf<MultiWorkerRegistrationSpec>>(ns, w => w.OwnerTeam = "test");
             }
         });
     }

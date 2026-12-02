@@ -73,14 +73,16 @@
       <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Register the service as you would for any other code</h2>
-<figure class="listing"><figcaption><span class="file">dependency-injection.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy dependency-injection.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
+<figure class="listing"><figcaption><span class="file">dependency-injection.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy dependency-injection.cs">Copy</button></figcaption><pre><code class="language-csharp">[assembly: JobNamespace(<span class="s">&quot;dependency-injection&quot;</span>)]
+
+<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
 
 <span class="hl">builder.Services.AddSingleton&lt;IEmailSender, ConsoleEmailSender&gt;();</span>
 
 builder.Services.UseActa(j =&gt;
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;DependencyInjectionJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;dependency-injection&quot;</span>);
+    j.AddWorker&lt;DependencyInjectionJobs&gt;();
 });</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Take it in the constructor of the handler's class</h2>
@@ -98,7 +100,7 @@ builder.Services.UseActa(j =&gt;
 <figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">[email] to=sam@example.com subject=&quot;Welcome, Sam!&quot;</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;send-welcome-email&quot;)]</code> and the namespace in <code>Run&lt;DependencyInjectionJobs&gt;(&quot;dependency-injection&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SendWelcomeEmail</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>send-welcome-email-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;send-welcome-email&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;dependency-injection&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SendWelcomeEmail</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>send-welcome-email-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/007-dependency-injection/dependency-injection.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>

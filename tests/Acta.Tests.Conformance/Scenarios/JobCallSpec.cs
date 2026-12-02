@@ -7,10 +7,9 @@ using Xunit;
 namespace Acta.Tests.Conformance.Scenarios;
 
 /// <summary>
-/// Conformance for the calls the generated manifest returns: a call names its job, so the route comes from the
-/// manifest's registration rather than the input's type; a handler's several parameters travel as one JSON object; and
-/// enqueue, schedule, and run-and-wait take the call, its options as a configure callback. A hand-built call whose types
-/// disagree with the registered job fails before anything is stored.
+/// Conformance for the calls the generated manifest returns: a call carries its job's route, so nothing is inferred from
+/// the input's type; a handler's several parameters travel as one JSON object; and enqueue, schedule, and run-and-wait
+/// take the call, its options as a configure callback. A default call fails before anything is stored.
 /// </summary>
 [ConformanceSpec(
     "jobs.generated-calls",
@@ -113,7 +112,11 @@ public sealed class JobCallSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf
     {
         var ct = TestContext.Current.CancellationToken;
         var untyped = new JobCall<TestJobsManifest.FormatInvoiceArgs>(
-            new JobContract<TestJobsManifest.FormatInvoiceArgs>(typeof(TestJobsManifest), "format-invoice"),
+            new JobContract<TestJobsManifest.FormatInvoiceArgs>(
+                TestJobsManifest.Descriptors.JobNamespace,
+                "format-invoice",
+                JobPayloadFormat.Json
+            ),
             new(8, "zeta")
         );
 
@@ -135,22 +138,14 @@ public sealed class JobCallSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf
         Assert.Equal(JobStatusCode.Ready, (await handle.GetStatusAsync(ct))!.Status);
     }
 
-    [Fact(DisplayName = "A hand-built call with the wrong input type throws before enqueue")]
-    public async Task Wrong_input_type_throws_before_enqueue()
+    [Fact(DisplayName = "A default call throws before enqueue")]
+    public async Task Default_call_throws_before_enqueue()
     {
         var ct = TestContext.Current.CancellationToken;
-        var bad = new JobCall<int>(new JobContract<int>(typeof(TestJobsManifest), "add-numbers"), 5);
+        var bad = new JobCall<AddNumbers, AddNumbersResult>(default, new(1, 1));
 
-        await Assert.ThrowsAsync<ArgumentException>(() => Jobs.EnqueueAsync(bad, ct: ct));
-    }
-
-    [Fact(DisplayName = "A hand-built call with the wrong result type throws before enqueue")]
-    public async Task Wrong_result_type_throws_before_enqueue()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var bad = new JobCall<AddNumbers, int>(new JobContract<AddNumbers, int>(typeof(TestJobsManifest), "add-numbers"), new(1, 1));
-
-        await Assert.ThrowsAsync<ArgumentException>(() => Jobs.EnqueueAsync(bad, ct: ct));
+        var thrown = await Assert.ThrowsAsync<ArgumentException>(() => Jobs.EnqueueAsync(bad, ct: ct));
+        Assert.Contains("uninitialized (default)", thrown.Message, StringComparison.Ordinal);
     }
 
     // Run-and-wait polls for the outcome while this test's worker claims only when ticked.

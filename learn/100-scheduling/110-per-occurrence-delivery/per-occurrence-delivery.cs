@@ -8,6 +8,8 @@ using Acta.Learn.PerOccurrenceDelivery;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("per-occurrence")]
+
 const string jobNamespace = "per-occurrence";
 
 var builder = Host.CreateApplicationBuilder(args);
@@ -16,7 +18,7 @@ var lab = new LearnLab(builder.Configuration, args);
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<PerOccurrenceDeliveryJobs>(jobNamespace);
+    j.AddWorker<PerOccurrenceJobs>();
 });
 
 using var host = builder.Build();

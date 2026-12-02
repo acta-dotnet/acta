@@ -28,7 +28,7 @@ see [architecture decisions](./architecture-decisions.md).
 | **Attempt** | One try at the work that counts against retry policy when it fails. `MaxAttempts` is the job's retry budget, and a step retries through it: a step body that throws fails the attempt. Successful executions are recorded but do not consume the budget. |
 | **Status** | The lifecycle-or-outcome code on every entity that has one, named for its table (`jobs_state.job_status_code`, `workers.worker_status_code`, `steps.step_status_code`, `checkpoints.checkpoint_status_code`, ...). The job's `jobs_state` row stores current status; events explain transitions. |
 | **Firing** | One admitted occurrence of a `[Schedule]`, or the occurrences of several schedules due at once coalesced into one, with an envelope naming the contributors: on a permanent job the `sys.firing` checkpoint, on a per-occurrence definition a fresh root. 1:1 with an execution in steady state; the misfire policy decides what happens to occurrences nobody admitted in time. |
-| **Namespace** | The service-owned execution boundary. A worker claims only jobs in its own namespace, and only its recovery pass reclaims their expired leases. One `Run(...)` owns one namespace; a process can host several. A manifest is per assembly, so namespaces with different jobs take one project each. The name is permanent: jobs, schedules and keys are stored under it and there is no rename, so name it for the work the service owns, never for an environment or a version. |
+| **Namespace** | The service-owned execution boundary. A worker claims only jobs in its own namespace, and only its recovery pass reclaims their expired leases. One `AddWorker(...)` owns one namespace; a process can host several. A project declares its namespace once, with `[assembly: JobNamespace(...)]`, so namespaces take one project each. The name is permanent: jobs, schedules and keys are stored under it and there is no rename, so name it for the work the service owns, never for an environment or a version. |
 | **Lane** | An ordered sequence of jobs within a namespace, named at enqueue or on the definition. A lane runs one job at a time, in enqueue order, and the jobs behind its head wait as `Blocked`. See [Lanes](#lanes). |
 | **Tenant** | Optional, validated scope naming the customer / business entity a job is *about*. Registered in the Acta-owned `tenants` catalog by a `TenantName`, a dotted kebab-case name such as `acme-corp` (fold or prefix an external id that is not one) and resolved to `jobs.tenant_id` at enqueue. Audit / query / runtime scope only, not an ownership, claim, or scheduling boundary. |
 | **Provider** | The durable SQL backend. SQL Server and Postgres are the distributed providers; SQLite is the embedded single-node provider used by how-tos, demos, tests, and local exploration. |
@@ -678,7 +678,7 @@ Minimum guaranteed surface categories:
 * Transition helpers.
 * Alerts.
 
-A child is started from its input, `ctx.CallChildAsync("ship", order)`, which finds the job by the input's type, or from the manifest's generated call, `ctx.CallChildAsync("ship", ShippingJobs.Ship(order))`, which names the job and, for a job with a result, answers `JobOutcome<TResult>` with no type argument. `EnqueueChildAsync` takes both forms too. Use the call when two jobs share an input type, and name the namespace as well when one job is registered in several.
+A child is started from its input, `ctx.CallChildAsync("ship", order)`, which finds the job by the input's type, or from the manifest's generated call, `ctx.CallChildAsync("ship", ShippingJobs.Ship(order))`, which names the job and, for a job with a result, answers `JobOutcome<TResult>` with no type argument. `EnqueueChildAsync` takes both forms too. Use the call when two jobs share an input type: it names the job and its namespace.
 
 ### Child-job groups: Map and WaitChildren
 
@@ -781,8 +781,8 @@ single `Acta` namespace: `using Acta;` covers ordinary wiring and direct option 
 
 ### Wiring Shape
 
-Every host chooses one durable provider and then declares either a worker namespace with `Run(...)`
-or an enqueue-only catalog with `Reference(...)`.
+Every host chooses one durable provider and then declares a worker with `AddWorker(...)`, or nothing
+more when it only enqueues.
 
 ```csharp
 builder.Services.UseActa(j =>
@@ -800,13 +800,14 @@ builder.Services.UseActa(j =>
         o.DeploymentVersion = builder.Configuration["GIT_SHA"];
     });
 
-    j.Run<BillingJobs>(jobNamespace: "billing", ownerTeam: "payments");
+    j.AddWorker<BillingJobs>(w => w.OwnerTeam = "payments");
 });
 ```
 
-`Run<TManifest>(...)` declares definitions and schedules for a deploy to write, and a worker row and a claim loop for one
-namespace. `Reference<TManifest>(...)` only makes typed enqueue available in a process that does not
-run handlers.
+`AddWorker<TManifest>(...)` declares definitions and schedules for a deploy to write, and a worker row and a claim loop,
+for the namespace the project declares once with `[assembly: JobNamespace("billing")]`. A process that does not run
+handlers registers nothing to enqueue: a generated call such as `BillingJobs.ChargeOrder(order)` carries its
+namespace and job name.
 
 ### Provider Options
 
@@ -832,7 +833,7 @@ alert settings, or lease/heartbeat relationships fail fast.
 
 | Option | Default | Scope | Notes |
 | --- | --- | --- | --- |
-| `MaxConcurrentExecutors` | `clamp(ProcessorCount * 4, 8, 64)` | per worker | Maximum in-flight handler executions per worker; each `Run(...)` in a process is its own worker with this many. A claim takes one row for every free executor. |
+| `MaxConcurrentExecutors` | `clamp(ProcessorCount * 4, 8, 64)` | per worker | Maximum in-flight handler executions per worker; each `AddWorker(...)` in a process is its own worker with this many. A claim takes one row for every free executor. |
 | `SafetyPollInterval` | 1 second | per process | Idle polling ceiling when no wakeup is received. Must be at least 1 second. |
 | `HeartbeatInterval` | 45 seconds | coordination invariant | Worker heartbeat cadence, and the only timing value you set. Must be 6 hours or less. |
 | `LeaseTtl` | 180 (derived) | read-only | `HeartbeatInterval` x4. Lease window refreshed while handlers run. |
@@ -912,7 +913,7 @@ The `Acta.EntityFrameworkCore` package (EF Core 10 and later) lets a context sta
 
 ```csharp
 services.AddDbContext<ShopDb>(o => o.UseNpgsql(cs).UseActa());          // the ledger is this database
-services.AddDbContext<ShopDb>(o => o.UseNpgsql(cs).UseActaOutbox(outbox => outbox.Reference<BillingJobs>("billing")));  // or: an outbox
+services.AddDbContext<ShopDb>(o => o.UseNpgsql(cs).UseActaOutbox());    // or: an outbox
 
 db.Orders.Add(order);
 var send = db.Enqueue(order, o => BillingJobs.SendInvoice(new(o.Id)));
@@ -923,9 +924,9 @@ JobRef? jobRef = send.Ref;                                              // after
 `db.Enqueue(BillingJobs.SendInvoice(new SendInvoice(7)))` stages a call built now. Every form takes the `configure` callback `EnqueueAsync` takes; `UseActa()`, `UseActaOutbox`, `Enqueue`, and `StagedJob` are in the `Acta.EntityFrameworkCore` namespace.
 
 - Under `UseActa`, register the context with `AddDbContext`, `AddDbContextPool`, or `AddDbContextFactory` in the container that holds `UseActa`, and add `.UseActa()` to its options: the save enqueues through that container's `IJobs`. `db.Enqueue` on a context without either throws at the call and names the registration to add.
-- `UseActaOutbox` needs no Acta container and no ledger connection. Its `Reference<TManifest>(jobNamespace)` names the namespace each manifest's jobs go to, as `j.Reference` does, and its `Table` and `Schema` name the outbox table the relay's source reads, `acta_outbox` in the connection's default schema unless set (on SQLite, `main`). Reference the provider package of the business database (`Acta.Postgres`, `Acta.SqlServer`, or `Acta.Sqlite`), which writes the row, and create the table as [the external outbox](#the-external-outbox) describes. A context configured with both `UseActa` and `UseActaOutbox` is refused where it is configured.
+- `UseActaOutbox` needs no Acta container and no ledger connection. A staged call goes to the namespace its manifest declares, and the `Table` and `Schema` of `UseActaOutbox(outbox => ...)` name the outbox table the relay's source reads, `acta_outbox` in the connection's default schema unless set (on SQLite, `main`). Reference the provider package of the business database (`Acta.Postgres`, `Acta.SqlServer`, or `Acta.Sqlite`), which writes the row, and create the table as [the external outbox](#the-external-outbox) describes. A context configured with both `UseActa` and `UseActaOutbox` is refused where it is configured.
 - Interceptors run in the order they are added. Add `.UseActa()` or `.UseActaOutbox(...)` after a save interceptor that may suppress a save, so Acta sees the suppression and keeps the jobs staged, and before a transaction interceptor that may throw after a commit or a save interceptor that may begin a transaction as a save completes: run first, either hides the commit from Acta or takes the jobs into its transaction. An interceptor that suppresses a commit cannot share a context with staged jobs, since Acta takes them as committed.
-- An outbox row carries its job's input as JSON with Acta's default options, or as bytes. `db.Enqueue` refuses what routing would refuse at the save: a call whose job takes a payload format of the application's own, a `JobNamespace` the references route no such job in, a job referenced in several namespaces without one, and a `ParentJobId`, since a row starts a root job. The entity form is checked against every referenced job that takes its input type.
+- An outbox row carries its job's input as JSON with Acta's default options, or as bytes. `db.Enqueue` refuses at once what the save would refuse: a default call or one built by hand with a blank name, a job that takes a payload format of the application's own, and a `ParentJobId`, since a row starts a root job. The entity form builds its call at the save, so it is checked at once against the loaded jobs that take its input type, and again by its own job as the save builds it.
 - Save with `SaveChangesAsync`. Acta writes asynchronously only, so the synchronous `SaveChanges` refuses a context with staged jobs and writes nothing.
 - A job built from a key the database generates takes the entity form, `db.Enqueue(order, o => ...)`. EF Core sets the generated key on the entity object only after its commit, so a call built from `order.Id` before or during the save reads 0; the entity form builds the call when the save writes the entity, from a copy of its property values, navigations left out.
 - The save writes its jobs last, inside its own transaction: it opens one even for a one-statement save, whatever `AutoTransactionBehavior` says, and opens one of its own when it writes nothing else. Inside a transaction you opened on the context, the jobs join it, and they, their `Receipt`, and their `Ref` are provisional until you commit. They are written after EF Core has written the save's changes, so after a save fails inside your transaction, roll the transaction back before you retry: what the save wrote before it failed stays in the transaction. Roll the whole transaction back, never to a savepoint, once a save in it has written staged jobs.
@@ -972,7 +973,7 @@ var jobRef = await tx.AddToActaOutboxAsync(new EnqueueJobRequest(
 await tx.CommitAsync(ct);
 ```
 
-With EF Core, register the context with `UseActaOutbox(outbox => outbox.Reference<BillingJobs>("billing"))` and stage with `db.Enqueue`, as [Staged on an EF Core context](#staged-on-an-ef-core-context) shows; the save writes the row. With another ORM, cast the transaction it unwraps to the provider's own, such as `NpgsqlTransaction`.
+With EF Core, register the context with `UseActaOutbox()` and stage with `db.Enqueue`, as [Staged on an EF Core context](#staged-on-an-ef-core-context) shows; the save writes the row. With another ORM, cast the transaction it unwraps to the provider's own, such as `NpgsqlTransaction`.
 
 - Staging returns the bare `JobRef` of the job the relay enqueues for the row, since the row is in no ledger yet ([Three identities](#three-identities)). The ref is minted when you stage, so you can store it beside your own rows in the same transaction; like them, it is provisional until you commit. A staged request must be a root job (`ParentJobId` null).
 - An `IdempotencyKey` is optional and works as on a direct enqueue: when a job, or an earlier row in the outbox, already holds the key, the row is deduplicated onto that job, and the ref staging returned names no job.
@@ -982,11 +983,8 @@ With EF Core, register the context with `UseActaOutbox(outbox => outbox.Referenc
 3. Run the relay on a worker of the target namespace. The source provider is independent of the ledger's:
 
 ```csharp
-j.Run("orders", worker =>
-{
-    worker.AddManifest<OrdersJobs>();
-    worker.AddOutboxRelay("orders-outbox", source => source.UseSqlServer(businessDbConnectionString));
-});
+j.AddWorker<OrdersJobs>(worker =>
+    worker.AddOutboxRelay("orders-outbox", source => source.UseSqlServer(businessDbConnectionString)));
 ```
 
 - `source.Table` and `source.Schema` name a table other than `acta_outbox`, and `source.QuarantineThreshold` (default 5) sets how many rejections a row takes before quarantine.
@@ -1155,7 +1153,7 @@ public sealed class SendWelcomeEmailTests : IAsyncLifetime
                     opts.Schema = schema;                  // the throwaway schema the host allocated
                     opts.MigrateOnStartup = true;          // migrate it
                 });
-                j.Run<UsersJobs>(jobNamespace: "users", ownerTeam: "growth");
+                j.AddWorker<UsersJobs>(w => w.OwnerTeam = "growth");
             },
             new ActaTestHostOptions
             {
@@ -1187,7 +1185,7 @@ public sealed class SendWelcomeEmailTests : IAsyncLifetime
 - The callback receives the schema name. Pass it to the provider's `opts.Schema` and set
   `MigrateOnStartup = true`; the host owns a fresh schema per test class. On SQLite the schema is the prefix of
   every Acta name in the file, and `host.Schema` reports the schema the runtime actually uses.
-- `Run<TManifest>(...)` makes it a worker host. Without it the host is enqueue-only (for testing
+- `AddWorker<TManifest>()` makes it a worker host. Without it the host is enqueue-only (for testing
   enqueue-side code such as HTTP handlers); `RunOnceAsync` then throws.
 - `enqueued` is a `JobHandle`, so its reads address the job directly, and it converts implicitly to `JobLookup` for every
   `host.Jobs` verb; a `JobRef`, which converts the same way, and `JobLookup.ByIdempotencyKey(...)` address a job something else enqueued,
@@ -1216,7 +1214,7 @@ public async ValueTask InitializeAsync()
                 opts.ConnectionString = $"Data Source={_file}";   // one file per host
                 opts.MigrateOnStartup = true;
             });
-            j.Run<UsersJobs>(jobNamespace: "users", ownerTeam: "growth");
+            j.AddWorker<UsersJobs>(w => w.OwnerTeam = "growth");
         },
         new ActaTestHostOptions { ConfigureServices = s => s.AddSingleton<EmailService>(_email) });
 }
@@ -1374,7 +1372,7 @@ and [`data-model.md`](./reference/data-model.md) documents every table.
 A test runner may run test classes at once, and the tests of one class share whatever its host holds. A test stays independent when everything it drives and reads is something it created.
 
 - **A host is the unit of isolation.** Each `ActaTestHost.StartAsync` gets a schema of its own, so classes that start their own host never see each other's rows. On SQLite, give each host its own database file, since the hosts of one file take turns at its one write lock.
-- **Tests that share a host share its tables.** That is the facts of a class behind one fixture, and every class on a pinned `ActaTestHostOptions.Schema`. Give each test its own idempotency, correlation, concurrency and lock keys, built from a value made in the test such as a new `Guid`, and on a pinned schema its own namespace as well.
+- **Tests that share a host share its tables.** That is the facts of a class behind one fixture, and every class on a pinned `ActaTestHostOptions.Schema`. Give each test its own idempotency, correlation, concurrency and lock keys, built from a value made in the test such as a new `Guid`. A project declares its namespace once, so the tests of one schema share it.
 - **Drive the job you enqueued.** `RunOnceAsync(enqueued)` runs that job. `RunOnceAsync("users")` runs whichever job of the namespace is due, which on a shared host may be another test's.
 - **Take identity from the answer.** The `JobHandle` the enqueue returned addresses the job for every read and every verb. A job something else enqueued is found by `JobLookup.ByIdempotencyKey(...)` with the test's own key. A numeric id written into a test is some other row.
 - **Assert on your own rows.** Read the job through its handle. A list or a count over a namespace also holds whatever else the host has run.

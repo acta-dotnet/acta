@@ -358,15 +358,13 @@ internal sealed class JobsOperations(
 
     /// <summary>A child enqueue of a generated call, by the job the call names, under its parent's fence like the typed one.</summary>
     internal Task<EnqueueJobResponse> EnqueueChildAsync<TInput>(
-        Type? manifestType,
-        string? jobName,
+        JobRoute route,
         TInput input,
-        Type? resultType,
         JobEnqueueOptions options,
         ExecutionFence parent,
         CancellationToken ct
     )
-        where TInput : notnull => EnqueueChildAsync(routing.FromContract(manifestType, jobName, input, options, resultType), parent, ct);
+        where TInput : notnull => EnqueueChildAsync(routing.FromContract(route, input, options), parent, ct);
 
     /// <summary>A child enqueue of an explicit route, under its parent's fence like the typed one.</summary>
     internal Task<EnqueueJobResponse> EnqueueChildAsync(EnqueueJobRequest request, ExecutionFence parent, CancellationToken ct) =>

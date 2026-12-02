@@ -5,6 +5,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
+[assembly: Acta.JobNamespace("testing-durable")]
+
 namespace Acta.Learn.TestingDurable;
 
 public sealed class ActaHostFixture : IAsyncLifetime
@@ -24,7 +26,7 @@ public sealed class ActaHostFixture : IAsyncLifetime
             (j, schema) =>
             {
                 j.UseLocalDatabase(configuration, schema);
-                j.Run<TestingDurableJobs>("testing-durable");
+                j.AddWorker<TestingDurableJobs>();
             },
             new ActaTestHostOptions { ConfigureServices = services => services.AddSingleton(Warehouse).AddSingleton(Payments) }
         );

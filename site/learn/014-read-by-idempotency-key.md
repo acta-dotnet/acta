@@ -33,7 +33,7 @@ Console.WriteLine("Worker is running - press Ctrl+C to stop.");
 
 ## 2. Look the job up by that key
 
-The first argument is the namespace the job was enqueued in, the name given to `Run<...>`; the second is the key exactly as stored. The lookup composes nothing from a business key.
+The first argument is the namespace the job was enqueued in, the one `[assembly: JobNamespace]` names; the second is the key exactly as stored. The lookup composes nothing from a business key.
 
 The lines that matter:
 
@@ -89,7 +89,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
-- The name in `[Job("send-welcome-email")]` and the namespace in `Run<ReadByIdempotencyKeyJobs>("read-by-idempotency-key")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- The name in `[Job("send-welcome-email")]` and the namespace in `[assembly: JobNamespace("read-by-idempotency-key")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `SendWelcomeEmail` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `send-welcome-email-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/014-read-by-idempotency-key/read-by-idempotency-key.cs)

@@ -12,6 +12,8 @@ using Microsoft.Extensions.Logging;
 using Orleans.Hosting;
 using Orleans.Runtime;
 
+[assembly: JobNamespace("wallets")]
+
 var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 builder.Logging.AddFilter("Acta", LogLevel.Error);
@@ -28,7 +30,7 @@ builder.UseOrleans(silo =>
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<WalletsJobs>("wallets");
+    j.AddWorker<WalletsJobs>();
 });
 
 // learn: end

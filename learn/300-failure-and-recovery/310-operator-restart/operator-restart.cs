@@ -8,13 +8,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("operator-restart")]
+
 var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<OperatorRestartJobs>("operator-restart");
+    j.AddWorker<OperatorRestartJobs>();
 });
 
 // Three failures are deliberate course data; keep their events/rows without printing three framework stack traces.

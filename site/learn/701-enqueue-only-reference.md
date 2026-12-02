@@ -1,50 +1,52 @@
 # How to enqueue from a process that runs no worker
 
-`Reference<TManifest>()` lets a process enqueue a namespace's jobs by type without running a worker for it. `Run<TManifest>()` is the process that executes them.
+A process that only enqueues registers nothing: a job's generated call carries its namespace and job name. `AddWorker<TManifest>()` is the process that executes them.
 
-## 1. Reference the jobs in the process that only enqueues
+## 1. Register Acta, and no worker, in the process that only enqueues
 
-`Reference` makes the jobs enqueueable by type and starts no claim loop, so this process never runs a handler.
+Nothing about the jobs is registered: with no `AddWorker` the process starts no claim loop and never runs a handler.
 
 The lines that matter:
 
 ```csharp
-j.Reference<EnqueueOnlyReferenceJobs>("enqueue-only-reference");
+j.UseLocalDatabase(frontendBuilder.Configuration);
 ```
 
 In `enqueue-only-reference.cs` (excerpt):
 
 ```csharp
+// Frontend host: no worker, so no claim loop and no handler runs here. This demo keeps both hosts in one assembly; a
+// real frontend references only the shared manifest and contracts. Any process that can reach the same database can
+// enqueue.
+var frontendBuilder = Host.CreateApplicationBuilder(args);
 frontendBuilder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(frontendBuilder.Configuration);
-    j.Reference<EnqueueOnlyReferenceJobs>("enqueue-only-reference");
 });
 using var frontendHost = frontendBuilder.Build();
 await frontendHost.StartAsync();
 
-Console.WriteLine("Frontend host started: Reference only - no worker, so no handler runs here.");
+Console.WriteLine("Frontend host started: no worker, so no handler runs here.");
 ```
 
-## 2. Enqueue as usual
+## 2. Enqueue with the job's generated call
 
-The job is a row in the shared database; the worker process claims it from there.
+The call names the job and its namespace, so the enqueue needs no registration. The job is a row in the shared database; the worker process claims it from there.
 
 The lines that matter:
 
 ```csharp
-var handle = await frontendJobs.EnqueueAsync(new WelcomeUser("alice"));
+var handle = await frontendJobs.EnqueueAsync(EnqueueOnlyReferenceJobs.WelcomeUser(new WelcomeUser("alice")));
 ```
 
 In `enqueue-only-reference.cs` (excerpt):
 
 ```csharp
-Console.WriteLine("Frontend host started: Reference only - no worker, so no handler runs here.");
+Console.WriteLine("Frontend host started: no worker, so no handler runs here.");
 
-// Enqueue from the frontend host; it can reach the job type through the reference.
 var frontendJobs = frontendHost.Services.GetRequiredService<IJobs>();
 
-var handle = await frontendJobs.EnqueueAsync(new WelcomeUser("alice"));
+var handle = await frontendJobs.EnqueueAsync(EnqueueOnlyReferenceJobs.WelcomeUser(new WelcomeUser("alice")));
 Console.WriteLine($"Frontend enqueued job {handle.JobRef} (action={handle.Action})");
 
 // WaitAsync returns as soon as the worker finishes the job; the frontend reads the same database.
@@ -54,12 +56,12 @@ await handle.WaitAsync();
 
 ## 3. Run the jobs in the worker process
 
-`Run` is the other side: the process that owns the namespace, claims its jobs, and executes them.
+`AddWorker` is the other side: the process that owns the namespace, claims its jobs, and executes them.
 
 The lines that matter:
 
 ```csharp
-j.Run<EnqueueOnlyReferenceJobs>("enqueue-only-reference");
+j.AddWorker<EnqueueOnlyReferenceJobs>();
 ```
 
 In `enqueue-only-reference.cs` (excerpt):
@@ -70,7 +72,7 @@ var workerBuilder = Host.CreateApplicationBuilder(args);
 workerBuilder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(workerBuilder.Configuration);
-    j.Run<EnqueueOnlyReferenceJobs>("enqueue-only-reference");
+    j.AddWorker<EnqueueOnlyReferenceJobs>();
 });
 using var workerHost = workerBuilder.Build();
 await workerHost.StartAsync();
@@ -109,7 +111,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
-- The name in `[Job("welcome-user")]` and the namespace in `Run<EnqueueOnlyReferenceJobs>("enqueue-only-reference")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- The name in `[Job("welcome-user")]` and the namespace in `[assembly: JobNamespace("enqueue-only-reference")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `WelcomeUser` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `welcome-user-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/701-enqueue-only-reference/enqueue-only-reference.cs)

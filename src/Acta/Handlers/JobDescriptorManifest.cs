@@ -4,6 +4,6 @@ namespace Acta;
 
 /// <summary>
 /// Generator-emitted manifest of every <see cref="JobDescriptor"/> declared in an <see cref="IJobManifest"/>-bearing
-/// assembly. Source-time facts only.
+/// assembly, and the namespace its jobs run in. Source-time facts only.
 /// </summary>
-public sealed record JobDescriptorManifest(ImmutableArray<JobDescriptor> Descriptors);
+public sealed record JobDescriptorManifest(string JobNamespace, ImmutableArray<JobDescriptor> Descriptors);

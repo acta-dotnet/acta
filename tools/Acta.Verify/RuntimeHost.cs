@@ -113,27 +113,23 @@ internal static class RuntimeHost
                 {
                     if (ns == "verify" && Environment.GetEnvironmentVariable("ACTA_VERIFY_FIXTURE") == "incompatible")
                     {
-                        j.Run<IncompatibleFixtureJobs>(ns);
+                        j.AddWorker<IncompatibleFixtureJobs>(ns);
                     }
                     else if (ns == "verify" && Environment.GetEnvironmentVariable("ACTA_VERIFY_OUTBOX_SOURCE") is { } source)
                     {
-                        j.Run(ns, w =>
-                        {
-                            w.AddManifest<VerifyJobs>();
-                            w.AddOutboxRelay("verify-source", o => o.UseSqlite(source));
-                        });
+                        j.AddWorker<VerifyJobs>(ns, w => w.AddOutboxRelay("verify-source", o => o.UseSqlite(source)));
                     }
                     else
                     {
-                        j.Run<VerifyJobs>(ns);
+                        j.AddWorker<VerifyJobs>(ns);
                     }
                 }
             }
             else
             {
-                j.Reference<VerifyJobs>("verify");
-                j.Reference<VerifyJobs>("verify-other");
-                j.Reference<VerifyJobs>("verify-2");
+                j.BindNamespace<VerifyJobs>("verify");
+                j.BindNamespace<VerifyJobs>("verify-other");
+                j.BindNamespace<VerifyJobs>("verify-2");
             }
         });
         var host = builder.Build();

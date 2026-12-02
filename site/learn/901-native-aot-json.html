@@ -71,7 +71,6 @@
     </header>
     <div class="wrap howto-body">
       <article class="howto">
-<p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Declare a source-generated context for the payload types</h2>
 <p>Source-generated context: covers every job input and result type so no runtime reflection is needed under Native AOT. Wired via j.UseJsonPayloads(AotPayloadContext.Default). The two options give enums the wire shape a JIT host writes (camelCase strings), so an AOT worker reads what a JIT producer enqueued.</p>
 <figure class="listing"><figcaption><span class="file">native-aot-json.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy native-aot-json.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="a">[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = <span class="k">true</span>)]</span></span>
@@ -86,7 +85,7 @@ builder.Services.UseActa(j =&gt;
 {
     j.UseLocalDatabase(builder.Configuration);
 <span class="hl">    j.UseJsonPayloads(AotPayloadContext.Default);</span>
-    j.Run&lt;NativeAotJsonJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;native-aot-json&quot;</span>);
+    j.AddWorker&lt;NativeAotJsonJobs&gt;();
 });
 
 <span class="k">using</span> <span class="k">var</span> host = builder.Build();
@@ -113,7 +112,7 @@ Console.WriteLine(<span class="s">$&quot;Enqueued {enqueued.JobRef} ({enqueued.A
 Status: Succeeded</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;process-order&quot;)]</code> and the namespace in <code>Run&lt;NativeAotJsonJobs&gt;(&quot;native-aot-json&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ProcessOrder</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>process-order-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;process-order&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;native-aot-json&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ProcessOrder</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>process-order-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/900-runtime-and-tuning/901-native-aot-json/native-aot-json.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>

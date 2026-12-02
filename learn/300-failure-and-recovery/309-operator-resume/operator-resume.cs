@@ -6,12 +6,14 @@ using Acta.Learn.OperatorResume;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("operator-resume")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<OperatorResumeJobs>("operator-resume");
+    j.AddWorker<OperatorResumeJobs>();
 });
 
 using var host = builder.Build();

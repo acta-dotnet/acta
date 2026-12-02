@@ -5,12 +5,14 @@ using Acta.Learn.Tags;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("tags")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<TagsJobs>("tags");
+    j.AddWorker<TagsJobs>();
 });
 
 using var host = builder.Build();

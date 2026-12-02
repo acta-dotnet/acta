@@ -11,7 +11,7 @@
 - Under a retrying execution strategy a commit that landed and still reported a failure is saved again, the order and the job alike. A job that must not be enqueued twice takes an idempotency key, as in [keep a repeated request from creating a second job](../010-idempotency-key/).
 - In a handler, give each step a context of its own from `IDbContextFactory<T>`: a context shared across steps saves a failed step's rows and staged jobs with the next step's save.
 - On SQLite the save holds the database's one write lock until it commits, so code that runs inside the save calls nothing in Acta outside it.
-- The name in `[Job("fulfil-order")]` and the namespace in `Run<EnqueueWithEfCoreJobs>("enqueue-with-ef-core")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- The name in `[Job("fulfil-order")]` and the namespace in `[assembly: JobNamespace("enqueue-with-ef-core")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `FulfilOrder` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `fulfil-order-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](../../500-payloads/502-job-versions/).
 
 ## Check yourself

@@ -63,6 +63,10 @@
     <InternalsVisibleTo Include="Acta.Verify" />
     <!-- The how-tos' lab and Anvil name Acta's views and tables the way SchemaQualifier does. -->
     <InternalsVisibleTo Include="Acta.LocalHost" />
+    <!-- Anvil and the EF Core specs run their manifest under a namespace of each run's own, through the internal
+         namespace binding the conformance suites use. -->
+    <InternalsVisibleTo Include="Anvil" />
+    <InternalsVisibleTo Include="Acta.Tests.EntityFrameworkCore" />
   </ItemGroup>
 
   <ItemGroup>

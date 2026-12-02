@@ -40,7 +40,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
     private static IOptions<JobsOptions> Options(TimeSpan interval, int leaseTtlSeconds) =>
         Microsoft.Extensions.Options.Options.Create(new JobsOptions { HeartbeatInterval = interval, LeaseTtlSeconds = leaseTtlSeconds });
 
-    private static readonly WorkerRegistration Registration = new("orders", null, null, [], []);
+    private static readonly WorkerRegistration Registration = new("orders", null, null, new("default", []), []);
 
     private readonly InFlightJobRegistry _registry = new(new JobsOptions());
 

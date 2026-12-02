@@ -529,7 +529,11 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.Run<JobsOf<NamespaceIsolationSpec>>(jobNamespace, ownerTeam: "test", description: GetType().FullName + ":other");
+            j.AddWorker<JobsOf<NamespaceIsolationSpec>>(jobNamespace, w =>
+            {
+                w.OwnerTeam = "test";
+                w.Description = GetType().FullName + ":other";
+            });
         });
         services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
         var provider = services.BuildServiceProvider(validateScopes: true);

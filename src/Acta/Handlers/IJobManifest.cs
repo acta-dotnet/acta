@@ -1,15 +1,14 @@
 namespace Acta;
 
 /// <summary>
-/// Generator-emitted per-assembly manifest carrying every <c>[Job]</c>-decorated handler's
-/// descriptor. Namespace binding happens at registration time via
-/// <c>IActaBuilder.Run&lt;TManifest&gt;</c> or <c>IWorkerBuilder.AddManifest&lt;TManifest&gt;</c>; the manifest is namespace-neutral and carries
-/// no runtime/worker identity.
+/// Generator-emitted per-assembly manifest carrying every <c>[Job]</c>-decorated handler's descriptor. Its namespace is
+/// a compile-time fact, set by <see cref="JobNamespaceAttribute"/>, and <c>IActaBuilder.AddWorker&lt;TManifest&gt;</c>
+/// runs a worker for it.
 /// </summary>
 public interface IJobManifest
 {
     /// <summary>
-    /// Generator-emitted manifest of every <see cref="JobDescriptor"/> in this assembly.
+    /// Generator-emitted manifest: the namespace and every <see cref="JobDescriptor"/> in this assembly.
     /// </summary>
     static abstract JobDescriptorManifest Descriptors { get; }
 }

@@ -6,12 +6,14 @@ using Acta.Learn.Progress;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("progress")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<ProgressJobs>("progress");
+    j.AddWorker<ProgressJobs>();
 });
 
 using var host = builder.Build();

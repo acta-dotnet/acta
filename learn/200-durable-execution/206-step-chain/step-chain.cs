@@ -6,12 +6,14 @@ using Acta.Learn.StepChain;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("step-chain")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<StepChainJobs>("step-chain");
+    j.AddWorker<StepChainJobs>();
 });
 
 using var host = builder.Build();

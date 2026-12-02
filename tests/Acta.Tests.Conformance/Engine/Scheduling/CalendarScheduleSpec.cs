@@ -17,35 +17,38 @@ public sealed class CalendarScheduleManifest : IJobManifest
     public const string AvailabilityName = "spec.office-hours";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([
-            Descriptor(
-                CalendarJobName,
-                new ScheduleDescriptor(
-                    JobName: CalendarJobName,
-                    ScheduleName: ScheduleName,
-                    Expression: CalendarName,
-                    TimeZoneId: null,
-                    MisfireStrategy: MisfireStrategyCode.CatchUpAll,
-                    ExpressionKind: ScheduleExpressionKindCode.Calendar,
-                    Description: null,
-                    Environments: []
-                )
-            ),
-            Descriptor(
-                OfficeJobName,
-                new ScheduleDescriptor(
-                    JobName: OfficeJobName,
-                    ScheduleName: ScheduleName,
-                    Expression: "* * * * *",
-                    TimeZoneId: null,
-                    MisfireStrategy: MisfireStrategyCode.CatchUpAll,
-                    ExpressionKind: ScheduleExpressionKindCode.Cron,
-                    Description: null,
-                    Environments: [],
-                    AvailabilityCalendarName: AvailabilityName
-                )
-            ),
-        ]);
+        new(
+            "default",
+            [
+                Descriptor(
+                    CalendarJobName,
+                    new ScheduleDescriptor(
+                        JobName: CalendarJobName,
+                        ScheduleName: ScheduleName,
+                        Expression: CalendarName,
+                        TimeZoneId: null,
+                        MisfireStrategy: MisfireStrategyCode.CatchUpAll,
+                        ExpressionKind: ScheduleExpressionKindCode.Calendar,
+                        Description: null,
+                        Environments: []
+                    )
+                ),
+                Descriptor(
+                    OfficeJobName,
+                    new ScheduleDescriptor(
+                        JobName: OfficeJobName,
+                        ScheduleName: ScheduleName,
+                        Expression: "* * * * *",
+                        TimeZoneId: null,
+                        MisfireStrategy: MisfireStrategyCode.CatchUpAll,
+                        ExpressionKind: ScheduleExpressionKindCode.Cron,
+                        Description: null,
+                        Environments: [],
+                        AvailabilityCalendarName: AvailabilityName
+                    )
+                ),
+            ]
+        );
 
     private static JobDescriptor Descriptor(string jobName, ScheduleDescriptor schedule) =>
         new(

@@ -5,12 +5,14 @@ using Acta.Learn.PauseJob;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("pause-job")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<PauseJobJobs>("pause-job");
+    j.AddWorker<PauseJobJobs>();
 });
 
 using var host = builder.Build();

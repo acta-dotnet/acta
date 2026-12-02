@@ -57,7 +57,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 ## Remember
 
 - `"synced-at-utc"` is the key to the stored value. A renamed variable reads as absent: a retry would not find what the earlier attempt saved.
-- The name in `[Job("sync-users")]` and the namespace in `Run<DurableVariableJobs>("durable-variable")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- The name in `[Job("sync-users")]` and the namespace in `[assembly: JobNamespace("durable-variable")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `SyncUsers` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `sync-users-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/203-durable-variable/durable-variable.cs)

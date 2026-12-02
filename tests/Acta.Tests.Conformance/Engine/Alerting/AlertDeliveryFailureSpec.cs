@@ -538,7 +538,7 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         var alerts = new AlertsJob(
             Services.GetRequiredService<AlertsOperations>(),
             Clock,
-            new AlertChannelRegistry([new WorkerRegistration(TestNamespace, null, null, [], [.. Channels.Values])]),
+            new AlertChannelRegistry([new WorkerRegistration(TestNamespace, null, null, new("default", []), [.. Channels.Values])]),
             Services.GetRequiredService<AlertTransportRegistry>(),
             Options.Create(new JobsOptions { AlertDeliveryMaxRetries = maxRetries, AlertReminderInterval = ReminderInterval })
         )

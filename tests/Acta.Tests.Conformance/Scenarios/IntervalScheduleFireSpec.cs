@@ -25,47 +25,50 @@ public sealed class IntervalPingManifest : IJobManifest
     private const string PingScheduleName = "every-30s";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([
-            new JobDescriptor(
-                JobName: PingJobName,
-                HandlerType: typeof(IntervalPingHandler),
-                MethodName: nameof(IntervalPingHandler.Run),
-                InputType: typeof(NoInput),
-                ResultType: null,
-                InputPayloadFormat: JobPayloadFormat.None,
-                ResultPayloadFormat: null,
-                Priority: JobPriorityCode.Normal,
-                MaxAttempts: 2,
-                EventRecording: EventRecordingCode.Audit,
-                AlertProfile: AlertProfileCode.OnFailure,
-                FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-                ScheduledDelivery: ScheduledDeliveryCode.Permanent,
-                Invoker: static async (_, _, ctx, ct) =>
+        new(
+            "default",
+            [
+                new JobDescriptor(
+                    JobName: PingJobName,
+                    HandlerType: typeof(IntervalPingHandler),
+                    MethodName: nameof(IntervalPingHandler.Run),
+                    InputType: typeof(NoInput),
+                    ResultType: null,
+                    InputPayloadFormat: JobPayloadFormat.None,
+                    ResultPayloadFormat: null,
+                    Priority: JobPriorityCode.Normal,
+                    MaxAttempts: 2,
+                    EventRecording: EventRecordingCode.Audit,
+                    AlertProfile: AlertProfileCode.OnFailure,
+                    FiringFailurePolicy: FiringFailurePolicyCode.Continue,
+                    ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                    Invoker: static async (_, _, ctx, ct) =>
+                    {
+                        await IntervalPingHandler.Run(ctx, ct);
+                        return new JobHandlerOutput(false, null);
+                    },
+                    DeserializeInput: static (_, _) => new NoInput(),
+                    SerializeResult: null
+                )
                 {
-                    await IntervalPingHandler.Run(ctx, ct);
-                    return new JobHandlerOutput(false, null);
+                    Schedules =
+                    [
+                        new ScheduleDescriptor(
+                            JobName: PingJobName,
+                            ScheduleName: PingScheduleName,
+                            Expression: "PT30S",
+                            TimeZoneId: null,
+                            MisfireStrategy: MisfireStrategyCode.Skip,
+                            ExpressionKind: ScheduleExpressionKindCode.Interval,
+                            Description: null,
+                            Environments: []
+                        ),
+                    ],
+                    CreateDefaultInput = static () => new NoInput(),
+                    SerializeInput = null,
                 },
-                DeserializeInput: static (_, _) => new NoInput(),
-                SerializeResult: null
-            )
-            {
-                Schedules =
-                [
-                    new ScheduleDescriptor(
-                        JobName: PingJobName,
-                        ScheduleName: PingScheduleName,
-                        Expression: "PT30S",
-                        TimeZoneId: null,
-                        MisfireStrategy: MisfireStrategyCode.Skip,
-                        ExpressionKind: ScheduleExpressionKindCode.Interval,
-                        Description: null,
-                        Environments: []
-                    ),
-                ],
-                CreateDefaultInput = static () => new NoInput(),
-                SerializeInput = null,
-            },
-        ]);
+            ]
+        );
 }
 
 /// <summary>

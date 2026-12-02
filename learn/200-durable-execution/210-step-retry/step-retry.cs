@@ -6,12 +6,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("step-retry")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<StepRetryJobs>("step-retry");
+    j.AddWorker<StepRetryJobs>();
 });
 
 // The steps fail on purpose to show the retries; quiet the framework retry logging.

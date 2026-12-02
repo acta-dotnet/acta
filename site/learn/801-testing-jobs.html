@@ -71,7 +71,6 @@
     </header>
     <div class="wrap howto-body">
       <article class="howto">
-<p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Start one test host for the test class</h2>
 <p>The fixture starts the host, and migrates its schema, once per test class rather than once per test.</p>
 <figure class="listing"><figcaption><span class="file">ActaHostFixture.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy ActaHostFixture.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> IActaTestHost Host { <span class="k">get</span>; <span class="k">private</span> <span class="k">set</span>; } = <span class="k">null</span>!;
@@ -84,7 +83,7 @@
 <span class="hl">        (j, schema) =&gt;</span>
 <span class="hl">        {</span>
 <span class="hl">            j.UseLocalDatabase(configuration, schema);</span>
-<span class="hl">            j.Run&lt;TestingJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;testing-jobs&quot;</span>);</span>
+<span class="hl">            j.AddWorker&lt;TestingJobsManifest&gt;();</span>
 <span class="hl">        }</span>
 <span class="hl">    );</span>
 }</code></pre></figure>
@@ -127,7 +126,7 @@
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet test learn/800-testing/801-testing-jobs</code></pre></figure>
 <p class="proof checked"><b>Runs as a test.</b> This program is a test project: it passes or fails with the test suite.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;echo&quot;)]</code> and the namespace in <code>Run&lt;TestingJobs&gt;(&quot;testing-jobs&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>Echo</code> is stored with each job as its input, and <code>EchoResult</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>echo-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;echo&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;testing-jobs&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>Echo</code> is stored with each job as its input, and <code>EchoResult</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>echo-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/tree/main/learn/800-testing/801-testing-jobs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>

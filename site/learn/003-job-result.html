@@ -82,18 +82,7 @@
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Wait for the job and read its result</h2>
 <p>WaitAsync follows the job to its terminal state and carries the typed result.</p>
-<figure class="listing"><figcaption><span class="file">job-result.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy job-result.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.UseActa(j =&gt;
-{
-    j.UseLocalDatabase(builder.Configuration);
-    j.Run&lt;JobResultJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;job-result&quot;</span>);
-});
-
-<span class="k">using</span> <span class="k">var</span> host = builder.Build();
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
+<figure class="listing"><figcaption><span class="file">job-result.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy job-result.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
 
 <span class="k">var</span> handle = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> AddNumbers(2, 3));
 
@@ -108,7 +97,7 @@ builder.Services.UseActa(j =&gt;
 <figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">2 + 3 = 5</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;add-numbers&quot;)]</code> and the namespace in <code>Run&lt;JobResultJobs&gt;(&quot;job-result&quot;)</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>AddNumbers</code> is stored with each job as its input, and <code>AddNumbersResult</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>add-numbers-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;add-numbers&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;job-result&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>AddNumbers</code> is stored with each job as its input, and <code>AddNumbersResult</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>add-numbers-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/003-job-result/job-result.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>

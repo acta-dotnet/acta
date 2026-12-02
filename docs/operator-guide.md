@@ -485,7 +485,7 @@ for production deployments, not for an evaluation.
 - Keep `HeartbeatInterval` identical across replicas of a namespace; the lease and dead-worker windows
   derive from it.
 - Size total handler concurrency as `processes * workers per process * MaxConcurrentExecutors` (one
-  worker per `Run(...)`), then validate against database capacity and downstream systems.
+  worker per `AddWorker(...)`), then validate against database capacity and downstream systems.
 - On CockroachDB and YugabyteDB, set `MaxConcurrentExecutors` from what the cluster sustains. Its default follows
   the host's processors (four per processor, at most 64), and every handler write goes through the cluster's
   consensus, so handlers beyond the cluster's write capacity queue inside the database until their commands time
@@ -714,7 +714,7 @@ version is running untested, and the conformance suite is what clears a new one.
 
 ### Worker count and executor count
 
-Each `Run<TManifest>(...)` starts one worker in a process, and that worker owns exactly one namespace;
+Each `AddWorker<TManifest>()` starts one worker in a process, and that worker owns exactly one namespace;
 a process can run several. You can run several replicas of the same namespace for horizontal capacity;
 every worker is a peer and claims work competitively from SQL.
 
@@ -725,7 +725,7 @@ at 24 and 32. Size a namespace by its work (peak jobs per second times average h
 divided by executors per worker) plus a spare for a crash or a deploy, and when it needs more than 16
 workers, split its work across a second namespace, which has a claim head of its own.
 
-`MaxConcurrentExecutors` is per worker, and every `Run(...)` in a process is its own worker: a process
+`MaxConcurrentExecutors` is per worker, and every `AddWorker(...)` in a process is its own worker: a process
 running two workers at 32 executors has up to 64 executions in flight. If you run 6 replicas of a
 namespace with 16 executors each, the namespace can have up to 96 handlers in flight before downstream
 throttles or job-level limits apply.
@@ -832,9 +832,8 @@ Every worker namespace has an implicit `default` log alert channel. Add real cha
 startup configuration:
 
 ```csharp
-j.Run("billing", w =>
+j.AddWorker<BillingJobs>(w =>
 {
-    w.AddManifest<BillingJobs>();
     w.OwnerTeam = "payments";
     w.AddAlertChannel(
         "ops-oncall",
@@ -1180,7 +1179,7 @@ Then check workers:
 - `acta.workers_view.worker_status`
 - `acta.workers_view.last_seen_at_utc`
 - the worker process logs
-- whether the process used `Run<TManifest>(...)` instead of only `Reference<TManifest>(...)`
+- whether the process calls `AddWorker<TManifest>()`: one that only enqueues runs no worker
 
 For query shapes, see [Common queries](#common-queries).
 
@@ -1328,15 +1327,16 @@ Every verb but `migrate` expects a provisioned schema, and only `deploy` writes 
 
 ### The Generated Manifest Type Does Not Resolve
 
-`CS0246: The type or namespace name 'ShippingJobs' could not be found` on the `j.Run<...>` line
-means the generated manifest exists but is not in scope. The generator names it from the last
-segment of the project's `RootNamespace` plus `Jobs` (`Shipping` gives `ShippingJobs`,
-`Acme.Shipping.Web` gives `WebJobs`) and emits it into that root namespace, while top-level
-statements live in the global namespace.
+`CS0246: The type or namespace name 'ShippingJobs' could not be found` on the `j.AddWorker<...>` line
+means the generated manifest exists but is not in scope, or has another name. The generator names it
+from the namespace the project declares plus `Jobs` (`[assembly: JobNamespace("shipping")]` gives
+`ShippingJobs`), and for a project that declares none from the last segment of its `RootNamespace`
+(`Acme.Shipping.Web` gives `WebJobs`). It emits it into the root namespace, while top-level statements
+live in the global namespace.
 
 Add `using <RootNamespace>;` at the top of `Program.cs`, or fully qualify the type. If the name
-still surprises you, check the `RootNamespace` property in the project file; a project whose
-namespace already ends in `Jobs` gets `Manifest` appended instead, so `Acme.Jobs` gives
+still surprises you, check the `[assembly: JobNamespace]` line and the `RootNamespace` property in the
+project file; a name that already ends in `Jobs` gets `Manifest` appended instead, so `Acme.Jobs` gives
 `JobsManifest`. A build with no `[Job]` methods at all generates no manifest, and the same
 error then means the attribute is missing, not the `using`.
 

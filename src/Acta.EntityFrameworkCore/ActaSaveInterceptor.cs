@@ -28,27 +28,28 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
 
     /// <summary>
     /// Stages a job for the context's next save: <paramref name="enqueue"/> writes it under <c>UseActa</c>, and the outbox
-    /// stages <paramref name="call"/>, checked now against the jobs <paramref name="target"/> picks, under <c>UseActaOutbox</c>.
+    /// stages <paramref name="call"/> under <c>UseActaOutbox</c>; <paramref name="builtAtSave"/> is the input type of a
+    /// call the save builds, null for one built now.
     /// </summary>
     public static StagedJob Stage(
         DbContext db,
         Func<IJobs, DbTransaction, CancellationToken, Task<EnqueueJobResponse>> enqueue,
         Func<IJobCall> call,
         Action<JobEnqueueOptionsBuilder>? configure,
-        Func<Type, JobDescriptor, bool> target
+        Type? builtAtSave
     )
     {
         ArgumentNullException.ThrowIfNull(db);
         var name = db.GetType().Name;
         var interceptor = Find(db.GetService<IDbContextOptions>())
             ?? throw new InvalidOperationException(
-                $"{name} is not registered for Acta: add .UseActa(), or .UseActaOutbox(...) to stage outbox rows, to its options "
+                $"{name} is not registered for Acta: add .UseActa(), or .UseActaOutbox() to stage outbox rows, to its options "
                     + $"where the context is registered, for example services.AddDbContext<{name}>(o => o.UseNpgsql(connectionString).UseActa())."
             );
         Func<IJobs?, DbTransaction, CancellationToken, Task<Answer>> send;
         if (interceptor.Outbox is { } staging)
         {
-            var insert = staging.Stage(db, call, configure, target);
+            var insert = staging.Stage(db, call, configure, builtAtSave);
             send = async (_, transaction, ct) => new Answer(null, await insert(transaction, ct));
         }
         else

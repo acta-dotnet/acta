@@ -6,12 +6,14 @@ using Acta.Learn.LanePerCustomer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("lane-per-customer")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<LanePerCustomerJobs>("lane-per-customer");
+    j.AddWorker<LanePerCustomerJobs>();
 });
 
 using var host = builder.Build();

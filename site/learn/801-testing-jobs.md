@@ -13,7 +13,7 @@ Host = await ActaTestHost.StartAsync(
     (j, schema) =>
     {
         j.UseLocalDatabase(configuration, schema);
-        j.Run<TestingJobs>("testing-jobs");
+        j.AddWorker<TestingJobsManifest>();
     }
 );
 ```
@@ -31,7 +31,7 @@ public async ValueTask InitializeAsync()
         (j, schema) =>
         {
             j.UseLocalDatabase(configuration, schema);
-            j.Run<TestingJobs>("testing-jobs");
+            j.AddWorker<TestingJobsManifest>();
         }
     );
 }
@@ -112,7 +112,7 @@ Runs as a test. This program is a test project: it passes or fails with the test
 
 ## Remember
 
-- The name in `[Job("echo")]` and the namespace in `Run<TestingJobs>("testing-jobs")` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- The name in `[Job("echo")]` and the namespace in `[assembly: JobNamespace("testing-jobs")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `Echo` is stored with each job as its input, and `EchoResult` as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `echo-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/tree/main/learn/800-testing/801-testing-jobs)

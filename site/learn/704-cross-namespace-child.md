@@ -9,8 +9,8 @@ A child can target any registered namespace: the parent's wait is released when 
 The lines that matter:
 
 ```csharp
-j.Run<CrossNamespaceChildJobs>("storefront");
-j.Run<CrossNamespaceChildJobs>("billing");
+j.AddWorker<StorefrontJobs>();
+j.AddWorker<BillingJobs>();
 ```
 
 In `cross-namespace-child.cs` (excerpt):
@@ -22,8 +22,8 @@ builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
 
-    j.Run<CrossNamespaceChildJobs>("storefront");
-    j.Run<CrossNamespaceChildJobs>("billing");
+    j.AddWorker<StorefrontJobs>();
+    j.AddWorker<BillingJobs>();
 });
 
 using var host = builder.Build();

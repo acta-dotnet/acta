@@ -25,7 +25,7 @@ public static class HelloJob
 
 ## 2. Register Acta and start a worker
 
-`UseSqlite` says where the job rows live: one file, no server. Swap it for `UsePostgres` or `UseSqlServer`, with that server's connection string, to target a server; later how-tos fold this setup into `UseLocalDatabase`. `Run<HelloActaJobs>("hello-acta")` registers every job of the project under the namespace `hello-acta` and starts a worker for it. `HelloActaJobs` is generated at build time from the `[Job]` methods.
+`UseSqlite` says where the job rows live: one file, no server. Swap it for `UsePostgres` or `UseSqlServer`, with that server's connection string, to target a server; later how-tos fold this setup into `UseLocalDatabase`. `AddWorker<HelloActaJobs>()` starts a worker for every job of the project, in the namespace `hello-acta` that `[assembly: JobNamespace]` names. `HelloActaJobs` is generated at build time from the `[Job]` methods.
 
 The lines that matter:
 
@@ -36,12 +36,14 @@ j.UseSqlite(sqlite =>
         ?? $"Data Source={Path.Combine(Path.GetTempPath(), "acta-local.db")}";
     sqlite.MigrateOnStartup = true;
 });
-j.Run<HelloActaJobs>("hello-acta");
+j.AddWorker<HelloActaJobs>();
 ```
 
 In `hello-acta.cs` (excerpt):
 
 ```csharp
+[assembly: JobNamespace("hello-acta")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
@@ -52,7 +54,7 @@ builder.Services.UseActa(j =>
             ?? $"Data Source={Path.Combine(Path.GetTempPath(), "acta-local.db")}";
         sqlite.MigrateOnStartup = true;
     });
-    j.Run<HelloActaJobs>("hello-acta");
+    j.AddWorker<HelloActaJobs>();
 });
 
 using var host = builder.Build();
@@ -105,7 +107,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 ## Remember
 
 - The name in `[Job("hello")]` goes into the database, the dashboard, and alerts. Keep it lowercase with dashes, and treat it as permanent once jobs exist under it.
-- The namespace in `Run<HelloActaJobs>("hello-acta")` is permanent too: every job is stored under it and there is no rename. Name it for the work the app owns, such as `billing`, not for an environment or a version.
+- The namespace in `[assembly: JobNamespace("hello-acta")]` is permanent too: every job is stored under it and there is no rename. Name it for the work the app owns, such as `billing`, not for an environment or a version.
 - `MigrateOnStartup = true` is for your own machine. In production a deploy step runs `jobs migrate`.
 - The process that enqueues can also run the job. You can split the two later without changing the handler.
 

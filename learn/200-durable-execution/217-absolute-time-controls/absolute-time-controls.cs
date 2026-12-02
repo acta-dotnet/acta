@@ -6,12 +6,14 @@ using Acta.Learn.AbsoluteTimeControls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("absolute-time-controls")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<AbsoluteTimeControlsJobs>("absolute-time-controls");
+    j.AddWorker<AbsoluteTimeControlsJobs>();
 });
 
 using var host = builder.Build();

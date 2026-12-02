@@ -5,12 +5,14 @@ using Acta.Learn.ScalarInput;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("scalar-input")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<ScalarInputJobs>("scalar-input");
+    j.AddWorker<ScalarInputJobs>();
 });
 
 using var host = builder.Build();

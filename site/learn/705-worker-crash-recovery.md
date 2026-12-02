@@ -56,16 +56,12 @@ builder.Services.UseActa(j =>
     j.UseLocalDatabase(builder.Configuration, applyMigrations: mode == "worker-a");
     if (mode is "worker-a" or "worker-b")
     {
-        j.Run<WorkerCrashRecoveryJobs>(jobNamespace);
+        j.AddWorker<WorkerCrashRecoveryJobs>();
         j.ConfigureOptions(o =>
         {
             o.HeartbeatInterval = TimeSpan.FromSeconds(1);
             o.DeploymentVersion = $"{mode}:{sessionId[..8]}";
         });
-    }
-    else
-    {
-        j.Reference<WorkerCrashRecoveryJobs>(jobNamespace);
     }
 });
 ```

@@ -5,6 +5,8 @@ using Acta.Learn.Priority;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("priority")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
@@ -12,7 +14,7 @@ builder.Services.UseActa(j =>
     j.UseLocalDatabase(builder.Configuration);
     // One executor at a time, so claim order is observable.
     j.ConfigureOptions(o => o.MaxConcurrentExecutors = 1);
-    j.Run<PriorityJobs>("priority");
+    j.AddWorker<PriorityJobs>();
 });
 
 using var host = builder.Build();

@@ -7,12 +7,14 @@ using Acta.Learn.BatchEnqueue;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("batch-enqueue")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<BatchEnqueueJobs>("batch-enqueue");
+    j.AddWorker<BatchEnqueueJobs>();
 });
 
 using var host = builder.Build();

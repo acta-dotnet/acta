@@ -7,7 +7,8 @@ using Acta.Learn.WaitSignal;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-const string jobNamespace = "wait-signal";
+[assembly: JobNamespace("wait-signal")]
+
 var commandIndex = Array.FindIndex(args, static arg =>
     arg.Equals("start", StringComparison.OrdinalIgnoreCase)
     || arg.Equals("inspect", StringComparison.OrdinalIgnoreCase)
@@ -28,13 +29,9 @@ var lab = new LearnLab(builder.Configuration, args);
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    if (command == "inspect")
+    if (command != "inspect")
     {
-        j.Reference<WaitSignalJobs>(jobNamespace);
-    }
-    else
-    {
-        j.Run<WaitSignalJobs>(jobNamespace);
+        j.AddWorker<WaitSignalJobs>();
     }
 });
 

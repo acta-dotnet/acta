@@ -7,12 +7,14 @@ using Acta.Dashboard;
 using Acta.Sqlite;
 using Shipping; // the generated manifest lands in your project's root namespace
 
+[assembly: JobNamespace("shipping")]
+
 var builder = WebApplication.CreateBuilder(args);
 
 // learn: 2. Register the services, Acta and the dashboard
 // The handlers take `Carrier` and `LabelPrinter` in their constructor, so both are registered: a service DI cannot
-// build fails the job on its first attempt. `Run<ShippingJobs>("shipping")` runs every job of the project under the
-// namespace `shipping`, and `MapActa` serves the dashboard at /acta.
+// build fails the job on its first attempt. `AddWorker<ShippingJobs>()` runs every job of the project in the namespace
+// `shipping` that `[assembly: JobNamespace]` names, and `MapActa` serves the dashboard at /acta.
 builder.Services.AddSingleton<Carrier>();
 builder.Services.AddSingleton<LabelPrinter>();
 
@@ -23,7 +25,7 @@ builder.Services.UseActa(j =>
         sqlite.ConnectionString = "Data Source=acta-local.db";
         sqlite.MigrateOnStartup = true; // local development only; in production a deploy step runs "jobs migrate"
     });
-    j.Run<ShippingJobs>("shipping");
+    j.AddWorker<ShippingJobs>();
 });
 
 var app = builder.Build();

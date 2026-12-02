@@ -7,12 +7,14 @@ using Acta.Learn.EventRecording;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("event-recording")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<EventRecordingJobs>("event-recording");
+    j.AddWorker<EventRecordingJobs>();
 });
 
 using var host = builder.Build();

@@ -7,12 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("execution-timeout")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<ExecutionTimeoutJobs>("execution-timeout");
+    j.AddWorker<ExecutionTimeoutJobs>();
 });
 
 // Quiet the framework's failure logging; the job times out on purpose.

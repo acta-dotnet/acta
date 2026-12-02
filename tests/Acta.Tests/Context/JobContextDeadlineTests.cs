@@ -62,10 +62,8 @@ public class JobContextDeadlineTests
             throw new NotSupportedException();
 
         private protected override Task<EnqueueJobResponse> EnqueueChildCallCoreAsync<TInput>(
-            Type? manifestType,
-            string? jobName,
+            JobRoute route,
             TInput input,
-            Type? resultType,
             JobEnqueueOptions options,
             CancellationToken ct
         ) => throw new NotSupportedException();

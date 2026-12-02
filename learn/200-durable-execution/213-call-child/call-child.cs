@@ -6,12 +6,14 @@ using Acta.Learn.CallChild;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("call-child")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<CallChildJobs>("call-child");
+    j.AddWorker<CallChildJobs>();
 });
 
 using var host = builder.Build();

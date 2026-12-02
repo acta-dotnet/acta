@@ -171,7 +171,7 @@ public sealed class WorkerFinalizerTests
         );
         var services = session.Services();
         var options = new JobsOptions();
-        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
         var registry = new InFlightJobRegistry(options);
@@ -241,7 +241,7 @@ public sealed class WorkerFinalizerTests
             }
         );
         var options = new JobsOptions();
-        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
         var registry = new InFlightJobRegistry(options);
@@ -292,7 +292,7 @@ public sealed class WorkerFinalizerTests
         // A real factory hands the sink's failure back as an AggregateException, as a host's does.
         using var logging = new LoggerFactory([new ThrowingLoggerProvider()]);
         var options = new JobsOptions();
-        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
         var registry = new InFlightJobRegistry(options);
@@ -460,7 +460,7 @@ public sealed class WorkerFinalizerTests
                 .ToList();
         });
         var options = new JobsOptions();
-        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
         var registry = new InFlightJobRegistry(options);
@@ -507,7 +507,7 @@ public sealed class WorkerFinalizerTests
             }
         );
         var options = new JobsOptions();
-        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
         var registry = new InFlightJobRegistry(options);
@@ -571,7 +571,7 @@ public sealed class WorkerFinalizerTests
             }
         );
         var options = new JobsOptions();
-        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
         var registry = new InFlightJobRegistry(options);
@@ -647,7 +647,7 @@ public sealed class WorkerFinalizerTests
             }
         );
         var options = new JobsOptions();
-        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
         var registry = new InFlightJobRegistry(options);
@@ -747,7 +747,7 @@ public sealed class WorkerFinalizerTests
         );
         var services = session.Services();
         var options = new JobsOptions();
-        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
         var registry = new InFlightJobRegistry(options);
@@ -821,7 +821,7 @@ public sealed class WorkerFinalizerTests
         );
         var services = session.Services();
         var options = new JobsOptions();
-        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
         var registry = new InFlightJobRegistry(options);
@@ -878,7 +878,7 @@ public sealed class WorkerFinalizerTests
     )
     {
         var options = new JobsOptions();
-        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
         var registry = new InFlightJobRegistry(options);

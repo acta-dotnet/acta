@@ -7,12 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("deadline-strict")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<DeadlineStrictJobs>("deadline-strict");
+    j.AddWorker<DeadlineStrictJobs>();
 });
 
 // Quiet the framework's failure logging; the job is cancelled on purpose.

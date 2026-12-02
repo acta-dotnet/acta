@@ -17,7 +17,7 @@ public sealed class DeployFirstManifest : IJobManifest
     public const string DroppedJob = "failures-audit-probe";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([.. TestJobsManifest.Descriptors.Descriptors.Where(d => d.JobName is ChangedJob or ScheduledJob or DroppedJob)]);
+        new("default", [.. TestJobsManifest.Descriptors.Descriptors.Where(d => d.JobName is ChangedJob or ScheduledJob or DroppedJob)]);
 }
 
 /// <summary>The next release's jobs: <c>add-numbers</c> with one more attempt, <c>recurring-ping</c> as it was, and a new job.</summary>
@@ -26,28 +26,34 @@ public sealed class DeploySecondManifest : IJobManifest
     public const string AddedJob = RollingNextBuildManifest.NewJob;
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([
-            .. DeployFirstManifest
-                .Descriptors.Descriptors.Where(d => d.JobName != DeployFirstManifest.DroppedJob)
-                .Select(d => d.JobName == DeployFirstManifest.ChangedJob ? d with { MaxAttempts = d.MaxAttempts + 1 } : d),
-            RollingNextBuildManifest.Descriptors.Descriptors.Single(d => d.JobName == AddedJob),
-        ]);
+        new(
+            "default",
+            [
+                .. DeployFirstManifest
+                    .Descriptors.Descriptors.Where(d => d.JobName != DeployFirstManifest.DroppedJob)
+                    .Select(d => d.JobName == DeployFirstManifest.ChangedJob ? d with { MaxAttempts = d.MaxAttempts + 1 } : d),
+                RollingNextBuildManifest.Descriptors.Descriptors.Single(d => d.JobName == AddedJob),
+            ]
+        );
 }
 
 /// <summary>A release that changes nothing but the cron of <c>recurring-ping</c>'s schedule.</summary>
 public sealed class DeployRetimedManifest : IJobManifest
 {
     public static JobDescriptorManifest Descriptors { get; } =
-        new([
-            .. DeployFirstManifest.Descriptors.Descriptors.Select(d =>
-                d.JobName == DeployFirstManifest.ScheduledJob
-                    ? d with
-                    {
-                        Schedules = [.. d.Schedules.Select(s => s with { Expression = "*/10 * * * *" })],
-                    }
-                    : d
-            ),
-        ]);
+        new(
+            "default",
+            [
+                .. DeployFirstManifest.Descriptors.Descriptors.Select(d =>
+                    d.JobName == DeployFirstManifest.ScheduledJob
+                        ? d with
+                        {
+                            Schedules = [.. d.Schedules.Select(s => s with { Expression = "*/10 * * * *" })],
+                        }
+                        : d
+                ),
+            ]
+        );
 }
 
 /// <summary>
@@ -74,8 +80,11 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
         CancellationToken ct,
         params string[] args
     )
-        where TManifest : class, IJobManifest =>
-        RunAsync(j => j.Run<TManifest>(ns, ownerTeam: "billing", description: "Invoices"), version, ct, args);
+        where TManifest : class, IJobManifest => RunAsync(j => j.AddWorker<TManifest>(ns, w =>
+                {
+                    w.OwnerTeam = "billing";
+                    w.Description = "Invoices";
+                }), version, ct, args);
 
     private async Task<(int ExitCode, string Output, string Error)> RunAsync(
         Action<IActaBuilder> declare,
@@ -317,8 +326,8 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
         var (exitCode, _, error) = await RunAsync(
             j =>
             {
-                j.Run<DeploySecondManifest>(written);
-                j.Run<CalendarScheduleManifest>(failing);
+                j.AddWorker<DeploySecondManifest>(written);
+                j.AddWorker<CalendarScheduleManifest>(failing);
             },
             Second,
             ct,
@@ -356,8 +365,8 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
         var (exitCode, output, error) = await RunAsync(
             j =>
             {
-                j.Run<DeployFirstManifest>(ahead);
-                j.Run<DeployFirstManifest>(fresh);
+                j.AddWorker<DeployFirstManifest>(ahead);
+                j.AddWorker<DeployFirstManifest>(fresh);
             },
             First,
             ct,
@@ -376,8 +385,8 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
         var (nextExitCode, _, nextError) = await RunAsync(
             j =>
             {
-                j.Run<DeploySecondManifest>(ahead);
-                j.Run<DeploySecondManifest>(fresh);
+                j.AddWorker<DeploySecondManifest>(ahead);
+                j.AddWorker<DeploySecondManifest>(fresh);
             },
             third,
             ct,

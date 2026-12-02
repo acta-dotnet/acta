@@ -6,12 +6,14 @@ using Acta.Learn.FanOut;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("fan-out")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<FanOutJobs>("fan-out");
+    j.AddWorker<FanOutJobs>();
 });
 
 using var host = builder.Build();

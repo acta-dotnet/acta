@@ -68,7 +68,7 @@ public class ManifestCallsTests
             manifest
         );
         Assert.Contains(
-            $"new(new global::Acta.JobContract<{Invoice}>(typeof(GenTestsJobs), \"send-invoice\"), "
+            $"new(new global::Acta.JobContract<{Invoice}>(\"default\", \"send-invoice\", global::Acta.JobPayloadFormat.Json), "
                 + "new global::GenTests.GenTestsJobs.SendInvoiceArgs(invoiceId, recipient));",
             manifest
         );
@@ -76,12 +76,12 @@ public class ManifestCallsTests
             "public static global::Acta.JobCall<global::GenTests.ShipOrder> ShipOrder(global::GenTests.ShipOrder order) =>",
             manifest
         );
-        Assert.Contains("(typeof(GenTestsJobs), \"ship-order\"), order);", manifest);
+        Assert.Contains("(\"default\", \"ship-order\", global::Acta.JobPayloadFormat.Json), order);", manifest);
         // An input that carries no data is fabricated, as dispatch does, so its call takes nothing.
         Assert.Contains("public static global::Acta.JobCall<global::GenTests.Reconcile> Reconcile() =>", manifest);
-        Assert.Contains("(typeof(GenTestsJobs), \"reconcile\"), new global::GenTests.Reconcile());", manifest);
+        Assert.Contains("(\"default\", \"reconcile\", global::Acta.JobPayloadFormat.None), new global::GenTests.Reconcile());", manifest);
         Assert.Contains("public static global::Acta.JobCall<global::Acta.NoInput, int> Cleanup() =>", manifest);
-        Assert.Contains("(typeof(GenTestsJobs), \"cleanup\"), new global::Acta.NoInput());", manifest);
+        Assert.Contains("(\"default\", \"cleanup\", global::Acta.JobPayloadFormat.None), new global::Acta.NoInput());", manifest);
         Assert.DoesNotContain("JobContract<global::GenTests.ShipOrder> ShipOrder {", manifest, StringComparison.Ordinal);
     }
 

@@ -103,16 +103,12 @@
     j.UseLocalDatabase(builder.Configuration, applyMigrations: mode == <span class="s">&quot;worker-a&quot;</span>);
     <span class="k">if</span> (mode <span class="k">is</span> <span class="s">&quot;worker-a&quot;</span> or <span class="s">&quot;worker-b&quot;</span>)
     {
-        j.Run&lt;WorkerCrashRecoveryJobs&gt;(jobNamespace);
+        j.AddWorker&lt;WorkerCrashRecoveryJobs&gt;();
         j.ConfigureOptions(o =&gt;
         {
 <span class="hl">            o.HeartbeatInterval = TimeSpan.FromSeconds(1);</span>
             o.DeploymentVersion = <span class="s">$&quot;{mode}:{sessionId[..8]}&quot;</span>;
         });
-    }
-    <span class="k">else</span>
-    {
-        j.Reference&lt;WorkerCrashRecoveryJobs&gt;(jobNamespace);
     }
 });</code></pre></figure>
 </section>

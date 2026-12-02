@@ -4,6 +4,8 @@ using Acta.Testing;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
+[assembly: Acta.JobNamespace("testing-jobs")]
+
 namespace Acta.Learn.Testing;
 
 public sealed class ActaHostFixture : IAsyncLifetime
@@ -20,7 +22,7 @@ public sealed class ActaHostFixture : IAsyncLifetime
             (j, schema) =>
             {
                 j.UseLocalDatabase(configuration, schema);
-                j.Run<TestingJobs>("testing-jobs");
+                j.AddWorker<TestingJobsManifest>();
             }
         );
         // learn: end

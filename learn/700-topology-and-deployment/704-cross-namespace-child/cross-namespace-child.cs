@@ -5,6 +5,8 @@ using Acta.Learn.CrossNamespaceChild;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("storefront")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
@@ -14,8 +16,8 @@ builder.Services.UseActa(j =>
     // learn: 1. Run a worker for each namespace
     // A child can target any registered namespace: the parent's wait is released when the child finishes,
     // whichever namespace ran it.
-    j.Run<CrossNamespaceChildJobs>("storefront");
-    j.Run<CrossNamespaceChildJobs>("billing");
+    j.AddWorker<StorefrontJobs>();
+    j.AddWorker<BillingJobs>();
     // learn: end
 });
 
@@ -88,5 +90,12 @@ namespace Acta.Learn.CrossNamespaceChild
             Console.WriteLine($"[billing] charged {charge.Amount:0.00} EUR for {charge.OrderId}");
             return new PaymentReceipt($"tx-{charge.OrderId}");
         }
+    }
+
+    // A project declares one namespace, so the billing namespace's manifest is this project's jobs declared again under
+    // "billing".
+    public sealed class BillingJobs : IJobManifest
+    {
+        public static JobDescriptorManifest Descriptors { get; } = StorefrontJobs.Descriptors with { JobNamespace = "billing" };
     }
 }

@@ -6,6 +6,8 @@ using Acta.Learn.AlertEscalation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("alert-escalation")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
@@ -18,7 +20,7 @@ builder.Services.UseActa(j =>
     j.ConfigureOptions(o => o.AlertFailureThreshold = 2);
     // learn: end
 
-    j.Run<AlertEscalationJobs>("alert-escalation");
+    j.AddWorker<AlertEscalationJobs>();
 });
 
 using var host = builder.Build();

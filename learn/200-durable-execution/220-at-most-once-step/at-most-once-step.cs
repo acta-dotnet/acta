@@ -7,7 +7,8 @@ using Acta.Learn.AtMostOnceStep;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-const string jobNamespace = "at-most-once-step";
+[assembly: JobNamespace("at-most-once-step")]
+
 var currentJobFile = Path.Combine(Path.GetTempPath(), "acta-at-most-once-current-job.txt");
 
 var mode = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal))?.ToLowerInvariant();
@@ -30,7 +31,7 @@ var lab = new LearnLab(builder.Configuration, args);
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<AtMostOnceStepJobs>(jobNamespace);
+    j.AddWorker<AtMostOnceStepJobs>();
     j.ConfigureOptions(o =>
     {
         // Lab-only timing: production should keep the documented, generous heartbeat margin. The

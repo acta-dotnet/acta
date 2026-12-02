@@ -65,7 +65,11 @@ public sealed class ReplicaStartupSpec : ActaTestBase<ConformanceFixture>
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.Run<JobsOf<ReplicaStartupSpec>>(ns, ownerTeam: "test", description: $"replica-{index}");
+            j.AddWorker<JobsOf<ReplicaStartupSpec>>(ns, w =>
+            {
+                w.OwnerTeam = "test";
+                w.Description = $"replica-{index}";
+            });
         });
         services.Configure<JobsOptions>(o => o.RunSystemJobs = true);
         return services.BuildServiceProvider(validateScopes: true);

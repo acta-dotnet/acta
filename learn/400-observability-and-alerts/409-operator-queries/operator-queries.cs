@@ -6,12 +6,14 @@ using Acta.Learn.OperatorQueries;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("operator-queries")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<OperatorQueriesJobs>("operator-queries");
+    j.AddWorker<OperatorQueriesJobs>();
 });
 
 using var host = builder.Build();

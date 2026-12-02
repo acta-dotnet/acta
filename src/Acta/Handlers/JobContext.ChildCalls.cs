@@ -16,7 +16,7 @@ public abstract partial class JobContext
         JobCall<TInput> job,
         Action<JobEnqueueOptionsBuilder>? configure = null
     )
-        where TInput : notnull => EnqueueChildCallAsync(name, job.Contract.ManifestType, job.Contract.JobName, job.Input, null, configure);
+        where TInput : notnull => EnqueueChildCallAsync(name, job.Contract.Route, job.Input, configure);
 
     /// <inheritdoc cref="EnqueueChildAsync{TInput}(string, JobCall{TInput}, Action{JobEnqueueOptionsBuilder})"/>
     public Task<EnqueueJobResponse> EnqueueChildAsync<TInput, TResult>(
@@ -25,8 +25,7 @@ public abstract partial class JobContext
         Action<JobEnqueueOptionsBuilder>? configure = null
     )
         where TInput : notnull
-        where TResult : notnull =>
-        EnqueueChildCallAsync(name, job.Contract.ManifestType, job.Contract.JobName, job.Input, typeof(TResult), configure);
+        where TResult : notnull => EnqueueChildCallAsync(name, job.Contract.Route, job.Input, configure);
 
     /// <summary>
     /// <see cref="CallChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder})"/> for a
@@ -99,10 +98,8 @@ public abstract partial class JobContext
     [DebuggerDisableUserUnhandledExceptions]
     private async Task<EnqueueJobResponse> EnqueueChildCallAsync<TInput>(
         string name,
-        Type? manifestType,
-        string? jobName,
+        JobRoute route,
         TInput input,
-        Type? resultType,
         Action<JobEnqueueOptionsBuilder>? configure
     )
         where TInput : notnull
@@ -110,25 +107,13 @@ public abstract partial class JobContext
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         ArgumentNullException.ThrowIfNull(input);
 
-        return await EnqueueChildCallCoreAsync(
-            manifestType,
-            jobName,
-            input,
-            resultType,
-            BuildChildOptions(name, configure),
-            CancellationToken
-        );
+        return await EnqueueChildCallCoreAsync(route, input, BuildChildOptions(name, configure), CancellationToken);
     }
 
-    /// <summary>
-    /// Subclass sink: child enqueue of a generated call, routed by the job the call names; a
-    /// <paramref name="resultType"/> is checked against the job's own.
-    /// </summary>
+    /// <summary>Subclass sink: child enqueue of a generated call, by the route its contract carries.</summary>
     private protected abstract Task<EnqueueJobResponse> EnqueueChildCallCoreAsync<TInput>(
-        Type? manifestType,
-        string? jobName,
+        JobRoute route,
         TInput input,
-        Type? resultType,
         JobEnqueueOptions options,
         CancellationToken ct
     )

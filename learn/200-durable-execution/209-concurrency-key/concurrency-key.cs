@@ -7,13 +7,15 @@ using Acta.Learn.ConcurrencyKey;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("concurrency-key")]
+
 var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<ConcurrencyKeyJobs>("concurrency-key");
+    j.AddWorker<ConcurrencyKeyJobs>();
 });
 
 using var host = builder.Build();

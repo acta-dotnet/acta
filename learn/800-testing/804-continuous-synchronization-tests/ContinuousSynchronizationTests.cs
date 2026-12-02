@@ -47,7 +47,7 @@ public sealed class ContinuousSynchronizationTests : IAsyncLifetime
                     sqlite.ConnectionString = _connectionString;
                     sqlite.MigrateOnStartup = true;
                 });
-                j.Run<ContinuousSynchronizationJobs>(Namespace);
+                j.AddWorker<ContinuousSyncJobs>();
             },
             new ActaTestHostOptions
             {

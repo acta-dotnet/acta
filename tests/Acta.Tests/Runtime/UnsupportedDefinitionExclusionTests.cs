@@ -9,7 +9,7 @@ namespace Acta.Tests.Runtime;
 /// </summary>
 public sealed class UnsupportedDefinitionExclusionTests
 {
-    private static WorkerContext NewContext() => new(new WorkerRegistration("orders", null, null, [], []));
+    private static WorkerContext NewContext() => new(new WorkerRegistration("orders", null, null, new("default", []), []));
 
     [Fact]
     public void A_claim_request_filters_no_definition_by_default()

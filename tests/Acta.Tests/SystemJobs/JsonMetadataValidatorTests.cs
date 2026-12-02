@@ -29,7 +29,7 @@ public sealed class JsonMetadataValidatorTests
     [Fact]
     public void A_job_whose_input_has_no_metadata_is_named_with_its_type()
     {
-        var refusal = JsonMetadataValidator.Refusal([Catalog(Json("send-invoice", typeof(Invoice)))], Serializers());
+        var refusal = JsonMetadataValidator.Refusal([Json("send-invoice", typeof(Invoice))], Serializers());
 
         Assert.Contains($"job 'send-invoice' input '{typeof(Invoice).FullName}'", refusal);
     }
@@ -37,7 +37,7 @@ public sealed class JsonMetadataValidatorTests
     [Fact]
     public void A_job_whose_result_has_no_metadata_is_named_with_its_type()
     {
-        var refusal = JsonMetadataValidator.Refusal([Catalog(Json("tally", typeof(int), typeof(Receipt)))], Serializers());
+        var refusal = JsonMetadataValidator.Refusal([Json("tally", typeof(int), typeof(Receipt))], Serializers());
 
         Assert.Contains($"job 'tally' result '{typeof(Receipt).FullName}'", refusal);
         Assert.DoesNotContain("job 'tally' input", refusal);
@@ -47,7 +47,7 @@ public sealed class JsonMetadataValidatorTests
     public void Every_missing_type_is_listed_in_one_refusal_that_names_the_fix()
     {
         var refusal = JsonMetadataValidator.Refusal(
-            [Catalog(Json("send-invoice", typeof(Invoice))), Catalog(Json("tally", typeof(int), typeof(Receipt)))],
+            [Json("send-invoice", typeof(Invoice)), Json("tally", typeof(int), typeof(Receipt))],
             Serializers()
         );
 
@@ -68,18 +68,16 @@ public sealed class JsonMetadataValidatorTests
     {
         var refusal = JsonMetadataValidator.Refusal(
             [
-                Catalog(
-                    Descriptor("sweep", typeof(NoInput), JobPayloadFormat.None, null, null),
-                    Descriptor("upload", typeof(byte[]), JobPayloadFormat.Bytes, typeof(byte[]), JobPayloadFormat.Bytes),
-                    Descriptor(
-                        "pack",
-                        typeof(Invoice),
-                        JobPayloadFormat.Custom(200, "packed"),
-                        typeof(Receipt),
-                        JobPayloadFormat.Custom(200, "packed")
-                    ),
-                    Json("double", typeof(int), typeof(long))
+                Descriptor("sweep", typeof(NoInput), JobPayloadFormat.None, null, null),
+                Descriptor("upload", typeof(byte[]), JobPayloadFormat.Bytes, typeof(byte[]), JobPayloadFormat.Bytes),
+                Descriptor(
+                    "pack",
+                    typeof(Invoice),
+                    JobPayloadFormat.Custom(200, "packed"),
+                    typeof(Receipt),
+                    JobPayloadFormat.Custom(200, "packed")
                 ),
+                Json("double", typeof(int), typeof(long)),
             ],
             Serializers()
         );
@@ -92,7 +90,7 @@ public sealed class JsonMetadataValidatorTests
     {
         var serializers = new JobPayloadSerializerRegistry([new JsonJobPayloadSerializer(ReflectionFree), new HostJson()]);
 
-        Assert.Null(JsonMetadataValidator.Refusal([Catalog(Json("send-invoice", typeof(Invoice)))], serializers));
+        Assert.Null(JsonMetadataValidator.Refusal([Json("send-invoice", typeof(Invoice))], serializers));
     }
 
     // The same registrations the refusal names start cleanly while reflection is on.
@@ -101,19 +99,14 @@ public sealed class JsonMetadataValidatorTests
     {
         using var services = new ScriptedSession(static call => throw new NotSupportedException(call.Stem)).Services(acta =>
         {
-            acta.Reference<TestJobsManifest>("billing");
+            acta.BindNamespace<TestJobsManifest>("billing");
             acta.Services.AddSingleton<IJobPayloadSerializer>(new JsonJobPayloadSerializer(ReflectionFree));
         });
 
         Assert.True(JsonSerializer.IsReflectionEnabledByDefault);
         Assert.NotNull(
             JsonMetadataValidator.Refusal(
-                [
-                    new CatalogDeclaration(
-                        "billing",
-                        [new ManifestRegistration(typeof(TestJobsManifest), () => TestJobsManifest.Descriptors)]
-                    ),
-                ],
+                TestJobsManifest.Descriptors.Descriptors,
                 services.GetRequiredService<IJobPayloadSerializerRegistry>()
             )
         );
@@ -130,7 +123,7 @@ public sealed class JsonMetadataValidatorTests
     {
         var ex = await Assert.ThrowsAsync<OptionsValidationException>(() =>
             ActaTestHost.StartAsync(
-                (j, _) => j.UseSqliteEphemeral().Reference<TestJobsManifest>("billing"),
+                (j, _) => j.UseSqliteEphemeral().BindNamespace<TestJobsManifest>("billing"),
                 new ActaTestHostOptions
                 {
                     ConfigureServices = s => s.AddOptions<UnreadOptions>().Validate(_ => false, "refused at start").ValidateOnStart(),
@@ -146,9 +139,6 @@ public sealed class JsonMetadataValidatorTests
 
     private static JobPayloadSerializerRegistry Serializers() =>
         new([new JsonJobPayloadSerializer(ReflectionFree), new BytesJobPayloadSerializer()]);
-
-    private static CatalogDeclaration Catalog(params JobDescriptor[] descriptors) =>
-        new("billing", [new ManifestRegistration(typeof(object), () => new JobDescriptorManifest([.. descriptors]))]);
 
     private static JobDescriptor Json(string jobName, Type inputType, Type? resultType = null) =>
         Descriptor(jobName, inputType, JobPayloadFormat.Json, resultType, resultType is null ? null : JobPayloadFormat.Json);

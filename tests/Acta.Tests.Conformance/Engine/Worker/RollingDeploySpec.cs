@@ -28,35 +28,38 @@ public sealed class RollingNextBuildManifest : IJobManifest
     public const string NewJob = "rolling-only";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([
-            TestJobsManifest.Descriptors.Descriptors.Single(d => d.JobName == SharedJob),
-            new JobDescriptor(
-                JobName: NewJob,
-                HandlerType: typeof(RollingOnlyHandler),
-                MethodName: nameof(RollingOnlyHandler.Run),
-                InputType: typeof(NoInput),
-                ResultType: null,
-                InputPayloadFormat: JobPayloadFormat.None,
-                ResultPayloadFormat: null,
-                Priority: JobPriorityCode.Normal,
-                MaxAttempts: 2,
-                EventRecording: EventRecordingCode.Audit,
-                AlertProfile: AlertProfileCode.OnFailure,
-                FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-                ScheduledDelivery: ScheduledDeliveryCode.Permanent,
-                Invoker: static async (_, _, ctx, ct) =>
+        new(
+            "default",
+            [
+                TestJobsManifest.Descriptors.Descriptors.Single(d => d.JobName == SharedJob),
+                new JobDescriptor(
+                    JobName: NewJob,
+                    HandlerType: typeof(RollingOnlyHandler),
+                    MethodName: nameof(RollingOnlyHandler.Run),
+                    InputType: typeof(NoInput),
+                    ResultType: null,
+                    InputPayloadFormat: JobPayloadFormat.None,
+                    ResultPayloadFormat: null,
+                    Priority: JobPriorityCode.Normal,
+                    MaxAttempts: 2,
+                    EventRecording: EventRecordingCode.Audit,
+                    AlertProfile: AlertProfileCode.OnFailure,
+                    FiringFailurePolicy: FiringFailurePolicyCode.Continue,
+                    ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                    Invoker: static async (_, _, ctx, ct) =>
+                    {
+                        await RollingOnlyHandler.Run(ctx, ct);
+                        return new JobHandlerOutput(false, null);
+                    },
+                    DeserializeInput: static (_, _) => new NoInput(),
+                    SerializeResult: null
+                )
                 {
-                    await RollingOnlyHandler.Run(ctx, ct);
-                    return new JobHandlerOutput(false, null);
+                    CreateDefaultInput = static () => new NoInput(),
+                    SerializeInput = null,
                 },
-                DeserializeInput: static (_, _) => new NoInput(),
-                SerializeResult: null
-            )
-            {
-                CreateDefaultInput = static () => new NoInput(),
-                SerializeInput = null,
-            },
-        ]);
+            ]
+        );
 }
 
 /// <summary>

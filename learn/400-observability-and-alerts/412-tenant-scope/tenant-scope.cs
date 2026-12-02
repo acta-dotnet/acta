@@ -7,6 +7,8 @@ using Acta.Learn.TenantScope;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("tenant-scope")]
+
 const string jobNamespace = "tenant-scope";
 var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
@@ -15,7 +17,7 @@ var suspendActive = args.Contains("--suspend-active", StringComparer.OrdinalIgno
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<TenantScopeJobs>(jobNamespace);
+    j.AddWorker<TenantScopeJobs>();
 });
 
 using var host = builder.Build();

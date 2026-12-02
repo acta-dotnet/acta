@@ -179,7 +179,7 @@ public sealed class ScheduleAdmitterLoopTests
         {
             var session = new ScriptedSession(Answer);
             var services = session.Services();
-            var context = new WorkerContext(new WorkerRegistration(Namespace, null, null, [], []));
+            var context = new WorkerContext(new WorkerRegistration(Namespace, null, null, new("default", []), []));
             context.NamespaceId = 1;
             context.WorkerId = 1;
             return new ScheduleAdmitter(

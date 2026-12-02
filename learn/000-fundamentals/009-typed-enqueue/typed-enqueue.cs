@@ -5,12 +5,14 @@ using Acta.Learn.TypedEnqueue;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("typed-enqueue")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<TypedEnqueueJobs>("typed-enqueue");
+    j.AddWorker<TypedEnqueueJobs>();
 });
 
 using var host = builder.Build();

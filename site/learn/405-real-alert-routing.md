@@ -6,26 +6,9 @@ An alert channel posts to a Slack webhook whose URL comes from configuration, an
 
 Built-in Slack incoming-webhook transport, with the webhook URL from configuration (Alerts:SlackWebhookUrl). Without one the channel logs instead, so a plain run sends nothing. Acta SQL stores only channel_name = "ops-slack" either way. MinSeverity = Warning suppresses lower-severity alerts at delivery.
 
-The lines that matter:
+`real-alert-routing.cs` (excerpt):
 
 ```csharp
-var webhookUrl = builder.Configuration["Alerts:SlackWebhookUrl"];
-w.AddAlertChannel(
-    "ops-slack",
-    webhookUrl is null ? AlertTransportKinds.Log : AlertTransportKinds.SlackWebhook,
-    endpoint: webhookUrl ?? "ops-slack",
-    o =>
-    {
-        o.MinSeverity = AlertSeverityCode.Warning;
-    }
-);
-```
-
-In `real-alert-routing.cs` (excerpt):
-
-```csharp
-w.AddManifest<RealAlertRoutingJobs>();
-
 var webhookUrl = builder.Configuration["Alerts:SlackWebhookUrl"];
 w.AddAlertChannel(
     "ops-slack",

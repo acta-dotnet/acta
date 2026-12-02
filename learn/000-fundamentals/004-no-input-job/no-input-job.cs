@@ -5,12 +5,14 @@ using Acta.Learn.NoInputJob;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("no-input-job")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<NoInputJobJobs>("no-input-job");
+    j.AddWorker<NoInputJobJobs>();
 });
 
 using var host = builder.Build();

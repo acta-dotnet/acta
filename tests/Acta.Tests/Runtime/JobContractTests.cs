@@ -7,17 +7,16 @@ public sealed class JobContractTests
     private sealed record Echo(string Text);
 
     [Fact]
-    public void Carries_manifest_type_and_job_name()
+    public void Carries_the_route_its_call_enqueues_by()
     {
-        var c = new JobContract<Echo>(typeof(JobContractTests), "echo");
-        Assert.Equal(typeof(JobContractTests), c.ManifestType);
-        Assert.Equal("echo", c.JobName);
+        var c = new JobContract<Echo>("shop", "echo", JobPayloadFormat.Json);
+        Assert.Equal(new JobRoute("shop", "echo", JobPayloadFormat.Json), c.Route);
     }
 
     [Fact]
-    public void ToString_is_simple_name_slash_job()
+    public void ToString_is_namespace_slash_job()
     {
-        var c = new JobContract<Echo>(typeof(JobContractTests), "echo");
-        Assert.Equal("JobContractTests/echo", c.ToString());
+        var c = new JobContract<Echo>("shop", "echo", JobPayloadFormat.Json);
+        Assert.Equal("shop/echo", c.ToString());
     }
 }

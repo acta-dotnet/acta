@@ -7,6 +7,8 @@ using Acta.Learn.HolidayCalendar;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("reports")]
+
 // A family in sys is shared: every namespace binds it by its plain name.
 var workingDays = new CalendarLookup("sys", "working-days");
 var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Ljubljana");
@@ -15,7 +17,7 @@ string Local(DateTime utc) =>
         .ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone)
         .ToString("ddd yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
-// Phase 1: a deploy step publishes the calendar before the jobs that name it start. An enqueue-only host (no Run<>)
+// Phase 1: a deploy step publishes the calendar before the jobs that name it start. An enqueue-only host (no AddWorker)
 // still bootstraps the schema, and the operations need no worker.
 long current;
 {
@@ -51,7 +53,7 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<HolidayCalendarJobs>("reports");
+    j.AddWorker<ReportsJobs>();
 });
 
 using var host = builder.Build();

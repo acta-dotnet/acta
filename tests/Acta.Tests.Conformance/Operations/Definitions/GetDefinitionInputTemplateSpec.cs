@@ -61,7 +61,7 @@ public sealed class GetDefinitionInputTemplateSpec : ActaRuntimeTestBase<Conform
             InputTemplateJson = """{"left":0,"right":0,"note":"café"}""",
         };
         await DefinitionTestOps.RegisterAsync(Services, Runtime.RegisteredNamespaceIds[TestNamespace], [descriptor], ct);
-        Assert.Null(Services.GetRequiredService<JobDescriptorRegistry>().Find(TestNamespace, jobName));
+        Assert.Null(Services.GetRequiredService<JobRouteRegistry>().Find(TestNamespace, jobName));
 
         var template = await Jobs.Definitions.GetInputTemplateAsync(TestNamespace, jobName, ct);
 

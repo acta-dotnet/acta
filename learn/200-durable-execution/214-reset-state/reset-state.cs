@@ -5,12 +5,14 @@ using Acta;
 using Acta.Learn.ResetState;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("reset-state")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<ResetStateJobs>("reset-state");
+    j.AddWorker<ResetStateJobs>();
 });
 
 // The [Schedule] recurs every 5s, so there's nothing to enqueue; just run the worker.

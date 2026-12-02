@@ -37,7 +37,7 @@ public sealed class OrderHandlers(Carrier carrier, LabelPrinter printer)
 
 ## 2. Register the services, Acta and the dashboard
 
-The handlers take `Carrier` and `LabelPrinter` in their constructor, so both are registered: a service DI cannot build fails the job on its first attempt. `Run<ShippingJobs>("shipping")` runs every job of the project under the namespace `shipping`, and `MapActa` serves the dashboard at /acta.
+The handlers take `Carrier` and `LabelPrinter` in their constructor, so both are registered: a service DI cannot build fails the job on its first attempt. `AddWorker<ShippingJobs>()` runs every job of the project in the namespace `shipping` that `[assembly: JobNamespace]` names, and `MapActa` serves the dashboard at /acta.
 
 The lines that matter:
 
@@ -52,7 +52,7 @@ builder.Services.UseActa(j =>
         sqlite.ConnectionString = "Data Source=acta-local.db";
         sqlite.MigrateOnStartup = true; // local development only; in production a deploy step runs "jobs migrate"
     });
-    j.Run<ShippingJobs>("shipping");
+    j.AddWorker<ShippingJobs>();
 });
 
 var app = builder.Build();
@@ -62,6 +62,8 @@ app.MapActa("/acta"); // dashboard + JSON API; local-only by default, controls d
 In `Program.cs` (excerpt):
 
 ```csharp
+[assembly: JobNamespace("shipping")]
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton<Carrier>();
@@ -74,7 +76,7 @@ builder.Services.UseActa(j =>
         sqlite.ConnectionString = "Data Source=acta-local.db";
         sqlite.MigrateOnStartup = true; // local development only; in production a deploy step runs "jobs migrate"
     });
-    j.Run<ShippingJobs>("shipping");
+    j.AddWorker<ShippingJobs>();
 });
 
 var app = builder.Build();
@@ -272,7 +274,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
-- The names in `[Job("ship-order")]` and `[Job("print-label")]`, and the namespace in `Run<ShippingJobs>("shipping")`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- The names in `[Job("ship-order")]` and `[Job("print-label")]`, and the namespace in `[assembly: JobNamespace("shipping")]`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `ShipOrder` is stored with each job as its input, and `ShipmentLabel` as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `ship-order-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/tree/main/learn/000-fundamentals/026-first-job)

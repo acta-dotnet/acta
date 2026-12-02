@@ -99,7 +99,7 @@ static async Task RunDashboardAsync(string[] args, string provider)
         j.UseJsonPayloads(AnvilPayloadJsonContext.Default);
         // The dashboard only enqueues and reads; every provider drains through real worker child processes
         // (WorkerProcessLauncher), so SPAWN/CRASH/DRAIN exercise true multi-process claim and reclaim.
-        j.Reference<AnvilJobs>(session.NamespaceName);
+        j.BindNamespace<AnvilJobs>(session.NamespaceName);
     });
     builder.Services.AddSingleton(session);
     builder.Services.AddSingleton(outboxDb);
@@ -238,9 +238,9 @@ static void ConfigureWorker(
     });
     // Every worker in the namespace carries the relay: sys.outbox claims are namespace-wide, so
     // an unconfigured worker next to configured ones would claim the slot without a binding.
-    j.Run(ns, w =>
+    // Each run claims a namespace of its own, so the lab binds its manifest there rather than in the one it declares.
+    j.AddWorker<AnvilJobs>(ns, w =>
     {
-        w.AddManifest<AnvilJobs>();
         w.AddOutboxRelay("anvil-outbox", source =>
             source.UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = outboxSource }.ToString())
         );

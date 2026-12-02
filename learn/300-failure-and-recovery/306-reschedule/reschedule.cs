@@ -6,12 +6,14 @@ using Acta.Learn.Reschedule;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("reschedule")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<RescheduleJobs>("reschedule");
+    j.AddWorker<RescheduleJobs>();
 });
 
 using var host = builder.Build();

@@ -7,17 +7,17 @@ using Acta.Learn.AutomaticFailureAlerts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("automatic-failure-alerts")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
 
-    // The Run lambda overload lets us declare alert channels alongside the manifest.
-    j.Run("automatic-failure-alerts", w =>
+    // The worker's configure callback declares its alert channels.
+    j.AddWorker<AutomaticFailureAlertsJobs>(w =>
     {
-        w.AddManifest<AutomaticFailureAlertsJobs>();
-
         // The "default" log channel exists implicitly. Declaring it here overrides the implicit
         // startup configuration; no channel endpoint/config is persisted in SQL.
         w.AddAlertChannel("default", AlertTransportKinds.Log, endpoint: "default");

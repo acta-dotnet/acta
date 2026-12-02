@@ -6,6 +6,8 @@ using Acta.Learn.PipelineBehavior;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("pipeline-behavior")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
@@ -15,7 +17,7 @@ builder.Services.UseActa(j =>
     // The first one registered is the outermost.
     j.AddPipelineBehavior<TimingBehavior>();
     // learn: end
-    j.Run<PipelineBehaviorJobs>("pipeline-behavior");
+    j.AddWorker<PipelineBehaviorJobs>();
 });
 
 using var host = builder.Build();

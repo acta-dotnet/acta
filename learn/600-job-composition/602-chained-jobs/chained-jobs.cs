@@ -6,12 +6,14 @@ using Acta.Learn.ChainedJobs;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("chained-jobs")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<ChainedJobsManifest>("chained-jobs");
+    j.AddWorker<ChainedJobsManifest>();
 });
 
 using var host = builder.Build();

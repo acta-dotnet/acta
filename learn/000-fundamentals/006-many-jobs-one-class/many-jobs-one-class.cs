@@ -5,12 +5,14 @@ using Acta.Learn.ManyJobsOneClass;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("many-jobs-one-class")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<ManyJobsOneClassJobs>("many-jobs-one-class");
+    j.AddWorker<ManyJobsOneClassJobs>();
 });
 
 using var host = builder.Build();

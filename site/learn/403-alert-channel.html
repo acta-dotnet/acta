@@ -73,10 +73,8 @@
       <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Declare the channel on the worker</h2>
-<p><code>w</code> is the worker builder of <code>j.Run(&quot;alert-channel&quot;, w =&gt; { w.AddManifest&lt;AlertChannelJobs&gt;(); ... })</code>, the form of <code>Run</code> that takes more than a manifest. Alert channels declare process-local delivery configuration. Alert rows persist only the selected channel name; endpoints and secrets stay in app configuration. MinSeverity = Warning suppresses lower-severity alerts at delivery.</p>
-<figure class="listing"><figcaption><span class="file">alert-channel.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy alert-channel.cs">Copy</button></figcaption><pre><code class="language-csharp">w.AddManifest&lt;AlertChannelJobs&gt;();
-
-<span class="hl">w.AddAlertChannel(</span>
+<p><code>w</code> is the worker builder of <code>j.AddWorker&lt;AlertChannelJobs&gt;(w =&gt; { ... })</code>. Alert channels declare process-local delivery configuration. Alert rows persist only the selected channel name; endpoints and secrets stay in app configuration. MinSeverity = Warning suppresses lower-severity alerts at delivery.</p>
+<figure class="listing"><figcaption><span class="file">alert-channel.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy alert-channel.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl">w.AddAlertChannel(</span>
 <span class="hl">    <span class="s">&quot;ops&quot;</span>,</span>
 <span class="hl">    AlertTransportKinds.Log,</span>
 <span class="hl">    endpoint: <span class="s">&quot;ops&quot;</span>, <span class="c">// the log transport ignores the endpoint; a Slack channel passes its URL here</span></span>

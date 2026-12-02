@@ -359,17 +359,11 @@ internal sealed partial class RuntimeJobContext(
         RememberChildAsync(FencedAsync(() => jobOperations.EnqueueChildAsync(request, Fence, ct)), request.IdempotencyKey);
 
     private protected override Task<EnqueueJobResponse> EnqueueChildCallCoreAsync<TInput>(
-        Type? manifestType,
-        string? jobName,
+        JobRoute route,
         TInput input,
-        Type? resultType,
         JobEnqueueOptions options,
         CancellationToken ct
-    ) =>
-        RememberChildAsync(
-            FencedAsync(() => jobOperations.EnqueueChildAsync(manifestType, jobName, input, resultType, options, Fence, ct)),
-            options.IdempotencyKey
-        );
+    ) => RememberChildAsync(FencedAsync(() => jobOperations.EnqueueChildAsync(route, input, options, Fence, ct)), options.IdempotencyKey);
 
     // The name each child this attempt enqueued or found was given, by its latch's name, so a wait on it names it. A replay
     // enqueues or finds its children again before it waits; a child carried over in a variable has no entry and is named by

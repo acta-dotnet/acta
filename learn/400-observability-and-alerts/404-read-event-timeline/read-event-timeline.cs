@@ -6,12 +6,14 @@ using Acta.Learn.ReadEventTimeline;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("read-event-timeline")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<ReadEventTimelineJobs>("read-event-timeline");
+    j.AddWorker<ReadEventTimelineJobs>();
 });
 
 using var host = builder.Build();

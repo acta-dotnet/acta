@@ -8,6 +8,8 @@ namespace Acta;
 public readonly record struct JobCall<TInput>(JobContract<TInput> Contract, TInput Input) : IJobCall
     where TInput : notnull
 {
+    JobRoute IJobCall.Route => Contract.Route;
+
     T IJobCall.Accept<T>(IJobCallVisitor<T> visitor) => visitor.Visit(this);
 }
 
@@ -19,12 +21,17 @@ public readonly record struct JobCall<TInput, TResult>(JobContract<TInput, TResu
     where TInput : notnull
     where TResult : notnull
 {
+    JobRoute IJobCall.Route => Contract.Route;
+
     T IJobCall.Accept<T>(IJobCallVisitor<T> visitor) => visitor.Visit(this);
 }
 
 /// <summary>A generated call that hands itself, with its static types, to whatever routes it.</summary>
 internal interface IJobCall
 {
+    /// <summary>The route its contract carries.</summary>
+    JobRoute Route { get; }
+
     T Accept<T>(IJobCallVisitor<T> visitor);
 }
 

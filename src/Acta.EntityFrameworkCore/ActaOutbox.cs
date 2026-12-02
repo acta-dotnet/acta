@@ -5,10 +5,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Acta.EntityFrameworkCore;
 
 /// <summary>
-/// The outbox a context configured with <c>UseActaOutbox</c> stages into: the jobs its references route, the table, and
-/// the insert of the provider package that stages on the context's connection.
+/// The outbox a context configured with <c>UseActaOutbox</c> stages into: the table, and the insert of the provider
+/// package that stages on the context's connection. A staged call goes where <c>IJobs</c> would enqueue it, and where a
+/// test binds its manifest when <paramref name="bound"/> is set.
 /// </summary>
-internal sealed class ActaOutbox(IReadOnlyList<CatalogDeclaration> references, string table, string? schema)
+internal sealed class ActaOutbox(string table, string? schema, JobRouteRegistry? bound)
 {
     /// <summary>The serializers the outbox writes inputs with: JSON with Acta's default options, and bytes; neither needs a container.</summary>
     private static readonly JobPayloadSerializerRegistry Payloads = new([
@@ -16,25 +17,18 @@ internal sealed class ActaOutbox(IReadOnlyList<CatalogDeclaration> references, s
         BytesJobPayloadSerializer.Default,
     ]);
 
-    /// <summary>Built at the first stage, since <c>AddDbContext</c> configures the options once per scope.</summary>
-    private readonly Lazy<JobRequestRouting> _routing = new(() =>
-        new JobRequestRouting(
-            Payloads,
-            JobTypeRegistry.Build(references),
-            JobContractRegistry.Build(references),
-            JobDescriptorRegistry.Build(references)
-        )
-    );
+    private readonly JobRequestRouting _routing = new(Payloads, bound);
 
     /// <summary>
-    /// Checks a staged job now, against what can be known before the save, and answers the insert the save runs.
-    /// <paramref name="target"/> picks the jobs, by manifest and descriptor, that the call may name.
+    /// Checks a staged job now and answers the insert the save runs. A call built now is checked by its own route. A call
+    /// the save builds, one of <paramref name="builtAtSave"/> input, is refused now only when no loaded job that takes
+    /// the input is one the outbox can write, and is checked by its own route as the save builds it.
     /// </summary>
     public Func<DbTransaction, CancellationToken, Task<JobRef>> Stage(
         DbContext db,
         Func<IJobCall> call,
         Action<JobEnqueueOptionsBuilder>? configure,
-        Func<Type, JobDescriptor, bool> target
+        Type? builtAtSave
     )
     {
         var name = db.GetType().Name;
@@ -52,50 +46,39 @@ internal sealed class ActaOutbox(IReadOnlyList<CatalogDeclaration> references, s
                 nameof(configure)
             );
         }
-        Admit(name, target, options?.JobNamespace);
+        if (builtAtSave is null)
+        {
+            Admit(name, call().Route);
+        }
+        else if ((bound ?? JobManifestRegistry.Routes).RoutesTaking(builtAtSave) is { Count: > 0 } taking && !taking.Any(Writes))
+        {
+            Admit(name, taking[0]);
+        }
         var insert = Insert(db);
-        return (transaction, ct) => insert(transaction, _routing.Value.FromInput(call(), options), table, schema, ct);
+        return (transaction, ct) =>
+        {
+            var built = call();
+            Admit(name, built.Route);
+            return insert(transaction, _routing.FromInput(built, options), table, schema, ct);
+        };
     }
 
-    /// <summary>
-    /// Refuses, as routing at the save would, a call that no referenced job in its namespace can take or that names a job
-    /// referenced in several without one, and a job whose input takes a format the outbox does not write. A call built at
-    /// the save is checked against every referenced job that takes its input type.
-    /// </summary>
-    private void Admit(string name, Func<Type, JobDescriptor, bool> target, string? hint)
+    private static bool Writes(JobRoute route) => route.InputFormat.IsNone || Payloads.IsRegistered(route.InputFormat.Id);
+
+    /// <summary>Refuses a default call, and a job whose input takes a format the outbox does not write.</summary>
+    private static void Admit(string name, JobRoute route)
     {
-        var jobs = (
-            from reference in references
-            where hint is null || reference.NamespaceName == hint
-            from manifest in reference.Manifests
-            from job in manifest.GetDescriptors().Descriptors
-            where target(manifest.ManifestType, job)
-            select (reference.NamespaceName, manifest.ManifestType, job)
-        ).ToList();
-        if (jobs.Count == 0)
+        if (string.IsNullOrWhiteSpace(route.JobName))
+        {
+            throw new ArgumentException("The call is uninitialized (default); use the manifest's generated call.");
+        }
+        if (!Writes(route))
         {
             throw new InvalidOperationException(
-                $"{name}'s UseActaOutbox references no job this call can name{(hint is null ? "" : $" in namespace '{hint}'")}: add "
-                    + "outbox.Reference<TManifest>(jobNamespace) for the manifest that declares it."
+                $"Job '{route.Namespace}/{route.JobName}' takes its input as '{route.InputFormat.Name}', and {name}'s "
+                    + "UseActaOutbox writes only json and bytes inputs: stage it with AddToActaOutboxAsync on the save's "
+                    + "transaction and a payload of your own."
             );
-        }
-        if (jobs.GroupBy(j => (j.ManifestType, j.job.JobName)).FirstOrDefault(g => g.Count() > 1) is { } several)
-        {
-            throw new InvalidOperationException(
-                $"{name}'s UseActaOutbox references job '{several.Key.JobName}' in several namespaces "
-                    + $"({string.Join(", ", several.Select(j => j.NamespaceName))}): pick one with JobNamespace in the configure callback."
-            );
-        }
-        foreach (var (jobNamespace, _, job) in jobs)
-        {
-            if (!job.InputPayloadFormat.IsNone && !Payloads.IsRegistered(job.InputPayloadFormat.Id))
-            {
-                throw new InvalidOperationException(
-                    $"Job '{jobNamespace}/{job.JobName}' takes its input as '{job.InputPayloadFormat.Name}', and {name}'s "
-                        + "UseActaOutbox writes only json and bytes inputs: stage it with AddToActaOutboxAsync on the save's "
-                        + "transaction and a payload of your own."
-                );
-            }
         }
     }
 

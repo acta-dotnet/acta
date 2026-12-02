@@ -27,7 +27,7 @@ public sealed class LoopTickCancellationFilterTests
         // RunAsync (which would kill the host).
         var failure = new OperationCanceledException("synthetic provider timeout", NeverCancelled);
         var logger = new RecordingLogger();
-        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.WorkerId = 1;
         var options = Options.Create(new JobsOptions { HeartbeatInterval = TimeSpan.FromMilliseconds(20) });
 
@@ -63,7 +63,7 @@ public sealed class LoopTickCancellationFilterTests
         // failed reload leaves the stamp unseen and is retried on the next one.
         var failure = new OperationCanceledException("synthetic provider timeout", NeverCancelled);
         var logger = new RecordingLogger();
-        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.NamespaceId = 1;
         context.WorkerId = 1;
         var options = Options.Create(new JobsOptions { HeartbeatInterval = TimeSpan.FromMilliseconds(20) });
@@ -102,7 +102,7 @@ public sealed class LoopTickCancellationFilterTests
         using var cts = new CancellationTokenSource();
         var db = CancelThenThrowWorkers(cts, new InvalidOperationException("synthetic connection torn down"));
         var logger = new RecordingLogger();
-        var context = new WorkerContext(new WorkerRegistration("orders", null, null, [], []));
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
         context.WorkerId = 1;
         var options = Options.Create(new JobsOptions { HeartbeatInterval = TimeSpan.FromMilliseconds(20) });
 

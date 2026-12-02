@@ -28,47 +28,50 @@ public sealed class SlotRearmManifest : IJobManifest
     public const string JobName = "slot-rearm";
 
     public static JobDescriptorManifest Descriptors { get; } =
-        new([
-            new JobDescriptor(
-                JobName: JobName,
-                HandlerType: typeof(RearmingSlotHandler),
-                MethodName: nameof(RearmingSlotHandler.Run),
-                InputType: typeof(NoInput),
-                ResultType: null,
-                InputPayloadFormat: JobPayloadFormat.None,
-                ResultPayloadFormat: null,
-                Priority: JobPriorityCode.Normal,
-                MaxAttempts: 1,
-                EventRecording: EventRecordingCode.Audit,
-                AlertProfile: AlertProfileCode.None,
-                FiringFailurePolicy: FiringFailurePolicyCode.Continue,
-                ScheduledDelivery: ScheduledDeliveryCode.Permanent,
-                Invoker: static async (_, _, ctx, ct) =>
+        new(
+            "default",
+            [
+                new JobDescriptor(
+                    JobName: JobName,
+                    HandlerType: typeof(RearmingSlotHandler),
+                    MethodName: nameof(RearmingSlotHandler.Run),
+                    InputType: typeof(NoInput),
+                    ResultType: null,
+                    InputPayloadFormat: JobPayloadFormat.None,
+                    ResultPayloadFormat: null,
+                    Priority: JobPriorityCode.Normal,
+                    MaxAttempts: 1,
+                    EventRecording: EventRecordingCode.Audit,
+                    AlertProfile: AlertProfileCode.None,
+                    FiringFailurePolicy: FiringFailurePolicyCode.Continue,
+                    ScheduledDelivery: ScheduledDeliveryCode.Permanent,
+                    Invoker: static async (_, _, ctx, ct) =>
+                    {
+                        await RearmingSlotHandler.Run(ctx, ct);
+                        return new JobHandlerOutput(false, null);
+                    },
+                    DeserializeInput: static (_, _) => new NoInput(),
+                    SerializeResult: null
+                )
                 {
-                    await RearmingSlotHandler.Run(ctx, ct);
-                    return new JobHandlerOutput(false, null);
+                    Schedules =
+                    [
+                        new ScheduleDescriptor(
+                            JobName: JobName,
+                            ScheduleName: "every-minute",
+                            Expression: "* * * * *",
+                            TimeZoneId: null,
+                            MisfireStrategy: MisfireStrategyCode.Skip,
+                            ExpressionKind: ScheduleExpressionKindCode.Cron,
+                            Description: null,
+                            Environments: []
+                        ),
+                    ],
+                    CreateDefaultInput = static () => new NoInput(),
+                    SerializeInput = null,
                 },
-                DeserializeInput: static (_, _) => new NoInput(),
-                SerializeResult: null
-            )
-            {
-                Schedules =
-                [
-                    new ScheduleDescriptor(
-                        JobName: JobName,
-                        ScheduleName: "every-minute",
-                        Expression: "* * * * *",
-                        TimeZoneId: null,
-                        MisfireStrategy: MisfireStrategyCode.Skip,
-                        ExpressionKind: ScheduleExpressionKindCode.Cron,
-                        Description: null,
-                        Environments: []
-                    ),
-                ],
-                CreateDefaultInput = static () => new NoInput(),
-                SerializeInput = null,
-            },
-        ]);
+            ]
+        );
 }
 
 /// <summary>

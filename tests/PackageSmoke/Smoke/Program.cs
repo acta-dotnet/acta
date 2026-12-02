@@ -6,6 +6,8 @@ using Acta.Testing;
 using Microsoft.Data.Sqlite;
 #endif
 
+[assembly: JobNamespace("smoke")]
+
 // SmokeJobs only exists if the source generator ran from the package's analyzer assets.
 Console.WriteLine($"generated manifest: {typeof(SmokeJobs).FullName}");
 
@@ -34,7 +36,7 @@ await using (
                 sqlite.ConnectionString = $"Data Source={database}";
                 sqlite.MigrateOnStartup = true;
             });
-            j.Run<SmokeJobs>("smoke");
+            j.AddWorker<SmokeJobs>();
         }
     )
 )

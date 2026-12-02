@@ -8,6 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+[assembly: JobNamespace("child-jobs")]
+
 var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 var failChild = args.Contains("--fail-child", StringComparer.OrdinalIgnoreCase);
@@ -15,7 +17,7 @@ var failChild = args.Contains("--fail-child", StringComparer.OrdinalIgnoreCase);
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<ChildJobsManifest>("child-jobs");
+    j.AddWorker<ChildJobsManifest>();
 });
 if (failChild)
 {

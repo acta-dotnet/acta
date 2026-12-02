@@ -83,7 +83,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
-- The names in `[Job("shout")]`, `[Job("double-it")]` and `[Job("halve")]`, and the namespace in `Run<ManyJobsOneClassJobs>("many-jobs-one-class")`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- The names in `[Job("shout")]`, `[Job("double-it")]` and `[Job("halve")]`, and the namespace in `[assembly: JobNamespace("many-jobs-one-class")]`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/006-many-jobs-one-class/many-jobs-one-class.cs)
 

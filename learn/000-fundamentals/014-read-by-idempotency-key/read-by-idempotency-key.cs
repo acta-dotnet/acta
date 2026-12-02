@@ -5,12 +5,14 @@ using Acta.Learn.ReadByIdempotencyKey;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("read-by-idempotency-key")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<ReadByIdempotencyKeyJobs>("read-by-idempotency-key");
+    j.AddWorker<ReadByIdempotencyKeyJobs>();
 });
 
 using var host = builder.Build();
@@ -28,7 +30,7 @@ await jobs.EnqueueAsync(new SendWelcomeEmail("sam@example.com", "Sam"), o => o.I
 // learn: end
 
 // learn: 2. Look the job up by that key
-// The first argument is the namespace the job was enqueued in, the name given to `Run<...>`; the second is the key
+// The first argument is the namespace the job was enqueued in, the one `[assembly: JobNamespace]` names; the second is the key
 // exactly as stored. The lookup composes nothing from a business key.
 var snapshot = await jobs.GetAsync(JobLookup.ByIdempotencyKey("read-by-idempotency-key", finalKey));
 

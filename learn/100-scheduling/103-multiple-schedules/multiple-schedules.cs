@@ -6,13 +6,15 @@ using Acta.Labs;
 using Acta.Learn.MultipleSchedules;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("multiple-schedules")]
+
 var builder = Host.CreateApplicationBuilder(args);
 var lab = new LearnLab(builder.Configuration, args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<MultipleSchedulesJobs>("multiple-schedules");
+    j.AddWorker<MultipleSchedulesJobs>();
 });
 
 using var host = builder.Build();

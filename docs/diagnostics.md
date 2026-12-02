@@ -271,3 +271,14 @@ never starts with a letter. A name built wholly at run time is checked only when
 
 Put a letter before an id that can start with a digit: `$"apply-{grantId}"`, `$"batch.n{n}"`,
 `$"plan.f{ctx.FiringId:N}"`.
+
+## ACTA0153 <a id="acta0153"></a>
+
+**Invalid job namespace.** The name `[assembly: JobNamespace(...)]` gives is the namespace every job of the project
+runs in, and the generated manifest is named for it. It is dotted kebab-case: segments of `[a-z][a-z0-9-]*` joined by
+`.`, no trailing dash, at most 64 characters, and `sys` or a `sys.` prefix is reserved for the system namespace. The
+manifest is not generated until it is corrected.
+
+```csharp
+[assembly: JobNamespace("payments")]       // not "payments_v2", "sys.payments", or "9-payments"
+```

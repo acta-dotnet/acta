@@ -9,6 +9,8 @@ using Acta.Learn.ScheduleMisfire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("schedule-misfire")]
+
 const string jobNamespace = "schedule-misfire";
 string[] jobNames = ["skip-report", "catch-up-once-report", "catch-up-all-report"];
 var lookups = jobNames.Select(name => new ScheduleLookup(jobNamespace, name, "every-second")).ToArray();
@@ -19,7 +21,7 @@ var lab = new LearnLab(builder.Configuration, args);
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<ScheduleMisfireJobs>(jobNamespace);
+    j.AddWorker<ScheduleMisfireJobs>();
 });
 
 using var host = builder.Build();

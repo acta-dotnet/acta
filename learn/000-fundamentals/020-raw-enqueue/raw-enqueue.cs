@@ -5,12 +5,14 @@ using Acta.Learn.RawEnqueue;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("raw-enqueue")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<RawEnqueueJobs>("raw-enqueue");
+    j.AddWorker<RawEnqueueJobs>();
 });
 
 using var host = builder.Build();

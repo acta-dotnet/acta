@@ -6,12 +6,14 @@ using Acta.Learn.OperatorCancel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("operator-cancel")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    j.Run<OperatorCancelJobs>("operator-cancel");
+    j.AddWorker<OperatorCancelJobs>();
 });
 
 using var host = builder.Build();

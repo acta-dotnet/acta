@@ -80,8 +80,8 @@ builder.Services.UseActa(j =&gt;
 {
     j.UseLocalDatabase(builder.Configuration);
 
-<span class="hl">    j.Run&lt;CrossNamespaceChildJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;storefront&quot;</span>);</span>
-<span class="hl">    j.Run&lt;CrossNamespaceChildJobs&gt;(<span class="s ct" data-ct="namespace" tabindex="0">&quot;billing&quot;</span>);</span>
+<span class="hl">    j.AddWorker&lt;StorefrontJobs&gt;();</span>
+<span class="hl">    j.AddWorker&lt;BillingJobs&gt;();</span>
 });
 
 <span class="k">using</span> <span class="k">var</span> host = builder.Build();

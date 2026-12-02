@@ -6,7 +6,8 @@ using Acta.Learn.DurableSleep;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-const string jobNamespace = "durable-sleep";
+[assembly: JobNamespace("durable-sleep")]
+
 var commandIndex = Array.FindIndex(args, static arg =>
     arg.Equals("start", StringComparison.OrdinalIgnoreCase)
     || arg.Equals("inspect", StringComparison.OrdinalIgnoreCase)
@@ -27,13 +28,9 @@ var lab = new LearnLab(builder.Configuration, args);
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
-    if (command == "inspect")
+    if (command != "inspect")
     {
-        j.Reference<DurableSleepJobs>(jobNamespace);
-    }
-    else
-    {
-        j.Run<DurableSleepJobs>(jobNamespace);
+        j.AddWorker<DurableSleepJobs>();
     }
 });
 

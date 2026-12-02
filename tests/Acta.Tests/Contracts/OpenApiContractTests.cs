@@ -1276,7 +1276,7 @@ public sealed partial class OpenApiContractTests
                 o.MigrateOnStartup = true;
                 o.LedgerName = ledgerName;
             });
-            j.Run<TestJobs.TestJobsManifest>(SqliteNamespace, ownerTeam: "test");
+            j.AddWorker<TestJobs.TestJobsManifest>(SqliteNamespace, w => w.OwnerTeam = "test");
         });
         builder.Services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
         var app = builder.Build();
