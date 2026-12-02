@@ -32,7 +32,7 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
         Assert.Equal(1, action);
         var read = await ReadAsync(jobId, ct);
         Assert.Equal((jobRef, (byte)1, JobPriorityCode.Normal), (read.JobRef.Value, read.InputFormatId, read.Priority));
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, jobId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(jobId, ct));
     }
 
     [Fact(DisplayName = "A job enqueued from SQL with keys the API refuses is claimed, run, listed and read")]
@@ -43,17 +43,18 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
 
         // No key the API takes holds a space; the routine stores what it is given, and the definition limits concurrency,
         // so the run takes a slot under the stored key.
+        var (idempotencyKey, correlationKey, concurrencyKey) = (Unique("order 42"), Unique("trace 7"), Unique("tenant a"));
         var (jobId, _, _) = await EnqueueAsync(
-            "p_idempotency_key => 'order 42', p_correlation_key => 'trace 7', p_concurrency_key => 'tenant a'",
+            $"p_idempotency_key => '{idempotencyKey}', p_correlation_key => '{correlationKey}', p_concurrency_key => '{concurrencyKey}'",
             ct,
             "concurrency-limit-probe"
         );
 
-        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(TestNamespace, jobId, ct));
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(jobId, ct));
         var read = await ReadAsync(jobId, ct);
-        Assert.Equal(("order 42", "trace 7", "tenant a"), (read.IdempotencyKey, read.CorrelationKey, read.ConcurrencyKey));
+        Assert.Equal((idempotencyKey, correlationKey, concurrencyKey), (read.IdempotencyKey, read.CorrelationKey, read.ConcurrencyKey));
         var listed = (await Jobs.ListAsync(new ListJobsQuery(TestNamespace, PageSize: 100), ct)).Items;
-        Assert.Equal("order 42", Assert.Single(listed, j => j.JobId == jobId).IdempotencyKey);
+        Assert.Equal(idempotencyKey, Assert.Single(listed, j => j.JobId == jobId).IdempotencyKey);
     }
 
     [Fact(DisplayName = "A priority that is not a band is refused")]
@@ -122,7 +123,9 @@ public sealed class PgDirectSqlEnqueueTests : ActaRuntimeTestBase<PgConformanceF
         var (jobId, _, _) = await EnqueueAsync(argument, ct);
 
         var read = await ReadAsync(jobId, ct);
-        Assert.True(read.NextRunAtUtc > read.CreatedAtUtc.AddMinutes(59), $"next run {read.NextRunAtUtc:O} is not an hour out");
+        var wait = read.NextRunAtUtc - read.CreatedAtUtc;
+        Assert.True(wait > TimeSpan.FromMinutes(59) && wait < TimeSpan.FromMinutes(61), $"the job waits {wait}, not an hour");
+        Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(TestNamespace, jobId, ct));
     }
 
     [Theory(DisplayName = "p_input_format_id is stored, and without it the input's presence decides the format")]
