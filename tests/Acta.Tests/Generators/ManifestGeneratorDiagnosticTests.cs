@@ -52,7 +52,8 @@ public class ManifestGeneratorDiagnosticTests
         var declaration = jobNamespace is null ? "" : $"[assembly: global::Acta.JobNamespace(\"{jobNamespace}\")]";
         var compilation = CSharpCompilation.Create(
             assemblyName,
-            [CSharpSyntaxTree.ParseText(source), CSharpSyntaxTree.ParseText(declaration)],
+            // A path, so a location the generator stores as a LocationInfo reports as a location in the source.
+            [CSharpSyntaxTree.ParseText(source, path: "Source.cs"), CSharpSyntaxTree.ParseText(declaration)],
             referencePaths.Select(p => MetadataReference.CreateFromFile(p)),
             // The two warnings every SDK build turns off: a reference built against an older framework assembly
             // unifies with the newer one in hand, as Acta's does when these tests run on a later runtime.

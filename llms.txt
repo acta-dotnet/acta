@@ -114,10 +114,12 @@ public static class ShippingHandlers
   chunks replayed, without spending budget.
 - `ShippingJobs` is the source-generated manifest, named from the namespace the project declares plus `Jobs`
   (`[assembly: JobNamespace("shipping")]` → `ShippingJobs`, `"orders.eu-west"` → `OrdersEuWestJobs`; a name already
-  ending in `Jobs` gets `Manifest` instead: `"test-jobs"` → `TestJobsManifest`). The line is required: a project with
-  jobs and no namespace fails the build with `ACTA0154`. The manifest is generated into the project's root
-  namespace, so a `Program.cs` of top-level statements, which sit in the global namespace, needs `using Shipping;` to
-  see it.
+  ending in `Jobs` gets `Manifest` instead: `"test-jobs"` → `TestJobsManifest`). A namespace is required: a project with
+  jobs and no namespace fails the build with `ACTA0154`. A class may declare its own, `[JobNamespace("cards")]` on the
+  class: its jobs and its nested classes' run in `cards`, in a manifest of their own, `CardsJobs`, with a worker of
+  their own, `j.AddWorker<CardsJobs>()`, and a job name is unique within its namespace. The manifest is generated into
+  the project's root namespace, so a `Program.cs` of top-level statements, which sit in the global namespace, needs
+  `using Shipping;` to see it.
 - `"shipping"` in `[assembly: JobNamespace("shipping")]` is the namespace, and it is permanent. It is the name the
   worker's jobs, schedules, idempotency keys, locks and rate meters are stored under, and the dashboard, the CLI,
   the HTTP API (`jobNamespace`) and SQL show it beside every job. There is no rename: jobs stored under an old name
@@ -158,8 +160,9 @@ public static class ShippingHandlers
   existing connection string; do not change the host type to add Acta. `Acta.Postgres` (`UsePostgres`) also runs on CockroachDB and YugabyteDB with automatic server detection and no separate registration (conformance on one node + 3-node failover verified locally per release; release chaos validation and the published benchmark stay on PostgreSQL, SQL Server, and SQLite). CockroachDB requires `READ COMMITTED` (`Options=-c default_transaction_isolation=read\ committed` or database/role default; startup and owned sessions refuse `SERIALIZABLE`), and YugabyteDB requires `yb_enable_read_committed_isolation = true` (default in v2025.2+) and `durable_wal_write = true`.
 - Producer and worker in the same assembly: typed `EnqueueAsync` plus `j.AddWorker<TManifest>()`, as
   above. This is the default.
-- A manifest is per assembly: every `[Job]` in a project lands in its one manifest, in the one namespace the project
-  declares, and `j.AddWorker<TManifest>()` runs a worker for it. Namespaces with different jobs take one project each. A namespace's expired leases are
+- A manifest is per namespace of a project: every `[Job]` the project puts in a namespace lands in that namespace's one
+  manifest, and `j.AddWorker<TManifest>()` runs a worker for it. A project holds one namespace, or several when classes
+  declare their own. A namespace's expired leases are
   reclaimed by its own workers' recovery pass, so while it has no live worker its lost jobs stay `executing`.
 - Split deployment (API enqueues, separate worker executes): the worker calls
   `AddWorker<TManifest>()`. A process that only enqueues registers nothing: with a reference to the worker's

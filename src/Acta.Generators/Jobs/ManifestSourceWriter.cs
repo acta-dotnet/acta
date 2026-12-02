@@ -34,7 +34,8 @@ internal static class ManifestSourceWriter
         bool isFramework,
         DiscoveredJob[] jobs,
         IReadOnlyDictionary<string, byte> customFormatById,
-        ISet<string> contractCollisions
+        ISet<string> contractCollisions,
+        IReadOnlyList<string> registered
     )
     {
         var namespaceName = NamespaceName(rootNamespace);
@@ -71,7 +72,8 @@ internal static class ManifestSourceWriter
         }
         else
         {
-            sb.AppendLine($"/// Generator-emitted manifest of this assembly's jobs, which run in namespace <c>{jobNamespace}</c>:");
+            var which = registered.Count > 1 ? " that" : ", which";
+            sb.AppendLine($"/// Generator-emitted manifest of this assembly's jobs{which} run in namespace <c>{jobNamespace}</c>:");
             sb.AppendLine($"/// <c>IActaBuilder.AddWorker&lt;{manifestTypeName}&gt;()</c> runs them.");
         }
         sb.AppendLine("/// </summary>");
@@ -104,16 +106,29 @@ internal static class ManifestSourceWriter
         }
         sb.AppendLine("}");
         sb.AppendLine();
-        if (!isFramework)
+        if (registered.Count > 0 && registered[0] == manifestTypeName)
         {
             // A module initializer runs before anything in the assembly is used, so an input finds its job with no
-            // registration call.
+            // registration call. The project's one initializer, in its first manifest's file, registers every manifest.
             sb.AppendLine("file static class GeneratedManifestRegistration");
             sb.AppendLine("{");
             sb.AppendLine("    [global::System.Runtime.CompilerServices.ModuleInitializer]");
-            sb.AppendLine(
-                $"    internal static void Register() => global::Acta.JobManifestRegistry.Register<global::{namespaceName}.{manifestTypeName}>();"
-            );
+            if (registered.Count == 1)
+            {
+                sb.AppendLine(
+                    $"    internal static void Register() => global::Acta.JobManifestRegistry.Register<global::{namespaceName}.{manifestTypeName}>();"
+                );
+            }
+            else
+            {
+                sb.AppendLine("    internal static void Register()");
+                sb.AppendLine("    {");
+                foreach (var typeName in registered)
+                {
+                    sb.AppendLine($"        global::Acta.JobManifestRegistry.Register<global::{namespaceName}.{typeName}>();");
+                }
+                sb.AppendLine("    }");
+            }
             sb.AppendLine("}");
             sb.AppendLine();
         }

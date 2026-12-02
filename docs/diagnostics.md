@@ -13,7 +13,7 @@ belong to Acta's own build and never fire in an application.
 
 ## ACTA0101 <a id="acta0101"></a>
 
-**Duplicate `[Job]` name within the manifest.** Two handlers in one project declare the same job
+**Duplicate `[Job]` name within the manifest.** Two handlers in one namespace declare the same job
 name. The name is the durable contract the engine, the dashboard, and SQL address, so it is unique
 per manifest.
 
@@ -76,7 +76,7 @@ public sealed class InvoiceHandlers(InvoiceService invoices)
 
 ## ACTA0104 <a id="acta0104"></a>
 
-**Duplicate input type (warning).** Two handlers take the same input type, so the typed enqueue
+**Duplicate input type (warning).** Two handlers in one namespace take the same input type, so the typed enqueue
 `jobs.EnqueueAsync(new SendInvoice(...))` cannot pick one. The manifest is still generated.
 
 Give each job its own input record, or enqueue those jobs through the generated call, which names
@@ -274,23 +274,56 @@ Put a letter before an id that can start with a digit: `$"apply-{grantId}"`, `$"
 
 ## ACTA0153 <a id="acta0153"></a>
 
-**Invalid job namespace.** The name `[assembly: JobNamespace(...)]` gives is the namespace every job of the project
-runs in, and the generated manifest is named for it. It is dotted kebab-case: segments of `[a-z][a-z0-9-]*` joined by
-`.`, no trailing dash, at most 64 characters, and `sys` or a `sys.` prefix is reserved for the system namespace. The
-manifest is not generated until it is corrected.
+**Invalid job namespace.** The name a `[JobNamespace(...)]` gives, on the assembly or on a class, is the namespace its
+jobs run in, and the generated manifest is named for it. It is dotted kebab-case: segments of `[a-z][a-z0-9-]*` joined by
+`.`, no trailing dash, at most 64 characters, and `sys` or a `sys.` prefix is reserved for the system namespace. No
+manifest is generated until it is corrected.
 
 ```csharp
 [assembly: JobNamespace("payments")]       // not "payments_v2", "sys.payments", or "9-payments"
+[JobNamespace("cards")]                    // the same rule on a class
 ```
 
 ## ACTA0154 <a id="acta0154"></a>
 
 **A project with jobs declares no namespace.** The name `[assembly: JobNamespace(...)]` gives is the namespace every
-job of the project is stored under, and the generated manifest is named for it, so a project with a `[Job]` and no
-such line gets no manifest. The error is reported once, at the project's first `[Job]`. Add the line once in the
+job of the project is stored under, and the generated manifest is named for it, so a project with a `[Job]`, no such
+line and no `[JobNamespace(...)]` on a class gets no manifest. The error is reported once, at the project's first `[Job]`. Add the line once in the
 project, with the name its jobs are stored under: a project that ran its worker with `Run<T>("payments")` declares
 `"payments"`, because its stored jobs are under that name.
 
 ```csharp
 [assembly: JobNamespace("payments")]       // the name the project's jobs are stored under
+```
+
+## ACTA0155 <a id="acta0155"></a>
+
+**A job's class declares no namespace, and the project has no default.** Some classes of the project declare
+`[JobNamespace(...)]`, and this job's class does not, nor does a class it is nested in, nor the assembly, so the job has
+no namespace to run in. A base class's declaration does not count, since a derived class does not inherit it. No
+manifest is generated. The error is reported once per such class, at its first `[Job]`.
+
+Add `[JobNamespace(...)]` to the class, or `[assembly: JobNamespace(...)]` with the namespace of every class that
+declares none.
+
+```csharp
+[JobNamespace("payouts")]                  // the namespace this class's jobs are stored under
+public sealed class PayoutJobs(Bank bank)
+{
+    [Job("send-payout")]
+    public Task Send(SendPayout input, CancellationToken ct) => bank.PayAsync(input, ct);
+}
+```
+
+## ACTA0156 <a id="acta0156"></a>
+
+**Two namespaces give their manifests one name.** Each namespace of a project gets a manifest named for it, the name in
+Pascal case plus `Jobs`, so `a.b` and `a-b` both make `ABJobs`; names that differ only in case, as `ab` and `a.b` make,
+collide too. The error is reported at each namespace's declaration, and no manifest is generated.
+
+Rename all but one of the namespaces, so that each has a manifest of its own.
+
+```csharp
+[JobNamespace("orders.eu")]                // OrdersEuJobs
+[JobNamespace("orders.eu-archive")]        // not "orders-eu", which also makes OrdersEuJobs
 ```

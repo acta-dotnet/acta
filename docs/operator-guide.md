@@ -1332,7 +1332,8 @@ means the generated manifest exists but is not in scope, or has another name. Th
 from the namespace the project declares plus `Jobs` (`[assembly: JobNamespace("shipping")]` gives
 `ShippingJobs`), and emits it into the project's root namespace, while top-level statements live in the
 global namespace. A project with jobs and no `[assembly: JobNamespace]` line gets no manifest: the build
-reports `ACTA0154` first, and adding the line it names clears both errors.
+reports `ACTA0154` first, and adding the line it names clears both errors. A class that declares
+`[JobNamespace("cards")]` gets a manifest of its own, `CardsJobs`, beside the project's.
 
 Add `using <RootNamespace>;` at the top of `Program.cs`, or fully qualify the type. If the name
 still surprises you, check the `[assembly: JobNamespace]` line and the `RootNamespace` property in the

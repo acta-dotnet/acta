@@ -12,9 +12,9 @@ using static Acta.Generators.ScheduleReader;
 namespace Acta.Generators;
 
 /// <summary>
-/// Emits a per-assembly manifest (<c>{Namespace}Jobs</c>, named for the assembly's <c>[assembly: JobNamespace]</c>)
-/// with one <c>JobDescriptor</c> per <c>[Job]</c>-annotated handler, the module initializer that registers it, and the
-/// <c>GeneratedHandlerDispatch</c> delegates the runtime calls per attempt.
+/// Emits a manifest per namespace (<c>{Namespace}Jobs</c>, named for a <c>[JobNamespace]</c> on the assembly or on a job's
+/// class) with one <c>JobDescriptor</c> per <c>[Job]</c>-annotated handler in it, the module initializer that registers
+/// them, and the <c>GeneratedHandlerDispatch</c> delegates the runtime calls per attempt.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class ActaManifestGenerator : IIncrementalGenerator
@@ -81,22 +81,35 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             static (c, _) => (Declared: DeclaredNamespace.Read(c.Assembly), IsFramework: c.AssemblyName is "Acta")
         );
 
+        // Every class's declaration, whether or not a job runs in it: each is checked as the assembly's is, and any one makes
+        // a job with no namespace ACTA0155 rather than ACTA0154.
+        var classNamespaces = context
+            .SyntaxProvider.ForAttributeWithMetadataName(
+                DeclaredNamespace.AttributeMetadataName,
+                predicate: static (node, _) => node is TypeDeclarationSyntax,
+                transform: static (ctx, _) => DeclaredNamespace.Read(ctx.Attributes)
+            )
+            .Where(static d => d is not null)
+            .Select(static (d, _) => d!);
+
         var collected = discoveredJobs
             .Collect()
             .Combine(customFormats.Collect())
             .Combine(rootNamespace)
             .Combine(aotAnalysis)
-            .Combine(assembly);
+            .Combine(assembly)
+            .Combine(classNamespaces.Collect());
 
         context.RegisterSourceOutput(collected, static (spc, tuple) =>
             Emit(
                 spc,
-                tuple.Left.Left.Left.Left,
+                tuple.Left.Left.Left.Left.Left,
+                tuple.Left.Left.Left.Left.Right,
                 tuple.Left.Left.Left.Right,
                 tuple.Left.Left.Right,
-                tuple.Left.Right,
-                tuple.Right.Declared,
-                tuple.Right.IsFramework
+                tuple.Left.Right.Declared,
+                tuple.Right,
+                tuple.Left.Right.IsFramework
             )
         );
     }
@@ -298,6 +311,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         return new DiscoveredJob(
             JobName: jobName,
             HandlerType: method.ContainingType,
+            ClassNamespace: DeclaredNamespace.Read(method.ContainingType),
             MethodName: method.Name,
             DurableNamesMember: DurableNameGenerator.MemberName(method),
             IsStaticMethod: method.IsStatic,
@@ -345,6 +359,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         string rootNamespace,
         bool aotAnalysis,
         DeclaredNamespace? declaredNamespace,
+        ImmutableArray<DeclaredNamespace> classNamespaces,
         bool isFrameworkAssembly
     )
     {
@@ -356,26 +371,9 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             validFormatNames.Add(customName);
         }
 
-        // ACTA0153: a namespace no worker could run in stops the manifest, whose name and calls it would give.
-        if (declaredNamespace is not null && !KebabName.IsValid(declaredNamespace.Name, maxLength: 64))
+        var manifests = ManifestNamespaces.Split(spc, jobs, declaredNamespace, classNamespaces, rootNamespace, isFrameworkAssembly);
+        if (manifests.Length == 0)
         {
-            ReportDiagnostic(spc, ManifestDiagnostics.InvalidJobNamespace(declaredNamespace));
-            return;
-        }
-
-        if (jobs.IsDefaultOrEmpty)
-        {
-            return;
-        }
-
-        // ACTA0154: a project with jobs and no namespace gets no manifest, since the namespace names it and every call
-        // carries it. Reported once, at the first [Job] by file and position, whatever order the compiler lists files in.
-        if (declaredNamespace is null && !isFrameworkAssembly)
-        {
-            var first = jobs.OrderBy(j => j.Location.SourceTree?.FilePath, StringComparer.Ordinal)
-                .ThenBy(j => j.Location.SourceSpan.Start)
-                .First();
-            ReportDiagnostic(spc, ManifestDiagnostics.UndeclaredJobNamespace(first));
             return;
         }
 
@@ -415,6 +413,30 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
                 invalid.Add(job);
             }
         }
+
+        string[] registered = isFrameworkAssembly ? [] : [.. manifests.Select(m => m.TypeName)];
+        foreach (var manifest in manifests)
+        {
+            EmitManifest(spc, manifest, invalid, registered, rootNamespace, aotAnalysis, isFrameworkAssembly, customFormatById);
+        }
+    }
+
+    /// <summary>
+    /// Reports what one manifest's jobs break among themselves, so a job name is unique within its namespace, and adds the
+    /// manifest's file. <paramref name="registered"/> lists the manifests the project's one module initializer registers.
+    /// </summary>
+    private static void EmitManifest(
+        SourceProductionContext spc,
+        ManifestNamespaces.Manifest manifest,
+        HashSet<DiscoveredJob> invalid,
+        string[] registered,
+        string rootNamespace,
+        bool aotAnalysis,
+        bool isFrameworkAssembly,
+        Dictionary<string, byte> customFormatById
+    )
+    {
+        var (manifestTypeName, jobNamespace, jobs) = manifest;
 
         // ACTA0101: duplicate [Job] name.
         var nameGroups = jobs.Where(j => !HasBlockingDiagnostics(j) && !invalid.Contains(j))
@@ -468,12 +490,6 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             ReportDiagnostic(spc, warning);
         }
 
-        // The framework's own jobs run in every worker's namespace, so its assembly declares none: its manifest is ActaJobs,
-        // carries "default", and registers in no namespace.
-        var (manifestTypeName, jobNamespace) = declaredNamespace is null
-            ? ("ActaJobs", "default")
-            : (ManifestTypeName(rootNamespace, declaredNamespace.Name), declaredNamespace.Name);
-
         // ACTA0106: job names whose generated member names (the call factory, and the argument record of a
         // job taking several parameters) collide once separators are removed and case is ignored (e.g.
         // "send-mail"/"sendmail", or "job-1"/"job1"), or match a name the manifest class already has.
@@ -511,16 +527,17 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             }
         }
 
-        var manifest = BuildManifestSource(
+        var source = BuildManifestSource(
             rootNamespace,
             manifestTypeName,
             jobNamespace,
             isFramework: isFrameworkAssembly,
             valid,
             customFormatById,
-            contractCollisions
+            contractCollisions,
+            registered
         );
-        spc.AddSource($"{manifestTypeName}.g.cs", manifest);
+        spc.AddSource($"{manifestTypeName}.g.cs", source);
     }
 
     internal static readonly string[] BuiltinFormatNames = ["json", "bytes", "none"];

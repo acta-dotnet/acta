@@ -200,7 +200,7 @@ The terms for internal structure; where each piece lives is [source layout](../C
 - **Group:** the operations of one subject (Jobs, Schedules, Alerts, ...), with one hand-written facade of one line per operation and the types the group shares. There is no mediator and no layer between facade and handler. *Reason:* a group is a folder, not a boundary; its handlers call what they need directly.
 - **Engine:** `src/Acta/Engine/` runs jobs (workers, execution, recovery, retention, alert projection and delivery, the outbox relay, the catalog deploy) and composes operations by calling their handlers. No operation references the engine. *Reason:* the dependency points one way, so an operation reads on its own.
 - **Adapter:** a project that connects an external technology: the providers, `Acta.Redis`, `Acta.AspNetCore`, `Acta.Dashboard`, `Acta.EntityFrameworkCore`, `Acta.Testing`.
-- **Manifest:** the generated per-assembly type of job descriptors and call factories (`{Namespace}Jobs : IJobManifest`, such as `ShippingJobs`). The word is reserved for that.
+- **Manifest:** the generated per-namespace type of job descriptors and call factories (`{Namespace}Jobs : IJobManifest`, such as `ShippingJobs`). The word is reserved for that.
 - **Public facade:** the consumer surface (`IJobs` and friends), deliberately simpler than the internal structure; the public API never mirrors the folder tree.
 - **Tags follow the shared-substrate model:** each target's owner owns its tag rows by scope, the physical `tags` table is one partitioned substrate, and every write goes through the Tags group's SQL under the ownership map. There is no tag-metadata API in front of it. *Reason:* tags span tenants, namespaces, definitions, and jobs; a boundary around a table all four join would be theatre.
 
@@ -217,7 +217,7 @@ The terms for internal structure; where each piece lives is [source layout](../C
 
 ### Handler contract
 
-- **Two handler attributes and two invocation modes.** `[Job]` and `[Schedule]` (namespace declared once per project by `[assembly: JobNamespace]`; steps have no attribute); callers use `EnqueueAsync` or `ScheduleAsync`, follow the answered `JobHandle` with `WaitAsync`, or do both in one `CallAsync`. *Reason:* the declarative surface stays small.
+- **Two handler attributes and two invocation modes.** `[Job]` and `[Schedule]` (namespace declared once per project by `[assembly: JobNamespace]`, or per class by `[JobNamespace]`, which gives the class's jobs a manifest of their own; steps have no attribute); callers use `EnqueueAsync` or `ScheduleAsync`, follow the answered `JobHandle` with `WaitAsync`, or do both in one `CallAsync`. *Reason:* the declarative surface stays small.
 - **The handler-contract specification lives in [the handler contract](./developer-guide.md#handler-contract)**: shapes, placement, payload inference, exception semantics, diagnostics. *Reason:* one decision record per seam.
 
 ### Tooling

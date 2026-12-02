@@ -28,7 +28,7 @@ see [architecture decisions](./architecture-decisions.md).
 | **Attempt** | One try at the work that counts against retry policy when it fails. `MaxAttempts` is the job's retry budget, and a step retries through it: a step body that throws fails the attempt. Successful executions are recorded but do not consume the budget. |
 | **Status** | The lifecycle-or-outcome code on every entity that has one, named for its table (`jobs_state.job_status_code`, `workers.worker_status_code`, `steps.step_status_code`, `checkpoints.checkpoint_status_code`, ...). The job's `jobs_state` row stores current status; events explain transitions. |
 | **Firing** | One admitted occurrence of a `[Schedule]`, or the occurrences of several schedules due at once coalesced into one, with an envelope naming the contributors: on a permanent job the `sys.firing` checkpoint, on a per-occurrence definition a fresh root. 1:1 with an execution in steady state; the misfire policy decides what happens to occurrences nobody admitted in time. |
-| **Namespace** | The service-owned execution boundary. A worker claims only jobs in its own namespace, and only its recovery pass reclaims their expired leases. One `AddWorker(...)` owns one namespace; a process can host several. A project declares its namespace once, with `[assembly: JobNamespace(...)]`, so namespaces take one project each. The name is permanent: jobs, schedules and keys are stored under it and there is no rename, so name it for the work the service owns, never for an environment or a version. |
+| **Namespace** | The service-owned execution boundary. A worker claims only jobs in its own namespace, and only its recovery pass reclaims their expired leases. One `AddWorker(...)` owns one namespace; a process can host several. A project declares its namespace once, with `[assembly: JobNamespace(...)]`, and a class may declare its own, `[JobNamespace(...)]`, so one project can hold several namespaces. The name is permanent: jobs, schedules and keys are stored under it and there is no rename, so name it for the work the service owns, never for an environment or a version. |
 | **Lane** | An ordered sequence of jobs within a namespace, named at enqueue or on the definition. A lane runs one job at a time, in enqueue order, and the jobs behind its head wait as `Blocked`. See [Lanes](#lanes). |
 | **Tenant** | Optional, validated scope naming the customer / business entity a job is *about*. Registered in the Acta-owned `tenants` catalog by a `TenantName`, a dotted kebab-case name such as `acme-corp` (fold or prefix an external id that is not one) and resolved to `jobs.tenant_id` at enqueue. Audit / query / runtime scope only, not an ownership, claim, or scheduling boundary. |
 | **Provider** | The durable SQL backend. SQL Server and Postgres are the distributed providers; SQLite is the embedded single-node provider used by how-tos, demos, tests, and local exploration. |
@@ -749,8 +749,10 @@ The generator reports these at build time. All are errors unless noted, and an e
 | `ACTA0142` | A duration written with an uppercase or calendar unit; durations use lowercase `ms`, `s`, `m`, `h`, or `d`. |
 | `ACTA0151` | A `catch` in handler code that can take Acta's control flow (a wait, a sleep, a reschedule or a pause ends the attempt by throwing); catch narrower, or rethrow `JobControlException`. |
 | `ACTA0152` | A step, variable, signal, timer, child or group name that can never be valid, so the job would fail on it at once. |
-| `ACTA0153` | Invalid `[assembly: JobNamespace]` name; dotted kebab-case, at most 64 chars, `sys` and the `sys.` prefix reserved for the system namespace. No manifest is generated. |
-| `ACTA0154` | A project with a `[Job]` and no `[assembly: JobNamespace]` line. No manifest is generated. |
+| `ACTA0153` | Invalid `[JobNamespace]` name, on the assembly or a class; dotted kebab-case, at most 64 chars, `sys` and the `sys.` prefix reserved for the system namespace. No manifest is generated. |
+| `ACTA0154` | A project with a `[Job]` and no `[JobNamespace]`, on the assembly or a class. No manifest is generated. |
+| `ACTA0155` | A job whose class, the classes it is nested in, and the assembly declare no namespace, in a project where other classes do. No manifest is generated. |
+| `ACTA0156` | Two namespaces of one project whose manifests take one name once case is ignored, such as `a.b` and `a-b` (`ABJobs`). No manifest is generated. |
 
 Placement on anything but a method (for example a request DTO) is rejected by `[AttributeUsage(AttributeTargets.Method)]` at compile time, not by a diagnostic.
 
@@ -807,9 +809,24 @@ builder.Services.UseActa(j =>
 ```
 
 `AddWorker<TManifest>(...)` declares definitions and schedules for a deploy to write, and a worker row and a claim loop,
-for the namespace the project declares once with `[assembly: JobNamespace("billing")]`. A process that does not run
-handlers registers nothing to enqueue: a generated call such as `BillingJobs.ChargeOrder(order)` carries its
+for the manifest's namespace, which the project declares once with `[assembly: JobNamespace("billing")]`. A process that
+does not run handlers registers nothing to enqueue: a generated call such as `BillingJobs.ChargeOrder(order)` carries its
 namespace and job name.
+
+A class may declare a namespace of its own, which covers its jobs and its nested classes' and gets a manifest of its own,
+so one project can run several workers:
+
+```csharp
+[JobNamespace("cards")]
+public static class CardJobs
+{
+    [Job("charge-card")]
+    public static Task Charge(ChargeCard input, CancellationToken ct) => Task.CompletedTask;
+}
+
+j.AddWorker<BillingJobs>();
+j.AddWorker<CardsJobs>();
+```
 
 When the process that enqueues must not reference the worker's assembly, share a contracts assembly. It holds the
 input record, the two stored names, and a typed call written by hand. It has no `[Job]`, so it declares no namespace:

@@ -7,6 +7,7 @@ namespace Acta.Generators;
 internal sealed record DiscoveredJob(
     string JobName,
     INamedTypeSymbol? HandlerType,
+    DeclaredNamespace? ClassNamespace,
     string MethodName,
     string DurableNamesMember,
     bool IsStaticMethod,

@@ -262,6 +262,26 @@ internal static class ManifestDiagnostics
         helpLinkUri: HelpBase + "acta0154"
     );
 
+    internal static readonly DiagnosticDescriptor UndeclaredClassNamespace = new(
+        id: "ACTA0155",
+        title: "A job's class must declare its namespace when the project declares none",
+        messageFormat: "{0}",
+        category: "Acta",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        helpLinkUri: HelpBase + "acta0155"
+    );
+
+    internal static readonly DiagnosticDescriptor ManifestNameCollision = new(
+        id: "ACTA0156",
+        title: "A project's namespaces must give their manifests distinct names",
+        messageFormat: "{0}",
+        category: "Acta",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        helpLinkUri: HelpBase + "acta0156"
+    );
+
     /// <summary>
     /// ACTA0101: duplicate [Job] name within the manifest.
     /// </summary>
@@ -283,17 +303,17 @@ internal static class ManifestDiagnostics
         );
 
     /// <summary>
-    /// ACTA0153: an [assembly: JobNamespace] name no worker could run in.
+    /// ACTA0153: a [JobNamespace] name, on the assembly or on a class, that no worker could run in.
     /// </summary>
-    public static DiagnosticRecord InvalidJobNamespace(DeclaredNamespace declared) =>
+    public static DiagnosticRecord InvalidJobNamespace(DeclaredNamespace declared, bool onAssembly) =>
         new(
             InvalidNamespace,
-            $"`[assembly: JobNamespace(\"{declared.Name}\")]` is not a valid namespace name. Names are dotted kebab-case (`[a-z][a-z0-9-]*` segments joined by `.`, no trailing dash), at most 64 chars; `sys` and the `sys.` prefix are reserved for the system namespace.",
+            $"`[{(onAssembly ? "assembly: " : "")}JobNamespace(\"{declared.Name}\")]` is not a valid namespace name. Names are dotted kebab-case (`[a-z][a-z0-9-]*` segments joined by `.`, no trailing dash), at most 64 chars; `sys` and the `sys.` prefix are reserved for the system namespace.",
             declared.Location.ToLocation()
         );
 
     /// <summary>
-    /// ACTA0154: a project with jobs and no [assembly: JobNamespace], reported at one of its jobs.
+    /// ACTA0154: a project with jobs and no [JobNamespace] on its assembly or on a class of a job, reported at one of its jobs.
     /// </summary>
     public static DiagnosticRecord UndeclaredJobNamespace(DiscoveredJob job) =>
         new(
