@@ -756,6 +756,12 @@ PostgreSQL:
   index entries earlier claims left, so an open transaction no longer slows it, but vacuum cannot
   reclaim those rows until the oldest transaction that can still see them ends, and `jobs_state` grows
   meanwhile.
+- Prepared statements are a setting of the connection string, not of the server. Acta sends the same
+  statements again and again, so Npgsql can prepare each one once per connection. It does so when the
+  connection string says `Max Auto Prepare=32;Auto Prepare Min Usages=2`; the default is off. In our
+  measurement a backlog drained about a tenth faster with it, and latency at the tested rates did not
+  change. Leave it off behind PgBouncer in transaction mode unless the PgBouncer is 1.21 or later with
+  `max_prepared_statements` set.
 
 SQL Server:
 
