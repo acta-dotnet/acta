@@ -117,7 +117,11 @@ public sealed class RegisterLedgerSpec : LedgerSpecBase
         Assert.DoesNotContain(refused.Lines, l => l.StartsWith("ledger ", StringComparison.Ordinal));
         Assert.DoesNotContain(dryRun.Lines, l => l.StartsWith("ledger ", StringComparison.Ordinal));
         Assert.Empty(await ReadLedgersAsync(ct));
-        await using var provider = Build(j => j.AddWorker<DurableNamesFirstManifest>(Unique("answer")), First, ContractDriftMode.Fail);
+        await using var provider = Build(
+            j => j.OverrideNamespace<DurableNamesFirstManifest>(Unique("answer")).AddWorker<DurableNamesFirstManifest>(),
+            First,
+            ContractDriftMode.Fail
+        );
         var (ledger, _) = await provider.GetRequiredService<CatalogDeployer>().DeployAsync(force: false, dryRun: true, ct);
         Assert.Null(ledger);
         Assert.Null(provider.GetRequiredService<LedgerRegistry>().Current);
@@ -130,7 +134,11 @@ public sealed class RegisterLedgerSpec : LedgerSpecBase
         Assert.SkipWhen(Db.Provider == DbProvider.Sqlite, "SQLite names no lock: its deploy transaction holds the one write lock.");
         var ct = TestContext.Current.CancellationToken;
         Assert.Equal(0, (await DeployAsync(Unique("first"), ledgerName: null, ct)).ExitCode);
-        await using var provider = Build(j => j.AddWorker<DurableNamesFirstManifest>(Unique("holder")), First, ContractDriftMode.Fail);
+        await using var provider = Build(
+            j => j.OverrideNamespace<DurableNamesFirstManifest>(Unique("holder")).AddWorker<DurableNamesFirstManifest>(),
+            First,
+            ContractDriftMode.Fail
+        );
         await using var connection = await Db.OpenConnectionAsync(ct);
         await using var holder = await connection.BeginTransactionAsync(ct);
         await new AcquireSchemaLockHandler(
@@ -166,7 +174,13 @@ public sealed class RegisterLedgerSpec : LedgerSpecBase
         Assert.Single(await ReadLedgersAsync(ct));
 
         await Db.From<LedgerEntity>().Where(l => l.Id > 0).DeleteAsync(ct);
-        await using (var start = Build(j => j.AddWorker<DurableNamesFirstManifest>(ns), First, ContractDriftMode.Fail))
+        await using (
+            var start = Build(
+                j => j.OverrideNamespace<DurableNamesFirstManifest>(ns).AddWorker<DurableNamesFirstManifest>(),
+                First,
+                ContractDriftMode.Fail
+            )
+        )
         {
             await start.GetRequiredService<CatalogDeployer>().DeployUnrecordedAsync(ct);
         }

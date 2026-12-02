@@ -99,7 +99,7 @@ public sealed class JsonMetadataValidatorTests
     {
         using var services = new ScriptedSession(static call => throw new NotSupportedException(call.Stem)).Services(acta =>
         {
-            acta.BindNamespace<TestJobsManifest>("billing");
+            acta.OverrideNamespace<TestJobsManifest>("billing");
             acta.Services.AddSingleton<IJobPayloadSerializer>(new JsonJobPayloadSerializer(ReflectionFree));
         });
 
@@ -123,7 +123,7 @@ public sealed class JsonMetadataValidatorTests
     {
         var ex = await Assert.ThrowsAsync<OptionsValidationException>(() =>
             ActaTestHost.StartAsync(
-                (j, _) => j.UseSqliteEphemeral().BindNamespace<TestJobsManifest>("billing"),
+                (j, _) => j.UseSqliteEphemeral().OverrideNamespace<TestJobsManifest>("billing"),
                 new ActaTestHostOptions
                 {
                     ConfigureServices = s => s.AddOptions<UnreadOptions>().Validate(_ => false, "refused at start").ValidateOnStart(),

@@ -8,9 +8,9 @@ namespace Acta;
 public class JobEnqueueOptions
 {
     /// <summary>
-    /// Namespace to enqueue into, in place of the one a generated call carries or the one a bare input's job is found
-    /// in. A bare input whose type has a job in more than one namespace needs it: when <c>null</c> such an input is
-    /// refused as ambiguous.
+    /// Namespace to enqueue into, in place of the one a generated call or a bare input's job goes to, the container's
+    /// <c>OverrideNamespace</c> included. A bare input whose type has a job in more than one namespace needs it: when
+    /// <c>null</c> such an input is refused as ambiguous. A caller with no manifest to override names the namespace here.
     /// </summary>
     public string? JobNamespace { get; init; }
 

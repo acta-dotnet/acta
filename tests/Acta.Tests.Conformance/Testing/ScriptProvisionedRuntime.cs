@@ -52,7 +52,9 @@ public static class ScriptProvisionedRuntime
             (j, s) =>
             {
                 applyProvider(j, s);
-                j.AddWorker<JobsOf<TSpec>>(Namespace, w =>
+                j.OverrideNamespace<JobsOf<TSpec>>(Namespace);
+                j.OverrideNamespace<TestJobsManifest>(Namespace);
+                j.AddWorker<JobsOf<TSpec>>(w =>
                 {
                     w.OwnerTeam = "test";
                     w.Description = nameof(ScriptProvisionedRuntime);

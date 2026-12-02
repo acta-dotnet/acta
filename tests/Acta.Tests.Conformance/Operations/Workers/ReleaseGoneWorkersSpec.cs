@@ -166,7 +166,9 @@ public sealed class ReleaseGoneWorkersSpec : ActaRuntimeTestBase<ConformanceFixt
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.AddWorker<JobsOf<ReleaseGoneWorkersSpec>>(TestNamespace, w =>
+            j.OverrideNamespace<JobsOf<ReleaseGoneWorkersSpec>>(TestNamespace);
+            j.OverrideNamespace<TestJobsManifest>(TestNamespace);
+            j.AddWorker<JobsOf<ReleaseGoneWorkersSpec>>(w =>
             {
                 w.OwnerTeam = "test";
                 w.Description = GetType().FullName;

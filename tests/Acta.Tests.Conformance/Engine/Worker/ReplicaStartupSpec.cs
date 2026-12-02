@@ -65,7 +65,9 @@ public sealed class ReplicaStartupSpec : ActaTestBase<ConformanceFixture>
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.AddWorker<JobsOf<ReplicaStartupSpec>>(ns, w =>
+            j.OverrideNamespace<JobsOf<ReplicaStartupSpec>>(ns);
+            j.OverrideNamespace<TestJobs.TestJobsManifest>(ns);
+            j.AddWorker<JobsOf<ReplicaStartupSpec>>(w =>
             {
                 w.OwnerTeam = "test";
                 w.Description = $"replica-{index}";

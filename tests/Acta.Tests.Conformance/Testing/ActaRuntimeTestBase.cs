@@ -5,7 +5,7 @@ namespace Acta.Tests.Conformance.Testing;
 
 /// <summary>
 /// Base for WorkerRuntime-level specs. Declares a worker for <typeparamref name="TManifest"/> under the per-test
-/// namespace via the internal namespace binding, then deploys that catalog and calls
+/// namespace, which overrides the one it declares, then deploys that catalog and calls
 /// <see cref="WorkerRuntime.InitializeAsync"/> in <see cref="AfterInitializeAsync"/>. The poll loop
 /// (<see cref="WorkerRuntime.RunLoopAsync"/>) is opt-in - catalog tests only need the deploy and
 /// <see cref="WorkerRuntime.InitializeAsync"/>; execution specs call <see cref="WorkerRuntime.RunOnceAsync"/>
@@ -20,8 +20,8 @@ public abstract class ActaRuntimeTestBase<TFixture, TManifest> : ActaTestBase<TF
     protected IJobs Jobs => Services.GetRequiredService<IJobs>();
 
     /// <summary>
-    /// When <c>true</c> (default), the test base calls <c>j.AddWorker&lt;TManifest&gt;(TestNamespace)</c> so the runtime writes
-    /// a <c>workers</c> row on <c>InitializeAsync</c> and <c>RunOnceAsync</c> is callable.
+    /// When <c>true</c> (default), the test base runs a worker for <typeparamref name="TManifest"/> in <c>TestNamespace</c>
+    /// so the runtime writes a <c>workers</c> row on <c>InitializeAsync</c> and <c>RunOnceAsync</c> is callable.
     /// Override to <c>false</c> in enqueue-only specs.
     /// </summary>
     protected virtual bool RunAsWorker => true;
@@ -54,16 +54,18 @@ public abstract class ActaRuntimeTestBase<TFixture, TManifest> : ActaTestBase<TF
             Fixture.ApplyProvider(j, Schema.SchemaName);
             if (RunAsWorker)
             {
-                j.AddWorker<TManifest>(testNamespace, w =>
+                j.OverrideNamespace<TManifest>(testNamespace);
+                j.AddWorker<TManifest>(w =>
                 {
                     w.OwnerTeam = "test";
                     w.Description = GetType().FullName;
                 });
                 if (typeof(TManifest).IsGenericType && typeof(TManifest).GetGenericTypeDefinition() == typeof(JobsOf<>))
                 {
-                    // A typed enqueue of a test job resolves among the bound manifests, so the host binds the whole test
-                    // manifest here: every test job routes here, and only the ones the spec names are deployed.
-                    j.BindNamespace<TestJobs.TestJobsManifest>(testNamespace);
+                    // A typed enqueue of a test job would find it both here and in the namespace the test manifest
+                    // declares, so the host moves the whole test manifest here: every test job routes here, and only the
+                    // ones the spec names are deployed.
+                    j.OverrideNamespace<TestJobs.TestJobsManifest>(testNamespace);
                 }
             }
         });
@@ -117,7 +119,8 @@ public abstract class ActaRuntimeTestBase<TFixture, TManifest> : ActaTestBase<TF
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.AddWorker<TBuildManifest>(TestNamespace, w =>
+            j.OverrideNamespace<TBuildManifest>(TestNamespace);
+            j.AddWorker<TBuildManifest>(w =>
             {
                 w.OwnerTeam = "test";
                 w.Description = GetType().FullName + ":" + tag;

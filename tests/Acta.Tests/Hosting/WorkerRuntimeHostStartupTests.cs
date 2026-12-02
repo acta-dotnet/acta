@@ -39,7 +39,8 @@ public sealed class WorkerRuntimeHostStartupTests
                     o.ConnectionString = connectionString;
                     o.MigrateOnStartup = true;
                 });
-                j.AddWorker<TestJobs.TestJobsManifest>(WorkerNamespace, w => w.OwnerTeam = "test");
+                j.OverrideNamespace<TestJobs.TestJobsManifest>(WorkerNamespace);
+                j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
                 j.Services.AddSingleton<IProviderBootstrap>(_ => extra = new CatalogReadingBootstrap(connectionString));
             });
             // The framework's recurring slots would be claimable while the loop runs; this test is about
@@ -81,7 +82,8 @@ public sealed class WorkerRuntimeHostStartupTests
             services.UseActa(j =>
             {
                 j.UseSqlite(o => o.ConnectionString = connectionString);
-                j.AddWorker<TestJobs.TestJobsManifest>(WorkerNamespace, w => w.OwnerTeam = "test");
+                j.OverrideNamespace<TestJobs.TestJobsManifest>(WorkerNamespace);
+                j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
             });
             services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
             await using var provider = services.BuildServiceProvider(validateScopes: true);
@@ -129,7 +131,8 @@ public sealed class WorkerRuntimeHostStartupTests
                     o.ConnectionString = connectionString;
                     o.MigrateOnStartup = true;
                 });
-                j.AddWorker<TestJobs.TestJobsManifest>(WorkerNamespace, w => w.OwnerTeam = "test");
+                j.OverrideNamespace<TestJobs.TestJobsManifest>(WorkerNamespace);
+                j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
             });
             services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
             services.AddSingleton(logging.CreateLogger<WorkerRuntimeHost>());

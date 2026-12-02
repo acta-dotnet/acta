@@ -13,7 +13,7 @@ public sealed class OutboxRelayBuilderTests
     private static OutboxRelayRegistration? Register(Action<IWorkerBuilder> configure)
     {
         var jb = new ActaBuilder(new ServiceCollection());
-        jb.AddWorker<TestJobs.TestJobsManifest>("relay-ns", configure);
+        jb.AddWorker<TestJobs.TestJobsManifest>(configure);
         return jb.Workers.Single().Relay;
     }
 

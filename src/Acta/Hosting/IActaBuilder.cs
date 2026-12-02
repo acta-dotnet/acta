@@ -26,13 +26,24 @@ public interface IActaBuilder
     IActaBuilder ConfigureOptions(Action<JobsOptions> configure);
 
     /// <summary>
-    /// Declare a worker for the namespace <typeparamref name="TManifest"/> declares (its <see cref="JobNamespaceAttribute"/>);
-    /// <paramref name="configure"/> sets its alert channels, outbox relay, owner team and description.
-    /// A deploy (<c>jobs deploy</c> or a development start) writes the <c>namespaces</c> row and the manifest's
-    /// <c>definitions</c> and schedules; the worker's start writes its <c>workers</c> row and refuses a namespace nothing
-    /// deployed. A process hosts one worker per namespace, and a second for one throws. Enqueueing registers nothing.
+    /// Declare a worker for the namespace <typeparamref name="TManifest"/> declares (its <see cref="JobNamespaceAttribute"/>),
+    /// or the one <see cref="OverrideNamespace{TManifest}"/> names; <paramref name="configure"/> sets its alert channels,
+    /// outbox relay, owner team and description. A deploy (<c>jobs deploy</c> or a development start) writes the
+    /// <c>namespaces</c> row and the manifest's <c>definitions</c> and schedules; the worker's start writes its
+    /// <c>workers</c> row and refuses a namespace nothing deployed. A process hosts one worker per namespace, and
+    /// <c>UseActa</c> throws on a second for one. Enqueueing registers nothing.
     /// </summary>
     IActaBuilder AddWorker<TManifest>(Action<IWorkerBuilder>? configure = null)
+        where TManifest : class, IJobManifest;
+
+    /// <summary>
+    /// Run <typeparamref name="TManifest"/>'s jobs under <paramref name="jobNamespace"/> in this container instead of the
+    /// namespace it declares: its worker runs there, and its generated calls and inputs enqueue there. Every container
+    /// that enqueues to those jobs states the same override, and a call's <see cref="JobEnqueueOptions.JobNamespace"/>
+    /// still wins. The name is trimmed, lowercased and checked as every namespace is. One per manifest per container: the
+    /// same name again changes nothing, and another throws <see cref="InvalidOperationException"/>.
+    /// </summary>
+    IActaBuilder OverrideNamespace<TManifest>(string jobNamespace)
         where TManifest : class, IJobManifest;
 
     /// <summary>

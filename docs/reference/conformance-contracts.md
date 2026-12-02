@@ -3274,6 +3274,11 @@
 - **Guarantees:**
   - The server records no deadlock during the run
 
+### A namespace override lets test hosts share a schema and run only their own jobs
+- **Contract:** A host that overrides a manifest's namespace runs its worker and enqueues its calls and inputs there, so hosts on one schema each run only their own jobs.
+- **Guarantees:**
+  - Two hosts on one schema, each with its own override, each run only the job it enqueued
+
 ### The test host's fast-forward helpers make only the named job's wait due
 - **Contract:** IActaTestHost makes a parked timer, bounded wait, or schedule due at once, admits a due schedule in one pass, and refuses a wait with no deadline.
 - **Guarantees:**

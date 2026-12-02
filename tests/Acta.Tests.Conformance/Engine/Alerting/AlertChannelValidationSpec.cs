@@ -60,7 +60,9 @@ public sealed class AlertChannelValidationSpec : ActaTestBase<ConformanceFixture
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.AddWorker<JobsOf<AlertChannelValidationSpec>>(namespaceName, configureOpsChannel);
+            j.OverrideNamespace<JobsOf<AlertChannelValidationSpec>>(namespaceName);
+            j.OverrideNamespace<TestJobs.TestJobsManifest>(namespaceName);
+            j.AddWorker<JobsOf<AlertChannelValidationSpec>>(configureOpsChannel);
         });
         services.Configure<JobsOptions>(o =>
         {

@@ -24,7 +24,9 @@ public sealed class OutboxRelayDispatchSpec : ActaRuntimeTestBase<ConformanceFix
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.AddWorker<JobsOf<OutboxRelayDispatchSpec>>(testNamespace, w =>
+            j.OverrideNamespace<JobsOf<OutboxRelayDispatchSpec>>(testNamespace);
+            j.OverrideNamespace<TestJobs.TestJobsManifest>(testNamespace);
+            j.AddWorker<JobsOf<OutboxRelayDispatchSpec>>(w =>
             {
                 w.OwnerTeam = "test";
                 w.Description = GetType().FullName;

@@ -56,7 +56,7 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
             {
                 if (ns is not null)
                 {
-                    j.AddWorker<DurableNamesFirstManifest>(ns);
+                    j.OverrideNamespace<DurableNamesFirstManifest>(ns).AddWorker<DurableNamesFirstManifest>();
                 }
 
                 Name(j.Services, ledgerName);
@@ -93,7 +93,7 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
                 Name(j.Services, ledgerName);
                 if (ns is not null)
                 {
-                    j.AddWorker<DurableNamesFirstManifest>(ns);
+                    j.OverrideNamespace<DurableNamesFirstManifest>(ns).AddWorker<DurableNamesFirstManifest>();
                 }
             },
             new ActaTestHostOptions

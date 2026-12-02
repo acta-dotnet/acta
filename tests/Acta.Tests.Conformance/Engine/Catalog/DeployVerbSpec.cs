@@ -80,11 +80,19 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
         CancellationToken ct,
         params string[] args
     )
-        where TManifest : class, IJobManifest => RunAsync(j => j.AddWorker<TManifest>(ns, w =>
-                {
-                    w.OwnerTeam = "billing";
-                    w.Description = "Invoices";
-                }), version, ct, args);
+        where TManifest : class, IJobManifest =>
+        RunAsync(
+            j =>
+                j.OverrideNamespace<TManifest>(ns)
+                    .AddWorker<TManifest>(w =>
+                    {
+                        w.OwnerTeam = "billing";
+                        w.Description = "Invoices";
+                    }),
+            version,
+            ct,
+            args
+        );
 
     private async Task<(int ExitCode, string Output, string Error)> RunAsync(
         Action<IActaBuilder> declare,
@@ -326,8 +334,8 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
         var (exitCode, _, error) = await RunAsync(
             j =>
             {
-                j.AddWorker<DeploySecondManifest>(written);
-                j.AddWorker<CalendarScheduleManifest>(failing);
+                j.OverrideNamespace<DeploySecondManifest>(written).AddWorker<DeploySecondManifest>();
+                j.OverrideNamespace<CalendarScheduleManifest>(failing).AddWorker<CalendarScheduleManifest>();
             },
             Second,
             ct,
@@ -365,8 +373,8 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
         var (exitCode, output, error) = await RunAsync(
             j =>
             {
-                j.AddWorker<DeployFirstManifest>(ahead);
-                j.AddWorker<DeployFirstManifest>(fresh);
+                j.OverrideNamespace<DeployFirstManifest>(ahead).AddWorker<DeployFirstManifest>();
+                j.OverrideNamespace<CopyOf<DeployFirstManifest>>(fresh).AddWorker<CopyOf<DeployFirstManifest>>();
             },
             First,
             ct,
@@ -385,8 +393,8 @@ public sealed class DeployVerbSpec : ActaStorageTestBase<ConformanceFixture>
         var (nextExitCode, _, nextError) = await RunAsync(
             j =>
             {
-                j.AddWorker<DeploySecondManifest>(ahead);
-                j.AddWorker<DeploySecondManifest>(fresh);
+                j.OverrideNamespace<DeploySecondManifest>(ahead).AddWorker<DeploySecondManifest>();
+                j.OverrideNamespace<CopyOf<DeploySecondManifest>>(fresh).AddWorker<CopyOf<DeploySecondManifest>>();
             },
             third,
             ct,

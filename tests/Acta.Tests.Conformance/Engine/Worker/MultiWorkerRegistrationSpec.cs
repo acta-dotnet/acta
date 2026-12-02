@@ -29,11 +29,14 @@ public sealed class MultiWorkerRegistrationSpec : ActaTestBase<ConformanceFixtur
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            foreach (var ns in Namespaces)
-            {
-                j.AddWorker<JobsOf<MultiWorkerRegistrationSpec>>(ns, w => w.OwnerTeam = "test");
-            }
+            // A container overrides a manifest's namespace once, so each worker runs a manifest type of its own.
+            Run<JobsOf<MultiWorkerRegistrationSpec>>(j, Namespaces[0]);
+            Run<CopyOf<JobsOf<MultiWorkerRegistrationSpec>>>(j, Namespaces[1]);
+            Run<CopyOf<CopyOf<JobsOf<MultiWorkerRegistrationSpec>>>>(j, Namespaces[2]);
         });
+
+        static void Run<TManifest>(IActaBuilder j, string ns)
+            where TManifest : class, IJobManifest => j.OverrideNamespace<TManifest>(ns).AddWorker<TManifest>(w => w.OwnerTeam = "test");
     }
 
     protected override async ValueTask AfterInitializeAsync()

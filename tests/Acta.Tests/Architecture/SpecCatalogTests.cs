@@ -7,8 +7,8 @@ namespace Acta.Tests.Architecture;
 /// <summary>
 /// A conformance test deploys its catalog into a namespace of its own, so a spec that took every test job would write
 /// them all for each fact. A spec names the test jobs it deploys with <c>[Deploys]</c> and takes
-/// <c>JobsOf&lt;TSpec&gt;</c> as its manifest. The whole test manifest is only ever bound to a namespace for routing
-/// (<c>BindNamespace</c>), which writes nothing.
+/// <c>JobsOf&lt;TSpec&gt;</c> as its manifest. The whole test manifest is only ever moved to a namespace for routing
+/// (<c>OverrideNamespace</c>), which writes nothing.
 /// </summary>
 public sealed partial class SpecCatalogTests
 {
@@ -33,7 +33,9 @@ public sealed partial class SpecCatalogTests
         );
     }
 
-    // The test manifest as a type argument anywhere but a BindNamespace, or its descriptors handed on whole.
-    [GeneratedRegex(@"(?<!BindNamespace)(?:<|,\s*)(?:TestJobs\.)?TestJobsManifest\s*>|TestJobsManifest\.Descriptors\.Descriptors\s*[,)]")]
+    // The test manifest as a type argument anywhere but an OverrideNamespace, or its descriptors handed on whole.
+    [GeneratedRegex(
+        @"(?<!OverrideNamespace)(?:<|,\s*)(?:TestJobs\.)?TestJobsManifest\s*>|TestJobsManifest\.Descriptors\.Descriptors\s*[,)]"
+    )]
     private static partial Regex WholeManifest();
 }

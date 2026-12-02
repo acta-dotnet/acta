@@ -113,23 +113,25 @@ internal static class RuntimeHost
                 {
                     if (ns == "verify" && Environment.GetEnvironmentVariable("ACTA_VERIFY_FIXTURE") == "incompatible")
                     {
-                        j.AddWorker<IncompatibleFixtureJobs>(ns);
+                        j.AddWorker<IncompatibleFixtureJobs>();
                     }
                     else if (ns == "verify" && Environment.GetEnvironmentVariable("ACTA_VERIFY_OUTBOX_SOURCE") is { } source)
                     {
-                        j.AddWorker<VerifyJobs>(ns, w => w.AddOutboxRelay("verify-source", o => o.UseSqlite(source)));
+                        j.AddWorker<VerifyJobs>(w => w.AddOutboxRelay("verify-source", o => o.UseSqlite(source)));
+                    }
+                    else if (ns == "verify-other")
+                    {
+                        j.AddWorker<VerifyOtherJobs>();
+                    }
+                    else if (ns == "verify-2")
+                    {
+                        j.AddWorker<VerifySecondJobs>();
                     }
                     else
                     {
-                        j.AddWorker<VerifyJobs>(ns);
+                        j.OverrideNamespace<VerifyJobs>(ns).AddWorker<VerifyJobs>();
                     }
                 }
-            }
-            else
-            {
-                j.BindNamespace<VerifyJobs>("verify");
-                j.BindNamespace<VerifyJobs>("verify-other");
-                j.BindNamespace<VerifyJobs>("verify-2");
             }
         });
         var host = builder.Build();
@@ -178,5 +180,17 @@ internal static class RuntimeHost
                 inner.Dispose();
             }
         }
+    }
+
+    /// <summary>The verify jobs declared under <c>verify-other</c>: a container runs one manifest type in one namespace.</summary>
+    private sealed class VerifyOtherJobs : IJobManifest
+    {
+        public static JobDescriptorManifest Descriptors { get; } = VerifyJobs.Descriptors with { JobNamespace = "verify-other" };
+    }
+
+    /// <summary>The verify jobs declared under <c>verify-2</c>, for the same reason.</summary>
+    private sealed class VerifySecondJobs : IJobManifest
+    {
+        public static JobDescriptorManifest Descriptors { get; } = VerifyJobs.Descriptors with { JobNamespace = "verify-2" };
     }
 }

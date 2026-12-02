@@ -28,7 +28,8 @@ public sealed class ActaTestHostSchemaTests
                         o.ConnectionString = connectionString;
                         o.MigrateOnStartup = true;
                     });
-                    j.AddWorker<TestJobs.TestJobsManifest>("host-schema", w => w.OwnerTeam = "test");
+                    j.OverrideNamespace<TestJobs.TestJobsManifest>("host-schema");
+                    j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
                 },
                 new ActaTestHostOptions { ConfigureServices = s => s.Configure<JobsOptions>(o => o.RunSystemJobs = false) },
                 ct

@@ -1,15 +1,53 @@
+using System.Collections.Immutable;
+
 namespace Acta;
 
 /// <summary>
 /// Builds what the typed <see cref="IJobs"/> overloads pass on, and decodes what they read back. An enqueue request
 /// resolves the route, serializes the input, and folds the options on; a None-format input carries
 /// <see cref="JobPayload.None"/> with no serializer round-trip. A signal value serializes as JSON, and a typed read
-/// decodes through its payload's own format. A container that binds no namespace (<paramref name="bound"/> null)
-/// routes by the manifests the process has loaded.
+/// decodes through its payload's own format. It routes by the manifests the process has loaded and by
+/// <paramref name="held"/>, the ones a container overrides or runs a worker for, each of those under the name given there.
 /// </summary>
-internal sealed class JobRequestRouting(IJobPayloadSerializerRegistry serializers, JobRouteRegistry? bound = null)
+internal sealed class JobRequestRouting(
+    IJobPayloadSerializerRegistry serializers,
+    IReadOnlyList<(Type Manifest, string JobNamespace, JobDescriptorManifest Descriptors)>? held = null
+)
 {
-    private JobRouteRegistry Routes => bound ?? JobManifestRegistry.Routes;
+    private LoadedRoutes? _routes;
+
+    /// <summary>
+    /// The jobs this routing knows. One that holds nothing reads the registry the process already built, which matters
+    /// to an EF Core outbox made anew for each scope; one that holds manifests builds its own once, and again when the
+    /// process has loaded another manifest since.
+    /// </summary>
+    public JobRouteRegistry Routes
+    {
+        get
+        {
+            var loaded = JobManifestRegistry.Loaded;
+            if (held is not { Count: > 0 })
+            {
+                return loaded.Routes;
+            }
+
+            var routes = Volatile.Read(ref _routes);
+            if (routes is null || !ReferenceEquals(routes.Loaded, loaded.Manifests))
+            {
+                var registry = JobRouteRegistry.Of(
+                    loaded
+                        .Manifests.Where(m => !held.Any(h => h.Manifest == m.Manifest))
+                        .Select(m => (m.Descriptors.JobNamespace, m.Descriptors))
+                        .Concat(held.Select(h => (h.JobNamespace, h.Descriptors)))
+                );
+                routes = new LoadedRoutes(loaded.Manifests, registry);
+                Volatile.Write(ref _routes, routes);
+            }
+            return routes.Routes;
+        }
+    }
+
+    private sealed record LoadedRoutes(ImmutableList<(Type Manifest, JobDescriptorManifest Descriptors)> Loaded, JobRouteRegistry Routes);
 
     /// <summary>
     /// The request for an input whose CLR type maps to exactly one job. A generated call passed as the input, as a call
@@ -49,15 +87,15 @@ internal sealed class JobRequestRouting(IJobPayloadSerializerRegistry serializer
 
     /// <summary>
     /// The request for a contract's route. <c>JobEnqueueOptions.JobNamespace</c> sends it to the same-named job in that
-    /// namespace; a container that binds the manifest's namespace sends it where it binds it. A default call is refused
-    /// here rather than by an incidental NullReferenceException downstream.
+    /// namespace; a container that overrides the manifest's namespace sends it there. A default call is refused here
+    /// rather than by an incidental NullReferenceException downstream.
     /// </summary>
     internal EnqueueJobRequest FromContract<TInput>(JobRoute route, TInput input, JobEnqueueOptions? options)
     {
         route.ThrowIfUninitialized();
         ArgumentNullException.ThrowIfNull(input);
 
-        var jobNamespace = options?.JobNamespace ?? (bound is null ? route.Namespace : bound.Bind(route.Namespace, route.JobName));
+        var jobNamespace = options?.JobNamespace ?? Routes.Bind(route.Namespace, route.JobName);
         return Request(jobNamespace, route.JobName, Serialize(route.InputFormat, input), options);
     }
 

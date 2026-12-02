@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.ComponentModel;
 
 namespace Acta;
@@ -11,7 +12,7 @@ namespace Acta;
 public static class JobManifestRegistry
 {
     private static readonly Lock s_gate = new();
-    private static JobRouteRegistry s_routes = JobRouteRegistry.Empty;
+    private static LoadedManifests s_loaded = new([], JobRouteRegistry.Empty);
 
     /// <summary>Adds <typeparamref name="TManifest"/>'s jobs under the namespace it declares; a repeat adds nothing.</summary>
     public static void Register<TManifest>()
@@ -20,10 +21,25 @@ public static class JobManifestRegistry
         var manifest = TManifest.Descriptors;
         lock (s_gate)
         {
-            Volatile.Write(ref s_routes, s_routes.With(manifest.JobNamespace, manifest));
+            var manifests = s_loaded.Manifests;
+            if (!manifests.Exists(m => m.Manifest == typeof(TManifest)))
+            {
+                manifests = manifests.Add((typeof(TManifest), manifest));
+                var routes = JobRouteRegistry.Of(manifests.Select(m => (m.Descriptors.JobNamespace, m.Descriptors)));
+                Volatile.Write(ref s_loaded, new LoadedManifests(manifests, routes));
+            }
         }
     }
 
-    /// <summary>The jobs registered so far, which a container that binds no namespace of its own routes by.</summary>
-    internal static JobRouteRegistry Routes => Volatile.Read(ref s_routes);
+    /// <summary>What is registered so far; every container routes by it.</summary>
+    internal static LoadedManifests Loaded => Volatile.Read(ref s_loaded);
+
+    /// <summary>
+    /// The registered manifests, by type, in the order they registered, and their jobs under the namespaces they declare.
+    /// The routes are built once per registration, so a caller that holds no manifest of its own builds nothing.
+    /// </summary>
+    internal sealed record LoadedManifests(
+        ImmutableList<(Type Manifest, JobDescriptorManifest Descriptors)> Manifests,
+        JobRouteRegistry Routes
+    );
 }

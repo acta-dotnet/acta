@@ -447,6 +447,8 @@ public sealed class ManifestClassNamespaceTests
             );
             try
             {
+                // The module initializer, not the two AddWorker lines, is what put both in the process's registry.
+                Assert.All(manifests, m => Assert.Contains(JobManifestRegistry.Loaded.Manifests, r => r.Manifest == m.Manifest));
                 foreach (var (manifest, jobNamespace) in manifests)
                 {
                     var job = await host.Jobs.EnqueueAsync((JobCall<NoInput>)manifest.GetMethod("Sync")!.Invoke(null, null)!, ct: ct);

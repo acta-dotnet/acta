@@ -272,7 +272,8 @@ public sealed class LedgerAddressEndpointTests
                     o.ConnectionString = new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString;
                     o.LedgerName = ledgerName;
                 });
-                j.AddWorker<TestJobs.TestJobsManifest>(Namespace, w => w.OwnerTeam = "test");
+                j.OverrideNamespace<TestJobs.TestJobsManifest>(Namespace);
+                j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
             });
         }
         finally
@@ -386,7 +387,8 @@ public sealed class LedgerAddressEndpointTests
             });
             if (worker)
             {
-                j.AddWorker<TestJobs.TestJobsManifest>(Namespace, w => w.OwnerTeam = "test");
+                j.OverrideNamespace<TestJobs.TestJobsManifest>(Namespace);
+                j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
             }
         });
         builder.Services.Configure<JobsOptions>(o => o.RunSystemJobs = false);

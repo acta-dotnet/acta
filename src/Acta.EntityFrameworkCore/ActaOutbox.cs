@@ -6,10 +6,14 @@ namespace Acta.EntityFrameworkCore;
 
 /// <summary>
 /// The outbox a context configured with <c>UseActaOutbox</c> stages into: the table, and the insert of the provider
-/// package that stages on the context's connection. A staged call goes where <c>IJobs</c> would enqueue it, and where a
-/// test binds its manifest when <paramref name="bound"/> is set.
+/// package that stages on the context's connection. A staged call goes where <c>IJobs</c> would enqueue it, a manifest of
+/// <paramref name="overridden"/> under its override.
 /// </summary>
-internal sealed class ActaOutbox(string table, string? schema, JobRouteRegistry? bound)
+internal sealed class ActaOutbox(
+    string table,
+    string? schema,
+    IReadOnlyList<(Type Manifest, string JobNamespace, JobDescriptorManifest Descriptors)> overridden
+)
 {
     /// <summary>The serializers the outbox writes inputs with: JSON with Acta's default options, and bytes; neither needs a container.</summary>
     private static readonly JobPayloadSerializerRegistry Payloads = new([
@@ -17,7 +21,7 @@ internal sealed class ActaOutbox(string table, string? schema, JobRouteRegistry?
         BytesJobPayloadSerializer.Default,
     ]);
 
-    private readonly JobRequestRouting _routing = new(Payloads, bound);
+    private readonly JobRequestRouting _routing = new(Payloads, overridden);
 
     /// <summary>
     /// Checks a staged job now and answers the insert the save runs. A call built now is checked by its own route. A call
@@ -50,7 +54,7 @@ internal sealed class ActaOutbox(string table, string? schema, JobRouteRegistry?
         {
             Admit(name, call().Route);
         }
-        else if ((bound ?? JobManifestRegistry.Routes).RoutesTaking(builtAtSave) is { Count: > 0 } taking && !taking.Any(Writes))
+        else if (_routing.Routes.RoutesTaking(builtAtSave) is { Count: > 0 } taking && !taking.Any(Writes))
         {
             Admit(name, taking[0]);
         }

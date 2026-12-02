@@ -18,20 +18,20 @@ public sealed class OutboxRelayWiringTests
         services.UseActa(j =>
         {
             j.UseSqlite(o => o.ConnectionString = "Data Source=ledger.db");
-            j.AddWorker<TestManifest>("relay-ns-a", w => w.AddOutboxRelay("src-a", s =>
+            j.AddWorker<RelayAManifest>(w => w.AddOutboxRelay("src-a", s =>
                 {
                     s.Table = "acta_outbox_a";
                     s.QuarantineThreshold = 3;
                     s.UseSqlite("Data Source=source-a.db");
                 }));
-            j.AddWorker<TestManifest>("relay-ns-b", w => w.AddOutboxRelay("src-b", s =>
+            j.AddWorker<RelayBManifest>(w => w.AddOutboxRelay("src-b", s =>
                 {
                     s.Table = "acta_outbox_b";
                     s.QuarantineThreshold = 7;
                     s.UseSqlite("Data Source=source-b.db");
                 }));
             // A third namespace with no relay must never appear in the registry.
-            j.AddWorker<TestManifest>("plain-ns");
+            j.AddWorker<PlainManifest>();
         });
         return services.BuildServiceProvider();
     }
@@ -79,8 +79,18 @@ public sealed class OutboxRelayWiringTests
         Assert.Throws<InvalidOperationException>(() => registry.Registration("plain-ns"));
     }
 
-    private sealed class TestManifest : IJobManifest
+    private sealed class RelayAManifest : IJobManifest
     {
-        public static JobDescriptorManifest Descriptors { get; } = new("default", []);
+        public static JobDescriptorManifest Descriptors { get; } = new("relay-ns-a", []);
+    }
+
+    private sealed class RelayBManifest : IJobManifest
+    {
+        public static JobDescriptorManifest Descriptors { get; } = new("relay-ns-b", []);
+    }
+
+    private sealed class PlainManifest : IJobManifest
+    {
+        public static JobDescriptorManifest Descriptors { get; } = new("plain-ns", []);
     }
 }

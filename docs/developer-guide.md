@@ -869,6 +869,25 @@ the job name, and the format the input travels in. Nothing in the build compares
 that sets `InputFormat` needs the same format in the call. A producer that shares no types enqueues the raw request,
 `new EnqueueJobRequest("billing", "charge-order", JobPayload.Json(order))`.
 
+#### A copy under another name
+
+`OverrideNamespace<TManifest>(name)` runs a project's jobs under another name in one container, and leaves the
+`[assembly: JobNamespace]` line as it is. The worker runs there, and the manifest's generated calls and inputs enqueue
+there, whichever of the two lines comes first:
+
+```csharp
+j.OverrideNamespace<BillingJobs>("billing-eu");
+j.AddWorker<BillingJobs>(w => w.OwnerTeam = "payments");
+```
+
+The name follows the namespace rule and is as permanent as a declared one. A container overrides a manifest once: the
+same name again changes nothing, and another throws. Every container that enqueues to those jobs states the same
+override, an EF Core context's `UseActaOutbox(o => o.OverrideNamespace<BillingJobs>("billing-eu"))` included. One that
+forgets enqueues under the declared name, `billing`: where nothing deployed that name the enqueue is refused with
+`EnqueueRejectionReason.RouteUnknown`, and where something did, the job lands there. An API that holds only the
+contracts assembly has no manifest to override, so it names the namespace on each call:
+`jobs.EnqueueAsync(BillingContract.Charge(order), o => o.JobNamespace("billing-eu"))`.
+
 ### Provider Options
 
 SQL Server, Postgres, and SQLite all take the one `SqlProviderOptions` type, and all three default to schema
@@ -1432,7 +1451,7 @@ and [`data-model.md`](./reference/data-model.md) documents every table.
 A test runner may run test classes at once, and the tests of one class share whatever its host holds. A test stays independent when everything it drives and reads is something it created.
 
 - **A host is the unit of isolation.** Each `ActaTestHost.StartAsync` gets a schema of its own, so classes that start their own host never see each other's rows. On SQLite, give each host its own database file, since the hosts of one file take turns at its one write lock.
-- **Tests that share a host share its tables.** That is the facts of a class behind one fixture, and every class on a pinned `ActaTestHostOptions.Schema`. Give each test its own idempotency, correlation, concurrency and lock keys, built from a value made in the test such as a new `Guid`. A project declares its namespace once, so the tests of one schema share it.
+- **Tests that share a host share its tables.** That is the facts of a class behind one fixture, and every class on a pinned `ActaTestHostOptions.Schema`. Give each test its own idempotency, correlation, concurrency and lock keys, built from a value made in the test such as a new `Guid`. A project declares its namespace once, so hosts on one schema share it unless each overrides it with a name made in the test, such as `$"users-{Guid.NewGuid():N}"`: `j.OverrideNamespace<UsersJobs>(name)` beside `j.AddWorker<UsersJobs>()` gives the host a namespace of its own, and `RunOnceAsync(name)` then runs only that host's jobs.
 - **Drive the job you enqueued.** `RunOnceAsync(enqueued)` runs that job. `RunOnceAsync("users")` runs whichever job of the namespace is due, which on a shared host may be another test's.
 - **Take identity from the answer.** The `JobHandle` the enqueue returned addresses the job for every read and every verb. A job something else enqueued is found by `JobLookup.ByIdempotencyKey(...)` with the test's own key. A numeric id written into a test is some other row.
 - **Assert on your own rows.** Read the job through its handle. A list or a count over a namespace also holds whatever else the host has run.

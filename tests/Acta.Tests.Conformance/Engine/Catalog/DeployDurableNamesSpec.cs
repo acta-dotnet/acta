@@ -127,7 +127,8 @@ public abstract class DeployDurableNamesBase : ActaStorageTestBase<ConformanceFi
         CancellationToken ct,
         params string[] args
     )
-        where TManifest : class, IJobManifest => await RunAsync(j => j.AddWorker<TManifest>(ns), version, mode, ct, args);
+        where TManifest : class, IJobManifest =>
+        await RunAsync(j => j.OverrideNamespace<TManifest>(ns).AddWorker<TManifest>(), version, mode, ct, args);
 
     private protected async Task<(int ExitCode, string[] Lines, string Error)> RunAsync(
         Action<IActaBuilder> declare,
@@ -463,13 +464,23 @@ public sealed class DeployDurableNamesSpec : DeployDurableNamesBase
     {
         var ct = TestContext.Current.CancellationToken;
         var ns = Unique("names-startup");
-        await using (var first = Build(j => j.AddWorker<DurableNamesFirstManifest>(ns), First, ContractDriftMode.Fail))
+        await using (
+            var first = Build(
+                j => j.OverrideNamespace<DurableNamesFirstManifest>(ns).AddWorker<DurableNamesFirstManifest>(),
+                First,
+                ContractDriftMode.Fail
+            )
+        )
         {
             await first.GetRequiredService<CatalogDeployer>().DeployUnrecordedAsync(ct);
         }
         var before = await ReadDefinitionAsync(ns, ct);
 
-        await using var renamed = Build(j => j.AddWorker<DurableNamesRenamedManifest>(ns), Second, ContractDriftMode.Fail);
+        await using var renamed = Build(
+            j => j.OverrideNamespace<DurableNamesRenamedManifest>(ns).AddWorker<DurableNamesRenamedManifest>(),
+            Second,
+            ContractDriftMode.Fail
+        );
         var thrown = await Assert.ThrowsAsync<ContractDriftException>(() =>
             renamed.GetRequiredService<CatalogDeployer>().DeployUnrecordedAsync(ct)
         );
@@ -493,8 +504,8 @@ public sealed class DeployDurableNamesSpec : DeployDurableNamesBase
         var (exitCode, lines, _) = await RunAsync(
             j =>
             {
-                j.AddWorker<DurableNamesRetriedManifest>(written);
-                j.AddWorker<DurableNamesRenamedManifest>(refused);
+                j.OverrideNamespace<DurableNamesRetriedManifest>(written).AddWorker<DurableNamesRetriedManifest>();
+                j.OverrideNamespace<DurableNamesRenamedManifest>(refused).AddWorker<DurableNamesRenamedManifest>();
             },
             Second,
             ContractDriftMode.Fail,

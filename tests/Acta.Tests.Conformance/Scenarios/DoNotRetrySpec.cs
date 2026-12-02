@@ -155,7 +155,9 @@ public sealed class DoNotRetrySpec : ActaTestBase<ConformanceFixture>
             (j, schema) =>
             {
                 Fixture.ApplyProvider(j, schema);
-                j.AddWorker<JobsOf<DoNotRetrySpec>>(TestNamespace, w =>
+                j.OverrideNamespace<JobsOf<DoNotRetrySpec>>(TestNamespace);
+                j.OverrideNamespace<TestJobs.TestJobsManifest>(TestNamespace);
+                j.AddWorker<JobsOf<DoNotRetrySpec>>(w =>
                 {
                     w.OwnerTeam = "test";
                     w.Description = GetType().FullName;

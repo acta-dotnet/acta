@@ -150,7 +150,6 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<RestartJobHandler>();
         services.TryAddSingleton<ResumeJobHandler>();
         services.TryAddSingleton<UpdateJobInputHandler>();
-        services.TryAddSingleton<JobRequestRouting>();
         services.TryAddSingleton<JobsOperations>();
         services.TryAddSingleton<IJobs>(sp => sp.GetRequiredService<JobsOperations>());
 
@@ -313,7 +312,8 @@ public static class ActaServiceCollectionExtensions
     /// </summary>
     private static void AddDeclared(IServiceCollection services, ActaBuilder builder)
     {
-        services.TryAddSingleton(new AlertChannelRegistry(builder.Workers));
+        var workers = builder.Workers;
+        services.TryAddSingleton(new AlertChannelRegistry(workers));
 
         // Worker startup checks each namespace's alert routing against the declared channels.
         services.TryAddSingleton(sp => new AlertRoutingCheck(
@@ -323,7 +323,6 @@ public static class ActaServiceCollectionExtensions
         ));
 
         // The deploy and migrate verbs, and a start under MigrateOnStartup, write each declared worker's catalog through this.
-        IReadOnlyList<WorkerRegistration> declaredWorkers = [.. builder.Workers];
         services.TryAddSingleton(sp =>
         {
             var options = sp.GetRequiredService<IOptions<JobsOptions>>();
@@ -342,25 +341,21 @@ public static class ActaServiceCollectionExtensions
                 sp.GetRequiredService<IDbSession>(),
                 sp.GetRequiredService<IActaClock>(),
                 options,
-                declaredWorkers,
+                workers,
                 log
             );
         });
 
-        // A container that binds a manifest to a namespace of its own routes by its bindings, which JobRequestRouting
-        // takes from here; every other container routes by the manifests the process has loaded.
-        var bound = builder.BoundRoutes;
-        if (bound is not null)
-        {
-            services.AddSingleton(bound);
-        }
+        // Every typed enqueue and read routes by the manifests the process has loaded, and by the ones this container
+        // overrides or runs a worker for under the names it gives them.
+        var held = builder.Held;
+        services.TryAddSingleton(sp => new JobRequestRouting(sp.GetRequiredService<IJobPayloadSerializerRegistry>(), held));
 
         // The reflection-off JSON check of every job a worker runs or this container routes to. It rides JobsOptions
         // validation because every host runs that as it starts, the CLI and the test host included.
-        IReadOnlyList<WorkerRegistration> workers = [.. builder.Workers];
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IValidateOptions<JobsOptions>, JsonMetadataValidator>(sp => new JsonMetadataValidator(
-                () => workers.SelectMany(w => w.Manifest.Descriptors).Concat((bound ?? JobManifestRegistry.Routes).Descriptors),
+                () => sp.GetRequiredService<JobRequestRouting>().Routes.Descriptors,
                 sp
             ))
         );
@@ -374,7 +369,7 @@ public static class ActaServiceCollectionExtensions
         // One WorkerRuntime per declared worker: a process running several j.AddWorker(...) calls fans out
         // one claim/dispatch/heartbeat trio per namespace. Each runtime binds the per-worker
         // WorkerRegistration; the rest of each runtime's collaborators resolve as shared singletons.
-        foreach (var worker in builder.Workers)
+        foreach (var worker in workers)
         {
             services.AddSingleton(sp => new WorkerRuntime(sp, worker));
         }
@@ -382,10 +377,10 @@ public static class ActaServiceCollectionExtensions
         // Per-namespace outbox relay resolution: sys.outbox, executing under a namespace, resolves ITS
         // registration + a source and relay service bound to it (schema/table/factory/threshold) from the
         // declared workers. Registered only when a relay exists, so a non-relay process stays untouched.
-        if (builder.Workers.Any(w => w.Relay is not null))
+        if (workers.Any(w => w.Relay is not null))
         {
             services.AddSingleton(sp => new OutboxRelayRegistry(
-                builder.Workers,
+                workers,
                 sp.GetRequiredService<JobsOperations>,
                 sp.GetService<ILoggerFactory>()
             ));
@@ -401,11 +396,7 @@ public static class ActaServiceCollectionExtensions
         var cliArgs = CliArgsOverride.Value is { } over ? over() : CliCommandParser.DetectInvocation(Environment.GetCommandLineArgs());
         if (cliArgs is not null)
         {
-            var namespaces = builder
-                .Workers.Select(w => w.NamespaceName)
-                .Concat(builder.BoundRoutes?.Namespaces ?? [])
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
+            var namespaces = builder.Held.Select(h => h.JobNamespace).Distinct(StringComparer.Ordinal).ToArray();
             services.AddSingleton(new CliInvocation(cliArgs, namespaces));
             services.AddHostedService<CliCommandHost>();
 

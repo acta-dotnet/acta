@@ -47,6 +47,7 @@ static class Acta.EntityFrameworkCore.ActaDbContextOptionsBuilderExtensions
 interface Acta.EntityFrameworkCore.IActaOutboxBuilder
     System.String? Schema { get;set; }
     System.String? Table { get;set; }
+    System.Void OverrideNamespace<TManifest>(System.String jobNamespace) where TManifest : class, Acta.IJobManifest
 sealed class Acta.EntityFrameworkCore.StagedJob
     Acta.EnqueueJobResponse? Receipt { get; }
     System.Nullable<Acta.JobRef> Ref { get; }
@@ -1097,6 +1098,7 @@ interface Acta.IActaBuilder
     Acta.IActaBuilder AddWorker<TManifest>(System.Action<Acta.IWorkerBuilder>? configure = null) where TManifest : class, Acta.IJobManifest
     Acta.IActaBuilder ConfigureOptions(System.Action<Acta.JobsOptions> configure)
     Acta.IActaBuilder DoNotRetry<TException>() where TException : System.Exception
+    Acta.IActaBuilder OverrideNamespace<TManifest>(System.String jobNamespace) where TManifest : class, Acta.IJobManifest
     Acta.IActaBuilder UseJsonPayloads(System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver resolver)
     Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
 interface Acta.IAlertControlResponse : Acta.IControlResponse

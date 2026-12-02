@@ -36,12 +36,14 @@ public sealed class ChildJobCrossNamespaceSpec : ActaTestBase<ConformanceFixture
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.AddWorker<JobsOf<ChildJobCrossNamespaceSpec>>(testNamespace, w =>
+            j.OverrideNamespace<JobsOf<ChildJobCrossNamespaceSpec>>(testNamespace);
+            j.AddWorker<JobsOf<ChildJobCrossNamespaceSpec>>(w =>
             {
                 w.OwnerTeam = "test";
                 w.Description = GetType().FullName;
             });
-            j.AddWorker<JobsOf<ChildJobCrossNamespaceSpec>>(DeriveChildNamespace(testNamespace), w =>
+            j.OverrideNamespace<CopyOf<JobsOf<ChildJobCrossNamespaceSpec>>>(DeriveChildNamespace(testNamespace));
+            j.AddWorker<CopyOf<JobsOf<ChildJobCrossNamespaceSpec>>>(w =>
             {
                 w.OwnerTeam = "test";
                 w.Description = GetType().FullName;

@@ -55,12 +55,13 @@ internal sealed class JobRouteRegistry
         }
     }
 
+    /// <summary>The registry of <paramref name="manifests"/>, each under its namespace, built in one pass; a repeated pair counts once.</summary>
+    public static JobRouteRegistry Of(IEnumerable<(string JobNamespace, JobDescriptorManifest Manifest)> manifests) =>
+        new([.. manifests.Distinct()]);
+
     /// <summary>This registry with <paramref name="manifest"/>'s jobs under <paramref name="jobNamespace"/>, added once.</summary>
     public JobRouteRegistry With(string jobNamespace, JobDescriptorManifest manifest) =>
         _manifests.Contains((jobNamespace, manifest)) ? this : new([.. _manifests, (jobNamespace, manifest)]);
-
-    /// <summary>The namespaces the jobs run in.</summary>
-    public IEnumerable<string> Namespaces => _manifests.Select(m => m.JobNamespace).Distinct(StringComparer.Ordinal);
 
     /// <summary>Every job's descriptor, once.</summary>
     public IEnumerable<JobDescriptor> Descriptors => _manifests.SelectMany(m => m.Manifest.Descriptors).Distinct();

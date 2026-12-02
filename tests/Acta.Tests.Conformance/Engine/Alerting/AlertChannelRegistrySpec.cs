@@ -28,7 +28,8 @@ public sealed class AlertChannelRegistrySpec : ActaTestBase<ConformanceFixture>
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.AddWorker<JobsOf<AlertChannelRegistrySpec>>(PrimaryNamespace, w =>
+            j.OverrideNamespace<JobsOf<AlertChannelRegistrySpec>>(PrimaryNamespace);
+            j.AddWorker<JobsOf<AlertChannelRegistrySpec>>(w =>
                 w.AddAlertChannel("default", "slack-webhook", "https://hooks.example/default", o =>
                         o.MinSeverity = AlertSeverityCode.Warning
                     )
@@ -37,7 +38,8 @@ public sealed class AlertChannelRegistrySpec : ActaTestBase<ConformanceFixture>
                         o.MinSeverity = AlertSeverityCode.Error
                     )
             );
-            j.AddWorker<JobsOf<AlertChannelRegistrySpec>>(OtherNamespace);
+            j.OverrideNamespace<CopyOf<JobsOf<AlertChannelRegistrySpec>>>(OtherNamespace);
+            j.AddWorker<CopyOf<JobsOf<AlertChannelRegistrySpec>>>();
         });
         services.Configure<JobsOptions>(o => o.RunSystemJobs = false);
     }

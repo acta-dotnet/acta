@@ -35,7 +35,7 @@ public sealed class WorkerStartGateSpec : ActaStorageTestBase<ConformanceFixture
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.AddWorker<TManifest>(ns, w => w.OwnerTeam = "billing");
+            j.OverrideNamespace<TManifest>(ns).AddWorker<TManifest>(w => w.OwnerTeam = "billing");
         });
         services.Configure<JobsOptions>(o =>
         {

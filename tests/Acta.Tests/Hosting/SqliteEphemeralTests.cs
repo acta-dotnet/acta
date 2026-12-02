@@ -82,7 +82,8 @@ public sealed class SqliteEphemeralTests
             (j, _) =>
             {
                 j.UseSqliteEphemeral();
-                j.AddWorker<TestJobs.TestJobsManifest>(Namespace, w => w.OwnerTeam = "test");
+                j.OverrideNamespace<TestJobs.TestJobsManifest>(Namespace);
+                j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
             },
             new ActaTestHostOptions { ConfigureServices = s => s.Configure<JobsOptions>(o => o.RunSystemJobs = false) },
             ct

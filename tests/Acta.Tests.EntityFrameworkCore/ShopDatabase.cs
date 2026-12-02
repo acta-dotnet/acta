@@ -45,7 +45,8 @@ public sealed class ShopDatabase : IAsyncDisposable
             (j, _) =>
                 UseActa(j, provider, connectionString)
                     .AddPayloadSerializer<PackedSerializer>()
-                    .AddWorker<EntityFrameworkCoreJobs>(jobNamespace, w =>
+                    .OverrideNamespace<EntityFrameworkCoreJobs>(jobNamespace)
+                    .AddWorker<EntityFrameworkCoreJobs>(w =>
                         w.AddOutboxRelay("shop", source => UseSource(source, provider, connectionString).Table = RelayTable)
                     ),
             new ActaTestHostOptions

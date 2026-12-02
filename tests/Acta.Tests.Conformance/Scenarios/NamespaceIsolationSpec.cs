@@ -529,7 +529,9 @@ public sealed class NamespaceIsolationSpec : ActaRuntimeTestBase<ConformanceFixt
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.AddWorker<JobsOf<NamespaceIsolationSpec>>(jobNamespace, w =>
+            j.OverrideNamespace<JobsOf<NamespaceIsolationSpec>>(jobNamespace);
+            j.OverrideNamespace<TestJobsManifest>(jobNamespace);
+            j.AddWorker<JobsOf<NamespaceIsolationSpec>>(w =>
             {
                 w.OwnerTeam = "test";
                 w.Description = GetType().FullName + ":other";

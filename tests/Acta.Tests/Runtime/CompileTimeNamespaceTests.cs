@@ -5,9 +5,9 @@ using Xunit;
 namespace Acta.Tests.Runtime;
 
 /// <summary>
-/// A job's namespace is a compile-time fact of its manifest, on the path a production container takes, which binds no
-/// namespace of its own: a worker runs in the namespace its manifest declares, one per namespace, and a generated call
-/// or an input enqueues with no registration call.
+/// A job's namespace is a compile-time fact of its manifest, on the path a production container takes, which overrides
+/// no namespace: a worker runs in the namespace its manifest declares, one per namespace, and a generated call or an
+/// input enqueues with no registration call.
 /// </summary>
 public sealed class CompileTimeNamespaceTests
 {
@@ -22,15 +22,15 @@ public sealed class CompileTimeNamespaceTests
 
         var worker = Assert.Single(builder.Workers);
         Assert.Equal(("payments", "billing"), (worker.NamespaceName, worker.OwnerTeam));
-        Assert.Null(builder.BoundRoutes);
     }
 
     [Fact]
     public void A_second_worker_for_one_namespace_is_refused()
     {
-        var builder = new ActaBuilder(new ServiceCollection()).AddWorker<PaymentsManifest>();
+        var builder = new ActaBuilder(new ServiceCollection());
+        builder.AddWorker<PaymentsManifest>().AddWorker<OtherPaymentsManifest>();
 
-        var ex = Assert.Throws<InvalidOperationException>(() => builder.AddWorker<OtherPaymentsManifest>());
+        var ex = Assert.Throws<InvalidOperationException>(() => builder.Workers);
 
         Assert.Contains("A worker for namespace 'payments' is already registered", ex.Message, StringComparison.Ordinal);
     }
@@ -39,8 +39,9 @@ public sealed class CompileTimeNamespaceTests
     public void AddWorker_refuses_a_namespace_a_hand_written_manifest_declares_that_no_worker_could_run_in()
     {
         var builder = new ActaBuilder(new ServiceCollection());
+        builder.AddWorker<InvalidManifest>();
 
-        Assert.ThrowsAny<ArgumentException>(() => builder.AddWorker<InvalidManifest>());
+        Assert.ThrowsAny<ArgumentException>(() => builder.Workers);
     }
 
     [Fact]

@@ -35,9 +35,10 @@ public static class ActaDbContextOptionsBuilderExtensions
     /// Lets the context stage jobs with <c>db.Enqueue(...)</c>, which its <c>SaveChangesAsync</c> then writes as rows of the
     /// external outbox, last in the save's transaction, for a relay (<c>worker.AddOutboxRelay</c>) to carry into the
     /// ledger. It needs no Acta container and no ledger connection, and wakes no worker. A staged call goes to the
-    /// namespace its manifest declares; JSON inputs are written with Acta's default options. <paramref name="configure"/>
-    /// names the outbox table when it is not the canonical one. The table and the provider package (<c>Acta.Postgres</c>,
-    /// <c>Acta.SqlServer</c>, or <c>Acta.Sqlite</c>) must be present. Order it among the interceptors as <c>UseActa</c>.
+    /// namespace its manifest declares, or the one <paramref name="configure"/> overrides it with; JSON inputs are written
+    /// with Acta's default options. <paramref name="configure"/> also names the outbox table when it is not the canonical
+    /// one. The table and the provider package (<c>Acta.Postgres</c>, <c>Acta.SqlServer</c>, or <c>Acta.Sqlite</c>) must be
+    /// present. Order it among the interceptors as <c>UseActa</c>.
     /// </summary>
     public static TBuilder UseActaOutbox<TBuilder>(this TBuilder options, Action<IActaOutboxBuilder>? configure = null)
         where TBuilder : DbContextOptionsBuilder
@@ -68,22 +69,14 @@ public static class ActaDbContextOptionsBuilderExtensions
 /// <summary>The <see cref="IActaOutboxBuilder"/> a <c>UseActaOutbox</c> call configures.</summary>
 internal sealed class ActaOutboxBuilder : IActaOutboxBuilder
 {
-    private JobRouteRegistry? _bound;
+    private readonly NamespaceOverrides _overrides = new();
 
     public string? Schema { get; set; }
 
     public string? Table { get; set; }
 
-    /// <summary>
-    /// Stages <typeparamref name="TManifest"/>'s calls and inputs for <paramref name="jobNamespace"/>, as a test container's
-    /// <c>BindNamespace</c> enqueues them there; an outbox that binds any manifest routes only among the ones it binds.
-    /// </summary>
-    internal void BindNamespace<TManifest>(string jobNamespace)
-        where TManifest : class, IJobManifest =>
-        _bound = (_bound ?? JobRouteRegistry.Empty).With(
-            NameSyntax.Canonicalize(jobNamespace, nameof(jobNamespace), reserveSystem: true),
-            TManifest.Descriptors
-        );
+    public void OverrideNamespace<TManifest>(string jobNamespace)
+        where TManifest : class, IJobManifest => _overrides.Add<TManifest>(jobNamespace);
 
     public ActaOutbox Build()
     {
@@ -93,6 +86,6 @@ internal sealed class ActaOutboxBuilder : IActaOutboxBuilder
         {
             OutboxIdentifier.Validate(Schema, "schema");
         }
-        return new ActaOutbox(table, Schema, _bound);
+        return new ActaOutbox(table, Schema, [.. _overrides.Held]);
     }
 }

@@ -21,8 +21,9 @@ public sealed class JobEnqueueOptionsBuilder
     private readonly Dictionary<string, TagInput> _tags = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Namespace to enqueue into, in place of the call's own; only needed for a bare input whose type has a job in
-    /// more than one namespace.
+    /// Namespace to enqueue into, in place of the one the call or the bare input goes to, an override included. A bare
+    /// input whose type has a job in more than one namespace needs it, and so does a call written in a contracts
+    /// assembly when the worker's container overrides its namespace.
     /// </summary>
     public JobEnqueueOptionsBuilder JobNamespace(string jobNamespace)
     {

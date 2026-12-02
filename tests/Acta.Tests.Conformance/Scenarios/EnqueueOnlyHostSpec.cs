@@ -8,8 +8,8 @@ namespace Acta.Tests.Conformance.Scenarios;
 
 /// <summary>
 /// Conformance for an enqueue-only host: a host that runs no worker enqueues a typed input and a generated call, and the
-/// namespace's worker, the test base's host, executes the rows. The host binds the test manifest to the per-test
-/// namespace, as a spec isolates its rows; a production host routes by the namespace the manifest declares.
+/// namespace's worker, the test base's host, executes the rows. The host overrides the test manifest's namespace with the
+/// per-test one, as the worker's host does; a production host routes by the namespace the manifest declares.
 /// </summary>
 [ConformanceSpec(
     "typed-enqueue.enqueue-only",
@@ -32,7 +32,7 @@ public sealed class EnqueueOnlyHostSpec : ActaRuntimeTestBase<ConformanceFixture
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.BindNamespace<TestJobsManifest>(TestNamespace);
+            j.OverrideNamespace<TestJobsManifest>(TestNamespace);
         });
         await using var enqueueHost = services.BuildServiceProvider(validateScopes: true);
 

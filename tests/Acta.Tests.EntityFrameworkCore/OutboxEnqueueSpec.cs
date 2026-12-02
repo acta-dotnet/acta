@@ -361,7 +361,7 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
     }
 
     [Fact]
-    public async Task Enqueue_stages_a_call_for_its_own_namespace_or_the_one_JobNamespace_names()
+    public async Task Enqueue_stages_a_call_for_its_overridden_namespace_or_the_one_JobNamespace_names()
     {
         var key = Unique("namespace");
         var named = Unique("named");
@@ -522,8 +522,7 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
         EntityFrameworkCoreJobs.SendInvoice(new SendInvoice(order.Id, order.Number));
 
     /// <summary>Stages the shop's jobs for the run's namespace, which the host deployed them in.</summary>
-    private void StageInRunNamespace(IActaOutboxBuilder outbox) =>
-        ((ActaOutboxBuilder)outbox).BindNamespace<EntityFrameworkCoreJobs>(Database.Namespace);
+    private void StageInRunNamespace(IActaOutboxBuilder outbox) => outbox.OverrideNamespace<EntityFrameworkCoreJobs>(Database.Namespace);
 
     /// <summary>
     /// The application's container for one spec: the shop context, configured for the outbox, and nothing of Acta's.

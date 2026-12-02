@@ -76,17 +76,25 @@ public sealed class TypedEnqueueAmbiguityTests
         Assert.Equal(RegistryMessage(services), ex.Message);
     }
 
-    // The test manifest bound to two namespaces gives each of its input types two jobs. A map first reads the
-    // children it already started, and finds none; any other call would be a write the throw should have prevented.
+    // The test manifest in one namespace and its copy in another give each of its input types two jobs. A map first reads
+    // the children it already started, and finds none; any other call would be a write the throw should have prevented.
     private static ServiceProvider Services() =>
         new ScriptedSession(call =>
             call.Stem == "ListChildJobsByName" ? Array.Empty<ListChildJobsByNameItem>() : throw new NotSupportedException(call.Stem)
-        ).Services(acta => acta.BindNamespace<TestJobsManifest>("billing").BindNamespace<TestJobsManifest>("payments"));
+        ).Services(acta => acta.OverrideNamespace<TestJobsManifest>("billing").OverrideNamespace<TestJobsCopy>("payments"));
 
     private static string RegistryMessage(IServiceProvider services) =>
         Assert
-            .Throws<InvalidOperationException>(() => services.GetRequiredService<JobRouteRegistry>().Resolve(typeof(AddNumbers), null))
+            .Throws<InvalidOperationException>(() =>
+                services.GetRequiredService<JobRequestRouting>().Routes.Resolve(typeof(AddNumbers), null)
+            )
             .Message;
+
+    /// <summary>The test manifest's jobs as a second manifest, which a container overrides apart from the first.</summary>
+    private sealed class TestJobsCopy : IJobManifest
+    {
+        public static JobDescriptorManifest Descriptors { get; } = TestJobsManifest.Descriptors with { JobNamespace = "test-jobs-copy" };
+    }
 
     private static RuntimeJobContext Context(IServiceProvider services) =>
         new(

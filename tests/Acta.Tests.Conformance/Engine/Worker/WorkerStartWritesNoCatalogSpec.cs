@@ -106,7 +106,8 @@ public sealed class WorkerStartWritesNoCatalogSpec : ActaTestBase<ConformanceFix
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.AddWorker<TManifest>(ns, w =>
+            j.OverrideNamespace<TManifest>(ns);
+            j.AddWorker<TManifest>(w =>
             {
                 w.OwnerTeam = "test";
                 w.Description = "replica";

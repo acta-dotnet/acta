@@ -164,6 +164,13 @@ public static class ShippingHandlers
   manifest, and `j.AddWorker<TManifest>()` runs a worker for it. A project holds one namespace, or several when classes
   declare their own. A namespace's expired leases are
   reclaimed by its own workers' recovery pass, so while it has no live worker its lost jobs stay `executing`.
+- To run a project's jobs under another name in one container, as tests on a shared schema do with a namespace per
+  test, keep the `[assembly: JobNamespace]` line and add `j.OverrideNamespace<ShippingJobs>("shipping-eu")` beside
+  `j.AddWorker<ShippingJobs>()`: the worker runs there, and the generated calls and inputs enqueue there. Every
+  container that enqueues to those jobs states the same override, an EF Core context's
+  `UseActaOutbox(o => o.OverrideNamespace<ShippingJobs>("shipping-eu"))` included; one that forgets enqueues under the
+  declared name. An API with only a contracts assembly names it per call, `o => o.JobNamespace("shipping-eu")`. A
+  container overrides a manifest once: the same name again changes nothing, and another throws.
 - Split deployment (API enqueues, separate worker executes): the worker calls
   `AddWorker<TManifest>()`. A process that only enqueues registers nothing: with a reference to the worker's
   assembly it enqueues with the generated call (`ShippingJobs.ShipOrder(...)`), which carries the namespace and the

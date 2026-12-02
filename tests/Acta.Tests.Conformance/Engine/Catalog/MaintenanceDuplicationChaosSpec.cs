@@ -85,7 +85,9 @@ public sealed class MaintenanceDuplicationChaosSpec : ActaRuntimeTestBase<Confor
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.AddWorker<JobsOf<MaintenanceDuplicationChaosSpec>>(TestNamespace, w =>
+            j.OverrideNamespace<JobsOf<MaintenanceDuplicationChaosSpec>>(TestNamespace);
+            j.OverrideNamespace<TestJobs.TestJobsManifest>(TestNamespace);
+            j.AddWorker<JobsOf<MaintenanceDuplicationChaosSpec>>(w =>
             {
                 w.OwnerTeam = "test";
                 w.Description = GetType().FullName + ":second";

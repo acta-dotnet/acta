@@ -11,8 +11,8 @@ namespace Acta;
 /// </summary>
 internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
 {
-    private readonly List<WorkerRegistration> _workers = [];
-    private readonly List<(string JobNamespace, JobDescriptorManifest Manifest)> _bindings = [];
+    private readonly List<(Type Manifest, WorkerRegistration Worker)> _workers = [];
+    private readonly NamespaceOverrides _overrides = new();
     private readonly List<Func<IServiceProvider, IJobPipelineBehavior>> _pipelineBehaviors = [];
     private readonly HashSet<Type> _pipelineBehaviorTypes = [];
     private readonly HashSet<Type> _doNotRetryTypes = [];
@@ -20,23 +20,41 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
     public IServiceCollection Services { get; } = services;
 
     /// <summary>
-    /// Workers declared via <c>AddWorker</c>, in declaration order. Read by
-    /// <see cref="ActaServiceCollectionExtensions.UseActa"/> after the configure callback to
-    /// fan out one <c>WorkerRuntime</c> per worker.
+    /// Workers declared via <c>AddWorker</c>, in declaration order, each under its manifest's override, whichever of the
+    /// two calls came first, or else the namespace the manifest declares. Read by
+    /// <see cref="ActaServiceCollectionExtensions.UseActa"/> after the configure callback to fan out one
+    /// <c>WorkerRuntime</c> per worker; a second worker for one namespace throws here.
     /// </summary>
-    internal IReadOnlyList<WorkerRegistration> Workers => _workers;
+    internal IReadOnlyList<WorkerRegistration> Workers
+    {
+        get
+        {
+            List<WorkerRegistration> workers = [];
+            foreach (var (manifest, worker) in _workers)
+            {
+                var jobNamespace = NamespaceOf(manifest, worker.Manifest);
+                if (workers.Exists(w => string.Equals(w.NamespaceName, jobNamespace, StringComparison.Ordinal)))
+                {
+                    throw new InvalidOperationException(
+                        $"A worker for namespace '{jobNamespace}' is already registered. Each worker in a process must own a distinct namespace."
+                    );
+                }
+                workers.Add(worker with { NamespaceName = jobNamespace });
+            }
+            return workers;
+        }
+    }
 
     /// <summary>
-    /// The routes of a container that holds a manifest under a namespace of its own choosing, every worker's included,
-    /// or null for one that holds none, which routes by the namespaces its manifests declare.
+    /// Every manifest this container runs a worker for or overrides, by its type, under the namespace its jobs run in
+    /// here, workers first and each manifest once. The container routes by these and by the manifests the process has
+    /// loaded.
     /// </summary>
-    internal JobRouteRegistry? BoundRoutes =>
-        _bindings.Count == 0
-            ? null
-            : _workers
-                .Select(w => (JobNamespace: w.NamespaceName, w.Manifest))
-                .Concat(_bindings)
-                .Aggregate(JobRouteRegistry.Empty, (routes, binding) => routes.With(binding.JobNamespace, binding.Manifest));
+    internal IReadOnlyList<(Type Manifest, string JobNamespace, JobDescriptorManifest Descriptors)> Held =>
+        [
+            .. _workers.Select(w => (w.Manifest, NamespaceOf(w.Manifest, w.Worker.Manifest), w.Worker.Manifest)),
+            .. _overrides.Held.Where(o => !_workers.Exists(w => w.Manifest == o.Manifest)),
+        ];
 
     /// <summary>
     /// Pipeline-behavior resolvers in registration order (outermost first). Read by
@@ -60,18 +78,6 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
     public IActaBuilder AddWorker<TManifest>(Action<IWorkerBuilder>? configure = null)
         where TManifest : class, IJobManifest
     {
-        var manifest = TManifest.Descriptors;
-        return AddWorker(manifest.JobNamespace, manifest, configure);
-    }
-
-    /// <summary>
-    /// A worker for <paramref name="manifest"/> under <paramref name="jobNamespace"/>; the namespace the manifest declares
-    /// unless a test binds it to another.
-    /// </summary>
-    internal IActaBuilder AddWorker(string jobNamespace, JobDescriptorManifest manifest, Action<IWorkerBuilder>? configure)
-    {
-        jobNamespace = NameSyntax.Canonicalize(jobNamespace, nameof(jobNamespace), reserveSystem: true);
-
         var builder = new WorkerBuilder();
         configure?.Invoke(builder);
 
@@ -86,30 +92,25 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
                 nameof(configure)
             );
         }
-        if (_workers.Any(w => string.Equals(w.NamespaceName, jobNamespace, StringComparison.Ordinal)))
-        {
-            throw new InvalidOperationException(
-                $"A worker for namespace '{jobNamespace}' is already registered. Each worker in a process must own a distinct namespace."
-            );
-        }
 
-        _workers.Add(
-            new WorkerRegistration(jobNamespace, builder.OwnerTeam, builder.Description, manifest, builder.AlertChannels, builder.Relay)
+        // Registered under the namespace the manifest declares; reading the workers applies an override, whenever it came.
+        var manifest = TManifest.Descriptors;
+        var worker = new WorkerRegistration(
+            manifest.JobNamespace,
+            builder.OwnerTeam,
+            builder.Description,
+            manifest,
+            builder.AlertChannels,
+            builder.Relay
         );
+        _workers.Add((typeof(TManifest), worker));
         return this;
     }
 
-    /// <summary>
-    /// Holds <paramref name="manifest"/> under <paramref name="jobNamespace"/> in this container: its generated calls and
-    /// its inputs enqueue there. A test binds a manifest to the namespace it isolates its rows in.
-    /// </summary>
-    internal IActaBuilder Bind(string jobNamespace, JobDescriptorManifest manifest)
+    public IActaBuilder OverrideNamespace<TManifest>(string jobNamespace)
+        where TManifest : class, IJobManifest
     {
-        var binding = (NameSyntax.Canonicalize(jobNamespace, nameof(jobNamespace), reserveSystem: true), manifest);
-        if (!_bindings.Contains(binding))
-        {
-            _bindings.Add(binding);
-        }
+        _overrides.Add<TManifest>(jobNamespace);
         return this;
     }
 
@@ -147,6 +148,13 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
         _doNotRetryTypes.Add(typeof(TException));
         return this;
     }
+
+    /// <summary>
+    /// The namespace <paramref name="manifest"/>'s jobs run in here: the one this container overrides it with, else the
+    /// one <paramref name="descriptors"/> declares.
+    /// </summary>
+    private string NamespaceOf(Type manifest, JobDescriptorManifest descriptors) =>
+        _overrides.Of(manifest) ?? NameSyntax.Canonicalize(descriptors.JobNamespace, nameof(descriptors.JobNamespace), reserveSystem: true);
 }
 
 /// <summary>

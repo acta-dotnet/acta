@@ -143,7 +143,7 @@ public sealed class GetLedgerSpec : LedgerSpecBase
         await using var provider = Build(
             j =>
             {
-                j.AddWorker<DurableNamesFirstManifest>(Unique("current"));
+                j.OverrideNamespace<DurableNamesFirstManifest>(Unique("current")).AddWorker<DurableNamesFirstManifest>();
                 j.Services.Configure<SqlProviderOptions>(o => o.LedgerName = "eu");
             },
             First,

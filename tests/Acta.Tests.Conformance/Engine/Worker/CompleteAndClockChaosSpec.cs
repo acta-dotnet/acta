@@ -106,7 +106,9 @@ public sealed class ClockSkewInitializationChaosSpec : ActaTestBase<ConformanceF
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.AddWorker<JobsOf<CompleteAndClockChaosSpec>>(testNamespace, w =>
+            j.OverrideNamespace<JobsOf<CompleteAndClockChaosSpec>>(testNamespace);
+            j.OverrideNamespace<TestJobsManifest>(testNamespace);
+            j.AddWorker<JobsOf<CompleteAndClockChaosSpec>>(w =>
             {
                 w.OwnerTeam = "test";
                 w.Description = GetType().FullName;
@@ -156,7 +158,9 @@ public sealed class ClockSkewInitializationChaosSpec : ActaTestBase<ConformanceF
         services.UseActa(j =>
         {
             Fixture.ApplyProvider(j, Schema.SchemaName);
-            j.AddWorker<JobsOf<CompleteAndClockChaosSpec>>(testNamespace, w =>
+            j.OverrideNamespace<JobsOf<CompleteAndClockChaosSpec>>(testNamespace);
+            j.OverrideNamespace<TestJobsManifest>(testNamespace);
+            j.AddWorker<JobsOf<CompleteAndClockChaosSpec>>(w =>
             {
                 w.OwnerTeam = "test";
                 w.Description = GetType().FullName;
