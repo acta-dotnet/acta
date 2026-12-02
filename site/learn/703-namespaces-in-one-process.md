@@ -2,24 +2,37 @@
 
 Each `AddWorker` starts a worker for one namespace. Two of them in one process share the process and the database, and never each other's jobs.
 
-## 1. Declare the second namespace in its own project
+## 1. Give a class its namespace
 
-A project declares one namespace, so the payment jobs live in a class library that the program references. The generator names the library's manifest `PaymentsJobs` after its namespace.
+A class may declare the namespace its jobs run in. The namespace gets a manifest of its own, named for it: `OrdersJobs`.
 
-The lines that matter:
-
-```csharp
-[assembly: JobNamespace("payments")]
-```
-
-In `Payments/PaymentsJobs.cs` (excerpt):
+`namespaces-in-one-process.cs` (excerpt):
 
 ```csharp
-[assembly: JobNamespace("payments")]
-namespace Acta.Learn.NamespacesInOneProcess.Payments;
+[JobNamespace("orders")]
+public static class ProcessOrderJob
+{
+    [Job("process-order")]
+    public static void Handle(ProcessOrder input) => Console.WriteLine($"processed {input.OrderId}");
+}
 ```
 
-## 2. Run a worker for each namespace
+## 2. Give the next class another
+
+The payment jobs run in `payments`, with a manifest of their own, `PaymentsJobs`. A job name is unique within its namespace.
+
+`namespaces-in-one-process.cs` (excerpt):
+
+```csharp
+[JobNamespace("payments")]
+public static class ChargePaymentJob
+{
+    [Job("charge-payment")]
+    public static void Handle(ChargePayment input) => Console.WriteLine($"charged {input.OrderId}");
+}
+```
+
+## 3. Run a worker for each namespace
 
 Each AddWorker starts an independent worker owning a distinct namespace (own claim loop, lease identity, heartbeat); they share process and database but never each other's jobs.
 
@@ -49,7 +62,7 @@ await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 ```
 
-## 3. Enqueue with the generated calls
+## 4. Enqueue with the generated calls
 
 A generated call carries its namespace and job name, so nothing names a namespace at the enqueue. Each job runs on the worker that owns its namespace.
 
@@ -77,7 +90,7 @@ await host.WaitForShutdownAsync();
 await host.StopAsync();
 ```
 
-## 4. Run it and check the output
+## 5. Run it and check the output
 
 From a clone of the repository, with the .NET 10 SDK:
 
@@ -103,7 +116,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 - The names in `[Job("process-order")]` and `[Job("charge-payment")]` and the namespaces `"orders"` and `"payments"` are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `ProcessOrder` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `process-order-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
-[View complete source on GitHub](https://github.com/acta-dotnet/acta/tree/main/learn/700-topology-and-deployment/703-namespaces-in-one-process)
+[View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/703-namespaces-in-one-process/namespaces-in-one-process.cs)
 
 Verified with every Acta release
 

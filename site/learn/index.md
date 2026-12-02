@@ -199,6 +199,7 @@ The real runtime on a throwaway database, driven one tick at a time.
 - [How to test a job that waits for a signal](/learn/802-testing-durable-jobs.md): Each `RunOnceAsync` drives exactly one attempt, so the suspend on a signal and the resume after its raise are two explicit ticks, and the test asserts that the step before the wait ran once across the replay. Run it with `dotnet test learn/800-testing/802-testing-durable-jobs`
 - [How to test the first-job guide's app](/learn/803-first-job-tests.md): The test of the first-job app ([026-first-job](/learn/026-first-job.md)), as the first-job guide shows it: the real runtime on a throwaway SQLite file, driven one tick at a time, with a retry made due at once
 - [How to test a recurring synchronization job](/learn/804-continuous-synchronization-tests.md): Tests for the permanent synchronization job of [109-continuous-synchronization](/learn/109-continuous-synchronization.md): a schedule forced due and one firing driven at a time, and a lost attempt reclaimed with the next execution continuing at the watermark. Run it with `dotnet test learn/800-testing/804-continuous-synchronization-tests`
+- [How to run every test class in one schema](/learn/805-tests-in-one-schema.md): One schema is migrated once for the whole run. Each test class gets a namespace of its own, so its jobs never meet another class's
 
 ## Deploy and scale
 

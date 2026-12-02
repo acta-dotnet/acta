@@ -2,9 +2,5 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>Acta.Learn.NamespacesInOneProcess</RootNamespace>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Payments\**</DefaultItemExcludes>
   </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="Payments\703-payments.csproj" />
-  </ItemGroup>
 </Project>

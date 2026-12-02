@@ -71,12 +71,26 @@
     </header>
     <div class="wrap howto-body">
       <article class="howto">
-<section class="step" id="step-1"><h2><span class="step-n">1</span>Declare the second namespace in its own project</h2>
-<p>A project declares one namespace, so the payment jobs live in a class library that the program references. The generator names the library's manifest <code>PaymentsJobs</code> after its namespace.</p>
-<figure class="listing"><figcaption><span class="file">Payments/PaymentsJobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Payments/PaymentsJobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl">[assembly: JobNamespace(<span class="s">&quot;payments&quot;</span>)]</span>
-<span class="k">namespace</span> Acta.Learn.NamespacesInOneProcess.Payments;</code></pre></figure>
+<p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Give a class its namespace</h2>
+<p>A class may declare the namespace its jobs run in. The namespace gets a manifest of its own, named for it: <code>OrdersJobs</code>.</p>
+<figure class="listing"><figcaption><span class="file">namespaces-in-one-process.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy namespaces-in-one-process.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="a">[JobNamespace(<span class="s">&quot;orders&quot;</span>)]</span></span>
+<span class="hl"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> ProcessOrderJob</span>
+<span class="hl">{</span>
+<span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;process-order&quot;</span>)]</span></span>
+<span class="hl">    <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(ProcessOrder input) =&gt; Console.WriteLine(<span class="s">$&quot;processed {input.OrderId}&quot;</span>);</span>
+<span class="hl">}</span></code></pre></figure>
 </section>
-<section class="step" id="step-2"><h2><span class="step-n">2</span>Run a worker for each namespace</h2>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Give the next class another</h2>
+<p>The payment jobs run in <code>payments</code>, with a manifest of their own, <code>PaymentsJobs</code>. A job name is unique within its namespace.</p>
+<figure class="listing"><figcaption><span class="file">namespaces-in-one-process.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy namespaces-in-one-process.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="a">[JobNamespace(<span class="s">&quot;payments&quot;</span>)]</span></span>
+<span class="hl"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> ChargePaymentJob</span>
+<span class="hl">{</span>
+<span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;charge-payment&quot;</span>)]</span></span>
+<span class="hl">    <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(ChargePayment input) =&gt; Console.WriteLine(<span class="s">$&quot;charged {input.OrderId}&quot;</span>);</span>
+<span class="hl">}</span></code></pre></figure>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Run a worker for each namespace</h2>
 <p>Each AddWorker starts an independent worker owning a distinct namespace (own claim loop, lease identity, heartbeat); they share process and database but never each other's jobs.</p>
 <figure class="listing"><figcaption><span class="file">namespaces-in-one-process.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy namespaces-in-one-process.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
 
@@ -93,7 +107,7 @@ builder.Services.UseActa(j =&gt;
 
 <span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();</code></pre></figure>
 </section>
-<section class="step" id="step-3"><h2><span class="step-n">3</span>Enqueue with the generated calls</h2>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Enqueue with the generated calls</h2>
 <p>A generated call carries its namespace and job name, so nothing names a namespace at the enqueue. Each job runs on the worker that owns its namespace.</p>
 <figure class="listing"><figcaption><span class="file">namespaces-in-one-process.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy namespaces-in-one-process.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
 
@@ -108,7 +122,7 @@ Console.WriteLine(<span class="s">&quot;Enqueued 3 orders and 3 payments. Both w
 <span class="k">await</span> host.WaitForShutdownAsync();
 <span class="k">await</span> host.StopAsync();</code></pre></figure>
 </section>
-<section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
+<section class="step" id="step-5"><h2><span class="step-n">5</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/700-topology-and-deployment/703-namespaces-in-one-process</code></pre></figure>
 <figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">processed order-1
@@ -120,7 +134,7 @@ charged order-3</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
 <section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The names in <code>[Job(&quot;process-order&quot;)]</code> and <code>[Job(&quot;charge-payment&quot;)]</code> and the namespaces <code>&quot;orders&quot;</code> and <code>&quot;payments&quot;</code> are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ProcessOrder</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>process-order-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
-<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/tree/main/learn/700-topology-and-deployment/703-namespaces-in-one-process">View complete source on GitHub</a></p>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/703-namespaces-in-one-process/namespaces-in-one-process.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
 <section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/706-sqlite-restart">How to restart a crashed app on SQLite and get its work back</a><span>Deploy and scale</span></li></ul></section>

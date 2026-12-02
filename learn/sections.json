@@ -183,7 +183,8 @@
         "801-testing-jobs",
         "802-testing-durable-jobs",
         "803-first-job-tests",
-        "804-continuous-synchronization-tests"
+        "804-continuous-synchronization-tests",
+        "805-tests-in-one-schema"
       ]
     },
     {
@@ -314,6 +315,7 @@
     "707-orleans-integration": "orleans grain actor virtual actor silo akka cluster cooperate together callback reminder state",
     "801-testing-jobs": "unit test xunit integration test",
     "802-testing-durable-jobs": "test signal approval deterministic",
+    "805-tests-in-one-schema": "shared schema one database parallel test classes isolation namespace per test migrate once fixture",
     "901-native-aot-json": "aot native trimming source generated json",
     "903-redis-wakeup": "redis pub sub wake latency",
     "904-worker-tuning": "concurrency threads executors poll interval tuning performance",

@@ -113,7 +113,6 @@
   <Folder Name="/700-topology-and-deployment/">
     <Project Path="700-topology-and-deployment/701-enqueue-only/701-enqueue-only.csproj" />
     <Project Path="700-topology-and-deployment/703-namespaces-in-one-process/703-namespaces-in-one-process.csproj" />
-    <Project Path="700-topology-and-deployment/703-namespaces-in-one-process/Payments/703-payments.csproj" />
     <Project Path="700-topology-and-deployment/704-cross-namespace-child/704-cross-namespace-child.csproj" />
     <Project Path="700-topology-and-deployment/704-cross-namespace-child/Billing/704-billing.csproj" />
     <Project Path="700-topology-and-deployment/705-worker-crash-recovery/705-worker-crash-recovery.csproj" />
@@ -125,6 +124,7 @@
     <Project Path="800-testing/802-testing-durable-jobs/802-testing-durable-jobs.csproj" />
     <Project Path="800-testing/803-first-job-tests/803-first-job-tests.csproj" />
     <Project Path="800-testing/804-continuous-synchronization-tests/804-continuous-synchronization-tests.csproj" />
+    <Project Path="800-testing/805-tests-in-one-schema/805-tests-in-one-schema.csproj" />
   </Folder>
   <Folder Name="/900-runtime-and-tuning/">
     <Project Path="900-runtime-and-tuning/901-native-aot-json/901-native-aot-json.csproj" />

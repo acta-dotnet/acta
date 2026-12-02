@@ -79,4 +79,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to enqueue from a process that runs no worker](/learn/701-enqueue-only.md)
+- [How to run every test class in one schema](/learn/805-tests-in-one-schema.md)
