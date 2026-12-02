@@ -1,18 +1,20 @@
-export type ThemeId = 'acta' | 'light' | 'paper';
+export type ThemeId = 'graphite' | 'midnight' | 'light' | 'paper';
 
-export type StatusId = 'ok' | 'warn' | 'bad' | 'held';
+export type StatusId = 'ok' | 'warn' | 'bad' | 'held' | 'run';
 
 interface StatusColors {
   foreground: string;
-  badgeBackground: string;
   onFill: string;
 }
 
 interface ThemeMetadata {
   label: string;
   description: string;
+  scheme: 'dark' | 'light';
   background: string;
   panel: string;
+  panelSubtle: string;
+  sidebar: string;
   ink: string;
   muted: string;
   status: Record<StatusId, StatusColors>;
@@ -29,65 +31,81 @@ interface ThemeMetadata {
  * blocks remain complete so the dashboard has safe colors before its JavaScript module executes.
  */
 export const THEME_METADATA: Record<ThemeId, ThemeMetadata> = {
-  acta: {
-    label: 'Acta',
-    description: 'Midnight navy and soft mint',
-    background: '#0e1625',
-    panel: '#19263a',
-    ink: '#f2f5fc',
-    muted: '#b4bfd1',
+  graphite: {
+    label: 'Graphite',
+    description: 'Carbon dark',
+    scheme: 'dark',
+    background: '#111216',
+    panel: '#16181d',
+    panelSubtle: '#1c1e24',
+    sidebar: '#0a0b0d',
+    ink: '#e5e7ec',
+    muted: '#989ea9',
     status: {
-      ok: { foreground: '#63e6be', badgeBackground: '#183b35', onFill: '#0a0a0a' },
-      warn: { foreground: '#f0c27b', badgeBackground: '#3d3223', onFill: '#0a0a0a' },
-      bad: { foreground: '#ffaaa5', badgeBackground: '#422c35', onFill: '#0a0a0a' },
-      held: { foreground: '#ceb9ed', badgeBackground: '#342e49', onFill: '#0a0a0a' },
+      ok: { foreground: '#42cc9c', onFill: '#0a0a0a' },
+      warn: { foreground: '#eab34f', onFill: '#0a0a0a' },
+      bad: { foreground: '#f2837f', onFill: '#0a0a0a' },
+      held: { foreground: '#b19eea', onFill: '#0a0a0a' },
+      run: { foreground: '#7abae6', onFill: '#0a0a0a' },
     },
-    preview: {
-      background: '#0e1625',
-      border: '#2b3a50',
-      sidebar: '#19263a',
-      content: '#19263a',
+    preview: { background: '#111216', border: '#262932', sidebar: '#0a0b0d', content: '#16181d' },
+  },
+  midnight: {
+    label: 'Midnight',
+    description: 'Slate dark',
+    scheme: 'dark',
+    background: '#0f1624',
+    panel: '#141d2f',
+    panelSubtle: '#192439',
+    sidebar: '#090e18',
+    ink: '#e4eaf3',
+    muted: '#95a5bd',
+    status: {
+      ok: { foreground: '#52d4ac', onFill: '#0a0a0a' },
+      warn: { foreground: '#e6ba6c', onFill: '#0a0a0a' },
+      bad: { foreground: '#f28d88', onFill: '#0a0a0a' },
+      held: { foreground: '#b8a8ed', onFill: '#0a0a0a' },
+      run: { foreground: '#79bee8', onFill: '#0a0a0a' },
     },
+    preview: { background: '#0f1624', border: '#1d2940', sidebar: '#090e18', content: '#141d2f' },
   },
   light: {
     label: 'Light',
-    description: 'Cool white and quiet pastels',
-    background: '#f7f9fc',
+    description: 'Daylight',
+    scheme: 'light',
+    background: '#ffffff',
     panel: '#ffffff',
-    ink: '#172033',
-    muted: '#45536b',
+    panelSubtle: '#f6f8fb',
+    sidebar: '#eff2f6',
+    ink: '#172031',
+    muted: '#536075',
     status: {
-      ok: { foreground: '#176143', badgeBackground: '#e9f7f0', onFill: '#ffffff' },
-      warn: { foreground: '#855209', badgeBackground: '#fcf2e0', onFill: '#ffffff' },
-      bad: { foreground: '#b3322e', badgeBackground: '#fcebea', onFill: '#ffffff' },
-      held: { foreground: '#66417f', badgeBackground: '#f3edf9', onFill: '#ffffff' },
+      ok: { foreground: '#136d4e', onFill: '#ffffff' },
+      warn: { foreground: '#875307', onFill: '#ffffff' },
+      bad: { foreground: '#b3302c', onFill: '#ffffff' },
+      held: { foreground: '#61429c', onFill: '#ffffff' },
+      run: { foreground: '#1b6290', onFill: '#ffffff' },
     },
-    preview: {
-      background: '#f7f9fc',
-      border: '#dfe5ee',
-      sidebar: '#ffffff',
-      content: '#ffffff',
-    },
+    preview: { background: '#ffffff', border: '#e2e7f0', sidebar: '#eff2f6', content: '#ffffff' },
   },
   paper: {
     label: 'Paper',
-    description: 'Sepia sheets and serif text, easy on the eyes at night',
-    background: '#eee5d2',
-    panel: '#f3ebdb',
-    ink: '#3a2e22',
-    muted: '#66574a',
+    description: 'Archival',
+    scheme: 'light',
+    background: '#f4eee2',
+    panel: '#f8f3e9',
+    panelSubtle: '#ede6d7',
+    sidebar: '#e7dfd0',
+    ink: '#2c241c',
+    muted: '#625649',
     status: {
-      ok: { foreground: '#315d43', badgeBackground: '#d7d5c1', onFill: '#f3ebdb' },
-      warn: { foreground: '#7d5310', badgeBackground: '#e4d8c1', onFill: '#f3ebdb' },
-      bad: { foreground: '#a03a2f', badgeBackground: '#e7d6c3', onFill: '#f3ebdb' },
-      held: { foreground: '#655279', badgeBackground: '#ded3c7', onFill: '#f3ebdb' },
+      ok: { foreground: '#2c5b43', onFill: '#f8f3e9' },
+      warn: { foreground: '#7e500e', onFill: '#f8f3e9' },
+      bad: { foreground: '#9e352a', onFill: '#f8f3e9' },
+      held: { foreground: '#5e4b78', onFill: '#f8f3e9' },
+      run: { foreground: '#2c5573', onFill: '#f8f3e9' },
     },
-    preview: {
-      background: '#eee5d2',
-      border: '#d3c4a6',
-      sidebar: '#eee5d2',
-      content: '#f3ebdb',
-    },
+    preview: { background: '#f4eee2', border: '#dfd6c4', sidebar: '#e7dfd0', content: '#f8f3e9' },
   },
 };
 

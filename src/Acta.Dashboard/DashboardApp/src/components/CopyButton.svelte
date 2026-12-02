@@ -1,6 +1,6 @@
-<script>
+<script lang="ts">
   import Icon from './Icon.svelte';
-  let { value, label = 'Copy', showLabel = false, title = null } = $props();
+  let { value, label = 'Copy', showLabel = false, title = null }: { value: string | number | null | undefined; label?: string; showLabel?: boolean; title?: string | null } = $props();
 
   let copied = $state(false);
 

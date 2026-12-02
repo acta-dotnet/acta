@@ -134,7 +134,7 @@
               onViewInTimeline(execution.executionNumber);
             }}>
             <td class="mono">#{execution.executionNumber}</td>
-            <td><span class="badge {look.tone === 'neutral' ? '' : look.tone}"><Icon name={look.icon} />{look.label}</span></td>
+            <td><span class="badge {look.tone === 'neutral' ? '' : look.tone}">{look.label}</span></td>
             <td>
               <RelativeTime value={execution.startedAtUtc} />
               {#if retryGapSeconds != null && retryGapSeconds > 0}<span class="dim retry-gap">+{displayFormatter.duration(retryGapSeconds)}</span>{/if}

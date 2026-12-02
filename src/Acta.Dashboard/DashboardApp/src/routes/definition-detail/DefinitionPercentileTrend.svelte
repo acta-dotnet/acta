@@ -181,7 +181,7 @@
   /* A deployment is an ink hairline at its instant, never a status colour or the accent, which name other things. */
   .deploy { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--ink); pointer-events: none; }
   /* A version stands beside its hairline in the room it was given, and ends in an ellipsis past it. */
-  .deploy-name { box-sizing: border-box; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; color: var(--muted); font-weight: var(--weight-text); }
+  .deploy-name { box-sizing: border-box; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; color: var(--muted); font-weight: 400; }
   /* A version that ends in a commit hash is cut short in the readout, so its second line stays one line. */
   .version { display: inline-block; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
   .chart-note { margin: 0; color: var(--muted); font-size: var(--text-sm); }

@@ -4,40 +4,41 @@ This is the maintained UI and UX specification for Acta.Dashboard and its Dashbo
 
 Keep this specification in source control alongside the project. Update it whenever a design decision is adopted or revised, together with the implementation and its verification.
 
-Implement shared patterns through `DashboardApp/src/components` and the design tokens in `DashboardApp/src/styles.css` and `DashboardApp/src/theme`. Keep shared conventions consistent across overview, lists, forms, and detail screens.
+The approved visual and interactive reference prototype lives at `site/prototypes/design-system/` (`index.html`, `tokens.css`, `styles.css`, `app.js`, `data.js`). Frontend layer boundaries, file organization, and refactoring conventions are defined in [ARCHITECTURE.md](./ARCHITECTURE.md). Implement shared patterns through the `design/`, `data/`, and `ui/` layers and keep conventions consistent across overview, lists, forms, and detail screens.
 
 ## Direction
 
 Acta should feel calm, technically precise, modern, and readable. Focus is the dashboard's interface model, with clear hierarchy, contextual actions, full-width detail pages, and information revealed when needed.
 
 - Use flat surfaces, fine borders, and restrained depth.
+- Use a hybrid surface model: crisp single-layer visual panels on Overview, main list grids, and Definition Detail (uniform bordered disclosure stack for `Effective policy`, `Performance`, `Policy overrides`, `Contract`, `Tags`, `Change history`, and `Metadata`), paired with flat book-page horizontal hairlines on Job Detail and investigation pages so structure stays scannable without visual clutter.
+- Draw status banners and verdicts with a flat straight 2px vertical semantic rule directly on the canvas — never thick `border-left` rules on rounded boxes or left-edge inset bars on table rows, which curve awkwardly at rounded corners.
+- Keep typographic weight calm: 400 for body copy and 500 for headings, labels, and metric figures.
 - Give status, the current problem, and the relevant next action the strongest hierarchy.
 - Make secondary information available through clearly named disclosures.
 - Preserve the operational meaning of every status, permission, control, and read.
-- Use an 8px spacing rhythm, 10–12px panel radii, and consistent line icons.
+- Use an 8px spacing rhythm, a 44px default table row rhythm (38px compact, 50px large comfortable), 8–10px panel radii where cards are used, and consistent line icons.
 - Use one lightweight outline icon family throughout the dashboard. Keep the copy glyph slightly finer and smaller.
 - Keep animation minimal and respect reduced-motion preferences.
 
 ## Colors and themes
 
 - The main website supports light and dark themes. Paper was removed from the website.
-- The dashboard supports coordinated light, dark, and paper themes with the same component structure.
-- Light uses `#F7F9FC` backgrounds, white surfaces, and dark navy text around `#172033`.
-- Dark uses `#0E1625` backgrounds, elevated navy surfaces around `#19263A`, and high-contrast pale text.
-- Paper is a reading mode, easy on the eyes at night, that reads like a book's pages laid on a desk: a dimmed sepia desk around `#EEE5D2`, sections on sheets of a lighter paper around `#F3EBDB` with hairline edges and a small radius, warm brown ink around `#3A2E22` a little short of black, and a reading serif for all but code and identifiers. Nothing on it is pure white: fields, menus, and dialogs take the lightest paper, `#F8F2E6`.
-- Paper's status is coloured words with their mark, never a pill, and its links are ink with a quiet accent underline. It draws no ambient gradients or glow, and keeps a soft shadow only on menus and dialogs.
+- The dashboard ships four coordinated themes with the same component structure: **Graphite** (default dark), **Midnight** (bluish dark), **Light**, and **Paper**.
+- **Graphite** uses neutral mineral carbon (`#111216` canvas, `#16181D` surfaces, `#0A0B0D` sidebar, `#E5E7EC` text, `#989EA9` muted, `rgba(255, 255, 255, 0.10)` hairline borders).
+- **Midnight** uses deep bluish obsidian-slate (`#0F1624` canvas, `#141D2F` surfaces, `#090E18` sidebar, `#E4EAF3` text, `#95A5BD` muted, `rgba(202, 220, 255, 0.115)` hairline borders).
+- **Light** uses crisp daylight mineral (`#FFFFFF` canvas and surfaces, `#EFF2F6` sidebar, `#F6F8FB` subtle headers, `#172031` text, `#536075` muted, `rgba(18, 26, 42, 0.105)` hairline borders).
+- **Paper** is a reading mode, easy on the eyes at night, that reads like an archival monograph laid on a desk: a warm sepia desk around `#F4EEE2` (`#E7DFD0` sidebar), sheets of lighter parchment around `#F8F3E9` with hairline edges (`rgba(44, 36, 28, 0.14)`) and an 8px radius, dark umber ink around `#2C241C` a little short of black, and a reading serif for all but code and identifiers. Nothing on it is pure white: fields, menus, and dialogs lift to `#FAF6EE`.
+- No dashboard theme draws ambient radial gradients, corner arcs, or decorative glows behind operational data. Keep soft shadows strictly for floating menus and dialogs.
 - Light and paper body text, code, labels, and technical values must remain dark enough to read comfortably.
-- Dark text on a light ground reads thinner than light text on a dark one, so the light theme sets running text at weight 450 where the face has it.
 - Website light code samples follow the readability of a Visual Studio light palette.
-- Use mint, lavender, and related low-saturation colors sparingly. Ambient gradients belong near page edges and selected navigation.
-- Keep the subtle background arc small, a curve tucked into the top-right corner, never a band across the page. The background carries no other art: shapes, ribbons, sweeps, colour pools, and translucent panels were tried and read as distracting behind operational data.
-- Use semantic status colors alongside text and icons.
-- A filled control in a mid-tone accent carries white text, as paper's do, on the accent's solid step or the nearest deeper one that gives white 4.5:1. A light-tint accent, the default mint or amber, keeps its bright fill with dark text.
+- Curated accents are limited to six enterprise tones (`Emerald` default, `Graphite`, `Cobalt`, `Indigo`, `Violet`, `Amber`). Primary filled buttons use a satin deep fill (`--cta-bg` / `--accent-solid` paired with `--cta-ink` / `--on-accent`, such as `#147558` on Graphite, `#157A5E` on Midnight, `#1C2432` charcoal ink for default Emerald on Light — or the deep accent tone for colored accents — and `#2C5B43` on Paper) clearing WCAG AA (`>= 4.5:1`) with zero neon glare. Paper maps every accent into a warm archival ink with parchment-colored button labels.
+- Status badges across all four themes use a quiet leading dot + neutral text idiom: a crisp 7.5px semantic circle (or hollow ring for neutral states) beside neutral `--ink` text, with no pill border or tinted pill fill. A calendar version's badge keeps its status mark in the dot's place, in the same tone.
 - Anvil uses the same visual refinement with a white-only theme.
 
 ## Typography and brand
 
-- Use a modern sans-serif stack led by Inter or Geist, with system fallbacks. On Windows 11 the fallback is the variable reading face, `Segoe UI Variable Text`.
+- Use a modern sans-serif stack led by Inter or Geist, with system fallbacks (`Segoe UI Variable Text` on Windows 11), set at weight 400 for body copy and 500 for headings and metric values.
 - Paper sets text in a reading serif (Iowan Old Style or Charter on macOS, Sitka Text or Cambria on Windows) with lining figures, since a serif's old-style zero reads as the letter o.
 - Reserve monospaced typography for identifiers, expressions, code, and payloads.
 - Use tabular numbers where values are compared.
@@ -48,19 +49,23 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 
 ## Application shell
 
-- Keep the grouped Operate, Configure, and Admin navigation.
-- Use a compact, consistent sidebar with a clear selected state and a subtle mint-to-lavender fill.
-- Place the appearance control quietly at the bottom of the sidebar.
+- Use a seamless edge-to-edge split with a full-height fixed 248px sidebar that never scrolls with the main content canvas, separated by a single 1px vertical hairline with zero outer frame margins or nested viewport boxes.
+- Keep the grouped Operate, Configure, and Admin navigation with zero counts or numeric badges in the navigation rail.
+- Highlight the active navigation item with a subtle accent wash (`--nav-active-bg`) and full-contrast ink text.
+- Keep the `Acta.` brand area clean at the top of the rail with no subtitle underneath; pin the single-row sidebar footer to the bottom of the full-height rail with `Appearance` left-aligned on the left and a quiet icon-only double-chevron (`«` / `»`, `Collapse sidebar` / `Expand sidebar`) on the right (stacking `»` directly above the `●` Appearance dot when collapsed).
+- Provide a Full Operator Suite inside the `Appearance` popover: a `Match OS` switch (resolving dark to `Graphite` and light to `Light`), `2×2` mini-UI theme thumbnails (`Graphite`, `Midnight`, `Light`, `Paper`), 6 accent swatches, `Text size` (`Small`, `Default`, `Large`), `Table density` (`Comfortable`, `Compact`), `Timestamps` (`Relative`, `UTC`, `Local`), and `Restore defaults`.
+- When multi-ledger fleet navigation is enabled, omit a redundant `Global overview` sidebar row: clicking the `Acta.` brand mark, the icon-only `17px` earth root breadcrumb (`🌐 / EU · Frankfurt eu`, `aria-label="All ledgers"`, with no cylinder icon before the ledger name) in the top context bar, or the `Global overview` footer link inside the 2-column Ledger Selector (`Name` and `State` in column 2) returns to Global overview, which renders `🌐 All ledgers` in the context bar and visual KPI cards over a bordered fleet table with expanded attention sub-bands. On single-ledger hosts, the earth root crumb is omitted and `Acta.` links straight to `Overview`.
+- Place the `Search` (`Ctrl K`) command trigger in the upper-right of the page context/breadcrumb row so the left rail stays dedicated to navigation and scope and search remains reachable when collapsed or on narrow screens.
 - Preserve namespace selection, search, sidebar collapse, mobile navigation, and keyboard access.
 - Share typography, surfaces, borders, action styles, and spacing across overview, lists, forms, and details.
 - Keep content readable at desktop widths and usable on narrow screens and larger text settings.
 
 ## Focus detail pages
 
-- Use one full-width content column.
+- Use one full-width content column (no narrow `max-width` cap) laid out as a flat book-page sheet on Job Detail and investigation screens (flush-left text and stacked full-width disclosures separated by crisp 1px horizontal rules), while Definition Detail groups every focus area (`Effective policy`, `Performance`, `Policy overrides`, `Contract`, `Tags`, `Change history`, `Metadata`) into one uniform bordered disclosure stack (`framed` layout) so none reads as visually different from its siblings.
 - Show the entity name once as the page heading.
 - Put status, scope, and a compact reference directly under the heading.
-- Present the current state or problem before secondary facts.
+- Present the current state or problem before secondary facts, framed by a straight 2px vertical semantic rule rather than a boxed card.
 - Keep a relevant primary action beside the state when one applies.
 - Put secondary and destructive actions in a compact Actions menu in the page header. Preserve confirmations and audit-reason requirements.
 - Hide action controls that do not apply or that the operator cannot use. Once an operator could act on a page, keep its controls mounted, so a request refused by a revoked permission still shows its message.
@@ -71,14 +76,14 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 - Use named disclosures for activity, stored data, tags, policy editing, metadata, and technical details.
 - Tags are a disclosure of their own on every entity page, just before the technical details, with the tag count as its hint. Operators label and find work by them, so they never hide among identifiers. Leave the disclosure out when the entity has no tags and the operator cannot add one.
 - Render schedules, checkpoints, lineage, and bindings only when relevant data exists.
-- Keep related links as a compact footer row.
+- Keep related links as a compact footer row of subtle outlined jump chips with trailing diagonal arrows (`↗`).
 - Keep explanatory copy close to the control or fact it explains.
 - A choice among a few views is a row of native radio inputs drawn as one joined, bordered control and named by its visible label. The chosen one carries weight, a tint, and an underline, so the choice never rests on colour alone.
 - Avoid large circular status emblems and repeated status panels.
 
 ## References and dates
 
-- Use one compact display format consisting of the type without its underscore, an ellipsis, and the final eight hexadecimal digits. Examples include `job…72c9e1a4`, `wrk…72c9e1a4`, and `alr…72c9e1a4`.
+- Use one compact display format consisting of the type without its underscore, an ellipsis, and the final eight hexadecimal digits. Examples include `job…72c9e1a4`, `wrk…72c9e1a4`, and `alr…72c9e1a4`. Render references in neutral ink at rest (with muted type prefix and ellipsis) and shift to accent on hover so technical IDs never compete visually with job names or status indicators.
 - Keep full references available on hover, through accessible labels, full-value inspection, and copy controls.
 - On a named ledger a reference is an address: the reference, `@`, and the ledger's name, as in `job_0195c3e8a4f17d2e9b6a51c072c9e1a4@eu`. Its compact label is the bare reference's, `job…72c9e1a4`. Its card shows the whole address, its accessible name is the whole address, and its copy control copies it.
 - Copy the complete reference as the server gave it, including its underscore and any address. Use it as given in navigation, API calls, and search.
@@ -90,7 +95,7 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 - Schedules currently use readable namespace, job, and schedule names as their public keys.
 - Put Created, Modified, row versions, correlation keys, and other audit metadata in technical details.
 - Show operationally relevant times such as deadlines, heartbeats, and next runs near their context.
-- Show relative times by default. Make the exact timestamp available on hover and through keyboard-accessible inspection.
+- Show relative times by default, and honor the operator's `Timestamps` preference (`Relative`, `UTC`, or `Local`) across lists and details while keeping the exact timestamp available on hover and through keyboard-accessible inspection.
 - A compact reference or time opens its full value in a small card just below itself, never in the middle of the screen. Resting the mouse shows the card, and leaving both hides it; a click, a tap, or Enter pins it until Escape or a click elsewhere.
 - Inspectable references and times grow their hit area to the 24px target floor without changing the line they sit on, and add no space before the punctuation that follows them. A copy control does the same around its glyph.
 
@@ -121,14 +126,16 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 
 ## Job lineage
 
-- Show the current job as “This job” and direct children as connected, selectable nodes.
+- Pair a **Diagram** view (primary, default) and a **Waterfall** view (secondary) behind a one-click segmented toggle, persisting the operator's choice.
+- In `Diagram`, render the current job ("This job") and direct children as real, selectable HTML button capsules linked by Cubic-Bezier SVG curves colored by child state at a compact intrinsic width (never stretched across the full viewport).
+- In `Waterfall`, pair a clean single-line indented execution tree (leading status dot + child name) with full-width synchronized proportional span bars derived from `createdAtUtc` and `modifiedAtUtc` (and live elapsed time for active children), with full details in the selected-child strip below.
+- Include a 4px segmented proportional progress bar, `All` / `Problems` / `Active` filter pills, and smart `Collapse succeeded` clustering whenever 3 or more children have succeeded.
 - Make failed children easy to spot and inspect.
-- Show a compact status rollup and filters when a family is large.
 - Show ancestors as a navigable path. An explored branch's path starts below this job: the API lists ancestors farthest first.
 - Lead every child node with the name its parent gave it, then its job name and compact reference, since siblings often share a job name. A wait on a child names it the same way.
 - Inspect a child's real state within the page and load its details on demand. A changed parent read refreshes the inspected child and the explored branch.
 - Allow drilling into descendants and returning through the lineage path. Inspecting this job's failed child leaves an explored branch.
-- Use a readable vertical hierarchy on narrow screens.
+- Use a readable vertical stack on narrow screens.
 - State when an API read is capped. Derive descendant information from actual reads.
 
 ## Other detail screens
@@ -143,7 +150,10 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 ## Lists, tables, and overview
 
 - Preserve filtering, sorting, paging, selection, virtualization, bulk controls, export, and navigation behavior.
-- Use low-contrast row separators and clear column headings.
+- Use a calm 2-zone single-row toolbar above list grids: direct segmented status buttons on the left (e.g. `All | Failed | Executing | Ready | Paused | Succeeded` plus a compact `More…` picker for rarer statuses on Jobs; `All | Active | Retired` on Definitions) and a right-aligned search/jump input plus quiet `Filters` and `View SQL` toggles on the right.
+- Tuck secondary filters (such as correlation ID, tags, and idempotency key lookup) into an expandable drawer under the toolbar triggered by `Filters` (with an active count indicator when set), and reveal the live-formatted operator-view SQL query in a recessed monospace drawer triggered by `View SQL` with `Copy SQL` and close (`×`) controls (shared across Jobs, Events, Schedules, and Calendars) instead of a bare copy icon.
+- Anchor bottom pagination inside each list panel (`<` / `>`, page indicator, `Page size`, `Showing first N · more available`, and on-demand `Calculate exact count`), and style every `<select>` with themed custom chevrons (`appearance: none` + `background-color`) across all four themes.
+- Left-align row-header cells (`tbody th`) cleanly under their column headings; use low-contrast row separators and clear column headings. Highlight flagged rows with a uniform soft semantic tint rather than a left-edge inset bar.
 - Keep technical references consistent and long text safely inspectable.
 - Tell a system job by its reserved `sys.` prefix, set in the muted tone before the rest of the name, as a reference's type is. Put no mark after a name in its cell: text of varying length gives it a different place on each row, and the column's ellipsis hides it first.
 - The events feed names each event's subject by its public identity: a job, a worker, or an alert by its compact reference, linking to its page, and a namespace, tenant, definition, or calendar by its name or `namespace/name` path, which links nowhere and opens in full in its card. A subject whose row is gone reads its kind and internal id, dimmed (`job #4242`).
@@ -183,7 +193,7 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 ## Verification
 
 - Check every registered screen and each changed detail disclosure.
-- Exercise light, dark, and paper dashboard themes, narrow screens, larger text, and keyboard navigation.
+- Exercise all four dashboard themes (`Graphite`, `Midnight`, `Light`, `Paper`), curated accents, text sizes, table densities, timestamp formats, narrow screens, and keyboard navigation.
 - Verify authorized mutations through their existing endpoints and confirmation flows.
 - Keep browser and component tests aligned with the chosen navigation and disclosure structure.
 - The smoke suite scans the states its fixtures stage with the WCAG 2.2 A and AA rules, in each theme, and a violation fails it. Each state names the screen it is on, and a screen with no state fails the suite; a new overlay joins the table. An exception names one rule and one element, with its reason.

@@ -317,41 +317,6 @@ export function statusClass(status: string): string {
   }
 }
 
-// Icon name (see Icon.svelte) for a status/severity. '' -> no icon (badge keeps its dot).
-export function statusIcon(status: string): string {
-  switch (status) {
-    case 'succeeded':
-    case 'active':
-    case 'delivered':
-      return 'check-circle';
-    case 'failed':
-    case 'dead':
-    case 'error':
-    case 'critical':
-      return 'x-circle';
-    case 'cancelled':
-      return 'x';
-    case 'executing':
-      return 'play';
-    case 'paused':
-    case 'suspended':
-    case 'draining':
-      return 'pause';
-    case 'warning':
-    case 'retrying':
-      return 'warn';
-    case 'ready':
-    case 'blocked':
-    case 'pending':
-    case 'idle':
-      return 'clock';
-    case 'orphaned':
-      return 'minus-circle';
-    default:
-      return '';
-  }
-}
-
 // A job's statuses as the jobs filter offers them; format.test.ts pins the list to the server's own.
 export const JOB_STATUSES = ['idle', 'paused', 'suspended', 'ready', 'blocked', 'executing', 'succeeded', 'failed', 'cancelled'];
 export const TERMINAL_STATUSES = ['succeeded', 'failed', 'cancelled'];

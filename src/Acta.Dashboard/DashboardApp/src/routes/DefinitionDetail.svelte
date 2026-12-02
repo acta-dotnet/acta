@@ -1,6 +1,6 @@
-<script>
+<script lang="ts">
   import { createQuery } from '@tanstack/svelte-query';
-  import { api, retireDefinition, updateDefinitionOverrides } from '../api';
+  import { api, retireDefinition, updateDefinitionOverrides, type DefinitionPolicyOverrides, type Paged } from '../api';
   import { capabilitiesQuery, can, ENABLE_CONTROLS_HINT, keys, Permission } from '../query';
   import Page from '../components/Page.svelte';
   import DetailActions from '../components/DetailActions.svelte';
@@ -12,7 +12,7 @@
   import StatusBadge from '../components/StatusBadge.svelte';
   import ChangeHistory from '../components/ChangeHistory.svelte';
   import ConfirmAction from '../components/ConfirmAction.svelte';
-  import { mergeHistory } from '../components/changeHistory.ts';
+  import { mergeHistory, type HistoryEvent } from '../components/changeHistory.ts';
   import { definitionControlMessage } from '../lib/controlMessages.ts';
   import PageFreshness from '../components/PageFreshness.svelte';
   import TagEditor from '../components/TagEditor.svelte';
@@ -21,14 +21,36 @@
   import { scope } from '../scope.ts';
   import { displayFormatter } from '../format';
 
-  let { jobNamespace, jobName } = $props();
+  let { jobNamespace, jobName }: { jobNamespace: string; jobName: string } = $props();
+
+  type OverrideKey = keyof DefinitionPolicyOverrides;
+  type OverrideKeyOf<V> = { [K in OverrideKey]: DefinitionPolicyOverrides[K] extends V ? K : never }[OverrideKey];
+  // A field's kind follows its member's wire type: 'int' only on a number member.
+  type PolicyField =
+    | { key: OverrideKeyOf<number | null>; label: string; kind: 'int' }
+    | { key: OverrideKeyOf<string | null>; label: string; kind: 'enum' | 'str' };
+  type EffectivePolicy = { [K in OverrideKey as `${K}Effective`]: DefinitionPolicyOverrides[K] };
+
+  interface DefinitionView extends DefinitionPolicyOverrides, EffectivePolicy {
+    jobNamespace: string;
+    jobName: string;
+    version: number;
+    status: string;
+    inputTypeName: string | null;
+    resultTypeName: string | null;
+    createdDeploymentVersion: string | null;
+    scheduledDelivery: string;
+    firingFailurePolicy: string;
+    eventRecordingEffective: string;
+    overrides: DefinitionPolicyOverrides;
+  }
 
   // The definition subresource root; every read and the tag editor hang off it.
   let definitionPath = $derived(`definitions/${encodeURIComponent(jobNamespace)}/${encodeURIComponent(jobName)}`);
 
   // The override fields, in the entity's policy order. `key` names the declared and effective members of the
   // read (key / keyEffective), the member of its `overrides`, and the PUT payload field. `kind` drives parsing on save.
-  const FIELDS = [
+  const FIELDS: PolicyField[] = [
     { key: 'priority', label: 'Priority', kind: 'enum' },
     { key: 'maxAttempts', label: 'Max attempts', kind: 'int' },
     { key: 'concurrencyLimit', label: 'Concurrency per key', kind: 'int' },
@@ -54,8 +76,8 @@
     queryKey: keys.detail('definitions', definitionPath),
     queryFn: async ({ signal }) => {
       // Natural-key read (GET /api/definitions/{ns}/{name}); a 404 surfaces its "Definition not found." title.
-      const def = await api(definitionPath, {}, { signal });
-      let history = [];
+      const def = await api<DefinitionView>(definitionPath, {}, { signal });
+      let history: HistoryEvent[] = [];
       try {
         // definition_id on events is job lineage: it is stamped on every execution event for jobs
         // under this definition, not just definition-change events. An unfiltered read is the
@@ -64,12 +86,12 @@
         // query and the pages merge newest-first.
         const pages = await Promise.all(
           HISTORY_CODES.map((eventCode) =>
-            api(definitionPath + '/events', { eventCode, pageSize: 20 }, { signal }).then((page) => page.items)
+            api<Paged<HistoryEvent>>(definitionPath + '/events', { eventCode, pageSize: 20 }, { signal }).then((page) => page.items)
           )
         );
         history = mergeHistory(pages);
       } catch (e) {
-        if (e?.name === 'AbortError') throw e;
+        if (typeof e === 'object' && e !== null && 'name' in e && e.name === 'AbortError') throw e;
         // history is best-effort; the editor still works without it
       }
       return { def, history };
@@ -84,7 +106,7 @@
   let loading = $derived(detail.isPending);
   let error = $derived(detail.error ? (detail.error instanceof Error ? detail.error.message : String(detail.error)) : '');
   // The performance panel owns its reads; set only while its disclosure is open.
-  let performancePanel = $state();
+  let performancePanel: { refresh(): void } | undefined = $state();
 
   function reload() {
     void detail.refetch();
@@ -104,15 +126,15 @@
   const capabilities = createQuery(() => capabilitiesQuery());
   let canAdminNow = $derived(can(capabilities.data, Permission.admin));
   // The editable override inputs, keyed by field key. '' = inherit (clear the override).
-  let inputs = $state({});
+  let inputs: Record<string, string> = $state({});
 
   // Reseed whenever a fresh definition arrives (initial load and post-save refetch).
   $effect(() => {
     if (def) seedInputs(def);
   });
 
-  function seedInputs(d) {
-    const next = {};
+  function seedInputs(d: DefinitionView) {
+    const next: Record<string, string> = {};
     for (const f of FIELDS) {
       const v = d.overrides[f.key];
       next[f.key] = v === null || v === undefined ? '' : String(v);
@@ -120,20 +142,10 @@
     inputs = next;
   }
 
-  function parse(kind, raw) {
-    const s = raw.trim();
-    if (s === '') return null; // clear -> inherit default
-    if (kind === 'int') {
-      const n = parseInt(s, 10);
-      return Number.isNaN(n) ? null : n;
-    }
-    return s; // enum (kebab wire name) or string
-  }
-
   // [Job(JobRetention = "never")] is stored as the largest retention the column holds.
   const NEVER_RETENTION_SECONDS = 2147483647;
 
-  function displayPolicyValue(field, value) {
+  function displayPolicyValue(field: PolicyField, value: string | number | null) {
     if (value === null || value === undefined) return '·';
     if (field.key === 'jobRetentionSeconds' && value === NEVER_RETENTION_SECONDS) return 'never';
     return field.kind === 'int' && typeof value === 'number' ? displayFormatter.number(value) : value;
@@ -144,9 +156,15 @@
     saving = true;
     message = '';
     // The PUT requires every member of `overrides`: a blank field is sent as null, which clears that override.
-    const overrides = {};
+    const overrides: DefinitionPolicyOverrides = { ...def.overrides };
     for (const f of FIELDS) {
-      overrides[f.key] = parse(f.kind, inputs[f.key] ?? '');
+      const raw = (inputs[f.key] ?? '').trim();
+      if (f.kind === 'int') {
+        const n = parseInt(raw, 10);
+        overrides[f.key] = Number.isNaN(n) ? null : n;
+      } else {
+        overrides[f.key] = raw === '' ? null : raw; // enum (kebab wire name) or string
+      }
     }
     try {
       const res = await updateDefinitionOverrides(def.jobNamespace, def.jobName, def.version, overrides, note);
@@ -165,12 +183,12 @@
   }
 
   function clearAll() {
-    const next = {};
+    const next: Record<string, string> = {};
     for (const f of FIELDS) next[f.key] = '';
     inputs = next;
   }
 
-  async function retire(reason) {
+  async function retire(reason: string) {
     confirmingRetire = false;
     if (!def) return;
     retiring = true;
@@ -191,7 +209,7 @@
     }
   }
 
-  const jobsHref = (d) => routes.jobs({ jobName: d.jobName, namespace: d.jobNamespace });
+  const jobsHref = (d: DefinitionView) => routes.jobs({ jobName: d.jobName, namespace: d.jobNamespace });
 </script>
 
 <Page title={def ? def.jobName : 'Definition'}>
@@ -256,7 +274,7 @@
         {#if def.descriptionEffective}<p class="focus-context">{def.descriptionEffective}</p>{/if}
         <dl class="detail-readonly detail-readonly-grid">
           {#each FIELDS.filter((field) => ['priority', 'maxAttempts', 'backoff', 'executionTimeoutSeconds'].includes(field.key)) as field}
-            <div><dt>{field.label}</dt><dd>{displayPolicyValue(field, def[field.key + 'Effective'])}</dd></div>
+            <div><dt>{field.label}</dt><dd>{displayPolicyValue(field, def[`${field.key}Effective` as const])}</dd></div>
           {/each}
         </dl>
       </section>
@@ -288,7 +306,7 @@
                 <td>{f.label}</td>
                 <td class="mono dim">{displayPolicyValue(f, def[f.key])}</td>
                 <td><input class="ovr-in" bind:value={inputs[f.key]} placeholder="inherit" disabled={!canAdminNow} /></td>
-                <td class="mono">{displayPolicyValue(f, def[f.key + 'Effective'])}</td>
+                <td class="mono">{displayPolicyValue(f, def[`${f.key}Effective` as const])}</td>
               </tr>
             {/each}
           </tbody>

@@ -139,7 +139,7 @@
 
   .ovr {
     color: var(--accent);
-    font-weight: 700;
+    font-weight: 500;
     margin-left: 2px;
   }
 </style>

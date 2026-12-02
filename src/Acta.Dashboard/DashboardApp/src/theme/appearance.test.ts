@@ -34,32 +34,49 @@ test('default settings', () => {
 
 test('valid persisted settings', () => {
   installStorage();
-  records.set('acta-appearance-v1', JSON.stringify({
-    version: 1,
+  records.set('acta-appearance-v2', JSON.stringify({
+    version: 2,
     theme: 'paper',
     accent: 'violet',
     textSize: 'large',
   }));
   assert.deepEqual(loadAppearance(), {
-    version: 1,
+    version: 2,
     theme: 'paper',
     accent: 'violet',
     textSize: 'large',
   });
 });
 
+test('a field that is unknown or missing takes its default, and the others are kept', () => {
+  installStorage();
+  for (const [stored, expected] of [
+    [{ theme: 'dark', accent: 'cobalt', textSize: 'large' }, { theme: 'system', accent: 'cobalt', textSize: 'large' }],
+    [{ theme: 'midnight', accent: 'orange', textSize: 'small' }, { theme: 'midnight', accent: 'emerald', textSize: 'small' }],
+    [{ theme: 'paper', accent: 'amber', textSize: 'compact' }, { theme: 'paper', accent: 'amber', textSize: 'default' }],
+    [{ theme: 'light' }, { theme: 'light', accent: 'emerald', textSize: 'default' }],
+  ] as const) {
+    records.set('acta-appearance-v2', JSON.stringify(stored));
+    assert.deepEqual(loadAppearance(), { version: 2, ...expected });
+  }
+});
+
 for (const [name, value] of [
   ['invalid JSON', '{'],
-  ['invalid theme', JSON.stringify({ version: 1, theme: 'dark', accent: 'teal', textSize: 'default' })],
-  ['invalid accent', JSON.stringify({ version: 1, theme: 'acta', accent: 'orange', textSize: 'default' })],
-  ['invalid text size', JSON.stringify({ version: 1, theme: 'acta', accent: 'teal', textSize: 'compact' })],
+  ['not an object', '"paper"'],
 ] as const) {
   test(name, () => {
     installStorage();
-    records.set('acta-appearance-v1', value);
+    records.set('acta-appearance-v2', value);
     assert.deepEqual(loadAppearance(), DEFAULT_APPEARANCE);
   });
 }
+
+test('a setting stored before the four themes is ignored', () => {
+  installStorage();
+  records.set('acta-appearance-v1', JSON.stringify({ version: 1, theme: 'paper', accent: 'violet', textSize: 'large' }));
+  assert.deepEqual(loadAppearance(), DEFAULT_APPEARANCE);
+});
 
 test('storage unavailable', () => {
   Object.defineProperty(globalThis, 'localStorage', {
@@ -75,19 +92,19 @@ test('storage unavailable', () => {
 
 test('persisted system theme is honored', () => {
   installStorage();
-  records.set('acta-appearance-v1', JSON.stringify({ version: 1, theme: 'system', accent: 'teal', textSize: 'default' }));
+  records.set('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'system', accent: 'emerald', textSize: 'default' }));
   assert.equal(loadAppearance().theme, 'system');
 });
 
-test('reset restores System, Teal, and Default atomically', () => {
+test('reset restores System, Emerald, and Default atomically', () => {
   installStorage();
-  appearance.set({ version: 1, theme: 'paper', accent: 'pink', textSize: 'large' });
+  appearance.set({ version: 2, theme: 'paper', accent: 'violet', textSize: 'large' });
   resetAppearance();
   assert.deepEqual(get(appearance), DEFAULT_APPEARANCE);
 });
 
 test('text-size row heights match the CSS contract', () => {
   assert.equal(textSizeRowHeight('small'), 38);
-  assert.equal(textSizeRowHeight('default'), 42);
-  assert.equal(textSizeRowHeight('large'), 48);
+  assert.equal(textSizeRowHeight('default'), 44);
+  assert.equal(textSizeRowHeight('large'), 50);
 });

@@ -1,6 +1,7 @@
-<script>
+<script lang="ts">
+  import type { ComponentProps } from 'svelte';
   import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
-  import { api } from '../api';
+  import { api, type AlertDetailView, type JobScheduleView, type Paged } from '../api';
   import { keys } from '../query';
   import { livePaused, listRefetchInterval } from '../polling';
   import { displayFormatter } from '../format';
@@ -18,7 +19,38 @@
   import JobRef from '../components/JobRef.svelte';
   import OutboxPanel from '../components/OutboxPanel.svelte';
   import { SCHEDULE_LAG_ENVELOPE_SECONDS } from '../components/scheduleControlState';
-  import { direction, keepSamples } from './overviewState';
+  import { direction, keepSamples, type OverviewSample } from './overviewState';
+
+  interface OverviewCounts {
+    readyCount: number;
+    oldestReadyAgeSeconds: number | null;
+    executingCount: number;
+    executorCapacity: number;
+    failedCount: number;
+    unresolvedAlertCount: number;
+    unresolvedCriticalAlertCount: number;
+    deadWorkerCount: number;
+    staleWorkerCount: number;
+    dueSoonScheduleCount: number;
+    scheduleLagSeconds: number | null;
+  }
+
+  interface FailedJobRow {
+    jobRef: string;
+    jobName: string;
+    jobNamespace: string;
+    modifiedAtUtc: string;
+  }
+
+  interface WorkerRow {
+    workerRef: string;
+    jobNamespace: string;
+    status: string;
+    stale: boolean;
+    lastSeenAtUtc: string;
+  }
+
+  type OutboxSource = NonNullable<ComponentProps<typeof OutboxPanel>['sources']>[number];
 
   // One composite snapshot query: the six reads land together so the verdict, metric cards, and
   // panels always describe the same instant. Scope changes swap the key, so caching is per-scope.
@@ -28,16 +60,16 @@
       queryKey: keys.list('overview', { jobNamespace: ns }),
       queryFn: async ({ queryKey, signal, client }) => {
         const [overview, failedJobs, criticalAlerts, workers, schedules, outbox] = await Promise.all([
-          api('overview', { jobNamespace: ns }, { signal }),
-          api('jobs', { status: 'failed', pageSize: 10, jobNamespace: ns }, { signal }),
-          api('alerts', { unresolvedOnly: true, severityAtLeast: 'critical', pageSize: 10, jobNamespace: ns }, { signal }),
-          api('workers', { pageSize: 10, jobNamespace: ns }, { signal }),
-          api('schedules', { pageSize: 10, jobNamespace: ns }, { signal }),
-          api('outbox/sources', { jobNamespace: ns }, { signal })
+          api<OverviewCounts>('overview', { jobNamespace: ns }, { signal }),
+          api<Paged<FailedJobRow>>('jobs', { status: 'failed', pageSize: 10, jobNamespace: ns }, { signal }),
+          api<Paged<AlertDetailView>>('alerts', { unresolvedOnly: true, severityAtLeast: 'critical', pageSize: 10, jobNamespace: ns }, { signal }),
+          api<Paged<WorkerRow>>('workers', { pageSize: 10, jobNamespace: ns }, { signal }),
+          api<Paged<JobScheduleView>>('schedules', { pageSize: 10, jobNamespace: ns }, { signal }),
+          api<{ items: OutboxSource[] }>('outbox/sources', { jobNamespace: ns }, { signal })
         ]);
         // Each poll that answers joins the samples of its scope, kept with the snapshot they describe: a pause
         // or a failed poll adds none, and another scope has its own.
-        const samples = keepSamples(client.getQueryData(queryKey)?.samples ?? [], {
+        const samples = keepSamples(client.getQueryData<{ samples: OverviewSample[] }>(queryKey)?.samples ?? [], {
           atMs: Date.now(),
           readyCount: overview.readyCount,
           // No ready job is a wait of zero, so a queue that empties points down and one that fills points up.
@@ -71,17 +103,17 @@
   // next tick, which is what "lagging outbox" means here. Below it, backlog is between-tick drift.
   const OUTBOX_TICK_ENVELOPE = 5120;
 
-  function buildVerdict(o, outboxLines, ns) {
+  function buildVerdict(o: OverviewCounts | null, outboxLines: OutboxSource[], ns: string) {
     if (!o) {
       return null;
     }
-    const plural = (n, word) => displayFormatter.number(n) + ' ' + word + (n === 1 ? '' : 's');
+    const plural = (n: number, word: string) => displayFormatter.number(n) + ' ' + word + (n === 1 ? '' : 's');
     // executorCapacity separates the two diagnoses the old proxy had to guess between: no capacity at
     // all is a deployment problem, while executors sitting idle beside a due backlog is the worse one -
     // workers are up and not claiming.
-    const stalled = o.readyCount > 0 && o.executingCount === 0 && o.oldestReadyAgeSeconds > 60;
+    const stalled = o.readyCount > 0 && o.executingCount === 0 && (o.oldestReadyAgeSeconds ?? 0) > 60;
 
-    const urgent = [];
+    const urgent: { text: string; href?: string }[] = [];
     if (o.unresolvedCriticalAlertCount > 0) {
       urgent.push({ text: plural(o.unresolvedCriticalAlertCount, 'critical alert'), href: routes.alerts({ namespace: ns }) });
     }
@@ -103,13 +135,13 @@
     // A dead worker is not an incident: a crashed one is gone, and one cut off by an outage turns Active
     // on its next heartbeat. Real lost capacity surfaces as the stalled backlog above, so dead workers
     // do not feed the verdict at all.
-    const soft = [];
-    if (o.oldestReadyAgeSeconds > 300 && !stalled) {
+    const soft: { text: string; href?: string }[] = [];
+    if ((o.oldestReadyAgeSeconds ?? 0) > 300 && !stalled) {
       soft.push({ text: 'oldest ready job waiting ' + displayFormatter.duration(o.oldestReadyAgeSeconds), href: routes.jobs({ namespace: ns, status: 'ready' }) });
     }
     // A schedule that stops firing moves nothing else on this snapshot: no job is enqueued, so ready,
     // failed and the workers all stay quiet while the verdict would otherwise read clean.
-    if (o.scheduleLagSeconds > SCHEDULE_LAG_ENVELOPE_SECONDS) {
+    if ((o.scheduleLagSeconds ?? 0) > SCHEDULE_LAG_ENVELOPE_SECONDS) {
       soft.push({ text: 'schedule overdue by ' + displayFormatter.duration(o.scheduleLagSeconds), href: routes.schedules({ namespace: ns }) });
     }
     if (o.failedCount > 0) soft.push({ text: plural(o.failedCount, 'failed job'), href: routes.jobs({ namespace: ns, status: 'failed' }) });
@@ -119,12 +151,12 @@
     }
     for (const line of outboxLines ?? []) {
       if ((line.backlog ?? 0) > OUTBOX_TICK_ENVELOPE) {
-        soft.push({ text: 'outbox lagging ' + displayFormatter.number(line.backlog) + ' rows' + (ns ? '' : ' in ' + line.jobNamespace) });
+        soft.push({ text: 'outbox lagging ' + displayFormatter.number(line.backlog ?? 0) + ' rows' + (ns ? '' : ' in ' + line.jobNamespace) });
       }
       // Quarantined rows never clear themselves: they sit in the producer's staging table until an
       // operator requeues or discards them, so any nonzero count is a standing operator task.
       if ((line.quarantineTotal ?? 0) > 0) {
-        soft.push({ text: plural(line.quarantineTotal, 'quarantined outbox row') + (ns ? '' : ' in ' + line.jobNamespace) });
+        soft.push({ text: plural(line.quarantineTotal ?? 0, 'quarantined outbox row') + (ns ? '' : ' in ' + line.jobNamespace) });
       }
     }
 
@@ -153,7 +185,7 @@
     <StateView loading={true} loadingText="Loading overview..." />
   {:else if error}
     <div class="panel"><StateView {error} onRetry={() => snapshot.refetch()} /></div>
-  {:else}
+  {:else if overview && failedJobs && criticalAlerts && workers && schedules}
     {#if verdict}
       <div class="verdict {verdict.tone}">
         <span class="verdict-label"><Icon name={verdict.tone === 'ok' ? 'check-circle' : verdict.tone === 'bad' ? 'x-circle' : 'warn'} />{verdict.label}</span>
@@ -177,7 +209,7 @@
       <MetricCard
         label="Oldest ready" icon="stopwatch"
         value={displayFormatter.duration(overview.oldestReadyAgeSeconds)}
-        tone={overview.oldestReadyAgeSeconds > 300 ? 'warn' : ''}
+        tone={(overview.oldestReadyAgeSeconds ?? 0) > 300 ? 'warn' : ''}
         hint="How long the oldest due job has been waiting for a worker"
         direction={oldestReadyDirection} />
       <MetricCard
@@ -213,7 +245,7 @@
       <MetricCard
         label="Schedule lag" icon="calendar"
         value={displayFormatter.duration(overview.scheduleLagSeconds)}
-        tone={overview.scheduleLagSeconds > SCHEDULE_LAG_ENVELOPE_SECONDS ? 'warn' : ''}
+        tone={(overview.scheduleLagSeconds ?? 0) > SCHEDULE_LAG_ENVELOPE_SECONDS ? 'warn' : ''}
         hint="How far past due the most overdue live schedule is; a schedule that stops firing moves no other number here"
         href={routes.schedules({ namespace: $scope })} />
     </div>

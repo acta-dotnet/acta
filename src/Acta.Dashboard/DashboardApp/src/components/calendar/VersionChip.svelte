@@ -41,8 +41,8 @@
   }
   .version-chip > :global(.version-mark) { grid-area: mark; align-self: center; }
   .version-chip:hover { border-color: var(--accent); text-decoration: none; }
-  .version-chip.shown { border-color: var(--accent); color: var(--ink); background: var(--nav-active-bg); }
-  .version-num { grid-area: num; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .version-chip.shown { border-color: var(--accent); color: var(--ink); background: var(--accent-soft); }
+  .version-num { grid-area: num; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
   .version-status { grid-area: status; }
   .version-chip.published > :global(.version-mark) { color: var(--ok); }
   .version-chip.draft > :global(.version-mark),

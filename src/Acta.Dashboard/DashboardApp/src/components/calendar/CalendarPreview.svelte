@@ -147,7 +147,7 @@
   .preview-columns.single { grid-template-columns: minmax(0, 1fr); }
   .preview-column-title {
     color: var(--muted);
-    font-weight: 600;
+    font-weight: 500;
     margin-bottom: 4px;
   }
   .preview-runs {

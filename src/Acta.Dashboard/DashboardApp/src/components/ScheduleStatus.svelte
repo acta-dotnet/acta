@@ -1,9 +1,8 @@
-<script>
+<script lang="ts">
   import { now } from '../time';
   import { displayFormatter } from '../format';
-  import Icon from './Icon.svelte';
 
-  let { status, pausedUntilUtc = null } = $props();
+  let { status, pausedUntilUtc = null }: { status: string; pausedUntilUtc?: string | null } = $props();
   let countdownNow = $state(Date.now());
   let target = $derived(pausedUntilUtc ? new Date(pausedUntilUtc).getTime() : 0);
   let displayedNow = $derived(
@@ -23,16 +22,16 @@
 </script>
 
 {#if status === 'paused'}
-  <span class="badge held"><Icon name="pause" />paused</span>
+  <span class="badge held">paused</span>
   {#if pausedUntilUtc}
     <span class="release" title={displayFormatter.timestamp(pausedUntilUtc)}>resumes {displayFormatter.relativeTime(pausedUntilUtc, displayedNow)}</span>
   {:else}
     <span class="release dim">until resumed</span>
   {/if}
 {:else if status === 'orphaned'}
-  <span class="badge retired" title="The declaration was removed from the catalog."><Icon name="minus-circle" />orphaned</span>
+  <span class="badge" title="The declaration was removed from the catalog.">orphaned</span>
 {:else}
-  <span class="badge ok"><Icon name="check-circle" />{status}</span>
+  <span class="badge ok">{status}</span>
 {/if}
 
 <style>

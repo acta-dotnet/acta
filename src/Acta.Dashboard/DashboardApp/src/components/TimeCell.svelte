@@ -1,6 +1,6 @@
-<script>
+<script lang="ts">
   import RelativeTime from './RelativeTime.svelte';
-  let { value } = $props();
+  let { value }: { value: string | null } = $props();
 </script>
 
 {#if value}

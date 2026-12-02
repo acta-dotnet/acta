@@ -103,5 +103,9 @@ export function updateHashParams(patch: Record<string, string | null>, mode: 're
   const query = params.toString();
   const next = '#/' + path + (query ? '?' + query : '');
   if (mode === 'push') location.hash = next.slice(1);
-  else history.replaceState(null, '', next);
+  else {
+    // replaceState fires no hashchange, so the listeners a push reaches are told here.
+    history.replaceState(null, '', next);
+    dispatchEvent(new HashChangeEvent('hashchange'));
+  }
 }

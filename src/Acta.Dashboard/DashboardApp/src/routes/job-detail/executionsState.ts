@@ -151,21 +151,20 @@ export function executionGapSummary(snapshotExecutionNumber: number, derived: Ex
 
 export interface ExecutionPresentation {
   tone: TimelineTone;
-  icon: string;
   label: string;
 }
 
 export function executionPresentation(outcome: ExecutionOutcome): ExecutionPresentation {
   switch (outcome) {
-    case 'succeeded': return { tone: 'ok', icon: 'check', label: 'Succeeded' };
-    case 'failed': return { tone: 'bad', icon: 'x', label: 'Failed' };
-    case 'executing': return { tone: 'run', icon: 'lightning-bolt', label: 'Executing' };
-    case 'rescheduled': return { tone: 'warn', icon: 'counter-clockwise-clock', label: 'Rescheduled' };
-    case 'suspended': return { tone: 'held', icon: 'clock', label: 'Waiting' };
-    case 'sleeping': return { tone: 'held', icon: 'clock', label: 'Sleeping' };
-    case 'paused': return { tone: 'warn', icon: 'pause', label: 'Paused' };
-    case 'cancelled': return { tone: 'bad', icon: 'x', label: 'Cancelled' };
-    case 'orphaned': return { tone: 'warn', icon: 'warn', label: 'Orphaned' };
-    default: return { tone: 'neutral', icon: 'minus-circle', label: 'Unknown' };
+    case 'succeeded': return { tone: 'ok', label: 'Succeeded' };
+    case 'failed': return { tone: 'bad', label: 'Failed' };
+    case 'executing': return { tone: 'run', label: 'Executing' };
+    case 'rescheduled': return { tone: 'warn', label: 'Rescheduled' };
+    case 'suspended': return { tone: 'held', label: 'Waiting' };
+    case 'sleeping': return { tone: 'held', label: 'Sleeping' };
+    case 'paused': return { tone: 'warn', label: 'Paused' };
+    case 'cancelled': return { tone: 'bad', label: 'Cancelled' };
+    case 'orphaned': return { tone: 'warn', label: 'Orphaned' };
+    default: return { tone: 'neutral', label: 'Unknown' };
   }
 }

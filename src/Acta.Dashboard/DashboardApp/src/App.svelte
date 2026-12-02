@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
   import { hashParams, route } from './router';
   import { scope } from './scope';
@@ -60,12 +60,12 @@
     if (count > 0) queryClient.invalidateQueries({ queryKey: keys.capabilities });
   }));
   let mobileNavOpen = $state(false);
-  let quickSearch = $state();
+  let quickSearch: { openPalette(): void } | undefined = $state();
 
   // While the backend is unreachable, probe a cheap endpoint so the banner clears on its own when the
   // process returns - even on a page that is not actively polling. Backs off 2s -> 4s -> ... -> 30s
   // rather than hammering once a second, and idles (no timer) while online.
-  let heartbeat;
+  let heartbeat: ReturnType<typeof setTimeout> | undefined;
   onMount(() => {
     let delay = 2000;
     function probe() {
@@ -177,7 +177,7 @@
       <Overview />
     {:else if $route.name === 'jobs'}
       <JobsList />
-    {:else if $route.name === 'job-detail'}
+    {:else if $route.name === 'job-detail' && $route.jobRef}
       {#key $route.jobRef}
         <JobDetail jobRef={$route.jobRef} />
       {/key}
@@ -187,13 +187,13 @@
       <EventsList />
     {:else if $route.name === 'definitions'}
       <DefinitionsList />
-    {:else if $route.name === 'definition-detail'}
+    {:else if $route.name === 'definition-detail' && $route.defNamespace && $route.defName}
       {#key $route.defNamespace + '/' + $route.defName}
         <DefinitionDetail jobNamespace={$route.defNamespace} jobName={$route.defName} />
       {/key}
     {:else if $route.name === 'schedules'}
       <SchedulesList />
-    {:else if $route.name === 'schedule-detail'}
+    {:else if $route.name === 'schedule-detail' && $route.scheduleNamespace && $route.scheduleJobName && $route.scheduleName}
       {#key $route.scheduleNamespace + '/' + $route.scheduleJobName + '/' + $route.scheduleName}
         <ScheduleDetail
           jobNamespace={$route.scheduleNamespace}
@@ -202,25 +202,25 @@
       {/key}
     {:else if $route.name === 'calendars'}
       <CalendarsList />
-    {:else if $route.name === 'calendar-detail'}
+    {:else if $route.name === 'calendar-detail' && $route.calendarNamespace && $route.calendarName}
       {#key $route.calendarNamespace + '/' + $route.calendarName}
         <CalendarDetail jobNamespace={$route.calendarNamespace} calendarName={$route.calendarName} />
       {/key}
     {:else if $route.name === 'workers'}
       <WorkersList />
-    {:else if $route.name === 'worker-detail'}
+    {:else if $route.name === 'worker-detail' && $route.workerRef}
       {#key $route.workerRef}
         <WorkerDetail workerRef={$route.workerRef} />
       {/key}
     {:else if $route.name === 'alerts'}
       <AlertsList />
-    {:else if $route.name === 'alert-detail'}
+    {:else if $route.name === 'alert-detail' && $route.alertRef}
       {#key $route.alertRef}
         <AlertDetail alertRef={$route.alertRef} />
       {/key}
     {:else if $route.name === 'namespaces'}
       <NamespacesList />
-    {:else if $route.name === 'namespace-detail'}
+    {:else if $route.name === 'namespace-detail' && $route.namespaceName}
       {#key $route.namespaceName}
         <NamespaceDetail namespaceName={$route.namespaceName} />
       {/key}

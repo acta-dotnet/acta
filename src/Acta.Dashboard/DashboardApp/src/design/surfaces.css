@@ -1,487 +1,8 @@
-:root {
-  color-scheme: dark;
-
-  /* Safe Acta/Teal defaults are present before appearance.ts applies the persisted selection. */
-  --accent: #63e6be;
-  --accent-solid: #63e6be;
-  --on-accent: #10251e;
-  --nav-active-bg: #1c3737;
-  --badge-run-bg: #183b35;
-  --grid: rgba(99, 230, 190, 0.05);
-  --glow: rgba(99, 230, 190, 0.1);
-
-  /* Windows 11 names its variable reading face 'Segoe UI Variable Text'; 'Segoe UI Variable' alone matches nothing,
-     and the static 'Segoe UI' has no weight between regular and semibold. */
-  --font-ui: 'Inter', 'Geist', 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: Consolas, 'Cascadia Code', ui-monospace, SFMono-Regular, monospace;
-  --mono: var(--font-mono);
-  --font-display: var(--font-ui);
-  /* Running text's weight. Dark text on a light ground reads thinner than light text on a dark one, so the light
-     theme sets it a little heavier where the face has the weight. */
-  --weight-text: 400;
-  --side-w: 264px;
-  font-family: var(--font-ui);
-}
-
-:root:not([data-theme]),
-:root[data-theme='acta'] {
-  color-scheme: dark;
-
-  --bg: #0e1625;
-  --panel: #19263a;
-  --panel-subtle: #202f45;
-  --sidebar: #19263a;
-  --ink: #f2f5fc;
-  --muted: #b4bfd1;
-  --line: #2b3a50;
-  --badge-bg: #25344b;
-
-  --ok: #63e6be;
-  --warn: #f0c27b;
-  --bad: #ffaaa5;
-  --held: #ceb9ed;
-  --on-ok: #0a0a0a;
-  --on-warn: #0a0a0a;
-  --on-bad: #0a0a0a;
-  --on-held: #0a0a0a;
-  --badge-ok-bg: #183b35;
-  --badge-warn-bg: #3d3223;
-  --badge-bad-bg: #422c35;
-  --badge-held-bg: #342e49;
-
-  --overlay: rgba(5, 12, 24, 0.62);
-  --shadow: rgba(5, 12, 24, 0.28);
-  --ambient-mint: rgba(99, 230, 190, 0.045);
-  --ambient-lilac: rgba(172, 155, 230, 0.065);
-  --ambient-arc: rgba(172, 155, 230, 0.075);
-  --radius-panel: 12px;
-  --radius-control: 8px;
-}
-
-:root[data-theme='light'] {
-  color-scheme: light;
-
-  --accent: #086c62;
-  --accent-solid: #086c62;
-  --on-accent: #ffffff;
-
-  --bg: #f7f9fc;
-  --panel: #ffffff;
-  --panel-subtle: #f1f5fa;
-  --sidebar: #ffffff;
-  --ink: #172033;
-  --muted: #45536b;
-  --line: #dfe5ee;
-  --badge-bg: #edf1f6;
-
-  --ok: #176143;
-  --warn: #855209;
-  --bad: #b3322e;
-  --held: #66417f;
-  --on-ok: #ffffff;
-  --on-warn: #ffffff;
-  --on-bad: #ffffff;
-  --on-held: #ffffff;
-  --badge-ok-bg: #e9f7f0;
-  --badge-warn-bg: #fcf2e0;
-  --badge-bad-bg: #fcebea;
-  --badge-held-bg: #f3edf9;
-
-  --overlay: rgba(23, 32, 51, 0.38);
-  --shadow: rgba(23, 32, 51, 0.1);
-  --ambient-mint: rgba(169, 233, 213, 0.18);
-  --ambient-lilac: rgba(211, 202, 242, 0.17);
-  --ambient-arc: rgba(190, 175, 235, 0.05);
-  --radius-panel: 12px;
-  --radius-control: 8px;
-  --weight-text: 450;
-}
-
-/* Paper is a reading mode: a book's pages laid on a desk, easy on the eyes at night. A dimmed sepia desk, sheets of a
-   lighter paper with hairline edges, warm brown ink a little short of black, and a reading serif. No glow, and
-   nothing on it is pure white. */
-:root[data-theme='paper'] {
-  color-scheme: light;
-
-  --accent: #315d43;
-  --accent-solid: #315d43;
-  --on-accent: #f3ebdb;
-
-  --font-ui: 'Iowan Old Style', Charter, 'Bitstream Charter', 'Sitka Text', Cambria, Georgia, serif;
-  --font-display: var(--font-ui);
-
-  --bg: #eee5d2;
-  --panel: #f3ebdb;
-  --panel-subtle: #e9dfca;
-  --sidebar: #eee5d2;
-  /* The lightest paper, for what lies on a sheet: fields to write in, menus, and dialogs. */
-  --paper-lift: #f8f2e6;
-  --ink: #3a2e22;
-  --muted: #66574a;
-  --line: #d3c4a6;
-  --line-strong: #b3a184;
-  --badge-bg: #e5dac4;
-
-  --ok: #315d43;
-  --warn: #7d5310;
-  --bad: #a03a2f;
-  --held: #655279;
-  --on-ok: #f3ebdb;
-  --on-warn: #f3ebdb;
-  --on-bad: #f3ebdb;
-  --on-held: #f3ebdb;
-  --badge-ok-bg: #d7d5c1;
-  --badge-warn-bg: #e4d8c1;
-  --badge-bad-bg: #e7d6c3;
-  --badge-held-bg: #ded3c7;
-
-  --overlay: rgba(58, 46, 34, 0.35);
-  --shadow: rgba(58, 46, 34, 0.14);
-  --ambient-mint: transparent;
-  --ambient-lilac: transparent;
-  --ambient-arc: transparent;
-  --radius-panel: 6px;
-  --radius-control: 4px;
-}
-
-/* OS-default chunky scrollbars (Windows stepper arrows) break the panel look; every scroller in
-   the app takes the thin themed bar instead. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
-}
-
-:root,
-:root[data-text-size='default'] {
-  --text-2xs: 11px;
-  --text-micro: 12px;
-  --text-xs: 13px;
-  --text-sm: 13px;
-  --text-md: 14px;
-  --text-base: 15px;
-  --text-section: 15px;
-  --text-title: 28px;
-  --text-brand: 30px;
-  --text-brand-sub: 12px;
-  --text-supporting: 13px;
-  --text-verdict: 15px;
-  --text-metric-value: 28px;
-  --text-mobile-base: 16px;
-  --text-mobile-title: 23px;
-  --text-mobile-brand: 27px;
-
-  --grid-row-height: 42px;
-}
-
-:root[data-text-size='small'] {
-  --text-2xs: 11px;
-  --text-micro: 12px;
-  --text-xs: 12px;
-  --text-sm: 12px;
-  --text-md: 13px;
-  --text-base: 14px;
-  --text-section: 14px;
-  --text-title: 25px;
-  --text-brand: 28px;
-  --text-brand-sub: 11px;
-  --text-supporting: 12px;
-  --text-verdict: 14px;
-  --text-metric-value: 26px;
-  --text-mobile-base: 15px;
-  --text-mobile-title: 21px;
-  --text-mobile-brand: 24px;
-
-  --grid-row-height: 38px;
-}
-
-:root[data-text-size='large'] {
-  --text-2xs: 12px;
-  --text-micro: 13px;
-  --text-xs: 14px;
-  --text-sm: 15px;
-  --text-md: 16px;
-  --text-base: 17px;
-  --text-section: 17px;
-  --text-title: 31px;
-  --text-brand: 33px;
-  --text-brand-sub: 14px;
-  --text-supporting: 15px;
-  --text-verdict: 17px;
-  --text-metric-value: 32px;
-  --text-mobile-base: 18px;
-  --text-mobile-title: 26px;
-  --text-mobile-brand: 30px;
-
-  --grid-row-height: 48px;
-}
-
-* { box-sizing: border-box; }
-
-button,
-input,
-select,
-textarea {
-  border-radius: var(--radius-control);
-}
-/* A placeholder often carries a field's only hint, so it is text: the muted tone, not the browser's grey. */
-::placeholder { color: var(--muted); opacity: 1; }
-
-/* Native select popups derive their row colors from the options. Without this the OS popup paints
-   its own white sheet regardless of the dark themes' color-scheme. */
-option { background-color: var(--panel); color: var(--ink); }
-
-/* Accessibility floor: a visible keyboard focus ring on every interactive element, and motion kept
-   calm when the OS asks for it. */
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* The sidebar's controls are full-bleed so their text can sit on the column's single left margin.
-   An outset ring on those draws at and past the sidebar's own edges, so it reads as a box around
-   the whole column and gets clipped. Inset the ring instead. */
-nav.side a:focus-visible,
-.side-scope .dropdown .trigger:focus-visible,
-.side-collapse:focus-visible,
-.side-theme .trigger:focus-visible { outline-offset: -2px; }
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-.offline-banner {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  background: var(--bad);
-  color: var(--on-bad);
-  padding: 12px 28px;
-  font-weight: 600;
-}
-
-.session-banner {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  background: var(--warn);
-  color: var(--on-warn);
-  padding: 10px 28px;
-  font-weight: 600;
-}
-
-.session-banner button {
-  color: inherit;
-  background: transparent;
-  border: 1px solid currentColor;
-}
-
-.mode-chip {
-  display: inline-flex;
-  align-self: flex-start;   /* a flex item of the brand column would otherwise stretch full-width */
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  padding: 3px 9px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel-subtle);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: help;
-}
-.mode-chip svg {
-  width: 11px;
-  height: 11px;
-  stroke: currentColor;
-  stroke-width: 1.2;
-  fill: none;
-}
-
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-weight: var(--weight-text);
-  font-size: var(--text-base);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
-
-/* Atmosphere stays at the page edges and stays small: the arc is a curve tucked into the top-right corner, with its
-   lilac pool behind it, never a band across the page. Operational surfaces remain flat. */
-body {
-  background:
-    radial-gradient(ellipse clamp(260px, 28vw, 440px) 230px at 100% -130px, var(--ambient-arc) 99.6%, transparent 100%),
-    radial-gradient(clamp(320px, 36vw, 560px) 320px at 100% 0%, var(--ambient-lilac), transparent 72%),
-    radial-gradient(ellipse at 15% 100%, var(--ambient-mint), transparent 46%),
-    var(--bg);
-  line-height: 1.5;
-}
-
-a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; }
-
-.app { display: flex; flex-direction: column; height: 100dvh; min-height: 100dvh; overflow: hidden; }
-
-/* Shared brand proportions keep the mark aligned with the wordmark's capitals. */
-.brand-q { display: flex; flex-direction: column; gap: 6px; padding: 8px 24px 24px; }
-.brand {
-  display: flex; align-items: baseline; gap: 10px;
-  color: var(--ink); font-family: var(--font-display); font-weight: 600;
-  font-size: var(--text-brand); line-height: 1; letter-spacing: -0.04em;
-}
-.brand .brand-dot { color: var(--accent); }
-nav.side a.brand { padding: 0; margin: 0; gap: 10px; border-radius: 0; color: var(--ink); font-size: var(--text-brand); }
-nav.side a.brand:hover:not(.active) { background: none; }
-a.brand:hover { color: var(--ink); text-decoration: none; }
-.brand-mark { display: inline-flex; color: var(--accent); }
-.brand-mark .logo-mark { display: block; width: 1cap; height: 1cap; }
-.brand-sub { font-size: var(--text-brand-sub); color: var(--muted); line-height: 1.5; }
-@supports (text-box-trim: trim-both) {
-  .brand { align-items: center; }
-  .brand > .nav-label { text-box-trim: trim-both; text-box-edge: cap alphabetic; }
-}
-.side-scope { padding: 0 16px 16px; }
-
-.shell { display: flex; flex: 1; min-height: 0; }
-
-nav.side {
-  width: var(--side-w);
-  flex-shrink: 0;
-  background: var(--sidebar);
-  border-right: 1px solid var(--line);
-  padding: 24px 0 12px;
-  display: flex;
-  flex-direction: column;
-  overflow: visible;
-}
-
-.side-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-/* Theme selector pinned to the bottom of the sidebar. */
-/* Quietest control in the sidebar: no border, no fill, no current-value text. */
-.side-theme { margin: 0 12px; padding: 8px 0 0; border-top: 1px solid var(--line); }
-.side-theme .trigger {
-  width: 100%; justify-content: flex-start;
-  background: none; border: 0; padding: 10px 12px;
-  color: var(--muted); font-size: var(--text-sm);
-}
-.side-theme .trigger:hover:not(:disabled) { color: var(--ink); background: var(--panel-subtle); }
-
-nav.side a {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  margin: 2px 12px;
-  border-radius: 8px;
-  font-size: var(--text-sm);
-  color: var(--muted);
-}
-/* One optical size and one hover voice for every glyph control in the sidebar. A row's glyph keeps the base .ic's
-   1px drop: its box centres on the label's line box, and the letters sit below that centre. */
-nav.side a .ic,
-.side-collapse .ic { flex: none; width: 16px; height: 16px; color: var(--muted); }
-nav.side a:hover:not(.active),
-.side-collapse:hover,
-.side-theme .trigger:hover:not(:disabled) { background: var(--panel-subtle); color: var(--ink); text-decoration: none; }
-nav.side a:hover .ic,
-.side-collapse:hover .ic { color: var(--ink); }
-
-nav.side a.active {
-  background: linear-gradient(105deg, color-mix(in srgb, var(--nav-active-bg) 75%, var(--sidebar)), color-mix(in srgb, var(--ambient-lilac) 70%, var(--sidebar)));
-  color: var(--ink);
-  font-weight: 600;
-}
-nav.side a.active .ic { color: var(--accent); }
-
-.nav-group { padding: 6px 0; }
-.nav-group + .nav-group { border-top: 0; }
-.nav-group-label {
-  margin: 0;
-  padding: 6px 24px;
-  color: var(--muted);
-  font-weight: 500;
-  font-size: var(--text-micro);
-  letter-spacing: 0.025em;
-}
-
-/* Search trigger: a nav row above the groups, opening the quick-search palette. Doubled selector
-   for the same reason as side-collapse below. */
-button.side-search {
-  display: flex; align-items: center; gap: 10px; width: calc(100% - 32px);
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-control);
-  margin: 0 16px 16px; padding: 9px 10px; color: var(--muted); font-size: var(--text-sm); cursor: pointer;
-}
-button.side-search:hover:not(:disabled) { color: var(--ink); background: var(--panel-subtle); border-color: transparent; }
-.side-search .ic { flex: none; width: 16px; height: 16px; }
-.side-search .nav-kbd { margin-left: auto; }
-
-/* Collapse toggle: visually a nav row, not a button - flat, square, same hover as the links.
-   The doubled selectors outweigh the generic button:hover accent-border rule. */
-button.side-collapse {
-  display: flex; align-items: center; gap: 10px; width: 100%;
-  background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0;
-  padding: 10px 24px; color: var(--muted); font-size: var(--text-sm); cursor: pointer;
-}
-button.side-collapse:hover:not(:disabled) { color: var(--ink); background: var(--panel-subtle); border-color: var(--line); }
-.side-collapse .ic { flex: none; top: 0; }
-
-/* Icon rail: the sidebar collapsed to glyphs. Desktop-only; the mobile drawer keeps full labels. */
-@media (min-width: 801px) {
-  nav.side { transition: width 160ms ease; }
-  nav.side.rail { width: 64px; }
-  nav.side.rail .nav-label,
-  nav.side.rail .brand-sub,
-  nav.side.rail .nav-group-label,
-  nav.side.rail .side-scope { display: none; }
-  /* The mode survives the rail as its glyph alone: the lock still marks the host read-only. */
-  nav.side.rail .mode-chip { padding: 3px; border-radius: 6px; font-size: 0; gap: 0; align-self: center; justify-content: center; }
-  nav.side.rail .brand-q { padding: 8px 0 24px; }
-  nav.side.rail .brand { justify-content: center; }
-  nav.side.rail a,
-  nav.side.rail .side-search,
-  nav.side.rail .side-collapse { justify-content: center; padding: 10px 0; margin-inline: 8px; width: auto; }
-  /* One glyph size for every rail icon: nav, collapse chevron, logo aside. */
-  nav.side.rail a .ic,
-  nav.side.rail .side-search .ic,
-  nav.side.rail .side-collapse .ic { width: 18px; height: 18px; }
-  nav.side.rail .side-search .nav-kbd { display: none; }
-  nav.side.rail .side-search { margin-bottom: 16px; }
-  nav.side.rail .nav-group { padding: 4px 0; }
-  nav.side.rail .side-collapse { margin-top: auto; }
-  /* Appearance survives the collapse as its accent dot alone: centered and grown to a target. */
-  nav.side.rail .side-theme .trigger { justify-content: center; padding: 10px 0; }
-  nav.side.rail .side-theme .trigger-copy { display: none; }
-  nav.side.rail .side-theme .trigger-dot { margin-left: 0; width: 13px; height: 13px; }
-}
-
-main { flex: 1; padding: 28px 32px; min-width: 0; overflow-y: auto; container-type: inline-size; }
-.mobile-nav-toggle,
-.nav-scrim { display: none; }
-
 /* min-height reserves the row so pages with an action in the head (Jobs) line up exactly with
    pages without one (Alerts, Workers, Events) instead of sitting a pixel lower. Derived from
    --text-title so it holds at every text size. */
 .page-head { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; min-height: calc(var(--text-title) + 10px); }
-.page-head h1 { min-width: 0; overflow-wrap: anywhere; font-size: var(--text-title); margin: 0; font-family: var(--font-display); font-weight: 600; letter-spacing: -0.035em; }
+.page-head h1 { min-width: 0; overflow-wrap: anywhere; font-size: var(--text-title); margin: 0; font-family: var(--font-display); font-weight: 500; letter-spacing: -0.035em; }
 .page-head .spacer { flex: 1; }
 .page-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; min-width: 0; margin-left: auto; }
 
@@ -502,7 +23,7 @@ main { flex: 1; padding: 28px 32px; min-width: 0; overflow-y: auto; container-ty
 /* Section titles take the display face in sentence case. Uppercase plus wide tracking was doing
    the same job as the column headers below it, so the two levels read as one voice; the typeface
    separates them instead. */
-.panel h2 { font-size: var(--text-section); margin: 0 0 10px; color: var(--ink); font-family: var(--font-display); font-weight: 600; }
+.panel h2 { font-size: var(--text-section); margin: 0 0 10px; color: var(--ink); font-family: var(--font-display); font-weight: 500; }
 
 /* Focus keeps identity light and gives each detail section the full content width. */
 .entity-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: -8px 0 24px; font-size: var(--text-sm); }
@@ -534,7 +55,7 @@ main { flex: 1; padding: 28px 32px; min-width: 0; overflow-y: auto; container-ty
 .focus-disclosure-body > .panel, .focus-disclosure-body > .detail-panel { padding: 0; margin: 0; border: 0; background: transparent; }
 .focus-state { border: 1px solid var(--line); border-left: 3px solid var(--tone, var(--accent)); border-radius: var(--radius-panel); background: var(--panel); padding: 20px; display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; }
 .focus-state-content { flex: 1; min-width: min(240px, 100%); }
-.focus-state h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--text-section); font-weight: 600; }
+.focus-state h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--text-section); font-weight: 500; }
 .focus-state h2 .ic { color: var(--tone, var(--accent)); }
 .focus-state p { color: var(--muted); margin: 6px 0 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
 .focus-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; margin-top: 14px; font-size: var(--text-sm); color: var(--muted); }
@@ -554,11 +75,11 @@ main { flex: 1; padding: 28px 32px; min-width: 0; overflow-y: auto; container-ty
 }
 /* Same voice as .panel h2, one size up: both are section titles, and they sit side by side on
    the job detail page, so they cannot come from different families. */
-.detail-panel h2 { margin: 0 0 6px; font-size: var(--text-section); font-family: var(--font-display); font-weight: 600; }
+.detail-panel h2 { margin: 0 0 6px; font-size: var(--text-section); font-family: var(--font-display); font-weight: 500; }
 .detail-panel p { overflow-wrap: anywhere; }
 .detail-help { margin: 0 0 18px; color: var(--muted); font-size: var(--text-supporting); line-height: 1.45; }
 .detail-kicker { margin: 18px 0 5px; }
-.detail-field { display: grid; gap: 7px; margin-top: 18px; color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
+.detail-field { display: grid; gap: 7px; margin-top: 18px; color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
 .detail-field input:not([type='checkbox']),
 .detail-field select,
 .detail-field textarea {
@@ -710,7 +231,7 @@ table.data th {
 table.data td { padding: 9px 10px; vertical-align: middle; height: var(--grid-row-height); min-height: var(--grid-row-height); white-space: nowrap; }
 /* A soft hairline under every row instead of zebra banding: rows read as ruled lines, and the
    separator is faded so the header rule and panel edges still dominate. Hover below marks a row. */
-table.data tbody td { border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+table.data tbody td { border-bottom: 1px solid var(--line-subtle); }
 :root[data-text-size='small'] table.data td { padding-top: 7px; padding-bottom: 7px; }
 :root[data-text-size='large'] table.data td { padding-top: 12px; padding-bottom: 12px; }
 /* In-row action buttons must not grow the row: compact, so an Actions cell reads at the same height
@@ -731,7 +252,7 @@ table.data tr:last-child td { border-bottom: none; }
 /* Opt a cell out of the single-line row rhythm, for prose columns like a change reason. */
 table.data td.wrap { white-space: normal; }
 /* Every row lights on hover for a consistent affordance; drill-in is always a link cell. */
-table.data tbody tr:hover td { background: var(--nav-active-bg); }
+table.data tbody tr:hover td { background: var(--panel-hover); }
 /* Row state reads from a narrow left rail, never a full-row tint, so the table stays calm and the
    state is still scannable down the first column. Red = failed/dead/overdue, amber = stale/due
    soon, indigo = paused/held. */
@@ -745,32 +266,36 @@ tr.held td:first-child { box-shadow: inset 3px 0 0 var(--held); }
 /* top:1px (integer, pixel-snapped) nudges the glyph onto the text's optical centre without the
    sub-pixel blur a fractional transform causes on hairline icons (e.g. the clock/circle rings). */
 .ic { width: 1em; height: 1em; flex: none; fill: currentColor; position: relative; top: 1px; }
-.badge .ic { width: 0.92em; height: 0.92em; }
 /* Flex-centre any button/chip carrying an icon (button is inline-block by default). */
 button:has(.ic), .chip:has(.ic) { display: inline-flex; align-items: center; gap: 6px; }
 button.iconly { gap: 0; padding: 6px 8px; }
 .verdict-label:has(.ic) { display: inline-flex; align-items: center; gap: 8px; }
 
+/* A status is a small dot and its words in the text colour, in every theme: no pill, border or tint. The dot alone
+   carries the tone, and a state with no tone takes a hollow ring. */
 .badge {
+  --tone: var(--muted);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   vertical-align: middle;
-  padding: 2px 10px;
-  border-radius: 9px;
   font-size: inherit;   /* match the surrounding row text rather than shrinking it */
-  background: var(--badge-bg);
-  color: var(--muted);
+  color: var(--ink);
   text-transform: capitalize;
+  white-space: nowrap;
 }
-/* Leading status dot: inherits the badge's text colour, so it tracks the status class automatically. */
-.badge .dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; flex: none; }
-.badge.ok { background: var(--badge-ok-bg); color: var(--ok); }
-.badge.warn { background: var(--badge-warn-bg); color: var(--warn); }
-.badge.bad { background: var(--badge-bad-bg); color: var(--bad); }
-.badge.run { background: var(--badge-run-bg); color: var(--accent); }
-.badge.held { background: var(--badge-held-bg); color: var(--held); }
-.badge.retired { background: var(--badge-bg); color: var(--muted); opacity: 0.7; text-decoration: line-through; text-decoration-thickness: 1px; }
+.badge::before { content: ''; box-sizing: border-box; width: 7.5px; height: 7.5px; border-radius: 50%; flex: none; border: 1.5px solid var(--tone); }
+.badge:is(.ok, .warn, .bad, .run, .held)::before { background: var(--tone); }
+/* A badge that brings a mark of its own, as a calendar version does, draws no dot: its mark takes the tone. */
+.badge.marked::before { content: none; }
+.badge.marked > :first-child { color: var(--tone); }
+.badge.ok { --tone: var(--ok); }
+.badge.warn { --tone: var(--warn); }
+.badge.bad { --tone: var(--bad); }
+.badge.run { --tone: var(--run); }
+.badge.held { --tone: var(--held); }
+/* A badge that follows other words in a cell stands clear of them. */
+table.data td .badge:not(:first-child) { margin-left: 8px; }
 
 .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 /* Custom checkbox so filter toggles match the styled selects instead of the padded native box. */
@@ -835,7 +360,7 @@ a.primary-action {
 button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 button:disabled { opacity: 0.45; cursor: default; }
 button.primary,
-a.primary-action { background: var(--accent-solid); border-color: var(--accent-solid); color: var(--on-accent); font-weight: 600; }
+a.primary-action { background: var(--accent-solid); border-color: var(--accent-solid); color: var(--on-accent); font-weight: 500; }
 button.primary:hover:not(:disabled),
 a.primary-action:hover { color: var(--on-accent); opacity: 0.9; }
 a.primary-action { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
@@ -847,7 +372,7 @@ a.primary-action { display: inline-flex; align-items: center; gap: 6px; text-dec
 .chip.feed-new {
   background: var(--accent-solid);
   color: var(--on-accent);
-  font-weight: 600;
+  font-weight: 500;
   border-color: var(--accent-solid);
 }
 .filters .feed-new { margin-left: auto; }
@@ -1022,7 +547,7 @@ main.fill-page { display: flex; flex-direction: column; }
   border-radius: var(--radius-panel); padding: 18px 20px; margin-bottom: 16px;
   background: color-mix(in srgb, var(--badge-ok-bg) 70%, var(--panel));
 }
-.verdict-label { font-size: var(--text-verdict); font-weight: 600; line-height: 1.5; }
+.verdict-label { font-size: var(--text-verdict); font-weight: 500; line-height: 1.5; }
 .verdict-reason { color: var(--muted); font-size: var(--text-sm); line-height: 1.75; }
 .verdict.ok .verdict-label { color: var(--ok); }
 .verdict.warn { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); background: var(--badge-warn-bg); }
@@ -1055,7 +580,7 @@ a.metric:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)
 .metric-value {
   display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px;
   min-width: 0; overflow-wrap: anywhere; line-height: 1.15;
-  font-size: var(--text-metric-value); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.035em;
+  font-size: var(--text-metric-value); font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -0.035em;
 }
 .metric-note { font-size: var(--text-supporting); font-weight: 400; color: var(--muted); letter-spacing: 0; }
 .metric.warn { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
@@ -1206,7 +731,7 @@ button.timeline-steps-earlier:hover:not(:disabled) { color: var(--accent); }
 .t-warn { --tone: var(--warn); --tone-bg: var(--badge-warn-bg); --on-tone: var(--on-warn); }
 .t-bad { --tone: var(--bad); --tone-bg: var(--badge-bad-bg); --on-tone: var(--on-bad); }
 .t-held { --tone: var(--held); --tone-bg: var(--badge-held-bg); --on-tone: var(--on-held); }
-.t-run { --tone: var(--accent); --tone-bg: var(--badge-run-bg); --on-tone: var(--on-accent); }
+.t-run { --tone: var(--run); --tone-bg: var(--badge-run-bg); --on-tone: var(--on-run); }
 .t-neutral { --tone: var(--muted); --tone-bg: var(--badge-bg); --on-tone: var(--panel); }
 .rail-node {
   width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
@@ -1240,11 +765,11 @@ button.timeline-steps-earlier:hover:not(:disabled) { color: var(--accent); }
    word is HTML, so a chart follows the theme, the text size and the zoom, and nothing measures its container. A chart
    draws its values in its --tone (DESIGN.md, Charts). ---- */
 .chart { margin: 0; min-width: 0; display: grid; gap: 6px; container-type: inline-size; --axis-width: 56px; }
-.chart h3 { margin: 0; font-size: var(--text-section); font-weight: 600; }
+.chart h3 { margin: 0; font-size: var(--text-section); font-weight: 500; }
 .chart-sub { margin: 0; color: var(--muted); font-size: var(--text-supporting); }
 /* The readout keeps its two lines whether or not anything is pointed at, so the plot under it never moves. */
 .chart-readout { margin: 0; min-height: 3em; color: var(--muted); font-size: var(--text-sm); }
-.chart-readout b { color: var(--ink); font-weight: 600; }
+.chart-readout b { color: var(--ink); font-weight: 500; }
 .chart-frame { display: grid; grid-template-columns: var(--axis-width) minmax(0, 1fr); }
 .chart-labels { grid-area: labels; position: relative; }
 .chart-axis { position: relative; }
@@ -1258,7 +783,7 @@ button.timeline-steps-earlier:hover:not(:disabled) { color: var(--accent); }
 .chart-axis.x .tick.last { transform: translateX(-100%); }
 /* Gridlines are furniture, below the 3:1 a mark that carries a value needs: no value is read from them alone. */
 .chart-gridline { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); pointer-events: none; }
-.chart-label { position: absolute; color: var(--ink); font-size: var(--text-micro); font-weight: 600; white-space: nowrap; line-height: 1; }
+.chart-label { position: absolute; color: var(--ink); font-size: var(--text-micro); font-weight: 500; white-space: nowrap; line-height: 1; }
 /* A label above the plot stands centred over its rule, or starts or ends at it, so it stays over the plot. */
 .chart-labels .chart-label { bottom: 3px; transform: translateX(-50%); }
 .chart-labels .chart-label.start { transform: none; }
@@ -1266,8 +791,8 @@ button.timeline-steps-earlier:hover:not(:disabled) { color: var(--accent); }
 /* A bar is the slot of its bin or interval, and draws its column inside it. */
 .chart-bar { position: absolute; top: 0; bottom: 0; }
 .chart-bar span { position: absolute; bottom: 0; left: 1px; right: 1px; max-width: 24px; margin: 0 auto; min-height: 2px; background: var(--tone); border-radius: 2px 2px 0 0; }
-/* While one bar is pointed at, the others step back. */
-.chart .pointing .chart-bar:not(.hot) span { opacity: 0.45; }
+/* While one bar is pointed at, the others step back, and still read at 3:1 in every theme. */
+.chart .pointing .chart-bar:not(.hot) span { opacity: 0.7; }
 
 @media (max-width: 800px) {
   body { font-size: var(--text-mobile-base); }
@@ -1396,10 +921,9 @@ button.value-detail:hover:not(:disabled) { color: var(--accent); background: non
 .focus-state + .detail-workspace { margin-top: 16px; }
 .focus-disclosure.hide-heading > .focus-disclosure-body > .detail-panel > h2:first-child { display: none; }
 
-/* ---------- Paper: a book's pages laid on a desk ----------
+/* ---------- Paper: an archival monograph laid on a desk ----------
    Sections are sheets of a lighter paper with a hairline edge, as the other themes' panels are; what makes the theme
-   is the type and the ink. A status is coloured words with their mark, a link is ink with a quiet accent underline,
-   and only menus and dialogs keep a soft shadow. */
+   is the type and the ink. A link is ink with a quiet accent underline. */
 /* Lining figures: a reading serif's old-style figures set a lone zero as a small o. */
 :root[data-theme='paper'] body { line-height: 1.6; font-variant-numeric: lining-nums; }
 :root[data-theme='paper'] table.data,
@@ -1410,7 +934,6 @@ button.value-detail:hover:not(:disabled) { color: var(--accent); background: non
 
 /* A table's columns: a firmer rule under the heads, hairlines between rows. */
 :root[data-theme='paper'] table.data thead th { box-shadow: 0 1px 0 var(--line-strong); }
-:root[data-theme='paper'] table.data tbody tr:hover td { background: var(--panel-subtle); }
 
 :root[data-theme='paper'] a:not(.primary-action) { color: color-mix(in srgb, var(--accent) 55%, var(--ink)); }
 :root[data-theme='paper'] .detail-related a,
@@ -1419,23 +942,10 @@ button.value-detail:hover:not(:disabled) { color: var(--accent); background: non
   text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
   text-underline-offset: 3px;
 }
+/* The rail is not prose: its links keep the rail's own tones. */
 :root[data-theme='paper'] nav.side a { color: var(--muted); }
-:root[data-theme='paper'] nav.side a.brand { color: var(--ink); }
-:root[data-theme='paper'] nav.side a.active {
-  color: var(--ink);
-  background: none;
-  border-radius: 0;
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-
-/* A status is its coloured words and mark, as a margin note would be, never a pill. */
-:root[data-theme='paper'] .badge,
-:root[data-theme='paper'] .badge.ok,
-:root[data-theme='paper'] .badge.warn,
-:root[data-theme='paper'] .badge.bad,
-:root[data-theme='paper'] .badge.run,
-:root[data-theme='paper'] .badge.held,
-:root[data-theme='paper'] .badge.retired { background: none; padding-inline: 0; border-radius: 0; }
+:root[data-theme='paper'] nav.side a.brand,
+:root[data-theme='paper'] nav.side a.active { color: var(--ink); }
 :root[data-theme='paper'] .chip { background: none; border: 1px solid var(--line); }
 
 /* The colour alone: the namespace picker draws its caret as a background image. */

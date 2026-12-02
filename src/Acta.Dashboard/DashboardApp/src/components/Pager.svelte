@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   import Icon from './Icon.svelte';
   import { displayFormatter } from '../format';
   import { PAGE_SIZES } from './grid/paging';
@@ -15,6 +15,19 @@
     onNext = () => {},
     onExactCount = () => {},
     onPageSize = (size) => {}
+  }: {
+    canPrev?: boolean;
+    hasMore?: boolean;
+    pageSize?: number;
+    totalCount?: number | null;
+    visibleCount?: number;
+    firstPage?: boolean;
+    hasExactCountAction?: boolean;
+    countLoading?: boolean;
+    onPrev?: () => void;
+    onNext?: () => void;
+    onExactCount?: () => void;
+    onPageSize?: (size: number) => void;
   } = $props();
 </script>
 

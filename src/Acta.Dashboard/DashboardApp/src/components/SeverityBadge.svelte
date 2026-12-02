@@ -1,8 +1,6 @@
-<script>
-  import { statusClass, statusIcon } from '../format';
-  import Icon from './Icon.svelte';
-  let { severity } = $props();
-  let icon = $derived(statusIcon(severity));
+<script lang="ts">
+  import { statusClass } from '../format';
+  let { severity }: { severity: string } = $props();
 </script>
 
-<span class="badge {statusClass(severity)}">{#if icon}<Icon name={icon} />{:else}<i class="dot" aria-hidden="true"></i>{/if}{severity}</span>
+<span class="badge {statusClass(severity)}">{severity}</span>

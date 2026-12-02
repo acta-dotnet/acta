@@ -4,7 +4,7 @@ import {
   MANAGED_ACCENT_TOKENS,
   type AccentId,
 } from './accents.ts';
-import { THEMES, type ThemeId } from './themes.ts';
+import { THEME_METADATA, THEMES, type ThemeId } from './themes.ts';
 
 /** The theme picker's entries: the OS-following choice first, then the concrete themes. */
 export const THEME_CHOICES: ReadonlyArray<{
@@ -17,7 +17,7 @@ export const THEME_CHOICES: ReadonlyArray<{
     id: 'system',
     label: 'System',
     description: 'Follow the OS light/dark setting',
-    preview: { background: '#0e1625', border: '#2b3a50', sidebar: '#111c2e', content: '#f7f9fc' },
+    preview: { background: '#111216', border: '#262932', sidebar: '#0a0b0d', content: '#ffffff' },
   },
   ...THEMES,
 ];
@@ -28,33 +28,31 @@ export type TextSize = 'small' | 'default' | 'large';
 export type ThemeChoice = ThemeId | 'system';
 
 export interface AppearanceSettings {
-  version: 1;
+  version: 2;
   theme: ThemeChoice;
   accent: AccentId;
   textSize: TextSize;
 }
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
-  version: 1,
+  version: 2,
   theme: 'system',
-  accent: 'teal',
+  accent: 'emerald',
   textSize: 'default',
 };
 
 // No swatch here: it depends on the active theme, so the menu resolves it per render via
-// accentSwatch(id, theme). Paper renders a warm family, not the cool Radix ramps.
+// accentSwatch(id, theme).
 export const ACCENTS: ReadonlyArray<{
   id: AccentId;
   label: string;
 }> = [
-  { id: 'teal', label: 'Teal' },
-  { id: 'blue', label: 'Blue' },
+  { id: 'emerald', label: 'Emerald' },
+  { id: 'graphite', label: 'Graphite' },
+  { id: 'cobalt', label: 'Cobalt' },
   { id: 'indigo', label: 'Indigo' },
   { id: 'violet', label: 'Violet' },
-  { id: 'green', label: 'Green' },
   { id: 'amber', label: 'Amber' },
-  { id: 'crimson', label: 'Crimson' },
-  { id: 'pink', label: 'Pink' },
 ];
 
 export const TEXT_SIZES: ReadonlyArray<{
@@ -66,7 +64,7 @@ export const TEXT_SIZES: ReadonlyArray<{
   { id: 'large', label: 'Large' },
 ];
 
-const STORAGE_KEY = 'acta-appearance-v1';
+const STORAGE_KEY = 'acta-appearance-v2';
 
 function safeGet(key: string): string | null {
   try {
@@ -84,18 +82,14 @@ function safeSet(key: string, value: string): void {
   }
 }
 
-function isThemeId(value: unknown): value is ThemeId {
-  return value === 'acta' || value === 'light' || value === 'paper';
-}
-
 function isThemeChoice(value: unknown): value is ThemeChoice {
-  return value === 'system' || isThemeId(value);
+  return value === 'system' || THEMES.some((theme) => theme.id === value);
 }
 
 const prefersDark = typeof matchMedia === 'undefined' ? null : matchMedia('(prefers-color-scheme: dark)');
 
 export function resolveTheme(choice: ThemeChoice): ThemeId {
-  return choice === 'system' ? (prefersDark?.matches !== false ? 'acta' : 'light') : choice;
+  return choice === 'system' ? (prefersDark?.matches !== false ? 'graphite' : 'light') : choice;
 }
 
 function isAccentId(value: unknown): value is AccentId {
@@ -106,37 +100,22 @@ function isTextSize(value: unknown): value is TextSize {
   return value === 'small' || value === 'default' || value === 'large';
 }
 
+/** Each stored field is read on its own: one that is missing or unknown takes its default and the rest are kept. */
 export function loadAppearance(): AppearanceSettings {
-  const current = safeGet(STORAGE_KEY);
-
-  if (current) {
-    try {
-      const parsed: unknown = JSON.parse(current);
-      if (
-        typeof parsed === 'object'
-        && parsed !== null
-        && 'version' in parsed
-        && parsed.version === 1
-        && 'theme' in parsed
-        && isThemeChoice(parsed.theme)
-        && 'accent' in parsed
-        && isAccentId(parsed.accent)
-        && 'textSize' in parsed
-        && isTextSize(parsed.textSize)
-      ) {
-        return {
-          version: 1,
-          theme: parsed.theme,
-          accent: parsed.accent,
-          textSize: parsed.textSize,
-        };
-      }
-    } catch {
-      // Unparseable settings fall back to the defaults below.
-    }
+  let stored: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(safeGet(STORAGE_KEY) ?? '{}');
+    if (typeof parsed === 'object' && parsed !== null) stored = parsed as Record<string, unknown>;
+  } catch {
+    // Unparseable settings fall back to the defaults below.
   }
 
-  return DEFAULT_APPEARANCE;
+  return {
+    version: 2,
+    theme: isThemeChoice(stored.theme) ? stored.theme : DEFAULT_APPEARANCE.theme,
+    accent: isAccentId(stored.accent) ? stored.accent : DEFAULT_APPEARANCE.accent,
+    textSize: isTextSize(stored.textSize) ? stored.textSize : DEFAULT_APPEARANCE.textSize,
+  };
 }
 
 const initialAppearance = loadAppearance();
@@ -153,7 +132,7 @@ function applyAppearance(settings: AppearanceSettings): void {
   root.dataset.theme = theme;
   root.dataset.accent = settings.accent;
   root.dataset.textSize = settings.textSize;
-  root.style.colorScheme = theme === 'acta' ? 'dark' : 'light';
+  root.style.colorScheme = THEME_METADATA[theme].scheme;
 
   const accentTokens = buildAccentTokens(settings.accent, theme);
   for (const token of MANAGED_ACCENT_TOKENS) {
@@ -197,8 +176,8 @@ export function textSizeRowHeight(textSize: TextSize): number {
     case 'small':
       return 38;
     case 'large':
-      return 48;
+      return 50;
     default:
-      return 42;
+      return 44;
   }
 }

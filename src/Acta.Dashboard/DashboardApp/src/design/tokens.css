@@ -1,0 +1,255 @@
+:root {
+  color-scheme: dark;
+
+  /* Windows 11 names its variable reading face 'Segoe UI Variable Text'; 'Segoe UI Variable' alone matches nothing,
+     and the static 'Segoe UI' has no weight between regular and semibold. */
+  --font-ui: 'Inter', 'Geist', 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: Consolas, 'Cascadia Code', ui-monospace, SFMono-Regular, monospace;
+  --mono: var(--font-mono);
+  --font-display: var(--font-ui);
+  --side-w: 248px;
+  --radius-panel: 10px;
+  --radius-control: 7px;
+  font-family: var(--font-ui);
+}
+
+/* Each theme block is complete, accent included, so the page has its colours before appearance.ts runs. The accent
+   lines are Emerald's; appearance.ts sets another accent's on the root element. */
+:root:not([data-theme]),
+:root[data-theme='graphite'] {
+  color-scheme: dark;
+
+  --accent: #42cc9c;
+  --accent-soft: rgba(66, 204, 156, 0.11);
+  --accent-solid: #147558;
+  --on-accent: #f1fbf7;
+
+  --bg: #111216;
+  --panel: #16181d;
+  --panel-subtle: #1c1e24;
+  --panel-hover: #21242b;
+  --sidebar: #0a0b0d;
+  --ink: #e5e7ec;
+  --muted: #989ea9;
+  --line-subtle: rgba(255, 255, 255, 0.065);
+  --line: rgba(255, 255, 255, 0.10);
+  --line-strong: rgba(255, 255, 255, 0.165);
+  --nav-active-bg: rgba(255, 255, 255, 0.068);
+  --badge-bg: rgba(255, 255, 255, 0.055);
+
+  --ok: #42cc9c;
+  --warn: #eab34f;
+  --bad: #f2837f;
+  --held: #b19eea;
+  --run: #7abae6;
+  --on-ok: #0a0a0a;
+  --on-warn: #0a0a0a;
+  --on-bad: #0a0a0a;
+  --on-held: #0a0a0a;
+  --on-run: #0a0a0a;
+  --badge-ok-bg: rgba(66, 204, 156, 0.11);
+  --badge-warn-bg: rgba(234, 179, 79, 0.12);
+  --badge-bad-bg: rgba(242, 131, 127, 0.12);
+  --badge-held-bg: rgba(177, 158, 234, 0.12);
+  --badge-run-bg: rgba(122, 186, 230, 0.12);
+
+  --overlay: rgba(0, 0, 0, 0.6);
+  --shadow: rgba(0, 0, 0, 0.54);
+}
+
+:root[data-theme='midnight'] {
+  color-scheme: dark;
+
+  --accent: #52d4ac;
+  --accent-soft: rgba(82, 212, 172, 0.12);
+  --accent-solid: #157a5e;
+  --on-accent: #f1fbf7;
+
+  --bg: #0f1624;
+  --panel: #141d2f;
+  --panel-subtle: #192439;
+  --panel-hover: #1d2a42;
+  --sidebar: #090e18;
+  --ink: #e4eaf3;
+  --muted: #95a5bd;
+  --line-subtle: rgba(202, 220, 255, 0.075);
+  --line: rgba(202, 220, 255, 0.115);
+  --line-strong: rgba(202, 220, 255, 0.19);
+  --nav-active-bg: rgba(120, 190, 206, 0.13);
+  --badge-bg: rgba(202, 220, 255, 0.06);
+
+  --ok: #52d4ac;
+  --warn: #e6ba6c;
+  --bad: #f28d88;
+  --held: #b8a8ed;
+  --run: #79bee8;
+  --on-ok: #0a0a0a;
+  --on-warn: #0a0a0a;
+  --on-bad: #0a0a0a;
+  --on-held: #0a0a0a;
+  --on-run: #0a0a0a;
+  --badge-ok-bg: rgba(82, 212, 172, 0.11);
+  --badge-warn-bg: rgba(230, 186, 108, 0.12);
+  --badge-bad-bg: rgba(242, 141, 136, 0.12);
+  --badge-held-bg: rgba(184, 168, 237, 0.12);
+  --badge-run-bg: rgba(121, 190, 232, 0.12);
+
+  --overlay: rgba(2, 6, 16, 0.62);
+  --shadow: rgba(2, 6, 16, 0.62);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --accent: #0d725c;
+  --accent-soft: rgba(13, 114, 92, 0.09);
+  --accent-solid: #1c2432;
+  --on-accent: #ffffff;
+
+  --bg: #ffffff;
+  --panel: #ffffff;
+  --panel-subtle: #f6f8fb;
+  --panel-hover: #eef1f6;
+  --sidebar: #eff2f6;
+  --ink: #172031;
+  --muted: #536075;
+  --line-subtle: rgba(18, 26, 42, 0.068);
+  --line: rgba(18, 26, 42, 0.105);
+  --line-strong: rgba(18, 26, 42, 0.175);
+  --nav-active-bg: rgba(18, 26, 42, 0.058);
+  --badge-bg: #f0f2f6;
+
+  --ok: #136d4e;
+  --warn: #875307;
+  --bad: #b3302c;
+  --held: #61429c;
+  --run: #1b6290;
+  --on-ok: #ffffff;
+  --on-warn: #ffffff;
+  --on-bad: #ffffff;
+  --on-held: #ffffff;
+  --on-run: #ffffff;
+  --badge-ok-bg: #eaf6f1;
+  --badge-warn-bg: #fdf4e4;
+  --badge-bad-bg: #fdeeed;
+  --badge-held-bg: #f3effb;
+  --badge-run-bg: #eaf4fb;
+
+  --overlay: rgba(18, 26, 42, 0.38);
+  --shadow: rgba(18, 26, 42, 0.12);
+}
+
+/* Paper is a reading mode: an archival monograph laid on a desk, easy on the eyes at night. A warm sepia desk, sheets
+   of lighter parchment with hairline edges, dark umber ink a little short of black, and a reading serif. Nothing on it
+   is pure white. */
+:root[data-theme='paper'] {
+  color-scheme: light;
+
+  --accent: #2c5b43;
+  --accent-soft: rgba(44, 91, 67, 0.09);
+  --accent-solid: #2c5b43;
+  --on-accent: #f6f2e9;
+
+  --font-ui: 'Iowan Old Style', Charter, 'Bitstream Charter', 'Sitka Text', Cambria, Georgia, serif;
+  --font-display: var(--font-ui);
+
+  --bg: #f4eee2;
+  --panel: #f8f3e9;
+  --panel-subtle: #ede6d7;
+  --panel-hover: #e5dccb;
+  /* The lightest paper, for what lies on a sheet: fields to write in, menus, and dialogs. */
+  --paper-lift: #faf6ee;
+  --sidebar: #e7dfd0;
+  --ink: #2c241c;
+  --muted: #625649;
+  --line-subtle: rgba(44, 36, 28, 0.09);
+  --line: rgba(44, 36, 28, 0.14);
+  --line-strong: rgba(44, 36, 28, 0.23);
+  --nav-active-bg: rgba(44, 36, 28, 0.065);
+  --badge-bg: rgba(44, 36, 28, 0.06);
+
+  --ok: #2c5b43;
+  --warn: #7e500e;
+  --bad: #9e352a;
+  --held: #5e4b78;
+  --run: #2c5573;
+  --on-ok: #f8f3e9;
+  --on-warn: #f8f3e9;
+  --on-bad: #f8f3e9;
+  --on-held: #f8f3e9;
+  --on-run: #f8f3e9;
+  --badge-ok-bg: rgba(44, 91, 67, 0.10);
+  --badge-warn-bg: rgba(126, 80, 14, 0.10);
+  --badge-bad-bg: rgba(158, 53, 42, 0.10);
+  --badge-held-bg: rgba(94, 75, 120, 0.10);
+  --badge-run-bg: rgba(44, 85, 115, 0.10);
+
+  --overlay: rgba(44, 36, 28, 0.35);
+  --shadow: rgba(44, 36, 28, 0.14);
+  --radius-panel: 8px;
+  --radius-control: 6px;
+}
+
+:root,
+:root[data-text-size='default'] {
+  --text-2xs: 11px;
+  --text-micro: 12px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-base: 14px;
+  --text-section: 14.5px;
+  --text-title: 25px;
+  --text-brand: 22px;
+  --text-brand-sub: 12px;
+  --text-supporting: 13px;
+  --text-verdict: 16.5px;
+  --text-metric-value: 28px;
+  --text-mobile-base: 16px;
+  --text-mobile-title: 22px;
+  --text-mobile-brand: 22px;
+
+  --grid-row-height: 44px;
+}
+
+:root[data-text-size='small'] {
+  --text-2xs: 11px;
+  --text-micro: 11.5px;
+  --text-xs: 11.5px;
+  --text-sm: 12.5px;
+  --text-md: 13.5px;
+  --text-base: 13.5px;
+  --text-section: 14px;
+  --text-title: 22px;
+  --text-brand: 21px;
+  --text-brand-sub: 11px;
+  --text-supporting: 12.5px;
+  --text-verdict: 15.5px;
+  --text-metric-value: 25px;
+  --text-mobile-base: 15px;
+  --text-mobile-title: 20px;
+  --text-mobile-brand: 21px;
+
+  --grid-row-height: 38px;
+}
+
+:root[data-text-size='large'] {
+  --text-2xs: 12px;
+  --text-micro: 13px;
+  --text-xs: 13px;
+  --text-sm: 14px;
+  --text-md: 15.5px;
+  --text-base: 15.5px;
+  --text-section: 16px;
+  --text-title: 27px;
+  --text-brand: 24px;
+  --text-brand-sub: 13px;
+  --text-supporting: 14px;
+  --text-verdict: 18px;
+  --text-metric-value: 32px;
+  --text-mobile-base: 17.5px;
+  --text-mobile-title: 24px;
+  --text-mobile-brand: 24px;
+
+  --grid-row-height: 50px;
+}

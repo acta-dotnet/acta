@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   import { sessionExpired } from '../api';
 
   let {
@@ -7,12 +7,18 @@
     loadingText = 'Loading...',
     emptyText = 'Nothing here.',
     onRetry = null
+  }: {
+    loading?: boolean;
+    error?: string | null;
+    loadingText?: string;
+    emptyText?: string;
+    onRetry?: (() => void) | null;
   } = $props();
 
   // Show the loading line only if the load outlasts this delay, so a fast load (e.g. a local backend
   // on F5) never flashes "Loading..." before the grid appears.
   let showLoading = $state(false);
-  let timer;
+  let timer: ReturnType<typeof setTimeout> | undefined;
 
   $effect(() => {
     clearTimeout(timer);

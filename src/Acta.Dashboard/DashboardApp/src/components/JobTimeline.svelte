@@ -1,4 +1,5 @@
-<script>
+<script lang="ts">
+  import type { EventItem } from '../api.ts';
   import { displayFormatter } from '../format';
   import { eventFacts } from '../lib/eventFacts.ts';
   import {
@@ -7,12 +8,17 @@
     stepsLineView,
     timelineActor,
     timelineAttemptNumbers,
-    timelinePresentation
+    timelinePresentation,
+    type ExecutionStep,
+    type TimelineCategory
   } from './jobTimelineState.ts';
   import { routes } from '../routes.ts';
   import Icon from './Icon.svelte';
   import RelativeTime from './RelativeTime.svelte';
   import StepName from './StepName.svelte';
+
+  type JobTimelineEvent = Pick<EventItem, 'eventId' | 'eventCode' | 'createdAtUtc' | 'executionNumber' | 'durationMs'> &
+    Partial<Pick<EventItem, 'jobNamespace' | 'entity' | 'jobRef' | 'actor' | 'message' | 'detailsText'>>;
 
   let {
     events = [],
@@ -24,15 +30,24 @@
     loadingMore = false,
     onLoadMore = () => {},
     initialAttempt = null
+  }: {
+    events?: JobTimelineEvent[];
+    stepLines?: Map<number, ExecutionStep[]>;
+    nextRunAtUtc?: string | null;
+    nextRunLabel?: string;
+    hasMore?: boolean;
+    loadingMore?: boolean;
+    onLoadMore?: () => void;
+    initialAttempt?: number | null;
   } = $props();
 
   // Job detail remounts the timeline when an execution deep link changes.
   // svelte-ignore state_referenced_locally
   let attemptFilter = $state(initialAttempt != null ? String(initialAttempt) : 'all');
-  let categoryFilter = $state('all');
+  let categoryFilter: TimelineCategory = $state('all');
   let eventFilter = $state('');
   // The executions whose steps line shows every step.
-  let expandedSteps = $state({});
+  let expandedSteps: Record<number, boolean> = $state({});
 
   let attemptNumbers = $derived(timelineAttemptNumbers(events));
   let failedAttempts = $derived(failedTimelineAttempts(events));
@@ -68,14 +83,14 @@
     if (failedAttempts.length > 0) attemptFilter = String(failedAttempts[0]);
   }
 
-  function group(items) {
-    const byAttempt = new Map();
+  function group(items: JobTimelineEvent[]) {
+    const byAttempt = new Map<number, JobTimelineEvent[]>();
     for (const evt of [...items].reverse()) {
       const key = evt.executionNumber ?? 0;
       if (!byAttempt.has(key)) {
         byAttempt.set(key, []);
       }
-      byAttempt.get(key).push(evt);
+      byAttempt.get(key)?.push(evt);
     }
     return [...byAttempt.entries()].sort((a, b) => a[0] - b[0]);
   }
@@ -120,7 +135,7 @@
           <span>{attempt === 0 ? 'Lifecycle' : 'Execution ' + displayFormatter.number(attempt)}</span>
         </div>
         {#if stepLines.get(attempt)?.length}
-          {@const view = stepsLineView(stepLines.get(attempt), !!expandedSteps[attempt])}
+          {@const view = stepsLineView(stepLines.get(attempt) ?? [], !!expandedSteps[attempt])}
           <div class="timeline-steps">
             <span id={'attempt-' + attempt + '-steps'}>steps</span>
             <ul aria-labelledby={'attempt-' + attempt + '-steps'}>

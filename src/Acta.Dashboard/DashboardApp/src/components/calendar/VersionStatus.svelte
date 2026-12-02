@@ -6,11 +6,11 @@
   // retired. The version number rides along when the badge stands alone.
   let { status, version = null }: { status: string; version?: number | null } = $props();
 
-  const CLASSES: Record<string, string> = { draft: 'warn', published: 'ok', superseded: '', archived: 'retired' };
+  const CLASSES: Record<string, string> = { draft: 'warn', published: 'ok' };
   let badgeClass = $derived(CLASSES[status] ?? '');
 </script>
 
-<span class="badge {badgeClass}">
+<span class="badge marked {badgeClass}">
   <VersionMark {status} />
   {#if version !== null}<span class="version">v{version}</span>{/if}
   {status}

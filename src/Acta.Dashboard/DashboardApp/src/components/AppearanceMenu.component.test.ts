@@ -38,8 +38,8 @@ describe('AppearanceMenu', () => {
 
     await user.click(screen.getByRole('button', { name: 'Restore defaults' }));
     expect(document.documentElement.dataset).toMatchObject({
-      theme: 'acta',
-      accent: 'teal',
+      theme: 'graphite',
+      accent: 'emerald',
       textSize: 'default',
     });
   });

@@ -266,19 +266,19 @@
   .perf-options span { display: block; padding: 5px 13px; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
   .perf-options input:hover + span { color: var(--ink); }
   .perf-options input:checked + span {
-    color: var(--ink); font-weight: 600;
+    color: var(--ink); font-weight: 500;
     background: color-mix(in srgb, var(--accent) 14%, var(--panel)); box-shadow: inset 0 -2px 0 var(--accent);
   }
   .perf-options input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
 
   .perf-facts { display: flex; flex-wrap: wrap; gap: 14px 44px; margin: 0; }
   .perf-facts > div { min-width: 0; }
-  .perf-facts dd { margin: 0; font-size: calc(var(--text-metric-value) * 0.8); font-weight: 600; letter-spacing: -0.015em; line-height: 1.3; }
-  .perf-facts dd.fact-note { color: var(--muted); font-size: var(--text-supporting); font-weight: var(--weight-text); letter-spacing: 0; }
+  .perf-facts dd { margin: 0; font-size: calc(var(--text-metric-value) * 0.8); font-weight: 500; letter-spacing: -0.015em; line-height: 1.3; }
+  .perf-facts dd.fact-note { color: var(--muted); font-size: var(--text-supporting); font-weight: 400; letter-spacing: 0; }
 
   .perf-notes { display: grid; gap: 8px; }
   .perf-note { margin: 0; padding: 9px 12px; border-radius: var(--radius-control); background: var(--panel-subtle); font-size: var(--text-sm); max-width: 92ch; }
-  .perf-note strong { font-weight: 600; }
+  .perf-note strong { font-weight: 500; }
   .perf-empty { margin: 0; padding: 28px 0; color: var(--muted); font-size: var(--text-md); }
 
   /* Both charts draw the shown outcome in its tone, set once here. */
@@ -288,7 +288,7 @@
   .perf-values > summary:hover { color: var(--accent); }
   .perf-values-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 20px 32px; padding-top: 14px; }
   .perf-values-body section { min-width: 0; }
-  .perf-values-body h4 { margin: 0 0 6px; font-size: var(--text-sm); font-weight: 600; }
+  .perf-values-body h4 { margin: 0 0 6px; font-size: var(--text-sm); font-weight: 500; }
   .perf-values-body h4:not(:first-child) { margin-top: 14px; }
   /* The tables run their full length: a box that scrolled them inside would need a tab stop of its own to be read by
      keyboard, where the page's own scroll needs none. */

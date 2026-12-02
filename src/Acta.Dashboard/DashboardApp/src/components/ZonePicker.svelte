@@ -179,6 +179,6 @@
   }
   .zone-option.inherit { color: var(--muted); }
   .zone-option:hover,
-  .zone-option.active { background: var(--nav-active-bg); }
+  .zone-option.active { background: var(--accent-soft); }
   .zone-empty { padding: 6px 8px; color: var(--muted); }
 </style>

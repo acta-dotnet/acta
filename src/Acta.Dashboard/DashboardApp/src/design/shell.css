@@ -1,0 +1,209 @@
+.offline-banner {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--bad);
+  color: var(--on-bad);
+  padding: 12px 28px;
+  font-weight: 500;
+}
+
+.session-banner {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  background: var(--warn);
+  color: var(--on-warn);
+  padding: 10px 28px;
+  font-weight: 500;
+}
+
+.session-banner button {
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+}
+
+.mode-chip {
+  display: inline-flex;
+  align-self: flex-start;   /* a flex item of the brand column would otherwise stretch full-width */
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-subtle);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: help;
+}
+.mode-chip svg {
+  width: 11px;
+  height: 11px;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  fill: none;
+}
+
+.app { display: flex; flex-direction: column; height: 100dvh; min-height: 100dvh; overflow: hidden; }
+
+/* Shared brand proportions keep the mark aligned with the wordmark's capitals. */
+.brand-q { display: flex; flex-direction: column; gap: 6px; padding: 8px 24px 24px; }
+.brand {
+  display: flex; align-items: baseline; gap: 10px;
+  color: var(--ink); font-family: var(--font-display); font-weight: 500;
+  font-size: var(--text-brand); line-height: 1; letter-spacing: -0.04em;
+}
+.brand .brand-dot { color: var(--accent); }
+nav.side a.brand { padding: 0; margin: 0; gap: 10px; border-radius: 0; color: var(--ink); font-size: var(--text-brand); }
+nav.side a.brand:hover:not(.active) { background: none; }
+a.brand:hover { color: var(--ink); text-decoration: none; }
+.brand-mark { display: inline-flex; color: var(--accent); }
+.brand-mark .logo-mark { display: block; width: 1cap; height: 1cap; }
+.brand-sub { font-size: var(--text-brand-sub); color: var(--muted); line-height: 1.5; }
+@supports (text-box-trim: trim-both) {
+  .brand { align-items: center; }
+  .brand > .nav-label { text-box-trim: trim-both; text-box-edge: cap alphabetic; }
+}
+.side-scope { padding: 0 16px 16px; }
+
+.shell { display: flex; flex: 1; min-height: 0; }
+
+nav.side {
+  width: var(--side-w);
+  flex-shrink: 0;
+  background: var(--sidebar);
+  border-right: 1px solid var(--line);
+  padding: 24px 0 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+
+.side-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Theme selector pinned to the bottom of the sidebar. */
+/* Quietest control in the sidebar: no border, no fill, no current-value text. */
+.side-theme { margin: 0 12px; padding: 8px 0 0; border-top: 1px solid var(--line); }
+.side-theme .trigger {
+  width: 100%; justify-content: flex-start;
+  background: none; border: 0; padding: 10px 12px;
+  color: var(--muted); font-size: var(--text-sm);
+}
+.side-theme .trigger:hover:not(:disabled) { color: var(--ink); background: var(--panel-subtle); }
+
+nav.side a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  margin: 2px 12px;
+  border-radius: 8px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+/* One optical size and one hover voice for every glyph control in the sidebar. A row's glyph keeps the base .ic's
+   1px drop: its box centres on the label's line box, and the letters sit below that centre. */
+nav.side a .ic,
+.side-collapse .ic { flex: none; width: 16px; height: 16px; color: var(--muted); }
+nav.side a:hover:not(.active),
+.side-collapse:hover,
+.side-theme .trigger:hover:not(:disabled) { background: var(--panel-subtle); color: var(--ink); text-decoration: none; }
+nav.side a:hover .ic,
+.side-collapse:hover .ic { color: var(--ink); }
+
+nav.side a.active {
+  background: var(--nav-active-bg);
+  color: var(--ink);
+  font-weight: 500;
+}
+nav.side a.active .ic { color: var(--accent); }
+
+.nav-group { padding: 6px 0; }
+.nav-group + .nav-group { border-top: 0; }
+.nav-group-label {
+  margin: 0;
+  padding: 6px 24px;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: var(--text-micro);
+  letter-spacing: 0.025em;
+}
+
+/* Search trigger: a nav row above the groups, opening the quick-search palette. Doubled selector
+   for the same reason as side-collapse below. */
+button.side-search {
+  display: flex; align-items: center; gap: 10px; width: calc(100% - 32px);
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-control);
+  margin: 0 16px 16px; padding: 9px 10px; color: var(--muted); font-size: var(--text-sm); cursor: pointer;
+}
+button.side-search:hover:not(:disabled) { color: var(--ink); background: var(--panel-subtle); border-color: transparent; }
+.side-search .ic { flex: none; width: 16px; height: 16px; }
+.side-search .nav-kbd { margin-left: auto; }
+
+/* Collapse toggle: visually a nav row, not a button - flat, square, same hover as the links.
+   The doubled selectors outweigh the generic button:hover accent-border rule. */
+button.side-collapse {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+  padding: 10px 24px; color: var(--muted); font-size: var(--text-sm); cursor: pointer;
+}
+button.side-collapse:hover:not(:disabled) { color: var(--ink); background: var(--panel-subtle); border-color: var(--line); }
+.side-collapse .ic { flex: none; top: 0; }
+
+/* The sidebar's controls are full-bleed so their text can sit on the column's single left margin.
+   An outset ring on those draws at and past the sidebar's own edges, so it reads as a box around
+   the whole column and gets clipped. Inset the ring instead. */
+nav.side a:focus-visible,
+.side-scope .dropdown .trigger:focus-visible,
+.side-collapse:focus-visible,
+.side-theme .trigger:focus-visible { outline-offset: -2px; }
+
+/* Icon rail: the sidebar collapsed to glyphs. Desktop-only; the mobile drawer keeps full labels. */
+@media (min-width: 801px) {
+  nav.side { transition: width 160ms ease; }
+  nav.side.rail { width: 64px; }
+  nav.side.rail .nav-label,
+  nav.side.rail .brand-sub,
+  nav.side.rail .nav-group-label,
+  nav.side.rail .side-scope { display: none; }
+  /* The mode survives the rail as its glyph alone: the lock still marks the host read-only. */
+  nav.side.rail .mode-chip { padding: 3px; border-radius: 6px; font-size: 0; gap: 0; align-self: center; justify-content: center; }
+  nav.side.rail .brand-q { padding: 8px 0 24px; }
+  nav.side.rail .brand { justify-content: center; }
+  nav.side.rail a,
+  nav.side.rail .side-search,
+  nav.side.rail .side-collapse { justify-content: center; padding: 10px 0; margin-inline: 8px; width: auto; }
+  /* One glyph size for every rail icon: nav, collapse chevron, logo aside. */
+  nav.side.rail a .ic,
+  nav.side.rail .side-search .ic,
+  nav.side.rail .side-collapse .ic { width: 18px; height: 18px; }
+  nav.side.rail .side-search .nav-kbd { display: none; }
+  nav.side.rail .side-search { margin-bottom: 16px; }
+  nav.side.rail .nav-group { padding: 4px 0; }
+  nav.side.rail .side-collapse { margin-top: auto; }
+  /* Appearance survives the collapse as its accent dot alone: centered and grown to a target. */
+  nav.side.rail .side-theme .trigger { justify-content: center; padding: 10px 0; }
+  nav.side.rail .side-theme .trigger-copy { display: none; }
+  nav.side.rail .side-theme .trigger-dot { margin-left: 0; width: 13px; height: 13px; }
+}
+
+main { flex: 1; padding: 28px 32px; min-width: 0; overflow-y: auto; container-type: inline-size; }
+.mobile-nav-toggle,
+.nav-scrim { display: none; }

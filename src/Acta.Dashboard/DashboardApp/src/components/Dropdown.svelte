@@ -220,7 +220,7 @@
     text-overflow: ellipsis;
   }
   .option:hover { background: var(--panel-subtle); }
-  .option.selected { color: var(--accent); font-weight: 600; }
+  .option.selected { color: var(--accent); font-weight: 500; }
 
   .empty { padding: 7px 8px; color: var(--muted); }
 </style>

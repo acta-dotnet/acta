@@ -497,3 +497,6 @@ src/Acta.Dashboard/DashboardApp/dist/
 # SDD orchestration scratch
 .superpowers/
 /anvil/Anvil.Bench/.benchmarks/
+
+# Design prototypes are working references, not pages of the site
+site/prototypes/

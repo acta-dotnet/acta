@@ -623,7 +623,7 @@
     border-radius: 0;
     padding: 5px 14px;
   }
-  .editor-modes button.active { background: var(--nav-active-bg); color: var(--accent); }
+  .editor-modes button.active { background: var(--accent-soft); color: var(--accent); }
   .json-editor {
     width: 100%;
     padding: 10px 12px;
@@ -677,6 +677,6 @@
     border-radius: var(--radius-control);
     font-size: var(--text-sm);
   }
-  .overdue-choice legend { color: var(--warn); font-weight: 600; padding: 0 4px; }
+  .overdue-choice legend { color: var(--warn); font-weight: 500; padding: 0 4px; }
   .overdue-choice label { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
 </style>

@@ -158,7 +158,7 @@
       {#if calendar.currentVersion !== null}
         <VersionStatus status="published" version={calendar.currentVersion} />
       {:else if calendar.dependentCount > 0}
-        <span class="badge bad" title={calendarRowState(calendar).hint}><Icon name="warn" />none</span>
+        <span class="badge bad marked" title={calendarRowState(calendar).hint}><Icon name="warn" />none</span>
       {:else}
         <span class="dim">none</span>
       {/if}

@@ -1,0 +1,48 @@
+/* OS-default chunky scrollbars (Windows stepper arrows) break the panel look; every scroller in
+   the app takes the thin themed bar instead. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-weight: 400;
+  font-size: var(--text-base);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+button,
+input,
+select,
+textarea {
+  border-radius: var(--radius-control);
+}
+/* A placeholder often carries a field's only hint, so it is text: the muted tone, not the browser's grey. */
+::placeholder { color: var(--muted); opacity: 1; }
+
+/* Native select popups derive their row colors from the options. Without this the OS popup paints
+   its own white sheet regardless of the dark themes' color-scheme. */
+option { background-color: var(--panel); color: var(--ink); }
+
+/* Accessibility floor: a visible keyboard focus ring on every interactive element, and motion kept
+   calm when the OS asks for it. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

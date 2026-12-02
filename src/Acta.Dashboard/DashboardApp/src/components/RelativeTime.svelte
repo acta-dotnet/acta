@@ -1,8 +1,8 @@
-<script>
+<script lang="ts">
   import { now, secondNow } from '../time';
   import { displayFormatter } from '../format';
   import { hoverPopover } from '../lib/hoverPopover';
-  let { value, title = null } = $props();
+  let { value, title = null }: { value: string | null; title?: string | null } = $props();
   const detailId = $props.id();
   const anchor = `--time-${detailId}`;
 

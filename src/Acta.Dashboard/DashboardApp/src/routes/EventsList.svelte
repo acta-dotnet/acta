@@ -1,5 +1,6 @@
-<script>
+<script lang="ts">
   import { createQuery } from '@tanstack/svelte-query';
+  import type { EventItem } from '../api.ts';
   import { capabilitiesQuery } from '../query.ts';
   import { scope, setScope } from '../scope';
   import { displayFormatter } from '../format';
@@ -16,6 +17,7 @@
   import { eventsListSql, COPY_SQL_TITLE } from '../lib/copyAsSql.ts';
   import { routes } from '../routes.ts';
   import JobRef from '../components/JobRef.svelte';
+  import type { ColumnDef } from '../components/grid/types.ts';
 
   // Kebab codes the backend's events filter accepts (EventCode, and the EntityCode kinds an event can
   // have as its subject), less the never-written 'unspecified'.
@@ -45,13 +47,13 @@
 
   // The datetime-local inputs are read as UTC wall-clock (the dashboard's convention: operators enter
   // UTC, not browser-local), so append 'Z' before parsing to the wire ISO instant the backend filters on.
-  function toUtcIso(value) {
+  function toUtcIso(value: string): string {
     if (!value) return '';
     const date = new Date(value + 'Z');
     return Number.isNaN(date.getTime()) ? '' : date.toISOString();
   }
 
-  let grid;
+  let grid: { refresh(): void } | undefined;
   let newCount = $state(0);
   let newLabel = $state('0');
 
@@ -100,7 +102,7 @@
     setScope('');
   }
 
-  const columns = [
+  const columns: ColumnDef<EventItem>[] = [
     { key: 'createdAtUtc', header: 'Time' },
     { key: 'eventCode', header: 'Event' },
     { key: 'subject', header: 'Subject', class: 'shrink' },
@@ -153,11 +155,11 @@
 
     <ActiveFilters chips={activeChips} onClearAll={clearAllFilters} />
 
-    {#snippet timeCell(evt)}
+    {#snippet timeCell(evt: EventItem)}
       <TimeCell value={evt.createdAtUtc} />
     {/snippet}
     <!-- A job, worker, or alert subject links by its ref, a named one shows its name or path, and one whose row is gone its kind and id. -->
-    {#snippet subjectCell(evt)}
+    {#snippet subjectCell(evt: EventItem)}
       {#if evt.entity === 'job' && evt.subject}
         <JobRef value={evt.subject} href={routes.job(evt.subject, { namespace: evt.jobNamespace })} copy />
       {:else if evt.entity === 'worker' && evt.subject}
@@ -170,11 +172,11 @@
         <span class="dim">{evt.entity} #{evt.entityId}</span>
       {/if}
     {/snippet}
-    {#snippet nameCell(evt)}
+    {#snippet nameCell(evt: EventItem)}
       {#if evt.jobName}<a href={routes.jobs({ jobName: evt.jobName, namespace: evt.jobNamespace })}>{evt.jobName}</a>{:else}<span class="dim">·</span>{/if}
     {/snippet}
-    {#snippet detailsCell(evt)}{#if evt.message || evt.actor || evt.detailsText}<EventDetails message={evt.message} actor={evt.actor} details={evt.detailsText} />{:else}<span class="dim">·</span>{/if}{/snippet}
-    {#snippet attemptCell(evt)}{evt.executionNumber == null ? '·' : displayFormatter.number(evt.executionNumber)}{/snippet}
+    {#snippet detailsCell(evt: EventItem)}{#if evt.message || evt.actor || evt.detailsText}<EventDetails message={evt.message} actor={evt.actor} details={evt.detailsText} />{:else}<span class="dim">·</span>{/if}{/snippet}
+    {#snippet attemptCell(evt: EventItem)}{evt.executionNumber == null ? '·' : displayFormatter.number(evt.executionNumber)}{/snippet}
 
     <ActaGrid
       rowKey={(event) => event.eventId}

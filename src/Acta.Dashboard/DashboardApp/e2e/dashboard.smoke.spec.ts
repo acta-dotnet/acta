@@ -873,7 +873,7 @@ test('the collapsed sidebar keeps appearance accessible by name', async ({ page 
 
 test('large-text mobile confirmation stays above navigation and inside the viewport', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.addInitScript(() => localStorage.setItem('acta-appearance-v1', JSON.stringify({ version: 1, theme: 'light', accent: 'teal', textSize: 'large' })));
+  await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'light', accent: 'emerald', textSize: 'large' })));
   await mockDashboard(page, { controls: true });
   await page.goto(`/#/jobs/${jobRef}?ns=billing`);
   await page.getByRole('button', { name: 'Run again', exact: true }).click();
@@ -1720,7 +1720,7 @@ test('the Definitions table shows every column at a 1440 px viewport, and a job 
 test('appearance defaults, themes, accents, text sizing, persistence, and reset stay coherent', async ({ page }) => {
   await mockDashboard(page, { controls: true });
   await page.addInitScript(() => {
-    localStorage.removeItem('acta-appearance-v1');
+    localStorage.removeItem('acta-appearance-v2');
   });
   // A fresh install follows the OS preference; pin it dark so the golden tokens are deterministic.
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -1733,14 +1733,12 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
     const tokens = [
       '--bg',
       '--panel',
+      '--sidebar',
       '--ink',
       '--muted',
-      '--line',
       '--accent',
       '--accent-solid',
-      '--nav-active-bg',
-      '--grid',
-      '--glow',
+      '--on-accent',
     ];
     return {
       theme: root.dataset.theme,
@@ -1754,24 +1752,23 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
   });
 
   expect(golden).toEqual({
-    theme: 'acta',
-    accent: 'teal',
+    theme: 'graphite',
+    accent: 'emerald',
     textSize: 'default',
     colorScheme: 'dark',
     tokens: {
-      '--bg': '#0e1625',
-      '--panel': '#19263a',
-      '--ink': '#f2f5fc',
-      '--muted': '#b4bfd1',
-      '--line': '#2b3a50',
-      '--accent': '#63e6be',
-      '--accent-solid': '#63e6be',
-      '--nav-active-bg': '#1c3737',
-      '--grid': 'rgba(99, 230, 190, 0.05)',
-      '--glow': 'rgba(99, 230, 190, 0.1)',
+      '--bg': '#111216',
+      '--panel': '#16181d',
+      '--sidebar': '#0a0b0d',
+      '--ink': '#e5e7ec',
+      '--muted': '#989ea9',
+      '--accent': '#42cc9c',
+      '--accent-solid': '#147558',
+      '--on-accent': '#f1fbf7',
     },
+    // Nothing is drawn behind operational data: no arc, pool or glow.
     overlayContent: 'none',
-    bodyBackground: expect.stringContaining('radial-gradient'),
+    bodyBackground: 'none',
   });
 
   const trigger = page.getByRole('button', { name: /^Appearance$/ });
@@ -1816,7 +1813,7 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
       panel: styles.getPropertyValue('--panel').trim(),
       accentToken: styles.getPropertyValue('--accent').trim(),
       rowHeight: styles.getPropertyValue('--grid-row-height').trim(),
-      stored: JSON.parse(localStorage.getItem('acta-appearance-v1') ?? 'null'),
+      stored: JSON.parse(localStorage.getItem('acta-appearance-v2') ?? 'null'),
     };
   });
   expect(lightViolet).toEqual({
@@ -1824,12 +1821,12 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
     accent: 'violet',
     textSize: 'large',
     colorScheme: 'light',
-    background: '#f7f9fc',
     // The build writes a token in its shortest form.
+    background: '#fff',
     panel: '#fff',
-    accentToken: '#6550b9',
-    rowHeight: '48px',
-    stored: { version: 1, theme: 'light', accent: 'violet', textSize: 'large' },
+    accentToken: '#61429c',
+    rowHeight: '50px',
+    stored: { version: 2, theme: 'light', accent: 'violet', textSize: 'large' },
   });
 
   await page.getByText('Amber', { exact: true }).click();
@@ -1837,10 +1834,10 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
     const styles = getComputedStyle(document.documentElement);
     return [styles.getPropertyValue('--bg').trim(), styles.getPropertyValue('--panel').trim()];
   });
-  expect(neutralsAfterAccentSwitch).toEqual(['#f7f9fc', '#fff']);
+  expect(neutralsAfterAccentSwitch).toEqual(['#fff', '#fff']);
 
   await page.getByText('Paper', { exact: true }).click();
-  await page.getByText('Crimson', { exact: true }).click();
+  await page.getByText('Cobalt', { exact: true }).click();
   await page.getByText('Small', { exact: true }).click();
   const paper = await page.evaluate(() => {
     const rootStyles = getComputedStyle(document.documentElement);
@@ -1858,9 +1855,9 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
   // Paper is sheets of a lighter paper on a sepia desk, set in a reading serif.
   expect(paper).toEqual({
     colorScheme: 'light',
-    background: '#eee5d2',
-    panel: '#f3ebdb',
-    radius: '6px',
+    background: '#f4eee2',
+    panel: '#f8f3e9',
+    radius: '8px',
     rowHeight: '38px',
     headingFont: expect.stringContaining('serif'),
     ruledBackground: 'none',
@@ -1868,7 +1865,7 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
 
   await page.getByRole('button', { name: 'Restore defaults' }).click();
   await expect(page.getByRole('radio', { name: /^System/ })).toBeChecked();
-  await expect(page.getByRole('radio', { name: 'Teal', exact: true })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Emerald', exact: true })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Default', exact: true })).toBeChecked();
 
   await page.keyboard.press('Escape');
@@ -2446,13 +2443,14 @@ test('every screen has an accessibility scan', () => {
 });
 
 for (const [, state, stage] of scanned) {
-  for (const theme of ['acta', 'light', 'paper']) {
+  for (const theme of ['graphite', 'midnight', 'light', 'paper']) {
     test(`${state} passes the accessibility scan in the ${theme} theme`, async ({ page }) => {
       await page.addInitScript(
-        (chosen) => localStorage.setItem('acta-appearance-v1', JSON.stringify({ version: 1, theme: chosen, accent: 'teal', textSize: 'default' })),
+        (chosen) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: chosen, accent: 'emerald', textSize: 'default' })),
         theme
       );
       await stage(page);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       expect(await violations(page)).toEqual([]);
     });
   }

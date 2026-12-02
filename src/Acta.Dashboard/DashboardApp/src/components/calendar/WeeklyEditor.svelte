@@ -241,7 +241,7 @@
     grid-area: day;
     color: var(--muted);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     text-align: right;
   }
   .week-ticks {
@@ -272,7 +272,7 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    background: var(--accent-solid);
+    background: var(--accent);
     opacity: 0.85;
   }
   .closed .week-bar { border-style: dashed; }
@@ -347,7 +347,7 @@
     margin: 0 0 4px;
     font-size: var(--text-md);
     font-family: var(--font-display);
-    font-weight: 600;
+    font-weight: 500;
   }
   .weekly-section .detail-help { margin-bottom: 10px; }
   .override-row {

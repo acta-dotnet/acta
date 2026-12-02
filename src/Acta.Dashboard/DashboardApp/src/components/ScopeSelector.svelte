@@ -1,7 +1,7 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
-  import { api } from '../api';
+  import { api, type NamespaceListItem, type Paged } from '../api';
   import { scope, setScope } from '../scope';
   import { isSysNamespace } from '../routes/namespaceAdmin.ts';
   import Dropdown from './Dropdown.svelte';
@@ -14,7 +14,7 @@
   // catalog is small). A scope set from the URL that is not present is still kept as its own option
   // so the selection shows. System namespaces are excluded by name; a system scope supplied in the URL
   // is cleared to global.
-  let namespaces = $state([]);
+  let namespaces: string[] = $state([]);
 
   let options = $derived([
     { value: '', label: 'All namespaces' },
@@ -24,11 +24,11 @@
 
   onMount(async () => {
     try {
-      const all = [];
-      let cursor;
+      const all: NamespaceListItem[] = [];
+      let cursor: string | undefined;
       // Bound the walk so a misbehaving cursor can never spin forever; 100 pages * 100 = 10k namespaces.
       for (let guard = 0; guard < 100; guard++) {
-        const page = await api('namespaces', { pageSize: 100, cursor });
+        const page = await api<Paged<NamespaceListItem>>('namespaces', { pageSize: 100, cursor });
         all.push(...(page.items ?? []));
         if (!page.hasMore || !page.nextCursor) break;
         cursor = page.nextCursor;

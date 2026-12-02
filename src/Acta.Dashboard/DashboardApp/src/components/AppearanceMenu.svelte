@@ -211,7 +211,7 @@
   .popover-title {
     color: var(--muted);
     font-size: var(--text-xs);
-    font-weight: 700;
+    font-weight: 500;
     letter-spacing: 0.02em;
   }
   fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -220,7 +220,7 @@
     padding: 0;
     color: var(--ink);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
   }
   label { cursor: pointer; }
   label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -233,9 +233,9 @@
     pointer-events: none;
   }
 
-  .theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
-  /* System is a policy over the three looks, not a fourth look: a slim full-width row on top,
-     with the three theme cards back on one line below it. */
+  .theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  /* System is a policy over the looks, not one more look: a slim full-width row on top, with the
+     theme cards two by two below it. */
   .theme-card.wide {
     grid-column: 1 / -1;
     display: flex;
@@ -271,10 +271,10 @@
   .theme-preview span { display: block; }
   .theme-preview span:first-child { grid-row: 1 / -1; background: var(--preview-sidebar); }
   .theme-preview span:not(:first-child) { background: var(--preview-content); }
-  .theme-label { font-size: var(--text-sm); font-weight: 600; }
+  .theme-label { font-size: var(--text-sm); font-weight: 500; }
   .theme-description { color: var(--muted); font-size: var(--text-2xs); line-height: 1.2; }
 
-  .accent-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .accent-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .accent-choice {
     min-width: 0;
     padding: 5px 2px;
@@ -311,7 +311,7 @@
     background: rgba(0, 0, 0, 0.62);
     color: #fff;
     font-size: 12px;
-    font-weight: 800;
+    font-weight: 500;
     line-height: 1;
   }
 
@@ -333,7 +333,7 @@
   }
   .text-size-choice + .text-size-choice { border-left: 1px solid var(--line); }
   .text-size-choice:hover { color: var(--accent); }
-  .text-size-choice.selected { background: var(--nav-active-bg); color: var(--accent); font-weight: 600; }
+  .text-size-choice.selected { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
   .size-preview { line-height: 1; }
   .size-small { font-size: 12px; }
   .size-default { font-size: 16px; }
