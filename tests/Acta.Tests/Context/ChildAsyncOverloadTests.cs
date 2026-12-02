@@ -50,6 +50,19 @@ public sealed class ChildAsyncOverloadTests
         }
     }
 
+    // A default call has no input either, so the check of the call comes first: the refusal names what is wrong, as
+    // IJobs.EnqueueAsync's does, where a null-input error would point at an argument the caller never wrote.
+    [Fact]
+    public async Task A_default_call_is_refused_as_uninitialized_before_its_input_is_read()
+    {
+        var ctx = new RecordingJobContext();
+
+        var thrown = await Assert.ThrowsAsync<ArgumentException>(() => ctx.EnqueueChildAsync("child", default(JobCall<string>)));
+
+        Assert.Equal("The call is uninitialized (default); use the manifest's generated call.", thrown.Message);
+        Assert.Empty(ctx.Events);
+    }
+
     [Fact]
     public async Task A_call_of_a_job_with_a_result_answers_the_outcome_with_its_value()
     {

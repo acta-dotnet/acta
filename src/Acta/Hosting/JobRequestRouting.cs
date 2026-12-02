@@ -54,11 +54,7 @@ internal sealed class JobRequestRouting(IJobPayloadSerializerRegistry serializer
     /// </summary>
     internal EnqueueJobRequest FromContract<TInput>(JobRoute route, TInput input, JobEnqueueOptions? options)
     {
-        // Before the input: a default call has none either, and this message says what is wrong with it.
-        if (string.IsNullOrWhiteSpace(route.Namespace) || string.IsNullOrWhiteSpace(route.JobName))
-        {
-            throw new ArgumentException("The call is uninitialized (default); use the manifest's generated call.");
-        }
+        route.ThrowIfUninitialized();
         ArgumentNullException.ThrowIfNull(input);
 
         var jobNamespace = options?.JobNamespace ?? (bound is null ? route.Namespace : bound.Bind(route.Namespace, route.JobName));

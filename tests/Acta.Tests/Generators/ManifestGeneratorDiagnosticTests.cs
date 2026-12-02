@@ -16,11 +16,15 @@ public class ManifestGeneratorDiagnosticTests
     /// <summary>The namespace a test's project declares unless the test names another; its manifest is <c>GenTestsJobs</c>.</summary>
     internal const string GenTestsNamespace = "gen-tests";
 
+    /// <summary>The name of the assembly a test compiles unless it compiles the framework's, which is named <c>Acta</c>.</summary>
+    internal const string GenTestsAssembly = "GeneratorDiagnosticTests";
+
     internal static GeneratorDriverRunResult RunGenerator(
         string source,
         string? rootNamespace = null,
-        string? jobNamespace = GenTestsNamespace
-    ) => RunGenerator(source, rootNamespace, out _, jobNamespace: jobNamespace);
+        string? jobNamespace = GenTestsNamespace,
+        string assemblyName = GenTestsAssembly
+    ) => RunGenerator(source, rootNamespace, out _, jobNamespace: jobNamespace, assemblyName: assemblyName);
 
     /// <summary>
     /// Runs the generator and hands back the compilation with the generated source added. The project declares
@@ -33,7 +37,8 @@ public class ManifestGeneratorDiagnosticTests
         string? rootNamespace,
         out Compilation output,
         string? enableAotAnalyzer = null,
-        string? jobNamespace = GenTestsNamespace
+        string? jobNamespace = GenTestsNamespace,
+        string assemblyName = GenTestsAssembly
     )
     {
         var referencePaths = new HashSet<string>(
@@ -46,7 +51,7 @@ public class ManifestGeneratorDiagnosticTests
 
         var declaration = jobNamespace is null ? "" : $"[assembly: global::Acta.JobNamespace(\"{jobNamespace}\")]";
         var compilation = CSharpCompilation.Create(
-            "GeneratorDiagnosticTests",
+            assemblyName,
             [CSharpSyntaxTree.ParseText(source), CSharpSyntaxTree.ParseText(declaration)],
             referencePaths.Select(p => MetadataReference.CreateFromFile(p)),
             // The two warnings every SDK build turns off: a reference built against an older framework assembly
@@ -213,7 +218,8 @@ public class ManifestGeneratorDiagnosticTests
             }
             """,
             rootNamespace: "Acta",
-            jobNamespace: null
+            jobNamespace: null,
+            assemblyName: "Acta"
         );
 
         Assert.Empty(result.Diagnostics);

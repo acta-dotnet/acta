@@ -8,9 +8,9 @@ namespace Acta;
 public class JobEnqueueOptions
 {
     /// <summary>
-    /// Namespace to enqueue into when resolution is ambiguous: a typed input registered under more than one namespace, or
-    /// a call whose manifest is bound to more than one. When <c>null</c> the job resolves globally and resolution throws if
-    /// it is ambiguous.
+    /// Namespace to enqueue into, in place of the one a generated call carries or the one a bare input's job is found
+    /// in. A bare input whose type has a job in more than one namespace needs it: when <c>null</c> such an input is
+    /// refused as ambiguous.
     /// </summary>
     public string? JobNamespace { get; init; }
 

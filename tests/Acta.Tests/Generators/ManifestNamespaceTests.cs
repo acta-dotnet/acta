@@ -181,11 +181,33 @@ public sealed class ManifestNamespaceTests
     [Fact]
     public void The_framework_manifest_declares_no_namespace_and_registers_in_none()
     {
-        var result = RunGenerator(Handler.Replace("namespace GenTests;", "namespace Acta;"), "Acta", jobNamespace: null);
+        var result = RunGenerator(
+            Handler.Replace("namespace GenTests;", "namespace Acta;"),
+            "Acta",
+            jobNamespace: null,
+            assemblyName: "Acta"
+        );
 
         Assert.Empty(result.Diagnostics);
         var source = Assert.Single(result.GeneratedTrees).ToString();
         Assert.Contains("public sealed class ActaJobs : global::Acta.IJobManifest", source);
         Assert.DoesNotContain("ModuleInitializer", source, StringComparison.Ordinal);
+    }
+
+    // The framework is the assembly named Acta. A project that only sets its RootNamespace to Acta declares its namespace,
+    // registers its manifest and may not name a job `sys.`, as any user's project.
+    [Fact]
+    public void A_user_project_whose_root_namespace_is_Acta_is_no_framework_assembly()
+    {
+        var source = Handler.Replace("namespace GenTests;", "namespace Acta;");
+
+        var undeclared = RunGenerator(source, "Acta", jobNamespace: null);
+        var declared = RunGenerator(source, "Acta", jobNamespace: "billing");
+        var reserved = RunGenerator(source.Replace("ship-order", "sys.ship-order"), "Acta", jobNamespace: "billing");
+
+        Assert.Equal("ACTA0154", Assert.Single(undeclared.Diagnostics).Id);
+        Assert.Empty(declared.Diagnostics);
+        Assert.Contains("ModuleInitializer", Assert.Single(declared.GeneratedTrees).ToString(), StringComparison.Ordinal);
+        Assert.Contains(reserved.Diagnostics, d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
     }
 }

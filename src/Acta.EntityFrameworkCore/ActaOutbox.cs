@@ -68,10 +68,7 @@ internal sealed class ActaOutbox(string table, string? schema, JobRouteRegistry?
     /// <summary>Refuses a default call, and a job whose input takes a format the outbox does not write.</summary>
     private static void Admit(string name, JobRoute route)
     {
-        if (string.IsNullOrWhiteSpace(route.JobName))
-        {
-            throw new ArgumentException("The call is uninitialized (default); use the manifest's generated call.");
-        }
+        route.ThrowIfUninitialized();
         if (!Writes(route))
         {
             throw new InvalidOperationException(

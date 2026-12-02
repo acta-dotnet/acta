@@ -125,17 +125,10 @@ internal sealed class JobRouteRegistry
             }
 
             var candidates = string.Join(", ", routes.Select(r => $"{r.Namespace}/{r.JobName}"));
-            // A job registered in several namespaces is not picked by its generated call alone: only the namespace picks it.
-            var oneJobInSeveral = routes.GroupBy(r => r.JobName, StringComparer.Ordinal).Any(g => g.Count() > 1);
             throw new InvalidOperationException(
-                $"Input type '{inputType.FullName}' maps to multiple jobs ({candidates}). "
-                    + (
-                        oneJobInSeveral
-                            ? "Set JobEnqueueOptions.JobNamespace to pick one namespace, with the input or with the job's generated "
-                                + "call, or use the raw EnqueueJobRequest path."
-                            : "Enqueue with the job's generated call, which names the job. Otherwise set "
-                                + "JobEnqueueOptions.JobNamespace to pick one namespace, or use the raw EnqueueJobRequest path."
-                    )
+                $"Input type '{inputType.FullName}' maps to multiple jobs ({candidates}). Enqueue with the job's generated "
+                    + "call, which names the job and its namespace. Otherwise set JobEnqueueOptions.JobNamespace to pick one "
+                    + "namespace, or use the raw EnqueueJobRequest path."
             );
         }
 

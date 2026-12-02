@@ -75,17 +75,29 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
 
         context.RegisterSourceOutput(orphanSchedules, static (spc, d) => ReportDiagnostic(spc, d!));
 
-        var declaredNamespace = context.CompilationProvider.Select(static (c, _) => DeclaredNamespace.Read(c.Assembly));
+        // The framework is the assembly named Acta, which no project that references Acta can be. A project that only sets
+        // its RootNamespace to Acta is a user's project: it declares its namespace and may not name a job `sys.`.
+        var assembly = context.CompilationProvider.Select(
+            static (c, _) => (Declared: DeclaredNamespace.Read(c.Assembly), IsFramework: c.AssemblyName is "Acta")
+        );
 
         var collected = discoveredJobs
             .Collect()
             .Combine(customFormats.Collect())
             .Combine(rootNamespace)
             .Combine(aotAnalysis)
-            .Combine(declaredNamespace);
+            .Combine(assembly);
 
         context.RegisterSourceOutput(collected, static (spc, tuple) =>
-            Emit(spc, tuple.Left.Left.Left.Left, tuple.Left.Left.Left.Right, tuple.Left.Left.Right, tuple.Left.Right, tuple.Right)
+            Emit(
+                spc,
+                tuple.Left.Left.Left.Left,
+                tuple.Left.Left.Left.Right,
+                tuple.Left.Left.Right,
+                tuple.Left.Right,
+                tuple.Right.Declared,
+                tuple.Right.IsFramework
+            )
         );
     }
 
@@ -146,7 +158,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         }
 
         // A blank or malformed name still yields a DiscoveredJob; Emit validates names (ACTA0102)
-        // with the RootNamespace in hand, so system `sys.` names stay framework-only.
+        // knowing whether the assembly is the framework's, so system `sys.` names stay framework-only.
         var jobName = attr.ConstructorArguments[0].Value as string ?? "";
 
         var location = method.Locations.FirstOrDefault() ?? Location.None;
@@ -332,12 +344,10 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         ImmutableArray<CustomPayloadFormat> customFormats,
         string rootNamespace,
         bool aotAnalysis,
-        DeclaredNamespace? declaredNamespace
+        DeclaredNamespace? declaredNamespace,
+        bool isFrameworkAssembly
     )
     {
-        // The framework assembly alone may use the reserved `sys.` name prefix.
-        var isFrameworkAssembly = rootNamespace is "Acta";
-
         var customFormatById = ValidatePayloadFormats(spc, customFormats);
 
         var validFormatNames = new HashSet<string>(BuiltinFormatNames, StringComparer.Ordinal);

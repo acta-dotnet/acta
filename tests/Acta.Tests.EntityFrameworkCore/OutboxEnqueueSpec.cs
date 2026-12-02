@@ -203,6 +203,22 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
         Assert.Empty(await RowsAsync(key));
     }
 
+    // A contract written by hand can leave its namespace blank; the staging refuses it, where the save would only later.
+    [Theory]
+    [InlineData("", "send-invoice")]
+    [InlineData("shop", " ")]
+    public async Task Enqueue_refuses_a_call_built_by_hand_with_a_blank_name(string jobNamespace, string jobName)
+    {
+        var key = Unique("blank");
+        await using var scope = Container().CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+        var call = new JobCall<SendInvoice>(new JobContract(jobNamespace, jobName, JobPayloadFormat.Json), new SendInvoice(0, key));
+
+        var e = Assert.Throws<ArgumentException>(() => db.Enqueue(call, o => o.CorrelationKey(key)));
+
+        Assert.Contains("uninitialized (default)", e.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_context_built_outside_any_container_stages_its_row()
     {

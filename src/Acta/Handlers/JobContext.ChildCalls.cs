@@ -105,6 +105,7 @@ public abstract partial class JobContext
         where TInput : notnull
     {
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
+        route.ThrowIfUninitialized();
         ArgumentNullException.ThrowIfNull(input);
 
         return await EnqueueChildCallCoreAsync(route, input, BuildChildOptions(name, configure), CancellationToken);

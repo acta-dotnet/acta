@@ -55,32 +55,23 @@ public sealed class JobRouteRegistryTests
         );
     }
 
-    [Fact]
-    public void Two_jobs_in_two_namespaces_advise_the_generated_call_then_the_namespace_then_the_raw_path()
+    // A generated call carries its namespace as well as its job, so it picks one also where two namespaces name a job alike.
+    [Theory]
+    [InlineData("pong")]
+    [InlineData("ping")]
+    public void Jobs_in_two_namespaces_advise_the_generated_call_then_the_namespace_then_the_raw_path(string billingJob)
     {
-        var routes = Routes(("payments", [Descriptor("ping", typeof(PingInput))]), ("billing", [Descriptor("pong", typeof(PingInput))]));
-
-        var ex = Assert.Throws<InvalidOperationException>(() => routes.Resolve(typeof(PingInput), null));
-
-        Assert.Equal(
-            $"Input type '{typeof(PingInput).FullName}' maps to multiple jobs (payments/ping, billing/pong). Enqueue with the "
-                + "job's generated call, which names the job. Otherwise set JobEnqueueOptions.JobNamespace to pick one "
-                + "namespace, or use the raw EnqueueJobRequest path.",
-            ex.Message
+        var routes = Routes(
+            ("payments", [Descriptor("ping", typeof(PingInput))]),
+            ("billing", [Descriptor(billingJob, typeof(PingInput))])
         );
-    }
-
-    [Fact]
-    public void One_job_in_two_namespaces_advises_the_namespace_since_the_generated_call_alone_cannot_pick()
-    {
-        var routes = Routes(("payments", [Descriptor("ping", typeof(PingInput))]), ("billing", [Descriptor("ping", typeof(PingInput))]));
 
         var ex = Assert.Throws<InvalidOperationException>(() => routes.Resolve(typeof(PingInput), null));
 
         Assert.Equal(
-            $"Input type '{typeof(PingInput).FullName}' maps to multiple jobs (payments/ping, billing/ping). Set "
-                + "JobEnqueueOptions.JobNamespace to pick one namespace, with the input or with the job's generated call, or "
-                + "use the raw EnqueueJobRequest path.",
+            $"Input type '{typeof(PingInput).FullName}' maps to multiple jobs (payments/ping, billing/{billingJob}). Enqueue with "
+                + "the job's generated call, which names the job and its namespace. Otherwise set "
+                + "JobEnqueueOptions.JobNamespace to pick one namespace, or use the raw EnqueueJobRequest path.",
             ex.Message
         );
     }

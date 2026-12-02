@@ -21,7 +21,7 @@ public sealed class JobEnqueueOptionsBuilder
     private readonly Dictionary<string, TagInput> _tags = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Namespace to enqueue into; only needed when the input type, or the call's manifest, is registered under
+    /// Namespace to enqueue into, in place of the call's own; only needed for a bare input whose type has a job in
     /// more than one namespace.
     /// </summary>
     public JobEnqueueOptionsBuilder JobNamespace(string jobNamespace)
