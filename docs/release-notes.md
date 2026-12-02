@@ -32,6 +32,8 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 
 **Delete `Reference<T>("ns")`**: a generated call carries its namespace and job name, so a process that only enqueues registers nothing, and `UseActaOutbox()` takes no `Reference` either. A contract built by hand, `new JobContract<ShipOrder>(typeof(ShippingJobs), "ship-order")`, is now `new JobContract("shipping", "ship-order", JobPayloadFormat.Json)`. In a process that runs no worker, enqueue with the generated call rather than a bare input: the input finds its job only once the assembly that declares the job has loaded.
 
+**Delete any use of `Acta.ActaJobs`**: the framework's own manifest and its `SysAlerts()`, `SysOutbox()` and `SysRetention()` calls are no longer public. The engine starts the system jobs in every worker's namespace, and an application never enqueues them.
+
 **Expect `--force` to deploy what `Fail` refuses**: `jobs deploy --force` and `jobs migrate --force` also deploy contract drift under `ContractDriftMode.Fail`, for that one deploy. A refused deploy exits 1 after it prints what changed, and `--json` carries it as `refused`.
 
 **Read the ledger first in what `jobs deploy` and `jobs migrate` print**: the first line is `ledger eu (ldg_...)` or `ledger ldg_... (no name)`, and under `--json` the first key is `ledger`.

@@ -144,12 +144,6 @@ sealed record Acta.AcknowledgeAlertResponse : Acta.IAlertControlResponse
 abstract class Acta.ActaException : System.Exception
     protected .ctor(System.String? message)
     protected .ctor(System.String? message, System.Exception? innerException)
-sealed class Acta.ActaJobs : Acta.IJobManifest
-    .ctor()
-    static Acta.JobCall<Acta.NoInput> SysAlerts()
-    static Acta.JobCall<Acta.NoInput> SysOutbox()
-    static Acta.JobCall<Acta.NoInput> SysRetention()
-    static Acta.JobDescriptorManifest Descriptors { get; }
 static class Acta.ActaServiceCollectionExtensions
     static Microsoft.Extensions.DependencyInjection.IServiceCollection UseActa(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<Acta.IActaBuilder> configure)
 sealed class Acta.AlertChannelOptions

@@ -31,7 +31,7 @@ internal static class ManifestSourceWriter
         string rootNamespace,
         string manifestTypeName,
         string jobNamespace,
-        bool registers,
+        bool isFramework,
         DiscoveredJob[] jobs,
         IReadOnlyDictionary<string, byte> customFormatById,
         ISet<string> contractCollisions
@@ -62,11 +62,20 @@ internal static class ManifestSourceWriter
         sb.AppendLine($"namespace {namespaceName};");
         sb.AppendLine();
         var jobNamespaceLiteral = FormatString(jobNamespace);
+        // The engine alone starts the framework's jobs, in every worker's namespace: its manifest is internal, has no
+        // calls, and registers in no namespace.
         sb.AppendLine("/// <summary>");
-        sb.AppendLine($"/// Generator-emitted manifest of this assembly's jobs, which run in namespace <c>{jobNamespace}</c>:");
-        sb.AppendLine($"/// <c>IActaBuilder.AddWorker&lt;{manifestTypeName}&gt;()</c> runs them.");
+        if (isFramework)
+        {
+            sb.AppendLine("/// Generator-emitted manifest of the framework's own jobs, which every worker runs in its own namespace.");
+        }
+        else
+        {
+            sb.AppendLine($"/// Generator-emitted manifest of this assembly's jobs, which run in namespace <c>{jobNamespace}</c>:");
+            sb.AppendLine($"/// <c>IActaBuilder.AddWorker&lt;{manifestTypeName}&gt;()</c> runs them.");
+        }
         sb.AppendLine("/// </summary>");
-        sb.AppendLine($"public sealed class {manifestTypeName} : global::Acta.IJobManifest");
+        sb.AppendLine($"{(isFramework ? "internal" : "public")} sealed class {manifestTypeName} : global::Acta.IJobManifest");
         sb.AppendLine("{");
         sb.AppendLine("    public static global::Acta.JobDescriptorManifest Descriptors { get; } =");
         sb.AppendLine("        new global::Acta.JobDescriptorManifest(");
@@ -77,7 +86,10 @@ internal static class ManifestSourceWriter
             EmitDescriptor(sb, jobs[i], namespaceName, jobs[i].DispatchSuffix(i), i == jobs.Length - 1 ? "" : ",", customFormatById);
         }
         sb.AppendLine("            ));");
-        EmitCalls(sb, jobs, jobNamespaceLiteral, contractCollisions, customFormatById);
+        if (!isFramework)
+        {
+            EmitCalls(sb, jobs, jobNamespaceLiteral, contractCollisions, customFormatById);
+        }
         foreach (var (job, name) in argumentRecords)
         {
             var parameters = job.InputParameters.Select(p => $"{ArgumentTypeName(p.Type)} {GeneratorText.EscapeIdentifier(p.Name)}");
@@ -92,7 +104,7 @@ internal static class ManifestSourceWriter
         }
         sb.AppendLine("}");
         sb.AppendLine();
-        if (registers)
+        if (!isFramework)
         {
             // A module initializer runs before anything in the assembly is used, so an input finds its job with no
             // registration call.

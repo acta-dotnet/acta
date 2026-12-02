@@ -176,10 +176,10 @@ public sealed class ManifestNamespaceTests
         );
     }
 
-    // The framework's own jobs run in every worker's namespace, not in one its manifest declares: its assembly declares
-    // none, and its manifest keeps its name and registers in no namespace.
+    // The framework's own jobs run in every worker's namespace, not in one its manifest declares, and the engine alone
+    // starts them: its assembly declares no namespace, and its manifest is internal, has no call and registers nowhere.
     [Fact]
-    public void The_framework_manifest_declares_no_namespace_and_registers_in_none()
+    public void The_framework_manifest_is_internal_has_no_calls_and_registers_in_no_namespace()
     {
         var result = RunGenerator(
             Handler.Replace("namespace GenTests;", "namespace Acta;"),
@@ -190,7 +190,8 @@ public sealed class ManifestNamespaceTests
 
         Assert.Empty(result.Diagnostics);
         var source = Assert.Single(result.GeneratedTrees).ToString();
-        Assert.Contains("public sealed class ActaJobs : global::Acta.IJobManifest", source);
+        Assert.Contains("internal sealed class ActaJobs : global::Acta.IJobManifest", source);
+        Assert.DoesNotContain("global::Acta.JobCall<", source, StringComparison.Ordinal);
         Assert.DoesNotContain("ModuleInitializer", source, StringComparison.Ordinal);
     }
 

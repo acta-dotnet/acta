@@ -515,7 +515,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             rootNamespace,
             manifestTypeName,
             jobNamespace,
-            registers: !isFrameworkAssembly,
+            isFramework: isFrameworkAssembly,
             valid,
             customFormatById,
             contractCollisions
