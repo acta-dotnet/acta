@@ -204,7 +204,7 @@ The real runtime on a throwaway database, driven one tick at a time.
 
 Split the API from the worker, add workers, and tune them.
 
-- [How to enqueue from a process that runs no worker](/learn/701-enqueue-only-reference.md): A process that only enqueues registers nothing: a job's generated call carries its namespace and job name. `AddWorker<TManifest>()` is the process that executes them
+- [How to enqueue from a process that runs no worker](/learn/701-enqueue-only.md): A process that only enqueues registers nothing: a job's generated call carries its namespace and job name. `AddWorker<TManifest>()` is the process that executes them
 - [How to run two namespaces in one process](/learn/703-namespaces-in-one-process.md): Each `AddWorker` starts a worker for one namespace. Two of them in one process share the process and the database, and never each other's jobs
 - [How to restart a crashed app on SQLite and get its work back](/learn/706-sqlite-restart.md): On SQLite a starting worker releases the work of processes on the same machine that have ended, so a restarted app takes a lost job back at once. Nothing has to be written for it; the crash spends one attempt
 - [How to recover the work of a killed worker](/learn/705-worker-crash-recovery.md): A worker process is killed in the middle of a job, and another worker reclaims the job once its lease has lapsed. The program runs on PostgreSQL or SQL Server

@@ -2,11 +2,11 @@
 // A process that only enqueues registers nothing: a job's generated call carries its namespace and job name.
 // `AddWorker<TManifest>()` is the process that executes them.
 using Acta;
-using Acta.Learn.EnqueueOnlyReference;
+using Acta.Learn.EnqueueOnly;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-[assembly: JobNamespace("enqueue-only-reference")]
+[assembly: JobNamespace("enqueue-only")]
 
 // In production, these are two separate processes (see demos/ApiWorkerSplit).
 // One process here so the how-to is self-contained and runnable without a second terminal.
@@ -18,7 +18,7 @@ workerBuilder.Services.UseActa(j =>
     j.UseLocalDatabase(workerBuilder.Configuration);
     // learn: 3. Run the jobs in the worker process
     // `AddWorker` is the other side: the process that owns the namespace, claims its jobs, and executes them.
-    j.AddWorker<EnqueueOnlyReferenceJobs>();
+    j.AddWorker<EnqueueOnlyJobs>();
     // learn: end
 });
 using var workerHost = workerBuilder.Build();
@@ -48,7 +48,7 @@ var frontendJobs = frontendHost.Services.GetRequiredService<IJobs>();
 // learn: 2. Enqueue with the job's generated call
 // The call names the job and its namespace, so the enqueue needs no registration. The job is a row in the shared
 // database; the worker process claims it from there.
-var handle = await frontendJobs.EnqueueAsync(EnqueueOnlyReferenceJobs.WelcomeUser(new WelcomeUser("alice")));
+var handle = await frontendJobs.EnqueueAsync(EnqueueOnlyJobs.WelcomeUser(new WelcomeUser("alice")));
 
 // learn: end
 Console.WriteLine($"Frontend enqueued job {handle.JobRef} (action={handle.Action})");
@@ -63,7 +63,7 @@ Console.WriteLine($"Job status after worker drain: {snapshot!.Status}");
 await frontendHost.StopAsync();
 await workerHost.StopAsync();
 
-namespace Acta.Learn.EnqueueOnlyReference
+namespace Acta.Learn.EnqueueOnly
 {
     public sealed record WelcomeUser(string Username);
 
