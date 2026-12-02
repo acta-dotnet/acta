@@ -5,7 +5,7 @@ namespace Acta;
 /// <c>jobs.EnqueueAsync(ShippingJobs.ShipOrder(order))</c>. <see cref="IJobs"/> enqueues, schedules, and calls it
 /// by the job it names, never by its input's type, also when it is passed where an input is expected.
 /// </summary>
-public readonly record struct JobCall<TInput>(JobContract<TInput> Contract, TInput Input) : IJobCall
+public readonly record struct JobCall<TInput>(JobContract Contract, TInput Input) : IJobCall
     where TInput : notnull
 {
     JobRoute IJobCall.Route => Contract.Route;
@@ -17,7 +17,7 @@ public readonly record struct JobCall<TInput>(JobContract<TInput> Contract, TInp
 /// A <see cref="JobCall{TInput}"/> of a job that returns a result: its enqueue answers a <see cref="JobHandle{TResult}"/>
 /// and its call a <see cref="JobOutcome{TResult}"/>.
 /// </summary>
-public readonly record struct JobCall<TInput, TResult>(JobContract<TInput, TResult> Contract, TInput Input) : IJobCall
+public readonly record struct JobCall<TInput, TResult>(JobContract Contract, TInput Input) : IJobCall
     where TInput : notnull
     where TResult : notnull
 {

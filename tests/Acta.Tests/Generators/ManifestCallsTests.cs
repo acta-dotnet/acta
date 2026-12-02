@@ -68,7 +68,7 @@ public class ManifestCallsTests
             manifest
         );
         Assert.Contains(
-            $"new(new global::Acta.JobContract<{Invoice}>(\"default\", \"send-invoice\", global::Acta.JobPayloadFormat.Json), "
+            "new(new global::Acta.JobContract(\"default\", \"send-invoice\", global::Acta.JobPayloadFormat.Json), "
                 + "new global::GenTests.GenTestsJobs.SendInvoiceArgs(invoiceId, recipient));",
             manifest
         );
@@ -82,7 +82,7 @@ public class ManifestCallsTests
         Assert.Contains("(\"default\", \"reconcile\", global::Acta.JobPayloadFormat.None), new global::GenTests.Reconcile());", manifest);
         Assert.Contains("public static global::Acta.JobCall<global::Acta.NoInput, int> Cleanup() =>", manifest);
         Assert.Contains("(\"default\", \"cleanup\", global::Acta.JobPayloadFormat.None), new global::Acta.NoInput());", manifest);
-        Assert.DoesNotContain("JobContract<global::GenTests.ShipOrder> ShipOrder {", manifest, StringComparison.Ordinal);
+        Assert.DoesNotContain("JobContract ShipOrder {", manifest, StringComparison.Ordinal);
     }
 
     // Each call must bind its own overload: the input-typed overloads would take the call itself as an input and fail

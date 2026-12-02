@@ -28,8 +28,8 @@ public sealed class ChildAsyncOverloadTests
     [Fact]
     public async Task Every_form_given_a_call_starts_the_job_the_call_names()
     {
-        var plain = new JobCall<Probe>(new JobContract<Probe>("plain", "probe", JobPayloadFormat.None), new Probe());
-        var typed = new JobCall<Probe, int>(new JobContract<Probe, int>("typed", "probe", JobPayloadFormat.None), new Probe());
+        var plain = new JobCall<Probe>(new JobContract("plain", "probe", JobPayloadFormat.None), new Probe());
+        var typed = new JobCall<Probe, int>(new JobContract("typed", "probe", JobPayloadFormat.None), new Probe());
         var minute = TimeSpan.FromMinutes(1);
         (string Sink, Func<RecordingJobContext, Task> Call)[] forms =
         [
@@ -54,7 +54,7 @@ public sealed class ChildAsyncOverloadTests
     public async Task A_call_of_a_job_with_a_result_answers_the_outcome_with_its_value()
     {
         var ctx = new RecordingJobContext { SeededChildResult = 42 };
-        var call = new JobCall<Probe, int>(new JobContract<Probe, int>("typed", "probe", JobPayloadFormat.None), new Probe());
+        var call = new JobCall<Probe, int>(new JobContract("typed", "probe", JobPayloadFormat.None), new Probe());
 
         JobOutcome<int> outcome = await ctx.CallChildAsync("child", call);
 

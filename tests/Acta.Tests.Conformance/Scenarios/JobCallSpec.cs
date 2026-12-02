@@ -112,11 +112,7 @@ public sealed class JobCallSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf
     {
         var ct = TestContext.Current.CancellationToken;
         var untyped = new JobCall<TestJobsManifest.FormatInvoiceArgs>(
-            new JobContract<TestJobsManifest.FormatInvoiceArgs>(
-                TestJobsManifest.Descriptors.JobNamespace,
-                "format-invoice",
-                JobPayloadFormat.Json
-            ),
+            new JobContract(TestJobsManifest.Descriptors.JobNamespace, "format-invoice", JobPayloadFormat.Json),
             new(8, "zeta")
         );
 

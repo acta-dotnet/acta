@@ -229,9 +229,7 @@ internal static class ManifestSourceWriter
             sb.AppendLine("    /// </summary>");
             sb.AppendLine($"    {ContractAccessibility(j)} static global::Acta.JobCall<{types}> {PascalCase(j.JobName)}({parameters}) =>");
             var format = PayloadFormatExpression(j.InputPayloadFormatName, customFormatById);
-            sb.AppendLine(
-                $"        new(new global::Acta.JobContract<{types}>({jobNamespaceLiteral}, \"{j.JobName}\", {format}), {value});"
-            );
+            sb.AppendLine($"        new(new global::Acta.JobContract({jobNamespaceLiteral}, \"{j.JobName}\", {format}), {value});");
         }
     }
 

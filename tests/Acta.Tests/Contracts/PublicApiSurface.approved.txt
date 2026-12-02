@@ -1323,12 +1323,12 @@ delegate Acta.JobBehaviorDelegate
     System.Threading.Tasks.ValueTask<Acta.JobHandlerOutput> EndInvoke(System.IAsyncResult result)
     System.Threading.Tasks.ValueTask<Acta.JobHandlerOutput> Invoke()
 record struct Acta.JobCall<TInput> where TInput : notnull
-    .ctor(Acta.JobContract<TInput> Contract, TInput Input)
-    Acta.JobContract<TInput> Contract { get;init; }
+    .ctor(Acta.JobContract Contract, TInput Input)
+    Acta.JobContract Contract { get;init; }
     TInput Input { get;init; }
 record struct Acta.JobCall<TInput, TResult> where TInput : notnull where TResult : notnull
-    .ctor(Acta.JobContract<TInput, TResult> Contract, TInput Input)
-    Acta.JobContract<TInput, TResult> Contract { get;init; }
+    .ctor(Acta.JobContract Contract, TInput Input)
+    Acta.JobContract Contract { get;init; }
     TInput Input { get;init; }
 abstract class Acta.JobContext
     Acta.JobRef JobRef { get; }
@@ -1404,13 +1404,7 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task<TResult> RunStepWithCheckAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Func<Acta.StepContext, System.Threading.Tasks.Task<System.Nullable<TResult>>> check) where TResult : struct
     System.Threading.Tasks.Task<TResult> RunStepWithCheckAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult?>> check) where TResult : class?
     System.Threading.Tasks.Task<TResult> RunWithLockAsync<TResult>(System.String key, System.Func<System.Threading.Tasks.Task<TResult>> action, System.Nullable<System.TimeSpan> timeout = null)
-record struct Acta.JobContract<TInput>
-    .ctor(System.String JobNamespace, System.String JobName, Acta.JobPayloadFormat InputFormat)
-    Acta.JobPayloadFormat InputFormat { get;init; }
-    System.String JobName { get;init; }
-    System.String JobNamespace { get;init; }
-    System.String ToString()
-record struct Acta.JobContract<TInput, TResult>
+record struct Acta.JobContract
     .ctor(System.String JobNamespace, System.String JobName, Acta.JobPayloadFormat InputFormat)
     Acta.JobPayloadFormat InputFormat { get;init; }
     System.String JobName { get;init; }

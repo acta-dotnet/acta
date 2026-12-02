@@ -64,7 +64,7 @@ public sealed class JobContextCallShapeTests
 
         public static class Calls
         {
-            public static JobCall<Input, int> Probe(int id) => new(new JobContract<Input, int>("default", "probe", JobPayloadFormat.Json), new Input(id));
+            public static JobCall<Input, int> Probe(int id) => new(new JobContract("default", "probe", JobPayloadFormat.Json), new Input(id));
         }
         """;
 }

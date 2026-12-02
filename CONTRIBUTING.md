@@ -905,7 +905,7 @@ Definitions the boxes rest on: a worker is one process runtime registered for on
 - `Querying/`: `IPagedResponse`, paging and its cursors, query limits, and query validation.
 - `Storage/`: database access beside `Schema/`: the session, `ISqlDialect`, SQL identifier syntax, value coercion, deadlock retry, and the SQL resource catalog.
 - `Schema/`: the schema model, the migration runner, and the operator view sources in `Schema/Views/`.
-- `Hosting/`: `ActaBuilder`, the builder interfaces and plug-in seams, provider registration, option validators, and what registration builds and operations read: `CatalogDeclaration`, the catalog registries (`JobContractRegistry`, `JobDescriptorRegistry`, `JobTypeRegistry`), the `JobRequestRouting` built on them, which the EF Core package's outbox builds too, and `OutboxRelayRegistry`. They stay here rather than in `Engine/` because operations name them.
+- `Hosting/`: `ActaBuilder`, the builder interfaces and plug-in seams, provider registration, option validators, and what registration builds and operations read: `WorkerRegistration`, the jobs of every loaded manifest (`JobManifestRegistry`, which fills a `JobRouteRegistry`), the `JobRequestRouting` built on it, which the EF Core package's outbox builds too, and `OutboxRelayRegistry`. They stay here rather than in `Engine/` because operations name them.
 - `Cli/`: the operator CLI, a presenter over the public facades.
 
 ### Enforced by

@@ -36,11 +36,7 @@ public sealed class DuplicateShapeTests
             .Select(type => (Type: type, Shape: Shape(type)))
             .Where(entry => entry.Shape.Count >= MinProperties)
             .GroupBy(entry => string.Join(",", entry.Shape), StringComparer.Ordinal)
-            // The generic arities of one name are one type, as the one file that holds them is.
-            .Where(group =>
-                group.Select(entry => ShippedCode.Key(entry.Type)).Distinct(StringComparer.Ordinal).Count() > 1
-                && !OwnedByDifferentOperations([.. group.Select(entry => Owner(entry.Type, owners))])
-            )
+            .Where(group => group.Count() > 1 && !OwnedByDifferentOperations([.. group.Select(entry => Owner(entry.Type, owners))]))
             .SelectMany(group =>
                 group.Select(entry =>
                     (
