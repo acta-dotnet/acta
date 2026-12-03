@@ -136,14 +136,14 @@
       <button class:primary={mode === 'primary'} disabled={busy} onclick={() => (confirming = 'resume')}><Icon name="play" />Resume</button>
     {:else if !paused && mode !== 'primary'}
       <button disabled={busy} onclick={() => (confirming = 'pause')}><Icon name="pause" />Pause</button>
-      <button disabled={busy} onclick={() => (pausingUntil = !pausingUntil)}><Icon name="clock" />Pause until...</button>
+      <button disabled={busy} aria-expanded={pausingUntil} onclick={() => (pausingUntil = !pausingUntil)}><Icon name="clock" />Pause until...</button>
     {/if}
     {#if canTrigger && (mode !== 'primary' || !paused) && (mode !== 'secondary' || paused)}
       <button class:primary={mode === 'primary'} disabled={busy} onclick={() => (confirming = 'trigger')}><Icon name="play" />Trigger now</button>
     {/if}
   {/if}
   {#if showEditor}
-    <button onclick={togglePreview}><Icon name="clock" />{previewOpen ? 'Hide' : 'Preview'} next 10 runs</button>
+    <button aria-expanded={previewOpen} onclick={togglePreview}><Icon name="clock" />{previewOpen ? 'Hide' : 'Preview'} next 10 runs</button>
   {/if}
 </div>
 
@@ -264,10 +264,10 @@
     gap: 6px;
   }
   .preview-zone select {
-    padding: 4px 6px;
+    padding: 4px 28px 4px 6px;
     border: 1px solid var(--line);
     border-radius: var(--radius-control);
-    background: var(--panel);
+    background-color: var(--panel);
     color: var(--ink);
     font: inherit;
   }

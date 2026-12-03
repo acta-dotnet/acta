@@ -1332,7 +1332,7 @@ test('on a host with one namespace, the job name filter needs no scope', async (
   await nameFilter.press('Enter');
 
   expect(new URL((await filtered).url()).searchParams.get('jobNamespace')).toBe('billing');
-  await expect(page.getByText('1 filter active')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
 });
 
 // The job name of every jobs (or schedules) list read the page sends; null for a read that filters on none.
@@ -1355,12 +1355,13 @@ test('a reloaded job name filter on a one-namespace host never lists every job',
   await page.goto('/#/jobs?jobName=send-invoice');
 
   expect(new URL((await filtered).url()).searchParams.get('jobNamespace')).toBe('billing');
-  await expect(page.getByText('1 filter active')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
   expect(reads).not.toContain(null);
 
   const lookup = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith('/api/v1/jobs/by-idempotency-key'));
-  await page.getByLabel('Jump to').fill('invoice-42');
-  await page.getByLabel('Jump to').press('Enter');
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByLabel('Idempotency key').fill('invoice-42');
+  await page.getByLabel('Idempotency key').press('Enter');
   expect(new URL((await lookup).url()).searchParams.get('jobNamespace')).toBe('billing');
 });
 
@@ -1370,11 +1371,12 @@ test('a reloaded job name filter with several namespaces and no scope asks for o
   await page.goto('/#/jobs?jobName=send-invoice');
 
   await expect(page.getByText('Select a namespace scope to filter by job name')).toBeVisible();
-  await expect(page.getByText('1 filter active')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
   expect(reads).toEqual([]);
 
-  await page.getByLabel('Jump to').fill('invoice-42');
-  await page.getByLabel('Jump to').press('Enter');
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByLabel('Idempotency key').fill('invoice-42');
+  await page.getByLabel('Idempotency key').press('Enter');
   await expect(page.getByText('Select a namespace scope to look up an idempotency key.')).toBeVisible();
 });
 
@@ -1392,7 +1394,7 @@ test('on a host with one namespace, the schedules job name filter needs no scope
   await nameFilter.press('Enter');
 
   expect(new URL((await filtered).url()).searchParams.get('jobNamespace')).toBe('billing');
-  await expect(page.getByText('1 filter active')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
 });
 
 test('a reloaded schedules job name filter on a one-namespace host never lists every schedule', async ({ page }) => {
@@ -1405,7 +1407,7 @@ test('a reloaded schedules job name filter on a one-namespace host never lists e
   await page.goto('/#/schedules?jobName=send-invoice');
 
   expect(new URL((await filtered).url()).searchParams.get('jobNamespace')).toBe('billing');
-  await expect(page.getByText('1 filter active')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
   expect(reads).not.toContain(null);
 });
 
@@ -1415,7 +1417,7 @@ test('a reloaded schedules job name filter with several namespaces and no scope 
   await page.goto('/#/schedules?jobName=send-invoice');
 
   await expect(page.getByText('Select a namespace scope to filter by job name')).toBeVisible();
-  await expect(page.getByText('1 filter active')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
   await expect(page.getByLabel('Job name')).toBeDisabled();
   expect(reads).toEqual([]);
 });
@@ -1484,6 +1486,25 @@ test('the workers list says which live worker is not on the namespace\'s deploye
   const note = page.getByText('not current');
   await expect(note).toHaveCount(1);
   await expect(note).toHaveAttribute('title', 'This namespace is deployed at 1.6.2+5c0ffee');
+});
+
+test('a build version with its whole commit hash ends in an ellipsis on a worker\'s row and opens in full in its card', async ({ page }) => {
+  const built = '1.0.0+f0f1ed05d3c18817a367129bbfe024e9abaa5de1';
+  // A host and a namespace of ordinary length, at a window where the version's start fits and much more of it would not.
+  const worker = { ...workerRow('wrk_01a1b27e82e87edfb219e2785be47301', built, 'active'), hostName: 'DESKTOP-MVKQH5M', jobNamespace: 'dashboard-sample' };
+  await page.setViewportSize({ width: 1250, height: 900 });
+  await mockDashboard(page, { controls: false, workers: [worker] });
+  await page.goto('/#/workers');
+
+  const version = page.getByRole('button', { name: `${built}. Show full version.` });
+  await expect(version).toBeVisible();
+  const row = await version.evaluate((value) => {
+    const wrap = value.closest('.table-wrap')!;
+    return { clipped: value.scrollWidth > value.clientWidth, sideways: wrap.scrollWidth - wrap.clientWidth };
+  });
+  expect(row).toEqual({ clipped: true, sideways: 0 });
+  await version.click();
+  await expect(page.getByRole('note').filter({ hasText: built })).toBeVisible();
 });
 
 test('safe single-job control sends exactly one restart request', async ({ page }) => {
@@ -1765,7 +1786,7 @@ test('the calendar list filters by the latest version status on the server', asy
   await page.goto('/#/calendars?ns=billing');
   await expect(page.getByRole('link', { name: 'support-window', exact: true })).toBeVisible();
 
-  // The amber rail's meaning shows beside the row while keyboard focus is in it, not only on hover.
+  // The amber wash's meaning shows beside the row while keyboard focus is in it, not only on hover.
   const draftLink = page.getByRole('link', { name: 'office-hours', exact: true });
   const hint = page.getByRole('row').filter({ has: draftLink }).locator('.row-hint');
   expect((await hint.boundingBox())?.width ?? 0).toBeLessThan(2);
@@ -1774,7 +1795,8 @@ test('the calendar list filters by the latest version status on the server', asy
   await expect(hint).toHaveText('Draft v3 is newer than current v2 and waits to be published.');
 
   const filtered = page.waitForRequest((request) => new URL(request.url()).searchParams.get('latestStatus') === 'draft');
-  await page.getByLabel('Status').selectOption('draft');
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByLabel('Status of latest version').selectOption('draft');
   await filtered;
 
   await expect(page.getByRole('link', { name: 'support-window', exact: true })).toHaveCount(0);
@@ -1965,7 +1987,7 @@ test('a definition\'s performance fits a phone without sideways scroll, its valu
   expect(await page.locator('main').evaluate((main) => main.scrollWidth <= main.clientWidth)).toBe(true);
 });
 
-test('a stacked list row gives every cell the whole width of its card on a phone', async ({ page }) => {
+test('a stacked list row gives every cell the whole width of its card on a phone, and a line as tall as its text', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockDashboard(page, {
     controls: true,
@@ -1973,17 +1995,43 @@ test('a stacked list row gives every cell the whole width of its card on a phone
     schedules: [scheduleRow(30_000)],
     workers: [workerRow('wrk_01a1b27e82e87edfb219e2785be47301', '1.6.2+5c0ffee', 'active')]
   });
-  for (const list of ['alerts', 'schedules', 'workers']) {
+  for (const list of ['alerts', 'schedules', 'workers', 'jobs']) {
     await page.goto(`/#/${list}?ns=billing`);
     const row = page.locator('table.data tbody tr').first();
     await expect(row).toBeVisible();
-    // Each cell's share of its card, in percent; the drill-in chevron is the one cell that docks beside another.
-    const shares = await row.evaluate((card) =>
-      [...card.children]
-        .filter((cell) => getComputedStyle(cell).display !== 'none' && !cell.classList.contains('col-open'))
-        .map((cell) => Math.round((cell.getBoundingClientRect().width / card.clientWidth) * 100))
-    );
-    expect(Math.min(...shares), list).toBeGreaterThan(80);
+    const card = await row.evaluate((card) => {
+      const shown = [...card.children].filter((cell) => getComputedStyle(cell).display !== 'none');
+      const chevron = shown.find((cell) => cell.classList.contains('col-open'));
+      const first = shown[0].getBoundingClientRect();
+      // The drill-in chevron is the one cell that docks beside another: the card's first.
+      const whole = shown.filter((cell) => cell !== chevron && !(chevron && cell === shown[0]));
+      const labelled = shown.filter((cell) => cell !== chevron && !cell.classList.contains('col-actions'));
+      const valueBox = (cell: Element) => {
+        const value = document.createRange();
+        value.selectNodeContents(cell);
+        return value.getBoundingClientRect();
+      };
+      return {
+        // Each cell's share of its card, in percent.
+        narrowest: Math.min(...whole.map((cell) => Math.round((cell.getBoundingClientRect().width / card.clientWidth) * 100))),
+        // A cell is as tall as what it holds, however many lines that is: stacked at a table row's height each, the
+        // cells of one card would fill the screen.
+        loosest: Math.max(...labelled.map((cell) => Math.round(cell.getBoundingClientRect().height - valueBox(cell).height))),
+        // It is as wide as its mark, at the card's trailing edge.
+        chevronBesideFirst: chevron
+          ? chevron.getBoundingClientRect().left >= first.right && Math.abs(chevron.getBoundingClientRect().top - first.top) < first.height && chevron.getBoundingClientRect().width < 48
+          : null,
+        // Row actions share their line in equal parts, each on one line of text.
+        actionWidths: new Set([...card.querySelectorAll('td.col-actions button')].map((button) => Math.round(button.getBoundingClientRect().width))).size,
+        // Every value starts where the others do, a number among them.
+        valueEdges: new Set(labelled.map((cell) => Math.round(valueBox(cell).left))).size
+      };
+    });
+    expect(card.narrowest, list).toBeGreaterThan(80);
+    expect(card.loosest, list).toBeLessThan(10);
+    expect(card.chevronBesideFirst, list).toBe(list === 'schedules' ? true : null);
+    expect(card.valueEdges, list).toBe(1);
+    expect(card.actionWidths, list).toBe(list === 'alerts' ? 1 : 0);
   }
 });
 
@@ -2286,6 +2334,90 @@ test('Match OS follows the OS setting, and switched off keeps the theme it was s
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('acta-appearance-v2')!).theme)).toBe('light');
 });
 
+test('a choice a list is never without is not a filter: it is not counted, and Clear all leaves it as chosen', async ({ page }) => {
+  await mockDashboard(page, { controls: true, alerts: [alertRow], schedules: [scheduleRow(30_000)], namespaces: ['billing', 'shipping'] });
+  for (const [address, view, kept] of [['/#/alerts?state=resolved&ns=billing', 'Resolved', 'state=resolved'], ['/#/schedules?live=0&ns=billing', 'All', 'live=0']]) {
+    await page.goto(address);
+    await expect(page.getByRole('radio', { name: view, exact: true })).toBeChecked();
+    // The scope is the one filter in force.
+    await page.getByRole('button', { name: 'Filters (1)' }).click();
+    await page.getByRole('button', { name: 'Clear all' }).click();
+    await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
+    await expect(page.getByRole('radio', { name: view, exact: true })).toBeChecked();
+    expect(page.url(), address).toContain(kept);
+    expect(page.url(), address).not.toContain('ns=');
+  }
+});
+
+test('a timed pause is stated once on the schedule page, in its status panel, and the controls that open more say so', async ({ page }) => {
+  const until = new Date(Date.now() + 190 * 60_000).toISOString();
+  let schedule: object = { ...scheduleRow(30_000), status: 'paused', pausedUntilUtc: until };
+  await mockDashboard(page, { controls: true });
+  await page.route('**/api/v1/schedules?*', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ items: [schedule], nextCursor: null, hasMore: false, pageSize: 100, totalCount: 1 })
+  }));
+  await page.goto('/#/schedules/billing/send-invoice/nightly?ns=billing');
+  await expect(page.getByRole('region', { name: 'Schedule status' }).getByRole('heading')).toHaveText('Schedule paused');
+  await expect(page.getByRole('button', { name: 'in 3h. Show exact date and time.' })).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Schedule identity' })).not.toContainText('resumes');
+
+  schedule = scheduleRow(30_000);
+  await page.reload();
+  await page.getByLabel('Actions').click();
+  const pauseUntil = page.getByRole('button', { name: 'Pause until...' });
+  await expect(pauseUntil).toHaveAttribute('aria-expanded', 'false');
+  await pauseUntil.click();
+  await expect(pauseUntil).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: 'Preview next 10 runs' })).toHaveAttribute('aria-expanded', 'false');
+  await page.getByRole('button', { name: 'Preview next 10 runs' }).click();
+  await expect(page.getByRole('button', { name: 'Hide next 10 runs' })).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('the Schedules panel of a job stands a paused schedule\'s badge and its release together', async ({ page }) => {
+  const paused = { ...scheduleRow(30_000), status: 'paused', pausedUntilUtc: new Date(Date.now() + 190 * 60_000).toISOString() };
+  await mockDashboard(page, { controls: true });
+  await routeJobDetail(page, job, { schedules: [paused], schedulesTotal: 1 });
+  await page.goto(`/#/jobs/${jobRef}?ns=billing`);
+  const panel = page.locator('#job-schedules');
+  const head = panel.locator('.schedule-head').first();
+  if (!(await head.isVisible())) await panel.locator('summary').first().click();
+  await expect(head).toBeVisible();
+  // The name stands at one end of the row and the two at the other, as one element: a row that spreads its
+  // elements apart would otherwise leave the badge alone in the middle.
+  const state = await head.evaluate((head) => {
+    const badge = head.querySelector('.badge')!;
+    const release = head.querySelector('.release')!;
+    return {
+      together: badge.parentElement === release.parentElement && badge.parentElement !== head,
+      apart: Math.round(release.getBoundingClientRect().left - badge.getBoundingClientRect().right),
+      says: `${badge.textContent} ${release.querySelector('.dim')!.textContent} ${release.querySelector('button')!.firstChild!.textContent!.trim()}`
+    };
+  });
+  expect(state.together).toBe(true);
+  expect(state.apart).toBeLessThan(12);
+  expect(state.says).toBe('paused resumes in 3h');
+});
+
+test('a paused schedule states its release once, among the times, and its status is the badge alone', async ({ page }) => {
+  const timed = { ...scheduleRow(30_000), scheduleName: 'timed-pause', status: 'paused', pausedUntilUtc: new Date(Date.now() + 190 * 60_000).toISOString() };
+  const open = { ...scheduleRow(30_000), scheduleName: 'open-pause', status: 'paused', pausedUntilUtc: null };
+  await mockDashboard(page, { controls: true, schedules: [timed, open] });
+  await page.goto('/#/schedules?ns=billing');
+  const row = (name: string) => page.locator('table.data tbody tr', { hasText: name });
+  // What a cell says on its line: a time's card is not on it.
+  const says = (name: string, column: string) => row(name).locator(`td[data-label="${column}"]`).evaluate((cell) => {
+    const line = cell.cloneNode(true) as HTMLElement;
+    line.querySelectorAll('[popover]').forEach((card) => card.remove());
+    return line.textContent!.replace(/\s+/g, ' ').trim();
+  });
+
+  await expect(row('timed-pause')).toBeVisible();
+  expect([await says('timed-pause', 'Status'), await says('timed-pause', 'Next occurrence')]).toEqual(['paused', 'resumes in 3h']);
+  expect([await says('open-pause', 'Status'), await says('open-pause', 'Next occurrence')]).toEqual(['paused', 'until resumed']);
+  // The release is a time like any other in its column: it opens its card.
+  await expect(row('timed-pause').getByRole('button', { name: 'in 3h. Show exact date and time.' })).toBeVisible();
+});
+
 test('a list row stands at the height its text size and density name, whatever it holds', async ({ page }) => {
   test.slow();
   // Each carries a second fact, which joins the first on its line.
@@ -2425,6 +2557,66 @@ test('a feed drawn in part keeps each row in place when the row height changes u
   await expect.poll(feed).toEqual({ named: 32, spacers: 2, rows: 150, firstRowAdrift: 0 });
 });
 
+test('the events From and To fields take a time in the zone the page writes its times in, and the address keeps UTC', async ({ browser, baseURL }) => {
+  // A zone off the hour: four and a half hours ahead of UTC.
+  const context = await browser.newContext({ baseURL, timezoneId: 'Asia/Kabul' });
+  const page = await context.newPage();
+  await mockDashboard(page, { controls: false });
+  const read = (instant: string) => page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname.endsWith('/api/v1/events') && url.searchParams.get('createdFromUtc') === instant;
+  });
+
+  // Each time has seconds: a field drops them from its value when they are zero.
+  // The address carries UTC; the field shows that instant in the browser's zone and its label names the zone.
+  const first = read('2026-07-14T10:00:07.000Z');
+  await page.goto('/#/events?from=2026-07-14T10:00:07');
+  await first;
+  await page.getByRole('button', { name: 'Filters (1)' }).click();
+  const from = page.getByLabel('From (Asia/Kabul)');
+  await expect(from).toHaveValue('2026-07-14T14:30:07');
+  await expect(page.getByTitle('Remove the From (Asia/Kabul) filter')).toContainText('2026-07-14 14:30:07');
+
+  // A time typed there is that zone's, and reaches the address and the read as UTC.
+  const typed = read('2026-07-14T10:30:09.000Z');
+  await from.fill('2026-07-14T15:00:09');
+  await from.blur();
+  await typed;
+  expect(page.url()).toContain('from=2026-07-14T10%3A30%3A09');
+
+  // Under UTC the same field shows and takes UTC.
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+  await page.getByRole('radio', { name: 'UTC' }).check();
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('From (UTC)')).toHaveValue('2026-07-14T10:30:09');
+  await expect(page.getByLabel('To (UTC)')).toBeVisible();
+  await context.close();
+});
+
+test('on a phone each events date field takes the row under its label, however long the zone is named', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, timezoneId: 'America/Argentina/Buenos_Aires', viewport: { width: 320, height: 700 } });
+  const page = await context.newPage();
+  await mockDashboard(page, { controls: false });
+  await page.goto('/#/events?from=2026-07-14T10:00:07');
+  await page.getByRole('button', { name: 'Filters (1)' }).click();
+  await expect(page.getByLabel('From (America/Buenos_Aires)')).toHaveValue('2026-07-14T07:00:07');
+  const fields = await page.locator('.toolbar-drawer').evaluate((drawer) => ({
+    pageWider: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    rows: Array.from(drawer.querySelectorAll<HTMLElement>('label:has(input[type="datetime-local"])')).map((label) => {
+      const box = label.getBoundingClientRect();
+      const field = label.querySelector('input')!.getBoundingClientRect();
+      const words = document.createRange();
+      words.selectNodeContents(label.firstChild!);
+      return {
+        under: field.top >= words.getBoundingClientRect().bottom - 0.5,
+        wholeRow: Math.round(field.width) === Math.round(box.width) && Math.round(box.width) === Math.round(drawer.clientWidth - 2 * parseFloat(getComputedStyle(drawer).paddingLeft))
+      };
+    })
+  }));
+  expect(fields).toEqual({ pageWider: 0, rows: [{ under: true, wholeRow: true }, { under: true, wholeRow: true }] });
+  await context.close();
+});
+
 test('the Timestamps setting changes how every time on the page reads, at once: Z in UTC, no offset in the browser zone', async ({ browser, baseURL }) => {
   // A zone off the hour, and an instant that falls on the next day there.
   const context = await browser.newContext({ baseURL, timezoneId: 'Asia/Kabul' });
@@ -2548,6 +2740,355 @@ test('the Overview\'s time column holds a time written out, in every theme and a
   expect(Math.abs(shares[0] - shares[2])).toBeLessThanOrEqual(1);
   expect(Math.abs(shares[3] - shares[0] / 2)).toBeLessThanOrEqual(1);
   await context.close();
+});
+
+test('the wordmark closes on a drawn dot of the accent colour, on its baseline', async ({ page }) => {
+  // A pale accent: set as a full stop, a dot this small reads as white on a screen that smooths text by subpixel.
+  await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'midnight', accent: 'cobalt', textSize: 'default' })));
+  await mockDashboard(page, { controls: true });
+  await page.goto('/#/jobs');
+  const brand = await page.locator('nav.side .brand').evaluate((brand) => {
+    const dot = brand.querySelector('.brand-dot')!;
+    const box = dot.getBoundingClientRect();
+    // The baseline is where an empty inline box set in the wordmark comes to rest.
+    const probe = document.createElement('span');
+    probe.style.cssText = 'display:inline-block;width:0;height:0';
+    dot.before(probe);
+    const baseline = probe.getBoundingClientRect().bottom;
+    probe.remove();
+    return {
+      glyph: dot.textContent,
+      colour: getComputedStyle(dot).backgroundColor,
+      mark: getComputedStyle(brand.querySelector('.brand-mark')!).color,
+      round: Math.abs(box.width - box.height) < 0.5 && getComputedStyle(dot).borderRadius === '50%',
+      onBaseline: Math.abs(box.bottom - baseline) < 0.5
+    };
+  });
+  expect(brand).toEqual({ glyph: '', colour: 'rgb(116, 180, 251)', mark: 'rgb(116, 180, 251)', round: true, onBaseline: true });
+});
+
+test('a list is one flush panel: bands edge to edge, the pager at its foot naming its page, freshness in the page head', async ({ page }) => {
+  await mockDashboard(page, { controls: true, jobs: firstLookJobs, namespaces: ['billing', 'shipping'] });
+  // Two pages of workers.
+  const workers = (ref: string, more: boolean) => ({ items: [workerRow(ref, '1.6.2+5c0ffee', 'active')], nextCursor: more ? 'second' : null, hasMore: more, totalCount: null });
+  await page.route('**/api/v1/workers?*', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify(new URL(route.request().url()).searchParams.get('cursor') === 'second'
+      ? workers('wrk_01a1b27e82e87edfb219e2785be47302', false)
+      : workers('wrk_01a1b27e82e87edfb219e2785be47301', true))
+  }));
+
+  await page.goto('/#/jobs?ns=billing');
+  const panel = page.locator('.panel.fill');
+  await expect(panel.locator('table.data tbody tr').first()).toBeVisible();
+  // Inside the panel's one-pixel border each band reaches both edges, the pager ends the panel, and the table's
+  // first heading starts where the pager's first control does.
+  const bands = await panel.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const inset = (band: Element) => {
+      const rect = band.getBoundingClientRect();
+      return [Math.round(rect.left - box.left), Math.round(box.right - rect.right)];
+    };
+    const pager = element.querySelector('.pager')!;
+    const heading = element.querySelector('th')!;
+    return {
+      first: inset(element.firstElementChild!),
+      table: inset(element.querySelector('.table-wrap')!),
+      pager: inset(pager),
+      underPager: Math.round(box.bottom - pager.getBoundingClientRect().bottom),
+      headingText: Math.round(heading.getBoundingClientRect().left + parseFloat(getComputedStyle(heading).paddingLeft) - box.left),
+      // The column headings stand on the pager's colour, apart from the panel's own that the rows lie on.
+      headingBand: getComputedStyle(heading).backgroundColor === getComputedStyle(pager).backgroundColor && getComputedStyle(heading).backgroundColor !== getComputedStyle(element).backgroundColor,
+      firstStep: Math.round(pager.querySelector('button')!.getBoundingClientRect().left - box.left),
+      // The two steps stand together, apart from the page they are followed by.
+      stepsApart: Math.round(pager.querySelectorAll('button')[1].getBoundingClientRect().left - pager.querySelector('button')!.getBoundingClientRect().right),
+      pageApart: Math.round(pager.querySelector('.pager-page')!.getBoundingClientRect().left - pager.querySelectorAll('button')[1].getBoundingClientRect().right)
+    };
+  });
+  expect(bands).toEqual({ first: [1, 1], table: [1, 1], pager: [1, 1], underPager: 1, headingText: 17, headingBand: true, firstStep: 17, stepsApart: 4, pageApart: 10 });
+
+  // The read's freshness stands in the page head, before the page's action, and nowhere in the panel.
+  const head = page.locator('.page-head');
+  const refresh = head.getByRole('button', { name: 'Refresh now' });
+  await expect(refresh).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Refresh now' })).toHaveCount(0);
+  const enqueue = head.getByRole('link', { name: 'Enqueue job' });
+  expect((await refresh.boundingBox())!.x).toBeLessThan((await enqueue.boundingBox())!.x);
+  // A list that draws no grid shows none: a job name with no namespace to look it up in.
+  await page.goto('/#/jobs?jobName=send-invoice');
+  await expect(page.getByText('Select a namespace scope to filter by job name, or remove the job name filter.')).toBeVisible();
+  await expect(head.getByRole('button', { name: 'Refresh now' })).toHaveCount(0);
+
+  // The pager names the page it shows.
+  await page.goto('/#/workers');
+  const pager = page.getByRole('navigation', { name: 'Pagination' });
+  await expect(pager).toContainText('Page 1');
+  await pager.getByRole('button', { name: 'Next page' }).click();
+  await expect(pager).toContainText('Page 2');
+  await expect(page.locator('table.data tbody tr')).toHaveCount(1);
+  await pager.getByRole('button', { name: 'Previous page' }).click();
+  await expect(pager).toContainText('Page 1');
+});
+
+test('a list scrolls inside a tall window, and in a short one keeps room for its rows while the page scrolls', async ({ page }) => {
+  const rows = Array.from({ length: 50 }, (_, at) => ({ ...firstLookJobs[0], jobRef: 'job_' + (at + 1).toString(16).padStart(32, '0') }));
+  await mockDashboard(page, { controls: true, jobs: rows });
+  await page.goto('/#/jobs');
+  await expect(page.locator('table.data tbody tr')).toHaveCount(50);
+  const measure = () => page.locator('.panel.fill').evaluate((panel) => {
+    const wrap = panel.querySelector('.table-wrap')!;
+    const box = panel.getBoundingClientRect();
+    return {
+      rows: Math.round(wrap.getBoundingClientRect().height),
+      scrollsInside: wrap.scrollHeight > wrap.clientHeight,
+      pagerInPanel: panel.querySelector('.pager')!.getBoundingClientRect().bottom <= box.bottom,
+      insideWindow: box.bottom <= innerHeight
+    };
+  });
+  expect(await measure()).toMatchObject({ scrollsInside: true, pagerInPanel: true, insideWindow: true });
+
+  await page.setViewportSize({ width: 1280, height: 420 });
+  const short = await measure();
+  expect(short).toMatchObject({ scrollsInside: true, pagerInPanel: true, insideWindow: false });
+  expect(short.rows).toBeGreaterThanOrEqual(200);
+  const next = page.getByRole('button', { name: 'Next page' });
+  await expect(next).not.toBeInViewport();
+  await next.scrollIntoViewIfNeeded();
+  await expect(next).toBeInViewport();
+});
+
+// How the toolbar's two zones and its search field lie: the zones' tops, the search field's width, whether the row
+// spills past the panel, and whether the glass sits inside the field, at mid-height and clear of its text.
+const toolbarLayout = (page: Page) => page.locator('.list-toolbar').evaluate((toolbar) => {
+  const [choice, end = choice] = Array.from(toolbar.querySelectorAll('.toolbar-zone')).map((zone) => zone.getBoundingClientRect());
+  const row = toolbar.querySelector('.toolbar-row')!;
+  const controls = Array.from(row.querySelectorAll('.segmented, select, input:not([type="radio"]), .toolbar-toggle')).map((control) => control.getBoundingClientRect());
+  const field = toolbar.querySelector('.toolbar-search input');
+  const glass = toolbar.querySelector('.toolbar-search .ic')?.getBoundingClientRect();
+  const box = field?.getBoundingClientRect();
+  return {
+    // One row: every control of both zones shares one middle line.
+    oneRow: controls.every((control) => Math.abs(control.top + control.bottom - controls[0].top - controls[0].bottom) < 4),
+    stacked: end.top >= choice.bottom,
+    search: box ? Math.round(box.width) : null,
+    spills: toolbar.scrollWidth > toolbar.clientWidth,
+    glassInField: !!box && !!glass && glass.left > box.left && glass.right < box.left + parseFloat(getComputedStyle(field!).paddingLeft) && Math.abs(glass.top + glass.bottom - box.top - box.bottom) < 3
+  };
+});
+
+// Each other list: its address, the group its main choice is in, a choice to make, and the read that choice sends.
+const listChoices: Array<[string, string, string, string, string, string]> = [
+  ['definitions', 'Status', 'Retired', 'definitions', 'status', 'retired'],
+  ['namespaces', 'Status', 'Suspended', 'namespaces', 'status', 'suspended'],
+  ['tenants', 'Status', 'Suspended', 'tenants', 'status', 'suspended'],
+  ['workers', 'Status', 'Draining', 'workers', 'status', 'draining'],
+  ['alerts', 'State', 'Acknowledged', 'alerts', 'acknowledgedOnly', 'true'],
+  ['events', 'Subject', 'Worker', 'events', 'entity', 'worker'],
+  ['schedules', 'Schedules shown', 'All', 'schedules', 'liveOnly', 'false'],
+  ['calendars', 'Role', 'Occurrence', 'calendars', 'role', 'occurrence']
+];
+for (const [list, group, choice, read, parameter, value] of listChoices) {
+  test(`the ${list} list filters on the server by a segment of its toolbar, which stays one row at a 1280px window`, async ({ page }) => {
+    // Paper sets the widest words.
+    await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'paper', accent: 'emerald', textSize: 'default' })));
+    await mockDashboard(page, { controls: true });
+    await page.goto(`/#/${list}`);
+    const segments = page.getByRole('radiogroup', { name: group });
+    await expect(segments.getByRole('radio').first()).toBeChecked();
+    expect(await toolbarLayout(page)).toMatchObject({ oneRow: true, spills: false });
+
+    const filtered = page.waitForRequest((request) => {
+      const url = new URL(request.url());
+      return url.pathname.endsWith(`/api/v1/${read}`) && url.searchParams.get(parameter) === value;
+    });
+    await segments.getByRole('radio', { name: choice, exact: true }).check();
+    await filtered;
+    await expect(segments.getByRole('radio', { name: choice, exact: true })).toBeChecked();
+    await expect(segments.getByRole('radio').first()).not.toBeChecked();
+  });
+}
+
+test('the schedules search needs a namespace, the tenants search and the tags drawer filter on the server', async ({ page }) => {
+  await mockDashboard(page, { controls: true, namespaces: ['billing', 'shipping'] });
+  await page.goto('/#/schedules');
+  await expect(page.getByLabel('Job name')).toBeDisabled();
+  await expect(page.getByLabel('Job name')).toHaveAttribute('placeholder', 'needs a namespace scope');
+
+  await page.goto('/#/tenants');
+  const searched = page.waitForRequest((request) => new URL(request.url()).searchParams.get('nameContains') === 'acme');
+  await page.getByLabel('Search tenants').fill(' acme ');
+  await page.getByLabel('Search tenants').press('Enter');
+  await searched;
+  const tagged = page.waitForRequest((request) => new URL(request.url()).searchParams.getAll('tag').includes('env:prod'));
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByLabel('Tags').fill('env:prod');
+  await page.getByLabel('Tags').press('Enter');
+  await tagged;
+  await expect(page.getByRole('button', { name: 'Filters (2)' })).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('a filter shows on the Filters toggle alone: no chip appears and no row moves until the toggle is pressed', async ({ page }) => {
+  const worker = workerRow('wrk_01a1b27e82e87edfb219e2785be47301', '1.6.2+5c0ffee', 'active');
+  await mockDashboard(page, { controls: true, workers: [worker], namespaces: ['billing', 'shipping'] });
+  const state = () => page.locator('.panel.fill').evaluate((panel) => ({
+    toggle: panel.querySelector('.toolbar-toggle')!.textContent!.trim(),
+    lit: panel.querySelector('.toolbar-toggle')!.classList.contains('on'),
+    open: panel.querySelector('.toolbar-toggle')!.getAttribute('aria-expanded'),
+    chips: Array.from(panel.querySelectorAll('.af-chip')).map((chip) => chip.textContent!.replace(/\s+/g, ' ').trim()),
+    tableTop: Math.round(panel.querySelector('.table-wrap, .state')!.getBoundingClientRect().top)
+  }));
+
+  // A list with no lesser filters has the toggle too. A segment chosen lights and counts it, and nothing else changes.
+  await page.goto('/#/workers');
+  await expect(page.getByText('host-1')).toBeVisible();
+  const rest = await state();
+  expect(rest).toMatchObject({ toggle: 'Filters', lit: false, open: 'false', chips: [] });
+  await page.getByRole('radio', { name: 'Active', exact: true }).check();
+  await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
+  expect(await state()).toEqual({ toggle: 'Filters (1)', lit: true, open: 'false', chips: [], tableTop: rest.tableTop });
+
+  // A scope picked counts too, and still moves nothing.
+  await page.goto('/#/workers?status=active&ns=billing');
+  await expect(page.getByRole('button', { name: 'Filters (2)' })).toBeVisible();
+  expect(await state()).toEqual({ toggle: 'Filters (2)', lit: true, open: 'false', chips: [], tableTop: rest.tableTop });
+
+  // Pressed, the toggle lists each filter as a chip, and a chip removes its own.
+  await page.getByRole('button', { name: 'Filters (2)' }).click();
+  expect((await state()).chips).toEqual(['Namespace: billing', 'Status: active']);
+  await page.getByTitle('Remove the Status filter').click();
+  await expect(page.getByRole('button', { name: 'Filters (1)' })).toHaveAttribute('aria-expanded', 'true');
+  expect(page.url()).not.toContain('status=');
+  await page.getByRole('button', { name: 'Clear all' }).click();
+  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByText('No filters active')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Clear all' })).toHaveCount(0);
+
+  // A filter that arrives by a link and has no field of its own is counted, shut, and found behind the toggle.
+  await page.goto('/#/events?jobRef=job_019f71ce69e07b85bf41fc7bf0562502');
+  await expect(page.getByRole('button', { name: 'Filters (1)' })).toHaveAttribute('aria-expanded', 'false');
+  expect((await state()).chips).toEqual([]);
+  await page.getByRole('button', { name: 'Filters (1)' }).click();
+  await page.getByTitle('Remove the Job filter').click();
+  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
+  expect(page.url()).not.toContain('jobRef');
+});
+
+test.describe('the jobs toolbar', () => {
+  for (const theme of ['graphite', 'midnight', 'light', 'paper']) {
+    test(`is one row at a 1280px window in the ${theme} theme, with a search field that keeps its width`, async ({ page }) => {
+      await page.addInitScript(
+        (chosen) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: chosen, accent: 'emerald', textSize: 'default' })),
+        theme
+      );
+      await mockDashboard(page, { controls: true });
+      await page.goto('/#/jobs');
+      await expect(page.getByRole('radio', { name: 'All' })).toBeChecked();
+      const layout = await toolbarLayout(page);
+      expect(layout).toMatchObject({ oneRow: true, spills: false, glassInField: true });
+      expect(layout.search!).toBeGreaterThanOrEqual(140);
+    });
+  }
+
+  test('breaks into two rows before its search field or a toggle gives way', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'paper', accent: 'emerald', textSize: 'large' })));
+    await mockDashboard(page, { controls: true });
+    await page.setViewportSize({ width: 1204, height: 900 });
+    await page.goto('/#/jobs');
+    await expect(page.getByRole('radio', { name: 'All' })).toBeChecked();
+    expect(await toolbarLayout(page)).toMatchObject({ stacked: true, spills: false, search: 230 });
+    // A toggle keeps its words on one line: it is no taller than the picker beside the segments.
+    const heights = await page.locator('.list-toolbar').evaluate((toolbar) =>
+      ['.toolbar-toggle', 'select'].map((selector) => Math.round(toolbar.querySelector(selector)!.getBoundingClientRect().height)));
+    expect(heights[0]).toBe(heights[1]);
+  });
+
+  // Paper sets the widest words, and Large text the largest.
+  for (const [theme, textSize] of [['graphite', 'default'], ['paper', 'default'], ['paper', 'large']]) {
+    test(`shows each field's whole hint in the ${theme} theme at ${textSize} text`, async ({ page }) => {
+      await page.addInitScript(([theme, textSize]) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme, accent: 'emerald', textSize })), [theme, textSize]);
+      await mockDashboard(page, { controls: true, jobs: firstLookJobs });
+      // How far each hint runs past its field, read by setting the hint as the field's own text.
+      const cut = () => page.locator('.list-toolbar').evaluate((toolbar) => Array.from(toolbar.querySelectorAll<HTMLInputElement>('input[placeholder]')).map((field) => {
+        const typed = field.value;
+        field.value = field.placeholder;
+        const over = field.scrollWidth - field.clientWidth;
+        field.value = typed;
+        return [field.placeholder, over];
+      }).filter(([, over]) => over !== 0));
+
+      await page.goto('/#/jobs');
+      await page.getByRole('button', { name: 'Filters', exact: true }).click();
+      await expect(page.getByLabel('Idempotency key')).toBeVisible();
+      expect(await cut()).toEqual([]);
+      // The longest hint a search carries.
+      await page.goto('/#/tenants');
+      await expect(page.getByLabel('Search tenants')).toHaveAttribute('placeholder', 'key, name or description');
+      expect(await cut()).toEqual([]);
+    });
+  }
+
+  test('on a phone gives each zone its own rows, its segments equal widths, and its list room for rows', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'paper', accent: 'emerald', textSize: 'large' })));
+    await mockDashboard(page, { controls: true, jobs: firstLookJobs });
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto('/#/jobs?ns=billing');
+    await expect(page.getByRole('radio', { name: 'All' })).toBeChecked();
+    expect(await toolbarLayout(page)).toMatchObject({ stacked: true, spills: false, glassInField: true });
+    const segments = await page.getByRole('radiogroup', { name: 'Status' }).evaluate((group) => {
+      const box = group.getBoundingClientRect();
+      const widths = Array.from(group.querySelectorAll('label')).map((label) => Math.round(label.getBoundingClientRect().width));
+      const words = Array.from(group.querySelectorAll('span')).every((span) => span.scrollWidth <= span.clientWidth);
+      // The chosen segment's tint covers its whole cell, not its word alone.
+      const chosen = group.querySelector('input:checked + span')!;
+      const tinted = chosen.parentElement!.getBoundingClientRect().width - chosen.getBoundingClientRect().width <= 1.5;
+      return { equal: new Set(widths).size === 1, fills: Math.round(box.width) === Math.round(group.parentElement!.clientWidth), words, tinted };
+    });
+    expect(segments).toEqual({ equal: true, fills: true, words: true, tinted: true });
+    // The toolbar and the pager would leave the rows a sliver of this window: the list keeps its room and the page scrolls.
+    expect((await page.locator('.panel.fill .table-wrap').boundingBox())!.height).toBeGreaterThanOrEqual(200);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+});
+
+test('a marked row carries one wash of its colour across the whole row, under the pointer and as a card', async ({ page }) => {
+  await mockDashboard(page, { controls: false, jobs: firstLookJobs });
+  await page.goto('/#/jobs');
+  const failed = page.locator('table.data tbody tr.trouble');
+  await expect(failed).toHaveCount(1);
+  const plain = page.locator('table.data tbody tr:not(.trouble)').first();
+  const clear = 'rgba(0, 0, 0, 0)';
+  const cells = (row: typeof failed) => row.locator('td').evaluateAll((tds) => [...new Set(tds.map((td) => getComputedStyle(td).backgroundColor))]);
+  const washed = await cells(failed);
+  expect(washed).toHaveLength(1);
+  expect(washed[0]).not.toBe(clear);
+  expect(await cells(plain)).toEqual([clear]);
+  // Nothing is drawn down the first cell.
+  await expect(failed.locator('td').first()).toHaveCSS('box-shadow', 'none');
+
+  // Under the pointer a marked row is still told from a plain one.
+  await plain.hover();
+  await expect.poll(async () => (await cells(plain))[0]).not.toBe(clear);
+  const hovered = (await cells(plain))[0];
+  await failed.hover();
+  await expect.poll(() => cells(failed)).not.toEqual(washed);
+  const washedHover = await cells(failed);
+  expect(washedHover).toHaveLength(1);
+  expect(washedHover[0]).not.toBe(hovered);
+
+  // A table that lists only the failed marks none of them.
+  await page.goto('/');
+  const failedJobs = page.getByRole('table', { name: 'Recent failed jobs' });
+  await expect(failedJobs.locator('tbody tr').first()).toBeVisible();
+  expect(await failedJobs.locator('tbody td').evaluateAll((tds) => [...new Set(tds.map((td) => getComputedStyle(td).backgroundColor))])).toEqual([clear]);
+
+  // On a phone the row is a card, and the wash is the card's.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/jobs');
+  await expect(failed).toBeVisible();
+  await page.mouse.move(0, 0);
+  expect(await cells(failed)).toEqual([clear]);
+  const card = (row: typeof failed) => row.evaluate((tr) => getComputedStyle(tr).backgroundColor);
+  expect(await card(failed)).not.toBe(await card(plain));
 });
 
 test('appearance dialog stays usable at 320px by 500px with Large text', async ({ page }) => {
@@ -2694,18 +3235,125 @@ test('a date in a table sits under its column heading at the text size of its ro
   expect(facts.size).toBe(facts.cellSize);
 });
 
-test('the freshness meter, reload, and pause sit evenly spaced in one frame', async ({ page }) => {
-  await mockDashboard(page, { controls: false });
-  await page.goto('/');
-  const strip = page.locator('.freshness').first();
+test('the freshness frame is reload and pause alone while a view is live, and gains a status cell when paused', async ({ page }) => {
+  await mockDashboard(page, { controls: true });
+  await page.goto('/#/jobs');
+  const strip = page.locator('.page-head .freshness');
   await expect(strip.getByRole('button', { name: 'Pause live updates' })).toBeVisible();
-  const centres = await strip.evaluate((frame) =>
-    [frame.querySelector('.freshness-track')!, ...frame.querySelectorAll('button svg')].map((glyph) => {
-      const box = glyph.getBoundingClientRect();
-      return (box.left + box.right) / 2;
-    }));
-  expect(centres).toHaveLength(3);
-  expect(Math.abs((centres[1] - centres[0]) - (centres[2] - centres[1]))).toBeLessThan(0.5);
+  // Each cell reaches the frame's inner edges and the next cell, and a hairline parts two cells but never opens the frame.
+  const measure = () => strip.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const cells = Array.from(element.children).filter((cell) => !cell.classList.contains('sr-only'));
+    const rects = cells.map((cell) => cell.getBoundingClientRect());
+    return {
+      cells: cells.map((cell) => cell.getAttribute('aria-label') ?? cell.textContent!.trim()),
+      flush: rects.every((cell, at) => Math.abs(cell.top - box.top - 1) < 0.5 && Math.abs(box.bottom - cell.bottom - 1) < 0.5
+        && Math.abs(cell.left - (at === 0 ? box.left + 1 : rects[at - 1].right)) < 0.5) && Math.abs(box.right - 1 - rects[rects.length - 1].right) < 0.5,
+      hairlines: cells.map((cell) => parseFloat(getComputedStyle(cell).borderLeftWidth)),
+      targets: rects.every((cell) => cell.width >= 24 && cell.height >= 24),
+      moving: element.getAnimations({ subtree: true }).length,
+      height: box.height,
+      action: document.querySelector('.page-head .primary-action')!.getBoundingClientRect().height
+    };
+  });
+  const live = await measure();
+  expect(live).toMatchObject({ cells: ['Refresh now', 'Pause live updates'], flush: true, hairlines: [0, 1], targets: true, moving: 0 });
+  // Beside the page's action the frame is that action's height.
+  expect(Math.abs(live.height - live.action)).toBeLessThan(0.5);
+
+  await strip.getByRole('button', { name: 'Pause live updates' }).click();
+  await expect(strip.locator('.freshness-label')).toHaveText('Paused');
+  expect(await measure()).toMatchObject({ cells: ['Paused', 'Refresh now', 'Resume live updates'], flush: true, hairlines: [0, 1, 1], targets: true });
+  await expect(strip.locator('.freshness-mark')).toBeVisible();
+  await strip.getByRole('button', { name: 'Resume live updates' }).click();
+  await expect(strip.locator('.freshness-status')).toHaveCount(0);
+});
+
+test('on the events feed Refresh shows the read it starts, and a failed feed waits for the next poll that answers', async ({ page }) => {
+  await mockDashboard(page, { controls: true });
+  await page.clock.install({ time: new Date('2026-07-14T20:30:00Z') });
+  const held: (() => void)[] = [];
+  let events: 'answer' | 'hang' | 'fail' = 'answer';
+  let refused = 0;
+  await page.route('**/api/v1/events?*', async (route) => {
+    if (events === 'hang') await new Promise<void>((resolve) => held.push(resolve));
+    if (events === 'fail') {
+      refused++;
+      return route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Store unavailable' }) });
+    }
+    await route.fallback();
+  });
+  await page.goto('/#/events');
+  const strip = page.locator('.page-head .freshness');
+  // Paused, the polled head reads nothing: what Refresh starts is the feed's own restart.
+  await strip.getByRole('button', { name: 'Pause live updates' }).click();
+  await expect(strip.locator('.freshness-status')).not.toHaveClass(/bad/);
+  const reload = strip.getByRole('button', { name: 'Refresh now' });
+
+  events = 'hang';
+  await reload.click();
+  await expect(reload).toHaveClass(/spinning/);
+  events = 'answer';
+  held.forEach((release) => release());
+  await expect(reload).not.toHaveClass(/spinning/);
+
+  // A failed restart is shown and not repeated: its own failure does not make the feed ask again.
+  events = 'fail';
+  await reload.click();
+  await expect(strip.locator('.freshness-status')).toHaveClass(/bad/);
+  const retry = page.locator('.panel.fill').getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeVisible();
+  const asked = refused;
+  await page.clock.runFor(3_000);
+  expect(refused).toBe(asked);
+
+  // Live again, the next poll that answers brings the feed back with nobody pressing Retry.
+  events = 'answer';
+  await strip.getByRole('button', { name: 'Resume live updates' }).click();
+  await page.clock.runFor(30_000);
+  await expect(retry).toHaveCount(0);
+  await expect(page.locator('table.data tbody tr').first()).toBeVisible();
+  await expect(strip.locator('.freshness-status')).toHaveCount(0);
+});
+
+test('the freshness frame shows nothing moving through a poll, and reload turns only for a read that takes a while', async ({ page }) => {
+  await mockDashboard(page, { controls: true });
+  let hold: (() => void) | null = null;
+  let slow = false;
+  await page.route('**/api/v1/jobs?*', async (route) => {
+    if (slow) await new Promise<void>((resolve) => (hold = resolve));
+    await route.fallback();
+  });
+  await page.goto('/#/jobs');
+  const strip = page.locator('.page-head .freshness');
+  await expect(strip.getByRole('button', { name: 'Pause live updates' })).toBeVisible();
+  const moving = () => strip.evaluate((frame) => frame.getAnimations({ subtree: true }).filter((animation) => animation.playState === 'running').length);
+
+  // A read that hangs: reload turns until it answers. The turn starts after a moment, so a poll that answers at once
+  // never shows it.
+  slow = true;
+  await strip.getByRole('button', { name: 'Refresh now' }).click();
+  await expect.poll(moving).toBe(1);
+  expect(await strip.locator('.spinning .ic').evaluate((icon) => getComputedStyle(icon).animationDelay)).toBe('0.15s');
+  slow = false;
+  hold!();
+  await expect.poll(moving).toBe(0);
+});
+
+test('a read-only host has no column for the alert actions it cannot take', async ({ page }) => {
+  const columns = () => page.locator('table.data thead th').count();
+  await mockDashboard(page, { controls: true, alerts: [alertRow] });
+  await page.goto('/#/alerts');
+  await expect(page.getByRole('button', { name: 'Acknowledge' })).toBeVisible();
+  const controlled = await columns();
+  expect(await page.locator('table.data td.col-actions').count()).toBe(1);
+
+  await mockDashboard(page, { controls: false, alerts: [alertRow] });
+  await page.reload();
+  await expect(page.getByText('Read only')).toBeVisible();
+  await expect(page.locator('table.data tbody tr')).toHaveCount(1);
+  expect(await columns()).toBe(controlled - 1);
+  expect(await page.locator('table.data td.col-actions').count()).toBe(0);
 });
 
 test('the Alerts table keeps its actions in view at a 1440 px viewport', async ({ page }) => {
@@ -2869,12 +3517,23 @@ async function violations(page: Page): Promise<string[]> {
     }
   });
   const result = await new AxeBuilder({ page }).withTags(wcagRules).analyze();
-  return result.violations.flatMap((violation) =>
-    violation.nodes
-      .map((node) => node.target.join(' '))
-      .filter((target) => !allowed.some((entry) => entry.rule === violation.id && target.includes(entry.target)))
-      .map((target) => `${violation.id}: ${target}`)
+  // A select that shows the system's arrow, or lets its text run under the app's chevron, is a finding of the scan too.
+  const selects = await page.locator('select').evaluateAll((all) =>
+    all
+      .filter((select) => {
+        const style = getComputedStyle(select);
+        return style.appearance !== 'none' || !style.backgroundImage.includes('gradient') || parseFloat(style.paddingRight) < 24;
+      })
+      .map((select) => `select-chevron: ${select.getAttribute('aria-label') ?? select.closest('label')?.textContent?.trim().slice(0, 30) ?? select.className}`)
   );
+  return result.violations
+    .flatMap((violation) =>
+      violation.nodes
+        .map((node) => node.target.join(' '))
+        .filter((target) => !allowed.some((entry) => entry.rule === violation.id && target.includes(entry.target)))
+        .map((target) => `${violation.id}: ${target}`)
+    )
+    .concat(selects);
 }
 
 const openJob = async (page: Page, options: Parameters<typeof mockDashboard>[1] = { controls: true }) => {
@@ -2908,6 +3567,21 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>, object?]
     await mockDashboard(page, { controls: true });
     await page.goto('/#/jobs');
     await expect(page.getByRole('link', { name: jobRef }).first()).toBeVisible();
+  }],
+  ['jobs', 'the jobs list with a status chosen and its filters open', async (page) => {
+    await mockDashboard(page, { controls: true, jobs: firstLookJobs });
+    await page.goto('/#/jobs?status=failed&tags=env%3Aprod');
+    await expect(page.getByRole('radio', { name: 'Failed' })).toBeChecked();
+    await page.getByRole('button', { name: 'Filters (2)' }).click();
+    await expect(page.getByLabel('Idempotency key')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Clear all' })).toBeVisible();
+  }],
+  ['jobs', 'the jobs list with a rarer status picked and its SQL open', async (page) => {
+    await mockDashboard(page, { controls: true, jobs: firstLookJobs });
+    await page.goto('/#/jobs?status=blocked');
+    await expect(page.getByLabel('More statuses')).toHaveValue('blocked');
+    await page.getByRole('button', { name: 'View SQL' }).click();
+    await expect(page.getByRole('region', { name: 'Operator view SQL' })).toContainText("status = 'blocked'");
   }],
   ['job-detail', 'a job with its activity open', async (page) => {
     await openJob(page);
@@ -3077,6 +3751,21 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>, object?]
     await page.goto(`/#/alerts/${alertRow.alertRef}?ns=billing`);
     await expect(page.getByRole('region', { name: 'What happened' })).toBeVisible();
   }],
+  ['events', 'the events feed with its filters and its SQL open', async (page) => {
+    await mockDashboard(page, { controls: true });
+    await page.goto('/#/events?entity=job&eventCode=job.failed');
+    await expect(page.getByRole('radio', { name: 'Job', exact: true })).toBeChecked();
+    await page.getByRole('button', { name: 'Filters (2)' }).click();
+    await expect(page.getByLabel(/^From \(/)).toBeVisible();
+    await page.getByRole('button', { name: 'View SQL' }).click();
+    await expect(page.getByRole('region', { name: 'Operator view SQL' })).toContainText('job.failed');
+  }],
+  ['alerts', 'the alerts list with a severity picked', async (page) => {
+    await mockDashboard(page, { controls: true });
+    await page.goto('/#/alerts?sev=error');
+    await expect(page.getByLabel('Severity at least')).toHaveValue('error');
+    await expect(page.getByRole('radio', { name: 'Unacknowledged' })).toBeChecked();
+  }],
   ['schedules', 'the schedules list', async (page) => {
     await mockDashboard(page, { controls: true, schedules: [scheduleRow(30_000)] });
     await page.goto('/#/schedules?ns=billing');
@@ -3086,6 +3775,12 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>, object?]
     await mockDashboard(page, { controls: true, schedules: [scheduleRow(30_000)] });
     await page.goto('/#/schedules/billing/send-invoice/nightly?ns=billing');
     await expect(page.getByRole('region', { name: 'Schedule status' })).toBeVisible();
+  }],
+  ['workers', 'the workers list with its filters open and none active', async (page) => {
+    await mockDashboard(page, { controls: false, workers: [workerRow('wrk_01a1b27e82e87edfb219e2785be47301', '1.6.2+5c0ffee', 'active')], namespaces: ['billing', 'shipping'] });
+    await page.goto('/#/workers');
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await expect(page.getByText('No filters active')).toBeVisible();
   }],
   ['workers', 'the workers list', async (page) => {
     await mockDashboard(page, { controls: false, workers: [workerRow('wrk_01a1b27e82e87edfb219e2785be47301', '1.6.2+5c0ffee', 'active')] });
@@ -3160,6 +3855,19 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>, object?]
     await mockDashboard(page, { controls: true });
     await page.goto('/#/jobs?ns=billing');
     await expect(page.getByRole('link', { name: /send-invoice/ })).toBeVisible();
+  }],
+  ['schedules', 'the schedules list on a phone, a paused one among its cards', async (page) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const paused = { ...scheduleRow(30_000), scheduleName: 'paused', status: 'paused', pausedUntilUtc: new Date(Date.now() + 190 * 60_000).toISOString() };
+    await mockDashboard(page, { controls: true, schedules: [scheduleRow(30_000), paused] });
+    await page.goto('/#/schedules?ns=billing');
+    await expect(page.getByText('resumes')).toBeVisible();
+  }],
+  ['alerts', 'the alerts list on a phone, its actions in the card', async (page) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockDashboard(page, { controls: true, alerts: [alertRow] });
+    await page.goto('/#/alerts');
+    await expect(page.getByRole('button', { name: 'Acknowledge' })).toBeVisible();
   }]
 ];
 

@@ -1,25 +1,62 @@
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DETAIL_REFETCH_MS, listRefetchDelay, livePaused } from '../polling.ts';
+import { livePaused } from '../polling.ts';
 import { online } from '../api.ts';
 import FreshnessIndicator from './FreshnessIndicator.svelte';
 
 describe('FreshnessIndicator', () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    livePaused.set(false);
+    online.set(true);
+  });
 
-  it('shows the paused state', () => {
+  it('shows the paused state as a hollow dot beside its word', () => {
     livePaused.set(true);
-    render(FreshnessIndicator);
+    const { container } = render(FreshnessIndicator, { dataUpdatedAt: Date.now() });
 
-    expect(screen.getByText('Live updates paused')).toBeTruthy();
+    expect(screen.getByText('Paused')).toBeTruthy();
+    expect(container.querySelector('.freshness-status:not(.bad) .freshness-mark')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Resume live updates' }) as HTMLButtonElement).ariaPressed).toBe('true');
   });
 
-  it('shows an update error', () => {
-    render(FreshnessIndicator, { isError: true });
+  it('shows an update error as a dot in the failure colour beside its words', () => {
+    const { container } = render(FreshnessIndicator, { dataUpdatedAt: Date.now(), isError: true });
 
-    expect(screen.getByText('Update failed, retrying')).toBeTruthy();
+    expect(screen.getByText('Update failed')).toBeTruthy();
+    expect(container.querySelector('.freshness-status.bad .freshness-mark')).toBeTruthy();
+  });
+
+  it('shows no status for a healthy poll: reload and pause alone, with the exact time for a screen reader', () => {
+    const waiting = render(FreshnessIndicator).container;
+    expect(waiting.querySelector('.freshness-status')).toBeNull();
+
+    const live = render(FreshnessIndicator, { dataUpdatedAt: Date.now() }).container;
+    expect(live.querySelector('.freshness-status')).toBeNull();
+    expect(Array.from(live.querySelector('.freshness')!.children).filter((child) => !child.classList.contains('sr-only')).map((child) => child.getAttribute('aria-label')))
+      .toEqual(['Refresh now', 'Pause live updates']);
+    expect(live.querySelector('.sr-only')?.textContent).toMatch(/^Updated /);
+  });
+
+  it('turns reload while a read is in flight', async () => {
+    const { rerender } = render(FreshnessIndicator, { dataUpdatedAt: Date.now() });
+    const reload = screen.getByRole('button', { name: 'Refresh now' });
+    expect(reload.classList.contains('spinning')).toBe(false);
+
+    await rerender({ isFetching: true });
+    expect(reload.classList.contains('spinning')).toBe(true);
+    await rerender({ isFetching: false });
+    expect(reload.classList.contains('spinning')).toBe(false);
+  });
+
+  it('is its words and reload alone on a view that does not refresh itself', () => {
+    const { container } = render(FreshnessIndicator, { dataUpdatedAt: Date.now(), polling: false });
+
+    expect(screen.getByText('Updated just now')).toBeTruthy();
+    expect(container.querySelector('.freshness-mark')).toBeNull();
+    expect(container.querySelector('.freshness-status')?.getAttribute('title')).toMatch(/^Updated /);
+    expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Refresh now']);
   });
 
   it('calls the manual refresh callback', async () => {
@@ -39,33 +76,6 @@ describe('FreshnessIndicator', () => {
     expect(await screen.findByText('Backend connection lost.')).toBeTruthy();
     online.set(true);
     expect(await screen.findByText('Reconnected.')).toBeTruthy();
-  });
-
-  it('counts a polled view down with a meter instead of words, and restarts it when data arrives', async () => {
-    const first = Date.now();
-    const { container, rerender } = render(FreshnessIndicator, { dataUpdatedAt: first });
-    const level = container.querySelector<HTMLElement>('.draining')!;
-    expect(level.style.animationDuration).toBe(listRefetchDelay(first) + 'ms');
-    expect(container.querySelector('.freshness-label')).toBeNull();
-
-    await rerender({ dataUpdatedAt: first + 10_001 });
-    const restarted = container.querySelector<HTMLElement>('.draining')!;
-    expect(restarted).not.toBe(level);
-    expect(restarted.style.animationDuration).toBe(listRefetchDelay(first + 10_001) + 'ms');
-  });
-
-  it('runs the meter over the interval a detail page polls at', () => {
-    const { container } = render(FreshnessIndicator, { dataUpdatedAt: Date.now(), intervalMs: DETAIL_REFETCH_MS });
-
-    expect(container.querySelector<HTMLElement>('.draining')!.style.animationDuration).toBe(DETAIL_REFETCH_MS + 'ms');
-  });
-
-  it('holds the meter still while paused, failing, or not polling', () => {
-    const dataUpdatedAt = Date.now();
-    expect(render(FreshnessIndicator, { dataUpdatedAt, isError: true }).container.querySelector('.draining')).toBeNull();
-    expect(render(FreshnessIndicator, { dataUpdatedAt, polling: false }).container.querySelector('.draining')).toBeNull();
-    livePaused.set(true);
-    expect(render(FreshnessIndicator, { dataUpdatedAt }).container.querySelector('.draining')).toBeNull();
   });
 
   it('states the age of a view that does not refresh itself to the minute', async () => {

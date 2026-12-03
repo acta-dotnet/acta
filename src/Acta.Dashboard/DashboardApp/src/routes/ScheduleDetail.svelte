@@ -157,7 +157,7 @@
   {#if loading || error || !schedule}
     <div class="panel"><StateView {loading} {error} loadingText="Loading schedule..." emptyText="Schedule not found." onRetry={() => detail.refetch()} /></div>
   {:else}
-    <section class="entity-summary" aria-label="Schedule identity"><ScheduleStatus status={schedule.status} pausedUntilUtc={schedule.pausedUntilUtc} /><a href={definitionHref}>{schedule.jobNamespace} / {schedule.jobName}</a></section>
+    <section class="entity-summary" aria-label="Schedule identity"><ScheduleStatus status={schedule.status} /><a href={definitionHref}>{schedule.jobNamespace} / {schedule.jobName}</a></section>
     {@const currentSchedule = schedule}
     <section class="focus-state" style={'--tone:var(--' + (currentSchedule.status === 'active' && !overdue ? 'ok' : 'warn') + ')'} aria-label="Schedule status">
       <div class="focus-state-content">

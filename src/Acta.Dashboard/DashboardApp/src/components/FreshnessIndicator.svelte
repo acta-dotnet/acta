@@ -1,10 +1,11 @@
 <script lang="ts">
-  // A compact "is what I'm looking at current?" strip for a query. A polled view shows a meter that drains to the
-  // bottom as its next refresh approaches, and words only for a state worth reading; the live region below reports
-  // meaningful state transitions.
+  // A compact "is what I'm looking at current?" instrument for a query: one frame of cells, reload then pause, and
+  // before them a status cell only for a state worth reading. A polled view in good order shows no status at all: a
+  // mark that is always there, moving or still, is noise beside the two buttons that already say the view is live.
+  // The live region below reports meaningful state transitions.
   import { now } from '../time';
   import { online, sessionExpired } from '../api';
-  import { livePaused, listRefetchDelay } from '../polling';
+  import { livePaused } from '../polling';
   import { displayFormatter } from '../format';
   import Icon from './Icon.svelte';
 
@@ -13,25 +14,18 @@
     isFetching = false,
     isError = false,
     polling = true,
-    intervalMs,
     onRefresh = () => {}
   }: {
     dataUpdatedAt?: number;
     isFetching?: boolean;
     isError?: boolean;
     polling?: boolean;
-    /** The polling interval, where it is not the list cadence. */
-    intervalMs?: number;
     onRefresh?: () => void;
   } = $props();
 
   let stampIso = $derived(dataUpdatedAt ? new Date(dataUpdatedAt).toISOString() : '');
   let paused = $derived(polling && $livePaused);
   let failed = $derived(!$online || isError || $sessionExpired);
-  // A query restarts its refetch timer when its data arrives, so a meter that restarts with the data runs out as
-  // the next refetch fires.
-  let counting = $derived(polling && !paused && !failed && dataUpdatedAt > 0);
-  let drainMs = $derived(intervalMs ?? listRefetchDelay(dataUpdatedAt));
   let exact = $derived(stampIso ? 'Updated ' + displayFormatter.timestamp(stampIso) : '');
   let announcement = $state('');
   let initialized = false;
@@ -46,16 +40,13 @@
     if ($sessionExpired) return 'Session ended';
     // The host strip states the outage; here it is only how old the data on screen is.
     if (!$online) return stampIso ? 'Offline · ' + age : 'Offline';
-    if (paused) return 'Live updates paused';
-    if (isError) return polling ? 'Update failed, retrying' : 'Update failed';
+    if (paused) return 'Paused';
+    if (isError) return 'Update failed';
     if (polling) return '';
     if (isFetching) return 'Updating…';
     if (!stampIso) return '';
     return 'Updated ' + age;
   });
-
-  // The meter's colour tracks the worst active condition so the status reads at a glance.
-  let tone = $derived(failed ? 'bad' : paused || !dataUpdatedAt ? 'idle' : 'ok');
 
   $effect(() => {
     const currentOnline = $online;
@@ -82,17 +73,13 @@
 </script>
 
 <div class="freshness">
-  <span class="freshness-meter {tone}" title={exact ? exact + (counting ? '. Refreshes when the bar runs out.' : '') : undefined} aria-hidden="true">
-    <span class="freshness-track">
-      {#if counting}
-        {#key dataUpdatedAt}<span class="freshness-level draining" style:animation-duration="{drainMs}ms"></span>{/key}
-      {:else}
-        <span class="freshness-level"></span>
-      {/if}
+  {#if label}
+    <span class="freshness-status" class:bad={failed} title={exact || undefined}>
+      {#if polling || failed}<span class="freshness-mark" aria-hidden="true"></span>{/if}
+      <span class="freshness-label">{label}</span>
     </span>
-  </span>
-  {#if label}<span class="freshness-label" title={exact || undefined}>{label}</span>{:else if exact}<span class="sr-only">{exact}</span>{/if}
-  <button class="iconly" title="Refresh now" aria-label="Refresh now" disabled={$sessionExpired} onclick={() => onRefresh()}>
+  {/if}
+  <button class="iconly" class:spinning={isFetching} title="Refresh now" aria-label="Refresh now" disabled={$sessionExpired} onclick={() => onRefresh()}>
     <Icon name="reload" />
   </button>
   {#if polling}
@@ -106,59 +93,58 @@
       <Icon name={$livePaused ? 'play' : 'pause'} />
     </button>
   {/if}
+  {#if !label && exact}<span class="sr-only">{exact}</span>{/if}
   <span class="sr-only" aria-live="polite">{announcement}</span>
 </div>
 
 <style>
-  /* The meter, reload, and pause are one instrument: one frame around equal cells, so they sit evenly spaced. */
+  /* The status, reload, and pause are one instrument: one frame of cells parted by hairlines. Beside a page's action
+     the frame takes that action's height. */
   .freshness {
     display: inline-flex;
-    align-items: center;
-    padding: 2px;
-    border: 1px solid var(--line-strong, var(--line));
+    align-self: stretch;
+    box-sizing: border-box;
+    min-height: 32px;
+    border: 1px solid var(--line);
     border-radius: var(--radius-control);
     background: var(--panel);
     color: var(--muted);
     font-size: var(--text-xs);
+    overflow: hidden;
   }
-  .freshness-meter,
+  .freshness-status,
   .freshness .iconly {
     display: inline-flex;
     flex: none;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 22px;
+    box-sizing: border-box;
   }
+  .freshness-status { gap: 6px; padding: 0 10px; }
   .freshness .iconly {
+    width: 31px;
     padding: 0;
     border: 0;
-    border-radius: calc(var(--radius-control) - 2px);
+    border-radius: 0;
     background: none;
+    color: inherit;
   }
-  .freshness .iconly:hover:not(:disabled) { background: var(--panel-subtle); }
-  .freshness-meter { color: var(--ok); }
-  .freshness-meter.idle { color: var(--muted); }
-  .freshness-meter.bad { color: var(--bad); }
-  .freshness-track {
-    width: 4px;
-    height: 14px;
-    border-radius: 2px;
-    overflow: hidden;
-    background: color-mix(in srgb, currentColor 24%, transparent);
+  .freshness .iconly:not(:first-child) { border-left: 1px solid var(--line-subtle); }
+  .freshness .iconly:hover:not(:disabled) { border-color: var(--line-subtle); background: var(--panel-hover); color: var(--ink); }
+  /* A ring outside a cell would lie under the frame's edge. */
+  .freshness .iconly:focus-visible { outline-offset: -2px; }
+
+  /* A state of a polled view is a dot beside its words: hollow while paused, solid in the failure colour. */
+  .freshness-mark { box-sizing: border-box; width: 7px; height: 7px; border: 1.5px solid var(--muted); border-radius: 50%; }
+  .bad .freshness-mark { border-color: var(--bad); background: var(--bad); }
+  .freshness-label { white-space: nowrap; }
+
+  /* Reload turns while a read is in flight. A read that answers at once never starts it, so a poll does not tick. */
+  .freshness .spinning :global(.ic) { color: var(--ink); transition: color 0s 150ms; animation: freshness-spin 0.9s linear 150ms infinite; }
+  @keyframes freshness-spin {
+    to { transform: rotate(360deg); }
   }
-  .freshness-level {
-    display: block;
-    height: 100%;
-    background: currentColor;
-  }
-  .draining { animation: freshness-drain linear forwards; }
-  @keyframes freshness-drain {
-    to { transform: translateY(100%); }
-  }
-  /* A still, full meter stands in for the countdown; the global rule would otherwise empty it at once. */
   @media (prefers-reduced-motion: reduce) {
-    .draining { animation: none; }
+    .freshness .spinning :global(.ic) { animation: none; }
   }
-  .freshness-label { padding: 0 6px 0 2px; white-space: nowrap; }
 </style>

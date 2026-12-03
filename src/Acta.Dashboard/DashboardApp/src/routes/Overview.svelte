@@ -264,7 +264,7 @@
             <thead><tr><th>Job</th><th>Name</th><th>Namespace</th><th>Failed</th></tr></thead>
             <tbody>
               {#each failedJobs.items as job}
-                <tr class="trouble">
+                <tr>
                   <td><JobRef value={job.jobRef} href={routes.job(job.jobRef, { namespace: job.jobNamespace })} /></td>
                   <td>{job.jobName}</td>
                   <td class="dim">{job.jobNamespace}</td>
@@ -289,7 +289,7 @@
             <thead><tr><th>Alert</th><th>Severity</th><th>Namespace</th><th>Created</th></tr></thead>
             <tbody>
               {#each criticalAlerts.items as alert}
-                <tr class="trouble">
+                <tr>
                   <!-- The job ref rides with the title rather than taking its own column, so this
                        panel keeps the same four columns as the others without losing the link. -->
                   <td>

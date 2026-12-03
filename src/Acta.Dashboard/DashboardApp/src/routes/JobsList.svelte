@@ -12,13 +12,12 @@
   import StateView from '../components/StateView.svelte';
   import StatusBadge from '../components/StatusBadge.svelte';
   import RelativeTime from '../components/RelativeTime.svelte';
-  import FilterBar from '../components/FilterBar.svelte';
-  import ActiveFilters from '../components/ActiveFilters.svelte';
+  import ListToolbar from '../components/ListToolbar.svelte';
+  import Segmented from '../components/Segmented.svelte';
   import { createUrlFilters } from '../urlFilters.ts';
   import { parseTagTokens } from '../lib/tagTokens.ts';
   import { parseRef } from '../lib/refs.ts';
-  import { jobsListSql, COPY_SQL_TITLE } from '../lib/copyAsSql.ts';
-  import CopyButton from '../components/CopyButton.svelte';
+  import { jobsListSql } from '../lib/copyAsSql.ts';
   import { routes } from '../routes.ts';
   import type { ColumnDef } from '../components/grid/types.ts';
   import { consecutiveFailuresText, displayFormatter, JOB_STATUSES, TERMINAL_STATUSES } from '../format.ts';
@@ -35,7 +34,11 @@
     failureCount: number;
   }
 
-  const statuses = ['', ...JOB_STATUSES];
+  // The statuses an operator asks for most stand as segments, and the rest are in the picker beside them.
+  const segmentStatuses = ['failed', 'executing', 'ready', 'paused', 'succeeded'];
+  const moreStatuses = JOB_STATUSES.filter((status) => !segmentStatuses.includes(status));
+  const statusLabel = (status: string) => status.charAt(0).toUpperCase() + status.slice(1);
+  const segments = [{ value: '', label: 'All' }, ...segmentStatuses.map((status) => ({ value: status, label: statusLabel(status) }))];
   const initial = hashParams();
   const filters = createUrlFilters(
     { status: 'status', jobName: 'jobName', correlationKey: 'correlationKey', tenantName: 'tenantName', lane: 'lane', tags: 'tags', view: 'view' },
@@ -59,9 +62,8 @@
   let jobName = $derived($filters.jobName.trim());
   // Until the namespace is known, a job name filter lists nothing rather than every job.
   let jobNameWaits = $derived(jobName !== '' && !lookupNamespace);
-  let jump = $state('');
-  let jumpError = $state('');
-  let showMore = $state(!!(initial.get('correlationKey') || initial.get('tags')));
+  let idempotencyKey = $state('');
+  let lookupError = $state('');
 
   const columns: ColumnDef<JobRow>[] = [
     { key: 'jobRef', header: 'Ref', class: 'shrink' },
@@ -114,19 +116,24 @@
     )
   );
 
-  async function quickJump() {
-    jumpError = '';
-    const value = jump.trim();
+  // The search box filters by job name, and opens a pasted job ref, bare or addressed: the one place a ref is pasted.
+  function search(value: string) {
+    if (parseRef(value)?.kind === 'job') {
+      location.hash = routes.job(value, { namespace: get(scope) });
+    } else {
+      filters.patch({ jobName: value });
+    }
+  }
+
+  // Opens the job that holds the key, whatever the key looks like: a key may have a job ref's shape. The key is
+  // resolved within the lookup namespace. Without a scope it waits for the namespaces, then reads the scope again:
+  // one picked meanwhile is where to look, even when that read failed.
+  async function openByIdempotencyKey() {
+    lookupError = '';
+    const value = idempotencyKey.trim();
     if (!value) {
       return;
     }
-    // Public job ref, bare or addressed.
-    if (parseRef(value)?.kind === 'job') {
-      location.hash = routes.job(value, { namespace: get(scope) });
-      return;
-    }
-    // Anything else is an idempotency key, resolved within the lookup namespace. Without a scope it waits for the
-    // namespaces, then reads the scope again: one picked meanwhile is where to look, even when that read failed.
     try {
       let names: string[] = [];
       if (!get(scope)) {
@@ -138,13 +145,13 @@
       }
       const jobNamespace = get(scope) || onlyNamespace(names);
       if (!jobNamespace) {
-        jumpError = 'Select a namespace scope to look up an idempotency key.';
+        lookupError = 'Select a namespace scope to look up an idempotency key.';
         return;
       }
       const job = await api<{ jobRef: string }>('jobs/by-idempotency-key', { jobNamespace, idempotencyKey: value });
       location.hash = routes.job(job.jobRef, { namespace: get(scope) });
     } catch (e) {
-      jumpError = e instanceof Error ? e.message : String(e);
+      lookupError = e instanceof Error ? e.message : String(e);
     }
   }
 </script>
@@ -156,24 +163,25 @@
     {/if}
   {/snippet}
   <div class="panel fill">
-    <FilterBar>
-      <label>
-        Status
-        <select value={$filters.status} onchange={(event) => filters.patch({ status: event.currentTarget.value })}>
-          {#each statuses as s}
-            <option value={s}>{s === '' ? 'Any' : s}</option>
+    <ListToolbar
+      search={{ label: 'Job name or job ref', placeholder: 'job name or job ref', value: $filters.jobName, onChange: search }}
+      chips={activeChips}
+      onClearAll={clearAllFilters}
+      sql={copySql}>
+      {#snippet choice()}
+        <Segmented label="Status" options={segments} value={$filters.status} onChange={(status) => filters.patch({ status })} />
+        <select
+          aria-label="More statuses"
+          class:on={moreStatuses.includes($filters.status)}
+          value={moreStatuses.includes($filters.status) ? $filters.status : ''}
+          onchange={(event) => filters.patch({ status: event.currentTarget.value })}>
+          <option value="">More…</option>
+          {#each moreStatuses as status}
+            <option value={status}>{statusLabel(status)}</option>
           {/each}
         </select>
-      </label>
-      <label>
-        Job name
-        <input
-          placeholder={lookupNamespace ? 'job name' : 'needs a namespace scope'}
-          disabled={!lookupNamespace}
-          value={$filters.jobName}
-          onchange={(event) => filters.patch({ jobName: event.currentTarget.value.trim() })} />
-      </label>
-      {#if showMore}
+      {/snippet}
+      {#snippet drawer()}
         <label>
           Correlation id
           <input
@@ -188,25 +196,16 @@
             value={$filters.tags}
             onchange={(event) => filters.patch({ tags: event.currentTarget.value.trim() })} />
         </label>
-      {/if}
-      <label>
-        Jump to
-        <input
-          placeholder="job ref or idempotency key"
-          bind:value={jump}
-          onkeydown={(e) => e.key === 'Enter' && quickJump()} />
-      </label>
-      {#if jumpError}<span class="filter-error" role="alert">{jumpError}</span>{/if}
-      <button type="button" class="chip" aria-expanded={showMore} onclick={() => (showMore = !showMore)}>
-        {showMore ? 'Fewer filters' : 'More filters'}
-      </button>
-      {#if $filters.tenantName}
-        <button class="chip" onclick={clearTenant} title="Clear tenant filter" aria-label="Clear tenant filter">Tenant: {$filters.tenantName} <Icon name="x" /></button>
-      {/if}
-      <CopyButton value={copySql} label="Copy SQL" title={COPY_SQL_TITLE} />
-    </FilterBar>
-
-    <ActiveFilters chips={activeChips} onClearAll={clearAllFilters} />
+        <label>
+          Idempotency key
+          <input
+            placeholder="exact key, Enter to open"
+            bind:value={idempotencyKey}
+            onkeydown={(e) => e.key === 'Enter' && openByIdempotencyKey()} />
+        </label>
+        {#if lookupError}<span class="filter-error" role="alert">{lookupError}</span>{/if}
+      {/snippet}
+    </ListToolbar>
 
     {#snippet refCell(job: JobRow)}
       <JobRef value={job.jobRef} href={routes.job(job.jobRef, { namespace: $scope })} />
@@ -255,7 +254,7 @@
         onPageSizeChange={(size) => updateHashParams({ pageSize: String(size) })}
         loadingText="Loading jobs..."
         emptyText={activeChips.length > 0
-          ? 'No jobs match these ' + displayFormatter.number(activeChips.length) + ' filters. Remove a chip above to widen the search.'
+          ? 'No jobs match the filters in force. Open Filters to remove one.'
           : 'No jobs yet. Mark a handler method with [Job("name")] and call jobs.EnqueueAsync(input); the row appears here the moment the enqueue commits.'}
         cells={{ jobRef: refCell, job: jobCell, status: statusCell, tenant: tenantCell, createdAtUtc: ageCell, nextRunAtUtc: nextRunCell, attempts: attemptsCell }}
         rowClass={(job: JobRow) => (job.status === 'failed' ? 'trouble' : job.status === 'paused' ? 'held' : '')} />

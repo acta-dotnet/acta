@@ -68,22 +68,22 @@ test('an archive is blocked by every bound schedule not orphaned, and past the p
 
 test('a list row flags a bound family with no current version as an error, and a waiting draft as pending', () => {
   const row = { currentVersion: 2, latestVersion: 3, latestStatus: 'draft', dependentCount: 4 };
-  assert.deepEqual(calendarRowState(row), { rail: 'due', hint: 'Draft v3 is newer than current v2 and waits to be published.' });
+  assert.deepEqual(calendarRowState(row), { tone: 'due', hint: 'Draft v3 is newer than current v2 and waits to be published.' });
   assert.deepEqual(calendarRowState({ ...row, currentVersion: null, latestVersion: 1, dependentCount: 0 }), {
-    rail: 'due',
+    tone: 'due',
     hint: 'Draft v1 waits to be published; no version is current yet.'
   });
 
   const broken = calendarRowState({ ...row, currentVersion: null, dependentCount: 2 });
-  assert.equal(broken.rail, 'trouble');
+  assert.equal(broken.tone, 'trouble');
   assert.equal(
     broken.hint,
     'No current version: 2 bound schedules report evaluation errors, and a deploy that binds this calendar is refused. Publish a version to clear both.'
   );
   assert.match(calendarRowState({ ...row, currentVersion: null, latestStatus: 'archived', dependentCount: 1 }).hint ?? '', /^No current version: 1 bound schedule reports/);
 
-  assert.deepEqual(calendarRowState({ ...row, latestVersion: 2, latestStatus: 'published' }), { rail: '', hint: null });
-  assert.deepEqual(calendarRowState({ ...row, currentVersion: null, latestStatus: 'archived', dependentCount: 0 }), { rail: '', hint: null });
+  assert.deepEqual(calendarRowState({ ...row, latestVersion: 2, latestStatus: 'published' }), { tone: '', hint: null });
+  assert.deepEqual(calendarRowState({ ...row, currentVersion: null, latestStatus: 'archived', dependentCount: 0 }), { tone: '', hint: null });
 });
 
 test('catalog verbs word their outcomes with the version and the counts', () => {

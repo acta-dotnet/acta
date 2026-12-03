@@ -76,7 +76,7 @@
     void head.refetch();
   }
 
-  function railClass(execution: ExecutionSummary): string {
+  function toneClass(execution: ExecutionSummary): string {
     switch (execution.outcome) {
       case 'failed':
       case 'cancelled':
@@ -127,7 +127,7 @@
           {@const repeatReason = !!execution.message && execution.message === previous?.message}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
           <tr
-            class="{railClass(execution)} row-walk"
+            class="{toneClass(execution)} row-walk"
             id={'execution-' + execution.executionNumber}
             onclick={(event) => {
               if (event.target instanceof HTMLElement && event.target.closest('a, button')) return;

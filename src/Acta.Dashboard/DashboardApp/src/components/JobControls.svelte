@@ -328,10 +328,11 @@
     padding: 5px 8px;
     border: 1px solid var(--line);
     border-radius: var(--radius-control);
-    background: var(--panel);
+    background-color: var(--panel);
     color: var(--ink);
     font: inherit;
   }
+  .until-field select { padding-right: 28px; }
   .until-field input:hover,
   .until-field select:hover { border-color: var(--accent); }
   .until-field input:focus-visible,

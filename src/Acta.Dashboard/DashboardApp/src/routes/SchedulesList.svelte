@@ -7,14 +7,14 @@
   import Page from '../components/Page.svelte';
   import ActaGrid from '../components/grid/ActaGrid.svelte';
   import StateView from '../components/StateView.svelte';
+  import ScheduleRelease from '../components/ScheduleRelease.svelte';
   import ScheduleStatus from '../components/ScheduleStatus.svelte';
   import RelativeTime from '../components/RelativeTime.svelte';
-  import FilterBar from '../components/FilterBar.svelte';
-  import ActiveFilters from '../components/ActiveFilters.svelte';
+  import ListToolbar from '../components/ListToolbar.svelte';
+  import Segmented from '../components/Segmented.svelte';
   import { now } from '../time';
   import { createUrlFilters } from '../urlFilters.ts';
-  import { schedulesListSql, COPY_SQL_TITLE } from '../lib/copyAsSql.ts';
-  import CopyButton from '../components/CopyButton.svelte';
+  import { schedulesListSql } from '../lib/copyAsSql.ts';
   import { routes } from '../routes.ts';
   import type { ColumnDef } from '../components/grid/types.ts';
 
@@ -36,6 +36,7 @@
 
   const initial = hashParams();
   const filters = createUrlFilters({ jobName: 'jobName', live: 'live' }, { jobName: '', live: '1' });
+  const shown = [{ value: '1', label: 'Live' }, { value: '0', label: 'All' }];
   // A job name is looked up within one namespace: the scope, or the only one there is.
   const namespaceNames = createQuery(() => namespaceNamesQuery());
   let lookupNamespace = $derived($scope || onlyNamespace(namespaceNames.data));
@@ -43,15 +44,16 @@
   // Until the namespace is known, a job name filter lists nothing rather than every schedule.
   let jobNameWaits = $derived(jobName !== '' && !lookupNamespace);
 
-  // liveOnly is a view toggle rather than a removable filter, so it stays out of the chip bar.
+  // liveOnly is a view toggle rather than a removable filter, so it has no chip.
   let activeChips = $derived(
     [
       $scope ? { label: 'Namespace', value: $scope, onRemove: () => setScope('') } : null,
       jobName ? { label: 'Job name', value: jobName, onRemove: () => filters.patch({ jobName: '' }) } : null
     ].filter((chip): chip is { label: string; value: string; onRemove: () => void } => chip !== null)
   );
+  // Not clear(): that would also reset Live or All, which is a view.
   function clearAllFilters() {
-    filters.clear();
+    filters.patch({ jobName: '' });
     setScope('');
   }
 
@@ -104,31 +106,29 @@
 <Page title="Schedules">
 
   <div class="panel fill">
-    <FilterBar>
-      <label>
-        Job name
-        <input
-          placeholder={lookupNamespace ? 'job name' : 'needs a namespace scope'}
-          disabled={!lookupNamespace}
-          value={$filters.jobName}
-          onchange={(event) => filters.patch({ jobName: event.currentTarget.value.trim() })} />
-      </label>
-      <label>
-        <input type="checkbox" checked={$filters.live !== '0'} onchange={(event) => filters.patch({ live: event.currentTarget.checked ? '1' : '0' })} />
-        Live only
-      </label>
-      <CopyButton value={copySql} label="Copy SQL" title={COPY_SQL_TITLE} />
-      <span class="dim schedule-help">
+    <ListToolbar
+      chips={activeChips}
+      onClearAll={clearAllFilters}
+      search={{
+        label: 'Job name',
+        placeholder: lookupNamespace ? 'job name' : 'needs a namespace scope',
+        disabled: !lookupNamespace,
+        value: $filters.jobName,
+        onChange: (jobName) => filters.patch({ jobName })
+      }}
+      sql={copySql}>
+      {#snippet choice()}
+        <Segmented label="Schedules shown" options={shown} value={$filters.live === '0' ? '0' : '1'} onChange={(live) => filters.patch({ live })} />
+      {/snippet}
+      {#snippet note()}
         Schedules aren't created here - they're declared in code with a <span class="mono">[Schedule]</span> attribute on a
         <span class="mono">[Job]</span> handler and written by <span class="mono">jobs deploy</span> or
         <span class="mono">jobs migrate</span>; a MigrateOnStartup start writes them only in a namespace neither has deployed.
-      </span>
-    </FilterBar>
-
-    <ActiveFilters chips={activeChips} onClearAll={clearAllFilters} />
+      {/snippet}
+    </ListToolbar>
 
     {#snippet scheduleCell(schedule: ScheduleRow)}<a href={detailHref(schedule)}>{schedule.scheduleName}</a>{/snippet}
-    {#snippet statusCell(schedule: ScheduleRow)}<ScheduleStatus status={schedule.status} pausedUntilUtc={schedule.pausedUntilUtc} />{/snippet}
+    {#snippet statusCell(schedule: ScheduleRow)}<ScheduleStatus status={schedule.status} />{/snippet}
     {#snippet jobCell(schedule: ScheduleRow)}
       <a href={jobsHref(schedule)}>{schedule.jobNamespace} / {schedule.jobName}</a>
     {/snippet}
@@ -138,7 +138,7 @@
     {/snippet}
     {#snippet nextOccurrenceCell(schedule: ScheduleRow)}
       {#if schedule.status === 'paused'}
-        <RelativeTime value={schedule.pausedUntilUtc} />
+        <ScheduleRelease pausedUntilUtc={schedule.pausedUntilUtc} />
       {:else}
         <RelativeTime value={schedule.nextOccurrenceAtUtc} />
         {#if isOverdue(schedule, $now)}<span class="badge warn">overdue</span>{/if}
@@ -188,6 +188,5 @@
 </Page>
 
 <style>
-  .schedule-help { flex-basis: 100%; }
   .source-availability { font-size: var(--text-xs); }
 </style>

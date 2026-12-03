@@ -53,7 +53,8 @@ describe('CalendarsList', () => {
     render(CalendarsListHarness);
     await screen.findByRole('link', { name: 'support-window' });
     // A latest version is superseded when an older draft is published after it.
-    const status = screen.getByLabelText('Status') as HTMLSelectElement;
+    await fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+    const status = screen.getByLabelText('Status of latest version') as HTMLSelectElement;
     expect([...status.options].map((option) => option.value)).toEqual(['', 'draft', 'published', 'superseded', 'archived']);
     await fireEvent.change(status, { target: { value: 'draft' } });
 
@@ -61,10 +62,14 @@ describe('CalendarsList', () => {
     await vi.waitFor(() => expect(screen.queryByRole('link', { name: 'support-window' })).toBeNull());
     expect(screen.getByRole('button', { name: /Status: draft/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Copy link' })).toBeTruthy();
+    // The toggle counts the drawer's filter, and the query as SQL carries it.
+    expect(screen.getByRole('button', { name: 'Filters (1)' })).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'View SQL' }));
+    expect(screen.getByRole('region', { name: 'Operator view SQL' }).querySelector('pre')?.textContent).toContain('draft');
     expect(screen.getByRole('button', { name: 'Copy SQL' })).toBeTruthy();
   });
 
-  it('says what each row rail means, and marks a bound family with no current version as an error', async () => {
+  it('says what each marked row means, and marks a bound family with no current version as an error', async () => {
     location.hash = '#/calendars';
     stubApi();
 

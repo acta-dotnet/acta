@@ -24,6 +24,7 @@
   import { appearance, gridRowHeight } from '../../theme/appearance';
   import { displayFormatter } from '../../format';
   import Pager from '../Pager.svelte';
+  import { pageHead } from '../Page.svelte';
   import StateView from '../StateView.svelte';
   import FreshnessIndicator from '../FreshnessIndicator.svelte';
 
@@ -42,7 +43,7 @@
     cells?: CellMap<T>;
     rowKey: (row: T) => string | number;
     rowClass?: (row: T) => string;
-    /** What the row's rail means: the first cell's tooltip, text a screen reader reads with it, and shown beside it under keyboard focus. */
+    /** What the row's wash means: the first cell's tooltip, text a screen reader reads with it, and shown beside it under keyboard focus. */
     rowHint?: (row: T) => string | null;
     /** Client-side row filter applied on top of whatever the server fetched (e.g. a UI-only bucket
      *  the server has no matching query param for). The empty-state and pager visibility are decided
@@ -140,6 +141,14 @@
 
   // The primary polled query behind the freshness indicator: the plain page, or the polling head feed.
   const freshQuery = $derived(!isFeed ? page! : head!);
+  // A feed's Refresh restarts its accumulated pages, a read the polled head knows nothing of: the indicator shows it too.
+  const restarting = $derived(isFeed && feed!.isFetching && !feed!.isFetchingNextPage);
+  // The indicator stands in the page's head.
+  const onPage = pageHead();
+  $effect(() => {
+    onPage?.setFreshness(freshness);
+    return () => onPage?.setFreshness(null);
+  });
 
   // Feed: how many head rows are newer than the accumulated top row ('N+' when the whole head page is).
   const newCount = $derived.by(() => {
@@ -154,8 +163,11 @@
 
   // Bootstrap an empty feed: with staleTime Infinity the accumulated pages never refetch on their
   // own, so when the polling head sees rows while the feed has none, restart from the fresh head.
+  // One restart for each answer of the head: a feed that failed is asked again when the head next answers, which is
+  // how it recovers on its own, and never on its own failure, which would ask again without end.
+  let restartedFor = 0;
   $effect(() => {
-    if (isFeed && !pending && items.length === 0 && (head?.data?.items.length ?? 0) > 0) jumpToTop();
+    if (isFeed && !pending && items.length === 0 && (head?.data?.items.length ?? 0) > 0 && head!.dataUpdatedAt !== restartedFor) jumpToTop();
   });
 
   $effect(() => {
@@ -180,6 +192,7 @@
     onPageSizeChange?.(size);
   }
   function jumpToTop(): void {
+    restartedFor = head?.dataUpdatedAt ?? 0;
     scrollEl?.scrollTo({ top: 0 });
     // Drop accumulated history so the feed restarts from the (already fresh) first page.
     queryClient.resetQueries({ queryKey: keys.feed(endpoint, { ...requestFilters, pageSize }) });
@@ -243,13 +256,13 @@
   </tr>
 {/snippet}
 
-<div class="grid-freshness">
+{#snippet freshness()}
   <FreshnessIndicator
     dataUpdatedAt={freshQuery.dataUpdatedAt}
-    isFetching={freshQuery.isFetching}
-    isError={!!freshQuery.error}
+    isFetching={freshQuery.isFetching || restarting}
+    isError={!!freshQuery.error || !!errorMessage}
     onRefresh={() => refresh()} />
-</div>
+{/snippet}
 
 {#if display.showState}
   <StateView loading={pending} error={errorMessage} {loadingText} {emptyText} onRetry={() => refresh()} />
@@ -283,6 +296,7 @@
 {/if}
 {#if !isFeed && display.showPager}
   <Pager
+    page={activePaging.stack.length}
     canPrev={canPrev(activePaging.stack)}
     hasMore={page!.data?.hasMore ?? false}
     {pageSize}
@@ -304,14 +318,7 @@
 {/if}
 
 <style>
-  /* Freshness strip sits top-right above the grid so "is this current?" is answerable at a glance
-     without competing with the page heading. */
-  .grid-freshness {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 8px;
-  }
-  /* What a row's rail means: a screen reader reads it with the first cell, a pointer gets the cell's tooltip, and a
+  /* What a row's wash means: a screen reader reads it with the first cell, a pointer gets the cell's tooltip, and a
      keyboard sees it beside the cell while focus is in the row's link. */
   .has-hint { position: relative; }
   .row-hint {

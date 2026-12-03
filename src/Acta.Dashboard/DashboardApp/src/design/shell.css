@@ -20,7 +20,9 @@ nav.side {
   font-size: var(--text-brand); line-height: 1; letter-spacing: -0.03em;
 }
 .brand:hover { text-decoration: none; }
-.brand .brand-dot { color: var(--accent); }
+/* The wordmark's closing dot is drawn, not set as a full stop: a glyph that small loses its colour to the screen's
+   text smoothing, and a shape keeps the accent on any display. It sits on the baseline, as the full stop did. */
+.brand .brand-dot { display: inline-block; width: 0.2em; height: 0.2em; margin-left: 0.09em; border-radius: 50%; background: var(--accent); }
 .brand-mark { display: inline-flex; color: var(--accent); }
 .brand-mark .logo-mark { display: block; width: 1cap; height: 1cap; }
 @supports (text-box-trim: trim-both) {

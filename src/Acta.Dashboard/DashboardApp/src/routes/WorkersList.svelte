@@ -8,11 +8,12 @@
   import { scope, setScope } from '../scope';
   import Page from '../components/Page.svelte';
   import ActaGrid from '../components/grid/ActaGrid.svelte';
+  import ClippedValue from '../components/ClippedValue.svelte';
   import WorkerStatus from '../components/WorkerStatus.svelte';
   import RelativeTime from '../components/RelativeTime.svelte';
   import JobRef from '../components/JobRef.svelte';
-  import FilterBar from '../components/FilterBar.svelte';
-  import ActiveFilters from '../components/ActiveFilters.svelte';
+  import ListToolbar from '../components/ListToolbar.svelte';
+  import Segmented from '../components/Segmented.svelte';
   import { createUrlFilters } from '../urlFilters.ts';
   import { routes } from '../routes.ts';
   import type { ColumnDef } from '../components/grid/types.ts';
@@ -30,7 +31,7 @@
     startedAtUtc: string;
   }
 
-  const statuses = ['', 'active', 'draining', 'stopped', 'dead'];
+  const statuses = [{ value: '', label: 'All' }, ...['active', 'draining', 'stopped', 'dead'].map((status) => ({ value: status, label: status.charAt(0).toUpperCase() + status.slice(1) }))];
   const initial = hashParams();
   const filters = createUrlFilters({ status: 'status' }, { status: '' });
 
@@ -81,24 +82,17 @@
 <Page title="Workers">
 
   <div class="panel fill">
-    <FilterBar>
-      <label>
-        Status
-        <select value={$filters.status} onchange={(event) => filters.patch({ status: event.currentTarget.value })}>
-          {#each statuses as s}
-            <option value={s}>{s === '' ? 'Any' : s}</option>
-          {/each}
-        </select>
-      </label>
-    </FilterBar>
-
-    <ActiveFilters chips={activeChips} onClearAll={clearAllFilters} />
+    <ListToolbar chips={activeChips} onClearAll={clearAllFilters}>
+      {#snippet choice()}
+        <Segmented label="Status" options={statuses} value={$filters.status} onChange={(status) => filters.patch({ status })} />
+      {/snippet}
+    </ListToolbar>
 
     {#snippet workerCell(w: WorkerRow)}
       <JobRef value={w.workerRef} href={routes.worker(w.workerRef, { namespace: $scope })} copy />
     {/snippet}
     {#snippet statusCell(w: WorkerRow)}<WorkerStatus status={w.status} stale={w.stale} />{/snippet}
-    {#snippet versionCell(w: WorkerRow)}{w.deploymentVersion}{#if isNotCurrent(w)}<span class="not-current" title={'This namespace is deployed at ' + currentVersionOf(w)}>not current</span>{/if}{/snippet}
+    {#snippet versionCell(w: WorkerRow)}<ClippedValue value={w.deploymentVersion} label="Version" width="20ch" />{#if isNotCurrent(w)}<span class="not-current" title={'This namespace is deployed at ' + currentVersionOf(w)}>not current</span>{/if}{/snippet}
     {#snippet lastSeenCell(w: WorkerRow)}<RelativeTime value={w.lastSeenAtUtc} />{/snippet}
     {#snippet startedCell(w: WorkerRow)}<RelativeTime value={w.startedAtUtc} />{/snippet}
     {#snippet executorsCell(w: WorkerRow)}{displayFormatter.number(w.maxConcurrentExecutors)}{/snippet}

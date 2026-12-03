@@ -4,10 +4,10 @@
   import Page from '../components/Page.svelte';
   import ActaGrid from '../components/grid/ActaGrid.svelte';
   import StatusBadge from '../components/StatusBadge.svelte';
-  import FilterBar from '../components/FilterBar.svelte';
+  import ListToolbar from '../components/ListToolbar.svelte';
+  import Segmented from '../components/Segmented.svelte';
   import { scope } from '../scope.ts';
   import type { NamespaceListItem } from '../api.ts';
-  import ActiveFilters from '../components/ActiveFilters.svelte';
   import { createUrlFilters } from '../urlFilters.ts';
   import { parseTagTokens } from '../lib/tagTokens.ts';
   import { routes } from '../routes.ts';
@@ -16,7 +16,7 @@
   // Namespace names are always lowercase kebab, so the name filter lowercases input to match the
   // server-side nameContains match without a 400 on a stray capital.
   const filters = createUrlFilters({ name: 'name', status: 'status', tags: 'tags' }, { name: '', status: '', tags: '' });
-  const statuses = ['', 'active', 'suspended'];
+  const statuses = [{ value: '', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }];
 
   let activeChips = $derived(
     [
@@ -43,23 +43,17 @@
 <Page title="Namespaces">
 
   <div class="panel fill">
-    <FilterBar>
-      <label>
-        Name
-        <input placeholder="name contains…" value={$filters.name} onchange={(event) => filters.patch({ name: event.currentTarget.value })} />
-      </label>
-      <label>
-        Status
-        <select value={$filters.status} onchange={(event) => filters.patch({ status: event.currentTarget.value })}>
-          {#each statuses as s}<option value={s}>{s === '' ? 'Any' : s}</option>{/each}
-        </select>
-      </label>
-      <label>
-        Tags
-        <input placeholder="env:prod team" value={$filters.tags} onchange={(event) => filters.patch({ tags: event.currentTarget.value.trim() })} />
-      </label>
-    </FilterBar>
-    <ActiveFilters chips={activeChips} onClearAll={() => filters.clear()} />
+    <ListToolbar
+      search={{ label: 'Namespace name', placeholder: 'name contains…', value: $filters.name, onChange: (name) => filters.patch({ name }) }}
+      chips={activeChips}
+      onClearAll={() => filters.clear()}>
+      {#snippet choice()}
+        <Segmented label="Status" options={statuses} value={$filters.status} onChange={(status) => filters.patch({ status })} />
+      {/snippet}
+      {#snippet drawer()}
+        <label>Tags <input placeholder="env:prod team" value={$filters.tags} onchange={(event) => filters.patch({ tags: event.currentTarget.value.trim() })} /></label>
+      {/snippet}
+    </ListToolbar>
 
     {#snippet nameCell(namespace: NamespaceListItem)}<a href={detailHref(namespace)}>{namespace.jobNamespace}</a>{/snippet}
     {#snippet statusCell(namespace: NamespaceListItem)}<StatusBadge status={namespace.status} />{/snippet}

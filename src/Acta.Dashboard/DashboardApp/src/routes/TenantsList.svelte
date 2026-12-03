@@ -5,10 +5,10 @@
   import ActaGrid from '../components/grid/ActaGrid.svelte';
   import StatusBadge from '../components/StatusBadge.svelte';
   import RelativeTime from '../components/RelativeTime.svelte';
-  import FilterBar from '../components/FilterBar.svelte';
+  import ListToolbar from '../components/ListToolbar.svelte';
+  import Segmented from '../components/Segmented.svelte';
   import { scope } from '../scope.ts';
   import type { TenantListItem } from '../api.ts';
-  import ActiveFilters from '../components/ActiveFilters.svelte';
   import { createUrlFilters } from '../urlFilters.ts';
   import { parseTagTokens } from '../lib/tagTokens.ts';
   import { routes } from '../routes.ts';
@@ -22,7 +22,7 @@
 
   // `search` is a case-insensitive server-side contains over tenant name, display name, or description.
   const filters = createUrlFilters({ search: 'search', status: 'status', tags: 'tags' }, { search: '', status: '', tags: '' });
-  const statuses = ['', 'active', 'suspended'];
+  const statuses = [{ value: '', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }];
 
   let activeChips = $derived(
     [
@@ -55,23 +55,17 @@
   {/snippet}
 
   <div class="panel fill">
-    <FilterBar>
-      <label>
-        Search
-        <input placeholder="key, display name, or description" value={$filters.search} onchange={(event) => filters.patch({ search: event.currentTarget.value })} />
-      </label>
-      <label>
-        Status
-        <select value={$filters.status} onchange={(event) => filters.patch({ status: event.currentTarget.value })}>
-          {#each statuses as s}<option value={s}>{s === '' ? 'Any' : s}</option>{/each}
-        </select>
-      </label>
-      <label>
-        Tags
-        <input placeholder="env:prod team" value={$filters.tags} onchange={(event) => filters.patch({ tags: event.currentTarget.value.trim() })} />
-      </label>
-    </FilterBar>
-    <ActiveFilters chips={activeChips} onClearAll={() => filters.clear()} />
+    <ListToolbar
+      search={{ label: 'Search tenants', placeholder: 'key, name or description', value: $filters.search, onChange: (search) => filters.patch({ search }) }}
+      chips={activeChips}
+      onClearAll={() => filters.clear()}>
+      {#snippet choice()}
+        <Segmented label="Status" options={statuses} value={$filters.status} onChange={(status) => filters.patch({ status })} />
+      {/snippet}
+      {#snippet drawer()}
+        <label>Tags <input placeholder="env:prod team" value={$filters.tags} onchange={(event) => filters.patch({ tags: event.currentTarget.value.trim() })} /></label>
+      {/snippet}
+    </ListToolbar>
 
     {#snippet tenantCell(tenant: TenantListItem)}<a href={detailHref(tenant)} class="mono">{tenant.tenantName}</a>{/snippet}
     {#snippet statusCell(tenant: TenantListItem)}<StatusBadge status={tenant.status} />{/snippet}

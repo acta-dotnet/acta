@@ -81,27 +81,14 @@
   padding: 9px 11px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: var(--panel);
+  background-color: var(--panel);
   color: var(--ink);
   font: inherit;
   font-weight: 400;
 }
 .detail-field textarea { resize: vertical; min-height: 92px; line-height: 1.45; }
-/* Selects wear the app's own chevron (the .filters select idiom) rather than native chrome, so a
-   form's pickers and text fields read as one control family at one height. */
-.detail-field select {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-right: 30px;
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
-    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position:
-    calc(100% - 15px) calc(50% - 2px),
-    calc(100% - 10px) calc(50% - 2px);
-  background-repeat: no-repeat;
-  background-size: 5px 5px;
-}
+/* Room for the chevron every select draws. */
+.detail-field select { padding-right: 28px; }
 .detail-field input:hover,
 .detail-field select:hover,
 .detail-field textarea:hover { border-color: var(--accent); }
@@ -222,6 +209,8 @@ table.data th {
   white-space: nowrap;
   vertical-align: bottom;
 }
+/* The column headings stand on a band of the pager's colour, and the rows between the two on the panel's own. */
+table.data thead th { background: var(--panel-subtle); }
 /* Single-line, vertically centred, fixed-height rows so every table reads at the same rhythm across
    panels. Tables sit in .table-wrap (overflow:auto), so wide content scrolls horizontally rather than
    wrapping a row taller. */
@@ -258,14 +247,14 @@ table.data tr:last-child td { border-bottom: none; }
 table.data td.wrap { white-space: normal; }
 /* Every row lights on hover for a consistent affordance; drill-in is always a link cell. */
 table.data tbody tr:hover td { background: var(--panel-hover); }
-/* Row state reads from a narrow left rail, never a full-row tint, so the table stays calm and the
-   state is still scannable down the first column. Red = failed/dead/overdue, amber = stale/due
-   soon, indigo = paused/held. */
-tr.trouble td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
-tr.stale td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
-tr.due td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
-tr.overdue td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
-tr.held td:first-child { box-shadow: inset 3px 0 0 var(--held); }
+/* Row state is one soft wash of its colour across the whole row: red for failed, dead or overdue, amber for stale
+   or due soon, indigo for paused or held. The wash never says it alone: a cell of the row, or its hint, names the
+   state. Under the pointer it lies over the hover colour, so a marked row stays marked. */
+table.data tbody tr:is(.trouble, .overdue) { --row-tone: var(--bad); }
+table.data tbody tr:is(.stale, .due) { --row-tone: var(--warn); }
+table.data tbody tr.held { --row-tone: var(--held); }
+table.data tbody tr:is(.trouble, .overdue, .stale, .due, .held) td { background: color-mix(in srgb, var(--row-tone) 5%, transparent); }
+table.data tbody tr:is(.trouble, .overdue, .stale, .due, .held):hover td { background: color-mix(in srgb, var(--row-tone) 5%, var(--panel-hover)); }
 
 /* ---- Radix icons (inlined via Icon.svelte; currentColor) ---- */
 /* top:1px (integer, pixel-snapped) nudges the glyph onto the text's optical centre without the
@@ -302,55 +291,72 @@ button.iconly { gap: 0; padding: 6px 8px; }
 /* A badge that follows other words in a cell stands clear of them. */
 table.data td .badge:not(:first-child) { margin-left: 8px; }
 
-.filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-/* Custom checkbox so filter toggles match the styled selects instead of the padded native box. */
-.filters input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--panel);
-  cursor: pointer;
-  position: relative;
-  flex: none;
-}
-.filters input[type="checkbox"]:checked { background: var(--accent-solid); border-color: var(--accent-solid); }
-.filters input[type="checkbox"]:checked::after {
-  content: "";
-  position: absolute;
-  left: 4px;
-  top: 1px;
-  width: 5px;
-  height: 9px;
-  border: solid var(--on-accent);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
-}
-.filters input, .filters select, .pager select {
+.pager select, .list-toolbar input:not([type='radio']), .list-toolbar select {
   padding: 5px 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: var(--panel);
+  background-color: var(--panel);
   font: inherit;
   color: var(--ink);
 }
-.filters select, .pager select, .timeline-tools select {
-  appearance: none;
-  padding-right: 28px;
-  background-color: var(--panel);
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
-    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position:
-    calc(100% - 14px) calc(50% - 2px),
-    calc(100% - 9px) calc(50% - 2px);
-  background-repeat: no-repeat;
-  background-size: 5px 5px;
+.pager select, .list-toolbar select { padding-right: 28px; }
+
+/* A list's toolbar is the first band of its panel: one row in two zones, the list's main choice at the start and its
+   search and two toggles at the end. Under the row come the list's note and the drawers the toggles open. */
+.list-toolbar { border-bottom: 1px solid var(--line-subtle); font-size: var(--text-sm); }
+.toolbar-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 14px; padding: 11px 16px; }
+.toolbar-zone { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+/* The end zone takes the room the choice leaves and keeps to one line, so the search narrows before the row breaks. */
+.toolbar-zone.end { flex: 1 1 auto; flex-wrap: nowrap; justify-content: flex-end; }
+/* The search field draws its glass inside its own border. Its input asks for no width of its own. */
+.toolbar-search { position: relative; display: flex; flex: 1 1 140px; min-width: 140px; max-width: 230px; color: var(--muted); }
+.toolbar-search .ic { position: absolute; left: 9px; top: 50%; width: 14px; height: 14px; margin-top: -7px; pointer-events: none; }
+.list-toolbar .toolbar-search input { flex: 1; width: 0; min-width: 0; padding-left: 30px; }
+.toolbar-toggle { flex: none; color: var(--muted); font-size: inherit; white-space: nowrap; }
+/* An open drawer's toggle, a toggle whose drawer holds a filter in force, and a picker that holds the choice take
+   the chosen segment's tint. */
+.toolbar-toggle.on, .list-toolbar select.on {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background-color: var(--accent-soft);
+  color: var(--ink);
 }
-.filters label { color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.toolbar-note { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; margin-top: -3px; padding: 0 16px 11px; color: var(--muted); }
+.toolbar-note p { margin: 0; }
+.toolbar-drawer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line-subtle);
+  background: var(--panel-subtle);
+}
+/* A field's own label, not a segment's. */
+.toolbar-zone > label, .toolbar-drawer label { display: flex; align-items: center; gap: 7px; color: var(--muted); }
+.toolbar-drawer input { min-width: 195px; }
+/* The query lies recessed, on the page's own colour, and breaks its lines rather than scroll sideways. */
+.sql-drawer { border-top: 1px solid var(--line-subtle); background: var(--bg); }
+.sql-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--line-subtle);
+  background: var(--panel-subtle);
+  color: var(--muted);
+}
+.sql-drawer-actions { display: inline-flex; align-items: center; gap: 12px; }
+.sql-drawer-actions .iconly { padding: 5px; margin: -5px; border-color: transparent; background: none; color: var(--muted); }
+.sql-drawer pre {
+  margin: 0;
+  padding: 12px 16px;
+  font-family: var(--font-mono);
+  line-height: 1.55;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 button,
 a.primary-action {
@@ -370,8 +376,24 @@ button.primary:hover:not(:disabled),
 a.primary-action:hover { color: var(--on-accent); opacity: 0.9; }
 a.primary-action { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 
-.pager { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
-.pager .total { color: var(--muted); margin-left: auto; }
+/* A list's pager is the band along the foot of its panel: the steps, the page and its size at one end, what is
+   shown at the other. */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line-subtle);
+  background: var(--panel-subtle);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.pager-steps, .pager-shown, .pager label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+/* The two steps read as one control: closer to each other than to what follows them. */
+.pager-pair { display: flex; gap: 4px; }
+.pager-page { color: var(--ink); }
 /* Doubled selector so the accent treatment beats .chip's later muted/centered rules. Lives at the end
    of the events filter bar, where appearing/disappearing causes no layout shift. */
 .chip.feed-new {
@@ -380,16 +402,22 @@ a.primary-action { display: inline-flex; align-items: center; gap: 6px; text-dec
   font-weight: 500;
   border-color: var(--accent-solid);
 }
-.filters .feed-new { margin-left: auto; }
 .chip.feed-new:hover { color: var(--on-accent); opacity: 0.9; }
 
 /* List pages: the grid owns the remaining viewport height instead of capping at 70vh, so no page
    strands dead space under the table (and the pager pins to the panel bottom). The chain:
    main.fill-page and .panel.fill become column flexes, and the table-wrap flexes into what's left.
-   Multi-panel pages (overview, details) keep the 70vh cap and scroll as documents. */
+   Multi-panel pages (overview, details) keep the 70vh cap and scroll as documents.
+   A list's panel is flush: its toolbar, table and pager are bands that reach the panel's edges and pad themselves,
+   and the table's outer cells start and end where the bands' text does.
+   A list keeps room for its rows: in a window too short for them under the toolbar and over the pager, the panel
+   stands taller than the window and the page scrolls. */
 main.fill-page { display: flex; flex-direction: column; }
-.panel.fill { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-bottom: 0; }
-.panel.fill .table-wrap { flex: 1; min-height: 0; max-height: none; }
+.panel.fill { flex: 1; min-height: min-content; display: flex; flex-direction: column; margin-bottom: 0; padding: 0; overflow: hidden; }
+.panel.fill .table-wrap { flex: 1 1 0px; min-height: 16rem; max-height: none; }
+.panel.fill table.data :is(th, td):first-child { padding-left: 16px; }
+.panel.fill table.data :is(th, td):last-child { padding-right: 16px; }
+.panel.fill .state { padding: 20px 16px; border-top: 0; }
 
 /* Anchored by the same hairline the tables use for their header, so an empty or failed panel
    still reads as a section rather than as text floating in space once the card fill is gone. */
@@ -648,7 +676,6 @@ button.copy {
   vertical-align: middle;
 }
 button.copy:hover { color: var(--accent); }
-.filters button.copy .ic { width: 18px; height: 18px; }
 
 .timeline { display: flex; flex-direction: column; }
 .timeline-tools {
@@ -664,10 +691,11 @@ button.copy:hover { color: var(--accent); }
   padding: 5px 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: var(--panel);
+  background-color: var(--panel);
   color: var(--ink);
   font: inherit;
 }
+.timeline-tools select { padding-right: 28px; }
 .timeline-more { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
 .timeline-complete { margin: 14px 0 0; }
 
@@ -785,11 +813,16 @@ button.timeline-steps-earlier:hover:not(:disabled) { color: var(--accent); }
   .focus-disclosure-body { padding: 0 16px 16px; }
   .disclosure-hint { font-size: var(--text-micro); }
   .panel, .detail-panel { padding: 14px; }
-  .filters { align-items: stretch; }
-  .filters label { width: 100%; justify-content: space-between; }
-  .filters input:not([type='checkbox']), .filters select { min-width: 0; width: min(68vw, 320px); }
-  .pager { flex-wrap: wrap; }
-  .pager .total { width: 100%; margin-left: 0; }
+  /* On a narrow screen each zone is a row of its own, its controls share the row's width, and the search takes one. */
+  .toolbar-zone, .toolbar-zone.end { width: 100%; flex-wrap: wrap; }
+  .toolbar-zone > * { flex: 1 1 auto; }
+  .toolbar-search { flex-basis: 100%; max-width: none; }
+  .toolbar-toggle { flex: 1 1 auto; justify-content: center; }
+  .toolbar-drawer label { width: 100%; justify-content: space-between; }
+  .toolbar-drawer input { min-width: 0; width: min(68vw, 320px); }
+  /* A date and time is too long to share a phone's row with its label: the field takes the row under it. */
+  .toolbar-drawer label:has(input[type='datetime-local']) { flex-direction: column; align-items: stretch; }
+  .toolbar-drawer input[type='datetime-local'] { width: 100%; }
 
   table.data.mobile-cards,
   table.data.mobile-cards tbody { display: block; width: 100%; }
@@ -810,15 +843,23 @@ button.timeline-steps-earlier:hover:not(:disabled) { color: var(--accent); }
     border-radius: var(--radius-panel);
     background: var(--panel);
   }
-  /* A cell takes the card's whole row: of two cells side by side, a wide second one squeezes the first to nothing. */
+  /* A marked row's wash covers its whole card, not each cell's strip. */
+  table.data.mobile-cards tbody tr:is(.trouble, .overdue, .stale, .due, .held) { background: color-mix(in srgb, var(--row-tone) 5%, var(--panel)); }
+  table.data.mobile-cards tbody tr:is(.trouble, .overdue, .stale, .due, .held) td { background: none; }
+  /* A cell takes the card's whole row: of two cells side by side, a wide second one squeezes the first to nothing.
+     Its label column is one width in every cell, so the values of a card share an edge; a longer label wraps. */
   table.data.mobile-cards td {
     display: grid;
     grid-column: 1 / -1;
-    grid-template-columns: minmax(82px, auto) minmax(0, 1fr);
+    grid-template-columns: 7em minmax(0, 1fr);
     align-items: baseline;
     gap: 8px;
+    /* A card's line is as tall as its text: the table's row height belongs to a row, not to each cell stacked in one. */
     height: auto;
+    min-height: 0;
     padding: 2px 0;
+    /* Every value starts in the value column: a number's right edge has no column to line up in here. */
+    text-align: start;
     white-space: normal;
     overflow-wrap: anywhere;
     border: 0;
@@ -835,14 +876,21 @@ button.timeline-steps-earlier:hover:not(:disabled) { color: var(--accent); }
   /* A card takes as many lines as its values need, so an instant written out wraps at its spaces there. */
   table.data.mobile-cards td .relative-time > button { white-space: normal; }
   table.data.mobile-cards td.mobile-hide { display: none; }
+  /* The widths a column asks of a table mean nothing to a card's line. */
   table.data.mobile-cards td.grow { max-width: none; }
+  table.data.mobile-cards td.shrink { width: auto; }
+  /* The actions cell has no label column: its buttons share the line in equal parts, and where their words do not
+     fit side by side each takes a line, never a word broken in two. */
+  table.data.mobile-cards td.col-actions { display: flex; flex-wrap: wrap; }
   table.data.mobile-cards td.col-actions::before { content: none; }
-  table.data.mobile-cards td.col-actions button { flex: 1; justify-content: center; margin: 0; }
-  /* The drill-in chevron cell docks to the card's trailing column, label-less. */
-  table.data.mobile-cards td.col-open { grid-column: 2; grid-row: 1; align-self: start; }
+  table.data.mobile-cards td.col-actions button { flex: 1 1 0; min-width: max-content; justify-content: center; margin: 0; }
+  /* The drill-in chevron cell docks to the card's trailing column, label-less, beside the card's first cell. */
+  table.data.mobile-cards td.col-open { display: block; grid-column: 2; grid-row: 1; align-self: start; }
+  table.data.mobile-cards tr:has(> td.col-open) > td:first-child { grid-column: 1; }
   table.data.mobile-cards td.col-open::before { content: none; }
   .table-wrap:has(table.mobile-cards) { overflow: visible; max-height: none; }
-  .panel.fill .table-wrap:has(table.mobile-cards) { overflow-y: auto; }
+  .panel.fill .table-wrap:has(table.mobile-cards) { overflow-y: auto; padding: 12px 12px 0; }
+  .panel.fill table.data.mobile-cards td:is(:first-child, :last-child) { padding-left: 0; padding-right: 0; }
 }
 
 /* Exact values stay available on hover, keyboard focus and click. */

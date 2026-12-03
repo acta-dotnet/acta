@@ -11,11 +11,10 @@
   import TimeCell from '../components/TimeCell.svelte';
   import EventDetails from '../components/EventDetails.svelte';
   import ClippedValue from '../components/ClippedValue.svelte';
-  import FilterBar from '../components/FilterBar.svelte';
-  import ActiveFilters from '../components/ActiveFilters.svelte';
-  import CopyButton from '../components/CopyButton.svelte';
+  import ListToolbar from '../components/ListToolbar.svelte';
+  import Segmented from '../components/Segmented.svelte';
   import { createUrlFilters } from '../urlFilters.ts';
-  import { eventsListSql, COPY_SQL_TITLE } from '../lib/copyAsSql.ts';
+  import { eventsListSql } from '../lib/copyAsSql.ts';
   import { routes } from '../routes.ts';
   import JobRef from '../components/JobRef.svelte';
   import type { ColumnDef } from '../components/grid/types.ts';
@@ -38,7 +37,10 @@
     'alert.acknowledged', 'alert.resolved',
     'outbox.requeued', 'outbox.discarded'
   ];
-  const ENTITIES = ['alert', 'calendar', 'definition', 'job', 'namespace', 'tenant', 'worker'];
+  const subjects = [
+    { value: '', label: 'All' },
+    ...['alert', 'calendar', 'definition', 'job', 'namespace', 'tenant', 'worker'].map((kind) => ({ value: kind, label: kind.charAt(0).toUpperCase() + kind.slice(1) }))
+  ];
 
   // tenantName and jobRef arrive only by link (a tenant's or a job's page); the bar edits the rest.
   const filters = createUrlFilters(
@@ -46,12 +48,26 @@
     { eventCode: '', entity: '', tenantName: '', jobRef: '', createdFrom: '', createdTo: '' }
   );
 
-  // The datetime-local inputs are read as UTC wall-clock (the dashboard's convention: operators enter
-  // UTC, not browser-local), so append 'Z' before parsing to the wire ISO instant the backend filters on.
+  // The address keeps From and To as UTC wall-clock, so a copied link names one instant to every reader: append 'Z'
+  // to read the wire instant the backend filters on.
   function toUtcIso(value: string): string {
     if (!value) return '';
     const date = new Date(value + 'Z');
     return Number.isNaN(date.getTime()) ? '' : date.toISOString();
+  }
+
+  // The two fields show and take a time in the zone the page writes its times in: UTC, or the browser's own.
+  let zone = $derived(displayFormatter.instantZone($appearance.timestamps));
+  function shownInZone(utcWallClock: string): string {
+    if (!utcWallClock || zone === 'UTC') return utcWallClock;
+    const instant = new Date(utcWallClock + 'Z');
+    return Number.isNaN(instant.getTime()) ? '' : new Date(instant.getTime() - instant.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
+  }
+  function readInZone(typed: string): string {
+    if (!typed || zone === 'UTC') return typed;
+    // A wall-clock with no zone parses in the browser's.
+    const instant = new Date(typed);
+    return Number.isNaN(instant.getTime()) ? '' : instant.toISOString().slice(0, 19);
   }
 
   let grid: { refresh(): void } | undefined;
@@ -93,8 +109,8 @@
       $filters.entity ? { label: 'Subject', value: $filters.entity, onRemove: () => filters.patch({ entity: '' }) } : null,
       $filters.jobRef ? { label: 'Job', value: $filters.jobRef, onRemove: () => filters.patch({ jobRef: '' }) } : null,
       $filters.tenantName ? { label: 'Tenant', value: $filters.tenantName, onRemove: () => filters.patch({ tenantName: '' }) } : null,
-      $filters.createdFrom ? { label: 'From (UTC)', value: $filters.createdFrom.replace('T', ' '), onRemove: () => filters.patch({ createdFrom: '' }) } : null,
-      $filters.createdTo ? { label: 'To (UTC)', value: $filters.createdTo.replace('T', ' '), onRemove: () => filters.patch({ createdTo: '' }) } : null
+      $filters.createdFrom ? { label: `From (${zone})`, value: shownInZone($filters.createdFrom).replace('T', ' '), onRemove: () => filters.patch({ createdFrom: '' }) } : null,
+      $filters.createdTo ? { label: `To (${zone})`, value: shownInZone($filters.createdTo).replace('T', ' '), onRemove: () => filters.patch({ createdTo: '' }) } : null
     ].filter((chip) => chip !== null)
   );
 
@@ -117,44 +133,41 @@
 <Page title="Events">
 
   <div class="panel fill">
-    <FilterBar>
-      <label>
-        Event
-        <select value={$filters.eventCode} onchange={(event) => filters.patch({ eventCode: event.currentTarget.value })}>
-          <option value="">Any</option>
-          {#each EVENT_CODES as code}<option value={code}>{code}</option>{/each}
-        </select>
-      </label>
-      <label>
-        Subject
-        <select value={$filters.entity} onchange={(event) => filters.patch({ entity: event.currentTarget.value })}>
-          <option value="">Any</option>
-          {#each ENTITIES as kind}<option value={kind}>{kind}</option>{/each}
-        </select>
-      </label>
-      <label>
-        From (UTC)
-        <input type="datetime-local" step="1" value={$filters.createdFrom} onchange={(event) => filters.patch({ createdFrom: event.currentTarget.value })} />
-      </label>
-      <label>
-        To (UTC)
-        <input type="datetime-local" step="1" value={$filters.createdTo} onchange={(event) => filters.patch({ createdTo: event.currentTarget.value })} />
-      </label>
-      <CopyButton value={copySql} label="Copy SQL" title={COPY_SQL_TITLE} />
-      {#if newCount > 0}
-        <button class="chip feed-new" onclick={() => grid?.refresh()}>{newLabel} new - jump to top</button>
-      {/if}
-      <span class="dim events-help">
+    <ListToolbar chips={activeChips} onClearAll={clearAllFilters} sql={copySql}>
+      {#snippet choice()}
+        <Segmented label="Subject" options={subjects} value={$filters.entity} onChange={(entity) => filters.patch({ entity })} />
+      {/snippet}
+      {#snippet drawer()}
+        <label>
+          Event
+          <select value={$filters.eventCode} onchange={(event) => filters.patch({ eventCode: event.currentTarget.value })}>
+            <option value="">Any</option>
+            {#each EVENT_CODES as code}<option value={code}>{code}</option>{/each}
+          </select>
+        </label>
+        <label>
+          From ({zone})
+          <input type="datetime-local" step="1" value={shownInZone($filters.createdFrom)} onchange={(event) => filters.patch({ createdFrom: readInZone(event.currentTarget.value) })} />
+        </label>
+        <label>
+          To ({zone})
+          <input type="datetime-local" step="1" value={shownInZone($filters.createdTo)} onchange={(event) => filters.patch({ createdTo: readInZone(event.currentTarget.value) })} />
+        </label>
+      {/snippet}
+      {#snippet note()}
         {#if $scope}
           Latest events for namespace <span class="mono">{$scope}</span>.
         {:else}
           Latest events across all namespaces.
         {/if}
         Scroll down for history; new events surface as a jump-to-top pill. {displayFormatter.zoneNote($now, displayFormatter.instantZone($appearance.timestamps))}.
-      </span>
-    </FilterBar>
-
-    <ActiveFilters chips={activeChips} onClearAll={clearAllFilters} />
+      {/snippet}
+      {#snippet aside()}
+        {#if newCount > 0}
+          <button class="chip feed-new" onclick={() => grid?.refresh()}>{newLabel} new - jump to top</button>
+        {/if}
+      {/snippet}
+    </ListToolbar>
 
     {#snippet timeCell(evt: EventItem)}
       <TimeCell value={evt.createdAtUtc} />
@@ -189,12 +202,9 @@
       onNewCount={(count, label) => { newCount = count; newLabel = label; }}
       loadingText="Loading events..."
       emptyText={activeChips.length > 0
-        ? 'No events match these ' + displayFormatter.number(activeChips.length) + ' filters. Remove a chip above to widen the search.'
+        ? 'No events match the filters in force. Open Filters to remove one.'
         : 'No events retained for this scope.'}
       cells={{ createdAtUtc: timeCell, subject: subjectCell, jobName: nameCell, executionNumber: attemptCell, detailsText: detailsCell }} />
   </div>
 </Page>
 
-<style>
-  .events-help { flex-basis: 100%; }
-</style>

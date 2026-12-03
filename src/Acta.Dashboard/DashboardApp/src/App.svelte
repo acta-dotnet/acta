@@ -144,7 +144,7 @@
 
   <nav id="dashboard-navigation" class="side" class:rail={$sidebarRail} class:mobile-open={mobileNavOpen} aria-label="Dashboard sections">
     <a class="brand" href={routes.overview({ namespace: $scope })} aria-label="Acta: go to Overview" onclick={closeDrawer}>
-      <span class="brand-mark"><LogoMark /></span><span class="nav-label">Acta<span class="brand-dot">.</span></span>
+      <span class="brand-mark"><LogoMark /></span><span class="nav-label">Acta<span class="brand-dot"></span></span>
     </a>
     <div class="side-scope"><ScopeSelector /></div>
     <!-- Keep the navigation groups together in one independently scrollable column. -->

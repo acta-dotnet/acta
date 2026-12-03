@@ -8,13 +8,12 @@
   import Page from '../components/Page.svelte';
   import ActaGrid from '../components/grid/ActaGrid.svelte';
   import RelativeTime from '../components/RelativeTime.svelte';
-  import FilterBar from '../components/FilterBar.svelte';
-  import ActiveFilters from '../components/ActiveFilters.svelte';
-  import CopyButton from '../components/CopyButton.svelte';
+  import ListToolbar from '../components/ListToolbar.svelte';
+  import Segmented from '../components/Segmented.svelte';
   import VersionStatus from '../components/calendar/VersionStatus.svelte';
   import { calendarRowState } from '../components/calendar/calendarFamily.ts';
   import { createUrlFilters } from '../urlFilters.ts';
-  import { calendarsListSql, COPY_SQL_TITLE } from '../lib/copyAsSql.ts';
+  import { calendarsListSql } from '../lib/copyAsSql.ts';
   import { routes } from '../routes.ts';
   import { checkName } from './enqueueNames.ts';
   import type { ColumnDef } from '../components/grid/types.ts';
@@ -42,6 +41,7 @@
   const capabilities = createQuery(() => capabilitiesQuery());
   let canControlNow = $derived(can(capabilities.data, Permission.admin));
 
+  const roles = [{ value: '', label: 'All' }, { value: 'availability', label: 'Availability' }, { value: 'occurrence', label: 'Occurrence' }];
   let copySql = $derived(
     calendarsListSql(
       { namespace: $scope, role: $filters.role, nameContains: $filters.nameContains, latestStatus: $filters.latestStatus },
@@ -119,36 +119,30 @@
   {/if}
 
   <div class="panel fill">
-    <FilterBar>
-      <label>
-        Role
-        <select value={$filters.role} onchange={(event) => filters.patch({ role: event.currentTarget.value })}>
-          <option value="">All roles</option>
-          <option value="availability">Availability</option>
-          <option value="occurrence">Occurrence</option>
-        </select>
-      </label>
-      <label title="The status of each calendar's latest version">
-        Status
-        <select value={$filters.latestStatus} onchange={(event) => filters.patch({ latestStatus: event.currentTarget.value })}>
-          <option value="">Any</option>
-          <option value="draft">Draft</option>
-          <option value="published">Published</option>
-          <option value="superseded">Superseded</option>
-          <option value="archived">Archived</option>
-        </select>
-      </label>
-      <label>
-        Name
-        <input placeholder="contains" value={$filters.nameContains} onchange={(event) => filters.patch({ nameContains: event.currentTarget.value.trim() })} />
-      </label>
-      <CopyButton value={copySql} label="Copy SQL" title={COPY_SQL_TITLE} showLabel={true} />
-      <span class="dim calendar-help">
+    <ListToolbar
+      search={{ label: 'Calendar name', placeholder: 'name contains…', value: $filters.nameContains, onChange: (nameContains) => filters.patch({ nameContains }) }}
+      chips={activeChips}
+      onClearAll={clearAllFilters}
+      sql={copySql}>
+      {#snippet choice()}
+        <Segmented label="Role" options={roles} value={$filters.role} onChange={(role) => filters.patch({ role })} />
+      {/snippet}
+      {#snippet drawer()}
+        <label>
+          Status of latest version
+          <select value={$filters.latestStatus} onchange={(event) => filters.patch({ latestStatus: event.currentTarget.value })}>
+            <option value="">Any</option>
+            <option value="draft">Draft</option>
+            <option value="published">Published</option>
+            <option value="superseded">Superseded</option>
+            <option value="archived">Archived</option>
+          </select>
+        </label>
+      {/snippet}
+      {#snippet note()}
         Calendars kept here are data: saved as drafts, published, and followed by the schedules that bind them by name.
-      </span>
-    </FilterBar>
-
-    <ActiveFilters chips={activeChips} onClearAll={clearAllFilters} />
+      {/snippet}
+    </ListToolbar>
 
     {#snippet nameCell(calendar: CalendarListItem)}<a href={detailHref(calendar)}>{calendar.calendarName}</a>{/snippet}
     {#snippet scopeCell(calendar: CalendarListItem)}
@@ -186,13 +180,12 @@
         ? 'No calendar matches these filters. Clear a filter to see more.'
         : 'No catalog calendars yet. Save a draft to start one; a schedule binds it by name once a version is published.'}
       cells={{ calendarName: nameCell, jobNamespace: scopeCell, currentVersion: currentCell, latestVersion: latestCell, publishedAtUtc: publishedCell, modifiedAtUtc: modifiedCell, actions: actionsCell }}
-      rowClass={(calendar: CalendarListItem) => calendarRowState(calendar).rail}
+      rowClass={(calendar: CalendarListItem) => calendarRowState(calendar).tone}
       rowHint={(calendar: CalendarListItem) => calendarRowState(calendar).hint} />
   </div>
 </Page>
 
 <style>
-  .calendar-help { flex-basis: 100%; }
   .scope-badge { white-space: nowrap; }
   .create-form {
     display: grid;

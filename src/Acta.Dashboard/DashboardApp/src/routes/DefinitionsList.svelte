@@ -8,8 +8,8 @@
   import ActaGrid from '../components/grid/ActaGrid.svelte';
   import StatusBadge from '../components/StatusBadge.svelte';
   import RelativeTime from '../components/RelativeTime.svelte';
-  import FilterBar from '../components/FilterBar.svelte';
-  import ActiveFilters from '../components/ActiveFilters.svelte';
+  import ListToolbar from '../components/ListToolbar.svelte';
+  import Segmented from '../components/Segmented.svelte';
   import { setScope } from '../scope';
   import { createUrlFilters } from '../urlFilters.ts';
   import { parseTagTokens } from '../lib/tagTokens.ts';
@@ -37,7 +37,7 @@
   const initial = hashParams();
   // `name` is a server-side contains match on the definition name, independent of namespace.
   const filters = createUrlFilters({ name: 'name', status: 'status', tags: 'tags' }, { name: '', status: '', tags: '' });
-  const statuses = ['', 'active', 'retired'];
+  const statuses = [{ value: '', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'retired', label: 'Retired' }];
   let activeChips = $derived(
     [
       $scope ? { label: 'Namespace', value: $scope, onRemove: () => setScope('') } : null,
@@ -77,12 +77,17 @@
 <Page title="Definitions">
 
   <div class="panel fill">
-    <FilterBar>
-      <label>Status <select value={$filters.status} onchange={(event) => filters.patch({ status: event.currentTarget.value })}>{#each statuses as status}<option value={status}>{status || 'Any'}</option>{/each}</select></label>
-      <label>Name <input placeholder="name contains…" value={$filters.name} onchange={(event) => filters.patch({ name: event.currentTarget.value })} /></label>
-      <label>Tags <input placeholder="env:prod team" value={$filters.tags} onchange={(event) => filters.patch({ tags: event.currentTarget.value.trim() })} /></label>
-    </FilterBar>
-    <ActiveFilters chips={activeChips} onClearAll={() => { filters.clear(); setScope(''); }} />
+    <ListToolbar
+      search={{ label: 'Definition name', placeholder: 'name contains…', value: $filters.name, onChange: (name) => filters.patch({ name }) }}
+      chips={activeChips}
+      onClearAll={() => { filters.clear(); setScope(''); }}>
+      {#snippet choice()}
+        <Segmented label="Status" options={statuses} value={$filters.status} onChange={(status) => filters.patch({ status })} />
+      {/snippet}
+      {#snippet drawer()}
+        <label>Tags <input placeholder="env:prod team" value={$filters.tags} onchange={(event) => filters.patch({ tags: event.currentTarget.value.trim() })} /></label>
+      {/snippet}
+    </ListToolbar>
     {#snippet statusCell(def: DefinitionRow)}<StatusBadge status={def.status} />{/snippet}
     {#snippet nameCell(def: DefinitionRow)}<span class="def-cell"><a class="def-name" href={detailHref(def)} title={def.jobName}>{def.jobName}</a><a class="jobs-drill" href={jobsHref(def)} title="View this definition's jobs" aria-label="View this definition's jobs"><Icon name="chevron-right" /></a></span>{/snippet}
     {#snippet inputCell(def: DefinitionRow)}<span class="type-name" title={def.inputTypeName}>{displayFormatter.typeName(def.inputTypeName)}</span>{/snippet}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { type JobScheduleView } from '../../api.ts';
+  import ScheduleRelease from '../../components/ScheduleRelease.svelte';
   import ScheduleStatus from '../../components/ScheduleStatus.svelte';
   import ScheduleControls from '../../components/ScheduleControls.svelte';
   import RelativeTime from '../../components/RelativeTime.svelte';
@@ -34,7 +35,7 @@
         <div class="schedule-item">
           <div class="schedule-head">
             <a class="mono" href={routes.schedule(schedule.jobNamespace, schedule.jobName, schedule.scheduleName)}>{schedule.scheduleName}</a>
-            <ScheduleStatus status={schedule.status} pausedUntilUtc={schedule.pausedUntilUtc} />
+            <span><ScheduleStatus status={schedule.status} />{#if schedule.status === 'paused'}{' '}<ScheduleRelease pausedUntilUtc={schedule.pausedUntilUtc} />{/if}</span>
           </div>
           <dl class="schedule-meta">
             <div><dt>Expression</dt><dd class="mono">{schedule.expression}</dd></div>

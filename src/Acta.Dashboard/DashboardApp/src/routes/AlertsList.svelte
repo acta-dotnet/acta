@@ -13,8 +13,8 @@
   import StatusBadge from '../components/StatusBadge.svelte';
   import RelativeTime from '../components/RelativeTime.svelte';
   import CopyButton from '../components/CopyButton.svelte';
-  import FilterBar from '../components/FilterBar.svelte';
-  import ActiveFilters from '../components/ActiveFilters.svelte';
+  import ListToolbar from '../components/ListToolbar.svelte';
+  import Segmented from '../components/Segmented.svelte';
   import ConfirmAction from '../components/ConfirmAction.svelte';
   import { createUrlFilters } from '../urlFilters.ts';
   import { routes } from '../routes.ts';
@@ -38,8 +38,8 @@
 
   const severities = ['', 'info', 'warning', 'error', 'critical'];
   const states: { value: AlertStateBucket; label: string }[] = [
-    { value: 'unacknowledged', label: 'Unacknowledged (open)' },
-    { value: 'acknowledged', label: 'Acknowledged (open)' },
+    { value: 'unacknowledged', label: 'Unacknowledged' },
+    { value: 'acknowledged', label: 'Acknowledged' },
     { value: 'resolved', label: 'Resolved' }
   ];
   const initial = hashParams();
@@ -60,6 +60,8 @@
     { key: 'copy', header: '', class: 'mobile-hide' },
     { key: 'actions', header: '', class: 'col-actions' }
   ];
+  // A host that takes no actions has no column for them: empty, it would still take its room from the alert's title.
+  let shownColumns = $derived(canControlNow ? columns : columns.filter((column) => column.key !== 'actions'));
 
   // The state bucket is a required view selector (one of three), not a removable filter, so it stays
   // out of the chips; namespace scope and the severity floor are the removable ones.
@@ -75,8 +77,9 @@
     }
     return chips;
   });
+  // Not clear(): that would also reset the state shown, which is a view.
   function clearAllFilters() {
-    filters.clear();
+    filters.patch({ severity: '' });
     setScope('');
   }
 
@@ -115,26 +118,19 @@
 <Page title="Alerts">
 
   <div class="panel fill">
-    <FilterBar>
-      <label>
-        State
-        <select value={$filters.state} onchange={(event) => filters.patch({ state: event.currentTarget.value })}>
-          {#each states as s}
-            <option value={s.value}>{s.label}</option>
-          {/each}
-        </select>
-      </label>
-      <label>
-        Severity at least
-        <select value={$filters.severity} onchange={(event) => filters.patch({ severity: event.currentTarget.value })}>
-          {#each severities as s}
-            <option value={s}>{s === '' ? 'Any' : s}</option>
-          {/each}
-        </select>
-      </label>
-    </FilterBar>
-
-    <ActiveFilters chips={activeChips} onClearAll={clearAllFilters} />
+    <ListToolbar chips={activeChips} onClearAll={clearAllFilters}>
+      {#snippet choice()}
+        <Segmented label="State" options={states} value={$filters.state} onChange={(state) => filters.patch({ state })} />
+        <label>
+          Severity at least
+          <select class:on={!!$filters.severity} value={$filters.severity} onchange={(event) => filters.patch({ severity: event.currentTarget.value })}>
+            {#each severities as s}
+              <option value={s}>{s === '' ? 'Any' : s}</option>
+            {/each}
+          </select>
+        </label>
+      {/snippet}
+    </ListToolbar>
 
     {#if message}
       <div class="control-message {messageKind}" role="status">{message}</div>
@@ -175,7 +171,7 @@
       rowKey={(alert: AlertRow) => alert.alertRef}
       endpoint="alerts"
       mobileCards={true}
-      {columns}
+      columns={shownColumns}
       filters={() => ({ ...alertStateQuery(stateFilter), severityAtLeast: $filters.severity, jobNamespace: $scope })}
       rowFilter={(alert: AlertRow) => alertStateMatches(stateFilter, alert)}
       countMode={stateFilter === 'resolved' ? 'none' : 'on-demand'}

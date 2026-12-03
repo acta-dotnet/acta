@@ -87,27 +87,27 @@ export interface CalendarRowLike {
 }
 
 /**
- * What the list flags on a family's row: the rail's class, and the words its tooltip and a screen reader give it. A family
+ * What the list flags on a family's row: the class of its wash, and the words its tooltip and a screen reader give it. A family
  * that schedules bind but that has no current version is an error; a draft waiting to be published is pending.
  */
-export function calendarRowState(row: CalendarRowLike): { rail: '' | 'due' | 'trouble'; hint: string | null } {
+export function calendarRowState(row: CalendarRowLike): { tone: '' | 'due' | 'trouble'; hint: string | null } {
   if (row.currentVersion === null && row.dependentCount > 0) {
     const bound = row.dependentCount === 1 ? '1 bound schedule reports' : `${row.dependentCount} bound schedules report`;
     return {
-      rail: 'trouble',
+      tone: 'trouble',
       hint: `No current version: ${bound} evaluation errors, and a deploy that binds this calendar is refused. Publish a version to clear both.`
     };
   }
   if (row.latestStatus === 'draft') {
     return {
-      rail: 'due',
+      tone: 'due',
       hint:
         row.currentVersion === null
           ? `Draft v${row.latestVersion} waits to be published; no version is current yet.`
           : `Draft v${row.latestVersion} is newer than current v${row.currentVersion} and waits to be published.`
     };
   }
-  return { rail: '', hint: null };
+  return { tone: '', hint: null };
 }
 
 export type CalendarVerb = 'draft' | 'publish' | 'archive';

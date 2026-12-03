@@ -126,11 +126,12 @@
     padding: 4px 6px;
     border: 1px solid var(--line);
     border-radius: var(--radius-control);
-    background: var(--panel);
+    background-color: var(--panel);
     color: var(--ink);
     font: inherit;
     font-size: var(--text-sm);
   }
+  .preview-zone select { padding-right: 28px; }
   .preview-legend {
     margin: 0 0 8px;
     font-size: var(--text-sm);
