@@ -57,10 +57,11 @@ internal static class EntityRefCodec
 
     /// <summary>
     /// What a ref holds as its address: a ledger name as written, or a ledger ref, which outlives a rename, in its
-    /// rendered form, so two addresses of one ledger by ref are equal. Null for any other text.
+    /// rendered form, so two addresses of one ledger by ref are equal. Null for any other text. A ledger ref's length is
+    /// held first, so text with an address of its own never reaches the parser again.
     /// </summary>
     private static string? Address(string value) =>
         NameSyntax.IsLedgerName(value) ? value
-        : TryParse(LedgerRef.Prefix, value, out var byRef) ? Render(LedgerRef.Prefix, byRef)
+        : value.Length == LedgerRef.Prefix.Length + 32 && TryParse(LedgerRef.Prefix, value, out var byRef) ? Render(LedgerRef.Prefix, byRef)
         : null;
 }

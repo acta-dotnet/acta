@@ -174,6 +174,16 @@ public class JobRefTests
         Assert.Throws<FormatException>(() => JobRef.Parse(value));
     }
 
+    /// <summary>An address carries no address of its own, however long the chain: the parse answers false and nests no call.</summary>
+    [Fact]
+    public void A_chain_of_addresses_is_rejected_without_nesting()
+    {
+        var chain = GoldenRef + string.Concat(Enumerable.Repeat("@ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01", 100_000));
+
+        Assert.False(JobRef.TryParse(chain, out _));
+        Assert.Throws<ArgumentException>(() => new JobRef(GoldenGuid, chain[(GoldenRef.Length + 1)..]));
+    }
+
     /// <summary>The constructor holds a ledger to the name rule as written, so no ref holds an address that does not parse.</summary>
     [Theory]
     [InlineData("")]
