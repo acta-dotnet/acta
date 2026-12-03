@@ -82,19 +82,19 @@
     <div class="panel"><StateView {error} onRetry={() => detail.refetch()} /></div>
   {:else if worker}
     <section class="entity-summary" aria-label="Worker identity"><StatusBadge status={worker.status} /><a href={routes.namespace(worker.jobNamespace, { namespace: worker.jobNamespace })}>{worker.jobNamespace}</a><JobRef value={worker.workerRef} copy /></section>
+    <section class="focus-state" style={'--tone:var(--' + (worker.status === 'active' ? 'ok' : worker.status === 'dead' ? 'bad' : 'warn') + ')'} aria-label="Worker health">
+      <div class="focus-state-content">
+        <h2><Icon name="activity-log" />{worker.status === 'active' ? 'Worker healthy' : worker.status === 'dead' ? 'Worker is offline' : worker.status === 'draining' ? 'Worker is draining' : 'Worker stopped'}</h2>
+        <p>{workerStatusInterpretation(worker.status)}</p>
+        <div class="focus-facts"><span>Last heartbeat <RelativeTime value={worker.lastSeenAtUtc} /></span><span><strong>{displayFormatter.number(worker.maxConcurrentExecutors)}</strong> executor capacity</span></div>
+      </div>
+    </section>
     <DetailLayout>
       {#snippet related()}
         <a href={routes.namespace(worker.jobNamespace, { namespace: worker.jobNamespace })}>Namespace</a>
         <a href={routes.jobs({ namespace: worker.jobNamespace })}>Namespace jobs</a>
         <a href={routes.alerts({ namespace: worker.jobNamespace })}>Namespace alerts</a>
       {/snippet}
-      <section class="focus-state" style={'--tone:var(--' + (worker.status === 'active' ? 'ok' : worker.status === 'dead' ? 'bad' : 'warn') + ')'} aria-label="Worker health">
-        <div class="focus-state-content">
-          <h2><Icon name="activity-log" />{worker.status === 'active' ? 'Worker healthy' : worker.status === 'dead' ? 'Worker is offline' : worker.status === 'draining' ? 'Worker is draining' : 'Worker stopped'}</h2>
-          <p>{workerStatusInterpretation(worker.status)}</p>
-          <div class="focus-facts"><span>Last heartbeat <RelativeTime value={worker.lastSeenAtUtc} /></span><span><strong>{displayFormatter.number(worker.maxConcurrentExecutors)}</strong> executor capacity</span></div>
-        </div>
-      </section>
       <FocusDisclosure title="Technical details" hint="Process, runtime and dates">
         <DetailFacts facts={[
           { label: 'Host', value: worker.hostName, kind: 'mono' },

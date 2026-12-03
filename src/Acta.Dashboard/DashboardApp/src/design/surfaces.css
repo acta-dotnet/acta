@@ -23,8 +23,13 @@
 .entity-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: -8px 0 24px; font-size: var(--text-sm); }
 .entity-meta { color: var(--muted); overflow-wrap: anywhere; }
 .detail-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 16px; }
-.detail-main, .detail-supporting { display: grid; gap: 16px; min-width: 0; }
-.detail-main > .panel { margin-bottom: 0; }
+/* One frame for a detail page. Every section is a row of it, open or behind a disclosure, ruled off from the row
+   above by a hairline, so a page that gains or drops a section keeps its shape. A row's text starts at one edge:
+   a disclosure's chevron hangs before it. */
+.detail-main { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); }
+.detail-main > :is(.panel, .detail-panel, .focus-disclosure) { min-width: 0; margin: 0; border: solid var(--line-subtle); border-width: 1px 0 0; border-radius: 0; background: none; }
+.detail-main > :first-child { border-top-width: 0; }
+.detail-main > :is(.panel, .detail-panel) { padding: 20px 20px 22px 44px; }
 .detail-actions { position: relative; }
 .detail-actions > summary { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel); font-size: var(--text-sm); cursor: pointer; list-style: none; }
 .detail-actions > summary::-webkit-details-marker { display: none; }
@@ -32,22 +37,42 @@
 .detail-action-content { position: absolute; z-index: 25; top: calc(100% + 6px); right: 0; width: min(420px, calc(100vw - 44px)); max-height: 70dvh; overflow-y: auto; padding: 18px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); box-shadow: 0 8px 24px var(--shadow); display: grid; gap: 16px; }
 .detail-action-content .detail-panel { border: 0; padding: 0; }
 .detail-action-content h2 { font-size: var(--text-sm); color: var(--muted); }
-.detail-related { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 18px; padding-block: 8px; font-size: var(--text-sm); }
+/* Related pages are jump chips: outlined, quiet, each ending in an arrow that is no part of its name. */
+.detail-related { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; font-size: var(--text-micro); }
 .detail-related > span { color: var(--muted); }
-.detail-related nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.detail-related nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.detail-related nav a { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.detail-related nav a::after { content: '\2197' / ''; color: var(--muted); }
+.detail-related nav a:hover { border-color: var(--line-strong); background: var(--panel-subtle); color: var(--accent); text-decoration: none; }
 .detail-related-note { flex-basis: 100%; }
 .detail-related-note .detail-help { margin: 0; }
-.focus-disclosure { border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); min-width: 0; }
-.focus-disclosure > summary { display: flex; align-items: center; gap: 10px; padding: 17px 20px; cursor: pointer; list-style: none; font-size: var(--text-md); }
+.focus-disclosure { min-width: 0; }
+.focus-disclosure > summary { display: flex; align-items: center; gap: 4px 10px; min-height: 50px; padding: 6px 20px; cursor: pointer; list-style: none; font-size: var(--text-section); }
 .focus-disclosure > summary::-webkit-details-marker { display: none; }
-.focus-disclosure > summary:hover { color: var(--accent); }
+.focus-disclosure > summary:hover { background: var(--panel-subtle); }
+/* A ring outside a row would lie over the rows beside it and the frame's edge. */
+.focus-disclosure > summary:focus-visible { outline-offset: -2px; }
+/* The frame is not clipped, so what a body floats is never cut: the first and last summaries round their own corners. */
+.detail-main > .focus-disclosure:first-child > summary { border-radius: calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px) 0 0; }
+.detail-main > .focus-disclosure:last-child:not([open]) > summary { border-radius: 0 0 calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px); }
+.detail-main > .focus-disclosure:only-child:not([open]) > summary { border-radius: calc(var(--radius-panel) - 1px); }
 .focus-disclosure > summary > .ic { width: 14px; height: 14px; flex: none; color: var(--muted); }
 .focus-disclosure[open] > summary > .ic { transform: rotate(90deg); }
-.disclosure-title { font-weight: 500; }
-.disclosure-hint { margin-left: auto; color: var(--muted); font-size: var(--text-micro); text-align: right; }
-.focus-disclosure-body { padding: 0 20px 20px; display: grid; gap: 16px; min-width: 0; }
-.focus-disclosure-body > .panel, .focus-disclosure-body > .detail-panel { padding: 0; margin: 0; border: 0; background: transparent; }
-.focus-state { border: 1px solid var(--line); border-left: 3px solid var(--tone, var(--accent)); border-radius: var(--radius-panel); background: var(--panel); padding: 20px; display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; }
+.disclosure-title { font-family: var(--font-display); font-weight: 500; }
+.disclosure-hint { color: var(--muted); font-size: var(--text-micro); }
+.focus-disclosure-body { padding: 4px 20px 22px 44px; display: grid; gap: 16px; min-width: 0; }
+/* A row's padding spaces what it holds: a list of facts adds no room over itself, nor under itself where it ends the row. */
+.focus-disclosure-body .detail-readonly { margin-top: 0; }
+.focus-disclosure-body .detail-readonly:last-child { margin-bottom: 0; }
+/* Nothing inside a row is a box of its own: a section there is its heading and its content. */
+.focus-disclosure-body :is(.panel, .detail-panel) { padding: 0; margin: 0; border: 0; background: transparent; }
+/* A disclosure inside a row's body is a ruled line of that body, not a second frame. */
+.focus-disclosure-body > .focus-disclosure { border-top: 1px solid var(--line-subtle); }
+.focus-disclosure-body > .focus-disclosure > summary { min-height: 44px; padding-inline: 0; }
+.focus-disclosure-body > .focus-disclosure > .focus-disclosure-body { padding: 4px 0 4px 24px; }
+/* The state of the page's subject stands on the canvas behind a straight 2px rule in its tone: never a box, whose
+   rounded corners would bend the rule. */
+.focus-state { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; padding: 4px 0 4px 18px; border-left: 2px solid var(--tone, var(--line-strong)); }
 .focus-state-content { flex: 1; min-width: min(240px, 100%); }
 .focus-state h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--text-section); font-weight: 500; }
 .focus-state h2 .ic { color: var(--tone, var(--accent)); }
@@ -346,7 +371,8 @@ table.data td .badge:not(:first-child) { margin-left: 8px; }
   background: var(--panel-subtle);
   color: var(--muted);
 }
-.sql-drawer-actions { display: inline-flex; align-items: center; gap: 12px; }
+/* The sentence wraps on a narrow screen; the two controls keep their line. */
+.sql-drawer-actions { display: inline-flex; flex: none; align-items: center; gap: 12px; white-space: nowrap; }
 .sql-drawer-actions .iconly { padding: 5px; margin: -5px; border-color: transparent; background: none; color: var(--muted); }
 .sql-drawer pre {
   margin: 0;
@@ -808,11 +834,12 @@ button.timeline-steps-earlier:hover:not(:disabled) { color: var(--accent); }
   .page-head { align-items: flex-start; flex-wrap: wrap; }
   .page-head h1 { font-size: var(--text-mobile-title); }
   .entity-summary { align-items: center; }
-  .focus-state { padding: 16px; }
-  .focus-disclosure > summary { padding: 15px 16px; flex-wrap: wrap; }
-  .focus-disclosure-body { padding: 0 16px 16px; }
-  .disclosure-hint { font-size: var(--text-micro); }
+  .focus-state { padding: 2px 0 2px 14px; }
+  /* A narrow frame keeps its width for content: a row's text starts at the frame's edge, the chevron in line with it. */
+  .focus-disclosure > summary { padding: 8px 16px; flex-wrap: wrap; }
+  .focus-disclosure-body { padding: 2px 16px 16px; }
   .panel, .detail-panel { padding: 14px; }
+  .detail-main > :is(.panel, .detail-panel) { padding: 16px; }
   /* On a narrow screen each zone is a row of its own, its controls share the row's width, and the search takes one. */
   .toolbar-zone, .toolbar-zone.end { width: 100%; flex-wrap: wrap; }
   .toolbar-zone > * { flex: 1 1 auto; }
@@ -916,7 +943,7 @@ button.value-detail:hover:not(:disabled) { color: var(--accent); background: non
 .detail-actions[open] > summary > .ic { transform: rotate(90deg); }
 
 .copy .ic { width: 14px; height: 14px; }
-.focus-state + .detail-workspace { margin-top: 16px; }
+.focus-state + .detail-workspace { margin-top: 24px; }
 .focus-disclosure.hide-heading > .focus-disclosure-body > .detail-panel > h2:first-child { display: none; }
 
 /* ---------- Paper: an archival monograph laid on a desk ----------
@@ -935,7 +962,6 @@ button.value-detail:hover:not(:disabled) { color: var(--accent); background: non
 
 /* An exemption inside :where adds no weight: the shell's own link rules still outrank this one. */
 :root[data-theme='paper'] a:not(.primary-action):where(:not(.jobref)) { color: color-mix(in srgb, var(--accent) 55%, var(--ink)); }
-:root[data-theme='paper'] .detail-related a,
 :root[data-theme='paper'] p a {
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);

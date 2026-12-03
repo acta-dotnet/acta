@@ -214,13 +214,6 @@
     </div>
   {:else}
     <DetailLayout>
-      {#snippet supporting()}
-        <section class="detail-panel">
-          <h2>Notes</h2>
-          <p class="detail-help">With an idempotency key, a repeat with the same key returns the existing job instead of inserting a new one, and never rewrites its lane, key, or tags. Priority, delay, and lane default to the definition policy when left unset; a concurrency key lets one job per key run at a time; tags are stored with the job and filter the Jobs page.</p>
-        </section>
-      {/snippet}
-
       <section class="detail-panel">
         <h2>Job</h2>
         <p class="detail-help">Enqueue a new job. The namespace and job name identify a registered definition; the input is stored as raw JSON and handed to the job on its first attempt.</p>
@@ -360,9 +353,13 @@
         {#if message}
           <div class="control-message {messageKind}" role="status">
             {message}
-            {#if createdRef}<a href={createdHref}>Open job <span aria-hidden="true">-&gt;</span></a>{/if}
+            {#if createdRef}<a href={createdHref}>Open job</a>{/if}
           </div>
         {/if}
+      </section>
+      <section class="detail-panel">
+        <h2>Notes</h2>
+        <p class="detail-help">With an idempotency key, a repeat with the same key returns the existing job instead of inserting a new one, and never rewrites its lane, key, or tags. Priority, delay, and lane default to the definition policy when left unset; a concurrency key lets one job per key run at a time; tags are stored with the job and filter the Jobs page.</p>
       </section>
     </DetailLayout>
   {/if}

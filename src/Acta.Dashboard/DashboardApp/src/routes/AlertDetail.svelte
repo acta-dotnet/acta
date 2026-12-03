@@ -89,25 +89,25 @@
       <SeverityBadge severity={alert.severity} /><span class="badge {bucket === 'resolved' ? 'ok' : bucket === 'acknowledged' ? 'held' : 'warn'}">{bucket === 'resolved' ? 'Resolved' : bucket === 'acknowledged' ? 'Acknowledged' : 'Open'}</span>
       <a href={routes.namespace(alert.jobNamespace, { namespace: alert.jobNamespace })}>{alert.jobNamespace}</a><JobRef value={alert.alertRef} copy />
     </section>
+    <section class="focus-state" style={'--tone:var(--' + (bucket === 'resolved' ? 'ok' : 'bad') + ')'} aria-label="What happened">
+      <div class="focus-state-content">
+        <h2><Icon name={bucket === 'resolved' ? 'check' : 'warn'} />{bucket === 'resolved' ? 'Incident resolved' : bucket === 'acknowledged' ? 'Acknowledged and awaiting resolution' : 'Needs attention'}</h2>
+        <p>{alert.message}</p>
+        <div class="focus-facts"><span>Raised <RelativeTime value={alert.createdAtUtc} /></span><span><strong>{displayFormatter.number(alert.occurrenceCount)}</strong> {alert.occurrenceCount === 1 ? 'occurrence' : 'occurrences'}</span></div>
+      </div>
+      {#if canControlNow && (!alert.acknowledgedAtUtc || !alert.resolvedAtUtc)}
+        <div class="focus-inline-actions">
+          {#if !alert.acknowledgedAtUtc}<button disabled={busy} onclick={() => (confirming = 'acknowledge')}><Icon name="check" />Acknowledge</button>{/if}
+          {#if !alert.resolvedAtUtc}<button class="primary" disabled={busy} onclick={() => (confirming = 'resolve')}><Icon name="check" />Resolve</button>{/if}
+        </div>
+      {/if}
+      {#if message}<div class="control-message {messageKind}" role="status">{message}</div>{/if}
+    </section>
     <DetailLayout>
       {#snippet related()}
         {#if alert.jobRef}<a href={routes.job(alert.jobRef, { namespace: alert.jobNamespace })}>Subject job</a>{/if}
         <a href={routes.namespace(alert.jobNamespace, { namespace: alert.jobNamespace })}>Namespace</a><a href={routes.alerts({ namespace: alert.jobNamespace })}>Namespace alerts</a>
       {/snippet}
-      <section class="focus-state" style={'--tone:var(--' + (bucket === 'resolved' ? 'ok' : 'bad') + ')'} aria-label="What happened">
-        <div class="focus-state-content">
-          <h2><Icon name={bucket === 'resolved' ? 'check' : 'warn'} />{bucket === 'resolved' ? 'Incident resolved' : bucket === 'acknowledged' ? 'Acknowledged and awaiting resolution' : 'Needs attention'}</h2>
-          <p>{alert.message}</p>
-          <div class="focus-facts"><span>Raised <RelativeTime value={alert.createdAtUtc} /></span><span><strong>{displayFormatter.number(alert.occurrenceCount)}</strong> {alert.occurrenceCount === 1 ? 'occurrence' : 'occurrences'}</span></div>
-        </div>
-        {#if canControlNow && (!alert.acknowledgedAtUtc || !alert.resolvedAtUtc)}
-          <div class="focus-inline-actions">
-            {#if !alert.acknowledgedAtUtc}<button disabled={busy} onclick={() => (confirming = 'acknowledge')}><Icon name="check" />Acknowledge</button>{/if}
-            {#if !alert.resolvedAtUtc}<button class="primary" disabled={busy} onclick={() => (confirming = 'resolve')}><Icon name="check" />Resolve</button>{/if}
-          </div>
-        {/if}
-        {#if message}<div class="control-message {messageKind}" role="status">{message}</div>{/if}
-      </section>
       <FocusDisclosure title="Delivery" hint={alert.deliveryStatus + ' · ' + alert.channelName} open={alert.deliveryStatus !== 'delivered'}>
         <dl class="detail-readonly detail-readonly-grid">
           <div><dt>Status</dt><dd><StatusBadge status={alert.deliveryStatus} /></dd></div>

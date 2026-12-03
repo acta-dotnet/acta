@@ -11,7 +11,7 @@ The approved visual and interactive reference prototype lives at `site/prototype
 Acta should feel calm, technically precise, modern, and readable. Focus is the dashboard's interface model, with clear hierarchy, contextual actions, full-width detail pages, and information revealed when needed.
 
 - Use flat surfaces, fine borders, and restrained depth.
-- Use a hybrid surface model: crisp single-layer visual panels on Overview, main list grids, and Definition Detail (uniform bordered disclosure stack for `Effective policy`, `Performance`, `Policy overrides`, `Contract`, `Tags`, `Change history`, and `Metadata`), paired with flat book-page horizontal hairlines on Job Detail and investigation pages so structure stays scannable without visual clutter.
+- Use one surface model: crisp single-layer visual panels on Overview and main list grids, and on every detail page one bordered frame whose rows are that page's sections (see Focus detail pages), so structure stays scannable without visual clutter.
 - Draw status banners and verdicts with a flat straight 2px vertical semantic rule directly on the canvas — never thick `border-left` rules on rounded boxes or left-edge inset bars on table rows, which curve awkwardly at rounded corners.
 - Keep typographic weight calm: 400 for body copy and 500 for headings, labels, and metric figures.
 - Give status, the current problem, and the relevant next action the strongest hierarchy.
@@ -66,10 +66,13 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 
 ## Focus detail pages
 
-- Use one full-width content column (no narrow `max-width` cap) laid out as a flat book-page sheet on Job Detail and investigation screens (flush-left text and stacked full-width disclosures separated by crisp 1px horizontal rules), while Definition Detail groups every focus area (`Effective policy`, `Performance`, `Policy overrides`, `Contract`, `Tags`, `Change history`, `Metadata`) into one uniform bordered disclosure stack (`framed` layout) so none reads as visually different from its siblings.
+- Use one full-width content column (no narrow `max-width` cap). Every detail page, Job Detail included, is built the same way: its sections are the rows of one bordered frame, ruled off from each other by hairlines. A row is a section that is always open or a named disclosure, and no section draws a box of its own, inside a row or outside the frame. A page that gains or drops a section keeps its shape. A page that is loading, was not found or could not be read has no frame: one panel says so.
+- Definition Detail's rows are `Effective policy` and `Performance`, both open until closed, then `Policy overrides`, `Tags`, `Change history`, and `Metadata`, which holds the contract, so none reads as visually different from its siblings.
+- A page that is one form (Enqueue job, Register tenant) is the same frame: the form is an open row, and the note on what sending it does is an open row under it, read with the form and never behind a disclosure.
+- A row's text starts at one edge: a disclosure's chevron hangs before its title, its hint follows the title, and an open section's heading stands where a title would. On a narrow screen the edge is the frame's own: a section's content and a disclosure's chevron start there, and only a disclosure's title stands after its chevron. A disclosure inside a row's body is a ruled line of that body, not a second frame. The frame is not clipped, so a card that a row floats is never cut, and a summary's focus ring lies inside its row.
 - Show the entity name once as the page heading.
 - Put status, scope, and a compact reference directly under the heading.
-- Present the current state or problem before secondary facts, framed by a straight 2px vertical semantic rule rather than a boxed card.
+- Present the current state or problem before secondary facts, framed by a straight 2px vertical semantic rule rather than a boxed card. It stands on the canvas above the frame, never as a row of it.
 - Keep a relevant primary action beside the state when one applies.
 - Put secondary and destructive actions in a compact Actions menu in the page header. Preserve confirmations and audit-reason requirements.
 - Hide action controls that do not apply or that the operator cannot use. Once an operator could act on a page, keep its controls mounted, so a request refused by a revoked permission still shows its message.
@@ -80,7 +83,7 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 - Use named disclosures for activity, stored data, tags, policy editing, metadata, and technical details.
 - Tags are a disclosure of their own on every entity page, just before the technical details, with the tag count as its hint. Operators label and find work by them, so they never hide among identifiers. Leave the disclosure out when the entity has no tags and the operator cannot add one.
 - Render schedules, checkpoints, lineage, and bindings only when relevant data exists.
-- Keep related links as a compact footer row of subtle outlined jump chips with trailing diagonal arrows (`↗`).
+- Keep related links as a compact footer row of subtle outlined jump chips with trailing diagonal arrows (`↗`). The arrow is drawn, not written: it is no part of a link's name.
 - Keep explanatory copy close to the control or fact it explains.
 - A choice among a few views is a row of native radio inputs drawn as one joined, bordered control and named by its visible label. The chosen one carries weight, a tint, and an underline, so the choice never rests on colour alone.
 - Avoid large circular status emblems and repeated status panels.
@@ -153,7 +156,7 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 ## Other detail screens
 
 - Schedules emphasize their expression, time zone, current state, and next occurrence. A paused schedule's status is the badge alone, and its release (`resumes` and the time, or `until resumed`) stands once, where the next occurrence would. Advanced delivery policy and editing use disclosures. An active schedule whose evaluation is past due by more than the Overview's schedule-lag envelope leads with "Overdue for evaluation".
-- Calendars emphasize the shown definition and forecast. Keep version navigation compact and show bound schedules when present.
+- Calendars emphasize the shown definition and forecast. Keep version navigation compact and show bound schedules when present. The state says which version is current, or in the warning tone that none is, and, where the shown version is a draft the operator may publish, what the publication changes and the `Publish` action under it. The forecast marks a window the shown version adds or removes with the word (`added`, `removed`) at the row's end, so the mark never rests on colour; the row is tinted as a flagged row is, with no edge bar, and a removed window's time is struck through. Where no version is current nothing is marked: every window would be.
 - Definitions emphasize effective policy and recent performance. Place the full override editor, contract, and supporting metadata behind disclosures. A retention of 2,147,483,647 seconds, what `JobRetention = "never"` stores, reads "never".
 - Workers emphasize health, heartbeat, and execution capacity. Keep process identity, exact audit times, and runtime versions in technical details.
 - Alerts emphasize the incident and acknowledgment or resolution. Show delivery problems clearly and keep routine delivery metadata secondary.
@@ -163,7 +166,7 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 
 - Preserve filtering, sorting, paging, selection, virtualization, bulk controls, export, and navigation behavior.
 - Use a calm 2-zone single-row toolbar above list grids: direct segmented status buttons on the left (e.g. `All | Failed | Executing | Ready | Paused | Succeeded` plus a compact `More…` picker for rarer statuses on Jobs; `All | Active | Retired` on Definitions) and a right-aligned search/jump input plus quiet `Filters` and `View SQL` toggles on the right. Every list carries `Filters`.
-- Tuck secondary filters (such as correlation ID, tags, and idempotency key lookup) into an expandable drawer under the toolbar triggered by `Filters`, and reveal the live-formatted operator-view SQL query in a recessed monospace drawer triggered by `View SQL` with `Copy SQL` and close (`×`) controls (shared across Jobs, Events, Schedules, and Calendars) instead of a bare copy icon.
+- Tuck secondary filters (such as correlation ID, tags, and idempotency key lookup) into an expandable drawer under the toolbar triggered by `Filters`, and reveal the live-formatted operator-view SQL query in a recessed monospace drawer triggered by `View SQL` with `Copy SQL` and close (`×`) controls (shared across Jobs, Events, Schedules, and Calendars) instead of a bare copy icon. On a narrow screen the drawer's sentence wraps and its two controls keep one line.
 - The search input filters by the list's name, and on Jobs it opens a pasted job ref instead: the one place a ref is pasted. The Jobs drawer's `Idempotency key` field looks a key up and opens its job, and takes nothing else. The filters in force stand as chips in the `Filters` drawer, under its fields, each removing its own filter, with the one `Clear all` and `Copy link`; with none in force the drawer says so.
 - A choice a list is never without is not a filter: Alerts' state, which has no `All`, and Schedules' `Live` or `All` are not counted on the toggle, have no chip, and `Clear all` leaves them as chosen. What can be taken away is a filter, the Jobs `View` that a navigation link sets among them.
 - Only the `Filters` toggle shows or hides filters. A choice made in the row, a scope picked, or an address that carries filters opens nothing and moves no row of the table: the toggle lights and carries the count of every filter in force, the scope among them.

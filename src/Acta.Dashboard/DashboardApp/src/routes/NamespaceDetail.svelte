@@ -203,23 +203,22 @@
     </section>
 
     {@const currentNamespace = namespace}
+    <section class="focus-state" style={'--tone:var(--' + (currentNamespace.status === 'active' ? 'ok' : 'warn') + ')'} aria-label="Current availability">
+      <div class="focus-state-content">
+        <h2><Icon name={currentNamespace.status === 'active' ? 'check' : 'pause'} />{currentNamespace.status === 'active' ? 'Active and accepting enqueue requests' : 'Suspended for new enqueue requests'}</h2>
+        {#if currentNamespace.description}<p>{currentNamespace.description}</p>{/if}
+        {#if currentNamespace.ownerTeam}<div class="focus-facts"><span>Owner <strong>{currentNamespace.ownerTeam}</strong></span></div>{/if}
+        {#if systemNamespace}<p class="detail-help">The system namespace is always available and has no operator lifecycle controls.</p>{/if}
+        {#if statusMessage}<div class="control-message {statusMessageKind}" role="status">{statusMessage}</div>{/if}
+      </div>
+      {#if canControlNow && currentNamespace.status === 'suspended'}<button class="primary" disabled={statusMutation.isPending} onclick={() => (confirming = 'resume')}>Resume namespace</button>{/if}
+    </section>
     <DetailLayout>
       {#snippet related()}
         <a href={jobsHref}>Jobs</a>
         <a href={routes.workers({ namespace: currentNamespace.jobNamespace })}>Workers</a>
         <a href={routes.alerts({ namespace: currentNamespace.jobNamespace })}>Alerts</a>
       {/snippet}
-
-      <section class="focus-state" style={'--tone:var(--' + (currentNamespace.status === 'active' ? 'ok' : 'warn') + ')'} aria-label="Current availability">
-        <div class="focus-state-content">
-          <h2><Icon name={currentNamespace.status === 'active' ? 'check' : 'pause'} />{currentNamespace.status === 'active' ? 'Active and accepting enqueue requests' : 'Suspended for new enqueue requests'}</h2>
-          {#if currentNamespace.description}<p>{currentNamespace.description}</p>{/if}
-          {#if currentNamespace.ownerTeam}<div class="focus-facts"><span>Owner <strong>{currentNamespace.ownerTeam}</strong></span></div>{/if}
-          {#if systemNamespace}<p class="detail-help">The system namespace is always available and has no operator lifecycle controls.</p>{/if}
-          {#if statusMessage}<div class="control-message {statusMessageKind}" role="status">{statusMessage}</div>{/if}
-        </div>
-        {#if canControlNow && currentNamespace.status === 'suspended'}<button class="primary" disabled={statusMutation.isPending} onclick={() => (confirming = 'resume')}>Resume namespace</button>{/if}
-      </section>
 
       <FocusDisclosure hideHeading={true} title="Edit details" hint="Human context and audit note">
       <section class="detail-panel">

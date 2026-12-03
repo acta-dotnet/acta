@@ -280,9 +280,9 @@
   let lifecycleText = $derived.by(() => {
     if (!family || !shownState) return '';
     if (family.currentVersion === null) {
-      return 'No current version. A schedule bound to this calendar reports evaluation errors until one is published, and a deploy that binds it is refused.';
+      return 'A schedule bound to this calendar reports evaluation errors until a version is published, and a deploy that binds it is refused.';
     }
-    return `Version ${family.currentVersion} is current: a new binding follows it, and the next publication retimes every bound schedule.`;
+    return 'A new binding follows it, and the next publication retimes every bound schedule.';
   });
   let publishBody = $derived.by(() => {
     if (!family) return '';
@@ -362,44 +362,41 @@
       {/if}
     </section>
 
-    <DetailLayout>
-
-        <section class="detail-panel focus-calendar-state" aria-label="Calendar status">
-          <h2>Current state</h2>
-          {#if family && shownState}
-            <p>{lifecycleText}</p>
-            {#if shownState.shownIsDraft}
-              <p class="detail-help">Version {family.shownVersion} is a draft: no schedule follows it until it is published.</p>
-            {/if}
-            {#if shownState.canPublish}
-              <ul class="publish-impact" aria-label="What publishing changes">
-                <li>{impactText ?? 'Counting the bound schedules...'}</li>
-                {#if forecastText}<li>{forecastText}</li>{/if}
-              </ul>
-              {#if impact.overdue > 0}
-                <fieldset class="overdue-choice">
-                  <legend>{impact.overdue} bound {impact.overdue === 1 ? 'schedule holds' : 'schedules hold'} an overdue occurrence</legend>
-                  <label><input type="radio" bind:group={overdueDecision} value="refuse" /> Refuse the publication until they drain</label>
-                  <label><input type="radio" bind:group={overdueDecision} value="skip" /> Skip them, each audited</label>
-                </fieldset>
-              {/if}
-            {/if}
-            {#if editing}
-              <p class="detail-help" id="calendar-editing-note">Editing a new draft for version {expectedLatest + 1}. Save or cancel this draft before publishing a saved version.</p>
-            {/if}
-            <div class="control-row">
-              {#if shownState.canPublish}
-                <button class="primary" disabled={busy || editing} aria-describedby={editing ? 'calendar-editing-note' : undefined} onclick={() => (confirming = 'publish')}><Icon name="check" />Publish version {family.shownVersion}</button>
-              {/if}
-
-            </div>
-
-          {:else}
-            <p>A new family: its first saved version is a draft, published from here once it reads right.</p>
+    <section class="focus-state" style={family ? '--tone:var(--' + (family.currentVersion === null ? 'warn' : 'ok') + ')' : undefined} aria-label="Calendar status">
+      <div class="focus-state-content">
+        {#if family && shownState}
+          <h2><Icon name={family.currentVersion === null ? 'warn' : 'check'} />{family.currentVersion === null ? 'No version is current' : `Version ${family.currentVersion} is current`}</h2>
+          <p>{lifecycleText}</p>
+          {#if shownState.shownIsDraft}
+            <p class="detail-help">Version {family.shownVersion} is a draft: no schedule follows it until it is published.</p>
           {/if}
-        </section>
+          {#if shownState.canPublish}
+            <ul class="publish-impact" aria-label="What publishing changes">
+              <li>{impactText ?? 'Counting the bound schedules...'}</li>
+              {#if forecastText}<li>{forecastText}</li>{/if}
+            </ul>
+            {#if impact.overdue > 0}
+              <fieldset class="overdue-choice">
+                <legend>{impact.overdue} bound {impact.overdue === 1 ? 'schedule holds' : 'schedules hold'} an overdue occurrence</legend>
+                <label><input type="radio" bind:group={overdueDecision} value="refuse" /> Refuse the publication until they drain</label>
+                <label><input type="radio" bind:group={overdueDecision} value="skip" /> Skip them, each audited</label>
+              </fieldset>
+            {/if}
+          {/if}
+          {#if editing}
+            <p class="detail-help" id="calendar-editing-note">Editing a new draft for version {expectedLatest + 1}. Save or cancel this draft before publishing a saved version.</p>
+          {/if}
+          {#if shownState.canPublish}
+            <div class="control-row"><button class="primary" disabled={busy || editing} aria-describedby={editing ? 'calendar-editing-note' : undefined} onclick={() => (confirming = 'publish')}><Icon name="check" />Publish version {family.shownVersion}</button></div>
+          {/if}
+        {:else}
+          <h2>A new family</h2>
+          <p>Its first saved version is a draft, published from here once it reads right.</p>
+        {/if}
+      </div>
+    </section>
 
-
+    <DetailLayout>
 
       {#snippet related()}
         <a href={routes.schedules({ namespace: $scope })}>Schedules</a>
@@ -595,15 +592,9 @@
     margin-bottom: 6px;
   }
   .definition-head h2 { margin: 0; }
-  /* What a publication changes sits on the button's own panel, so it is read before the click. */
-  .publish-impact {
-    margin: 0 0 12px;
-    padding: 8px 12px;
-    border-left: 3px solid var(--accent);
-    background: var(--panel-subtle);
-    list-style: none;
-    font-size: var(--text-sm);
-  }
+  /* What a publication changes stands over its button, behind the state's rule, so it is read before the click. */
+  .publish-impact { margin: 12px 0 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+  .focus-state .control-row { margin: 12px 0 0; }
   .publish-impact li + li { margin-top: 4px; color: var(--muted); }
   .archive-hold { margin: 8px 0 0; }
   .editor-modes {
@@ -667,7 +658,7 @@
   .link-button:hover:not(:disabled) { color: var(--accent); }
   .definition-actions { margin-top: 12px; margin-bottom: 0; }
   .overdue-choice {
-    margin: 0 0 12px;
+    margin: 12px 0 0;
     padding: 8px 12px;
     border: 1px solid var(--warn);
     border-radius: var(--radius-control);

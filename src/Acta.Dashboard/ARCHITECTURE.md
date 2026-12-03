@@ -21,7 +21,7 @@ src/
 │   ├── tokens.css          # 4 themes (Graphite, Midnight, Light, Paper), 6 accents, density/type tokens
 │   ├── base.css            # Reset, typography, focus rings, themed <select> chevrons
 │   ├── shell.css           # Fixed full-height sidebar, icon rail, host notice strip, context row, main canvas, mobile drawer
-│   ├── surfaces.css        # Panels, flat book-page sheets, 2px status rules, tables, toolbars, drawers
+│   ├── surfaces.css        # Panels, the detail frame and its rows, 2px status rules, tables, toolbars, drawers
 │   └── appearance.svelte.ts# Theme, accent, text size, table density, timestamps persistence
 │
 ├── data/               # Pure TypeScript transport, cache, routing & DTOs (zero .svelte imports)
@@ -37,7 +37,7 @@ src/
 │   ├── ListToolbar.svelte  # 2-zone bar: status segments left; search + Filters + View SQL toggles right
 │   ├── SqlQueryDrawer.svelte # Collapsible recessed monospace SQL preview + Copy SQL + close
 │   ├── DataGrid.svelte     # Keyset virtualized table + anchored bottom pager
-│   ├── DetailShell.svelte  # Supports 'flat' (Job Detail) and 'framed' (Definition Detail) layouts
+│   ├── DetailShell.svelte  # One framed layout for every detail screen, Job Detail included
 │   ├── FocusDisclosure.svelte
 │   ├── StatusDot.svelte
 │   ├── RefLink.svelte
@@ -87,7 +87,7 @@ Before wiring Multi-Ledger screens, remove the single-ledger assumptions in `api
 
 ### 5. Convention-Driven List & Detail Composition
 - **`ListToolbar` + `SqlQueryDrawer`:** replace duplicated `FilterBar` + `ActiveFilters` + icon-only `CopyButton` SQL wiring across `Jobs`, `Definitions`, `Events`, `Alerts`, `Schedules`, and `Calendars` with one declarative 2-zone toolbar (segmented status buttons left, search + expandable `Filters` drawer + collapsible `View SQL` drawer right).
-- **`DetailShell`:** unify detail header, identity strip, straight `2px` status verdict banner, freshness/actions, and error/loading handling across entity detail screens, supporting both `flat` (Job Detail book-page hairlines) and `framed` (Definition Detail uniform bordered disclosure stack) modes.
+- **`DetailShell`:** unify detail header, identity strip, straight `2px` status verdict banner, freshness/actions, and error/loading handling across entity detail screens, in one framed mode: every section of a loaded page is a row of one bordered frame, Job Detail included. The frame is shared today, in `surfaces.css` and `DetailLayout.svelte`; the header, identity strip, state, and error and loading handling are still each screen's own.
 - **Break down oversized multi-concern views:** split `CalendarDetail.svelte` (~680 LOC) and `QuickSearch.svelte` (~440 LOC) into focused subfolders matching `job-detail/` and `definition-detail/`.
 
 ### 6. One TypeScript & Svelte 5 Reactivity Standard
@@ -99,5 +99,5 @@ Before wiring Multi-Ledger screens, remove the single-ledger assumptions in `api
 Keep the build and all test suites green at every step (no big-bang rewrite):
 
 1. **Ledger-aware `data/` layer:** split `api.ts` into `data/{client,types,query,endpoints}`, prefix all cache keys with ledger identity, and separate host session errors from per-ledger faults.
-2. **Declarative `ui/` primitives & screen slim-down:** introduce `ListToolbar`, `SqlQueryDrawer`, and `DetailShell`; port Jobs, Definitions, Events, Alerts, Schedules, Calendars, Job Detail (compact `Diagram`-first + single-line `Waterfall`), and Definition Detail (uniform bordered disclosure stack); split `CalendarDetail` and `QuickSearch`.
+2. **Declarative `ui/` primitives & screen slim-down:** introduce `ListToolbar`, `SqlQueryDrawer`, and `DetailShell`; port Jobs, Definitions, Events, Alerts, Schedules, Calendars, Job Detail (compact `Diagram`-first + single-line `Waterfall`), and Definition Detail, each in the one framed layout; split `CalendarDetail` and `QuickSearch`.
 3. **Multi-Ledger UI:** add `GlobalOverview`, 2-column Ledger Selector popover, icon-only `17px` earth root breadcrumb (`🌐 / EU · Frankfurt eu`), and `@ledger` / bare-UUID search.

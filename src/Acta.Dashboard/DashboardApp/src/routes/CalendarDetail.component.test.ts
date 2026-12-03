@@ -86,6 +86,8 @@ describe('CalendarDetail saved version', () => {
     await screen.findByRole('heading', { name: 'Version 2 definition' });
     const definition = screen.getByRole('region', { name: 'Definition' });
 
+    expect(within(screen.getByRole('region', { name: 'Calendar status' })).getByRole('heading', { name: 'Version 1 is current' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Calendar status' }).style.getPropertyValue('--tone')).toBe('var(--ok)');
     expect(definition.querySelectorAll('input, select, textarea')).toHaveLength(0);
     expect(definition.textContent).toContain('09:00 to 17:00');
     expect(within(definition).getByText('UTC')).toBeTruthy();
@@ -217,5 +219,8 @@ describe('CalendarDetail archive', () => {
 
     expect(screen.queryByRole('button', { name: 'Archive calendar' })).toBeNull();
     expect(screen.getByText('No current version')).toBeTruthy();
+    // The state says it in the warning tone: a bound schedule cannot be evaluated.
+    expect(within(screen.getByRole('region', { name: 'Calendar status' })).getByRole('heading', { name: 'No version is current' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Calendar status' }).style.getPropertyValue('--tone')).toBe('var(--warn)');
   });
 });

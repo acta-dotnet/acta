@@ -33,6 +33,8 @@
   let diff = $derived(preview ? forecastDiff(preview, limit) : { candidate: [], current: [], added: new Set<string>(), removed: new Set<string>(), span: 0 });
   let candidate = $derived(diff.candidate);
   let current = $derived(diff.current);
+  // With no current version to stand beside, every window would be new: a list whose every row is marked marks none.
+  let added = $derived(hasCurrent ? diff.added : new Set<string>());
 
   const stamp = (at: string) => displayFormatter.rowTimestampInZone(at, displayZone);
 </script>
@@ -92,13 +94,14 @@
                   {stamp(entry.startUtc)}{#if !occurrence}<span class="dim">{' to '}</span>{entry.endUtc ? stamp(entry.endUtc) : 'open'}{/if}
                 </span>
                 <span class="dim preview-run-relative"><RelativeTime value={entry.startUtc} distance /></span>
+                {#if marks.has(entry.key)}<span class="preview-run-mark">{markClass}</span>{/if}
               </li>
             {/each}
           </ol>
         {/if}
       </div>
     {/snippet}
-    {@render column(`Version ${preview.version}`, candidate, diff.added, 'added', occurrence ? 'No upcoming occurrences: the calendar is exhausted.' : 'No window ahead: the calendar is closed.')}
+    {@render column(`Version ${preview.version}`, candidate, added, 'added', occurrence ? 'No upcoming occurrences: the calendar is exhausted.' : 'No window ahead: the calendar is closed.')}
     {#if hasCurrent}
       {@render column(`Current version ${preview.currentVersion}`, current, diff.removed, 'removed', 'Nothing ahead on the current version.')}
     {/if}
@@ -163,11 +166,13 @@
     gap: 4px 12px;
     padding: 4px 6px;
     border-bottom: 1px solid var(--line);
-    border-left: 3px solid transparent;
   }
   .preview-runs li:last-child { border-bottom: none; }
-  .preview-runs li.added { border-left-color: var(--ok); background: color-mix(in srgb, var(--badge-ok-bg) 60%, transparent); }
-  .preview-runs li.removed { border-left-color: var(--bad); background: color-mix(in srgb, var(--badge-bad-bg) 60%, transparent); text-decoration: line-through; text-decoration-color: var(--bad); }
+  .preview-runs li.added { background: color-mix(in srgb, var(--badge-ok-bg) 60%, transparent); }
+  .preview-runs li.removed { background: color-mix(in srgb, var(--badge-bad-bg) 60%, transparent); }
+  .preview-runs li.removed > :not(.preview-run-mark) { text-decoration: line-through; text-decoration-color: var(--bad); }
+  /* The word is the mark: the tint only leads the eye to it. */
+  .preview-run-mark { margin-left: auto; font-weight: 500; }
   .preview-run-time { min-width: 19ch; }
   @media (max-width: 760px) {
     .preview-columns { grid-template-columns: minmax(0, 1fr); }

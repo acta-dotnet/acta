@@ -246,13 +246,6 @@
 
   {#if creating}
     <DetailLayout>
-      {#snippet supporting()}
-        <section class="detail-panel">
-          <h2>What happens next</h2>
-          <p class="detail-help">The tenant is registered as active. Open its detail view to edit details or suspend enqueue access.</p>
-        </section>
-      {/snippet}
-
       <section class="detail-panel">
         <h2>Registration</h2>
         <p class="detail-help">Create the stable tenant identity used by enqueue requests. Display details can be added afterward.</p>
@@ -278,9 +271,13 @@
         {#if registerMessage}
           <div class="control-message {registerMessageKind}" role="status">
             {registerMessage}
-            {#if createdName}<a href={createdHref}>Open tenant <span aria-hidden="true">→</span></a>{/if}
+            {#if createdName}<a href={createdHref}>Open tenant</a>{/if}
           </div>
         {/if}
+      </section>
+      <section class="detail-panel">
+        <h2>What happens next</h2>
+        <p class="detail-help">A new tenant starts active. A name that is already registered is left as it is: open the tenant to see its status, edit its details, or suspend its enqueue access.</p>
       </section>
     </DetailLayout>
   {:else if loading || error || !tenant}
@@ -294,21 +291,20 @@
     </section>
 
     {@const currentTenant = tenant}
+    <section class="focus-state" style={'--tone:var(--' + (currentTenant.status === 'active' ? 'ok' : 'warn') + ')'} aria-label="Current availability">
+      <div class="focus-state-content">
+        <h2><Icon name={currentTenant.status === 'active' ? 'check' : 'pause'} />{currentTenant.status === 'active' ? 'Active and accepting enqueue requests' : 'Suspended for new enqueue requests'}</h2>
+        {#if currentTenant.description}<p>{currentTenant.description}</p>{/if}
+        {#if statusMessage}<div class="control-message {statusMessageKind}" role="status">{statusMessage}</div>{/if}
+
+      </div>
+      {#if canControlNow && currentTenant.status === 'suspended'}<button class="primary" disabled={statusMutation.isPending} onclick={() => (confirming = 'resume')}>Resume tenant</button>{/if}
+    </section>
     <DetailLayout>
       {#snippet related()}
         <a href={jobsHref}>Jobs</a>
         <a href={eventsHref}>Events</a>
       {/snippet}
-
-      <section class="focus-state" style={'--tone:var(--' + (currentTenant.status === 'active' ? 'ok' : 'warn') + ')'} aria-label="Current availability">
-        <div class="focus-state-content">
-          <h2><Icon name={currentTenant.status === 'active' ? 'check' : 'pause'} />{currentTenant.status === 'active' ? 'Active and accepting enqueue requests' : 'Suspended for new enqueue requests'}</h2>
-          {#if currentTenant.description}<p>{currentTenant.description}</p>{/if}
-          {#if statusMessage}<div class="control-message {statusMessageKind}" role="status">{statusMessage}</div>{/if}
-
-        </div>
-        {#if canControlNow && currentTenant.status === 'suspended'}<button class="primary" disabled={statusMutation.isPending} onclick={() => (confirming = 'resume')}>Resume tenant</button>{/if}
-      </section>
 
       <FocusDisclosure hideHeading={true} title="Edit details" hint="Human context and audit note">
       <section class="detail-panel">

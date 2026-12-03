@@ -243,27 +243,12 @@
     </section>
     {#if retireMessage}<div class="control-message {retireMessageKind}" role="status">{retireMessage}</div>{/if}
 
-    <DetailLayout supportingHint="Contract and version">
+    <DetailLayout>
       {#snippet related()}
         <a href={jobsHref(def)}>Jobs</a>
       {/snippet}
 
-      {#snippet supporting()}
-        <section class="detail-panel">
-          <h2>Contract</h2>
-          <dl class="detail-readonly">
-            <div><dt>Input</dt><dd class="mono">{def.inputTypeName ?? '·'}</dd></div>
-            <div><dt>Result</dt><dd class="mono">{def.resultTypeName ?? '·'}</dd></div>
-            <div><dt>Introduced in</dt><dd class="mono">{def.createdDeploymentVersion ?? '·'}</dd></div>
-            <div><dt>Version</dt><dd class="mono">{def.version}</dd></div>
-            <!-- Code-owned like the contract: what a [Schedule] on this definition delivers, and what a firing that
-                 fails for good does to its schedules. -->
-            <div><dt>Scheduled delivery</dt><dd>{def.scheduledDelivery}</dd></div>
-            <div><dt>Failed firing</dt><dd>{def.firingFailurePolicy}</dd></div>
-          </dl>
-        </section>
-      {/snippet}
-
+      <FocusDisclosure hideHeading={true} title="Effective policy" hint="Defaults with overrides applied" open={true}>
       <section class="detail-panel" aria-label="Effective policy">
         <h2>Effective policy</h2>
         {#if def.descriptionEffective}<p class="focus-context">{def.descriptionEffective}</p>{/if}
@@ -273,6 +258,7 @@
           {/each}
         </dl>
       </section>
+      </FocusDisclosure>
 
       <FocusDisclosure title="Performance" hint="Durations, failure rate and deployments" open={true} lazy={true}>
         <DefinitionPerformancePanel
@@ -329,6 +315,21 @@
 
       <TagEditor path={definitionPath + '/tags'} permission={Permission.admin} />
       <ChangeHistory {history} emptyText="No recorded policy changes." />
+      <FocusDisclosure title="Metadata" hint="Contract and version">
+        <section class="detail-panel">
+          <h2>Contract</h2>
+          <dl class="detail-readonly">
+            <div><dt>Input</dt><dd class="mono">{def.inputTypeName ?? '·'}</dd></div>
+            <div><dt>Result</dt><dd class="mono">{def.resultTypeName ?? '·'}</dd></div>
+            <div><dt>Introduced in</dt><dd class="mono">{def.createdDeploymentVersion ?? '·'}</dd></div>
+            <div><dt>Version</dt><dd class="mono">{def.version}</dd></div>
+            <!-- Code-owned like the contract: what a [Schedule] on this definition delivers, and what a firing that
+                 fails for good does to its schedules. -->
+            <div><dt>Scheduled delivery</dt><dd>{def.scheduledDelivery}</dd></div>
+            <div><dt>Failed firing</dt><dd>{def.firingFailurePolicy}</dd></div>
+          </dl>
+        </section>
+      </FocusDisclosure>
     </DetailLayout>
   {/if}
 </Page>

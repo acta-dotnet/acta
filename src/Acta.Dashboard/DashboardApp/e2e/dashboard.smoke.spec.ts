@@ -1777,8 +1777,27 @@ test('calendar catalog: list to a draft version, the week bars and the forecast 
   await expect(page.getByLabel('Saturday: 3h')).toBeVisible();
   await expect(page.getByText('Version 3 beside current version 2')).toBeVisible();
   await expect(page.getByText('1 added')).toBeVisible();
+  // The window the draft adds says so in a word, which a screen reader gets too; the tint has no bar on its edge.
+  const added = page.locator('.preview-runs li.added');
+  expect((await added.locator('.preview-run-mark').boundingBox())!.width).toBeGreaterThan(20);
+  await expect(added).toMatchAriaSnapshot('- listitem: /added$/');
+  expect(await added.evaluate((row) => [getComputedStyle(row).borderLeftWidth, getComputedStyle(row).backgroundColor !== 'rgba(0, 0, 0, 0)'])).toEqual(['0px', true]);
   await page.locator('.focus-disclosure').filter({ has: page.locator('summary', { hasText: 'Bound schedules' }) }).locator('summary').first().click();
   await expect(page.getByRole('link', { name: 'billing/send-invoice/nightly' })).toBeVisible();
+});
+
+test('a window the draft drops is struck through in the current version\'s column, and its word is not', async ({ page }) => {
+  await scanned.find(([, state]) => state === 'a draft calendar version that drops a window')![2](page);
+  const removed = page.locator('.preview-runs li.removed');
+  await expect(removed).toMatchAriaSnapshot('- listitem: /removed$/');
+  const struck = (part: string) => removed.locator(part).evaluate((node) => getComputedStyle(node).textDecorationLine);
+  expect([await struck('.preview-run-time'), await struck('.preview-run-mark')]).toEqual(['line-through', 'none']);
+});
+
+test('a calendar nobody has published marks no window of its forecast: every one would be new', async ({ page }) => {
+  await scanned.find(([, state]) => state === 'a calendar with no current version')![2](page);
+  await expect(page.locator('.preview-runs li')).toHaveCount(3);
+  await expect(page.locator('.preview-runs :is(li.added, .preview-run-mark)')).toHaveCount(0);
 });
 
 test('the calendar list filters by the latest version status on the server', async ({ page }) => {
@@ -2927,6 +2946,23 @@ test('the schedules search needs a namespace, the tenants search and the tags dr
   await expect(page.getByRole('button', { name: 'Filters (2)' })).toHaveAttribute('aria-expanded', 'true');
 });
 
+test('on a phone the SQL drawer wraps its sentence and keeps its two controls on one line', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await scanned.find(([, state]) => state === 'the events feed with its filters and its SQL open')![2](page);
+  const head = page.getByRole('region', { name: 'Operator view SQL' }).locator('.sql-drawer-head');
+  const drawn = await head.evaluate((bar) => {
+    const copy = bar.querySelector('.sql-drawer-actions button')!.getBoundingClientRect();
+    const close = bar.querySelector('.sql-drawer-actions .iconly')!.getBoundingClientRect();
+    const sentence = bar.querySelector(':scope > span:first-child')!;
+    const line = parseFloat(getComputedStyle(bar).fontSize) * 1.5;
+    return {
+      oneLine: copy.height < line * 2, beside: close.left >= copy.right && close.top < copy.bottom, inside: close.right <= bar.getBoundingClientRect().right,
+      wraps: sentence.getBoundingClientRect().height > line * 1.5, whole: sentence.scrollWidth <= sentence.clientWidth && getComputedStyle(sentence).textOverflow === 'clip'
+    };
+  });
+  expect(drawn).toEqual({ oneLine: true, beside: true, inside: true, wraps: true, whole: true });
+});
+
 test('a filter shows on the Filters toggle alone: no chip appears and no row moves until the toggle is pressed', async ({ page }) => {
   const worker = workerRow('wrk_01a1b27e82e87edfb219e2785be47301', '1.6.2+5c0ffee', 'active');
   await mockDashboard(page, { controls: true, workers: [worker], namespaces: ['billing', 'shipping'] });
@@ -3306,6 +3342,7 @@ test('the waterfall draws each job from its start to its last change on one axis
   await page.reload();
   await expect(panel.getByRole('radio', { name: 'Waterfall' })).toBeChecked();
   await panel.getByRole('button', { name: /4 children/ }).click();
+  await expect(panel.locator('.lineage-line', { hasText: 'chapter-1' })).toBeFocused();
 
   const line = (name: string) => panel.locator('.lineage-line', { hasText: name });
   const drawn = (name: string) => line(name).evaluate((line) => {
@@ -4022,11 +4059,42 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>, object?]
     await page.goto('/#/calendars/sys/office-hours?ns=billing&v=3');
     await expect(page.getByRole('heading', { name: 'Version 3 definition' })).toBeVisible();
   }],
+  ['calendar-detail', 'a draft calendar version that drops a window', async (page) => {
+    await mockDashboard(page, { controls: true });
+    const preview = officeHoursPreview(3);
+    await page.route('**/api/v1/calendars/sys/office-hours/preview*', (route) => route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ ...preview, currentWindows: [preview.currentWindows[0], { startUtc: '2026-07-19T07:00:00Z', endUtc: '2026-07-19T15:00:00Z' }, preview.currentWindows[1]] })
+    }));
+    await page.goto('/#/calendars/sys/office-hours?ns=billing&v=3');
+    await expect(page.locator('.preview-runs li.removed')).toHaveCount(1);
+  }],
   ['calendar-detail', 'a calendar publication', async (page) => {
     await mockDashboard(page, { controls: true });
     await page.goto('/#/calendars/sys/office-hours?ns=billing&v=3');
     await page.getByRole('button', { name: 'Publish version 3' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
+  }],
+  ['calendar-detail', 'a calendar with no current version', async (page) => {
+    await mockDashboard(page, { controls: true });
+    // A family nobody has published yet: its one version is a draft.
+    const family = officeHours(3);
+    const draft = { ...calendarVersions[0], version: 1 };
+    await page.route('**/api/v1/calendars/sys/office-hours/detail*', (route) => route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({
+        ...family,
+        calendar: { ...family.calendar, currentVersion: null, latestVersion: 1, shownVersion: 1, shownStatus: 'draft' },
+        versions: { items: [draft], nextCursor: null, hasMore: false, totalCount: 1 }
+      })
+    }));
+    await page.route('**/api/v1/calendars/sys/office-hours/preview*', (route) => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ ...officeHoursPreview(3), version: 1, currentVersion: null, currentWindows: [] })
+    }));
+    await page.goto('/#/calendars/sys/office-hours?ns=billing&v=1');
+    await expect(page.getByRole('heading', { name: 'No version is current' })).toBeVisible();
+    await expect(page.getByText('all 3 windows ahead are new')).toBeVisible();
+    await expect(page.locator('.preview-runs li')).toHaveCount(3);
   }],
   ['calendar-detail', 'a new calendar', async (page) => {
     await mockDashboard(page, { controls: true });
@@ -4162,6 +4230,154 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>, object?]
     await expect(page.getByRole('button', { name: 'Acknowledge' })).toBeVisible();
   }]
 ];
+
+test('a page that is one form shows the note on what it does under the form, and its result as a plain link', async ({ page }) => {
+  await scanned.find(([, state]) => state === 'the enqueue form after a send')![2](page);
+  const rows = page.locator('.detail-main > section');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1).getByRole('heading', { name: 'Notes' })).toBeVisible();
+  await expect(rows.nth(1)).toContainText('a repeat with the same key returns the existing job');
+  await expect(page.locator('.control-message').getByRole('link')).toHaveText('Open job');
+
+  await page.route('**/api/v1/tenants', (route) => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...tenantRows[0], tenantName: 'new-corp', version: 1 }) })
+    : route.fallback()));
+  await page.goto('/#/tenants/new');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1).getByRole('heading', { name: 'What happens next' })).toBeVisible();
+  await expect(rows.nth(1)).toContainText('A name that is already registered is left as it is');
+  await page.getByLabel('Tenant name').fill('new-corp');
+  await page.getByRole('button', { name: 'Register tenant' }).click();
+  await expect(page.locator('.control-message')).toContainText('Tenant new-corp registered.');
+  await expect(page.locator('.control-message').getByRole('link')).toHaveText('Open tenant');
+});
+
+// Every detail page is built the same way, whatever it holds: the state of its subject behind a straight rule on the
+// canvas, every section a row of one frame, and the related pages as chips under it.
+// A state is toned where it judges its subject, plain where there is nothing yet to judge. A page is staged as the
+// accessibility scan first stages its route, or as the named one of its states.
+const framedPages: Array<[RouteName, { state: 'toned' | 'plain' | 'none'; related: boolean; staged?: string; closes?: false }]> = [
+  ['job-detail', { state: 'toned', related: true }],
+  ['definition-detail', { state: 'none', related: true }],
+  ['calendar-detail', { state: 'toned', related: true }],
+  ['calendar-detail', { state: 'toned', related: true, staged: 'a calendar with no current version' }],
+  ['calendar-detail', { state: 'plain', related: true, staged: 'a new calendar', closes: false }],
+  ['alert-detail', { state: 'toned', related: true }],
+  ['schedule-detail', { state: 'toned', related: true }],
+  ['worker-detail', { state: 'toned', related: true }],
+  ['namespace-detail', { state: 'toned', related: true }],
+  ['tenant-detail', { state: 'toned', related: true }],
+  ['enqueue', { state: 'none', related: false, closes: false }],
+  ['tenant-new', { state: 'none', related: false, closes: false }]
+];
+for (const [route, has] of framedPages) {
+  test(`the ${route} page${has.staged ? ` (${has.staged})` : ''} is one frame of rows under its state, with its related pages as chips`, async ({ page }) => {
+    await scanned.find(([name, state]) => name === route && (!has.staged || state === has.staged))![2](page);
+    const frame = page.locator('.detail-main');
+    await expect(frame).toHaveCount(1);
+    const drawn = await frame.evaluate((frame) => {
+      const clear = 'rgba(0, 0, 0, 0)';
+      const box = frame.getBoundingClientRect();
+      const edge = getComputedStyle(frame);
+      const rows = [...frame.children].filter((row) => getComputedStyle(row).display !== 'none');
+      const inside = frame.querySelectorAll('.focus-disclosure-body :is(.panel, .detail-panel, .focus-disclosure)');
+      const facts = frame.querySelectorAll('.focus-disclosure-body .detail-readonly');
+      return {
+        edge: [edge.borderTopWidth, edge.borderLeftWidth, edge.borderTopLeftRadius !== '0px', edge.backgroundColor !== clear],
+        // What a row floats, a card or a menu, is never cut at the frame's edge.
+        clips: edge.overflowX !== 'visible' || edge.overflowY !== 'visible',
+        rows: rows.length,
+        // A row runs from one side of the frame to the other, under the row above it, ruled off and with no box of its own.
+        loose: rows
+          .map((row, index) => {
+            const at = row.getBoundingClientRect();
+            const style = getComputedStyle(row);
+            const above = index ? rows[index - 1].getBoundingClientRect().bottom : box.top + 1;
+            return (
+              Math.abs(at.width - (box.width - 2)) < 0.5 && Math.abs(at.top - above) < 0.5 && style.borderTopWidth === (index ? '1px' : '0px') &&
+              style.borderLeftWidth === '0px' && style.borderTopLeftRadius === '0px' && style.backgroundColor === clear
+            );
+          })
+          .filter((sound) => !sound).length,
+        // Nothing inside a row is a second frame.
+        boxes: [...inside].filter((section) => getComputedStyle(section).borderLeftWidth !== '0px' || getComputedStyle(section).backgroundColor !== clear).length,
+        // A list of facts takes its room from the row: none of its own over it, nor under it where it ends the row.
+        padded: [...facts].filter((list) => getComputedStyle(list).marginTop !== '0px' || (list.matches(':last-child') && getComputedStyle(list).marginBottom !== '0px')).length
+      };
+    });
+    expect(drawn.edge).toEqual(['1px', '1px', true, true]);
+    expect(drawn.rows).toBeGreaterThan(0);
+    expect(drawn).toMatchObject({ clips: false, loose: 0, boxes: 0, padded: 0 });
+    // No section stands outside the frame.
+    await expect(page.locator('.detail-workspace :is(.focus-disclosure, .detail-panel, .panel):not(.detail-main *)')).toHaveCount(0);
+    // A definition's areas are rows like any other, its effective policy among them and open.
+    if (route === 'definition-detail') {
+      await expect(frame.locator(':scope > .focus-disclosure > summary .disclosure-title')).toHaveText(['Effective policy', 'Performance', 'Policy overrides', 'Tags', 'Change history', 'Metadata']);
+      await expect(frame.locator(':scope > .focus-disclosure').first()).toHaveAttribute('open', '');
+    }
+
+    const state = page.locator('.focus-state');
+    await expect(state).toHaveCount(has.state === 'none' ? 0 : 1);
+    if (has.state !== 'none') {
+      const rule = await state.evaluate((state) => {
+        const style = getComputedStyle(state);
+        return {
+          rule: style.borderLeftWidth,
+          others: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth],
+          straight: style.borderTopLeftRadius === '0px' && style.borderBottomLeftRadius === '0px',
+          ground: style.backgroundColor,
+          above: state.getBoundingClientRect().bottom <= document.querySelector('.detail-main')!.getBoundingClientRect().top,
+          toned: style.getPropertyValue('--tone') !== ''
+        };
+      });
+      expect(rule).toEqual({ rule: '2px', others: ['0px', '0px', '0px'], straight: true, ground: 'rgba(0, 0, 0, 0)', above: true, toned: has.state === 'toned' });
+    }
+
+    const chips = page.getByRole('navigation', { name: 'Related links' }).getByRole('link');
+    if (has.related) {
+      // The arrow is drawn after the name and is no part of it.
+      for (const chip of await chips.all()) {
+        const look = await chip.evaluate((chip) => ({
+          name: chip.textContent!.trim(),
+          outlined: getComputedStyle(chip).borderTopWidth,
+          height: chip.getBoundingClientRect().height,
+          arrow: getComputedStyle(chip, '::after').content
+        }));
+        expect(look.outlined, look.name).toBe('1px');
+        expect(look.height, look.name).toBeGreaterThanOrEqual(24);
+        expect(look.arrow, look.name).toContain('↗');
+        await expect(page.getByRole('navigation', { name: 'Related links' }).getByRole('link', { name: look.name, exact: true })).toHaveCount(1);
+      }
+      expect(await chips.count()).toBeGreaterThan(0);
+      expect(await chips.first().evaluate((chip) => chip.getBoundingClientRect().top >= document.querySelector('.detail-main')!.getBoundingClientRect().bottom)).toBe(true);
+    } else {
+      await expect(chips).toHaveCount(0);
+    }
+
+    // A row's summary shows its focus ring, and inside the row. A page of open sections alone has no row that closes.
+    const summaries = frame.locator(':scope > .focus-disclosure > summary');
+    if (has.closes === false) {
+      await expect(summaries).toHaveCount(0);
+    } else {
+      const summary = summaries.last();
+      await summary.focus();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      await expect(summary).toBeFocused();
+      const ring = await summary.evaluate((summary) => {
+        const style = getComputedStyle(summary);
+        return { line: `${style.outlineStyle} ${style.outlineWidth}`, offset: style.outlineOffset, shows: style.outlineColor !== 'rgba(0, 0, 0, 0)' };
+      });
+      expect(ring).toEqual({ line: 'solid 2px', offset: '-2px', shows: true });
+      // A row's hint follows its title; it does not stand at the far edge of a wide page.
+      const hint = summary.locator('.disclosure-hint');
+      if (await hint.count()) expect(await summary.evaluate((summary) => summary.querySelector('.disclosure-hint')!.getBoundingClientRect().left - summary.querySelector('.disclosure-title')!.getBoundingClientRect().right)).toBeLessThan(16);
+    }
+    // A phone scrolls the page no way but down.
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.locator('main').evaluate((main) => main.scrollWidth - main.clientWidth)).toBe(0);
+  });
+}
 
 test('every screen has an accessibility scan', () => {
   const screens = Object.values(routeMetadata).filter((route) => !route.navQuery).map((route) => route.name);
