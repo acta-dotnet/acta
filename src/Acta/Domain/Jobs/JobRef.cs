@@ -15,10 +15,10 @@ public readonly record struct JobRef(Guid Value, string? Ledger = null) : IEntit
     public const string Prefix = "job_";
 
     /// <summary>
-    /// The name of the ledger the ref is addressed to, or null for a bare ref: a ledger name as written, lowercase, and the
-    /// constructor throws <see cref="ArgumentException"/> for any other text. A bare ref never equals an addressed one; it
-    /// equals that one's <see cref="Bare"/>. A lookup by a ref addressed to another ledger throws
-    /// <see cref="LedgerMismatchException"/>.
+    /// The ledger the ref is addressed to, or null for a bare ref: the ledger's name, lowercase, or its ref (ldg_...),
+    /// which outlives a rename. The constructor throws <see cref="ArgumentException"/> for any other text. A bare ref
+    /// never equals an addressed one; it equals that one's <see cref="Bare"/>. A lookup by a ref addressed to another
+    /// ledger throws <see cref="LedgerMismatchException"/>.
     /// </summary>
     public string? Ledger { get; } = EntityRefCodec.Ledger(Ledger);
 
@@ -46,8 +46,8 @@ public readonly record struct JobRef(Guid Value, string? Ledger = null) : IEntit
         TryParse(value, out var jobRef) ? jobRef : throw new FormatException($"'{value}' is not a valid job ref.");
 
     /// <summary>
-    /// Parse a job ref: <c>job_</c> exactly, then 32 hex digits in any casing, then nothing or <c>@</c> and a ledger name.
-    /// Rejects every other value, another entity's prefix, the dashed Guid, and the bare Guid included.
+    /// Parse a job ref: <c>job_</c> exactly, then 32 hex digits in any casing, then nothing or <c>@</c> and a ledger's
+    /// name or ref. Rejects every other value, another entity's prefix, the dashed Guid, and the bare Guid included.
     /// </summary>
     public static bool TryParse(string? value, out JobRef jobRef)
     {

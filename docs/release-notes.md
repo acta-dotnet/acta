@@ -38,7 +38,7 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 
 **Read the ledger first in what `jobs deploy` and `jobs migrate` print**: the first line is `ledger eu (ldg_...)` or `ledger ldg_... (no name)`, and under `--json` the first key is `ledger`.
 
-**Expect the CLI to read `<job ref>@<text>` as an address**: it was an idempotency key. A text after `@` that is not a ledger name, or a ledger the database does not answer to, exits 64.
+**Expect the CLI to read `<job ref>@<text>` as an address**: it was an idempotency key. A text after `@` that is neither a ledger name nor a ledger ref, or a ledger the database does not answer to, exits 64.
 
 **Expect a job tree to be kept until its root is finished and due**: a finished job is kept until the tree's root has finished and the root's own retention is due, where only its direct parent was read.
 
@@ -96,7 +96,7 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 - An event names its subject by its public identity. `ListEventsItem.Subject` is a ref, a name or a `{jobNamespace}/{name}` path, and null once the row is gone. It stands after `EntityId`, so code that builds the item positionally names its arguments.
 - A database knows which ledger it is. Its first committed deploy adds its row to the `ledgers` table with a ref, `ldg_` and 32 hex digits, and an optional name, and `GET /capabilities` answers it as `ledger`. The operator guide shows how a ledger is named.
 - A ledger's name is up to 16 lowercase letters, digits and inner hyphens, starting with a letter, such as `eu-west-1`.
-- On a named ledger every ref Acta hands out is an address, `job_...@eu`, and every ref Acta stores stays bare. Store and compare `Bare`, and build a lock key or an idempotency key from it. A ref addressed to another ledger is refused: `LedgerMismatchException` in C#, a 400 with `reasonCode` `ledger-mismatch`, and CLI exit 64.
+- On a named ledger every ref Acta hands out is an address, `job_...@eu`, and every ref Acta stores stays bare. Store and compare `Bare`, and build a lock key or an idempotency key from it. A ref addressed to another ledger is refused: `LedgerMismatchException` in C#, a 400 with `reasonCode` `ledger-mismatch`, and CLI exit 64. An address may also name the ledger by its ref, `job_...@ldg_...`, which no rename changes: Acta reads that form and never hands it out, and a ledger answers to its own ref whether it has a name or not.
 - The dashboard reads both forms of a ref, and a link addressed to another ledger opens on the refusal's sentence.
 - The job page places each step under the execution that began it, and a step's name opens its idempotency key.
 - A how-to page ends with a link to its program's complete source on GitHub, where it embedded the whole program.

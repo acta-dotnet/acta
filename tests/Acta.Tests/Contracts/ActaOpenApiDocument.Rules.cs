@@ -32,8 +32,8 @@ internal static partial class ActaOpenApiDocument
     public const string LedgerRefPattern = "^ldg_[0-9A-Fa-f]{32}$";
 
     // A ref's optional address: @ and a ledger name as written, a lowercase letter and at most 15 lowercase letters, digits, or
-    // hyphens, the last not a hyphen.
-    private const string AddressPattern = "(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$";
+    // hyphens, the last not a hyphen; or @ and a ledger ref.
+    private const string AddressPattern = "(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$";
 
     /// <summary>A 64-bit id the serializer writes as a string, as an event's ids are: decimal digits with no leading zero.</summary>
     private const string DigitsPattern = "^[1-9][0-9]*$";

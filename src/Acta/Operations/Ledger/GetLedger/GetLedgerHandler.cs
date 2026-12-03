@@ -28,7 +28,7 @@ internal sealed class GetLedgerHandler(IDbSession session, LedgerRegistry regist
 
     /// <summary>
     /// Refuses <paramref name="given"/> when it is addressed to another ledger, before its identity is used. A bare ref
-    /// passes with no read, and so does one addressed to the loaded ledger's name or one of its aliases. Any other
+    /// passes with no read, and so does one addressed to the loaded ledger's ref, name or one of its aliases. Any other
     /// address reads the row once, replacing the host's copy, and is judged by the row as it now is: a host that loaded
     /// before the ledger was named or renamed learns it here, and an address the row does not answer to throws
     /// <see cref="LedgerMismatchException"/>.
@@ -62,11 +62,13 @@ internal sealed class GetLedgerHandler(IDbSession session, LedgerRegistry regist
         // holds no address.
         var bare = given.ToString()!;
         bare = bare[..bare.IndexOf('@', StringComparison.Ordinal)];
-        throw new LedgerMismatchException(
-            row?.LedgerName is { } name
-                ? $"{bare} is addressed to ledger '{ledger}', and this database is ledger '{name}'."
-                : $"{bare} is addressed to ledger '{ledger}', and this database's ledger has no name, so it answers to no address."
-        );
+        // This ledger is named as the address named the other one: by ref, or by name.
+        var database =
+            row is null ? "this database has no ledger"
+            : LedgerRef.TryParse(ledger, out _) ? $"this database is ledger '{row.LedgerRef}'"
+            : row.LedgerName is { } name ? $"this database is ledger '{name}'"
+            : "this database's ledger has no name";
+        throw new LedgerMismatchException($"{bare} is addressed to ledger '{ledger}', and {database}.");
     }
 
     /// <summary>

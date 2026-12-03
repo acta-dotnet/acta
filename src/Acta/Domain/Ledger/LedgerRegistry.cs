@@ -48,11 +48,13 @@ internal sealed class LedgerRegistry(SqlProviderOptions options)
     }
 
     /// <summary>
-    /// Whether <paramref name="ledger"/> answers to <paramref name="name"/>: its name or one of its aliases. A ledger with
-    /// no name answers to none, since it cannot claim one.
+    /// Whether <paramref name="ledger"/> answers to <paramref name="address"/>: its ref, its name, or one of its aliases.
+    /// A ledger with no name answers to its ref alone, since it cannot claim a name.
     /// </summary>
-    public static bool AnswersTo(GetLedgerResponse? ledger, string name) =>
-        ledger?.LedgerName is { } own && (own == name || ledger.LedgerAliases.Contains(name, StringComparer.Ordinal));
+    public static bool AnswersTo(GetLedgerResponse? ledger, string address) =>
+        LedgerRef.TryParse(address, out var byRef)
+            ? ledger?.LedgerRef == byRef
+            : ledger?.LedgerName is { } own && (own == address || ledger.LedgerAliases.Contains(address, StringComparer.Ordinal));
 
     /// <summary>A loaded ledger: the database's, or null when it had none.</summary>
     internal sealed record Loaded(GetLedgerResponse? Ledger);

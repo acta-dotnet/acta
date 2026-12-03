@@ -49,14 +49,18 @@ public sealed class LedgerAddressEndpointTests
     }
 
     [Fact]
-    public async Task An_unnamed_ledger_refuses_every_address()
+    public async Task An_unnamed_ledger_refuses_every_name_and_takes_its_own_ref()
     {
         await WithSqliteHostAsync(ledgerName: null, async (client, _) =>
         {
             var job = await EnqueueAsync(client);
+            var own = (await SendAsync(client, HttpMethod.Get, "capabilities")).Body?["ledger"]?["ledgerRef"]?.GetValue<string>();
+            var other = LedgerRef.New();
 
             Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Get, $"jobs/{job}")).Status);
             AssertMismatch(await SendAsync(client, HttpMethod.Get, $"jobs/{job}@eu"), $"{job}@eu", "no name");
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Get, $"jobs/{job}@{own}")).Status);
+            AssertMismatch(await SendAsync(client, HttpMethod.Get, $"jobs/{job}@{other}"), $"{job}@{other}", $"'{own}'");
         });
     }
 

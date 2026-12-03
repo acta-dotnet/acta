@@ -2059,11 +2059,12 @@
   - ListJobSteps answers an empty page for a missing id
 
 ### A ref addressed to another ledger is refused before it is used
-- **Contract:** A ref addressed to a name this ledger does not answer to throws LedgerMismatchException before any of a call's refs is used, after one read of the row.
+- **Contract:** A ref addressed, by name or by ref, to a ledger this one is not throws LedgerMismatchException before any of a call's refs is used, after one read of the row.
 - **Guarantees:**
   - A job lookup with this ledger's address finds the job, and one with another ledger's throws by ref, by id, and in a wait
   - A worker and an alert lookup or control with another ledger's address throws
-  - An unnamed ledger refuses every addressed ref, and takes the bare one
+  - An unnamed ledger refuses every ref addressed by name, and takes the bare one
+  - A ref addressed by this ledger's own ref finds the job, named or not, and another ledger's ref is refused
   - A child wait on another ledger's address throws before its latch or deadline is stored
   - An outbox requeue or discard naming one ref of another ledger is refused whole and parks nothing
   - A host that loaded the ledger before a hand rename meets the row as it is after one refused address

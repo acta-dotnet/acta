@@ -47,6 +47,8 @@ public sealed partial class OpenApiContractTests
                     job + "@a1",
                     job + "@eu-west-1",
                     job + "@abcdefgh-ijklmn1",
+                    job + "@" + ledger,
+                    job + "@ldg_" + ledger[4..].ToUpperInvariant(),
                 ]
             ),
             new(

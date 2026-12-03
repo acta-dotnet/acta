@@ -8,13 +8,13 @@ namespace Acta.Tests.Conformance.Operations.Ledger;
 
 /// <summary>
 /// A ref addressed to another ledger is refused before its identity is used, on every lookup that takes one; a bare ref
-/// and one addressed to this ledger's name or an alias pass.
+/// and one addressed to this ledger's ref, name or an alias pass.
 /// </summary>
 [ConformanceSpec(
     "ledger-address.refused",
     "A ref addressed to another ledger is refused before it is used",
     Area = "Reads",
-    Contract = "A ref addressed to a name this ledger does not answer to throws LedgerMismatchException before any of a call's refs is used, after one read of the row."
+    Contract = "A ref addressed, by name or by ref, to a ledger this one is not throws LedgerMismatchException before any of a call's refs is used, after one read of the row."
 )]
 public sealed class LedgerAddressSpec : LedgerSpecBase
 {
@@ -65,8 +65,8 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
         await Assert.ThrowsAsync<LedgerMismatchException>(() => operations.Alerts.ResolveAsync(alert, ct: ct));
     }
 
-    [Fact(DisplayName = "An unnamed ledger refuses every addressed ref, and takes the bare one")]
-    public async Task An_unnamed_ledger_refuses_every_address()
+    [Fact(DisplayName = "An unnamed ledger refuses every ref addressed by name, and takes the bare one")]
+    public async Task An_unnamed_ledger_refuses_every_address_by_name()
     {
         var ct = TestContext.Current.CancellationToken;
         var job = await EnqueueOnLedgerAsync(ledgerName: null, ct);
@@ -75,6 +75,25 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
         Assert.Equal(job.JobId, (await jobs.GetIdAsync(job.JobRef, ct))?.JobId);
         var thrown = await Assert.ThrowsAsync<LedgerMismatchException>(() => jobs.GetIdAsync(new JobRef(job.JobRef.Value, "eu"), ct));
         Assert.Contains("no name", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "A ref addressed by this ledger's own ref finds the job, named or not, and another ledger's ref is refused")]
+    [InlineData("eu")]
+    [InlineData(null)]
+    public async Task A_ref_addressed_by_a_ledger_ref_is_judged_by_this_ledgers_ref(string? ledgerName)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var job = await EnqueueOnLedgerAsync(ledgerName, ct);
+        var jobs = Services.GetRequiredService<IJobs>();
+        var own = (await jobs.Ledger.GetAsync(ct))!.LedgerRef;
+        var other = LedgerRef.New();
+
+        Assert.Equal(job.JobId, (await jobs.GetIdAsync(new JobRef(job.JobRef.Value, own.ToString()), ct))?.JobId);
+        var thrown = await Assert.ThrowsAsync<LedgerMismatchException>(() =>
+            jobs.GetIdAsync(new JobRef(job.JobRef.Value, other.ToString()), ct)
+        );
+        Assert.Contains($"is addressed to ledger '{other}', and this database is ledger '{own}'", thrown.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("@", thrown.Message, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "A child wait on another ledger's address throws before its latch or deadline is stored")]

@@ -127,8 +127,32 @@ public class JobRefTests
         Assert.Equal($"{GoldenRef}@{ledger}", JobRef.Parse("job_01A14F4E954E7BF68AC609F3FCAD8E3D@" + ledger).ToString());
     }
 
+    /// <summary>
+    /// An address may name the ledger by its ref, which outlives a rename. Its hex parses in any casing and renders
+    /// lowercase, so two addresses of one ledger are equal.
+    /// </summary>
+    [Theory]
+    [InlineData("ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01")]
+    [InlineData("ldg_01A14F4D7B2A7C4F8E1D3B5A6C7E9F01")]
+    public void An_address_by_ledger_ref_parses_and_renders_lowercase(string ledger)
+    {
+        const string Rendered = GoldenRef + "@ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01";
+
+        Assert.True(JobRef.TryParse($"{GoldenRef}@{ledger}", out var jobRef));
+        Assert.Equal((GoldenGuid, "ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01"), (jobRef.Value, jobRef.Ledger));
+        Assert.Equal(Rendered, jobRef.ToString());
+        Assert.Equal(jobRef, new JobRef(GoldenGuid, ledger));
+        Assert.Equal(GoldenRef, jobRef.Bare.ToString());
+    }
+
     [Theory]
     [InlineData(GoldenRef + "@")]
+    [InlineData(GoldenRef + "@ldg_")]
+    [InlineData(GoldenRef + "@ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f0")]
+    [InlineData(GoldenRef + "@ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f012")]
+    [InlineData(GoldenRef + "@LDG_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01")]
+    [InlineData(GoldenRef + "@ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01@eu")]
+    [InlineData(GoldenRef + "@" + GoldenRef)]
     [InlineData(GoldenRef + "@Eu")]
     [InlineData(GoldenRef + "@EU")]
     [InlineData(GoldenRef + "@1eu")]
@@ -159,6 +183,8 @@ public class JobRefTests
     [InlineData("eu-")]
     [InlineData(" eu")]
     [InlineData("e@u")]
+    [InlineData("ldg_nope")]
+    [InlineData("ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f0")]
     public void The_constructor_refuses_a_ledger_that_is_not_a_ledger_name(string ledger)
     {
         Assert.Throws<ArgumentException>(() => new JobRef(GoldenGuid, ledger));
