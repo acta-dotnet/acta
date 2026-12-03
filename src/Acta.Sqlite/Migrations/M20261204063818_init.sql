@@ -288,7 +288,6 @@ CREATE INDEX IF NOT EXISTS {{schema}}.ix_locks_reclaim_expired ON {{schema}}_loc
 CREATE TABLE IF NOT EXISTS {{schema}}.namespaces (
     namespace_id integer PRIMARY KEY AUTOINCREMENT,
     namespace_name text NOT NULL,
-    namespace_aliases text NULL,
     owner_team text NULL,
     description text NULL,
     namespace_status_code integer NOT NULL,
@@ -811,5 +810,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261201212618_init', {{content_hash}})
+VALUES ('M20261204063818_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

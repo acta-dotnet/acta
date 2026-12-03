@@ -334,7 +334,6 @@ BEGIN
 CREATE TABLE {{schema}}.namespaces (
     namespace_id int IDENTITY(1,1) NOT NULL,
     namespace_name varchar(128) NOT NULL,
-    namespace_aliases varchar(256) NULL,
     owner_team nvarchar(512) NULL,
     description nvarchar(512) NULL,
     namespace_status_code tinyint NOT NULL,
@@ -5113,7 +5112,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261201212618_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261204063818_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261201212618_init', {{content_hash}});
+VALUES ('M20261204063818_init', {{content_hash}});
 GO

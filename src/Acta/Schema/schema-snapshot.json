@@ -1128,10 +1128,6 @@
           "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=False"
         },
         {
-          "Name": "namespace_aliases",
-          "Signature": "AsciiString|256|0|0|True|None||coded=False|codeKind=|caseExact=False"
-        },
-        {
           "Name": "owner_team",
           "Signature": "UnicodeString|512|0|0|True|None||coded=False|codeKind=|caseExact=False"
         },

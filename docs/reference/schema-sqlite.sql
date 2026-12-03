@@ -19,7 +19,7 @@
 -- before changing anything, in a client that halts on an error (sqlite3 -bail). A later 1.x
 -- release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261201212618_init has no upgrade path: provision a new one.
+-- init migration other than M20261204063818_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlite3 -bail. A client that runs on past a failed statement would reach the history
@@ -73,11 +73,11 @@ CREATE TEMP TABLE release_guard (
 INSERT INTO release_guard
 SELECT EXISTS (
     SELECT 1 FROM main.acta_migrations
-    WHERE name NOT IN ('M20261201212618_init')
+    WHERE name NOT IN ('M20261204063818_init')
 );
 DROP TABLE release_guard;
 
--- ===== BEGIN M20261201212618_init =====
+-- ===== BEGIN M20261204063818_init =====
 CREATE TABLE IF NOT EXISTS main.acta_alerts (
     alert_id integer PRIMARY KEY AUTOINCREMENT,
     alert_ref text NOT NULL,
@@ -365,7 +365,6 @@ CREATE INDEX IF NOT EXISTS main.acta_ix_locks_reclaim_expired ON acta_locks (exp
 CREATE TABLE IF NOT EXISTS main.acta_namespaces (
     namespace_id integer PRIMARY KEY AUTOINCREMENT,
     namespace_name text NOT NULL,
-    namespace_aliases text NULL,
     owner_team text NULL,
     description text NULL,
     namespace_status_code integer NOT NULL,
@@ -888,10 +887,10 @@ JOIN main.acta_namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO main.acta_migrations (name, content_hash)
-VALUES ('M20261201212618_init', NULL)
+VALUES ('M20261204063818_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261201212618_init =====
+-- ===== END M20261204063818_init =====
 
 COMMIT;
 
