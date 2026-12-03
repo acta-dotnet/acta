@@ -116,6 +116,25 @@ public sealed class SchemaMigrationChainTests
     }
 
     [Fact]
+    public async Task A_statement_that_fails_on_a_later_row_is_raised_and_nothing_is_applied()
+    {
+        await using var conn = await OpenFreshAsync();
+        await Apply(conn);
+        // The delta's opening statement returns its first row, then overflows on this gadget's.
+        await ExecAsync(
+            conn,
+            $"DROP TABLE main.acta_widgets; DELETE FROM main.acta_migrations WHERE name = '{AddWidgets}'; "
+                + "INSERT INTO main.acta_gadgets (name) VALUES ('-9223372036854775808');"
+        );
+
+        var exception = await Assert.ThrowsAsync<SqliteException>(() => Apply(conn));
+
+        Assert.Contains("integer overflow", exception.Message, StringComparison.Ordinal);
+        Assert.Equal([Init], await HistoryAsync(conn));
+        Assert.False(await TableExistsAsync(conn, "acta_widgets"));
+    }
+
+    [Fact]
     public async Task History_ahead_of_the_shipped_chain_is_accepted()
     {
         await using var conn = await OpenFreshAsync();

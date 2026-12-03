@@ -94,12 +94,15 @@ public sealed class SqliteProvisionScriptSpec
     }
 
     /// <summary>
-    /// Runs the script and reads every result to its end. The script's journal-mode PRAGMA returns a row, and after it
-    /// Microsoft.Data.Sqlite raises a failing statement only when its result is reached.
+    /// Runs the script and reads every result to its last row. The script's journal-mode PRAGMA returns a row, and
+    /// Microsoft.Data.Sqlite raises a failing statement, or a failing row, only when it is reached.
     /// </summary>
     private static async Task ExecuteToEndAsync(SqliteCommand script, CancellationToken ct)
     {
         await using var reader = await script.ExecuteReaderAsync(ct);
-        while (await reader.NextResultAsync(ct)) { }
+        do
+        {
+            while (await reader.ReadAsync(ct)) { }
+        } while (await reader.NextResultAsync(ct));
     }
 }

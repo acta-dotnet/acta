@@ -54,10 +54,14 @@ internal static partial class SchemaMigrations
                 cmd.Transaction = tx;
                 cmd.CommandText = batch;
                 cmd.CommandTimeout = CommandTimeoutSeconds;
-                // Every result is read to its end. Microsoft.Data.Sqlite raises a statement that fails after one that
-                // returned a row only when its result is reached, and ExecuteNonQuery skips the rest without an error.
+                // Every result is read to its last row. Microsoft.Data.Sqlite runs a statement only as far as it is read:
+                // one that fails after an earlier statement returned a row, or on a row after its first, raises only when
+                // that row is reached, and ExecuteNonQuery skips the rest without an error.
                 await using var reader = await cmd.ExecuteReaderAsync(ct);
-                while (await reader.NextResultAsync(ct)) { }
+                do
+                {
+                    while (await reader.ReadAsync(ct)) { }
+                } while (await reader.NextResultAsync(ct));
             }
         }
 
