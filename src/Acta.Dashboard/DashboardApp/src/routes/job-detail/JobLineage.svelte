@@ -8,19 +8,30 @@
   import StateView from '../../components/StateView.svelte';
   import Icon from '../../components/Icon.svelte';
   import JobRef from '../../components/JobRef.svelte';
+  import Segmented from '../../components/Segmented.svelte';
+  import LineageDiagram from './LineageDiagram.svelte';
+  import LineageWaterfall from './LineageWaterfall.svelte';
   import type { JobLineage, JobDetail } from './types.ts';
   import { activeWaitLabel, childRollup } from './jobDetailState.ts';
+  import { CLUSTER_FROM, LINEAGE_FILTERS, lineageProgress, lineageRows, type LineageFilter } from './lineageState.ts';
+  import { lineageView, type LineageView } from './lineageView.ts';
   import { routes } from '../../routes.ts';
-  import { TERMINAL_STATUSES } from '../../format.ts';
-  import { compactRef, sameRef } from '../../lib/refs.ts';
+  import { sameRef } from '../../lib/refs.ts';
+
+  // The lines drawn before "Show more": a diagram of them is still one glance.
+  const LINE_LIMIT = 8;
+  const views = [{ value: 'diagram', label: 'Diagram' }, { value: 'waterfall', label: 'Waterfall' }];
+  const filters: [LineageFilter, string][] = [['all', 'All'], ['problems', 'Problems'], ['active', 'Active']];
 
   let { job, lineage = null }: { job: JobDetail; lineage?: JobLineage | null } = $props();
   const inspectorId = $props.id();
   // Refs compare by their bare identity: an address from the API and a bare ref from stored text name one job.
   let branchRef = $state<string | null>(null);
   let selectedRef = $state<string | null>(null);
-  let filter = $state('all');
+  let filter = $state<LineageFilter>('all');
+  let collapse = $state(true);
   let showAll = $state(false);
+  let panel: HTMLElement;
 
   async function load(ref: string, signal: AbortSignal): Promise<JobDetailView | null> {
     try { return await api<JobDetailView>('jobs/' + ref + '/detail', {}, { signal }); }
@@ -42,12 +53,11 @@
 
   let current = $derived(!branchRef || sameRef(branchRef, job.jobRef) ? lineage : branchQuery.data?.lineage ?? null);
   let currentJob = $derived(!branchRef || sameRef(branchRef, job.jobRef) ? job : branchQuery.data?.job ?? null);
-  let children = $derived.by(() => {
-    const rows = [...(current?.children ?? [])];
-    return rows.sort((a, b) => Number(b.status === 'failed') - Number(a.status === 'failed'));
-  });
-  let matching = $derived(children.filter((child) => filter === 'problems' ? child.status === 'failed' : filter === 'active' ? !TERMINAL_STATUSES.includes(child.status) : true));
-  let shown = $derived(showAll ? matching : matching.slice(0, 4));
+  let children = $derived(current?.children ?? []);
+  // A few children are all in view, so they get no filters; and a filter nobody can see filters nothing.
+  let filtering = $derived(children.length > 4);
+  let shownFilter = $derived(filtering ? filter : 'all');
+  let lines = $derived(lineageRows(children, { filter: shownFilter, collapse, selectedRef, limit: showAll ? Infinity : LINE_LIMIT }));
   let rollup = $derived(childRollup(children));
   let selected = $derived(current?.children.find((child) => sameRef(child.jobRef, selectedRef)) ?? null);
   let selectedDetail = $derived(selectedQuery.data);
@@ -76,6 +86,13 @@
     selectedRef = ref;
     void tick().then(() => document.getElementById(inspectorId)?.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
   }
+  // Asked for each one, the reader gets each one, past the line limit too. The line that was pressed is gone, so
+  // the keyboard's place moves to the first of them.
+  function expand(first: string): void {
+    collapse = false;
+    showAll = true;
+    void tick().then(() => panel.querySelector<HTMLElement>(`[data-ref="${first}"]`)?.focus());
+  }
   function explore(ref: string): void {
     branchRef = sameRef(ref, job.jobRef) ? null : ref;
     selectedRef = null;
@@ -84,11 +101,16 @@
   }
 </script>
 
-<section class="panel focus-lineage" aria-labelledby="job-lineage-heading" id="job-lineage-evidence">
+<section class="panel focus-lineage" aria-labelledby="job-lineage-heading" id="job-lineage-evidence" bind:this={panel}>
   <div class="lineage-heading">
     <div><h2 id="job-lineage-heading">Lineage</h2><p class="dim">{children.length}{current?.childrenHasMore ? '+' : ''} direct child {children.length === 1 ? 'job' : 'jobs'}</p></div>
     <div class="lineage-rollup">{#each rollup as [status, count]}<span><StatusBadge {status} /> {count}</span>{/each}</div>
   </div>
+
+  {#if children.length}
+    <!-- The roll-up beside the heading says in words what the bar shows in shares. -->
+    <div class="lineage-progress" aria-hidden="true">{#each lineageProgress(children) as segment (segment.tone)}<span class={segment.tone} style:flex-grow={segment.count}></span>{/each}</div>
+  {/if}
 
   {#if branchRef}
     <nav class="lineage-path" aria-label="Lineage path">
@@ -110,29 +132,27 @@
 
   {#if branchRef && (branchQuery.isPending || branchQuery.error || !current)}
     <StateView loading={branchQuery.isPending} error={branchQuery.error?.message} emptyText="This job is no longer available." onRetry={() => branchQuery.refetch()} />
-  {:else if currentJob}
-    {#if children.length > 4}
-      <div class="lineage-filters" aria-label="Child job filters">
-        {#each [['all', 'All'], ['problems', 'Problems'], ['active', 'Active']] as [value, label]}
-          <button class:active={filter === value} aria-pressed={filter === value} onclick={() => { filter = value; showAll = false; }}>{label}</button>
-        {/each}
-      </div>
-    {/if}
-    <div class="lineage-root"><span>{branchRef ? currentJob.jobName : 'This job'}</span><StatusBadge status={currentJob.status} /></div>
-    {#if children.length}
-      <!-- Siblings often share a job name (a fan-out starts many of one kind), so each node also carries its compact reference; JobRef is interactive and cannot sit inside the node's button. -->
-      <div class="lineage-children" class:unconnected={shown.length > 4} style={'--children:' + Math.max(shown.length, 1)} role="group" aria-label="Child jobs">
-        {#each shown as child (child.jobRef)}
-          <button class="lineage-child" class:failed={child.status === 'failed'} class:selected={sameRef(selectedRef, child.jobRef)} aria-pressed={sameRef(selectedRef, child.jobRef)} title={child.jobRef} onclick={() => inspect(child.jobRef)}>
-            <span class="child-name">{child.childName ?? child.jobName}</span>{#if child.childName}<span class="child-job dim">{child.jobName}</span>{/if}<span class="child-ref mono">{compactRef(child.jobRef)}</span><StatusBadge status={child.status} />
-          </button>
-        {/each}
-      </div>
-      {#if matching.length === 0}<p class="dim">No children match this filter.</p>{/if}
-      {#if matching.length > 4}<button class="link-button" onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer children' : 'Show all ' + matching.length + ' children'}</button>{/if}
-      {#if current?.childrenHasMore}<p class="dim">Showing the first {children.length} children.{#if branchRef}{' '}<a href={routes.job(currentJob.jobRef, { namespace: job.jobNamespace })}>Open {currentJob.jobName}</a> for its own detail.{/if}</p>{/if}
-      <p class="lineage-help dim">Select a child to inspect it. Explore its children without leaving this page.</p>
-    {/if}
+  {:else if current && currentJob && children.length}
+    {@const view = { parent: current.job, parentLabel: branchRef ? currentJob.jobName : 'This job', rows: lines.rows, selectedRef, onSelect: inspect, onExpand: expand }}
+    <div class="lineage-tools">
+      <Segmented label="Lineage view" options={views} value={$lineageView} onChange={(chosen) => lineageView.set(chosen as LineageView)} />
+      {#if filtering}
+        <div class="lineage-filters" role="group" aria-label="Child job filters">
+          {#each filters as [value, label] (value)}
+            <button class="pill" aria-pressed={filter === value} onclick={() => { filter = value; showAll = false; }}>{label} ({children.filter(LINEAGE_FILTERS[value]).length})</button>
+          {/each}
+        </div>
+      {/if}
+      {#if shownFilter === 'all' && children.filter((child) => child.status === 'succeeded').length >= CLUSTER_FROM}
+        <button class="pill" aria-pressed={collapse} onclick={() => (collapse = !collapse)}>Collapse succeeded</button>
+      {/if}
+    </div>
+    {#if lines.rows.length === 0}<p class="dim">No children match this filter.</p>
+    {:else if $lineageView === 'waterfall'}<LineageWaterfall {...view} />
+    {:else}<LineageDiagram {...view} />{/if}
+    {#if lines.hidden || (showAll && lines.rows.length > LINE_LIMIT)}<button class="link-button" onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer' : 'Show ' + lines.hidden + ' more'}</button>{/if}
+    {#if current?.childrenHasMore}<p class="dim">Showing the first {children.length} children.{#if branchRef}{' '}<a href={routes.job(currentJob.jobRef, { namespace: job.jobNamespace })}>Open {currentJob.jobName}</a> for its own detail.{/if}</p>{/if}
+    <p class="lineage-help dim">Select a child to inspect it. Explore its children without leaving this page.</p>
   {/if}
 
   {#if selected}
@@ -160,33 +180,17 @@
   .lineage-rollup { display: flex; flex-wrap: wrap; gap: 8px 12px; font-size: var(--text-micro); }
   .lineage-rollup > span { display: inline-flex; gap: 5px; align-items: center; }
   .lineage-rollup :global(.badge) { font-size: var(--text-micro); }
-  .lineage-path { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 20px 0; font-size: var(--text-sm); }
-  .lineage-filters { display: flex; gap: 6px; margin-top: 16px; }
-  .lineage-filters button { border-color: transparent; background: transparent; padding: 4px 10px; font-size: var(--text-micro); }
-  .lineage-filters button.active { border-color: var(--line); background: var(--panel-subtle); color: var(--accent); }
-  .lineage-root { position: relative; margin: 24px auto 36px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; width: min(240px, 100%); display: grid; gap: 10px; justify-items: start; font-size: var(--text-sm); overflow-wrap: anywhere; }
-  .lineage-root::after { content: ''; position: absolute; top: 100%; height: 25px; left: 50%; border-left: 1px solid var(--line); }
-  .lineage-root:last-child { margin-bottom: 0; }
-  .lineage-root:last-child::after { display: none; }
-  .lineage-children { position: relative; display: grid; grid-template-columns: repeat(min(var(--children), 4), minmax(0, 1fr)); gap: 14px; width: 100%; max-width: calc(var(--children) * 260px); margin: 0 auto 20px; }
-  .lineage-children::before { content: ''; position: absolute; top: -12px; left: calc(50% / var(--children)); right: calc(50% / var(--children)); border-top: 1px solid var(--line); }
-  .lineage-child { position: relative; display: grid; justify-items: start; align-content: start; gap: 10px; padding: 14px; min-height: 112px; background: var(--panel); border-radius: 10px; text-align: left; min-width: 0; font-size: var(--text-sm); }
-  .lineage-child::before { content: ''; position: absolute; height: 12px; bottom: 100%; left: 50%; border-left: 1px solid var(--line); }
-  .lineage-child.failed { border-color: color-mix(in srgb, var(--bad) 65%, var(--line)); }
-  .lineage-child.failed::before { border-color: var(--bad); }
-  .lineage-child.selected { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .child-name { font-weight: 500; overflow-wrap: anywhere; font-size: var(--text-sm); }
-  .child-job { margin-top: -6px; font-size: var(--text-micro); overflow-wrap: anywhere; }
-  .child-ref { margin-top: -6px; color: var(--muted); font-size: var(--text-micro); }
-  .lineage-children.unconnected { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .unconnected::before, .unconnected .lineage-child::before { display: none; }
+  .lineage-path { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 20px 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+  /* Every child's share of the whole, in its tone, on one thin line. */
+  .lineage-progress { display: flex; gap: 2px; height: 4px; margin-top: 14px; border-radius: 99px; overflow: hidden; }
+  .lineage-progress span { background: var(--tone); }
+  .lineage-progress .t-neutral { background: var(--line-strong); }
+  .lineage-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 16px 0 12px; }
+  .lineage-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  /* A pressed pill carries weight, a tint and an underline, as a chosen segment does, so its state never rests on colour alone. */
+  .pill { padding: 4px 10px; color: var(--muted); font-size: var(--text-micro); }
+  .pill[aria-pressed='true'] { border-color: color-mix(in srgb, var(--accent) 42%, var(--line)); background: var(--accent-soft); box-shadow: inset 0 -2px 0 var(--accent); color: var(--ink); font-weight: 500; }
   .lineage-inspector { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); font-size: var(--text-sm); }
   .selected-identity { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
   .lineage-open { display: inline-flex; align-items: center; gap: 6px; padding: 6px 0; }
-  @container (max-width: 700px) {
-    .lineage-root { width: auto; margin: 20px 0 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 10px 0; display: flex; justify-content: space-between; }
-    .lineage-root::after, .lineage-children::before, .lineage-child::before { display: none; }
-    .lineage-children, .lineage-children.unconnected { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-left: 8px; padding-left: 16px; border-left: 1px solid var(--line); }
-    .lineage-child { min-height: 0; grid-template-columns: minmax(0, 1fr) auto; padding: 12px; gap: 8px; }
-  }
 </style>

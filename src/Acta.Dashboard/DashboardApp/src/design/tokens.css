@@ -27,6 +27,7 @@
   --bg: #111216;
   --panel: #16181d;
   --panel-subtle: #1c1e24;
+  --recessed: #13151a;
   --panel-hover: #21242b;
   --sidebar: #0a0b0d;
   --ink: #e5e7ec;
@@ -68,6 +69,7 @@
   --bg: #0f1624;
   --panel: #141d2f;
   --panel-subtle: #192439;
+  --recessed: #111929;
   --panel-hover: #1d2a42;
   --sidebar: #090e18;
   --ink: #e4eaf3;
@@ -109,6 +111,7 @@
   --bg: #ffffff;
   --panel: #ffffff;
   --panel-subtle: #f6f8fb;
+  --recessed: #f8f9fc;
   --panel-hover: #eef1f6;
   --sidebar: #eff2f6;
   --ink: #172031;
@@ -156,6 +159,7 @@
   --bg: #f4eee2;
   --panel: #f8f3e9;
   --panel-subtle: #ede6d7;
+  --recessed: #f0e9db;
   --panel-hover: #e5dccb;
   /* The lightest paper, for what lies on a sheet: fields to write in, menus, and dialogs. */
   --paper-lift: #faf6ee;

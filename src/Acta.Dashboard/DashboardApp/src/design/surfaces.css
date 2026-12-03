@@ -943,8 +943,9 @@ button.value-detail:hover:not(:disabled) { color: var(--accent); background: non
 }
 :root[data-theme='paper'] .chip { background: none; border: 1px solid var(--line); }
 
-/* The colour alone: the namespace picker draws its caret as a background image. */
-:root[data-theme='paper'] button:not(.primary):not(.copy):not(.jobref):not(.value-detail):where(:not(.nav-scrim, .mobile-nav-toggle)) { background-color: transparent; border-color: var(--line-strong); }
+/* The colour alone: the namespace picker draws its caret as a background image. A lineage node or line is a surface
+   of its own, with its own ground and edge. */
+:root[data-theme='paper'] button:not(.primary):not(.copy):not(.jobref):not(.value-detail):where(:not(.nav-scrim, .mobile-nav-toggle, .lineage-node, .lineage-line)) { background-color: transparent; border-color: var(--line-strong); }
 :root[data-theme='paper'] button:not(.primary):hover:not(:disabled) { border-color: var(--ink); color: var(--ink); }
 :root[data-theme='paper'] input:not([type='checkbox']):not([type='radio']),
 :root[data-theme='paper'] select,
