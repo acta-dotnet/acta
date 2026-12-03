@@ -1,3 +1,5 @@
+import type { Timestamps } from './theme/appearance.ts';
+
 const INVARIANT_LOCALE = 'en-US-u-ca-gregory-nu-latn';
 
 export interface DisplayFormatter {
@@ -9,11 +11,14 @@ export interface DisplayFormatter {
   percent(part: number, whole: number): string;
   bytes(value: number | null | undefined): string;
   relativeTime(iso: string | null | undefined, nowMs: number): string;
+  instant(iso: string | null | undefined, timeZone: string): string;
+  instantZone(timestamps: Timestamps): string;
+  time(iso: string | null | undefined, nowMs: number, timestamps: Timestamps): string;
   timestamp(iso: string | null | undefined): string;
   timestampInZone(iso: string | null | undefined, timeZone: string): string;
   rowTimestamp(iso: string | null | undefined): string;
   rowTimestampInZone(iso: string | null | undefined, timeZone: string): string;
-  zoneNote(nowMs: number): string;
+  zoneNote(nowMs: number, timeZone?: string): string;
   typeName(value: string | null | undefined): string;
 }
 
@@ -145,19 +150,39 @@ function formatTimestamp(iso: string | null | undefined): string {
   return formatTimestampInZone(iso, localTimeZone);
 }
 
-// Row form for repeating table cells: the full instant without the per-row offset/zone suffix.
-// The zone is stated once per page via zoneNote instead.
+// Row form for repeating table cells: the full instant without the per-row offset/zone suffix, which is noise
+// repeated down a column. The zone is stated once per page via zoneNote, or by each time's own card.
 function formatRowTimestampInZone(iso: string | null | undefined, timeZone: string): string {
   const full = formatTimestampInZone(iso, timeZone);
-  return full === '' || full === 'Invalid date' ? full : full.slice(0, 19);
+  return full === '' || full === 'Invalid date' ? full : full.slice(0, full.indexOf(' ', full.indexOf(' ') + 1));
 }
 
 function formatRowTimestamp(iso: string | null | undefined): string {
   return formatRowTimestampInZone(iso, localTimeZone);
 }
 
-function formatZoneNote(nowMs: number): string {
-  const formatter = dateTimeFormatter(localTimeZone);
+// An instant a sentence writes out whole. It names its own zone: Z at no offset, the offset anywhere else.
+function formatInstant(iso: string | null | undefined, timeZone: string): string {
+  const full = formatTimestampInZone(iso, timeZone);
+  if (full === '' || full === 'Invalid date') return full;
+  const written = full.slice(0, full.indexOf(' ['));
+  return written.endsWith(' +00:00') ? `${written.slice(0, -7)}Z` : written;
+}
+
+// The zone instants are written in under a Timestamps setting: UTC when chosen, the browser's otherwise.
+function instantZone(timestamps: Timestamps): string {
+  return timestamps === 'utc' ? 'UTC' : localTimeZone;
+}
+
+// A time as the Timestamps setting has it read: its distance from now, or the instant written out. In UTC it ends
+// in Z; in the browser's zone it is the row form, and the time's card names the zone.
+function formatTime(iso: string | null | undefined, nowMs: number, timestamps: Timestamps): string {
+  if (timestamps === 'relative') return formatRelativeTime(iso, nowMs);
+  return timestamps === 'utc' ? formatInstant(iso, 'UTC') : formatRowTimestampInZone(iso, localTimeZone);
+}
+
+function formatZoneNote(nowMs: number, timeZone: string = localTimeZone): string {
+  const formatter = dateTimeFormatter(timeZone);
   const date = new Date(nowMs);
   const offset = formatOffset(offsetMinutes(date, datePartValues(formatter, date)));
   return `Times in ${formatter.resolvedOptions().timeZone || 'UTC'} (${offset})`;
@@ -246,6 +271,9 @@ export const displayFormatter: DisplayFormatter = Object.freeze({
   percent: formatPercent,
   bytes: formatBytes,
   relativeTime: formatRelativeTime,
+  instant: formatInstant,
+  instantZone,
+  time: formatTime,
   timestamp: formatTimestamp,
   timestampInZone: formatTimestampInZone,
   rowTimestamp: formatRowTimestamp,

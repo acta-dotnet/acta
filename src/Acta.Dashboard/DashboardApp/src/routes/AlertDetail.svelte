@@ -2,7 +2,6 @@
   import { createQuery } from '@tanstack/svelte-query';
   import { api, ApiError, type AlertControlResponse, type AlertDetailView } from '../api.ts';
   import { keys, capabilitiesQuery, can, Permission } from '../query.ts';
-  import { scope } from '../scope.ts';
   import { routes } from '../routes.ts';
   import { ledgerMismatch } from '../lib/ledgerMismatch.ts';
   import { useControlMutation } from '../lib/useControlMutation.ts';
@@ -75,11 +74,9 @@
     }
   }
 
-  let backHref = $derived(routes.alerts({ namespace: $scope }));
 </script>
 
 <Page title={alert?.title ?? 'Alert'}>
-  {#snippet breadcrumb()}<a href={backHref}><Icon name="chevron-left" />Alerts</a>{/snippet}
   {#snippet actions()}
     {#if alert}<CopyButton value={alert.alertRef + '\n' + alert.title + '\n' + alert.message} label="Copy alert summary" />{/if}
     <PageFreshness dataUpdatedAt={detail.dataUpdatedAt} isFetching={detail.isFetching} isError={!!detail.error && !refused} onRefresh={() => detail.refetch()} />

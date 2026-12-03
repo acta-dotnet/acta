@@ -1,92 +1,56 @@
-.offline-banner {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  background: var(--bad);
-  color: var(--on-bad);
-  padding: 12px 28px;
-  font-weight: 500;
-}
+/* The frame: a full-height sidebar beside the main pane, edge to edge, with one hairline between them. */
+.app { display: flex; height: 100dvh; overflow: hidden; }
 
-.session-banner {
-  position: sticky;
-  top: 0;
-  z-index: 30;
+/* The popovers the sidebar opens are wider than it is, so it clips nothing; its navigation scrolls on its own. */
+nav.side {
+  flex: none;
+  width: var(--side-w);
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  background: var(--warn);
-  color: var(--on-warn);
-  padding: 10px 28px;
-  font-weight: 500;
+  flex-direction: column;
+  padding: 18px 12px 12px;
+  background: var(--sidebar);
+  border-right: 1px solid var(--line);
 }
-
-.session-banner button {
-  color: inherit;
-  background: transparent;
-  border: 1px solid currentColor;
-}
-
-.mode-chip {
-  display: inline-flex;
-  align-self: flex-start;   /* a flex item of the brand column would otherwise stretch full-width */
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  padding: 3px 9px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel-subtle);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: help;
-}
-.mode-chip svg {
-  width: 11px;
-  height: 11px;
-  stroke: currentColor;
-  stroke-width: 1.2;
-  fill: none;
-}
-
-.app { display: flex; flex-direction: column; height: 100dvh; min-height: 100dvh; overflow: hidden; }
 
 /* Shared brand proportions keep the mark aligned with the wordmark's capitals. */
-.brand-q { display: flex; flex-direction: column; gap: 6px; padding: 8px 24px 24px; }
 .brand {
-  display: flex; align-items: baseline; gap: 10px;
+  display: flex; align-items: baseline; gap: 9px;
+  padding: 6px 8px 24px;
   color: var(--ink); font-family: var(--font-display); font-weight: 500;
-  font-size: var(--text-brand); line-height: 1; letter-spacing: -0.04em;
+  font-size: var(--text-brand); line-height: 1; letter-spacing: -0.03em;
 }
+.brand:hover { text-decoration: none; }
 .brand .brand-dot { color: var(--accent); }
-nav.side a.brand { padding: 0; margin: 0; gap: 10px; border-radius: 0; color: var(--ink); font-size: var(--text-brand); }
-nav.side a.brand:hover:not(.active) { background: none; }
-a.brand:hover { color: var(--ink); text-decoration: none; }
 .brand-mark { display: inline-flex; color: var(--accent); }
 .brand-mark .logo-mark { display: block; width: 1cap; height: 1cap; }
-.brand-sub { font-size: var(--text-brand-sub); color: var(--muted); line-height: 1.5; }
 @supports (text-box-trim: trim-both) {
   .brand { align-items: center; }
   .brand > .nav-label { text-box-trim: trim-both; text-box-edge: cap alphabetic; }
 }
-.side-scope { padding: 0 16px 16px; }
 
-.shell { display: flex; flex: 1; min-height: 0; }
-
-nav.side {
-  width: var(--side-w);
-  flex-shrink: 0;
-  background: var(--sidebar);
-  border-right: 1px solid var(--line);
-  padding: 24px 0 12px;
-  display: flex;
-  flex-direction: column;
-  overflow: visible;
+.side-scope { margin-bottom: 14px; }
+.side-scope .dropdown { display: block; font-size: var(--text-sm); white-space: nowrap; }
+/* The colour alone: the caret is a background image. */
+.side-scope .dropdown .trigger {
+  width: 100%;
+  min-height: 34px;
+  padding: 0 34px 0 11px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background-color: var(--panel);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 19px) calc(50% + 1px),
+    calc(100% - 14px) calc(50% + 1px);
+  background-repeat: no-repeat;
+  background-size: 5px 5px;
 }
+.side-scope .dropdown .trigger:hover { background-color: var(--panel-hover); }
 
 .side-scroll {
   flex: 1;
@@ -95,115 +59,196 @@ nav.side {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
-
-/* Theme selector pinned to the bottom of the sidebar. */
-/* Quietest control in the sidebar: no border, no fill, no current-value text. */
-.side-theme { margin: 0 12px; padding: 8px 0 0; border-top: 1px solid var(--line); }
-.side-theme .trigger {
-  width: 100%; justify-content: flex-start;
-  background: none; border: 0; padding: 10px 12px;
-  color: var(--muted); font-size: var(--text-sm);
+.nav-group-label {
+  margin: 0;
+  padding: 0 10px 4px;
+  color: var(--muted);
+  font-size: var(--text-micro);
+  font-weight: 500;
 }
-.side-theme .trigger:hover:not(:disabled) { color: var(--ink); background: var(--panel-subtle); }
-
-nav.side a {
+.side-scroll a {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 12px;
-  margin: 2px 12px;
-  border-radius: 8px;
+  min-height: 33px;
+  margin: 1px 0;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  color: var(--muted);
   font-size: var(--text-sm);
+}
+.side-scroll a .ic { width: 15px; height: 15px; color: var(--muted); }
+.side-scroll a:hover { background: var(--panel-hover); color: var(--ink); text-decoration: none; }
+.side-scroll a:hover .ic { color: var(--ink); }
+.side-scroll a.active { background: var(--nav-active-bg); color: var(--ink); font-weight: 500; }
+.side-scroll a.active .ic { color: var(--accent); }
+/* The scroller clips a ring drawn outside a row, so a row's ring is drawn inside it. */
+.side-scroll a:focus-visible { outline-offset: -2px; }
+
+/* One row at the foot of the sidebar: Appearance, then the collapse control. */
+.side-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-subtle);
+}
+.side-foot .side-collapse {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--muted);
 }
-/* One optical size and one hover voice for every glyph control in the sidebar. A row's glyph keeps the base .ic's
-   1px drop: its box centres on the label's line box, and the letters sit below that centre. */
-nav.side a .ic,
-.side-collapse .ic { flex: none; width: 16px; height: 16px; color: var(--muted); }
-nav.side a:hover:not(.active),
-.side-collapse:hover,
-.side-theme .trigger:hover:not(:disabled) { background: var(--panel-subtle); color: var(--ink); text-decoration: none; }
-nav.side a:hover .ic,
-.side-collapse:hover .ic { color: var(--ink); }
-
-nav.side a.active {
-  background: var(--nav-active-bg);
-  color: var(--ink);
-  font-weight: 500;
-}
-nav.side a.active .ic { color: var(--accent); }
-
-.nav-group { padding: 6px 0; }
-.nav-group + .nav-group { border-top: 0; }
-.nav-group-label {
-  margin: 0;
-  padding: 6px 24px;
-  color: var(--muted);
-  font-weight: 500;
-  font-size: var(--text-micro);
-  letter-spacing: 0.025em;
-}
-
-/* Search trigger: a nav row above the groups, opening the quick-search palette. Doubled selector
-   for the same reason as side-collapse below. */
-button.side-search {
-  display: flex; align-items: center; gap: 10px; width: calc(100% - 32px);
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-control);
-  margin: 0 16px 16px; padding: 9px 10px; color: var(--muted); font-size: var(--text-sm); cursor: pointer;
-}
-button.side-search:hover:not(:disabled) { color: var(--ink); background: var(--panel-subtle); border-color: transparent; }
-.side-search .ic { flex: none; width: 16px; height: 16px; }
-.side-search .nav-kbd { margin-left: auto; }
-
-/* Collapse toggle: visually a nav row, not a button - flat, square, same hover as the links.
-   The doubled selectors outweigh the generic button:hover accent-border rule. */
-button.side-collapse {
-  display: flex; align-items: center; gap: 10px; width: 100%;
-  background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0;
-  padding: 10px 24px; color: var(--muted); font-size: var(--text-sm); cursor: pointer;
-}
-button.side-collapse:hover:not(:disabled) { color: var(--ink); background: var(--panel-subtle); border-color: var(--line); }
-.side-collapse .ic { flex: none; top: 0; }
-
-/* The sidebar's controls are full-bleed so their text can sit on the column's single left margin.
-   An outset ring on those draws at and past the sidebar's own edges, so it reads as a box around
-   the whole column and gets clipped. Inset the ring instead. */
-nav.side a:focus-visible,
-.side-scope .dropdown .trigger:focus-visible,
-.side-collapse:focus-visible,
-.side-theme .trigger:focus-visible { outline-offset: -2px; }
+.side-foot .side-collapse:hover { background: var(--panel-hover); color: var(--ink); }
+.side-foot .side-collapse .ic { width: 15px; height: 15px; top: 0; }
 
 /* Icon rail: the sidebar collapsed to glyphs. Desktop-only; the mobile drawer keeps full labels. */
 @media (min-width: 801px) {
-  nav.side { transition: width 160ms ease; }
+  nav.side { transition: width 150ms ease; }
   nav.side.rail { width: 64px; }
   nav.side.rail .nav-label,
-  nav.side.rail .brand-sub,
   nav.side.rail .nav-group-label,
   nav.side.rail .side-scope { display: none; }
-  /* The mode survives the rail as its glyph alone: the lock still marks the host read-only. */
-  nav.side.rail .mode-chip { padding: 3px; border-radius: 6px; font-size: 0; gap: 0; align-self: center; justify-content: center; }
-  nav.side.rail .brand-q { padding: 8px 0 24px; }
-  nav.side.rail .brand { justify-content: center; }
-  nav.side.rail a,
-  nav.side.rail .side-search,
-  nav.side.rail .side-collapse { justify-content: center; padding: 10px 0; margin-inline: 8px; width: auto; }
-  /* One glyph size for every rail icon: nav, collapse chevron, logo aside. */
-  nav.side.rail a .ic,
-  nav.side.rail .side-search .ic,
-  nav.side.rail .side-collapse .ic { width: 18px; height: 18px; }
-  nav.side.rail .side-search .nav-kbd { display: none; }
-  nav.side.rail .side-search { margin-bottom: 16px; }
-  nav.side.rail .nav-group { padding: 4px 0; }
-  nav.side.rail .side-collapse { margin-top: auto; }
-  /* Appearance survives the collapse as its accent dot alone: centered and grown to a target. */
-  nav.side.rail .side-theme .trigger { justify-content: center; padding: 10px 0; }
-  nav.side.rail .side-theme .trigger-copy { display: none; }
-  nav.side.rail .side-theme .trigger-dot { margin-left: 0; width: 13px; height: 13px; }
+  nav.side.rail .brand { justify-content: center; padding: 6px 0 20px; }
+  nav.side.rail .side-scroll a { justify-content: center; padding: 0; }
+  /* The expand control stacks above the Appearance dot. */
+  nav.side.rail .side-foot { flex-direction: column-reverse; }
+  nav.side.rail .side-collapse { width: 100%; height: 32px; }
 }
 
-main { flex: 1; padding: 28px 32px; min-width: 0; overflow-y: auto; container-type: inline-size; }
-.mobile-nav-toggle,
+.main-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* The page scrolls here, never in the window. It is positioned so that hidden text inside it (a table's caption)
+   is placed against it: placed against the document, one below the fold makes the window scroll as well. */
+main { position: relative; flex: 1; min-height: 0; padding: 24px 28px 28px; overflow-y: auto; container-type: inline-size; }
+
+/* A host notice: a calm wash across the top of the main pane only, never a solid fill and never over the sidebar. */
+.host-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-height: 40px;
+  padding: 6px 28px;
+  border-bottom: 1px solid color-mix(in srgb, var(--tone) 27%, var(--line));
+  font-size: var(--text-sm);
+}
+.host-strip.bad { --tone: var(--bad); background: var(--badge-bad-bg); }
+.host-strip.warn { --tone: var(--warn); background: var(--badge-warn-bg); }
+.host-strip p { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; min-width: 0; margin: 0; }
+.host-strip strong { display: inline-flex; align-items: center; gap: 7px; font-weight: 500; }
+.host-strip strong::before { content: ''; flex: none; width: 7.5px; height: 7.5px; border-radius: 50%; background: var(--tone); }
+.host-strip p > span { color: var(--muted); }
+.host-strip button { padding: 3px 10px; font-size: var(--text-xs); }
+
+/* The context row: where this screen sits, and Search. It scrolls away with the page; no bar is pinned over content. */
+.ctx-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 32px;
+  margin-bottom: 20px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.ctx-trail { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ctx-trail a { display: inline-flex; align-items: center; gap: 2px; color: var(--muted); }
+.ctx-trail a:hover { color: var(--ink); text-decoration: none; }
+.ctx-bar .ctx-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  width: 240px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0 8px 0 11px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.ctx-bar .ctx-search:hover { background: var(--panel-hover); border-color: var(--line-strong); color: var(--ink); }
+.ctx-search .ic { width: 14px; height: 14px; }
+.ctx-search .nav-kbd { margin-left: auto; }
+
+.mode-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  cursor: help;
+}
+.mode-chip .ic { width: 11px; height: 11px; top: 0; }
+
+/* Paper colours a link as prose. The shell's links are not prose: they keep the shell's tones. */
+:root[data-theme='paper'] nav.side a,
+:root[data-theme='paper'] nav.ctx-trail a { color: var(--muted); }
+:root[data-theme='paper'] nav.side a.brand,
+:root[data-theme='paper'] nav.side a.active,
+:root[data-theme='paper'] nav.side .side-scroll a:hover,
+:root[data-theme='paper'] nav.ctx-trail a:hover { color: var(--ink); }
+/* Paper draws a button as ink on the sheet. The footer's rows keep the fill the navigation rows show. */
+:root[data-theme='paper'] nav.side .side-foot .side-collapse:hover:not(:disabled) { background-color: var(--panel-hover); }
+
+.app > .mobile-nav-toggle,
 .nav-scrim { display: none; }
+
+/* A phone: the sidebar is a drawer, opened by a toggle that floats over the page rather than sitting in a bar. */
+@media (max-width: 800px) {
+  .app > .mobile-nav-toggle {
+    display: inline-flex; align-items: center; justify-content: center;
+    position: fixed; z-index: 26; top: 8px; left: 8px;
+    width: 36px; height: 36px; padding: 0;
+  }
+  .mobile-nav-toggle .ic { width: 18px; height: 18px; top: 0; }
+  /* Open, it closes the drawer from beside it rather than from on top of the brand. */
+  .app > .mobile-nav-toggle[aria-expanded='true'] { left: calc(min(84vw, var(--side-w)) + 8px); }
+  nav.side {
+    position: fixed;
+    z-index: 25;
+    inset: 0 auto 0 0;
+    width: min(84vw, var(--side-w));
+    transform: translateX(-105%);
+    /* Closed, it leaves the tab order and a screen reader's reach once it has slid away. */
+    visibility: hidden;
+    transition: transform 160ms ease, visibility 0s linear 160ms;
+    box-shadow: 8px 0 24px var(--shadow);
+  }
+  nav.side.mobile-open { transform: none; visibility: visible; transition: transform 160ms ease; }
+  .nav-scrim {
+    display: block;
+    position: fixed;
+    z-index: 24;
+    inset: 0;
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    background: var(--overlay);
+  }
+  /* The drawer always shows full labels; collapsing is a desktop affordance. */
+  .side-foot .side-collapse { display: none; }
+
+  main { padding: 8px 14px 14px; overflow-x: hidden; }
+  /* The row starts beside the toggle. Under a host notice the toggle sits in the notice instead. */
+  .ctx-bar { min-height: 36px; margin-bottom: 14px; padding-left: 42px; }
+  .host-strip { min-height: 52px; padding: 8px 14px 8px 56px; }
+  /* The notice's two parts stack here, so nothing stands between them. */
+  .host-strip p > span { display: none; }
+  .host-strip + main .ctx-bar { padding-left: 0; }
+  .ctx-bar .ctx-search { justify-content: center; width: 36px; height: 36px; padding: 0; }
+  /* The glyph alone, with the word kept as the button's name. */
+  .ctx-search .ctx-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .ctx-search .nav-kbd { display: none; }
+}

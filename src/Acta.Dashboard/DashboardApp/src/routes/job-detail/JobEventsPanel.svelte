@@ -3,6 +3,7 @@
   import { api, sessionExpired, type EventItem, type JobStepItem, type Paged } from '../../api.ts';
   import { displayFormatter } from '../../format.ts';
   import { now } from '../../time';
+  import { appearance } from '../../theme/appearance';
   import { keys, listPage } from '../../query.ts';
   import DataTable from '../../components/DataTable.svelte';
   import JobTimeline from '../../components/JobTimeline.svelte';
@@ -104,7 +105,7 @@
 
   {#if events.length > 0}
     <details class="raw-events">
-      <summary>Raw events ({displayFormatter.number(events.length)} loaded) <span class="dim">· {displayFormatter.zoneNote($now)}</span></summary>
+      <summary>Raw events ({displayFormatter.number(events.length)} loaded) <span class="dim">· {displayFormatter.zoneNote($now, displayFormatter.instantZone($appearance.timestamps))}</span></summary>
       <DataTable>
         <caption class="sr-only">Loaded raw job events</caption>
         <thead><tr><th>Time</th><th>Event</th><th class="col-num">Execution</th><th class="col-num">Duration</th><th>Message</th><th>Actor</th><th>Details</th></tr></thead>

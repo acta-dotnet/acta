@@ -122,7 +122,8 @@
   /* The name takes the row's slack and gives it back first when the panel is narrow, ending in an
      ellipsis before the chevron rather than hiding it. */
   .def-cell { display: flex; align-items: center; }
-  .def-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* 24px at its narrowest: a one-letter name is still a target clear of the chevron beside it. */
+  .def-name { min-width: 24px; overflow: hidden; text-overflow: ellipsis; }
   .jobs-drill { flex: none; }
   /* A long type name ends in an ellipsis; its tooltip and the definition page show it whole. */
   .type-name {
@@ -132,9 +133,12 @@
     text-overflow: ellipsis;
     vertical-align: bottom;
   }
-  /* Row drill-through to the definition's jobs: a quiet chevron in a 24px box, the WCAG 2.2 target floor, that takes the accent on hover. */
-  .jobs-drill { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; color: var(--muted); }
+  /* Row drill-through to the definition's jobs: a quiet chevron in a 24px box, the WCAG 2.2 target floor, that takes the
+     accent on hover. The margin takes back what the box adds to the line, so it never grows the row. */
+  .jobs-drill { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; margin: -3px 0; color: var(--muted); }
   .jobs-drill:hover { color: var(--accent); }
+  /* Inside its own box: drawn around it, the ring would run through the end of the name. */
+  .jobs-drill:focus-visible { outline-offset: -2px; }
   .jobs-drill :global(.ic) { top: 0; }
 
   .ovr {

@@ -275,7 +275,6 @@
 
   let loading = $derived(detail.isPending);
   let error = $derived(detail.error instanceof Error ? detail.error.message : detail.error ? String(detail.error) : '');
-  let backHref = $derived(routes.calendars({ namespace: $scope }));
   let scopeLabel = $derived(jobNamespace === 'sys' ? 'shared' : jobNamespace);
   let versionsOldestFirst = $derived(family ? [...family.versions].sort((a, b) => a.version - b.version) : []);
   let lifecycleText = $derived.by(() => {
@@ -305,9 +304,6 @@
 </script>
 
 <Page title={calendarName}>
-  {#snippet breadcrumb()}
-    <a href={backHref}><Icon name="chevron-left" />Calendars</a>
-  {/snippet}
   {#snippet actions()}
     <PageFreshness dataUpdatedAt={detail.dataUpdatedAt} isFetching={detail.isFetching} isError={!!detail.error} onRefresh={refresh} />
 

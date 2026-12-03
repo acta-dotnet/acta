@@ -21,7 +21,7 @@
   import type { CellMap, ColumnDef } from './types';
   import { renderedVirtualRows } from './virtualRows';
   import { livePaused, listRefetchInterval } from '../../polling';
-  import { appearance, textSizeRowHeight } from '../../theme/appearance';
+  import { appearance, gridRowHeight } from '../../theme/appearance';
   import { displayFormatter } from '../../format';
   import Pager from '../Pager.svelte';
   import StateView from '../StateView.svelte';
@@ -86,7 +86,7 @@
   let pageSize = $state(servedPageSize(initialPageSize));
 
   const queryClient = useQueryClient();
-  let ROW_HEIGHT = $derived(textSizeRowHeight($appearance.textSize));
+  let ROW_HEIGHT = $derived(gridRowHeight($appearance.textSize, $appearance.tableDensity));
   const VIRTUAL_THRESHOLD = 100; // small pages render whole; spacer churn is not worth it below this
   let paging: PagingState = $state(createPagingState(''));
   let scrollEl: HTMLDivElement | null = $state(null);
@@ -209,6 +209,12 @@
       estimateSize: () => ROW_HEIGHT,
       overscan: 12
     });
+  });
+  // The virtualizer keeps the sizes it has estimated. A text size or density that changes under a drawn list
+  // makes them wrong, so they are thrown away.
+  $effect(() => {
+    void ROW_HEIGHT;
+    get(virtualizer).measure();
   });
   const vRows = $derived(virtual ? $virtualizer.getVirtualItems() : []);
   const safeVRows = $derived(renderedVirtualRows(vRows, items, rowKey));

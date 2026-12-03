@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route, type Locator } from '@playwright/test';
 import { routeMetadata, type RouteName } from '../src/routes';
 
 // The API refuses a query parameter a route does not declare, so the mock does too: each route's declared names,
@@ -285,6 +285,10 @@ async function mockDashboard(
     refuseControls?: boolean;
     // While it answers true, every call answers 401 with no body, as an API route does for a lapsed sign-in.
     sessionEnded?: () => boolean;
+    // While it answers true, no call is answered, as when the dashboard process is down.
+    offline?: () => boolean;
+    // While it answers true, a call is taken and never answered, as when the process accepts requests and stalls.
+    stalled?: () => boolean;
     // Sees the path of every call, so a test can count what the page sent.
     onRequest?: (path: string) => void;
     // The checkpoints the job's detail read carries; none unless a test names them.
@@ -323,6 +327,12 @@ async function mockDashboard(
     const undeclared = undeclaredQuery(request.method(), path, url);
     if (undeclared) {
       return json({ title: 'Invalid request.', status: 400, detail: `Unknown query parameter '${undeclared}'.` }, 400);
+    }
+    if (options.offline?.()) {
+      return route.abort('connectionrefused');
+    }
+    if (options.stalled?.()) {
+      return;
     }
     if (options.sessionEnded?.()) {
       return route.fulfill({ status: 401, body: '' });
@@ -858,6 +868,345 @@ test('page creation actions share their label, size, and primary styling', async
   }
   expect(styles[1]).toEqual(styles[0]);
   expect(styles[2]).toEqual(styles[0]);
+});
+
+test('a host notice sits in the main pane beside a full-height sidebar, and Retry asks at once', async ({ page }) => {
+  let down = false;
+  const sent: string[] = [];
+  await mockDashboard(page, { controls: false, offline: () => down, onRequest: (path) => sent.push(path) });
+  const loaded = new Date('2026-06-01T10:00:00Z');
+  await page.clock.install({ time: loaded });
+  await page.goto('/#/jobs');
+  await expect(page.getByRole('link', { name: jobRef }).first()).toBeVisible();
+  // Only the shell's probe reads the overview from this screen.
+  const probes = () => sent.filter((path) => path.startsWith('overview')).length;
+  expect(probes()).toBe(0);
+  // The page's timers stop here, so the shell's own probe never fires and every probe counted is Retry's.
+  await page.clock.pauseAt(new Date(loaded.getTime() + 20_000));
+
+  down = true;
+  await page.getByRole('button', { name: 'Refresh now' }).first().click();
+  const notice = page.locator('.host-strip');
+  await expect(notice).toHaveText(/^Backend offline·Dashboard process is not responding — reconnecting automatically\.\s*Retry$/);
+  const placed = await page.evaluate(() => {
+    const side = document.querySelector('nav.side')!.getBoundingClientRect();
+    const strip = document.querySelector('.host-strip')!.getBoundingClientRect();
+    const main = document.querySelector('main')!.getBoundingClientRect();
+    const resolved = (colour: string) => {
+      const probe = document.createElement('span');
+      probe.style.backgroundColor = colour;
+      document.body.append(probe);
+      const value = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return value;
+    };
+    return {
+      where: {
+        sidebarKeepsItsHeight: side.top === 0 && side.bottom === innerHeight,
+        noticeBesideTheSidebar: strip.left === side.right && strip.right === innerWidth,
+        noticeAboveThePage: strip.top === 0 && strip.bottom === main.top,
+      },
+      fill: getComputedStyle(document.querySelector('.host-strip')!).backgroundColor,
+      wash: resolved('var(--badge-bad-bg)'),
+      signal: resolved('var(--bad)'),
+    };
+  });
+  expect(placed.where).toEqual({ sidebarKeepsItsHeight: true, noticeBesideTheSidebar: true, noticeAboveThePage: true });
+  // A tint of the signal colour, never the colour itself.
+  expect(placed.fill).toBe(placed.wash);
+  expect(placed.fill).not.toBe(placed.signal);
+  // The words in the freshness control stay short: the notice already states the outage.
+  await expect(page.locator('.freshness-label')).toHaveText('Offline · just now');
+
+  await notice.getByRole('button', { name: 'Retry' }).click();
+  await expect.poll(probes).toBe(1);
+  await expect(notice).toBeVisible();
+
+  down = false;
+  await notice.getByRole('button', { name: 'Retry' }).click();
+  await expect(notice).toHaveCount(0);
+});
+
+test('a backend that takes a request and never answers holds one probe open, and is asked again', async ({ page }) => {
+  let down = false;
+  let stalled = false;
+  let probes = 0;
+  let asked = 0;
+  let withdrawn = 0;
+  // Only the shell's probe reads the overview from this screen.
+  await mockDashboard(page, {
+    controls: false,
+    offline: () => down,
+    stalled: () => stalled,
+    onRequest: (path) => {
+      if (!path.startsWith('overview')) return;
+      probes++;
+      if (stalled) asked++;
+    },
+  });
+  page.on('requestfailed', (request) => {
+    if (stalled && new URL(request.url()).pathname.endsWith('/overview')) withdrawn++;
+  });
+  const loaded = new Date('2026-06-01T10:00:00Z');
+  await page.clock.install({ time: loaded });
+  await page.goto('/#/jobs');
+  await expect(page.getByRole('link', { name: jobRef }).first()).toBeVisible();
+  // The page's timers stop here, so each probe is one this test asks for.
+  await page.clock.pauseAt(new Date(loaded.getTime() + 20_000));
+  down = true;
+  await page.getByRole('button', { name: 'Refresh now' }).first().click();
+  const notice = page.locator('.host-strip');
+  const retry = notice.getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeVisible();
+
+  down = false;
+  stalled = true;
+  // Each probe withdraws the one before it: of three asked, one is open.
+  for (const press of [1, 2, 3]) {
+    await retry.click();
+    await expect.poll(() => [asked, withdrawn]).toEqual([press, press - 1]);
+  }
+  // The shell's own timer asks again, and withdraws Retry's last.
+  await page.clock.runFor(4_000);
+  await expect.poll(() => [asked, withdrawn]).toEqual([4, 3]);
+
+  // So the first probe after the backend answers again clears the notice, with nobody pressing Retry.
+  stalled = false;
+  await page.clock.runFor(8_000);
+  await expect(notice).toHaveCount(0);
+
+  // A second outage is probed from the start again: two seconds in, the shell asks on its own.
+  down = true;
+  await page.getByRole('button', { name: 'Refresh now' }).first().click();
+  await expect(notice).toBeVisible();
+  const before = probes;
+  await page.clock.runFor(2_000);
+  await expect.poll(() => probes).toBe(before + 1);
+});
+
+test('the shell\'s links and footer rows rest muted and answer the pointer, in every theme', async ({ page }) => {
+  await mockDashboard(page, { controls: false });
+  for (const theme of ['graphite', 'midnight', 'light', 'paper']) {
+    await page.goto(`/#/jobs/${jobRef}?ns=billing`);
+    await page.evaluate(
+      (chosen) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: chosen, accent: 'emerald', textSize: 'default' })),
+      theme
+    );
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(page.locator('nav.ctx-trail a')).toBeVisible();
+    const tones = await page.evaluate(() => {
+      const resolved = (property: 'color' | 'backgroundColor', value: string) => {
+        const probe = document.createElement('span');
+        probe.style[property] = value;
+        document.body.append(probe);
+        const colour = getComputedStyle(probe)[property];
+        probe.remove();
+        return colour;
+      };
+      return { muted: resolved('color', 'var(--muted)'), ink: resolved('color', 'var(--ink)'), hoverFill: resolved('backgroundColor', 'var(--panel-hover)') };
+    });
+    const navLink = page.locator('nav.side .side-scroll a:not(.active)').first();
+    const crumb = page.locator('nav.ctx-trail a');
+    await page.mouse.move(700, 500);
+    await expect(navLink, theme).toHaveCSS('color', tones.muted);
+    await expect(crumb, theme).toHaveCSS('color', tones.muted);
+    await navLink.hover();
+    await expect(navLink, theme).toHaveCSS('color', tones.ink);
+    await expect(navLink, theme).toHaveCSS('background-color', tones.hoverFill);
+    await crumb.hover();
+    await expect(crumb, theme).toHaveCSS('color', tones.ink);
+    for (const row of [page.getByRole('button', { name: 'Appearance', exact: true }), page.getByRole('button', { name: 'Collapse sidebar' })]) {
+      await page.mouse.move(700, 500);
+      await expect(row, theme).toHaveCSS('color', tones.muted);
+      await row.hover();
+      await expect(row, theme).toHaveCSS('background-color', tones.hoverFill);
+    }
+  }
+});
+
+test('on a phone the closed drawer is out of the keyboard\'s way, the open one keeps it, and closing returns focus', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockDashboard(page, { controls: false });
+  const open = page.getByRole('button', { name: 'Open navigation' });
+  const pagePane = page.locator('.main-pane');
+
+  // At the bare address the Overview is the page, however a namespace picked in the drawer writes its hash: the
+  // drawer stays, and its links are still there to take.
+  await page.goto('/');
+  await open.click();
+  await page.locator('nav.side').getByRole('button', { name: 'Namespace: All namespaces' }).click();
+  await page.getByRole('option', { name: 'billing' }).click();
+  await expect(page).toHaveURL(/#\/\?ns=billing$/);
+  await page.locator('nav.side').getByRole('link', { name: 'Jobs', exact: true }).click();
+  await expect(page).toHaveURL(/#\/jobs\?ns=billing$/);
+  await expect(open).toBeVisible();
+  await expect(page.locator('nav.side')).toBeHidden();
+
+  // Closed: Tab goes from the toggle into the page, not into links that are off the screen.
+  await open.focus();
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => document.activeElement?.closest('main') !== null && document.activeElement?.closest('nav.side') === null)).toBe(true);
+
+  // Open: the page behind the drawer takes no focus.
+  await open.click();
+  await expect(pagePane).toHaveAttribute('inert');
+  // A namespace picked in the drawer changes the page's scope and not the page, so the drawer stays.
+  await page.locator('nav.side').getByRole('button', { name: 'Namespace: billing' }).click();
+  await page.getByRole('option', { name: 'All namespaces' }).click();
+  await expect(page).not.toHaveURL(/ns=/);
+  await expect(pagePane).toHaveAttribute('inert');
+  await page.getByRole('link', { name: 'Workers', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Workers', level: 1 })).toBeVisible();
+  await expect(open).toBeFocused();
+  await expect(pagePane).not.toHaveAttribute('inert');
+
+  // Search leaves the page from under the open drawer, and the drawer goes with it.
+  await open.click();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox', { name: 'Quick search' }).fill('jobs');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Jobs', level: 1 })).toBeVisible();
+  await expect(pagePane).not.toHaveAttribute('inert');
+  await expect(open).toBeFocused();
+
+  // The toggle closes it too, and takes focus back from a link in the drawer even where a click moves none.
+  await open.click();
+  await page.getByRole('link', { name: 'Workers', exact: true }).focus();
+  await page.locator('.mobile-nav-toggle').evaluate((toggle: HTMLElement) => toggle.click());
+  await expect(pagePane).not.toHaveAttribute('inert');
+  await expect(open).toBeFocused();
+
+  // A window that grows past the phone layout has no drawer left to close.
+  await open.click();
+  await expect(pagePane).toHaveAttribute('inert');
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await expect(pagePane).not.toHaveAttribute('inert');
+});
+
+test('a page longer than the window scrolls inside its pane, and the window stays still', async ({ page }) => {
+  await mockDashboard(page, { controls: true, onDiscard: () => {}, alerts: [alertRow], schedules: [scheduleRow(30_000)] });
+  for (const [width, height] of [[1280, 600], [390, 600]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Outbox relays' })).toBeVisible();
+    const scrolls = await page.evaluate(() => {
+      const pane = document.querySelector('main')!;
+      return { pane: pane.scrollHeight > pane.clientHeight, windowBy: document.documentElement.scrollHeight - innerHeight };
+    });
+    expect(scrolls, `at ${width}px`).toEqual({ pane: true, windowBy: 0 });
+    await page.mouse.move(width - 60, 300);
+    await page.mouse.wheel(0, 300);
+    await expect.poll(() => page.evaluate(() => [document.querySelector('main')!.scrollTop > 0, scrollY]), `at ${width}px`).toEqual([true, 0]);
+  }
+});
+
+test('the context row links a detail to its list, opens Search, and scrolls away with the page', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await mockDashboard(page, { controls: true });
+  await page.goto(`/#/jobs/${jobRef}?ns=billing`);
+  await expect(page.getByRole('region', { name: 'Job status' })).toBeVisible();
+
+  const scrolled = await page.evaluate(() => {
+    const main = document.querySelector('main')!;
+    const row = document.querySelector('.ctx-bar')!;
+    const before = row.getBoundingClientRect().top;
+    main.scrollTop = 200;
+    return { by: main.scrollTop, rowMovedBy: before - row.getBoundingClientRect().top };
+  });
+  expect(scrolled.by).toBeGreaterThan(0);
+  expect(scrolled.rowMovedBy).toBe(scrolled.by);
+  await page.evaluate(() => (document.querySelector('main')!.scrollTop = 0));
+
+  await page.getByRole('button', { name: 'Search Ctrl K' }).click();
+  await expect(page.getByRole('combobox', { name: 'Quick search' })).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  const list = page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Jobs' });
+  await expect(list).toHaveAttribute('href', '#/jobs?ns=billing');
+  await list.click();
+  await expect(page.getByRole('heading', { name: 'Jobs', exact: true })).toBeVisible();
+  // A list is no one's detail: its row holds Search alone.
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Search Ctrl K' })).toBeVisible();
+});
+
+test('on a phone the context row starts beside the navigation toggle and keeps Search in reach', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockDashboard(page, { controls: false });
+  await page.goto(`/#/jobs/${jobRef}?ns=billing`);
+  await expect(page.getByRole('region', { name: 'Job status' })).toBeVisible();
+
+  const toggle = (await page.getByRole('button', { name: 'Open navigation' }).boundingBox())!;
+  const chip = (await page.locator('.mode-chip').boundingBox())!;
+  const search = (await page.getByRole('button', { name: 'Search', exact: true }).boundingBox())!;
+  expect(chip.x).toBeGreaterThanOrEqual(toggle.x + toggle.width);
+  expect(search.x + search.width).toBeLessThanOrEqual(390);
+  expect(Math.min(search.width, search.height)).toBeGreaterThanOrEqual(24);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('a linked reference rests in neutral ink and takes the accent under the pointer, in every theme', async ({ page }) => {
+  await mockDashboard(page, { controls: false });
+  for (const theme of ['graphite', 'midnight', 'light', 'paper']) {
+    await page.goto('/#/jobs?ns=billing');
+    await page.evaluate(
+      (chosen) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: chosen, accent: 'emerald', textSize: 'default' })),
+      theme
+    );
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const ref = page.locator('table.data a.jobref').first();
+    await expect(ref).toBeVisible();
+    const colours = await ref.evaluate((link) => {
+      const cell = link.closest('td')!;
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--accent)';
+      document.body.append(probe);
+      const accent = getComputedStyle(probe).color;
+      probe.remove();
+      return {
+        digits: getComputedStyle(link.querySelector('.ref-tail')!).color,
+        cell: getComputedStyle(cell).color,
+        jobName: getComputedStyle(cell.parentElement!.querySelector('a:not(.jobref)')!).color,
+        accent,
+      };
+    });
+    expect(colours.digits, theme).toBe(colours.cell);
+    expect(colours.digits, theme).not.toBe(colours.jobName);
+    await ref.hover();
+    await expect(ref.locator('.ref-tail'), theme).toHaveCSS('color', colours.accent);
+  }
+});
+
+test('the phone drawer dims the page behind it and closes from beside the brand, in every theme', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockDashboard(page, { controls: false });
+  for (const theme of ['graphite', 'midnight', 'light', 'paper']) {
+    await page.goto('/#/jobs?ns=billing');
+    await page.evaluate(
+      (chosen) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: chosen, accent: 'emerald', textSize: 'default' })),
+      theme
+    );
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.getByRole('button', { name: 'Open navigation' }).click();
+    // The drawer slides in; it is measured where it comes to rest.
+    await expect(page.locator('nav.side')).toHaveCSS('transform', 'none');
+    expect(await page.evaluate(() => {
+      const toggle = document.querySelector('.mobile-nav-toggle')!;
+      const brand = document.querySelector('nav.side .brand')!.getBoundingClientRect();
+      const box = toggle.getBoundingClientRect();
+      return {
+        pageDimmed: getComputedStyle(document.querySelector('.nav-scrim')!).backgroundColor !== 'rgba(0, 0, 0, 0)',
+        toggleBacked: getComputedStyle(toggle).backgroundColor !== 'rgba(0, 0, 0, 0)',
+        toggleClearOfBrand: box.left >= brand.right || box.top >= brand.bottom,
+        toggleOnScreen: box.right <= innerWidth,
+      };
+    }), theme).toEqual({ pageDimmed: true, toggleBacked: true, toggleClearOfBrand: true, toggleOnScreen: true });
+    await page.getByRole('button', { name: 'Close navigation' }).first().click();
+    await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
+  }
 });
 
 test('the collapsed sidebar keeps appearance accessible by name', async ({ page }) => {
@@ -1497,7 +1846,7 @@ test('the enqueue form sends lane, concurrency key, and tags as the server would
   });
 });
 
-test('an ended session shows one banner and sends nothing more until reload', async ({ page }) => {
+test('an ended session shows one notice and sends nothing more until reload', async ({ page }) => {
   let ended = false;
   let sentAfter = 0;
   await mockDashboard(page, {
@@ -1512,9 +1861,9 @@ test('an ended session shows one banner and sends nothing more until reload', as
 
   ended = true;
   await page.getByRole('button', { name: 'Refresh now' }).first().click();
-  const banner = page.locator('.session-banner');
-  await expect(banner).toContainText('Your session has ended. Reload to sign in again.');
-  await expect(banner.getByRole('button', { name: 'Reload' })).toBeVisible();
+  const notice = page.getByRole('alert');
+  await expect(notice).toHaveText(/^Session ended·Reload to sign in again\.\s*Reload$/);
+  await expect(notice.getByRole('button', { name: 'Reload' })).toBeVisible();
   await expect(page.getByText('Session ended').first()).toBeVisible();
   // Calls already in flight when the first 401 landed may still arrive; none starts after it.
   await page.waitForTimeout(300);
@@ -1577,7 +1926,7 @@ test('read-only deployment hides controls and rejects a direct request', async (
   await page.goto(`/#/jobs/${jobRef}`);
 
   await expect(page.locator('.mode-chip')).toBeVisible();
-  await expect(page.locator('.mode-chip')).toContainText('read-only');
+  await expect(page.locator('.mode-chip')).toHaveText('Read only');
   await expect(page.getByRole('button', { name: 'Run again' })).toHaveCount(0);
   const status = await page.evaluate(async (ref) => {
     const response = await fetch(`api/v1/jobs/${ref}/restart`, {
@@ -1773,8 +2122,9 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
 
   const trigger = page.getByRole('button', { name: /^Appearance$/ });
   await trigger.click();
-  const systemRadio = page.getByRole('radio', { name: /^System/ });
-  await expect(systemRadio).toBeFocused();
+  // The OS under test prefers dark, which Match OS shows as Graphite.
+  await expect(page.getByRole('switch', { name: 'Match OS' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Graphite Carbon dark' })).toBeFocused();
 
   const popoverGeometry = await page.evaluate(() => {
     const nav = document.querySelector<HTMLElement>('nav.side');
@@ -1797,9 +2147,10 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
     navigationHasHorizontalOverflow: false,
   });
 
-  await page.getByText('Light', { exact: true }).click();
-  await page.getByText('Violet', { exact: true }).click();
-  await page.getByText('Large', { exact: true }).click();
+  await page.getByRole('radio', { name: /^Light/ }).check();
+  await expect(page.getByRole('switch', { name: 'Match OS' })).not.toBeChecked();
+  await page.getByRole('radio', { name: 'Violet' }).check();
+  await page.getByRole('radio', { name: 'Large' }).check();
 
   const lightViolet = await page.evaluate(() => {
     const root = document.documentElement;
@@ -1826,19 +2177,19 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
     panel: '#fff',
     accentToken: '#61429c',
     rowHeight: '50px',
-    stored: { version: 2, theme: 'light', accent: 'violet', textSize: 'large' },
+    stored: { version: 2, theme: 'light', accent: 'violet', textSize: 'large', tableDensity: 'comfortable', timestamps: 'relative' },
   });
 
-  await page.getByText('Amber', { exact: true }).click();
+  await page.getByRole('radio', { name: 'Amber' }).check();
   const neutralsAfterAccentSwitch = await page.evaluate(() => {
     const styles = getComputedStyle(document.documentElement);
     return [styles.getPropertyValue('--bg').trim(), styles.getPropertyValue('--panel').trim()];
   });
   expect(neutralsAfterAccentSwitch).toEqual(['#fff', '#fff']);
 
-  await page.getByText('Paper', { exact: true }).click();
-  await page.getByText('Cobalt', { exact: true }).click();
-  await page.getByText('Small', { exact: true }).click();
+  await page.getByRole('radio', { name: /^Paper/ }).check();
+  await page.getByRole('radio', { name: 'Cobalt' }).check();
+  await page.getByRole('radio', { name: 'Small' }).check();
   const paper = await page.evaluate(() => {
     const rootStyles = getComputedStyle(document.documentElement);
     const heading = document.querySelector<HTMLElement>('.page-head h1');
@@ -1863,13 +2214,340 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
     ruledBackground: 'none',
   });
 
+  await page.getByRole('radio', { name: 'Compact' }).check();
+  await expect(page.locator('html')).toHaveAttribute('data-table-density', 'compact');
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--grid-row-height').trim())).toBe('32px');
+
   await page.getByRole('button', { name: 'Restore defaults' }).click();
-  await expect(page.getByRole('radio', { name: /^System/ })).toBeChecked();
+  await expect(page.getByRole('switch', { name: 'Match OS' })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Emerald', exact: true })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Default', exact: true })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Comfortable' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Relative' })).toBeChecked();
 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: /^Appearance$/ })).toBeFocused();
+});
+
+test('Match OS follows the OS setting, and switched off keeps the theme it was showing', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await mockDashboard(page, { controls: false });
+  await page.goto('/#/jobs');
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-theme', 'light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(root).toHaveAttribute('data-theme', 'graphite');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(root).toHaveAttribute('data-theme', 'light');
+
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+  const matchOs = page.getByRole('switch', { name: 'Match OS' });
+  await expect(matchOs).toBeChecked();
+  const light = page.getByRole('radio', { name: /^Light/ });
+  const graphite = page.getByRole('radio', { name: 'Graphite Carbon dark' });
+  await expect(light).toBeChecked();
+  // The open popover follows too.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(graphite).toBeChecked();
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(light).toBeChecked();
+
+  await matchOs.uncheck();
+  await expect(root).toHaveAttribute('data-theme', 'light');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('acta-appearance-v2')!).theme)).toBe('light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(root).toHaveAttribute('data-theme', 'light');
+  await expect(light).toBeChecked();
+
+  await matchOs.check();
+  await expect(root).toHaveAttribute('data-theme', 'graphite');
+  await expect(graphite).toBeChecked();
+
+  // Choosing the theme the OS already picked makes it the stored one.
+  await graphite.click();
+  await expect(matchOs).not.toBeChecked();
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(root).toHaveAttribute('data-theme', 'graphite');
+
+  // The arrow keys choose as a click does.
+  await graphite.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(root).toHaveAttribute('data-theme', 'midnight');
+  await expect(page.getByRole('radio', { name: /^Midnight/ })).toBeFocused();
+
+  // Space on the theme the OS picked chooses it as a click does, though a checked radio sends no click for the key.
+  await matchOs.check();
+  await expect(light).toBeChecked();
+  await light.focus();
+  await page.keyboard.down('Space');
+  await expect(matchOs).toBeChecked();
+  await page.keyboard.up('Space');
+  await expect(matchOs).not.toBeChecked();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('acta-appearance-v2')!).theme)).toBe('light');
+});
+
+test('a list row stands at the height its text size and density name, whatever it holds', async ({ page }) => {
+  test.slow();
+  // Each carries a second fact, which joins the first on its line.
+  const paused = { ...scheduleRow(30_000), scheduleName: 'paused', status: 'paused', pausedUntilUtc: new Date(Date.now() + 3 * 3_600_000).toISOString() };
+  const held = { ...scheduleRow(30_000), scheduleName: 'held', status: 'paused' };
+  const gated = { ...scheduleRow(30_000), scheduleName: 'gated', availabilityCalendarName: 'trading-days' };
+  await mockDashboard(page, {
+    controls: true,
+    alerts: [alertRow],
+    schedules: [scheduleRow(30_000), paused, held, gated],
+    definitions: firstLookDefinitions,
+    workers: [workerRow('wrk_01a1b27e82e87edfb219e2785be47301', '1.6.2+5c0ffee', 'active')],
+    tenants: tenantRows,
+    namespaces: ['billing', 'shipping', 'sys']
+  });
+  await page.goto('/#/jobs?ns=billing');
+  // Between them: text links, references with their copy glyph, status marks, chevron links and buttons.
+  const lists = [
+    ['Jobs', '/#/jobs?ns=billing'],
+    ['Schedules', '/#/schedules?ns=billing'],
+    ['Alerts', '/#/alerts?ns=billing'],
+    ['Definitions', '/#/definitions'],
+    ['Workers', '/#/workers?ns=billing'],
+    ['Tenants', '/#/tenants'],
+    ['Namespaces', '/#/namespaces'],
+    ['Events', '/#/events?ns=billing']
+  ];
+  const off: string[] = [];
+  // Paper sets a taller line than the other themes.
+  for (const theme of ['graphite', 'paper']) {
+    for (const textSize of ['small', 'default', 'large']) {
+      for (const tableDensity of ['comfortable', 'compact']) {
+        await page.evaluate(
+          (stored) => localStorage.setItem('acta-appearance-v2', JSON.stringify(stored)),
+          { version: 2, theme, accent: 'emerald', textSize, tableDensity }
+        );
+        await page.reload();
+        for (const [heading, list] of lists) {
+          await page.goto(list);
+          await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+          await expect(page.locator('table.data tbody tr').first()).toBeVisible();
+          const row = await page.evaluate(() => {
+            const heights = [...document.querySelectorAll('table.data tbody tr')].map((tr) => tr.getBoundingClientRect().height);
+            return {
+              named: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--grid-row-height')),
+              tallest: Math.max(...heights),
+              lowest: Math.min(...heights)
+            };
+          });
+          const asked = { small: 38, default: 44, large: 50 }[textSize]! - (tableDensity === 'compact' ? 6 : 0);
+          if (row.named !== asked || Math.abs(row.tallest - row.named) > 0.05 || Math.abs(row.lowest - row.named) > 0.05) {
+            off.push(`${theme} ${textSize} ${tableDensity} ${heading}: ${row.lowest} to ${row.tallest}, named ${row.named}`);
+          }
+        }
+      }
+    }
+  }
+  expect(off).toEqual([]);
+  await page.goto('/#/schedules?ns=billing');
+  await expect(page.locator('table.data tbody tr', { hasText: 'gated' })).toContainText('0 2 * * * in trading-days');
+});
+
+// The sides of a focused control's ring that an ancestor clips away: none when the ring shows whole.
+const ringCut = (control: Locator) =>
+  control.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const reach = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    const box = node.getBoundingClientRect();
+    const cut: string[] = [];
+    for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+      const clip = getComputedStyle(parent);
+      const edge = parent.getBoundingClientRect();
+      const top = edge.top + parent.clientTop;
+      const left = edge.left + parent.clientLeft;
+      const name = `${parent.tagName.toLowerCase()}.${parent.className}`;
+      if (clip.overflowY !== 'visible' && (box.top - reach < top - 0.5 || box.bottom + reach > top + parent.clientHeight + 0.5)) cut.push(`${name} cuts it above or below`);
+      if (clip.overflowX !== 'visible' && (box.left - reach < left - 0.5 || box.right + reach > left + parent.clientWidth + 0.5)) cut.push(`${name} cuts it at a side`);
+    }
+    return cut;
+  });
+
+test('a focus ring in the lowest row shows whole, and a ring beside a name stays off it', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'graphite', accent: 'emerald', textSize: 'small', tableDensity: 'compact' })));
+  await mockDashboard(page, { controls: true, definitions: firstLookDefinitions });
+  await page.goto('/#/events?ns=billing');
+  const details = page.locator('table.data').getByRole('button', { name: /^Show full details/ }).first();
+  await details.focus();
+  expect(await details.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid');
+  expect(await ringCut(details)).toEqual([]);
+
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/#/definitions');
+    const drill = page.locator('.jobs-drill').first();
+    await drill.focus();
+    expect(await drill.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid');
+    expect(await ringCut(drill), `at ${width}px`).toEqual([]);
+    const pastTheName = await drill.evaluate((node) => {
+      const style = getComputedStyle(node);
+      const ringLeft = node.getBoundingClientRect().left - parseFloat(style.outlineWidth) - parseFloat(style.outlineOffset);
+      return ringLeft - node.parentElement!.querySelector('.def-name')!.getBoundingClientRect().right;
+    });
+    expect(pastTheName, `at ${width}px`).toBeGreaterThanOrEqual(0);
+  }
+});
+
+test('a one-letter definition name is a target clear of the chevron beside it', async ({ page }) => {
+  await mockDashboard(page, { controls: true, definitions: [firstLookDefinition('a', 'Shipping.A', null)] });
+  await page.goto('/#/definitions');
+  await expect(page.locator('.jobs-drill')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
+
+test('a feed drawn in part keeps each row in place when the row height changes under it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const feedEvents = Array.from({ length: 150 }, (_, index) => ({ ...event, eventId: String(1000 + index), message: `event ${index}.` }));
+  await mockDashboard(page, { controls: false, feedEvents });
+  await page.goto('/#/events?ns=billing');
+  const wrap = page.locator('.table-wrap');
+  await expect(wrap.locator('tbody tr[aria-hidden="true"]')).not.toHaveCount(0);
+  await wrap.evaluate((element) => { element.scrollTop = element.scrollHeight / 2; });
+  // The rows left undrawn above and below stand as two spacers: with the drawn ones they are the whole feed, and the
+  // spacer above is as tall as the rows that come before the first one drawn.
+  const feed = () => wrap.evaluate((element) => {
+    const named = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--grid-row-height'));
+    const spacers = [...element.querySelectorAll('tbody tr[aria-hidden="true"] > td')].map((spacer) => spacer.getBoundingClientRect().height / named);
+    const drawn = [...element.querySelectorAll('tbody tr:not([aria-hidden])')];
+    const first = Number(/event (\d+)\./.exec(drawn[0].textContent!)![1]);
+    return { named, spacers: spacers.length, rows: spacers[0] + drawn.length + spacers[1], firstRowAdrift: first - spacers[0] };
+  });
+  await expect.poll(feed).toEqual({ named: 44, spacers: 2, rows: 150, firstRowAdrift: 0 });
+
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+  await page.getByRole('radio', { name: 'Compact' }).check();
+  await expect.poll(feed).toEqual({ named: 38, spacers: 2, rows: 150, firstRowAdrift: 0 });
+  await page.getByRole('radio', { name: 'Small' }).check();
+  await expect.poll(feed).toEqual({ named: 32, spacers: 2, rows: 150, firstRowAdrift: 0 });
+});
+
+test('the Timestamps setting changes how every time on the page reads, at once: Z in UTC, no offset in the browser zone', async ({ browser, baseURL }) => {
+  // A zone off the hour, and an instant that falls on the next day there.
+  const context = await browser.newContext({ baseURL, timezoneId: 'Asia/Kabul' });
+  const page = await context.newPage();
+  const created = { ...job, createdAtUtc: '2026-07-14T20:26:52Z' };
+  await page.clock.install({ time: new Date('2026-07-14T20:30:00Z') });
+  await mockDashboard(page, { controls: false, jobs: [created], alerts: [{ ...alertRow, createdAtUtc: created.createdAtUtc }] });
+  await page.goto('/#/jobs?ns=billing');
+
+  const row = page.locator('table.data tbody tr').first();
+  const time = (shown: string) => row.getByRole('button', { name: `${shown}. Show exact date and time.` });
+  await expect(time('3m ago')).toHaveText('3m ago');
+
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+  await page.getByRole('radio', { name: 'UTC' }).check();
+  await expect(time('2026-07-14 20:26:52Z')).toHaveText('2026-07-14 20:26:52Z');
+  await page.getByRole('radio', { name: 'Local' }).check();
+  await expect(time('2026-07-15 00:56:52')).toHaveText('2026-07-15 00:56:52');
+  await expect(page.locator('html')).toHaveAttribute('data-timestamps', 'local');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('acta-appearance-v2')!).timestamps)).toBe('local');
+
+  // The card names the zone the cell leaves out, states the instant in UTC, and adds how far away it is.
+  await page.keyboard.press('Escape');
+  await time('2026-07-15 00:56:52').click();
+  const card = page.locator('.technical-popover:popover-open');
+  await expect(card).toContainText('2026-07-15 00:56:52 +04:30 [Asia/Kabul]');
+  await expect(card).toContainText('UTC 2026-07-14T20:26:52Z');
+  await expect(card).toContainText('3m ago');
+  await page.keyboard.press('Escape');
+
+  // The choice is kept, and a detail page reads it as a list does.
+  await page.goto(`/#/alerts/${alertRow.alertRef}?ns=billing`);
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'What happened' })).toBeVisible();
+  const raised = page.locator('main').getByRole('button', { name: /\. Show exact date and time\.$/ }).first();
+  await expect(raised).toHaveText('2026-07-15 00:56:52');
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+  await page.getByRole('radio', { name: 'Relative' }).check();
+  await expect(raised).toHaveText('3m ago');
+
+  // A page that states its zone states the one its rows are written in.
+  await page.getByRole('radio', { name: 'UTC' }).check();
+  await page.keyboard.press('Escape');
+  await page.goto('/#/events?ns=billing');
+  await expect(page.getByText('Times in UTC (+00:00)')).toBeVisible();
+  await expect(page.locator('table.data tbody tr').first().getByRole('button', { name: '2026-07-14 08:00:00Z. Show exact date and time.' })).toBeVisible();
+  await context.close();
+});
+
+test('an instant written out stays inside its card on the narrowest phone at Large text', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, timezoneId: 'Asia/Kabul', viewport: { width: 320, height: 700 } });
+  const page = await context.newPage();
+  await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'graphite', accent: 'emerald', textSize: 'large', timestamps: 'local' })));
+  await mockDashboard(page, {
+    controls: false,
+    schedules: [scheduleRow(30_000)],
+    workers: [workerRow('wrk_01a1b27e82e87edfb219e2785be47301', '1.6.2+5c0ffee', 'active')]
+  });
+  for (const list of ['jobs', 'schedules', 'workers']) {
+    await page.goto(`/#/${list}?ns=billing`);
+    const times = page.locator('table.data tbody .relative-time > button');
+    await expect(times.first()).toHaveText(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+    const past = await times.evaluateAll((buttons) =>
+      buttons.map((button) => Math.round(button.getBoundingClientRect().right - button.closest('td')!.getBoundingClientRect().right)).filter((by) => by > 0)
+    );
+    expect(past, list).toEqual([]);
+  }
+  await context.close();
+});
+
+test('the Overview\'s time column holds a time written out, in every theme and at every text size, and keeps its share otherwise', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, timezoneId: 'Asia/Kabul', viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  await mockDashboard(page, {
+    controls: false,
+    alerts: [alertRow],
+    schedules: [scheduleRow(30_000)],
+    workers: [workerRow('wrk_01a1b27e82e87edfb219e2785be47301', '1.6.2+5c0ffee', 'active')]
+  });
+  await page.goto('/');
+  const store = (stored: object) => page.evaluate((value) => localStorage.setItem('acta-appearance-v2', JSON.stringify(value)), { version: 2, accent: 'emerald', ...stored });
+  const grid = page.locator('table.data.ledger');
+  const times = grid.locator('tbody td:nth-child(4) .relative-time > button');
+  // How far each time runs past the room its cell gives it, and how many of the shared tables are wider than their panel.
+  const cut = () => times.evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const cell = button.closest('td')!;
+      return Math.ceil(button.getBoundingClientRect().right - (cell.getBoundingClientRect().right - parseFloat(getComputedStyle(cell).paddingRight)));
+    }).filter((by) => by > 0)
+  );
+  const columns = () => grid.first().locator('thead th').evaluateAll((heads) => heads.map((head) => Math.round(head.getBoundingClientRect().width)));
+  const off: string[] = [];
+  for (const theme of ['graphite', 'midnight', 'light', 'paper']) {
+    for (const textSize of ['small', 'default', 'large']) {
+      // UTC is the longer of the two written forms: it ends in Z.
+      await store({ theme, textSize, timestamps: 'utc' });
+      await page.reload();
+      await expect(times.first()).toHaveText(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ$/);
+      await expect(grid.first()).toHaveCSS('table-layout', 'fixed');
+      const past = await cut();
+      if (past.length > 0) off.push(`${theme} ${textSize}: past by ${past.join(', ')}`);
+    }
+  }
+  expect(off).toEqual([]);
+  // Every table of the grid that has a time was read: failed jobs, alerts, workers and schedules.
+  expect(await grid.filter({ has: page.locator('tbody td:nth-child(4) .relative-time') }).count()).toBeGreaterThanOrEqual(4);
+  const [identity, , namespace] = await columns();
+  expect(namespace).toBeLessThan(identity);
+
+  // The tightest corner, at the narrowest container the grid is in force for: Paper at Large text, as the loop left it.
+  await page.setViewportSize({ width: 1204, height: 900 });
+  await expect(grid.first()).toHaveCSS('table-layout', 'fixed');
+  expect(await cut()).toEqual([]);
+  expect(await page.locator('.table-wrap:has(table.ledger)').evaluateAll((wraps) => wraps.filter((wrap) => wrap.scrollWidth > wrap.clientWidth).length)).toBe(0);
+
+  // Read as distances the grid keeps its four shares: namespace is as wide as identity, and the time a sixth.
+  await store({ theme: 'graphite', textSize: 'default', timestamps: 'relative' });
+  await page.reload();
+  await expect(times.first()).toHaveText(/ago$|^in |^now$/);
+  const shares = await columns();
+  expect(Math.abs(shares[0] - shares[2])).toBeLessThanOrEqual(1);
+  expect(Math.abs(shares[3] - shares[0] / 2)).toBeLessThanOrEqual(1);
+  await context.close();
 });
 
 test('appearance dialog stays usable at 320px by 500px with Large text', async ({ page }) => {
@@ -1882,7 +2560,8 @@ test('appearance dialog stays usable at 320px by 500px with Large text', async (
 
   const dialog = page.getByRole('dialog', { name: 'Appearance' });
   await expect(dialog).toBeVisible();
-  await dialog.getByText('Large', { exact: true }).click();
+  await dialog.getByRole('radio', { name: 'Large' }).check();
+  await expect(page.locator('html')).toHaveAttribute('data-text-size', 'large');
   const box = await dialog.boundingBox();
   expect(box!.width).toBeGreaterThanOrEqual(292);
   expect(box).not.toBeNull();
@@ -2215,7 +2894,11 @@ const openDefinition = async (page: Page) => {
   await expect(page.getByRole('table', { name: 'Deployments in this window' })).toBeVisible();
 };
 
-const scanned: Array<[RouteName, string, (page: Page) => Promise<void>]> = [
+// The tightest rows: the targets in them stand closest, so each of these states holds two rows.
+const tightestRows = { textSize: 'small', tableDensity: 'compact' };
+
+// A state, the route it is on, how it is staged, and the settings it is scanned under beside the theme.
+const scanned: Array<[RouteName, string, (page: Page) => Promise<void>, object?]> = [
   ['overview', 'the overview with an outbox relay', async (page) => {
     await mockDashboard(page, { controls: true, onDiscard: () => {} });
     await page.goto('/');
@@ -2303,6 +2986,26 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>]> = [
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Appearance' })).toBeVisible();
   }],
+  ['jobs', 'the jobs list with its times written out', async (page) => {
+    await mockDashboard(page, { controls: true });
+    await page.goto('/#/jobs');
+    await expect(page.getByRole('link', { name: jobRef }).first()).toBeVisible();
+    await expect(page.locator('table.data').getByRole('button', { name: /Z\. Show exact date and time\.$/ }).first()).toBeVisible();
+  }, { timestamps: 'utc' }],
+  ['jobs', 'the jobs list at Small text and Compact density', async (page) => {
+    await mockDashboard(page, { controls: true, jobs: firstLookJobs });
+    await page.goto('/#/jobs');
+    await expect(page.getByRole('link', { name: firstLookJobs[1].jobRef })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-table-density', 'compact');
+    await expect(page.locator('html')).toHaveAttribute('data-text-size', 'small');
+  }, tightestRows],
+  ['alerts', 'the alerts list at Small text and Compact density', async (page) => {
+    await mockDashboard(page, { controls: true, alerts: [alertRow, { ...alertRow, alertRef: 'alr_019f9b3508007e4dbfd13d9d20bc81f5' }] });
+    await page.goto('/#/alerts?ns=billing');
+    await expect(page.getByRole('link', { name: alertRow.title })).toHaveCount(2);
+    await expect(page.locator('html')).toHaveAttribute('data-table-density', 'compact');
+    await expect(page.locator('html')).toHaveAttribute('data-text-size', 'small');
+  }, tightestRows],
   ['enqueue', 'the enqueue form with its job picker open', async (page) => {
     await mockDashboard(page, { controls: true, catalogPages: true });
     await page.goto('/#/enqueue?ns=billing');
@@ -2427,7 +3130,30 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>]> = [
     await expect(page.getByRole('link', { name: jobRef }).first()).toBeVisible();
     ended = true;
     await page.getByRole('button', { name: 'Refresh now' }).first().click();
-    await expect(page.locator('.session-banner')).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('Session ended');
+  }],
+  ['jobs', 'a backend that stopped answering', async (page) => {
+    let down = false;
+    await mockDashboard(page, { controls: true, offline: () => down });
+    await page.goto('/#/jobs');
+    await expect(page.getByRole('link', { name: jobRef }).first()).toBeVisible();
+    down = true;
+    await page.getByRole('button', { name: 'Refresh now' }).first().click();
+    await expect(page.locator('.host-strip')).toContainText('Backend offline');
+  }],
+  ['jobs', 'the sidebar collapsed to its rail', async (page) => {
+    await mockDashboard(page, { controls: false });
+    await page.goto('/#/jobs');
+    await expect(page.getByRole('link', { name: jobRef }).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+    await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+  }],
+  ['jobs', 'the navigation drawer open on a phone', async (page) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockDashboard(page, { controls: false });
+    await page.goto('/#/jobs?ns=billing');
+    await page.getByRole('button', { name: 'Open navigation' }).click();
+    await expect(page.getByRole('link', { name: 'Schedules', exact: true })).toBeVisible();
   }],
   ['jobs', 'the jobs list on a phone', async (page) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -2442,12 +3168,12 @@ test('every screen has an accessibility scan', () => {
   expect(screens.filter((name) => !scanned.some(([route]) => route === name))).toEqual([]);
 });
 
-for (const [, state, stage] of scanned) {
+for (const [, state, stage, settings] of scanned) {
   for (const theme of ['graphite', 'midnight', 'light', 'paper']) {
     test(`${state} passes the accessibility scan in the ${theme} theme`, async ({ page }) => {
       await page.addInitScript(
-        (chosen) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: chosen, accent: 'emerald', textSize: 'default' })),
-        theme
+        (stored) => localStorage.setItem('acta-appearance-v2', JSON.stringify(stored)),
+        { version: 2, theme, accent: 'emerald', textSize: 'default', ...settings }
       );
       await stage(page);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);

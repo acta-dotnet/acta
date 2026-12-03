@@ -198,7 +198,7 @@
           {#each previewData.nextOccurrencesUtc as occurrenceAtUtc}
             <li>
               <span class="mono preview-run-time">{displayFormatter.rowTimestampInZone(occurrenceAtUtc, displayZone)}</span>
-              <span class="dim preview-run-relative"><RelativeTime value={occurrenceAtUtc} /></span>
+              <span class="dim preview-run-relative"><RelativeTime value={occurrenceAtUtc} distance /></span>
             </li>
           {/each}
         </ol>

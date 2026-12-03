@@ -89,6 +89,11 @@ export const route = readable<Route>(currentRoute(), (set) => {
   return () => removeEventListener('hashchange', onChange);
 });
 
+// The page the hash names, without its query: the Overview is '' however its address is written.
+export function hashPath(): string {
+  return splitHash(location.hash).path;
+}
+
 export function hashParams(): URLSearchParams {
   return new URLSearchParams(splitHash(location.hash).query);
 }

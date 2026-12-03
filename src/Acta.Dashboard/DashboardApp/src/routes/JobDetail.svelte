@@ -4,7 +4,6 @@
   import { api, ApiError, type EventItem, type JobDetailView } from '../api.ts';
   import { consecutiveFailuresText, TERMINAL_STATUSES, statusClass } from '../format.ts';
   import { keys } from '../query.ts';
-  import { scope } from '../scope.ts';
   import CopyButton from '../components/CopyButton.svelte';
   import PageFreshness from '../components/PageFreshness.svelte';
   import Icon from '../components/Icon.svelte';
@@ -103,7 +102,6 @@
   let executionsOpen = $state(false);
   let dataOpen = $state(false);
   let schedulesOpen = $state(false);
-  let backHref = $derived(routes.jobs({ namespace: $scope }));
   let incidentSummary = $derived(
     job ? buildIncidentSummary(job, explanation, events, typeof location === 'undefined' ? '' : location.href) : ''
   );
@@ -184,7 +182,6 @@
 </script>
 
 <Page title={job?.jobName ?? 'Job'}>
-  {#snippet breadcrumb()}<a href={backHref}><Icon name="chevron-left" />Jobs</a>{/snippet}
   {#snippet actions()}
     <PageFreshness dataUpdatedAt={detailQuery.dataUpdatedAt} isFetching={detailQuery.isFetching} isError={!!detailQuery.error && !refused} polling={!!job && !TERMINAL_STATUSES.includes(job.status)} onRefresh={reload} />
 

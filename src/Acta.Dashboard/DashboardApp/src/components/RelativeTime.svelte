@@ -1,8 +1,11 @@
 <script lang="ts">
   import { now, secondNow } from '../time';
   import { displayFormatter } from '../format';
+  import { appearance } from '../theme/appearance';
   import { hoverPopover } from '../lib/hoverPopover';
-  let { value, title = null }: { value: string | null; title?: string | null } = $props();
+  // `distance` holds a time to its distance from now whatever the Timestamps setting, for a spot beside an instant
+  // that is already written out.
+  let { value, title = null, distance = false }: { value: string | null; title?: string | null; distance?: boolean } = $props();
   const detailId = $props.id();
   const anchor = `--time-${detailId}`;
 
@@ -15,12 +18,20 @@
   let tick = $derived(
     Number.isFinite(target) && Math.abs(target - $now) < 90_000 ? $secondNow : $now
   );
+  let reading = $derived(distance ? 'relative' : $appearance.timestamps);
+  let shown = $derived(displayFormatter.time(value, tick, reading));
 </script>
 
 <!-- The popover sits inside the time's own span: a sibling on its own line would leave a space before
-     whatever punctuation follows the time. -->
+     whatever punctuation follows the time. The card states the instant in the browser's zone, then the value as the
+     API returned it, marked UTC. Where the time is written out, it adds the distance from now. -->
 {#if value}
-  <span class="relative-time"><button class="value-detail" type="button" popovertarget={detailId} style:anchor-name={anchor} use:hoverPopover aria-label={`${displayFormatter.relativeTime(value, tick)}. Show exact date and time.`}>{displayFormatter.relativeTime(value, tick)}</button><span id={detailId} popover="auto" class="technical-popover" style:position-anchor={anchor} role="note"><strong>Date and time</strong><br />{title ?? displayFormatter.timestamp(value)}<br /><span class="mono dim">{value}</span></span></span>
+  <span class="relative-time"><button class="value-detail" type="button" popovertarget={detailId} style:anchor-name={anchor} use:hoverPopover aria-label={`${shown}. Show exact date and time.`}>{shown}</button><span id={detailId} popover="auto" class="technical-popover" style:position-anchor={anchor} role="note"><strong>Date and time</strong><br />{title ?? displayFormatter.timestamp(value)}<br /><span class="dim">UTC <span class="mono">{value}</span></span>{#if reading !== 'relative'}<br /><span class="dim">{displayFormatter.relativeTime(value, tick)}</span>{/if}</span></span>
 {:else}
   <span class="dim">·</span>
 {/if}
+
+<style>
+  /* An instant written out has a space in it, and a line never breaks there. */
+  .relative-time > button { white-space: nowrap; }
+</style>

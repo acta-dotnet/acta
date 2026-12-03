@@ -201,15 +201,14 @@
   --text-section: 14.5px;
   --text-title: 25px;
   --text-brand: 22px;
-  --text-brand-sub: 12px;
   --text-supporting: 13px;
   --text-verdict: 16.5px;
   --text-metric-value: 28px;
   --text-mobile-base: 16px;
   --text-mobile-title: 22px;
-  --text-mobile-brand: 22px;
 
   --grid-row-height: 44px;
+  --grid-cell-pad: 9px;
 }
 
 :root[data-text-size='small'] {
@@ -222,15 +221,14 @@
   --text-section: 14px;
   --text-title: 22px;
   --text-brand: 21px;
-  --text-brand-sub: 11px;
   --text-supporting: 12.5px;
   --text-verdict: 15.5px;
   --text-metric-value: 25px;
   --text-mobile-base: 15px;
   --text-mobile-title: 20px;
-  --text-mobile-brand: 21px;
 
   --grid-row-height: 38px;
+  --grid-cell-pad: 7px;
 }
 
 :root[data-text-size='large'] {
@@ -243,13 +241,21 @@
   --text-section: 16px;
   --text-title: 27px;
   --text-brand: 24px;
-  --text-brand-sub: 13px;
   --text-supporting: 14px;
   --text-verdict: 18px;
   --text-metric-value: 32px;
   --text-mobile-base: 17.5px;
   --text-mobile-title: 24px;
-  --text-mobile-brand: 24px;
 
   --grid-row-height: 50px;
+  --grid-cell-pad: 11px;
 }
+
+/* Compact tables: each text size's row six pixels lower. The row's height holds its content centred, so the cell keeps
+   only a guard of padding. */
+:root[data-table-density='compact'] {
+  --grid-row-height: 38px;
+  --grid-cell-pad: 3px;
+}
+:root[data-table-density='compact'][data-text-size='small'] { --grid-row-height: 32px; }
+:root[data-table-density='compact'][data-text-size='large'] { --grid-row-height: 44px; }

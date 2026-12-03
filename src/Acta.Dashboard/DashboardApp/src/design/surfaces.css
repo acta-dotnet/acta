@@ -6,12 +6,6 @@
 .page-head .spacer { flex: 1; }
 .page-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; min-width: 0; margin-left: auto; }
 
-/* Breadcrumb: parent link (with a back-chevron) + current entity, sitting top-left above the h1 -
-   the primary back-navigation for detail views (replaces the old right-aligned "Back to X" link). */
-.page-breadcrumb { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: var(--text-sm); color: var(--muted); }
-.page-breadcrumb a { display: inline-flex; align-items: center; gap: 2px; color: var(--muted); }
-.page-breadcrumb a:hover { color: var(--accent); text-decoration: none; }
-
 .panel {
   background: var(--panel);
   border: 1px solid var(--line);
@@ -175,6 +169,9 @@ a.icon-action {
   color: var(--muted);
 }
 a.icon-action:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+/* In a row the chevron's box is taller than the line of text beside it. It sits on the middle of that line, and the
+   margin takes back the padding that would grow the row. */
+table.data td a.icon-action { vertical-align: middle; margin-top: -5px; margin-bottom: -5px; }
 
 @container (max-width: 700px) {
   .detail-workspace { grid-template-columns: minmax(0, 1fr); }
@@ -228,24 +225,32 @@ table.data th {
 /* Single-line, vertically centred, fixed-height rows so every table reads at the same rhythm across
    panels. Tables sit in .table-wrap (overflow:auto), so wide content scrolls horizontally rather than
    wrapping a row taller. */
-table.data td { padding: 9px 10px; vertical-align: middle; height: var(--grid-row-height); min-height: var(--grid-row-height); white-space: nowrap; }
+table.data td { padding: var(--grid-cell-pad) 10px; vertical-align: middle; height: var(--grid-row-height); min-height: var(--grid-row-height); white-space: nowrap; }
 /* A soft hairline under every row instead of zebra banding: rows read as ruled lines, and the
    separator is faded so the header rule and panel edges still dominate. Hover below marks a row. */
 table.data tbody td { border-bottom: 1px solid var(--line-subtle); }
-:root[data-text-size='small'] table.data td { padding-top: 7px; padding-bottom: 7px; }
-:root[data-text-size='large'] table.data td { padding-top: 12px; padding-bottom: 12px; }
-/* In-row action buttons must not grow the row: compact, so an Actions cell reads at the same height
-   as a plain text cell. A copy glyph and an inspectable value are text, not action buttons. */
-table.data td button:not(.copy):not(.value-detail) { padding: 2px 10px; font-size: var(--text-sm); }
+/* An in-row action button stands at the 24px target floor in every theme and text size, and its margin takes back
+   what that adds to the line, so an Actions cell is as tall as a plain text cell. A copy glyph and an inspectable
+   value are text, not action buttons. */
+table.data td button:not(.copy):not(.value-detail) {
+  min-height: 24px;
+  padding: 0 10px;
+  margin-top: -4px;
+  margin-bottom: -4px;
+  vertical-align: middle;
+  font-size: var(--text-sm);
+  line-height: 1.2;
+}
 /* Shrink-to-content column (the jobs list ref): stops the auto table layout from handing it the
    row's slack, which pushed the neighbouring name column far right on wide screens. */
 table.data th.shrink,
 table.data td.shrink { width: 1%; white-space: nowrap; }
 /* Grow column (the jobs list name): takes the row's slack, and gives it back first when the panel is
    narrow, ending its text in an ellipsis, so the last columns stay in view. It keeps twelve characters
-   in any font, so a wide one cannot squeeze the name to nothing; a table wider still scrolls in its wrap. */
+   in any font, so a wide one cannot squeeze the name to nothing; a table wider still scrolls in its wrap.
+   It clips sideways only: the focus ring of a control in a low row passes the cell's top and bottom. */
 table.data th.grow,
-table.data td.grow { width: 100%; min-width: 12ch; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+table.data td.grow { width: 100%; min-width: 12ch; max-width: 0; overflow-x: clip; text-overflow: ellipsis; }
 /* A number column's header may wrap, so a long label over short values never sets the column's width. */
 table.data th.col-num { white-space: normal; }
 table.data tr:last-child td { border-bottom: none; }
@@ -411,6 +416,10 @@ main.fill-page { display: flex; flex-direction: column; }
   table.data.ledger th:nth-child(2) { width: 20%; }
   table.data.ledger th:nth-child(3) { width: 32%; }
   table.data.ledger th:nth-child(4) { width: 16%; }
+  /* Times written out: the time column is as wide as a date and time ending in Z, at any text size
+     and in the widest face a theme sets, and namespace gives it the room. */
+  :root:is([data-timestamps='utc'], [data-timestamps='local']) table.data.ledger th:nth-child(3) { width: auto; }
+  :root:is([data-timestamps='utc'], [data-timestamps='local']) table.data.ledger th:nth-child(4) { width: calc(var(--text-md) * 12.5); }
 }
 
 .mono { font-family: var(--mono); font-size: 0.94em; }
@@ -641,36 +650,6 @@ button.copy {
 button.copy:hover { color: var(--accent); }
 .filters button.copy .ic { width: 18px; height: 18px; }
 
-.side-scope .dropdown { display: block; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
-.side-scope .dropdown .trigger {
-  padding: 10px 40px 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  color: var(--ink);
-  font: inherit;
-  font-family: var(--font-ui);
-  appearance: none;
-  width: 100%;
-  cursor: pointer;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  background-color: var(--panel);
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
-    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position:
-    calc(100% - 25px) calc(50% - 1px),
-    calc(100% - 20px) calc(50% - 1px);
-  background-repeat: no-repeat;
-  background-size: 5px 5px;
-}
-.side-scope .dropdown .trigger:hover { background-color: var(--panel-subtle); }
-/* Dropdown's listbox is flush with its wrapper, which is right everywhere it sits inside a bordered
-   field. Here the trigger is borderless and indented to the sidebar's 20px margin, so the list insets
-   to put its option text under the trigger text instead of 8px to the left of it. */
-.side-scope .dropdown .listbox { left: 12px; right: 12px; }
-
 .timeline { display: flex; flex-direction: column; }
 .timeline-tools {
   display: flex;
@@ -796,39 +775,8 @@ button.timeline-steps-earlier:hover:not(:disabled) { color: var(--accent); }
 
 @media (max-width: 800px) {
   body { font-size: var(--text-mobile-base); }
-  .brand { font-size: var(--text-mobile-brand); }
-  /* The drawer always shows full labels; collapsing is a desktop affordance. */
-  .side-collapse { display: none; }
   .rail li { grid-template-columns: 28px minmax(0, 1fr); }
   .rail .rail-when { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 10px; padding-top: 2px; }
-  /* With no top bar the toggle floats over the content; the drawer and its scrim now run the
-     full height rather than starting below a 55px strip. */
-  .mobile-nav-toggle {
-    display: inline-flex; position: fixed; z-index: 26; top: 8px; left: 8px;
-    min-width: 36px; justify-content: center; font-size: 20px;
-  }
-
-  nav.side {
-    position: fixed;
-    z-index: 25;
-    inset: 0 auto 0 0;
-    width: min(84vw, var(--side-w));
-    transform: translateX(-105%);
-    transition: transform 160ms ease;
-    box-shadow: 8px 0 24px var(--shadow);
-  }
-  nav.side.mobile-open { transform: none; }
-  .nav-scrim {
-    display: block;
-    position: fixed;
-    z-index: 24;
-    inset: 0;
-    width: 100%;
-    border: 0;
-    border-radius: 0;
-    background: var(--overlay);
-  }
-  main { padding: 52px 14px 14px; overflow-x: hidden; }
   .page-head { align-items: flex-start; flex-wrap: wrap; }
   .page-head h1 { font-size: var(--text-mobile-title); }
   .entity-summary { align-items: center; }
@@ -884,10 +832,12 @@ button.timeline-steps-earlier:hover:not(:disabled) { color: var(--accent); }
   }
   /* A cell's second element goes under its first, in the value's column, never under the label. */
   table.data.mobile-cards td:not(.col-actions, .col-open) > * { grid-column: 2; }
+  /* A card takes as many lines as its values need, so an instant written out wraps at its spaces there. */
+  table.data.mobile-cards td .relative-time > button { white-space: normal; }
   table.data.mobile-cards td.mobile-hide { display: none; }
   table.data.mobile-cards td.grow { max-width: none; }
   table.data.mobile-cards td.col-actions::before { content: none; }
-  table.data.mobile-cards td.col-actions button { flex: 1; justify-content: center; }
+  table.data.mobile-cards td.col-actions button { flex: 1; justify-content: center; margin: 0; }
   /* The drill-in chevron cell docks to the card's trailing column, label-less. */
   table.data.mobile-cards td.col-open { grid-column: 2; grid-row: 1; align-self: start; }
   table.data.mobile-cards td.col-open::before { content: none; }
@@ -935,21 +885,18 @@ button.value-detail:hover:not(:disabled) { color: var(--accent); background: non
 /* A table's columns: a firmer rule under the heads, hairlines between rows. */
 :root[data-theme='paper'] table.data thead th { box-shadow: 0 1px 0 var(--line-strong); }
 
-:root[data-theme='paper'] a:not(.primary-action) { color: color-mix(in srgb, var(--accent) 55%, var(--ink)); }
+/* An exemption inside :where adds no weight: the shell's own link rules still outrank this one. */
+:root[data-theme='paper'] a:not(.primary-action):where(:not(.jobref)) { color: color-mix(in srgb, var(--accent) 55%, var(--ink)); }
 :root[data-theme='paper'] .detail-related a,
 :root[data-theme='paper'] p a {
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
   text-underline-offset: 3px;
 }
-/* The rail is not prose: its links keep the rail's own tones. */
-:root[data-theme='paper'] nav.side a { color: var(--muted); }
-:root[data-theme='paper'] nav.side a.brand,
-:root[data-theme='paper'] nav.side a.active { color: var(--ink); }
 :root[data-theme='paper'] .chip { background: none; border: 1px solid var(--line); }
 
 /* The colour alone: the namespace picker draws its caret as a background image. */
-:root[data-theme='paper'] button:not(.primary):not(.copy):not(.jobref):not(.value-detail) { background-color: transparent; border-color: var(--line-strong); }
+:root[data-theme='paper'] button:not(.primary):not(.copy):not(.jobref):not(.value-detail):where(:not(.nav-scrim, .mobile-nav-toggle)) { background-color: transparent; border-color: var(--line-strong); }
 :root[data-theme='paper'] button:not(.primary):hover:not(:disabled) { border-color: var(--ink); color: var(--ink); }
 :root[data-theme='paper'] input:not([type='checkbox']):not([type='radio']),
 :root[data-theme='paper'] select,

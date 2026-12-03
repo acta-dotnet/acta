@@ -1,6 +1,7 @@
 <script lang="ts">
   import { now } from '../time';
   import { displayFormatter } from '../format';
+  import { appearance } from '../theme/appearance';
 
   let { status, pausedUntilUtc = null }: { status: string; pausedUntilUtc?: string | null } = $props();
   let countdownNow = $state(Date.now());
@@ -24,7 +25,7 @@
 {#if status === 'paused'}
   <span class="badge held">paused</span>
   {#if pausedUntilUtc}
-    <span class="release" title={displayFormatter.timestamp(pausedUntilUtc)}>resumes {displayFormatter.relativeTime(pausedUntilUtc, displayedNow)}</span>
+    <span class="release" title={displayFormatter.timestamp(pausedUntilUtc)}>resumes {displayFormatter.time(pausedUntilUtc, displayedNow, $appearance.timestamps)}</span>
   {:else}
     <span class="release dim">until resumed</span>
   {/if}
@@ -35,10 +36,9 @@
 {/if}
 
 <style>
+  /* On the badge's own line: a second line would grow a list row. */
   .release {
-    display: block;
     font-size: var(--text-sm);
     color: var(--muted);
-    margin-top: 3px;
   }
 </style>

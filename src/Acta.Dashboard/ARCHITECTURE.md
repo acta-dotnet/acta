@@ -20,7 +20,7 @@ src/
 ├── design/             # Visual system only (zero business logic, zero fetches)
 │   ├── tokens.css          # 4 themes (Graphite, Midnight, Light, Paper), 6 accents, density/type tokens
 │   ├── base.css            # Reset, typography, focus rings, themed <select> chevrons
-│   ├── shell.css           # Fixed full-height sidebar, icon rail, main canvas, mobile drawer
+│   ├── shell.css           # Fixed full-height sidebar, icon rail, host notice strip, context row, main canvas, mobile drawer
 │   ├── surfaces.css        # Panels, flat book-page sheets, 2px status rules, tables, toolbars, drawers
 │   └── appearance.svelte.ts# Theme, accent, text size, table density, timestamps persistence
 │
@@ -33,7 +33,7 @@ src/
 │   └── endpoints/          # Small resource query/mutation builders (jobs.ts, definitions.ts, ...)
 │
 ├── ui/                 # Reusable dumb primitives (props, snippets, callbacks only — zero fetch/router)
-│   ├── Page.svelte         # Non-sticky breadcrumb + top-right Search trigger + heading + freshness + actions
+│   ├── Page.svelte         # Heading + freshness + actions, under the context row the shell renders
 │   ├── ListToolbar.svelte  # 2-zone bar: status segments left; search + Filters + View SQL toggles right
 │   ├── SqlQueryDrawer.svelte # Collapsible recessed monospace SQL preview + Copy SQL + close
 │   ├── DataGrid.svelte     # Keyset virtualized table + anchored bottom pager
@@ -77,7 +77,7 @@ Before wiring Multi-Ledger screens, remove the single-ledger assumptions in `api
 - A `'replace'` update notifies router, scope, and filter subscribers the same way a `'push'` does: `history.replaceState` fires no `hashchange` of its own, so `updateHashParams` dispatches one.
 
 ### 3. Ordered `design/` Modules
-- `main.ts` imports `tokens.css` → `base.css` → `shell.css` → `surfaces.css` in that order, and a rule lives in the file of its layer. Adopt the v4 surface rules from `site/prototypes/design-system/` and [DESIGN.md](./DESIGN.md) as each screen is ported. Shell rules still inside `surfaces.css` (the mobile block, Paper's rail) move to `shell.css` with the v4 shell.
+- `main.ts` imports `tokens.css` → `base.css` → `shell.css` → `surfaces.css` in that order, and a rule lives in the file of its layer. Adopt the v4 surface rules from `site/prototypes/design-system/` and [DESIGN.md](./DESIGN.md) as each screen is ported.
 - Style every `<select>` with `appearance: none` and `background-color` (never shorthand `background`) so custom themed chevrons work consistently in all four themes.
 - Keep component-specific CSS minimal and avoid global selectors overriding Svelte scoped styles.
 
@@ -98,7 +98,6 @@ Before wiring Multi-Ledger screens, remove the single-ledger assumptions in `api
 
 Keep the build and all test suites green at every step (no big-bang rewrite):
 
-1. **v4 shell:** in `design/shell.css`, port the Full Operator Suite `Appearance`, pure `Acta.` sidebar + bottom `Appearance` / `«` footer, and top-right `Search` (`Ctrl K`) in the non-sticky context bar.
-2. **Ledger-aware `data/` layer:** split `api.ts` into `data/{client,types,query,endpoints}`, prefix all cache keys with ledger identity, and separate host session errors from per-ledger faults.
-3. **Declarative `ui/` primitives & screen slim-down:** introduce `ListToolbar`, `SqlQueryDrawer`, and `DetailShell`; port Jobs, Definitions, Events, Alerts, Schedules, Calendars, Job Detail (compact `Diagram`-first + single-line `Waterfall`), and Definition Detail (uniform bordered disclosure stack); split `CalendarDetail` and `QuickSearch`.
-4. **Multi-Ledger UI:** add `GlobalOverview`, 2-column Ledger Selector popover, icon-only `17px` earth root breadcrumb (`🌐 / EU · Frankfurt eu`), and `@ledger` / bare-UUID search.
+1. **Ledger-aware `data/` layer:** split `api.ts` into `data/{client,types,query,endpoints}`, prefix all cache keys with ledger identity, and separate host session errors from per-ledger faults.
+2. **Declarative `ui/` primitives & screen slim-down:** introduce `ListToolbar`, `SqlQueryDrawer`, and `DetailShell`; port Jobs, Definitions, Events, Alerts, Schedules, Calendars, Job Detail (compact `Diagram`-first + single-line `Waterfall`), and Definition Detail (uniform bordered disclosure stack); split `CalendarDetail` and `QuickSearch`.
+3. **Multi-Ledger UI:** add `GlobalOverview`, 2-column Ledger Selector popover, icon-only `17px` earth root breadcrumb (`🌐 / EU · Frankfurt eu`), and `@ledger` / bare-UUID search.

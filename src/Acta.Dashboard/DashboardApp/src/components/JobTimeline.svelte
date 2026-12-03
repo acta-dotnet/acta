@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { EventItem } from '../api.ts';
   import { displayFormatter } from '../format';
+  import { appearance } from '../theme/appearance';
   import { eventFacts } from '../lib/eventFacts.ts';
   import {
     failedTimelineAttempts,
@@ -182,9 +183,9 @@
               <span class="rail-node ghost"><Icon name="clock" /></span>
               <div class="rail-body">
                 <div class="rail-title">{nextRunLabel}</div>
-                <div class="rail-code">due {displayFormatter.rowTimestamp(nextRunAtUtc)}</div>
+                <div class="rail-code">due {displayFormatter.instant(nextRunAtUtc, displayFormatter.instantZone($appearance.timestamps))}</div>
               </div>
-              <span class="rail-when"><RelativeTime value={nextRunAtUtc} /></span>
+              <span class="rail-when"><RelativeTime value={nextRunAtUtc} distance /></span>
             </li>
           {/if}
         </ol>

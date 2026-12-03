@@ -40,16 +40,18 @@
   let previousError = false;
   let previousPaused = false;
 
+  // An age is stated to the minute, so the words rarely change.
+  let age = $derived($now - dataUpdatedAt < 60_000 ? 'just now' : displayFormatter.relativeTime(stampIso, $now));
   let label = $derived.by(() => {
     if ($sessionExpired) return 'Session ended';
-    if (!$online) return stampIso ? 'Offline, showing data from ' + displayFormatter.timestamp(stampIso) : 'Offline';
+    // The host strip states the outage; here it is only how old the data on screen is.
+    if (!$online) return stampIso ? 'Offline · ' + age : 'Offline';
     if (paused) return 'Live updates paused';
     if (isError) return polling ? 'Update failed, retrying' : 'Update failed';
     if (polling) return '';
     if (isFetching) return 'Updating…';
     if (!stampIso) return '';
-    // A view that does not refresh itself states its data's age to the minute, so the words rarely change.
-    return $now - dataUpdatedAt < 60_000 ? 'Updated just now' : 'Updated ' + displayFormatter.relativeTime(stampIso, $now);
+    return 'Updated ' + age;
   });
 
   // The meter's colour tracks the worst active condition so the status reads at a glance.
@@ -89,7 +91,7 @@
       {/if}
     </span>
   </span>
-  {#if label}<span class="freshness-label">{label}</span>{:else if exact}<span class="sr-only">{exact}</span>{/if}
+  {#if label}<span class="freshness-label" title={exact || undefined}>{label}</span>{:else if exact}<span class="sr-only">{exact}</span>{/if}
   <button class="iconly" title="Refresh now" aria-label="Refresh now" disabled={$sessionExpired} onclick={() => onRefresh()}>
     <Icon name="reload" />
   </button>

@@ -6,7 +6,6 @@
   import DetailActions from '../components/DetailActions.svelte';
   import DetailLayout from '../components/DetailLayout.svelte';
   import FocusDisclosure from '../components/FocusDisclosure.svelte';
-  import Icon from '../components/Icon.svelte';
   import DataTable from '../components/DataTable.svelte';
   import StateView from '../components/StateView.svelte';
   import StatusBadge from '../components/StatusBadge.svelte';
@@ -18,7 +17,6 @@
   import TagEditor from '../components/TagEditor.svelte';
   import DefinitionPerformancePanel from './definition-detail/DefinitionPerformancePanel.svelte';
   import { routes } from '../routes';
-  import { scope } from '../scope.ts';
   import { displayFormatter } from '../format';
 
   let { jobNamespace, jobName }: { jobNamespace: string; jobName: string } = $props();
@@ -213,9 +211,6 @@
 </script>
 
 <Page title={def ? def.jobName : 'Definition'}>
-  {#snippet breadcrumb()}
-    <a href={routes.definitions({ namespace: $scope })}><Icon name="chevron-left" />Definitions</a>
-  {/snippet}
   {#snippet actions()}
     <PageFreshness
       dataUpdatedAt={detail.dataUpdatedAt}

@@ -1,12 +1,14 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { get } from 'svelte/store';
 import {
   DEFAULT_APPEARANCE,
   appearance,
+  gridRowHeight,
   loadAppearance,
   resetAppearance,
-  textSizeRowHeight,
+  setMatchOs,
 } from './appearance.ts';
 
 const records = new Map<string, string>();
@@ -39,12 +41,29 @@ test('valid persisted settings', () => {
     theme: 'paper',
     accent: 'violet',
     textSize: 'large',
+    tableDensity: 'compact',
+    timestamps: 'utc',
   }));
   assert.deepEqual(loadAppearance(), {
     version: 2,
     theme: 'paper',
     accent: 'violet',
     textSize: 'large',
+    tableDensity: 'compact',
+    timestamps: 'utc',
+  });
+});
+
+test('a setting stored before table density and timestamps existed loads with comfortable tables and relative times', () => {
+  installStorage();
+  records.set('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'paper', accent: 'violet', textSize: 'large' }));
+  assert.deepEqual(loadAppearance(), {
+    version: 2,
+    theme: 'paper',
+    accent: 'violet',
+    textSize: 'large',
+    tableDensity: 'comfortable',
+    timestamps: 'relative',
   });
 });
 
@@ -55,9 +74,13 @@ test('a field that is unknown or missing takes its default, and the others are k
     [{ theme: 'midnight', accent: 'orange', textSize: 'small' }, { theme: 'midnight', accent: 'emerald', textSize: 'small' }],
     [{ theme: 'paper', accent: 'amber', textSize: 'compact' }, { theme: 'paper', accent: 'amber', textSize: 'default' }],
     [{ theme: 'light' }, { theme: 'light', accent: 'emerald', textSize: 'default' }],
+    [{ theme: 'light', tableDensity: 'dense' }, { theme: 'light', accent: 'emerald', textSize: 'default' }],
+    [{ tableDensity: 'compact' }, { theme: 'system', accent: 'emerald', textSize: 'default', tableDensity: 'compact' }],
+    [{ timestamps: 'zulu' }, { theme: 'system', accent: 'emerald', textSize: 'default' }],
+    [{ timestamps: 'local' }, { theme: 'system', accent: 'emerald', textSize: 'default', timestamps: 'local' }],
   ] as const) {
     records.set('acta-appearance-v2', JSON.stringify(stored));
-    assert.deepEqual(loadAppearance(), { version: 2, ...expected });
+    assert.deepEqual(loadAppearance(), { version: 2, tableDensity: 'comfortable', timestamps: 'relative', ...expected });
   }
 });
 
@@ -98,13 +121,34 @@ test('persisted system theme is honored', () => {
 
 test('reset restores System, Emerald, and Default atomically', () => {
   installStorage();
-  appearance.set({ version: 2, theme: 'paper', accent: 'violet', textSize: 'large' });
+  appearance.set({ version: 2, theme: 'paper', accent: 'violet', textSize: 'large', tableDensity: 'compact', timestamps: 'utc' });
   resetAppearance();
   assert.deepEqual(get(appearance), DEFAULT_APPEARANCE);
 });
 
-test('text-size row heights match the CSS contract', () => {
-  assert.equal(textSizeRowHeight('small'), 38);
-  assert.equal(textSizeRowHeight('default'), 44);
-  assert.equal(textSizeRowHeight('large'), 50);
+test('Match OS turned off keeps the theme on screen as the stored choice', () => {
+  installStorage();
+  appearance.set({ ...DEFAULT_APPEARANCE, theme: 'system' });
+  setMatchOs(false);
+  // Nothing here states an OS preference, which reads as dark.
+  assert.equal(get(appearance).theme, 'graphite');
+  setMatchOs(true);
+  assert.equal(get(appearance).theme, 'system');
+});
+
+test('the grid is told the row height the stylesheet sets, for every text size and density', () => {
+  const tokens = readFileSync(new URL('../design/tokens.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const declared = (selector: string): number | undefined => {
+    const rule = tokens.split('}').find((candidate) => candidate.split('{')[0].split(',').some((part) => part.trim() === selector));
+    const height = rule?.match(/--grid-row-height:\s*(\d+)px/);
+    return height ? Number(height[1]) : undefined;
+  };
+  for (const textSize of ['small', 'default', 'large'] as const) {
+    assert.equal(gridRowHeight(textSize, 'comfortable'), declared(`:root[data-text-size='${textSize}']`));
+    // A compact rule that names no text size is the default size's.
+    assert.equal(
+      gridRowHeight(textSize, 'compact'),
+      declared(`:root[data-table-density='compact'][data-text-size='${textSize}']`) ?? declared(":root[data-table-density='compact']")
+    );
+  }
 });

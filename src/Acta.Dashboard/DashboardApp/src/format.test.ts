@@ -119,6 +119,9 @@ test('missing and invalid timestamps retain deterministic fallbacks', () => {
 
 test('row timestamps drop the offset and zone suffix but keep the full instant', () => {
   assert.equal(displayFormatter.rowTimestampInZone('2026-07-15T06:26:52Z', 'Europe/Ljubljana'), '2026-07-15 08:26:52');
+  // The date is the zone's own, and a year of five digits keeps its seconds.
+  assert.equal(displayFormatter.rowTimestampInZone('2026-07-15T20:26:52Z', 'Asia/Kathmandu'), '2026-07-16 02:11:52');
+  assert.equal(displayFormatter.rowTimestampInZone('9999-12-31T23:59:59Z', 'Asia/Kathmandu'), '10000-01-01 05:44:59');
   assert.equal(displayFormatter.rowTimestampInZone('not-a-date', 'Europe/Ljubljana'), 'Invalid date');
   assert.equal(displayFormatter.rowTimestampInZone(null, 'Europe/Ljubljana'), '');
   // rowTimestamp = rowTimestampInZone in the browser zone.
@@ -138,6 +141,41 @@ test('a failure count reads as consecutive failures', () => {
   assert.equal(consecutiveFailuresText(1), '1 consecutive failure');
   assert.equal(consecutiveFailuresText(3), '3 consecutive failures');
   assert.equal(consecutiveFailuresText(32767), '32,767+ consecutive failures');
+});
+
+test('an instant written out names its zone: Z at no offset, the offset anywhere else', () => {
+  assert.equal(displayFormatter.instant('2026-07-15T06:26:52Z', 'UTC'), '2026-07-15 06:26:52Z');
+  assert.equal(displayFormatter.instant('2026-07-15T06:26:52Z', 'Asia/Kathmandu'), '2026-07-15 12:11:52 +05:45');
+  assert.equal(displayFormatter.instant('2026-07-15T06:26:52Z', 'America/New_York'), '2026-07-15 02:26:52 -04:00');
+  // The date is the zone's own, and the offset is the instant's, not today's.
+  assert.equal(displayFormatter.instant('2026-07-15T20:26:52Z', 'Asia/Kathmandu'), '2026-07-16 02:11:52 +05:45');
+  assert.equal(displayFormatter.instant('2026-01-15T06:26:52Z', 'America/New_York'), '2026-01-15 01:26:52 -05:00');
+  assert.equal(displayFormatter.instant('2026-01-15T06:26:52Z', 'Europe/London'), '2026-01-15 06:26:52Z');
+  // A job parked at the last instant .NET holds falls in a year of five digits east of Greenwich.
+  assert.equal(displayFormatter.instant('9999-12-31T23:59:59Z', 'Asia/Kathmandu'), '10000-01-01 05:44:59 +05:45');
+  assert.equal(displayFormatter.instant('9999-12-31T23:59:59Z', 'UTC'), '9999-12-31 23:59:59Z');
+  assert.equal(displayFormatter.instant(null, 'UTC'), '');
+  assert.equal(displayFormatter.instant('not a date', 'UTC'), 'Invalid date');
+});
+
+test('a time reads as its distance from now, or written out: with its Z in UTC, without an offset in the browser zone', () => {
+  const nowMs = Date.parse('2026-07-15T06:27:52Z');
+  assert.equal(displayFormatter.time('2026-07-15T06:26:52Z', nowMs, 'relative'), '1m ago');
+  assert.equal(displayFormatter.time('2026-07-15T06:26:52Z', nowMs, 'utc'), '2026-07-15 06:26:52Z');
+  // The browser zone's own date and time, and nothing after them, whichever zone the tests run in.
+  const local = displayFormatter.time('2026-07-15T06:26:52Z', nowMs, 'local');
+  assert.equal(local, displayFormatter.rowTimestamp('2026-07-15T06:26:52Z'));
+  assert.match(local, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+  assert.equal(displayFormatter.time(null, nowMs, 'local'), '');
+  assert.equal(displayFormatter.time('not a date', nowMs, 'local'), 'Invalid date');
+  assert.equal(displayFormatter.instantZone('utc'), 'UTC');
+  assert.equal(displayFormatter.instantZone('local'), displayFormatter.localTimeZone);
+  assert.equal(displayFormatter.instantZone('relative'), displayFormatter.localTimeZone);
+});
+
+test('the zone note names the zone it is given', () => {
+  assert.equal(displayFormatter.zoneNote(Date.parse('2026-07-15T06:27:52Z'), 'UTC'), 'Times in UTC (+00:00)');
+  assert.equal(displayFormatter.zoneNote(Date.parse('2026-07-15T06:27:52Z'), 'Asia/Kabul'), 'Times in Asia/Kabul (+04:30)');
 });
 
 test('the zone note names the local zone and its offset at the given instant', () => {

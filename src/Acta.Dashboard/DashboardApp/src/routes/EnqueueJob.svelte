@@ -203,7 +203,6 @@
 </script>
 
 <Page title="Enqueue job">
-  {#snippet breadcrumb()}<a href={backHref}><Icon name="chevron-left" />Jobs</a>{/snippet}
 
   {#if !canControlNow}
     <div class="panel">

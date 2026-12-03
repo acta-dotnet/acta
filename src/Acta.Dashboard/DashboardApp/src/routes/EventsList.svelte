@@ -5,6 +5,7 @@
   import { scope, setScope } from '../scope';
   import { displayFormatter } from '../format';
   import { now } from '../time';
+  import { appearance } from '../theme/appearance';
   import Page from '../components/Page.svelte';
   import ActaGrid from '../components/grid/ActaGrid.svelte';
   import TimeCell from '../components/TimeCell.svelte';
@@ -149,7 +150,7 @@
         {:else}
           Latest events across all namespaces.
         {/if}
-        Scroll down for history; new events surface as a jump-to-top pill. {displayFormatter.zoneNote($now)}.
+        Scroll down for history; new events surface as a jump-to-top pill. {displayFormatter.zoneNote($now, displayFormatter.instantZone($appearance.timestamps))}.
       </span>
     </FilterBar>
 

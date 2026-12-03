@@ -206,7 +206,6 @@
     }
   }
 
-  let backHref = $derived(routes.tenants({ namespace: $scope }));
   let createdHref = $derived(
     createdName
       ? routes.tenant(createdName, { namespace: $scope })
@@ -217,9 +216,6 @@
 </script>
 
 <Page title={creating ? 'Register tenant' : tenant?.displayName ?? tenant?.tenantName ?? 'Tenant'}>
-  {#snippet breadcrumb()}
-    <a href={backHref}><Icon name="chevron-left" />Tenants</a>
-  {/snippet}
   {#snippet actions()}
     {#if !creating}
       <PageFreshness

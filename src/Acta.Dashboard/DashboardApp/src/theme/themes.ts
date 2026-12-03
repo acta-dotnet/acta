@@ -22,7 +22,6 @@ interface ThemeMetadata {
     background: string;
     border: string;
     sidebar: string;
-    content: string;
   };
 }
 
@@ -48,7 +47,7 @@ export const THEME_METADATA: Record<ThemeId, ThemeMetadata> = {
       held: { foreground: '#b19eea', onFill: '#0a0a0a' },
       run: { foreground: '#7abae6', onFill: '#0a0a0a' },
     },
-    preview: { background: '#111216', border: '#262932', sidebar: '#0a0b0d', content: '#16181d' },
+    preview: { background: '#111216', border: '#262932', sidebar: '#0a0b0d' },
   },
   midnight: {
     label: 'Midnight',
@@ -67,7 +66,7 @@ export const THEME_METADATA: Record<ThemeId, ThemeMetadata> = {
       held: { foreground: '#b8a8ed', onFill: '#0a0a0a' },
       run: { foreground: '#79bee8', onFill: '#0a0a0a' },
     },
-    preview: { background: '#0f1624', border: '#1d2940', sidebar: '#090e18', content: '#141d2f' },
+    preview: { background: '#0f1624', border: '#1d2940', sidebar: '#090e18' },
   },
   light: {
     label: 'Light',
@@ -86,7 +85,7 @@ export const THEME_METADATA: Record<ThemeId, ThemeMetadata> = {
       held: { foreground: '#61429c', onFill: '#ffffff' },
       run: { foreground: '#1b6290', onFill: '#ffffff' },
     },
-    preview: { background: '#ffffff', border: '#e2e7f0', sidebar: '#eff2f6', content: '#ffffff' },
+    preview: { background: '#ffffff', border: '#e2e7f0', sidebar: '#eff2f6' },
   },
   paper: {
     label: 'Paper',
@@ -105,7 +104,7 @@ export const THEME_METADATA: Record<ThemeId, ThemeMetadata> = {
       held: { foreground: '#5e4b78', onFill: '#f8f3e9' },
       run: { foreground: '#2c5573', onFill: '#f8f3e9' },
     },
-    preview: { background: '#f4eee2', border: '#dfd6c4', sidebar: '#e7dfd0', content: '#f8f3e9' },
+    preview: { background: '#f4eee2', border: '#dfd6c4', sidebar: '#e7dfd0' },
   },
 };
 

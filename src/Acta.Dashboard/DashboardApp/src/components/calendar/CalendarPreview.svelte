@@ -91,7 +91,7 @@
                 <span class="mono preview-run-time">
                   {stamp(entry.startUtc)}{#if !occurrence}<span class="dim">{' to '}</span>{entry.endUtc ? stamp(entry.endUtc) : 'open'}{/if}
                 </span>
-                <span class="dim preview-run-relative"><RelativeTime value={entry.startUtc} /></span>
+                <span class="dim preview-run-relative"><RelativeTime value={entry.startUtc} distance /></span>
               </li>
             {/each}
           </ol>

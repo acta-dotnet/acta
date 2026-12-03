@@ -18,7 +18,6 @@
   import PageFreshness from '../components/PageFreshness.svelte';
   import { mergeHistory, type HistoryEvent } from '../components/changeHistory.ts';
   import { eventFacts } from '../lib/eventFacts.ts';
-  import { scope } from '../scope.ts';
   import { routes } from '../routes.ts';
   import { displayFormatter } from '../format.ts';
   import { SCHEDULE_LAG_ENVELOPE_SECONDS } from '../components/scheduleControlState.ts';
@@ -134,7 +133,6 @@
 
   let loading = $derived(detail.isPending);
   let error = $derived(detail.error instanceof Error ? detail.error.message : detail.error ? String(detail.error) : '');
-  let backHref = $derived(routes.schedules({ namespace: $scope }));
   let jobsHref = $derived(
     schedule
       ? routes.jobs({ jobName: schedule.jobName, namespace: schedule.jobNamespace })
@@ -146,7 +144,6 @@
 </script>
 
 <Page title={schedule?.scheduleName ?? 'Schedule'}>
-  {#snippet breadcrumb()}<a href={backHref}><Icon name="chevron-left" />Schedules</a>{/snippet}
   {#snippet actions()}<PageFreshness dataUpdatedAt={detail.dataUpdatedAt} isFetching={detail.isFetching} isError={!!detail.error} onRefresh={() => detail.refetch()} />
     {#if schedule && canControlNow}{@const currentSchedule = schedule}
       <DetailActions>

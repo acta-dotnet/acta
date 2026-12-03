@@ -33,6 +33,10 @@
   .ref-line { gap: 6px; }
   .ref-group :global(.copy .ic), .ref-line :global(.copy .ic) { top: 0; }
   .jobref { white-space: nowrap; font-family: var(--mono); padding: 4px 0; margin: -4px 0; }
+  /* A linked reference rests in the ink around it, as the inspectable one does, and takes the accent under the
+     pointer: an id never competes with the job name or the status beside it. */
+  a.jobref { color: inherit; }
+  a.jobref:hover { color: var(--accent); }
   .ref-head { color: var(--muted); }
   /* The hidden digits sit behind an ellipsis one digit wide. The ellipsis is drawn, not written, so a copy or a
      screen reader gets the digits alone. */

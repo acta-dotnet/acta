@@ -16,7 +16,6 @@
   import ConfirmAction from '../components/ConfirmAction.svelte';
   import PageFreshness from '../components/PageFreshness.svelte';
   import { mergeHistory, type HistoryEvent } from '../components/changeHistory.ts';
-  import { scope } from '../scope.ts';
   import { buildNamespaceDetailsPayload, isSysNamespace, namespaceAdminNeedsReload } from './namespaceAdmin.ts';
   import { routes } from '../routes.ts';
 
@@ -160,14 +159,10 @@
     }
   }
 
-  let backHref = $derived(routes.namespaces({ namespace: $scope }));
   let jobsHref = $derived(routes.jobs({ namespace: namespace?.jobNamespace }));
 </script>
 
 <Page title={namespace?.jobNamespace ?? 'Namespace'}>
-  {#snippet breadcrumb()}
-    <a href={backHref}><Icon name="chevron-left" />Namespaces</a>
-  {/snippet}
   {#snippet actions()}
     <PageFreshness
       dataUpdatedAt={detail.dataUpdatedAt}

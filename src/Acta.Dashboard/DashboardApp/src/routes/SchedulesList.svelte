@@ -189,5 +189,5 @@
 
 <style>
   .schedule-help { flex-basis: 100%; }
-  .source-availability { display: block; font-size: var(--text-xs); }
+  .source-availability { font-size: var(--text-xs); }
 </style>
