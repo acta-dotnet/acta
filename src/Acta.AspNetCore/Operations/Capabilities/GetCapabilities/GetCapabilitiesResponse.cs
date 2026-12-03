@@ -6,8 +6,8 @@ namespace Acta.AspNetCore;
 /// </summary>
 /// <param name="ControlsEnabled">Whether this host enables the controls, which answer 403 while it does not; it does not say this caller may use them.</param>
 /// <param name="EngineVersion">The version of Acta this host runs.</param>
-/// <param name="Provider">The database provider this host runs on.</param>
-/// <param name="Schema">The database schema that holds Acta's tables.</param>
+/// <param name="Provider">The database provider this host runs on; null on a host with no database of its own.</param>
+/// <param name="Schema">The database schema that holds Acta's tables; null on a host with no database of its own.</param>
 /// <param name="ConfirmationHeader">
 /// The name of the confirmation header, which a control sends with the value true unless it sends a JSON content type or a
 /// bearer token.
@@ -23,8 +23,8 @@ namespace Acta.AspNetCore;
 internal sealed record GetCapabilitiesResponse(
     bool ControlsEnabled,
     string EngineVersion,
-    string Provider,
-    string Schema,
+    string? Provider,
+    string? Schema,
     string ConfirmationHeader,
     IReadOnlyList<string> Permissions,
     GetLedgerResponse? Ledger

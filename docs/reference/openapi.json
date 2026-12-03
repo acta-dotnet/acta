@@ -17482,12 +17482,22 @@
             "description": "The version of Acta this host runs."
           },
           "provider": {
-            "description": "The database provider this host runs on.",
-            "$ref": "#/components/schemas/DbProvider"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DbProvider"
+              }
+            ],
+            "description": "The database provider this host runs on; null on a host with no database of its own."
           },
           "schema": {
-            "type": "string",
-            "description": "The database schema that holds Acta's tables."
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The database schema that holds Acta's tables; null on a host with no database of its own."
           },
           "confirmationHeader": {
             "type": "string",

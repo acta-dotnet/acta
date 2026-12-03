@@ -663,7 +663,10 @@ internal static partial class ActaOpenApiDocument
                     ),
                 },
             };
-            capabilityProperties["provider"] = new OpenApiSchemaReference(nameof(DbProvider));
+            capabilityProperties["provider"] = new OpenApiSchema
+            {
+                OneOf = [new OpenApiSchema { Type = JsonSchemaType.Null }, new OpenApiSchemaReference(nameof(DbProvider))],
+            };
         }
 
         // Once every member has its final schema, so no later replacement drops its text.

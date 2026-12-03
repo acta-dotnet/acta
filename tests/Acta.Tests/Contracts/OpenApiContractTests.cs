@@ -433,7 +433,9 @@ public sealed partial class OpenApiContractTests
             ? GetCapabilitiesEndpoint.ProviderCode(Enum.Parse<DbProvider>(member))
             : ActaOpenApiDocument.WireName(type, member);
 
-    /// <summary>The capabilities' provider is an open code: a host on each provider answers one of its known values.</summary>
+    /// <summary>
+    /// The capabilities' provider is an open code or null: a host on each provider answers one of its known values.
+    /// </summary>
     [Fact]
     public async Task The_capabilities_provider_is_one_of_its_known_values()
     {
@@ -455,7 +457,8 @@ public sealed partial class OpenApiContractTests
             }
         }
 
-        Assert.Equal("#/components/schemas/DbProvider", provider["$ref"]!.GetValue<string>());
+        Assert.Equal("null", provider["oneOf"]![0]!["type"]!.GetValue<string>());
+        Assert.Equal("#/components/schemas/DbProvider", provider["oneOf"]![1]!["$ref"]!.GetValue<string>());
         Assert.Equal(Enum.GetValues<DbProvider>().Length, answered.Distinct().Count());
         Assert.All(answered, value => Assert.Contains(value, known));
     }
