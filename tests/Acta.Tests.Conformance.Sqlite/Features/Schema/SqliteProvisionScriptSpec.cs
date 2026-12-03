@@ -27,7 +27,7 @@ public sealed class SqliteProvisionScriptSpec
         {
             await using var provision = conn.CreateCommand();
             provision.CommandText = script;
-            await provision.ExecuteNonQueryAsync(ct);
+            await ExecuteToEndAsync(provision, ct);
         }
 
         // One history row per migration section in the file, no more (the double run must not stamp
@@ -90,6 +90,16 @@ public sealed class SqliteProvisionScriptSpec
         await conn.OpenAsync(ct);
         await using var provision = conn.CreateCommand();
         provision.CommandText = script;
-        await provision.ExecuteNonQueryAsync(ct);
+        await ExecuteToEndAsync(provision, ct);
+    }
+
+    /// <summary>
+    /// Runs the script and reads every result to its end. The script's journal-mode PRAGMA returns a row, and after it
+    /// Microsoft.Data.Sqlite raises a failing statement only when its result is reached.
+    /// </summary>
+    private static async Task ExecuteToEndAsync(SqliteCommand script, CancellationToken ct)
+    {
+        await using var reader = await script.ExecuteReaderAsync(ct);
+        while (await reader.NextResultAsync(ct)) { }
     }
 }
