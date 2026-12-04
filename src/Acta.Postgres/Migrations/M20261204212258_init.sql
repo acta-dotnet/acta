@@ -262,16 +262,13 @@ CREATE INDEX IF NOT EXISTS ix_jobs_state_lane_member ON {{schema}}.jobs_state (l
 -- ledgers
 CREATE TABLE IF NOT EXISTS {{schema}}.ledgers (
     ledger_id int4 DEFAULT 1 NOT NULL,
-    ledger_ref uuid NOT NULL,
     ledger_name varchar(16) NULL,
-    ledger_aliases varchar(256) NULL,
     display_name varchar(128) NULL,
     description varchar(512) NULL,
     created_at_utc timestamptz DEFAULT now() NOT NULL
     , CONSTRAINT pk_ledgers PRIMARY KEY (ledger_id)
     , CONSTRAINT ck_ledgers_single CHECK (ledger_id = 1)
 );
-CREATE UNIQUE INDEX IF NOT EXISTS ux_ledgers_ref ON {{schema}}.ledgers (ledger_ref);
 
 -- locks
 CREATE TABLE IF NOT EXISTS {{schema}}.locks (
@@ -4688,5 +4685,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261204142813_init', {{content_hash}})
+VALUES ('M20261204212258_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

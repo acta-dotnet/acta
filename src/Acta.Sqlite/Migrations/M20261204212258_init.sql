@@ -257,16 +257,13 @@ CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_state_lane_member ON {{schema}}_jo
 -- ledgers
 CREATE TABLE IF NOT EXISTS {{schema}}.ledgers (
     ledger_id integer DEFAULT 1 NOT NULL,
-    ledger_ref text NOT NULL,
     ledger_name text NULL,
-    ledger_aliases text NULL,
     display_name text NULL,
     description text NULL,
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL
     , CONSTRAINT pk_ledgers PRIMARY KEY (ledger_id)
     , CONSTRAINT ck_ledgers_single CHECK (ledger_id = 1)
 ) STRICT;
-CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_ledgers_ref ON {{schema}}_ledgers (ledger_ref);
 
 -- locks
 CREATE TABLE IF NOT EXISTS {{schema}}.locks (
@@ -812,5 +809,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261204142813_init', {{content_hash}})
+VALUES ('M20261204212258_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

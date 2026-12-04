@@ -81,7 +81,7 @@ The same rows are readable through `IJobs.Workers.ListAsync`, filtered with
 ## Common queries
 
 Read freely: the views exist for it. Repair through the control verbs, not through UPDATE; the `ledgers` row is
-the one row Acta leaves to a hand edit ([Rename Or Describe The Ledger](#rename-or-describe-the-ledger)). The
+the one row Acta leaves to a hand edit ([Describe The Ledger](#describe-the-ledger)). The
 schema's own checks guard row *shape* (lease all-or-nothing, paired payload formats, non-negative
 counters), but they cannot guard *history*: the runtime fences every mutation
 on version counters and lease ownership, so a hand-edited `version`, `execution_number`, or lease
@@ -373,7 +373,7 @@ Every Acta host doubles as a control CLI: `<app> jobs <verb>` runs the verb agai
 <app> jobs migrate [--force] [--json]
 ```
 
-A `job_...` target is a job ref, bare or addressed (`job_...@eu`), `id:<n>` the internal id, and any other target, a bare integer included, an idempotency key; a job ref followed by `@` and anything but a ledger name or a ledger ref exits 64, and so does an address the database's ledger does not answer to. `id:<n>` is for reads (`info`, `status`, `result`, `explain`, `events`), and a control (`cancel`, `pause`, `resume`, `restart`, `signal`, `clear-signal`, `debug`) given one exits 64, since an internal id names a job in any namespace. A read with no target takes it from the clipboard and prints what it took to stderr; a control with no target exits 64. Add `--ns <ns>` to pick the namespace for an idempotency-key lookup and `--json` for JSON output. A control records `--actor <name>` as the actor on its event, and the operating system's user name without it (`debug` on the restart it makes of a finished job, its only event); a read, `deploy` or `migrate` given `--actor` exits 64.
+A `job_...` target is a job ref, bare or addressed (`job_...@eu`), `id:<n>` the internal id, and any other target, a bare integer included, an idempotency key; a job ref followed by `@` and anything but a ledger name exits 64, and so does an address the database's ledger does not answer to. `id:<n>` is for reads (`info`, `status`, `result`, `explain`, `events`), and a control (`cancel`, `pause`, `resume`, `restart`, `signal`, `clear-signal`, `debug`) given one exits 64, since an internal id names a job in any namespace. A read with no target takes it from the clipboard and prints what it took to stderr; a control with no target exits 64. Add `--ns <ns>` to pick the namespace for an idempotency-key lookup and `--json` for JSON output. A control records `--actor <name>` as the actor on its event, and the operating system's user name without it (`debug` on the restart it makes of a finished job, its only event); a read, `deploy` or `migrate` given `--actor` exits 64.
 
 On SQLite a read opens the database file read-only, so a read of a file `migrate` has not provisioned creates nothing and prints ``not provisioned; run `<app> jobs migrate` `` to stderr, exiting 1. A file an earlier run left empty answers the same.
 
@@ -404,7 +404,7 @@ app.MapActa("/acta", options =>
 - **Local only by default.** Remote requests answer 403. A local request, one from loopback, from the machine's own address, or with no remote address at all, as on a Unix socket, must also address `localhost` or an IP. To expose it, set `LocalOnly = false` and either turn on [permissions](#permissions) or require your own authorization through `ConfigureEndpoints`, either of which covers the page, its assets, and the API; without one startup throws unless `UnsafeAllowAnonymousRemoteAccess = true`. Short of permissions or that acknowledgment, the guard stays on every endpoint that carries no authorization, so an empty `ConfigureEndpoints` hook, or one that adds `AllowAnonymous`, still answers a remote request 403; `RequireAuthorization` from a parent group counts. A fallback policy does not count, because the framework refuses to serve an endpoint that requires authorization when the authorization middleware is missing and makes no such check for a fallback policy. Neither package ships authentication, and CORS is not authorization.
 - **Reads expose payloads.** Anyone who can read can see every job's input, result, and checkpoint values: `GET /jobs/{jobRef}/input`, `/result` and `/checkpoints/{checkpointKind}/{checkpointName}/value` each serve one payload whole as the body. The job read, the job detail and the checkpoint list state each payload's format and size and carry no body. Treat read access as access to every payload in the ledger.
 - **Controls are opt-in.** `EnableControls = true` turns on every route that writes: the job controls, enqueue, the input update, signals, the schedule controls, definition overrides and retire, tenant and namespace changes, the alert and outbox controls, calendar changes, and tag writes. While it is off, each of them answers 403 with a problem whose detail names `EnableControls`, after the local-only guard and the permission check. Each control request must be confirmed by the header `X-Acta-Control: true`, a JSON content type, or a `Bearer` authorization header, none of which a page on another origin can send without a CORS preflight; a call with none of them answers 400. It is a guard against cross-site requests, not authentication. `ControlConfirmationHeaderName` renames the header, and mapping throws for an empty name or one of the five CORS-safelisted request headers (`Accept`, `Accept-Language`, `Content-Language`, `Content-Type`, `Range`), which any page may send without a preflight. A control's outcome is the `action` of its response body under a status that matches it: 200 for `applied`, and for `already-in-state` where the target already was as asked; 404 for `not-found`; and 409 for `rejected` or `version-conflict`. Two kinds of control answer otherwise: `POST /jobs` answers 201 when it inserts the job and 200 when an idempotency key matches an existing one, and a refused enqueue is a 409 problem document whose `reasonCode` says why; the outbox requeue and discard answer 202 `accepted`, since the next relay pass applies them. Problem details are kept for malformed input, authorization, and faults.
-- **Jobs are addressed by ref** (`/acta/api/v1/jobs/{jobRef}`) or by idempotency key (`/jobs/by-idempotency-key?jobNamespace=&idempotencyKey=`). A ref, of a job, a worker or an alert, is taken bare or addressed. One addressed to a ledger the database is not, such as `job_...@eu` where the ledger is neither named nor aliased `eu`, is refused before it is used, reads and controls alike: a 400 whose `reasonCode` is `ledger-mismatch`. The dashboard's job, worker and alert pages show that refusal's `detail` sentence for a link addressed to another ledger, with nothing to retry.
+- **Jobs are addressed by ref** (`/acta/api/v1/jobs/{jobRef}`) or by idempotency key (`/jobs/by-idempotency-key?jobNamespace=&idempotencyKey=`). A ref, of a job, a worker or an alert, is taken bare or addressed. One addressed to a ledger the database is not, such as `job_...@eu` where the ledger is not named `eu`, is refused before it is used, reads and controls alike: a 400 whose `reasonCode` is `ledger-mismatch`. The dashboard's job, worker and alert pages show that refusal's `detail` sentence for a link addressed to another ledger, with nothing to retry.
 - **An event names its subject by its public identity.** `subject` is the ref of a job, a worker or an alert, the name of a namespace or a tenant, or a definition's or a calendar's `{jobNamespace}/{name}` path, as the routes take them; it is null once the subject's row is gone, and `entity` with `entityId` still name it then. `eventId` and `entityId` are strings of digits, since a 64-bit id passes what a JavaScript number holds exactly, and the `entityId` filter takes the same digits.
 - **A query parameter a route does not declare is refused.** It answers 400 naming the parameter, so a mistyped filter never answers an unfiltered list; the OpenAPI document lists each route's parameters.
 - **Lists page by cursor.** Pass a page's `nextCursor` back as `cursor` until `hasMore` is false; a cursor is tied to its query, and a stale one is rejected. Pages default to 50 and cap at 100, and `includeTotal=true` adds `totalCount`; on `GET /events` it needs `jobRef`, or `entity` with `entityId`, and a definition's events and the outbox sources take none.
@@ -565,8 +565,8 @@ In production a deploy step applies Acta's migrations, never application startup
 
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
-ledger eu (ldg_01a1eb6c4f2a7d3e9b815c0f2e7a4d96)
-applied M20261204142813_init to schema acta
+ledger eu
+applied M20261204212258_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -618,7 +618,7 @@ The external outbox's table lives in the producer's database, so Acta never crea
 
 ```
 $ dotnet MyApp.dll jobs deploy
-ledger eu (ldg_01a1eb6c4f2a7d3e9b815c0f2e7a4d96)
+ledger eu
 namespace billing: 1.6.2+5c0ffee (Production)
   added    refund-invoice
   changed  send-invoice
@@ -626,7 +626,7 @@ namespace billing: 1.6.2+5c0ffee (Production)
   not declared by this build: old-report
 ```
 
-- The first line names the database the deploy went to: its ledger's name and its ref, or the ref and `(no name)` for a ledger that has none ([Ledger identity](#ledger-identity)). A database's first deploy, a start under `MigrateOnStartup` included, gives it the ledger, so a dry run of that deploy, or a first deploy that is refused, prints none.
+- The first line names the database the deploy went to: its ledger's name, or `ledger (no name)` for a ledger that has none ([Ledger identity](#ledger-identity)). A database's first deploy, a start under `MigrateOnStartup` included, gives it the ledger, so a dry run of that deploy, or a first deploy that is refused, prints none.
 - The version is `JobsOptions.DeploymentVersion`, by default the entry assembly's informational version. A version's first deploy in a namespace adds a row to `deployments` (read it through `deployments_view`), and the version becomes the namespace's current one, `namespaces.deployment_version`.
 - Each definition keeps the version whose deploy introduced it in `definitions.created_deployment_version` (in `definitions_view` and the definition read); no other deploy changes it.
 - A version that deployed in the namespace earlier and is not its current one is an older build: its deploy changes nothing in the namespace, says so, and exits 0. `--force` deploys it and makes it current, which is how a rollback restores the earlier definitions.
@@ -635,7 +635,7 @@ namespace billing: 1.6.2+5c0ffee (Production)
 - Every namespace is written in one transaction. A failure or a [refusal](#contract-drift) in any leaves all of them as they were, and the verb exits 1; after `jobs migrate`, the schema it applied stays applied.
 - The name after the version is `JobsOptions.EnvironmentName`, which decides the schedules a `[Schedule(Environments = ...)]` declares. Run the verb with the workers' configuration.
 - `not declared by this build` lists the active definitions the build does not carry. The deploy leaves them as they are, their stored durable names included.
-- `--json` prints `{"ledger":{...},"dryRun":false,"refused":false,"namespaces":[...]}`: `ledger` is `ledgerRef`, `ledgerName`, `ledgerAliases`, `displayName`, `description`, and `createdAtUtc`, or null when there is none, and `namespaces` holds one object per namespace: `namespace`, `deploymentVersion`, `environment`, `currentDeploymentVersion`, `older`, `added`, `changed`, `unchanged`, `undeclared`, `refused`, `payloadChanges` (each a `job` and the `change`, such as `input type A -> B`), `nameChanges` (each a `job`, `kind`, `name`, and `change` of `added`, `removed`, or `guard`, and a `guard` change also its `storedGuard` and `buildGuard`, `none` for a step without one), and `unknown` (each a `job` and the `kinds` it could not check).
+- `--json` prints `{"ledger":{...},"dryRun":false,"refused":false,"namespaces":[...]}`: `ledger` is `ledgerName`, `displayName` and `description`, or null when there is none, and `namespaces` holds one object per namespace: `namespace`, `deploymentVersion`, `environment`, `currentDeploymentVersion`, `older`, `added`, `changed`, `unchanged`, `undeclared`, `refused`, `payloadChanges` (each a `job` and the `change`, such as `input type A -> B`), `nameChanges` (each a `job`, `kind`, `name`, and `change` of `added`, `removed`, or `guard`, and a `guard` change also its `storedGuard` and `buildGuard`, `none` for a step without one), and `unknown` (each a `job` and the `kinds` it could not check).
 - A script that parses `--json` sends the app's console log to stderr: the JSON goes to stdout, and so does the default console logger, with any warning the run logs. Set `Logging__Console__LogToStandardErrorThreshold=Trace` in the step's environment.
 - A schedule that names a calendar needs that calendar published first: the deploy fails on a family with no published version ([Calendars](./scheduling.md#calendars)).
 - A host that runs no worker deploys the ledger alone: its `jobs deploy`, its `jobs migrate` and its start under `MigrateOnStartup` add the database's ledger row when it has none, name an unnamed ledger with the configured name, and write no namespace.
@@ -652,14 +652,13 @@ Running `jobs deploy`, or `jobs migrate` under the deploy login, as a step befor
 
 #### Ledger identity
 
-A ledger is one Acta database. Its identity is the one row of the database's `ledgers` table: a ref, `ldg_` and 32 hex digits, which Acta only prints; a name; the aliases an operator sets by hand; and a display name and a description, which a deploy writes when its host configures them and an operator may set by hand ([Rename Or Describe The Ledger](#rename-or-describe-the-ledger)). The table refuses a second row, since its key, `ledger_id`, is always 1. `jobs.Ledger.GetAsync()` reads it. A host holds the copy it loaded or its own deploy committed, which `jobs.Ledger.Current` and the `ledger` of `GET /capabilities` answer without a read, null while it holds none.
+A ledger is one Acta database. Its identity is its name, held in the one row of the database's `ledgers` table beside a display name and a description, which a deploy writes when its host configures them and an operator may set by hand ([Describe The Ledger](#describe-the-ledger)). The table refuses a second row, since its key, `ledger_id`, is always 1. `jobs.Ledger.GetAsync()` reads it. A host holds the copy it loaded or its own deploy committed, which `jobs.Ledger.Current` and the `ledger` of `GET /capabilities` answer without a read, null while it holds none.
 
-- The database's first committed deploy adds the row and mints its ref: `jobs deploy`, `jobs migrate`, or a start under `MigrateOnStartup`, from a host that runs a worker or from one that runs none. A dry run and a refused deploy add none, and the schema script and `{Provider}Migrations.ApplyAsync`, which deploy nothing, leave the table empty, so two databases provisioned from one migrated copy get two refs.
+- The database's first committed deploy adds the row: `jobs deploy`, `jobs migrate`, or a start under `MigrateOnStartup`, from a host that runs a worker or from one that runs none. A dry run and a refused deploy add none, and the schema script and `{Provider}Migrations.ApplyAsync`, which deploy nothing, leave the table empty, so a database provisioned from a migrated copy has no ledger until its own first deploy.
 - A name is optional: up to 16 lowercase letters, digits and inner hyphens, starting with a letter, such as `eu` or `eu-west-1`. There is no default name and no reserved one, and a ledger with no name prints every ref bare.
-- A host configured with a ledger name names an unnamed ledger with it at its deploy, a start under `MigrateOnStartup` included. A ledger keeps the first name it is given: Acta never renames one. The deploy that names it logs one warning, with the name in the `ActaLedger` field: `Acta ledger (ldg_...) is now named (eu). The name is permanent: every ref this ledger hands out carries it, and a host configured with another name is refused.` When the ledger has a name and the configured one is neither that name nor one of its aliases, the host's deploys and starts are refused, and so is every CLI verb that reads the database: `This host is configured for ledger 'eu', and its database is ledger 'us' (ldg_..., no aliases).` The verbs exit 1 with the message on stderr, under `--dry-run`, `--force` and `--json` too, and `jobs deploy` then prints nothing on stdout. `jobs migrate` and a start under `MigrateOnStartup` apply their migrations before the refusal, and the migrations stay applied ([Migration ownership](#migration-ownership)). An empty or whitespace configured name is refused, not read as unset. With no name configured nothing is checked.
+- A host configured with a ledger name names an unnamed ledger with it at its deploy, a start under `MigrateOnStartup` included. A ledger keeps the first name it is given: the name is its whole identity, every address it hands out carries it, and a rename is not supported. The deploy that names it logs one warning, with the name in the `ActaLedger` field: `Acta ledger is now named (eu). The name is permanent: every ref this ledger hands out carries it, and a host configured with another name is refused.` When the ledger has a name and the configured one is another, the host's deploys and starts are refused, and so is every CLI verb that reads the database: `This host is configured for ledger 'eu', and its database is ledger 'us'.` The verbs exit 1 with the message on stderr, under `--dry-run`, `--force` and `--json` too, and `jobs deploy` then prints nothing on stdout. `jobs migrate` and a start under `MigrateOnStartup` apply their migrations before the refusal, and the migrations stay applied ([Migration ownership](#migration-ownership)). An empty or whitespace configured name is refused, not read as unset. With no name configured nothing is checked.
 - A host configured with `DisplayName` or `Description` writes each at its deploy, a start under `MigrateOnStartup` included, over what the row has, and a host that configures neither leaves both. Each is trimmed and runs to 128 and 512 characters. Hosts of one ledger configure the same values: two that differ write over each other at every deploy, an older build's run included. No event and no log line records the write.
-- On a named ledger every ref Acta hands out is an address, the ref, `@` and the name (`job_...@eu`): in results, HTTP bodies and `Location` headers, CLI output, the `ActaJobRef` and `ActaAlertRef` log fields, alert notifications, and an event's `subject`. Acta prints the current name, also for a ref it was given bare or under an alias. Every ref Acta stores stays bare, so naming or renaming a ledger changes no row.
-- An address may also name the ledger by its ref, `job_...@ldg_...`, which no rename changes. Acta reads that form wherever it reads an address and never hands it out. A ledger answers to its own ref whether it has a name or not, and to no other ledger's.
+- On a named ledger every ref Acta hands out is an address, the ref, `@` and the name (`job_...@eu`): in results, HTTP bodies and `Location` headers, CLI output, the `ActaJobRef` and `ActaAlertRef` log fields, alert notifications, and an event's `subject`. Acta prints the name also for a ref it was given bare. Every ref Acta stores stays bare, so naming a ledger changes no row but its own.
 - Before naming a ledger whose jobs are in flight, check that the application builds no lock key or idempotency key from a ref's text ([durable names and keys](./developer-guide.md#renaming-a-step-variable-signal-or-timer)): a job replays under the keys its ref prints.
 
 #### Contract drift
@@ -668,7 +667,7 @@ A deploy is contract-aware: it compares each stored job with the build's declara
 
 ```
 $ dotnet MyApp.dll jobs deploy
-ledger eu (ldg_01a1eb6c4f2a7d3e9b815c0f2e7a4d96)
+ledger eu
 namespace billing: 2.4.0+0ddba11 (Production)
   changed  send-invoice
     removed  step charge-card
@@ -871,7 +870,7 @@ startup.
 ### Logs
 
 - Acta logs failures, misconfigurations and rare events, never a line per successful job. Its one Debug line is the stack trace of the exception a retried attempt threw.
-- Every field Acta adds to a line starts with `Acta`, so none clashes with your own fields. Every line of an attempt, your handler's included, carries `ActaJobId`, `ActaJobRef` (the ref the dashboard and the API show), `ActaJobName`, `ActaNamespace`, `ActaExecutionNumber`, `ActaWorkerId`, `ActaCorrelationKey` when the job has one, and `ActaLedger`, the ledger's name, when the ledger has one. A line about a job names it by its ref in the message (`job (job_...)`), so a ref taken from a line opens the job in the dashboard, the API and `jobs info`. On a named ledger `ActaJobRef` and `ActaAlertRef` hold the address, so their value changes when the ledger is named or renamed; `ActaJobId` does not.
+- Every field Acta adds to a line starts with `Acta`, so none clashes with your own fields. Every line of an attempt, your handler's included, carries `ActaJobId`, `ActaJobRef` (the ref the dashboard and the API show), `ActaJobName`, `ActaNamespace`, `ActaExecutionNumber`, `ActaWorkerId`, `ActaCorrelationKey` when the job has one, and `ActaLedger`, the ledger's name, when the ledger has one. A line about a job names it by its ref in the message (`job (job_...)`), so a ref taken from a line opens the job in the dashboard, the API and `jobs info`. On a named ledger `ActaJobRef` and `ActaAlertRef` hold the address, so their value changes when the ledger is named; `ActaJobId` does not.
 - With no Slack channel, alerts arrive as `Acta alert` lines carrying `ActaAlertRef`, `ActaJobRef`, and `ActaAlertKind`, so log-based alert rules can route on them.
 - An outage downstream of your handlers logs one Warning per failed attempt. While the job retries, the Warning names the exception's type and message, `threw on attempt (2 of 5, TimeoutException: The operation has timed out.); the job retries in 30000ms.`, and the stack trace follows at Debug; the attempt that ends the job warns with its stack trace. To quiet a storm without losing Acta's own errors, raise the category:
 
@@ -1779,42 +1778,31 @@ The `outbox_status_code = 90` guard keeps a requeue or delete from racing a row 
 Claimed row is finalized by token CAS, so a stale operator write against it would not match anyway, but
 scoping to Quarantined makes the intent explicit and the statement idempotent.
 
-### Rename Or Describe The Ledger
+### Describe The Ledger
 
-Acta never renames a ledger and never writes its aliases: an operator sets them with one UPDATE of the
-`ledgers` row, keeping its `ledger_ref` ([Ledger identity](#ledger-identity)). No other row changes, since
-every ref Acta stores is bare. The display name and the description belong in the host's options where a host
-configures them: a hand edit of either lasts until such a host deploys.
+`display_name` and `description` are the two values of the `ledgers` row an operator may set by hand, with one
+UPDATE ([Ledger identity](#ledger-identity)). Acta answers them, in `jobs.Ledger.GetAsync()`, the `ledger`
+object `jobs deploy --json` prints and the `ledger` of `GET /capabilities`, and compares neither. They belong in
+the host's options where a host configures them: a hand edit of either lasts until such a host deploys. The
+name is not edited: a ledger keeps the name it was given, and Acta supports no rename.
 
-- Keep the old name in `ledger_aliases`, comma-separated, while addresses under it must still open and while
-  any host is still configured with it.
-- A name or an alias that breaks the name rule stops every deploy, host start and CLI verb, each failing with a
-  message that names the value, until the row is corrected.
 - Commit the edit at once: on SQL Server with `READ_COMMITTED_SNAPSHOT` off, an open edit holds up every deploy,
   host start and CLI verb ([known limitations](./known-limitations.md#storage-and-providers)).
-- Then restart every host: a running host keeps the name it loaded until it restarts or meets an address it does
-  not answer to, so until every host has restarted they print and accept different names.
+- A running host keeps the row it loaded, so it can answer the old text until it restarts.
+- A `ledger_name` that breaks the name rule stops every deploy, host start and CLI verb, each failing with a
+  message that names the value, until the row is corrected.
 
-**PostgreSQL and SQL Server**:
+**PostgreSQL and SQL Server** (on SQL Server, write `N'...'` for text beyond ASCII):
 
 ```sql
 UPDATE acta.ledgers
-   SET ledger_name = 'emea', ledger_aliases = 'eu';
+   SET display_name = 'EMEA production', description = 'Billing for the EMEA entities.';
 ```
 
 **SQLite**:
 
 ```sql
 UPDATE acta_ledgers
-   SET ledger_name = 'emea', ledger_aliases = 'eu';
-```
-
-`display_name` and `description` are display text, set the same way (on SQL Server, write `N'...'` for text
-beyond ASCII). Acta answers them, in `jobs.Ledger.GetAsync()`, the `ledger` object `jobs deploy --json`
-prints and the `ledger` of `GET /capabilities`, and compares neither:
-
-```sql
-UPDATE acta.ledgers
    SET display_name = 'EMEA production', description = 'Billing for the EMEA entities.';
 ```
 

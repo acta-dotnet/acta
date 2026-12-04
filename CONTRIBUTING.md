@@ -682,12 +682,11 @@ Its integer stays behind the boundary; the entity's naming determines its public
 
 **Rule A: refs are for entities without a stable unique name.** Apply the same rule to every entity:
 
-- **Unnamed entities** use a public ref: Job, Alert, Worker, Ledger. A job's definition name does not
-  uniquely name the job instance, and a ledger's name is optional and an operator can change it, so a
-  ledger's handle is a ref too, which Acta only prints.
+- **Unnamed entities** use a public ref: Job, Alert, Worker. A job's definition name does not
+  uniquely name the job instance.
 - **Named entities** use their name or a composed path within the required scope: Definition,
-  Namespace, Tenant, Lane, Schedule. A schedule uses `namespace/job/schedule-name`. Being a first-class
-  entity does not itself require a ref.
+  Namespace, Tenant, Lane, Schedule, Ledger. A schedule uses `namespace/job/schedule-name`. A ledger's
+  name is given once and never changes. Being a first-class entity does not itself require a ref.
 - **Owned entities** use their owner's public identity plus their local name: Checkpoint, Step, Tag.
   They do not need a separate ref.
 
@@ -704,7 +703,7 @@ A ref is the prefix plus the UUIDv7's 32 lowercase hex digits, its `N` format:
 `job_01a14f4e954e7bf68ac609f3fcad8e3d`. On a named ledger the ref Acta hands out is its address, with `@`
 and the ledger's name after it. The bare ref copies with a double-click and searches as one word, and it
 reads in creation order. **The prefix is exactly three letters plus an underscore** - `job_`, `alr_`,
-`wrk_`, and `ldg_` for a ledger's own ref, which carries no address - so a pasted handle names its own
+`wrk_` - so a pasted handle names its own
 entity and a ref for the wrong one fails to parse rather than resolving. Parsing takes the prefix exactly and the hex in any casing, then for a job, worker, or alert
 ref an optional address, `@` and a ledger name as written, and nothing else: no dashed or bare Guid.
 Emission is always lowercase. Refs

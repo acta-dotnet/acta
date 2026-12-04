@@ -482,12 +482,12 @@ dotnet_diagnostic.CA1050.severity = none
 [anvil/Anvil/WorkerProcessLauncher.cs]
 dotnet_diagnostic.CA2000.severity = none
 
-# CA1062: the Write side of the four hand-written ref converters. System.Text.Json owns the call and
+# CA1062: the Write side of the three hand-written ref converters. System.Text.Json owns the call and
 # never hands a converter a null writer, so the guard is reachable only by invoking the converter
 # directly instead of through the serializer. The code-generated converters in the same assembly emit
 # the identical unguarded one-line body for this shape, so a throw in these four alone would put them
 # out of step with the generator for no reachable gain.
-[src/Acta/Domain/{Alerts/AlertRefJsonConverter.cs,Jobs/JobRefJsonConverter.cs,Workers/WorkerRefJsonConverter.cs,Ledger/LedgerRefJsonConverter.cs}]
+[src/Acta/Domain/{Alerts/AlertRefJsonConverter.cs,Jobs/JobRefJsonConverter.cs,Workers/WorkerRefJsonConverter.cs}]
 dotnet_diagnostic.CA1062.severity = none
 
 # CA1805: two documented defaults that happen to coincide with the CLR zero. SqlProviderOptions'

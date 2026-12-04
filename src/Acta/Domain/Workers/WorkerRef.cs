@@ -35,7 +35,7 @@ public readonly record struct WorkerRef(Guid Value, string? Ledger = null) : IEn
 
     /// <summary>
     /// Parse a worker ref: <c>wrk_</c> exactly, then 32 hex digits in any casing, then nothing or <c>@</c> and a ledger's
-    /// name or ref. Rejects every other value, another entity's prefix, the dashed Guid, and the bare Guid included.
+    /// name. Rejects every other value, another entity's prefix, the dashed Guid, and the bare Guid included.
     /// </summary>
     public static bool TryParse(string? value, out WorkerRef workerRef)
     {

@@ -43,7 +43,7 @@ public sealed class LedgerDisplayNameSpec : LedgerSpecBase
     }
 
     [Fact(
-        DisplayName = "A later deploy writes a configured value over the one the row has, and leaves a column its host does not configure, the name and the ref"
+        DisplayName = "A later deploy writes a configured value over the one the row has, and leaves a column its host does not configure and the name"
     )]
     public async Task A_later_deploy_writes_what_it_configures_and_leaves_the_rest()
     {
@@ -56,10 +56,7 @@ public sealed class LedgerDisplayNameSpec : LedgerSpecBase
 
         Assert.True(deployed.ExitCode == 0, deployed.Error);
         var row = Assert.Single(await ReadLedgersAsync(ct));
-        Assert.Equal(
-            (added.LedgerRef, "prod", Display, "Set by an operator"),
-            (row.LedgerRef, row.LedgerName, row.DisplayName, row.Description)
-        );
+        Assert.Equal((added.Id, "prod", Display, "Set by an operator"), (row.Id, row.LedgerName, row.DisplayName, row.Description));
         Assert.Equal(Display, deployed.Ledger?.DisplayName);
 
         // A host that configures neither leaves both.

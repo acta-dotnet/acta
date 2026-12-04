@@ -75,10 +75,8 @@ internal sealed class CatalogDeployer(
             .Select(r => (Registration: r, Descriptors: CatalogRegistrar.CollectDescriptors(r, options.Value)))
             .ToList();
 
-        // Minted once, so a retried attempt offers the same ref.
-        var ledgerRef = LedgerRef.New();
         var (registered, deployed) = await session.RunInTransactionAsync(
-            (transaction, token) => DeployOnceAsync(transaction, ledgerRef, planned, version, recorded, force, token),
+            (transaction, token) => DeployOnceAsync(transaction, planned, version, recorded, force, token),
             attempt => Commits(attempt.Namespaces),
             ct
         );
@@ -93,7 +91,7 @@ internal sealed class CatalogDeployer(
         registry.Store(registered.Ledger);
         if (registered.Existing?.LedgerName is null && registered.Ledger.LedgerName is { } name)
         {
-            ActaLog.LedgerNamed(log, registered.Ledger.LedgerRef.ToString(), name);
+            ActaLog.LedgerNamed(log, name);
         }
 
         foreach (var d in deployed)
@@ -116,7 +114,6 @@ internal sealed class CatalogDeployer(
     /// </summary>
     private async Task<(RegisterLedgerResponse Ledger, IReadOnlyList<NamespaceDeployment> Namespaces)> DeployOnceAsync(
         DbTransaction transaction,
-        LedgerRef ledgerRef,
         List<(WorkerRegistration Registration, ImmutableArray<JobDescriptor> Descriptors)> planned,
         string version,
         bool recorded,
@@ -125,7 +122,7 @@ internal sealed class CatalogDeployer(
     )
     {
         var registered = await ledger.RegisterLedgerAsync(
-            new(transaction, ledgerRef, registry.ConfiguredName, registry.ConfiguredDisplayName, registry.ConfiguredDescription),
+            new(transaction, registry.ConfiguredName, registry.ConfiguredDisplayName, registry.ConfiguredDescription),
             ct
         );
         registry.Check(registered.Ledger);

@@ -14,7 +14,7 @@ namespace Acta.Tests.Conformance.Operations.Ledger;
     "get-ledger.one-row",
     "The database's ledger is its one ledgers row",
     Area = "Reads",
-    Contract = "ILedger.GetAsync answers the ledgers row or null, its aliases as names, and fails naming a stored value that breaks the name rule, and a second row is refused."
+    Contract = "ILedger.GetAsync answers the ledgers row or null, and fails naming a stored name that breaks the name rule, and a second row is refused."
 )]
 [Collection(SchemaDdlAlone.Name)]
 public sealed class GetLedgerSpec : LedgerSpecBase
@@ -45,39 +45,18 @@ public sealed class GetLedgerSpec : LedgerSpecBase
     public async Task A_second_row_added_by_hand_is_refused()
     {
         var ct = TestContext.Current.CancellationToken;
-        var first = Guid.CreateVersion7();
-        await InsertAsync(new LedgerEntity { LedgerRef = first }, ct);
+        await InsertAsync(new LedgerEntity { DisplayName = "first" }, ct);
         await using var connection = await Db.OpenConnectionAsync(ct);
         await using var named = connection.CreateCommand();
         named.CommandText =
-            $"INSERT INTO {SchemaQualifier.Qualify(Fixture.DialectToken, Schema.SchemaName, "ledgers")} (ledger_id, ledger_ref) VALUES (2, '{Guid.CreateVersion7()}')";
+            $"INSERT INTO {SchemaQualifier.Qualify(Fixture.DialectToken, Schema.SchemaName, "ledgers")} (ledger_id, display_name) VALUES (2, 'third')";
 
         // PostgreSQL and SQL Server give the first the default, 1, which the key refuses; SQLite gives it the next rowid, 2,
         // which the check refuses, as it refuses the second everywhere.
-        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync(new LedgerEntity { LedgerRef = Guid.CreateVersion7() }, ct));
+        await Assert.ThrowsAnyAsync<DbException>(() => InsertAsync(new LedgerEntity { DisplayName = "second" }, ct));
         await Assert.ThrowsAnyAsync<DbException>(() => named.ExecuteNonQueryAsync(ct));
 
-        Assert.Equal(first, Assert.Single(await ReadLedgersAsync(ct)).LedgerRef);
-    }
-
-    [Fact(DisplayName = "Aliases come back as the names they list, trimmed")]
-    public async Task Aliases_come_back_as_names()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await InsertAsync(
-            new LedgerEntity
-            {
-                LedgerRef = Guid.CreateVersion7(),
-                LedgerName = "prod",
-                Aliases = " old , eu1,,",
-            },
-            ct
-        );
-
-        var ledger = await FreshHostLedgerAsync(ct);
-
-        Assert.Equal("prod", ledger?.LedgerName);
-        Assert.Equal(["old", "eu1"], ledger?.LedgerAliases);
+        Assert.Equal("first", Assert.Single(await ReadLedgersAsync(ct)).DisplayName);
     }
 
     [Fact(DisplayName = "A display name and a description set by hand come back as written")]
@@ -86,15 +65,7 @@ public sealed class GetLedgerSpec : LedgerSpecBase
         var ct = TestContext.Current.CancellationToken;
         const string displayName = "Zürich Ledger 東京 ✓";
         const string description = "Settlement ledger for the EU entities.";
-        await InsertAsync(
-            new LedgerEntity
-            {
-                LedgerRef = Guid.CreateVersion7(),
-                DisplayName = displayName,
-                Description = description,
-            },
-            ct
-        );
+        await InsertAsync(new LedgerEntity { DisplayName = displayName, Description = description }, ct);
 
         var ledger = await FreshHostLedgerAsync(ct);
 
@@ -105,32 +76,12 @@ public sealed class GetLedgerSpec : LedgerSpecBase
     public async Task A_stored_name_that_breaks_the_rule_fails_the_read()
     {
         var ct = TestContext.Current.CancellationToken;
-        await InsertAsync(new LedgerEntity { LedgerRef = Guid.CreateVersion7(), LedgerName = "Prod-1" }, ct);
+        await InsertAsync(new LedgerEntity { LedgerName = "Prod-1" }, ct);
 
         var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => FreshHostLedgerAsync(ct));
 
         Assert.Contains("'Prod-1'", thrown.Message, StringComparison.Ordinal);
         Assert.Contains("ledger_name", thrown.Message, StringComparison.Ordinal);
-    }
-
-    [Fact(DisplayName = "A stored alias that is not a ledger name fails the read and names the value")]
-    public async Task A_stored_alias_that_breaks_the_rule_fails_the_read()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await InsertAsync(
-            new LedgerEntity
-            {
-                LedgerRef = Guid.CreateVersion7(),
-                LedgerName = "prod",
-                Aliases = "eu1,Old-1",
-            },
-            ct
-        );
-
-        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => FreshHostLedgerAsync(ct));
-
-        Assert.Contains("'Old-1'", thrown.Message, StringComparison.Ordinal);
-        Assert.Contains("ledger_aliases", thrown.Message, StringComparison.Ordinal);
     }
 
     [Fact(
@@ -139,7 +90,7 @@ public sealed class GetLedgerSpec : LedgerSpecBase
     public async Task Current_is_the_copy_the_process_holds()
     {
         var ct = TestContext.Current.CancellationToken;
-        await InsertAsync(new LedgerEntity { LedgerRef = Guid.CreateVersion7() }, ct);
+        await InsertAsync(new LedgerEntity { Description = "Added by hand" }, ct);
         await using var provider = Build(
             j =>
             {
@@ -165,8 +116,7 @@ public sealed class GetLedgerSpec : LedgerSpecBase
         var row = Assert.Single(await ReadLedgersAsync(ct));
         Assert.Equal("eu", row.LedgerName);
         var current = Assert.IsType<GetLedgerResponse>(ledger.Current);
-        Assert.Equal((new LedgerRef(row.LedgerRef), row.LedgerName), (current.LedgerRef, current.LedgerName));
-        Assert.Equal(read.LedgerRef, current.LedgerRef);
+        Assert.Equal(("eu", "Added by hand"), (current.LedgerName, current.Description));
     }
 
     private Task<int> InsertAsync(LedgerEntity row, CancellationToken ct) => Db.From<LedgerEntity>().InsertAsync<int>(row, ct);

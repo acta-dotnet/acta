@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **18 entities**, **267 columns**, **42 indexes**, **41 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **18 entities**, **265 columns**, **41 indexes**, **41 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -466,7 +466,7 @@ One lane in one namespace: the Jobs that reference it run one at a time, in posi
 
 ### `acta.ledgers` <a id="entity-acta-ledgers"></a>
 
-Which ledger this database is: the table's one row, whose `Id` is always 1. A first deploy inserts it; an operator may set the aliases and the display text, which Acta never writes.
+Which ledger this database is: the table's one row, whose `Id` is always 1. A first deploy inserts it.
 
 **CLR type** `Acta.LedgerEntity` · **Primary key** `pk_ledgers` (`ledger_id`)
 
@@ -475,18 +475,10 @@ Which ledger this database is: the table's one row, whose `Id` is always 1. A fi
 | Column | Kind | Size | Nullable | Default | Codes | Description |
 |---|---|---|---|---|---|---|
 | `ledger_id`<a id="column-acta-ledgers--ledger-id"></a> | `Int32` | · | no | `1` | PK |  |
-| `ledger_ref`<a id="column-acta-ledgers--ledger-ref"></a> | `Guid` | · | no | · | · | The ledger's public reference, rendered "ldg_" plus 32 hex digits; minted in C# by the first deploy. |
-| `ledger_name`<a id="column-acta-ledgers--ledger-name"></a> | `AsciiString` | 16 | yes | · | case-exact | The ledger's name, written once from null by a deploy that configures `SqlProviderOptions.LedgerName`. |
-| `ledger_aliases`<a id="column-acta-ledgers--ledger-aliases"></a> | `AsciiString` | 256 | yes | · | case-exact | The other names the ledger answers to, comma-delimited; written only by hand. |
+| `ledger_name`<a id="column-acta-ledgers--ledger-name"></a> | `AsciiString` | 16 | yes | · | case-exact | The ledger's name and its whole identity, written once from null by a deploy that configures `SqlProviderOptions.LedgerName`, and never changed after. |
 | `display_name`<a id="column-acta-ledgers--display-name"></a> | `UnicodeString` | 128 | yes | · | · | Display text for the ledger; written by a deploy that configures `SqlProviderOptions.DisplayName`, or by hand. |
 | `description`<a id="column-acta-ledgers--description"></a> | `UnicodeString` | 512 | yes | · | · | Notes about the ledger; written by a deploy that configures `SqlProviderOptions.Description`, or by hand. |
 | `created_at_utc`<a id="column-acta-ledgers--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · |  |
-
-**Indexes**
-
-| Name | Columns | Uniqueness | Filter | Usage |
-|---|---|---|---|---|
-| `ux_ledgers_ref` | `ledger_ref` | unique | none | `uniqueness` |
 
 **Check constraints**
 

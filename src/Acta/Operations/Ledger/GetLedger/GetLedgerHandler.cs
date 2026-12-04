@@ -28,10 +28,9 @@ internal sealed class GetLedgerHandler(IDbSession session, LedgerRegistry regist
 
     /// <summary>
     /// Refuses <paramref name="given"/> when it is addressed to another ledger, before its identity is used. A bare ref
-    /// passes with no read, and so does one addressed to the loaded ledger's ref, name or one of its aliases. Any other
-    /// address reads the row once, replacing the host's copy, and is judged by the row as it now is: a host that loaded
-    /// before the ledger was named or renamed learns it here, and an address the row does not answer to throws
-    /// <see cref="LedgerMismatchException"/>.
+    /// passes with no read, and so does one addressed to the loaded ledger's name. Any other address reads the row once,
+    /// replacing the host's copy, and is judged by the row as it now is: a host that loaded before the ledger was named
+    /// learns it here, and an address the row does not answer to throws <see cref="LedgerMismatchException"/>.
     /// </summary>
     public ValueTask CheckAsync<TRef>(TRef given, CancellationToken ct)
         where TRef : struct, IEntityRef
@@ -62,10 +61,8 @@ internal sealed class GetLedgerHandler(IDbSession session, LedgerRegistry regist
         // holds no address.
         var bare = given.ToString()!;
         bare = bare[..bare.IndexOf('@', StringComparison.Ordinal)];
-        // This ledger is named as the address named the other one: by ref, or by name.
         var database =
             row is null ? "this database has no ledger"
-            : LedgerRef.TryParse(ledger, out _) ? $"this database is ledger '{row.LedgerRef}'"
             : row.LedgerName is { } name ? $"this database is ledger '{name}'"
             : "this database's ledger has no name";
         throw new LedgerMismatchException($"{bare} is addressed to ledger '{ledger}', and {database}.");
@@ -88,39 +85,28 @@ internal sealed class GetLedgerHandler(IDbSession session, LedgerRegistry regist
 
         var found =
             row is null ? "has no ledger: nothing has deployed there"
-            : row.LedgerName is { } own ? $"is ledger '{own}' ({row.LedgerRef}), which does not answer to that name"
-            : $"is a ledger with no name ({row.LedgerRef}): the application that owns it names it at its deploy, with SqlProviderOptions.LedgerName";
+            : row.LedgerName is { } own ? $"is ledger '{own}'"
+            : "is a ledger with no name: the application that owns it names it at its deploy, with SqlProviderOptions.LedgerName";
         throw new InvalidOperationException(
-            $"This host registered a peer ledger '{name}', and its database {found}. Register a peer under its ledger's name or one of its aliases."
+            $"This host registered a peer ledger '{name}', and its database {found}. Register a peer under its ledger's name."
         );
     }
 
     /// <summary>
-    /// One row of the ledger's columns, in GetLedger's order. A stored name or alias that is not a ledger name throws, so
-    /// a hand edit with a typo does not pass in silence.
+    /// One row of the ledger's columns, in GetLedger's order. A stored name that is not a ledger name throws, so a hand
+    /// edit with a typo does not pass in silence.
     /// </summary>
     internal static GetLedgerResponse Read(DbDataReader reader) =>
         new(
-            new LedgerRef(reader.GetGuid(0)),
-            reader.IsDBNull(1) ? null : Named(reader.GetString(1), "ledger_name"),
-            reader.IsDBNull(2)
-                ? []
-                :
-                [
-                    .. reader
-                        .GetString(2)
-                        .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-                        .Select(alias => Named(alias, "ledger_aliases")),
-                ],
-            reader.IsDBNull(3) ? null : reader.GetString(3),
-            reader.IsDBNull(4) ? null : reader.GetString(4),
-            reader.GetDateTimeUtc(5)
+            reader.IsDBNull(0) ? null : Named(reader.GetString(0)),
+            reader.IsDBNull(1) ? null : reader.GetString(1),
+            reader.IsDBNull(2) ? null : reader.GetString(2)
         );
 
-    private static string Named(string value, string column) =>
+    private static string Named(string value) =>
         NameSyntax.IsLedgerName(value)
             ? value
             : throw new InvalidOperationException(
-                $"The ledgers table holds '{value}' in {column}, which is not a ledger name (`[a-z](?:[a-z0-9-]{{0,14}}[a-z0-9])?`). Correct the row."
+                $"The ledgers table holds '{value}' in ledger_name, which is not a ledger name (`[a-z](?:[a-z0-9-]{{0,14}}[a-z0-9])?`). Correct the row."
             );
 }

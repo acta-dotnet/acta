@@ -371,9 +371,9 @@ internal static partial class ActaLog
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Acta ledger ({ActaDetail}) is now named ({ActaLedger}). The name is permanent: every ref this ledger hands out carries it, and a host configured with another name is refused."
+        Message = "Acta ledger is now named ({ActaLedger}). The name is permanent: every ref this ledger hands out carries it, and a host configured with another name is refused."
     )]
-    public static partial void LedgerNamed(ILogger log, string actaDetail, string actaLedger);
+    public static partial void LedgerNamed(ILogger log, string actaLedger);
 
     [LoggerMessage(
         Level = LogLevel.Information,

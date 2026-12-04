@@ -15,7 +15,7 @@ using Xunit;
 namespace Acta.Tests.AspNetCore;
 
 /// <summary>
-/// A ref's address over HTTP: the bare ref and an address to the ledger's name or an alias read the target, the @
+/// A ref's address over HTTP: the bare ref and an address to the ledger's name read the target, the @
 /// written or escaped, and an address to any other ledger is the 400 whose reasonCode is ledger-mismatch, on a read, a
 /// control, and an outbox verb's body alike. These run on the real operations over a throwaway SQLite file whose ledger
 /// the host's first deploy names, since the fakes hold no ledger.
@@ -25,9 +25,9 @@ public sealed class LedgerAddressEndpointTests
     private const string Namespace = "ledger-address";
 
     [Fact]
-    public async Task The_ledgers_name_and_an_alias_read_the_job_and_another_ledger_is_refused()
+    public async Task The_ledgers_name_reads_the_job_and_another_ledger_is_refused()
     {
-        await WithSqliteHostAsync("eu", async (client, path) =>
+        await WithSqliteHostAsync("eu", async (client, _) =>
         {
             var job = await EnqueueAsync(client);
 
@@ -35,10 +35,6 @@ public sealed class LedgerAddressEndpointTests
             Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Get, $"jobs/{job}@eu")).Status);
             Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Get, $"jobs/{job}%40eu")).Status);
 
-            // The host learns an alias added by hand on the first address it does not know.
-            await SetAliasesAsync(path, "eu1");
-            Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Get, $"jobs/{job}@eu1")).Status);
-            Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Get, $"jobs/{job}%40eu1")).Status);
             AssertMismatch(await SendAsync(client, HttpMethod.Get, $"jobs/{job}@zz"), $"{job}@zz", "'eu'");
 
             AssertMismatch(await SendAsync(client, HttpMethod.Post, $"jobs/{job}@zz/cancel"), $"{job}@zz", "'eu'");
@@ -49,18 +45,14 @@ public sealed class LedgerAddressEndpointTests
     }
 
     [Fact]
-    public async Task An_unnamed_ledger_refuses_every_name_and_takes_its_own_ref()
+    public async Task An_unnamed_ledger_refuses_every_name()
     {
         await WithSqliteHostAsync(ledgerName: null, async (client, _) =>
         {
             var job = await EnqueueAsync(client);
-            var own = (await SendAsync(client, HttpMethod.Get, "capabilities")).Body?["ledger"]?["ledgerRef"]?.GetValue<string>();
-            var other = LedgerRef.New();
 
             Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Get, $"jobs/{job}")).Status);
             AssertMismatch(await SendAsync(client, HttpMethod.Get, $"jobs/{job}@eu"), $"{job}@eu", "no name");
-            Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Get, $"jobs/{job}@{own}")).Status);
-            AssertMismatch(await SendAsync(client, HttpMethod.Get, $"jobs/{job}@{other}"), $"{job}@{other}", $"'{own}'");
         });
     }
 
@@ -211,10 +203,7 @@ public sealed class LedgerAddressEndpointTests
         foreach (var (name, value) in members)
         {
             var text = value is JsonValue scalar && scalar.TryGetValue<string>(out var s) ? s : null;
-            if (
-                text is not null
-                && ((name.EndsWith("Ref", StringComparison.Ordinal) && name != "ledgerRef") || (name == "subject" && IsRef(text)))
-            )
+            if (text is not null && (name.EndsWith("Ref", StringComparison.Ordinal) || (name == "subject" && IsRef(text))))
             {
                 found.Add(($"{where} {name}", text));
             }
@@ -321,16 +310,6 @@ public sealed class LedgerAddressEndpointTests
         );
         Assert.Equal(HttpStatusCode.Created, status);
         return Bare(body!["jobRef"]!.GetValue<string>());
-    }
-
-    private static async Task SetAliasesAsync(string path, string aliases)
-    {
-        await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString);
-        await connection.OpenAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE acta_ledgers SET ledger_aliases = $aliases";
-        command.Parameters.AddWithValue("$aliases", aliases);
-        Assert.Equal(1, await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
     }
 
     // A confirmed call; a GET sends no body.

@@ -14,9 +14,6 @@ test('a reference parses bare and addressed, each kind by its tag', () => {
   assert.equal(parseRef(bare + '@eu-west-1')?.ledger, 'eu-west-1');
   assert.equal(parseRef(bare + '@a234567890123456')?.ledger, 'a234567890123456');
   assert.equal(parseRef(bare + '@e')?.ledger, 'e');
-  // An address may name its ledger by the ledger's reference, whose digits take any casing too.
-  assert.equal(parseRef(bare + '@ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01')?.ledger, 'ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01');
-  assert.equal(parseRef(bare + '@ldg_01A14F4D7B2A7C4F8E1D3B5A6C7E9F01')?.kind, 'job');
   // The digits take any casing, the tag and the ledger's name only lowercase.
   assert.equal(parseRef('job_0195C3E8A4F17D2E9B6A51C072C9E1A4@eu')?.hex, '0195C3E8A4F17D2E9B6A51C072C9E1A4');
 });
@@ -33,9 +30,7 @@ test('anything else is no reference', () => {
     bare + '@eu-',
     bare + '@a_b',
     bare + '@a2345678901234567',
-    bare + '@ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f0',
-    bare + '@LDG_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01',
-    bare + '@ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01@eu',
+    bare + '@ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01',
     bare + '@eu@us',
     'billing/send-invoice'
   ]) {
@@ -46,7 +41,6 @@ test('anything else is no reference', () => {
 test('the bare reference drops the ledger name, and leaves any other value as it is', () => {
   assert.equal(bareRef(addressed), bare);
   assert.equal(bareRef(bare), bare);
-  assert.equal(bareRef(bare + '@ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01'), bare);
   assert.equal(bareRef('marko@corp'), 'marko@corp');
 });
 

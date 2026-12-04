@@ -61,12 +61,15 @@ public static class NameSyntax
         "abcdefghijklmnopqrstuvwxyz0123456789-"
     );
 
+    /// <summary>The longest ledger name, the width of <c>ledgers.ledger_name</c>.</summary>
+    internal const int MaxLedgerNameLength = 16;
+
     /// <summary>
     /// Whether <paramref name="value"/> is a ledger name, <c>[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?</c>: 1 to 16 lowercase
     /// letters, digits, and hyphens, a letter first and no hyphen last.
     /// </summary>
     internal static bool IsLedgerName(string value) =>
-        value.Length is >= 1 and <= 16
+        value.Length is >= 1 and <= MaxLedgerNameLength
         && value[0] is >= 'a' and <= 'z'
         && value[^1] != '-'
         && !value.AsSpan().ContainsAnyExcept(s_ledgerNameChars);

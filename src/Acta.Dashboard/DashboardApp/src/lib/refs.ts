@@ -1,15 +1,14 @@
 // A reference is a lowercase type tag, an underscore, and a UUIDv7's 32 hex digits in any casing. On a named ledger the
 // server hands out an address: the reference, `@`, and the ledger's name, as in job_0195c3e8a4f17d2e9b6a51c072c9e1a4@eu.
-// An address may also name its ledger by the ledger's own reference, ldg_ and 32 hex digits, which a ledger with no name
-// still has. Stored text, an event's details, an actor, a checkpoint's name, holds the bare reference.
-const REF = /^(job|wrk|alr)_([0-9a-fA-F]{32})(?:@(ldg_[0-9a-fA-F]{32}|[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?))?$/;
+// Stored text, an event's details, an actor, a checkpoint's name, holds the bare reference.
+const REF = /^(job|wrk|alr)_([0-9a-fA-F]{32})(?:@([a-z](?:[a-z0-9-]{0,14}[a-z0-9])?))?$/;
 
 export type RefKind = 'job' | 'wrk' | 'alr';
 
 export interface ParsedRef {
   kind: RefKind;
   hex: string;
-  /** The ledger an address names, by its name or by its reference (ldg_...); null for a bare reference. */
+  /** The ledger an address names; null for a bare reference. */
   ledger: string | null;
 }
 

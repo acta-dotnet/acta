@@ -424,33 +424,31 @@
 - **Contract:** A deploy writes the DisplayName and Description its host configures over the row's, leaves one it does not configure, and writes neither when dry or refused.
 - **Guarantees:**
   - A first deploy writes the configured display name and description beside the name, and its host holds them
-  - A later deploy writes a configured value over the one the row has, and leaves a column its host does not configure, the name and the ref
+  - A later deploy writes a configured value over the one the row has, and leaves a column its host does not configure and the name
   - A deploy whose display name and description the row already holds does not wait on the ledger lock
   - A dry run and a deploy refused for contract drift leave the display name and description as they found them
   - Two deploys that configure different display names at once both pass, and the row holds the later one's
 
 ### A configured name names an unnamed ledger once, and other names are refused
-- **Contract:** A deploy with LedgerName names an unnamed ledger once, and a deploy or start with a name the ledger does not answer to is refused, the deploy writing nothing.
+- **Contract:** A deploy with LedgerName names an unnamed ledger once, and a deploy or start with a name other than the ledger's is refused, the deploy writing nothing.
 - **Guarantees:**
   - A first deploy with a name gives the new ledger that name and prints it first
-  - A later deploy with a name names an unnamed ledger once, and keeps its row and ref
-  - A deploy with a name names an unnamed row added by hand, and keeps its id and ref
+  - A later deploy with a name names an unnamed ledger once, and keeps its row
+  - A deploy with a name names an unnamed row added by hand, and keeps the row
   - Two deploys naming an unnamed ledger differently at once end with one name and one refusal
   - The deploy that names the ledger warns that the name is permanent, and no dry run or later deploy does
   - Of two deploys that name a ledger alike at once, both pass and one warns that it named it
   - A deploy with a name the ledger does not answer to exits 1, prints nothing, changes no row, and writes no namespace
   - A migrate with a name the ledger does not answer to exits 1 after its schema report, which names no ledger
-  - A deploy with one of the ledger's aliases passes, leaves its name, and prints the ledger with its aliases
+  - A deploy with the ledger's own name passes, and under --json prints the ledger first
   - A host with no worker and a name the ledger does not answer to does not start
   - A deploy from a host with no worker prints the ledger, and is refused under a name the ledger does not answer to
-  - After a hand rename that keeps the old name as an alias, a host with the old name starts and deploys
   - With no name configured nothing is checked: a named ledger takes any host and any deploy
 
-### A host reaches a peer ledger by a name that ledger answers to
-- **Contract:** Calls through For run on the peer, hand out its address and record the operator, once its database holds a ledger that answers to the registered name.
+### A host reaches a peer ledger by that ledger's name
+- **Contract:** Calls through For run on the peer, hand out its address and record the operator, once its database holds a ledger of the registered name.
 - **Guarantees:**
   - An enqueue through a peer lands in the peer addressed to it, its handle and As act there, and the host's own ledger refuses the ref
-  - A peer registered under one of its ledger's aliases is reached, and its refs carry the ledger's own name once the host has read it
   - A peer with no ledger, an unnamed ledger or another name is refused at each call, and is reached once its ledger answers
   - A peer whose schema was never migrated is refused, and the host creates nothing in it
 
@@ -495,7 +493,7 @@
 ### The first deploy gives a database its ledger, and only a commit keeps it
 - **Contract:** A database's first committed deploy adds its one ledgers row, ledger_id 1, later deploys add none, and a refused deploy or a dry run leaves no row.
 - **Guarantees:**
-  - The first deploy adds the one ledger row with id 1, a later one changes nothing in it, and both know its ref and print it first
+  - The first deploy adds the one ledger row with id 1, a later one changes nothing in it, and both answer it and print it first
   - Two first deploys at once add one ledger row: the second waits on the ledger lock and finds the first one's
   - A deploy refused for contract drift and a dry run leave no ledger row, and neither prints nor answers one
   - A deploy into a ledger that exists does not wait on the ledger lock
@@ -2017,15 +2015,13 @@
   - An executing job past its lease reads LeaseLapsed, and one inside its lease does not
 
 ### The database's ledger is its one ledgers row
-- **Contract:** ILedger.GetAsync answers the ledgers row or null, its aliases as names, and fails naming a stored value that breaks the name rule, and a second row is refused.
+- **Contract:** ILedger.GetAsync answers the ledgers row or null, and fails naming a stored name that breaks the name rule, and a second row is refused.
 - **Guarantees:**
   - Applying the migrations alone leaves the ledgers table empty
   - A database with no ledger row answers null
   - A second ledger row added by hand is refused, whether it leaves ledger_id to its default or names another id
-  - Aliases come back as the names they list, trimmed
   - A display name and a description set by hand come back as written
   - A stored name that is not a ledger name fails the read and names the value
-  - A stored alias that is not a ledger name fails the read and names the value
   - ILedger.Current is null until the process reads the ledger, then the copy it read, then the one its own deploy committed
 
 ### GetOverview returns accurate health counters scoped to a namespace and globally
@@ -2082,16 +2078,14 @@
   - ListJobSteps answers an empty page for a missing id
 
 ### A ref addressed to another ledger is refused before it is used
-- **Contract:** A ref addressed, by name or by ref, to a ledger this one is not throws LedgerMismatchException before any of a call's refs is used, after one read of the row.
+- **Contract:** A ref addressed to a ledger this one is not throws LedgerMismatchException before any of a call's refs is used, after one read of the row.
 - **Guarantees:**
   - A job lookup with this ledger's address finds the job, and one with another ledger's throws by ref, by id, and in a wait
   - A worker and an alert lookup or control with another ledger's address throws
   - An unnamed ledger refuses every ref addressed by name, and takes the bare one
-  - A ref addressed by this ledger's own ref finds the job, named or not, and another ledger's ref is refused
   - A child wait on another ledger's address throws before its latch or deadline is stored
   - An outbox requeue or discard naming one ref of another ledger is refused whole and parks nothing
-  - A host that loaded the ledger before a hand rename meets the row as it is after one refused address
-  - A host that loaded the ledger before a hand rename answers to the new name on the first call
+  - A host that loaded the ledger before it was named answers to the name on the first call
 
 ### A named ledger hands out addresses and stores bare refs
 - **Contract:** On a named ledger every ref the engine hands out carries the ledger's name, and no column of any table stores a ref with an address or the name as one.

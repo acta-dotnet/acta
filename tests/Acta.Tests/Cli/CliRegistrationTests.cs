@@ -43,7 +43,7 @@ public sealed class CliRegistrationTests
             var (first, firstOutput) = await MigrateAsync(path);
             Assert.Equal(0, first);
             var ledger = Lines(firstOutput)[0];
-            Assert.Matches(@"^ledger ldg_[0-9a-f]{32} \(no name\)$", ledger);
+            Assert.Equal("ledger (no name)", ledger);
             Assert.Equal(
                 [
                     ledger,

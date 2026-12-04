@@ -36,7 +36,6 @@ internal sealed class RegisterLedgerHandler(IDbSession session, SqlResourceCatal
             new StoreCommand("RegisterLedger"),
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Ledger.LedgerRef, command.LedgerRef.Value);
                 cmd.Add(session.Dialect, ActaSchema.Ledger.LedgerName, command.LedgerName);
                 cmd.Add(session.Dialect, ActaSchema.Ledger.DisplayName, command.DisplayName);
                 cmd.Add(session.Dialect, ActaSchema.Ledger.Description, command.Description);

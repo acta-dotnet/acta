@@ -90,7 +90,7 @@ public interface IActaBuilder
     /// <summary>
     /// Registers a peer: another application's ledger that this host enqueues into, reads and controls through
     /// <see cref="IJobs.For"/>, while its workers, its deploys and its migrations stay with the application that owns
-    /// it. <paramref name="name"/> is that ledger's name or one of its aliases, and <paramref name="configure"/> selects
+    /// it. <paramref name="name"/> is that ledger's name, and <paramref name="configure"/> selects
     /// its provider: <c>a.AddLedger("analytics", l =&gt; l.UsePostgres(connectionString))</c>. Nothing connects at
     /// startup. The host's own ledger stays the one the top-level <c>Use{Provider}</c> selects, and the HTTP API, the
     /// CLI and the dashboard serve that one alone.

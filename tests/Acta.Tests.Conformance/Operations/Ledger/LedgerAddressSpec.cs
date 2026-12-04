@@ -8,13 +8,13 @@ namespace Acta.Tests.Conformance.Operations.Ledger;
 
 /// <summary>
 /// A ref addressed to another ledger is refused before its identity is used, on every lookup that takes one; a bare ref
-/// and one addressed to this ledger's ref, name or an alias pass.
+/// and one addressed to this ledger's name pass.
 /// </summary>
 [ConformanceSpec(
     "ledger-address.refused",
     "A ref addressed to another ledger is refused before it is used",
     Area = "Reads",
-    Contract = "A ref addressed, by name or by ref, to a ledger this one is not throws LedgerMismatchException before any of a call's refs is used, after one read of the row."
+    Contract = "A ref addressed to a ledger this one is not throws LedgerMismatchException before any of a call's refs is used, after one read of the row."
 )]
 public sealed class LedgerAddressSpec : LedgerSpecBase
 {
@@ -77,25 +77,6 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
         Assert.Contains("no name", thrown.Message, StringComparison.Ordinal);
     }
 
-    [Theory(DisplayName = "A ref addressed by this ledger's own ref finds the job, named or not, and another ledger's ref is refused")]
-    [InlineData("eu")]
-    [InlineData(null)]
-    public async Task A_ref_addressed_by_a_ledger_ref_is_judged_by_this_ledgers_ref(string? ledgerName)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var job = await EnqueueOnLedgerAsync(ledgerName, ct);
-        var jobs = Services.GetRequiredService<IJobs>();
-        var own = (await jobs.Ledger.GetAsync(ct))!.LedgerRef;
-        var other = LedgerRef.New();
-
-        Assert.Equal(job.JobId, (await jobs.GetIdAsync(new JobRef(job.JobRef.Value, own.ToString()), ct))?.JobId);
-        var thrown = await Assert.ThrowsAsync<LedgerMismatchException>(() =>
-            jobs.GetIdAsync(new JobRef(job.JobRef.Value, other.ToString()), ct)
-        );
-        Assert.Contains($"is addressed to ledger '{other}', and this database is ledger '{own}'", thrown.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("@", thrown.Message, StringComparison.Ordinal);
-    }
-
     [Fact(DisplayName = "A child wait on another ledger's address throws before its latch or deadline is stored")]
     public async Task A_child_wait_with_another_ledgers_address_throws_before_its_latch()
     {
@@ -142,44 +123,18 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
         Assert.Equal(ControlAction.Accepted, (await outbox.RequeueAsync(TestNamespace, mixed[..2], ct: ct)).Action);
     }
 
-    [Theory(DisplayName = "A host that loaded the ledger before a hand rename meets the row as it is after one refused address")]
-    [InlineData("alpha")]
-    [InlineData(null)]
-    public async Task A_host_meets_a_hand_rename_after_one_refused_address(string? keptAlias)
+    [Fact(DisplayName = "A host that loaded the ledger before it was named answers to the name on the first call")]
+    public async Task A_host_meets_the_name_on_the_first_call()
     {
         var ct = TestContext.Current.CancellationToken;
-        Assert.Equal(0, (await DeployAsync(Unique("ns"), "alpha", ct)).ExitCode);
+        Assert.Equal(0, (await DeployAsync(Unique("ns"), ledgerName: null, ct)).ExitCode);
         await using var host = await StartHostAsync(ns: null, ledgerName: null, ct);
-        await RenameAsync(Assert.Single(await ReadLedgersAsync(ct)).Id, "gamma", keptAlias, ct);
-        var jobs = host.Jobs;
+        Assert.Equal(0, (await DeployAsync(Unique("named"), "alpha", ct)).ExitCode);
 
-        // The loaded copy still answers to the old name until a refused address reads the row.
-        Assert.Null(await jobs.GetIdAsync(Address("alpha"), ct));
-        await Assert.ThrowsAsync<LedgerMismatchException>(() => jobs.GetIdAsync(Address("zz"), ct));
-
-        Assert.Null(await jobs.GetIdAsync(Address("gamma"), ct));
-        if (keptAlias is null)
-        {
-            await Assert.ThrowsAsync<LedgerMismatchException>(() => jobs.GetIdAsync(Address("alpha"), ct));
-        }
-        else
-        {
-            Assert.Null(await jobs.GetIdAsync(Address("alpha"), ct));
-        }
-    }
-
-    [Fact(DisplayName = "A host that loaded the ledger before a hand rename answers to the new name on the first call")]
-    public async Task A_new_name_passes_on_the_first_call()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        Assert.Equal(0, (await DeployAsync(Unique("ns"), "alpha", ct)).ExitCode);
-        await using var host = await StartHostAsync(ns: null, ledgerName: null, ct);
-        await RenameAsync(Assert.Single(await ReadLedgersAsync(ct)).Id, "gamma", "alpha", ct);
-
-        Assert.Null(await host.Jobs.GetIdAsync(Address("gamma"), ct));
+        Assert.Null(await host.Jobs.GetIdAsync(Address("alpha"), ct));
 
         var thrown = await Assert.ThrowsAsync<LedgerMismatchException>(() => host.Jobs.GetIdAsync(Address("zz"), ct));
-        Assert.Contains("this database is ledger 'gamma'", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("this database is ledger 'alpha'", thrown.Message, StringComparison.Ordinal);
     }
 
     private static JobRef Address(string ledger) => new(Guid.CreateVersion7(), ledger);

@@ -56,10 +56,7 @@ public static class ActaSharedDatabase
             .GetRequiredService<IDbSession>()
             .RunInTransactionAsync(
                 (transaction, ct) =>
-                    ledger.RegisterLedgerAsync(
-                        new(transaction, LedgerRef.New(), LedgerName: null, DisplayName: null, Description: null),
-                        ct
-                    ),
+                    ledger.RegisterLedgerAsync(new(transaction, LedgerName: null, DisplayName: null, Description: null), ct),
                 static _ => true,
                 CancellationToken.None
             );

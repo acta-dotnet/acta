@@ -4,12 +4,12 @@ using Xunit;
 
 namespace Acta.Tests.Conformance.Operations.Ledger;
 
-/// <summary>A configured ledger name names an unnamed ledger once, and a ledger that answers to other names refuses it.</summary>
+/// <summary>A configured ledger name names an unnamed ledger once, and a ledger with another name refuses it.</summary>
 [ConformanceSpec(
     "ledger-name.answers-to",
     "A configured name names an unnamed ledger once, and other names are refused",
     Area = "Catalog",
-    Contract = "A deploy with LedgerName names an unnamed ledger once, and a deploy or start with a name the ledger does not answer to is refused, the deploy writing nothing."
+    Contract = "A deploy with LedgerName names an unnamed ledger once, and a deploy or start with a name other than the ledger's is refused, the deploy writing nothing."
 )]
 public sealed class LedgerNameSpec : LedgerSpecBase
 {
@@ -24,10 +24,10 @@ public sealed class LedgerNameSpec : LedgerSpecBase
         var row = Assert.Single(await ReadLedgersAsync(ct));
         Assert.Equal("prod", row.LedgerName);
         Assert.Equal("prod", deployed.Ledger?.LedgerName);
-        Assert.Equal($"ledger prod ({new LedgerRef(row.LedgerRef)})", deployed.Lines[0]);
+        Assert.Equal("ledger prod", deployed.Lines[0]);
     }
 
-    [Fact(DisplayName = "A later deploy with a name names an unnamed ledger once, and keeps its row and ref")]
+    [Fact(DisplayName = "A later deploy with a name names an unnamed ledger once, and keeps its row")]
     public async Task A_later_deploy_names_an_unnamed_ledger_once()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -40,21 +40,21 @@ public sealed class LedgerNameSpec : LedgerSpecBase
         Assert.True(named.ExitCode == 0, named.Error);
         Assert.True(again.ExitCode == 0, again.Error);
         var row = Assert.Single(await ReadLedgersAsync(ct));
-        Assert.Equal((unnamed.Id, unnamed.LedgerRef, "prod"), (row.Id, row.LedgerRef, row.LedgerName));
+        Assert.Equal((unnamed.Id, unnamed.CreatedAtUtc, "prod"), (row.Id, row.CreatedAtUtc, row.LedgerName));
     }
 
-    [Fact(DisplayName = "A deploy with a name names an unnamed row added by hand, and keeps its id and ref")]
+    [Fact(DisplayName = "A deploy with a name names an unnamed row added by hand, and keeps the row")]
     public async Task A_deploy_names_a_row_added_by_hand()
     {
         var ct = TestContext.Current.CancellationToken;
-        var added = Guid.CreateVersion7();
-        await Db.From<LedgerEntity>().InsertAsync<int>(new LedgerEntity { LedgerRef = added }, ct);
+        const string added = "Added by hand";
+        await Db.From<LedgerEntity>().InsertAsync<int>(new LedgerEntity { Description = added }, ct);
 
         var deployed = await DeployAsync(Unique("named"), "prod", ct);
 
         Assert.True(deployed.ExitCode == 0, deployed.Error);
         var row = Assert.Single(await ReadLedgersAsync(ct));
-        Assert.Equal((1, added, "prod"), (row.Id, row.LedgerRef, row.LedgerName));
+        Assert.Equal((1, added, "prod"), (row.Id, row.Description, row.LedgerName));
     }
 
     [Fact(DisplayName = "Two deploys naming an unnamed ledger differently at once end with one name and one refusal")]
@@ -82,10 +82,9 @@ public sealed class LedgerNameSpec : LedgerSpecBase
         Assert.Equal(0, (await DeployAsync(Unique("named"), "prod", ct)).ExitCode);
         Assert.Equal(0, (await DeployAsync(Unique("again"), "prod", ct)).ExitCode);
 
-        var row = Assert.Single(await ReadLedgersAsync(ct));
         Assert.Equal(
-            $"Acta ledger ({new LedgerRef(row.LedgerRef)}) is now named (prod). The name is permanent: every ref this ledger "
-                + "hands out carries it, and a host configured with another name is refused.",
+            "Acta ledger is now named (prod). The name is permanent: every ref this ledger hands out carries it, and a host "
+                + "configured with another name is refused.",
             Assert.Single(Warnings)
         );
     }
@@ -129,9 +128,8 @@ public sealed class LedgerNameSpec : LedgerSpecBase
         Assert.Null(refused.Ledger);
         Assert.Contains("'beta'", refused.Error, StringComparison.Ordinal);
         Assert.Contains("'alpha'", refused.Error, StringComparison.Ordinal);
-        Assert.Contains(new LedgerRef(before.LedgerRef).ToString(), refused.Error, StringComparison.Ordinal);
         var after = Assert.Single(await ReadLedgersAsync(ct));
-        Assert.Equal((before.Id, before.LedgerName, before.Aliases), (after.Id, after.LedgerName, after.Aliases));
+        Assert.Equal((before.Id, before.LedgerName), (after.Id, after.LedgerName));
         Assert.Null(await Db.From<NamespaceEntity>().Where(n => n.NamespaceName == ns).SingleOrDefaultAsync(ct));
     }
 
@@ -156,25 +154,21 @@ public sealed class LedgerNameSpec : LedgerSpecBase
         );
     }
 
-    [Fact(DisplayName = "A deploy with one of the ledger's aliases passes, leaves its name, and prints the ledger with its aliases")]
-    public async Task An_alias_is_accepted()
+    [Fact(DisplayName = "A deploy with the ledger's own name passes, and under --json prints the ledger first")]
+    public async Task The_ledgers_own_name_is_accepted()
     {
         var ct = TestContext.Current.CancellationToken;
         Assert.Equal(0, (await DeployAsync(Unique("alpha"), "alpha", ct)).ExitCode);
-        var row = Assert.Single(await ReadLedgersAsync(ct));
-        await RenameAsync(row.Id, "alpha", "eu1,beta", ct);
 
-        var deployed = await DeployAsync(Unique("beta"), "beta", ct, "--json");
+        var deployed = await DeployAsync(Unique("again"), "alpha", ct, "--json");
 
         Assert.True(deployed.ExitCode == 0, deployed.Error);
         Assert.Equal("alpha", Assert.Single(await ReadLedgersAsync(ct)).LedgerName);
         Assert.StartsWith(
-            $"{{\"ledger\":{{\"ledgerRef\":\"{new LedgerRef(row.LedgerRef)}\",\"ledgerName\":\"alpha\",\"ledgerAliases\":[\"eu1\",\"beta\"],"
-                + "\"displayName\":null,\"description\":null,\"createdAtUtc\":\"",
+            "{\"ledger\":{\"ledgerName\":\"alpha\",\"displayName\":null,\"description\":null},",
             deployed.Lines[0],
             StringComparison.Ordinal
         );
-        Assert.Matches("\"createdAtUtc\":\"\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z\"\\}", deployed.Lines[0]);
     }
 
     [Fact(DisplayName = "A host with no worker and a name the ledger does not answer to does not start")]
@@ -199,28 +193,9 @@ public sealed class LedgerNameSpec : LedgerSpecBase
         var refused = await RunVerbAsync(ns: null, "beta", wrap: null, ct, "deploy");
 
         Assert.True(idle.ExitCode == 0, idle.Error);
-        Assert.StartsWith("ledger alpha (ldg_", idle.Lines[0], StringComparison.Ordinal);
+        Assert.Equal("ledger alpha", idle.Lines[0]);
         Assert.Equal(1, refused.ExitCode);
         Assert.Contains("'beta'", refused.Error, StringComparison.Ordinal);
-    }
-
-    [Fact(DisplayName = "After a hand rename that keeps the old name as an alias, a host with the old name starts and deploys")]
-    public async Task A_renamed_ledger_still_answers_to_its_old_name()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        Assert.Equal(0, (await DeployAsync(Unique("alpha"), "alpha", ct)).ExitCode);
-        var row = Assert.Single(await ReadLedgersAsync(ct));
-        await RenameAsync(row.Id, "gamma", "alpha", ct);
-
-        await using (var host = await StartHostAsync(Unique("start"), "alpha", ct))
-        {
-            Assert.Equal("gamma", (await host.Jobs.Ledger.GetAsync(ct))?.LedgerName);
-        }
-
-        var deployed = await DeployAsync(Unique("deploy"), "alpha", ct);
-        Assert.True(deployed.ExitCode == 0, deployed.Error);
-        var after = Assert.Single(await ReadLedgersAsync(ct));
-        Assert.Equal(("gamma", "alpha"), (after.LedgerName, after.Aliases));
     }
 
     [Fact(DisplayName = "With no name configured nothing is checked: a named ledger takes any host and any deploy")]

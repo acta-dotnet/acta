@@ -88,12 +88,10 @@ public sealed partial class JsonPayloadRefTests
     public void A_ref_as_the_whole_payload_needs_no_registration_under_reflection_off()
     {
         var json = new JsonJobPayloadSerializer(ReflectionFree(app: null));
-        var ledger = LedgerRef.New();
 
         Assert.Equal(Job.Bare, RoundTrip(json, Job, $"\"{Job.Bare}\""));
         Assert.Equal(Worker.Bare, RoundTrip(json, Worker, $"\"{Worker.Bare}\""));
         Assert.Equal(Alert.Bare, RoundTrip(json, Alert, $"\"{Alert.Bare}\""));
-        Assert.Equal(ledger, RoundTrip(json, ledger, $"\"{ledger}\""));
     }
 
     private static JsonJobPayloadSerializer Serializer(string mode) =>

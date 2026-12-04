@@ -47,10 +47,10 @@ public sealed class ActaMetricsTests
             Assert.Single(Collect<long>(metrics, "acta.completions.unsettled", () => metrics.RecordUnsettledCompletion(1))).Tags;
         IReadOnlyDictionary<string, object?> Gauge() => Collect<int>(metrics, "acta.jobs.inflight", act: null, observable: true)[0].Tags;
 
-        ledgers.Store(new GetLedgerResponse(LedgerRef.New(), null, [], null, null, DateTime.UtcNow));
+        ledgers.Store(new GetLedgerResponse(null, null, null));
         Assert.All([Counter(), Histogram(), Untagged(), Gauge()], tags => Assert.DoesNotContain("ledger", tags.Keys));
 
-        ledgers.Store(new GetLedgerResponse(LedgerRef.New(), "eu", [], null, null, DateTime.UtcNow));
+        ledgers.Store(new GetLedgerResponse("eu", null, null));
         Assert.All([Counter(), Histogram(), Gauge()], tags => Assert.Equal("eu", tags["ledger"]));
         // Its +1 and -1 must land on one series, and the name can arrive between them.
         Assert.Empty(Untagged());

@@ -97,9 +97,7 @@ internal static partial class CliOutput
     {
         if (ledger is not null)
         {
-            writer.WriteLine(
-                ledger.LedgerName is { } name ? $"ledger {name} ({ledger.LedgerRef})" : $"ledger {ledger.LedgerRef} (no name)"
-            );
+            writer.WriteLine(ledger.LedgerName is { } name ? $"ledger {name}" : "ledger (no name)");
         }
     }
 
@@ -215,12 +213,9 @@ internal static partial class CliOutput
         }
 
         w.WriteStartObject("ledger");
-        w.WriteString("ledgerRef", ledger.LedgerRef.ToString());
         WriteJsonStringOrNull(w, "ledgerName", ledger.LedgerName);
-        WriteNames(w, "ledgerAliases", ledger.LedgerAliases);
         WriteJsonStringOrNull(w, "displayName", ledger.DisplayName);
         WriteJsonStringOrNull(w, "description", ledger.Description);
-        w.WriteString("createdAtUtc", ledger.CreatedAtUtc);
         w.WriteEndObject();
     }
 

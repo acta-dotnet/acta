@@ -451,7 +451,7 @@ internal static partial class ActaOpenApiDocument
             schema.Extensions[KnownValuesExtension] = new JsonNodeExtension(KnownValues(type));
             schema.Extensions[EnumMarker] = new JsonNodeExtension(JsonValue.Create(type.Name));
         }
-        else if (type == typeof(JobRef) || type == typeof(AlertRef) || type == typeof(WorkerRef) || type == typeof(LedgerRef))
+        else if (type == typeof(JobRef) || type == typeof(AlertRef) || type == typeof(WorkerRef))
         {
             schema.Type = context.JsonTypeInfo.Type == type ? JsonSchemaType.String : JsonSchemaType.String | JsonSchemaType.Null;
         }
@@ -494,18 +494,12 @@ internal static partial class ActaOpenApiDocument
         UseEnumComponents(schemas);
         InlineAnyJson(document, schemas);
         // A ref is one non-null string component, as a code is; a nullable member says so beside its reference.
-        foreach (var name in new[] { nameof(JobRef), nameof(AlertRef), nameof(WorkerRef), nameof(LedgerRef) })
+        foreach (var name in new[] { nameof(JobRef), nameof(AlertRef), nameof(WorkerRef) })
         {
             if (schemas.TryGetValue(name, out var component) && component is OpenApiSchema reference)
             {
                 reference.Type = JsonSchemaType.String;
             }
-        }
-
-        // A ledger ref is in no path, where the other refs state their pattern, so its component states it.
-        if (schemas.TryGetValue(nameof(LedgerRef), out var ledgerRef) && ledgerRef is OpenApiSchema ledgerRefSchema)
-        {
-            ledgerRefSchema.Pattern = LedgerRefPattern;
         }
 
         var (requests, responses) = Directions(document);

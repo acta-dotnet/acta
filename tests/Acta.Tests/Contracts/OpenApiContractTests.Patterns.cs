@@ -19,7 +19,7 @@ public sealed partial class OpenApiContractTests
     }
 
     /// <summary>
-    /// Each pattern accepts what its server parser accepts and nothing else: the job, alert, worker, and ledger refs, the
+    /// Each pattern accepts what its server parser accepts and nothing else: the job, alert, and worker refs, the
     /// name every path key is, each query name filter run through the query binding and the validator its list calls, and
     /// each request member's rule run against the validator its route calls. Each is tried on its seeds and on every seed with a
     /// probe character inserted or substituted at its start, middle, and end: all of ASCII, all white space and control
@@ -30,7 +30,6 @@ public sealed partial class OpenApiContractTests
     public void Each_pattern_accepts_exactly_what_its_parser_accepts()
     {
         var job = FakeJobs.FoundJobRef.ToString();
-        var ledger = LedgerRef.New().ToString();
         var astral = char.ConvertFromUtf32(0x1F600);
         PatternCase[] cases =
         [
@@ -47,8 +46,6 @@ public sealed partial class OpenApiContractTests
                     job + "@a1",
                     job + "@eu-west-1",
                     job + "@abcdefgh-ijklmn1",
-                    job + "@" + ledger,
-                    job + "@ldg_" + ledger[4..].ToUpperInvariant(),
                 ]
             ),
             new(
@@ -64,13 +61,6 @@ public sealed partial class OpenApiContractTests
                 null,
                 value => WorkerRef.TryParse(value, out _),
                 [FakeWorkers.KnownWorkerRef.ToString(), FakeWorkers.KnownWorkerRef + "@eu"]
-            ),
-            new(
-                "ledger ref",
-                ActaOpenApiDocument.LedgerRefPattern,
-                null,
-                value => LedgerRef.TryParse(value, out _),
-                [ledger, "ldg_" + ledger[4..].ToUpperInvariant(), ledger + "@eu"]
             ),
             // Every path key is a name some route canonicalizes, each with its own cap and reservation, so the path pattern
             // is the name rule with neither.

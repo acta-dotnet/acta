@@ -180,12 +180,6 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
     private protected async Task<List<LedgerEntity>> ReadLedgersAsync(CancellationToken ct) =>
         [.. (await Db.From<LedgerEntity>().Where(l => l.Id > 0).ToListAsync(ct)).OrderBy(l => l.Id)];
 
-    /// <summary>The operator's hand edit of a ledger row's name and aliases.</summary>
-    private protected Task RenameAsync(int ledgerId, string? name, string? aliases, CancellationToken ct) =>
-        Db.From<LedgerEntity>()
-            .Where(l => l.Id == ledgerId)
-            .UpdateOnlyAsync(() => new LedgerEntity { LedgerName = name, Aliases = aliases }, ct);
-
     private static Action<SqlProviderOptions>? Named(string? ledgerName) => ledgerName is null ? null : o => o.LedgerName = ledgerName;
 
     /// <summary>

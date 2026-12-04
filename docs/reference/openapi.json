@@ -35,7 +35,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -244,7 +244,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -398,7 +398,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -621,7 +621,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -844,7 +844,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -1067,7 +1067,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -1290,7 +1290,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -1514,7 +1514,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -1739,7 +1739,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -1965,7 +1965,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -2624,7 +2624,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -2855,7 +2855,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -5657,7 +5657,7 @@
             "description": "The alert's ref, alr_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^alr_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^alr_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "alr_019826f00000700080000000000002a1"
@@ -5862,7 +5862,7 @@
             "description": "The alert's ref, alr_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^alr_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^alr_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "alr_019826f00000700080000000000002a1"
@@ -8829,7 +8829,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -9181,7 +9181,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -9362,7 +9362,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -9519,7 +9519,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -9833,7 +9833,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -10021,7 +10021,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -10200,7 +10200,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -10566,7 +10566,7 @@
             "description": "The worker's ref, wrk_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^wrk_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^wrk_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "wrk_019826f00000700080000000000002a0"
@@ -11500,7 +11500,7 @@
             "description": "The alert's ref, alr_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^alr_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^alr_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "alr_019826f00000700080000000000002a1"
@@ -15206,7 +15206,7 @@
             "description": "The job's ref, job_ followed by 32 hex digits, or its address, which adds @ and a named ledger's name. A ref addressed to another ledger answers 400 with the reasonCode ledger-mismatch.",
             "required": true,
             "schema": {
-              "pattern": "^job_[0-9A-Fa-f]{32}(?:@(?:[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?|ldg_[0-9A-Fa-f]{32}))?$",
+              "pattern": "^job_[0-9A-Fa-f]{32}(?:@[a-z](?:[a-z0-9-]{0,14}[a-z0-9])?)?$",
               "type": "string"
             },
             "example": "job_00000000000000000000000000000042"
@@ -15769,12 +15769,9 @@
                         "acta.admin"
                       ],
                       "ledger": {
-                        "ledgerRef": "ldg_019826f00000700080000000000002a2",
                         "ledgerName": null,
-                        "ledgerAliases": [ ],
                         "displayName": "EMEA production",
-                        "description": "Billing for the EMEA entities.",
-                        "createdAtUtc": "2026-05-13T06:00:00Z"
+                        "description": "Billing for the EMEA entities."
                       }
                     }
                   }
@@ -18607,32 +18604,18 @@
       },
       "GetLedgerResponse": {
         "required": [
-          "ledgerRef",
           "ledgerName",
-          "ledgerAliases",
           "displayName",
-          "description",
-          "createdAtUtc"
+          "description"
         ],
         "type": "object",
         "properties": {
-          "ledgerRef": {
-            "description": "The ledger's ref, given by the database's first deploy.",
-            "$ref": "#/components/schemas/LedgerRef"
-          },
           "ledgerName": {
             "type": [
               "null",
               "string"
             ],
             "description": "The ledger's name; null until a deploy with ledger name names it."
-          },
-          "ledgerAliases": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The other names the ledger answers to, which an operator sets by hand."
           },
           "displayName": {
             "type": [
@@ -18647,14 +18630,9 @@
               "string"
             ],
             "description": "Notes about the ledger, which a deploy writes from its host's options or an operator sets by hand."
-          },
-          "createdAtUtc": {
-            "type": "string",
-            "description": "When the ledger's row was added.",
-            "format": "date-time"
           }
         },
-        "description": "Which ledger this database is: the one row of its ledgers table."
+        "description": "Which ledger this database is: the name and the display text of the one row of its ledgers table."
       },
       "GetNamespaceResponse": {
         "required": [
@@ -19174,11 +19152,6 @@
           "failed",
           "cancelled"
         ]
-      },
-      "LedgerRef": {
-        "pattern": "^ldg_[0-9A-Fa-f]{32}$",
-        "type": "string",
-        "description": "A ledger's public reference: ldg_ followed by the 32 lowercase hex digits of a UUID, such as ldg_01a14f4d7b2a7c4f8e1d3b5a6c7e9f01. A database's first deploy gives it one, and it keeps it."
       },
       "ListAlertsItem": {
         "required": [

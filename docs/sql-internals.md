@@ -637,7 +637,7 @@ write holds the lock until its own deploy ends. A deploy into a ledger that need
 - SQL Server's applock waits up to 60 s, past the session's command timeout, so it runs under the installer's own
   timeout and a refusal fails with the statement's own message. PostgreSQL's advisory wait has no bound of its own.
 - The read, a deploy's and a host's load alike, is a plain committed read on every provider: no `NOLOCK`, which could
-  answer a ref a rollback removed, and no `READPAST`, which could skip the row and answer none. With
+  answer a row a rollback removed, and no `READPAST`, which could skip the row and answer none. With
   `READ_COMMITTED_SNAPSHOT` off it waits for any transaction that holds the row, a second first deploy or an operator's
   open hand edit included, and that wait ends at the session's command timeout; no application writes the table.
 

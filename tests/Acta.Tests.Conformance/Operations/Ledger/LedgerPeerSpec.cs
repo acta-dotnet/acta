@@ -12,9 +12,9 @@ namespace Acta.Tests.Conformance.Operations.Ledger;
 /// </summary>
 [ConformanceSpec(
     "ledger-peer.reached",
-    "A host reaches a peer ledger by a name that ledger answers to",
+    "A host reaches a peer ledger by that ledger's name",
     Area = "Catalog",
-    Contract = "Calls through For run on the peer, hand out its address and record the operator, once its database holds a ledger that answers to the registered name."
+    Contract = "Calls through For run on the peer, hand out its address and record the operator, once its database holds a ledger of the registered name."
 )]
 public sealed class LedgerPeerSpec : LedgerSpecBase
 {
@@ -31,7 +31,9 @@ public sealed class LedgerPeerSpec : LedgerSpecBase
         var held = await jobs.For("analytics").EnqueueAsync(Request(ns), ct);
         var other = await jobs.As("alice").For("analytics").EnqueueAsync(Request(ns), ct);
 
-        Assert.Equal("analytics", held.JobRef.Ledger);
+        // The first call names the peer before it has connected, and every later one after it has: each ref is addressed to it.
+        Assert.Equal(("analytics", "analytics"), (held.JobRef.Ledger, other.JobRef.Ledger));
+        Assert.Equal("analytics", (await jobs.For("analytics").GetAsync(held.JobRef, ct))?.JobRef.Ledger);
         Assert.Equal(JobStatusCode.Ready, (await Services.GetRequiredService<IJobs>().GetAsync(held.JobRef.Bare, ct))?.Status);
         await Assert.ThrowsAsync<LedgerMismatchException>(() => jobs.GetAsync(held.JobRef, ct));
         // The handle calls the ledger that gave it out, and the operator named before For is the one recorded there.
@@ -40,26 +42,6 @@ public sealed class LedgerPeerSpec : LedgerSpecBase
         Assert.Null((await ReadSingleEventAsync(held.JobId, EventCode.JobCancelled, ct)).Actor);
         Assert.Equal("alice", (await ReadSingleEventAsync(other.JobId, EventCode.JobCancelled, ct)).Actor);
         Assert.Same(jobs.For("analytics"), jobs.For(" Analytics "));
-    }
-
-    [Fact(
-        DisplayName = "A peer registered under one of its ledger's aliases is reached, and its refs carry the ledger's own name once the host has read it"
-    )]
-    public async Task A_peer_registered_under_an_alias_is_reached()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var ns = await DeployPeerAsync("analytics", ct);
-        await RenameAsync(Assert.Single(await ReadLedgersAsync(ct)).Id, "reports", "analytics", ct);
-        await using var host = await HostAsync("analytics");
-
-        var peer = host.GetRequiredService<IJobs>().For("analytics");
-        var job = await peer.EnqueueAsync(Request(ns), ct);
-
-        // The first call names the peer before it has connected, so it prints the registered name; every later one prints
-        // the ledger's own, and the ledger answers to both.
-        Assert.Equal("analytics", job.JobRef.Ledger);
-        Assert.Equal("reports", (await peer.GetAsync(job.JobRef, ct))?.JobRef.Ledger);
-        Assert.Equal("reports", (await peer.EnqueueAsync(Request(ns), ct)).JobRef.Ledger);
     }
 
     [Fact(

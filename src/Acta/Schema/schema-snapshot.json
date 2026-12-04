@@ -1022,16 +1022,8 @@
           "Signature": "Int32|0|0|0|False|One||coded=False|codeKind=|caseExact=False"
         },
         {
-          "Name": "ledger_ref",
-          "Signature": "Guid|0|0|0|False|None||coded=False|codeKind=|caseExact=False"
-        },
-        {
           "Name": "ledger_name",
           "Signature": "AsciiString|16|0|0|True|None||coded=False|codeKind=|caseExact=True"
-        },
-        {
-          "Name": "ledger_aliases",
-          "Signature": "AsciiString|256|0|0|True|None||coded=False|codeKind=|caseExact=True"
         },
         {
           "Name": "display_name",
@@ -1046,12 +1038,7 @@
           "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False"
         }
       ],
-      "Indexes": [
-        {
-          "Name": "ux_ledgers_ref",
-          "Signature": "U|cols=ledger_ref|inc=|desc=|filter=|seq=False"
-        }
-      ],
+      "Indexes": [],
       "Checks": [
         {
           "Name": "ck_ledgers_single",

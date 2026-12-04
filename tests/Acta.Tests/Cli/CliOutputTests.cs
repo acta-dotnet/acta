@@ -610,7 +610,7 @@ public class CliOutputTests
         CliOutput.WriteMigrate(w, "acta", [], NamedLedger, [DeployedNamespace], json: false);
         Assert.Equal(
             [
-                "ledger eu (ldg_019ac6e00000700080000000000000e1)",
+                "ledger eu",
                 "schema acta is up to date",
                 "namespace billing: 1.6.1+b81d04e (Production)",
                 "  added    send-receipt",
@@ -645,48 +645,36 @@ public class CliOutputTests
         );
     }
 
-    // Fixed, as the sentinel refs below are: a ledger a deploy named eu, with the aliases and display text set by hand.
-    private static readonly GetLedgerResponse NamedLedger = new(
-        new LedgerRef(new Guid("019ac6e0-0000-7000-8000-0000000000e1")),
-        "eu",
-        ["eu1", "frankfurt"],
-        "EU ledger",
-        "Settlement for the EU entities.",
-        new DateTime(2026, 11, 26, 19, 23, 6, 164, DateTimeKind.Utc)
-    );
+    // Fixed, as the sentinel refs below are: a ledger a deploy named eu, with display text.
+    private static readonly GetLedgerResponse NamedLedger = new("eu", "EU ledger", "Settlement for the EU entities.");
 
     private static readonly GetLedgerResponse UnnamedLedger = NamedLedger with
     {
         LedgerName = null,
-        LedgerAliases = [],
         DisplayName = null,
         Description = null,
     };
 
     private const string NamedLedgerJson =
-        "\"ledger\":{\"ledgerRef\":\"ldg_019ac6e00000700080000000000000e1\",\"ledgerName\":\"eu\",\"ledgerAliases\":[\"eu1\",\"frankfurt\"],"
-        + "\"displayName\":\"EU ledger\",\"description\":\"Settlement for the EU entities.\",\"createdAtUtc\":\"2026-11-26T19:23:06.164Z\"}";
+        "\"ledger\":{\"ledgerName\":\"eu\"," + "\"displayName\":\"EU ledger\",\"description\":\"Settlement for the EU entities.\"}";
 
     [Fact]
-    public void Deploy_plain_names_the_ledger_first_by_its_name_and_ref()
+    public void Deploy_plain_names_the_ledger_first()
     {
         var w = new StringWriter();
         CliOutput.WriteDeploy(w, NamedLedger, [DeployedNamespace], dryRun: false, json: false);
         Assert.Equal(
-            ["ledger eu (ldg_019ac6e00000700080000000000000e1)", "namespace billing: 1.6.1+b81d04e (Production)"],
+            ["ledger eu", "namespace billing: 1.6.1+b81d04e (Production)"],
             w.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[..2]
         );
     }
 
     [Fact]
-    public void Deploy_plain_names_an_unnamed_ledger_by_its_ref()
+    public void Deploy_plain_says_an_unnamed_ledger_has_no_name()
     {
         var w = new StringWriter();
         CliOutput.WriteDeploy(w, UnnamedLedger, [DeployedNamespace], dryRun: false, json: false);
-        Assert.Equal(
-            "ledger ldg_019ac6e00000700080000000000000e1 (no name)",
-            w.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[0]
-        );
+        Assert.Equal("ledger (no name)", w.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[0]);
     }
 
     // A dry run of a database's first deploy rolls the new ledger row back, so it has no ledger to name.
@@ -702,13 +690,13 @@ public class CliOutputTests
     }
 
     [Fact]
-    public void Deploy_json_writes_an_unnamed_ledger_with_its_nulls_and_no_aliases()
+    public void Deploy_json_writes_an_unnamed_ledger_with_its_nulls()
     {
         var w = new StringWriter();
         CliOutput.WriteDeploy(w, UnnamedLedger, [], dryRun: false, json: true);
         Assert.Equal(
-            "{\"ledger\":{\"ledgerRef\":\"ldg_019ac6e00000700080000000000000e1\",\"ledgerName\":null,\"ledgerAliases\":[],"
-                + "\"displayName\":null,\"description\":null,\"createdAtUtc\":\"2026-11-26T19:23:06.164Z\"},"
+            "{\"ledger\":{\"ledgerName\":null,"
+                + "\"displayName\":null,\"description\":null},"
                 + "\"dryRun\":false,\"refused\":false,\"namespaces\":[]}",
             w.ToString().Trim()
         );

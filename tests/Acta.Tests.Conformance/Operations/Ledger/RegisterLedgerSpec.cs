@@ -16,7 +16,7 @@ namespace Acta.Tests.Conformance.Operations.Ledger;
 public sealed class RegisterLedgerSpec : LedgerSpecBase
 {
     [Fact(
-        DisplayName = "The first deploy adds the one ledger row with id 1, a later one changes nothing in it, and both know its ref and print it first"
+        DisplayName = "The first deploy adds the one ledger row with id 1, a later one changes nothing in it, and both answer it and print it first"
     )]
     public async Task The_first_deploy_adds_one_row_and_a_later_one_none()
     {
@@ -31,13 +31,13 @@ public sealed class RegisterLedgerSpec : LedgerSpecBase
         var row = Assert.Single(await ReadLedgersAsync(ct));
         Assert.Equal(1, row.Id);
         Assert.Equal(
-            (added.Id, added.LedgerRef, added.LedgerName, added.Aliases, added.DisplayName, added.Description, added.CreatedAtUtc),
-            (row.Id, row.LedgerRef, row.LedgerName, row.Aliases, row.DisplayName, row.Description, row.CreatedAtUtc)
+            (added.Id, added.LedgerName, added.DisplayName, added.Description, added.CreatedAtUtc),
+            (row.Id, row.LedgerName, row.DisplayName, row.Description, row.CreatedAtUtc)
         );
         Assert.Null(row.LedgerName);
-        Assert.Equal(new LedgerRef(row.LedgerRef), first.Ledger?.LedgerRef);
-        Assert.Equal(new LedgerRef(row.LedgerRef), second.Ledger?.LedgerRef);
-        Assert.Equal($"ledger {new LedgerRef(row.LedgerRef)} (no name)", first.Lines[0]);
+        Assert.Equal(new GetLedgerResponse(null, null, null), first.Ledger);
+        Assert.Equal(first.Ledger, second.Ledger);
+        Assert.Equal("ledger (no name)", first.Lines[0]);
         Assert.Equal(first.Lines[0], second.Lines[0]);
     }
 
@@ -50,9 +50,9 @@ public sealed class RegisterLedgerSpec : LedgerSpecBase
 
         Assert.True(first.ExitCode == 0, first.Error);
         Assert.True(second.ExitCode == 0, second.Error);
-        var row = Assert.Single(await ReadLedgersAsync(ct));
-        Assert.Equal(new LedgerRef(row.LedgerRef), first.Ledger?.LedgerRef);
-        Assert.Equal(new LedgerRef(row.LedgerRef), second.Ledger?.LedgerRef);
+        Assert.Single(await ReadLedgersAsync(ct));
+        Assert.Equal(new GetLedgerResponse(null, null, null), first.Ledger);
+        Assert.Equal(first.Ledger, second.Ledger);
     }
 
     [Fact(DisplayName = "A deploy refused for contract drift and a dry run leave no ledger row, and neither prints nor answers one")]
@@ -156,10 +156,7 @@ public sealed class RegisterLedgerSpec : LedgerSpecBase
         Assert.True(deployed.ExitCode == 0, deployed.Error);
         var row = Assert.Single(await ReadLedgersAsync(ct));
         Assert.Equal((1, "prod"), (row.Id, row.LedgerName));
-        Assert.Equal(
-            [$"ledger prod ({new LedgerRef(row.LedgerRef)})", "no worker namespace is registered in this host; no namespace to deploy"],
-            deployed.Lines
-        );
+        Assert.Equal(["ledger prod", "no worker namespace is registered in this host; no namespace to deploy"], deployed.Lines);
     }
 
     [Fact(DisplayName = "A host with no worker that deploys as it starts adds the ledger row, names it, and loads it")]
@@ -180,7 +177,7 @@ public sealed class RegisterLedgerSpec : LedgerSpecBase
 
         await using var host = await StartHostAsync(Unique("start"), ledgerName: null, ct);
 
-        var row = Assert.Single(await ReadLedgersAsync(ct));
-        Assert.Equal(new LedgerRef(row.LedgerRef), (await host.Jobs.Ledger.GetAsync(ct))?.LedgerRef);
+        Assert.Single(await ReadLedgersAsync(ct));
+        Assert.Equal(new GetLedgerResponse(null, null, null), await host.Jobs.Ledger.GetAsync(ct));
     }
 }

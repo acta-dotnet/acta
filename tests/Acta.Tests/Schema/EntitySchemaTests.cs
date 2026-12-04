@@ -183,7 +183,6 @@ public class EntitySchemaTests
                 "jobs.correlation_key",
                 "jobs.idempotency_key",
                 "lanes.lane_name",
-                "ledgers.ledger_aliases",
                 "ledgers.ledger_name",
                 "locks.lock_key",
                 "namespaces.deployment_version",

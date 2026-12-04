@@ -16,8 +16,8 @@ namespace Acta.Tests.AspNetCore;
 public sealed class CapabilitiesEndpointTests
 {
     /// <summary>
-    /// The ledger is the copy the host holds, read from no database: a named ledger's ref, name, aliases and creation, and
-    /// an operator's hand edit of the row once the host has restarted.
+    /// The ledger is the copy the host holds, read from no database: a named ledger's name, and an operator's hand edit of
+    /// the row once the host has restarted.
     /// </summary>
     [Fact]
     public async Task The_ledger_is_the_copy_the_host_holds_until_it_restarts()
@@ -26,12 +26,9 @@ public sealed class CapabilitiesEndpointTests
         {
             await LedgerAddressEndpointTests.WithSqliteHostAsync(path, "eu", deploys: true, async client =>
             {
-                var row = Assert.NotNull(await ReadRowAsync(path));
+                Assert.True(await HasRowAsync(path));
                 var ledger = await LedgerAsync(client);
-                Assert.Equal(new LedgerRef(row.LedgerRef).ToString(), ledger["ledgerRef"]!.GetValue<string>());
                 Assert.Equal("eu", ledger["ledgerName"]!.GetValue<string>());
-                Assert.Empty(Assert.IsType<JsonArray>(ledger["ledgerAliases"]));
-                Assert.Equal(DateTime.UnixEpoch.AddMilliseconds(row.CreatedAtMs), ledger["createdAtUtc"]!.GetValue<DateTime>());
 
                 await EditRowAsync(path);
                 Assert.Null((await LedgerAsync(client))["displayName"]);
@@ -40,7 +37,6 @@ public sealed class CapabilitiesEndpointTests
             await LedgerAddressEndpointTests.WithSqliteHostAsync(path, "eu", deploys: true, async client =>
             {
                 var ledger = await LedgerAsync(client);
-                Assert.Equal(["eu1"], ledger["ledgerAliases"]!.AsArray().Select(alias => alias!.GetValue<string>()));
                 Assert.Equal("EMEA production", ledger["displayName"]!.GetValue<string>());
                 Assert.Equal("Billing for the EMEA entities.", ledger["description"]!.GetValue<string>());
             });
@@ -59,7 +55,7 @@ public sealed class CapabilitiesEndpointTests
             );
             await LedgerAddressEndpointTests.WithSqliteHostAsync(path, "eu", deploys: false, async client =>
             {
-                Assert.Null(await ReadRowAsync(path));
+                Assert.False(await HasRowAsync(path));
                 var body = await CapabilitiesAsync(client);
                 Assert.True(body.ContainsKey("ledger"));
                 Assert.Null(body["ledger"]);
@@ -76,16 +72,7 @@ public sealed class CapabilitiesEndpointTests
     [InlineData(false)]
     public void The_generated_context_writes_the_ledger_as_the_deploy_prints_it_and_reads_it_back(bool held)
     {
-        var ledger = held
-            ? new GetLedgerResponse(
-                LedgerRef.New(),
-                "eu",
-                ["eu1", "emea"],
-                "EMEA production",
-                "Billing for the EMEA entities.",
-                new DateTime(2026, 6, 12, 6, 0, 0, 125, DateTimeKind.Utc)
-            )
-            : null;
+        var ledger = held ? new GetLedgerResponse("eu", "EMEA production", "Billing for the EMEA entities.") : null;
         var json = JsonSerializer.Serialize(
             new GetCapabilitiesResponse(true, "1.0.0", "sqlite", "acta", "X-Acta-Control", ["acta.read"], ledger),
             ActaApiJsonContext.Relaxed.GetCapabilitiesResponse
@@ -95,11 +82,7 @@ public sealed class CapabilitiesEndpointTests
 
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(printed.ToString())!["ledger"], JsonNode.Parse(json)!["ledger"]), json);
         var read = JsonSerializer.Deserialize(json, ActaApiJsonContext.Relaxed.GetCapabilitiesResponse)!.Ledger;
-        Assert.Equal(
-            (ledger?.LedgerRef, ledger?.LedgerName, ledger?.DisplayName, ledger?.Description, ledger?.CreatedAtUtc),
-            (read?.LedgerRef, read?.LedgerName, read?.DisplayName, read?.Description, read?.CreatedAtUtc)
-        );
-        Assert.Equal(ledger?.LedgerAliases, read?.LedgerAliases);
+        Assert.Equal(ledger, read);
     }
 
     [Fact]
@@ -167,22 +150,21 @@ public sealed class CapabilitiesEndpointTests
     private static async Task<JsonObject> LedgerAsync(HttpClient client) =>
         Assert.IsType<JsonObject>((await CapabilitiesAsync(client))["ledger"]);
 
-    // The ledger row's ref and creation in milliseconds, or null when the table is empty.
-    private static async Task<(Guid LedgerRef, long CreatedAtMs)?> ReadRowAsync(string path)
+    // Whether the ledgers table holds its row.
+    private static async Task<bool> HasRowAsync(string path)
     {
         await using var connection = await OpenAsync(path);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT ledger_ref, created_at_utc FROM acta_ledgers";
-        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
-        return await reader.ReadAsync(TestContext.Current.CancellationToken) ? (reader.GetGuid(0), reader.GetInt64(1)) : null;
+        command.CommandText = "SELECT COUNT(*) FROM acta_ledgers";
+        return (long)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))! == 1;
     }
 
-    // An operator's hand edit of the ledger row's aliases and display text.
+    // An operator's hand edit of the ledger row's display text.
     private static async Task EditRowAsync(string path)
     {
         await using var connection = await OpenAsync(path);
         await using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE acta_ledgers SET ledger_aliases = 'eu1', display_name = $name, description = $description";
+        command.CommandText = "UPDATE acta_ledgers SET display_name = $name, description = $description";
         command.Parameters.AddWithValue("$name", "EMEA production");
         command.Parameters.AddWithValue("$description", "Billing for the EMEA entities.");
         Assert.Equal(1, await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));

@@ -1,6 +1,6 @@
 namespace Acta;
 
-/// <summary>What every minted entity ref carries: its identity, and for an address the ledger's name or ref.</summary>
+/// <summary>What every minted entity ref carries: its identity, and for an address the ledger's name.</summary>
 internal interface IEntityRef
 {
     Guid Value { get; }

@@ -169,12 +169,9 @@ internal static class StagedFakes
 
     /// <summary>The ledger the host holds: unnamed, since every ref the fakes answer is bare, with an operator's display text.</summary>
     private static readonly GetLedgerResponse Ledger = new(
-        new LedgerRef(new Guid("019826f0-0000-7000-8000-0000000002a2")),
         LedgerName: null,
-        LedgerAliases: [],
         DisplayName: "EMEA production",
-        Description: "Billing for the EMEA entities.",
-        CreatedAtUtc: At.AddDays(-30)
+        Description: "Billing for the EMEA entities."
     );
 
     // What a preview throws for a source the evaluator cannot read, with the calendar's own message.

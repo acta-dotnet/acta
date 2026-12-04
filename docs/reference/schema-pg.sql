@@ -16,7 +16,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261204142813_init has no upgrade path: provision a new one.
+-- init migration other than M20261204212258_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error: psql -v ON_ERROR_STOP=1 (PostgreSQL),
 -- ysqlsh -v ON_ERROR_STOP=1 (YugabyteDB), or cockroach sql --set=errexit=true (CockroachDB).
@@ -56,14 +56,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261204142813_init')
+        WHERE name NOT IN ('M20261204212258_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261204142813_init =====
+-- ===== BEGIN M20261204212258_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -328,16 +328,13 @@ CREATE INDEX IF NOT EXISTS ix_jobs_state_lane_member ON acta.jobs_state (lane_id
 -- ledgers
 CREATE TABLE IF NOT EXISTS acta.ledgers (
     ledger_id int4 DEFAULT 1 NOT NULL,
-    ledger_ref uuid NOT NULL,
     ledger_name varchar(16) NULL,
-    ledger_aliases varchar(256) NULL,
     display_name varchar(128) NULL,
     description varchar(512) NULL,
     created_at_utc timestamptz DEFAULT now() NOT NULL
     , CONSTRAINT pk_ledgers PRIMARY KEY (ledger_id)
     , CONSTRAINT ck_ledgers_single CHECK (ledger_id = 1)
 );
-CREATE UNIQUE INDEX IF NOT EXISTS ux_ledgers_ref ON acta.ledgers (ledger_ref);
 
 -- locks
 CREATE TABLE IF NOT EXISTS acta.locks (
@@ -4754,10 +4751,10 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261204142813_init', NULL)
+VALUES ('M20261204212258_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261204142813_init =====
+-- ===== END M20261204212258_init =====
 
 COMMIT;
 
