@@ -57,8 +57,11 @@ internal sealed class ActaMetrics : IDisposable
         (InFlightJobState.Finalizing, "finalizing"),
     ];
 
-    public ActaMetrics()
+    private readonly LedgerRegistry? _ledgers;
+
+    public ActaMetrics(LedgerRegistry? ledgers = null)
     {
+        _ledgers = ledgers;
         Meter = new Meter(MeterName);
         _executions = Meter.CreateCounter<long>("acta.executions", "{execution}", "Completed job executions, tagged by outcome.");
         _executionDurationMs = Meter.CreateHistogram<double>("acta.executions.duration", "ms", "Handler execution duration.");
@@ -250,7 +253,8 @@ internal sealed class ActaMetrics : IDisposable
     /// <summary>
     /// Moves the live count of completion writes that have failed and are still being repeated.
     /// Untagged: the reading is the size of a provider outage this worker is riding out, and every
-    /// tag that would slice it (namespace, job name) is already on the log lines the retry emits.
+    /// tag that would slice it (namespace, job name) is already on the log lines the retry emits. It takes no
+    /// <c>ledger</c> tag either: a write's +1 and its -1 must land on one series, and the name can arrive between them.
     /// </summary>
     public void RecordUnsettledCompletion(int delta) => Add(_unsettledCompletions, delta, default);
 
@@ -325,8 +329,7 @@ internal sealed class ActaMetrics : IDisposable
                 .. _inFlightSources.SelectMany(source =>
                     InFlightStates.Select(state => new Measurement<int>(
                         source.LiveCount(state.State),
-                        new KeyValuePair<string, object?>("namespace", source.Namespace),
-                        new KeyValuePair<string, object?>("state", state.Tag)
+                        WithLedger(new TagList { { "namespace", source.Namespace }, { "state", state.Tag } })
                     ))
                 ),
             ];
@@ -338,15 +341,29 @@ internal sealed class ActaMetrics : IDisposable
     private static TagList Namespace(string @namespace) => new() { { "namespace", @namespace } };
 
     /// <summary>
+    /// The tags with <c>ledger</c> added, the name of the ledger this process loaded, when that ledger has one. Read
+    /// for each measurement, since a deploy names a ledger while its hosts run.
+    /// </summary>
+    private TagList WithLedger(TagList tags)
+    {
+        if (_ledgers?.Current?.Ledger?.LedgerName is { } name)
+        {
+            tags.Add("ledger", name);
+        }
+
+        return tags;
+    }
+
+    /// <summary>
     /// Every instrument write goes through here or a sibling below, so a listener that throws costs its measurement and
     /// never its caller: a claim loop, an admitter pass, or a settlement carries on.
     /// </summary>
-    private static void Add<T>(Counter<T> counter, T delta, in TagList tags)
+    private void Add<T>(Counter<T> counter, T delta, TagList tags)
         where T : struct
     {
         try
         {
-            counter.Add(delta, in tags);
+            counter.Add(delta, WithLedger(tags));
         }
         catch (Exception)
         {
@@ -367,12 +384,12 @@ internal sealed class ActaMetrics : IDisposable
         }
     }
 
-    private static void Record<T>(Histogram<T> histogram, T value, in TagList tags)
+    private void Record<T>(Histogram<T> histogram, T value, TagList tags)
         where T : struct
     {
         try
         {
-            histogram.Record(value, in tags);
+            histogram.Record(value, WithLedger(tags));
         }
         catch (Exception)
         {

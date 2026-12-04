@@ -380,7 +380,8 @@ internal sealed partial class WorkerFinalizer(
             context.WorkerRegistration.NamespaceName,
             job.ExecutionNumber,
             WorkerId,
-            job.CorrelationKey
+            job.CorrelationKey,
+            job.JobRef.Ledger
         );
         var attempt = $"{NextFailureCount(job.FailureCount)} of {descriptor.MaxAttempts}";
         if (write is not { } planned)

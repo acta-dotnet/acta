@@ -46,7 +46,8 @@ public record JobHandle : EnqueueJobResponse
     /// Two handles of one type are equal when they name one job, whichever call answered them, whoever its operator
     /// is and whether or not its ref carries the ledger's address, so a handle keys a dictionary.
     /// </summary>
-    public virtual bool Equals(JobHandle? other) => other is not null && EqualityContract == other.EqualityContract && JobRef.Value == other.JobRef.Value;
+    public virtual bool Equals(JobHandle? other) =>
+        other is not null && EqualityContract == other.EqualityContract && JobRef.Value == other.JobRef.Value;
 
     /// <inheritdoc/>
     public override int GetHashCode() => JobRef.Value.GetHashCode();

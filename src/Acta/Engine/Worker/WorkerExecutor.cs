@@ -201,7 +201,8 @@ internal sealed class WorkerExecutor(
                 namespaceName,
                 job.ExecutionNumber,
                 workerId,
-                job.CorrelationKey
+                job.CorrelationKey,
+                job.JobRef.Ledger
             );
 
             // Clamped to CancelAfter's ceiling regardless of where the value came from (descriptor or

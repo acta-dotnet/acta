@@ -21,10 +21,20 @@ internal static partial class ActaLog
         string actaNamespace,
         long actaExecutionNumber,
         long actaWorkerId,
-        string? actaCorrelationKey
+        string? actaCorrelationKey,
+        string? actaLedger
     ) =>
         log.BeginScope(
-            JobScopeState(actaJobId, actaJobRef, actaJobName, actaNamespace, actaExecutionNumber, actaWorkerId, actaCorrelationKey)
+            JobScopeState(
+                actaJobId,
+                actaJobRef,
+                actaJobName,
+                actaNamespace,
+                actaExecutionNumber,
+                actaWorkerId,
+                actaCorrelationKey,
+                actaLedger
+            )
         );
 
     internal static IReadOnlyList<KeyValuePair<string, object>> JobScopeState(
@@ -34,10 +44,11 @@ internal static partial class ActaLog
         string actaNamespace,
         long actaExecutionNumber,
         long actaWorkerId,
-        string? actaCorrelationKey
+        string? actaCorrelationKey,
+        string? actaLedger
     )
     {
-        var state = new List<KeyValuePair<string, object>>(7)
+        var state = new List<KeyValuePair<string, object>>(8)
         {
             new("ActaJobId", actaJobId),
             new("ActaJobRef", actaJobRef),
@@ -49,6 +60,11 @@ internal static partial class ActaLog
         if (actaCorrelationKey is not null)
         {
             state.Add(new("ActaCorrelationKey", actaCorrelationKey));
+        }
+
+        if (actaLedger is not null)
+        {
+            state.Add(new("ActaLedger", actaLedger));
         }
 
         return state;

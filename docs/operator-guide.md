@@ -871,7 +871,7 @@ startup.
 ### Logs
 
 - Acta logs failures, misconfigurations and rare events, never a line per successful job. Its one Debug line is the stack trace of the exception a retried attempt threw.
-- Every field Acta adds to a line starts with `Acta`, so none clashes with your own fields. Every line of an attempt, your handler's included, carries `ActaJobId`, `ActaJobRef` (the ref the dashboard and the API show), `ActaJobName`, `ActaNamespace`, `ActaExecutionNumber`, `ActaWorkerId`, and `ActaCorrelationKey` when the job has one. A line about a job names it by its ref in the message (`job (job_...)`), so a ref taken from a line opens the job in the dashboard, the API and `jobs info`. On a named ledger `ActaJobRef` and `ActaAlertRef` hold the address, so their value changes when the ledger is named or renamed; `ActaJobId` does not.
+- Every field Acta adds to a line starts with `Acta`, so none clashes with your own fields. Every line of an attempt, your handler's included, carries `ActaJobId`, `ActaJobRef` (the ref the dashboard and the API show), `ActaJobName`, `ActaNamespace`, `ActaExecutionNumber`, `ActaWorkerId`, `ActaCorrelationKey` when the job has one, and `ActaLedger`, the ledger's name, when the ledger has one. A line about a job names it by its ref in the message (`job (job_...)`), so a ref taken from a line opens the job in the dashboard, the API and `jobs info`. On a named ledger `ActaJobRef` and `ActaAlertRef` hold the address, so their value changes when the ledger is named or renamed; `ActaJobId` does not.
 - With no Slack channel, alerts arrive as `Acta alert` lines carrying `ActaAlertRef`, `ActaJobRef`, and `ActaAlertKind`, so log-based alert rules can route on them.
 - An outage downstream of your handlers logs one Warning per failed attempt. While the job retries, the Warning names the exception's type and message, `threw on attempt (2 of 5, TimeoutException: The operation has timed out.); the job retries in 30000ms.`, and the stack trace follows at Debug; the attempt that ends the job warns with its stack trace. To quiet a storm without losing Acta's own errors, raise the category:
 
@@ -883,7 +883,9 @@ startup.
 
 Acta publishes on one .NET meter, `Acta`: add it to an OpenTelemetry pipeline with `AddMeter("Acta")`.
 Every instrument but `acta.completions.unsettled` carries a `namespace` tag; the wakeup counters carry
-it when the wake names one. A listener that throws loses that measurement and nothing else: the worker
+it when the wake names one. On a named ledger every instrument but `acta.completions.unsettled` also carries a `ledger` tag, the ledger's
+name. An unnamed ledger adds none, and a host running when a deploy names the ledger adds the tag once it has read
+the name, at its next start at the latest. A listener that throws loses that measurement and nothing else: the worker
 keeps claiming, admitting, and settling. Each instrument declares its own unit: milliseconds for the timings, and
 seconds for the two lags that can run to hours, `acta.alerts.lag` and `acta.schedule.due.age`.
 
