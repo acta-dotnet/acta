@@ -1,3 +1,4 @@
+using Acta.Tests.AspNetCore.Fakes;
 using Xunit;
 
 namespace Acta.Tests.Runtime;
@@ -31,6 +32,22 @@ public sealed class ActorOperationsTests
 
         Assert.Same(registered, registered.As(null));
         Assert.Same(alice, alice.As("alice"));
+    }
+
+    // A handle keeps the object it was asked on, and each operator's is another object. The job they name is one.
+    [Fact]
+    public void Handles_on_one_job_are_equal_whoever_the_operator_is()
+    {
+        var enqueued = new JobHandle(new FakeJobs(), 42, FakeJobs.FoundJobRef, EnqueueJobAction.Inserted);
+        var rebuilt = new JobHandle(new FakeJobs(), 42, FakeJobs.FoundJobRef, EnqueueJobAction.Deduplicated);
+
+        Assert.Equal(enqueued, rebuilt);
+        Assert.Equal(enqueued.GetHashCode(), rebuilt.GetHashCode());
+        Assert.NotEqual(enqueued, new JobHandle(new FakeJobs(), 41, FakeJobs.MissingJobRef, EnqueueJobAction.Inserted));
+        // A typed handle is another type, so the two compare unequal from either side.
+        var typed = new JobHandle<int>(new FakeJobs(), 42, FakeJobs.FoundJobRef, EnqueueJobAction.Inserted);
+        Assert.False(enqueued.Equals(typed));
+        Assert.False(typed.Equals(enqueued));
     }
 
     [Fact]

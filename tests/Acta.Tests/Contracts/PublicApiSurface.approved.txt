@@ -1487,6 +1487,7 @@ sealed class Acta.JobFailedException : Acta.ActaException
     System.Int64 JobId { get; }
 record Acta.JobHandle : Acta.EnqueueJobResponse
     .ctor(Acta.IJobs jobs, System.Int64 jobId, Acta.JobRef jobRef, Acta.EnqueueJobAction action)
+    System.Boolean Equals(Acta.JobHandle? other)
     System.Threading.Tasks.Task<Acta.CancelJobResponse> CancelAsync(System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ExplainJobResponse?> ExplainAsync(System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.GetJobStatusResponse?> GetStatusAsync(System.Threading.CancellationToken ct = default)
