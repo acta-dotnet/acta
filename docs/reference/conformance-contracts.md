@@ -427,6 +427,8 @@
   - A later deploy with a name names an unnamed ledger once, and keeps its row and ref
   - A deploy with a name names an unnamed row added by hand, and keeps its id and ref
   - Two deploys naming an unnamed ledger differently at once end with one name and one refusal
+  - The deploy that names the ledger warns that the name is permanent, and no dry run or later deploy does
+  - Of two deploys that name a ledger alike at once, both pass and one warns that it named it
   - A deploy with a name the ledger does not answer to exits 1, prints nothing, changes no row, and writes no namespace
   - A migrate with a name the ledger does not answer to exits 1 after its schema report, which names no ledger
   - A deploy with one of the ledger's aliases passes, leaves its name, and prints the ledger with its aliases
@@ -481,6 +483,8 @@
   - A deploy refused for contract drift and a dry run leave no ledger row, and neither prints nor answers one
   - A deploy into a ledger that exists does not wait on the ledger lock
   - A deploy that skips every namespace, as older or as already recorded, still adds the ledger row
+  - A deploy from a host with no worker adds the ledger row and names it, and its dry run leaves none
+  - A host with no worker that deploys as it starts adds the ledger row, names it, and loads it
   - A host start under MigrateOnStartup adds the ledger row and loads it
 
 ### Tenant registration inserts a new Active tenant or returns the existing row

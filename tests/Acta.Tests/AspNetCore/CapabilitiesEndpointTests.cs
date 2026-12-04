@@ -24,7 +24,7 @@ public sealed class CapabilitiesEndpointTests
     {
         await LedgerAddressEndpointTests.WithSqliteFileAsync(async path =>
         {
-            await LedgerAddressEndpointTests.WithSqliteHostAsync(path, "eu", worker: true, async client =>
+            await LedgerAddressEndpointTests.WithSqliteHostAsync(path, "eu", deploys: true, async client =>
             {
                 var row = Assert.NotNull(await ReadRowAsync(path));
                 var ledger = await LedgerAsync(client);
@@ -37,7 +37,7 @@ public sealed class CapabilitiesEndpointTests
                 Assert.Null((await LedgerAsync(client))["displayName"]);
             });
 
-            await LedgerAddressEndpointTests.WithSqliteHostAsync(path, "eu", worker: true, async client =>
+            await LedgerAddressEndpointTests.WithSqliteHostAsync(path, "eu", deploys: true, async client =>
             {
                 var ledger = await LedgerAsync(client);
                 Assert.Equal(["eu1"], ledger["ledgerAliases"]!.AsArray().Select(alias => alias!.GetValue<string>()));
@@ -47,19 +47,24 @@ public sealed class CapabilitiesEndpointTests
         });
     }
 
-    /// <summary>A host that runs no worker gives its database no ledger row, so it holds no ledger and answers null.</summary>
+    /// <summary>A database that was migrated and never deployed to has no ledger row, so its host holds no ledger and answers null.</summary>
     [Fact]
     public async Task The_ledger_is_null_while_the_host_holds_none()
     {
-        await LedgerAddressEndpointTests.WithSqliteFileAsync(path =>
-            LedgerAddressEndpointTests.WithSqliteHostAsync(path, "eu", worker: false, async client =>
+        await LedgerAddressEndpointTests.WithSqliteFileAsync(async path =>
+        {
+            await SqliteMigrations.ApplyAsync(
+                new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString,
+                cancellationToken: TestContext.Current.CancellationToken
+            );
+            await LedgerAddressEndpointTests.WithSqliteHostAsync(path, "eu", deploys: false, async client =>
             {
                 Assert.Null(await ReadRowAsync(path));
                 var body = await CapabilitiesAsync(client);
                 Assert.True(body.ContainsKey("ledger"));
                 Assert.Null(body["ledger"]);
-            })
-        );
+            });
+        });
     }
 
     /// <summary>

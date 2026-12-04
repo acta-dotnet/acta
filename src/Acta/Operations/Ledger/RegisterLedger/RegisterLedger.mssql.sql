@@ -1,7 +1,7 @@
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
--- Runs in the deploy's transaction; a deploy that found no row holds the ledger lock (docs/sql-internals.md, "Ledger lock").
+-- Runs in the deploy's transaction, which holds the ledger lock (docs/sql-internals.md, "Ledger lock").
 INSERT INTO {{schema}}.ledgers (ledger_ref, ledger_name)
 SELECT @p_ledger_ref, @p_ledger_name
 WHERE NOT EXISTS (SELECT 1 FROM {{schema}}.ledgers);

@@ -622,12 +622,14 @@ state row and waiting for `jobs`, that is a deadlock. Each of those reads theref
 
 ### Ledger lock
 
-A deploy's first statement reads the `ledgers` row on its own transaction. A deploy that finds no row takes the
-installer lock on `{schema}-ledger` (`AcquireSchemaLock`: `sp_getapplock`, exclusive and owned by the transaction, on SQL
-Server; `pg_advisory_xact_lock` on the key's number on PostgreSQL, [PostgreSQL lock keys](#postgresql-lock-keys)) and
-then inserts only where the table is still empty, so two first deploys add one row and the second reads the first one's.
-A deploy that names an unnamed row updates it only while its name is null, so of two deploys naming it at once the
-second waits on the row and updates nothing. A deploy into a ledger that needs neither takes no lock.
+A deploy's first statement reads the `ledgers` row on its own transaction. A deploy that finds no row, or an unnamed
+row while it is configured with a name, takes the installer lock on `{schema}-ledger` (`AcquireSchemaLock`:
+`sp_getapplock`, exclusive and owned by the transaction, on SQL Server; `pg_advisory_xact_lock` on the key's number on
+PostgreSQL, [PostgreSQL lock keys](#postgresql-lock-keys)) and reads the row again under it. Under the lock it writes
+only what the row still lacks: the row itself where the table is empty, and the name where it is null. So of the
+deploys that arrive together one adds the row and one writes the name, and the one that writes the name logs the
+warning that the name is permanent. A deploy that finds nothing left to write holds the lock until its own deploy
+ends. A deploy into a ledger that needs neither takes no lock.
 
 - SQL Server's applock waits up to 60 s, past the session's command timeout, so it runs under the installer's own
   timeout and a refusal fails with the statement's own message. PostgreSQL's advisory wait has no bound of its own.

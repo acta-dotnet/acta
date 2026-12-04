@@ -354,6 +354,12 @@ internal static partial class ActaLog
     public static partial void StartupDeploySkipped(ILogger log, string actaNamespace, string actaDetail);
 
     [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Acta ledger ({ActaDetail}) is now named ({ActaLedger}). The name is permanent: every ref this ledger hands out carries it, and a host configured with another name is refused."
+    )]
+    public static partial void LedgerNamed(ILogger log, string actaDetail, string actaLedger);
+
+    [LoggerMessage(
         Level = LogLevel.Information,
         Message = "Namespace ({ActaNamespace}): this worker's build is not the one currently deployed ({ActaDetail}). Where its declaration of a job differs, the deployed values apply for the policy an operator can override and for the rate meter, and the rest is this build's own."
     )]

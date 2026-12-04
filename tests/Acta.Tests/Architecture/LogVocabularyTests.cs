@@ -30,6 +30,7 @@ public sealed partial class LogVocabularyTests
         ["ActaJobRef"] = typeof(string),
         ["ActaDurationMs"] = typeof(long),
         ["ActaDetail"] = typeof(string),
+        ["ActaLedger"] = typeof(string),
     };
 
     private static readonly Type[] LogClasses = [typeof(ActaLog), typeof(ActaAspNetCoreLog)];

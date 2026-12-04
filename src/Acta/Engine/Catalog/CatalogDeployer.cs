@@ -28,7 +28,7 @@ internal sealed class CatalogDeployer(
     /// deployed in a namespace before and is not its current one is an older build: it writes nothing there unless
     /// <paramref name="force"/> is set, which also deploys contract drift that <see cref="ContractDriftMode.Fail"/>
     /// refuses. A refused deploy, and a <paramref name="dryRun"/>, run whole and roll back every namespace together, so
-    /// their answer is the deploy's own beside the ledger as it was before. A host with no worker answers the one it found.
+    /// their answer is the deploy's own beside the ledger as it was before. A host with no worker deploys the ledger alone.
     /// </summary>
     public Task<(GetLedgerResponse? Ledger, IReadOnlyList<NamespaceDeployment> Namespaces)> DeployAsync(
         bool force,
@@ -67,14 +67,6 @@ internal sealed class CatalogDeployer(
         CancellationToken ct
     )
     {
-        if (registrations.Count == 0)
-        {
-            // Nothing to deploy still answers for the database it was pointed at.
-            var held = await ledger.GetAsync(ct);
-            registry.Check(held);
-            return (held, []);
-        }
-
         var version = WorkerRuntimeInitializer.DeploymentVersionOf(options.Value);
 
         // Every namespace's descriptors pass their shape checks before the transaction opens.
@@ -99,6 +91,11 @@ internal sealed class CatalogDeployer(
 
         // Once, after the commit, and never for a retried attempt: the host keeps the ledger, and each namespace warns.
         registry.Store(registered.Ledger);
+        if (registered.Existing?.LedgerName is null && registered.Ledger.LedgerName is { } name)
+        {
+            ActaLog.LedgerNamed(log, registered.Ledger.LedgerRef.ToString(), name);
+        }
+
         foreach (var d in deployed)
         {
             ContractDriftPolicy.Warn(log, d.NamespaceName, d.PayloadDrifts, d.NameDrifts);
@@ -129,6 +126,10 @@ internal sealed class CatalogDeployer(
     {
         var registered = await ledger.RegisterLedgerAsync(new(transaction, ledgerRef, registry.ConfiguredName), ct);
         registry.Check(registered.Ledger);
+        if (planned.Count == 0)
+        {
+            return (registered, []);
+        }
 
         var environment = options.Value.EnvironmentName;
         var started = (

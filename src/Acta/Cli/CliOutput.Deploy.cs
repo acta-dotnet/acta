@@ -74,7 +74,7 @@ internal static partial class CliOutput
         WriteLedger(writer, ledger);
         if (deployments.Count == 0)
         {
-            writer.WriteLine("no worker namespace is registered in this host; nothing to deploy");
+            writer.WriteLine("no worker namespace is registered in this host; no namespace to deploy");
         }
 
         WriteDeployments(writer, deployments);

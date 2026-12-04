@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
 using Xunit;
@@ -63,59 +62,51 @@ public sealed class LedgerNameSpec : LedgerSpecBase
     {
         var ct = TestContext.Current.CancellationToken;
         Assert.Equal(0, (await DeployAsync(Unique("unnamed"), ledgerName: null, ct)).ExitCode);
-        (int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger) alpha;
-        (int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger) beta;
-        if (Db.Provider == DbProvider.Sqlite)
-        {
-            // SQLite's one writer runs the two one after the other; the first's hook only shows that it named the row.
-            var named = false;
-            alpha = await DeployAsync(
-                Unique("alpha"),
-                "alpha",
-                inner => new HoldingSession(inner, "RegisterLedger", after: true, _ => Task.FromResult(named = true)),
-                ct
-            );
-            beta = await DeployAsync(Unique("beta"), "beta", ct);
-            Assert.True(named);
-        }
-        else
-        {
-            // The first has named the row and holds it uncommitted when the second reaches it.
-            var named = new TaskCompletionSource<DbTransaction>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var alphaRun = DeployAsync(
-                Unique("alpha"),
-                "alpha",
-                inner => new HoldingSession(inner, "RegisterLedger", after: true, transaction =>
-                {
-                    named.TrySetResult(transaction);
-                    return release.Task;
-                }),
-                ct
-            );
-            Task<(int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger)>? betaRun = null;
-            try
-            {
-                var holder = await named.Task.WaitAsync(SpecWaits.Gate, ct);
-                betaRun = DeployAsync(Unique("beta"), "beta", ct);
-                // Without read-committed snapshot SQL Server's second deploy waits in its read of the row, and otherwise in
-                // its update; both statements name ledger_aliases.
-                var statement = Db.Provider == DbProvider.SqlServer ? "ledger_aliases" : "SET ledger_name";
-                await LockWaitProbe.WaitAsync(Db, statement, LockWait.Row, betaRun, holder, ct);
-            }
-            finally
-            {
-                release.TrySetResult();
-            }
 
-            alpha = await alphaRun;
-            beta = await betaRun;
-        }
+        var (alpha, beta) = await DeployTogetherAsync("alpha", "beta", ct);
 
         Assert.True(alpha.ExitCode == 0, alpha.Error);
         Assert.Equal(1, beta.ExitCode);
         Assert.Contains("'beta'", beta.Error, StringComparison.Ordinal);
         Assert.Equal("alpha", Assert.Single(await ReadLedgersAsync(ct)).LedgerName);
+    }
+
+    [Fact(DisplayName = "The deploy that names the ledger warns that the name is permanent, and no dry run or later deploy does")]
+    public async Task The_deploy_that_names_the_ledger_warns_once()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Assert.Equal(0, (await DeployAsync(Unique("unnamed"), ledgerName: null, ct)).ExitCode);
+        Assert.Equal(0, (await DeployAsync(Unique("dry"), "prod", ct, "--dry-run")).ExitCode);
+        Assert.Empty(Warnings);
+
+        Assert.Equal(0, (await DeployAsync(Unique("named"), "prod", ct)).ExitCode);
+        Assert.Equal(0, (await DeployAsync(Unique("again"), "prod", ct)).ExitCode);
+
+        var row = Assert.Single(await ReadLedgersAsync(ct));
+        Assert.Equal(
+            $"Acta ledger ({new LedgerRef(row.LedgerRef)}) is now named (prod). The name is permanent: every ref this ledger "
+                + "hands out carries it, and a host configured with another name is refused.",
+            Assert.Single(Warnings)
+        );
+    }
+
+    [Theory(DisplayName = "Of two deploys that name a ledger alike at once, both pass and one warns that it named it")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Two_deploys_naming_it_alike_warn_once(bool unnamedRow)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        if (unnamedRow)
+        {
+            Assert.Equal(0, (await DeployAsync(Unique("unnamed"), ledgerName: null, ct)).ExitCode);
+        }
+
+        var (first, second) = await DeployTogetherAsync("prod", "prod", ct);
+
+        Assert.True(first.ExitCode == 0, first.Error);
+        Assert.True(second.ExitCode == 0, second.Error);
+        Assert.Equal("prod", Assert.Single(await ReadLedgersAsync(ct)).LedgerName);
+        Assert.Contains("is now named (prod)", Assert.Single(Warnings), StringComparison.Ordinal);
     }
 
     [Theory(

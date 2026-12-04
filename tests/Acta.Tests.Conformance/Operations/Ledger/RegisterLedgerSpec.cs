@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Engine.Catalog;
 using Acta.Tests.Conformance.Testing;
@@ -46,52 +45,8 @@ public sealed class RegisterLedgerSpec : LedgerSpecBase
     public async Task Two_first_deploys_add_one_row()
     {
         var ct = TestContext.Current.CancellationToken;
-        (int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger) first;
-        (int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger) second;
-        if (Db.Provider == DbProvider.Sqlite)
-        {
-            // SQLite's one writer runs the two one after the other; the first's hook only shows that it reached its insert.
-            var reached = false;
-            first = await DeployAsync(
-                Unique("first"),
-                ledgerName: null,
-                inner => new HoldingSession(inner, "RegisterLedger", after: false, _ => Task.FromResult(reached = true)),
-                ct
-            );
-            second = await DeployAsync(Unique("second"), ledgerName: null, ct);
-            Assert.True(reached);
-        }
-        else
-        {
-            // The first holds the ledger lock and has not inserted yet when the second asks for the lock.
-            var locked = new TaskCompletionSource<DbTransaction>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var firstRun = DeployAsync(
-                Unique("first"),
-                ledgerName: null,
-                inner => new HoldingSession(inner, "RegisterLedger", after: false, transaction =>
-                {
-                    locked.TrySetResult(transaction);
-                    return release.Task;
-                }),
-                ct
-            );
-            Task<(int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger)>? secondRun = null;
-            try
-            {
-                var holder = await locked.Task.WaitAsync(SpecWaits.Gate, ct);
-                secondRun = DeployAsync(Unique("second"), ledgerName: null, ct);
-                var statement = Db.Provider == DbProvider.SqlServer ? "sp_getapplock @p_key" : "pg_advisory_xact_lock(CAST(";
-                await LockWaitProbe.WaitAsync(Db, statement, LockWait.ApplicationLock, secondRun, holder, ct);
-            }
-            finally
-            {
-                release.TrySetResult();
-            }
 
-            first = await firstRun;
-            second = await secondRun;
-        }
+        var (first, second) = await DeployTogetherAsync(firstName: null, secondName: null, ct);
 
         Assert.True(first.ExitCode == 0, first.Error);
         Assert.True(second.ExitCode == 0, second.Error);
@@ -186,6 +141,36 @@ public sealed class RegisterLedgerSpec : LedgerSpecBase
         }
 
         Assert.Single(await ReadLedgersAsync(ct));
+    }
+
+    [Fact(DisplayName = "A deploy from a host with no worker adds the ledger row and names it, and its dry run leaves none")]
+    public async Task A_deploy_with_no_worker_adds_and_names_the_row()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        var dryRun = await RunVerbAsync(ns: null, "prod", wrap: null, ct, "deploy", "--dry-run");
+        Assert.True(dryRun.ExitCode == 0, dryRun.Error);
+        Assert.Empty(await ReadLedgersAsync(ct));
+        var deployed = await RunVerbAsync(ns: null, "prod", wrap: null, ct, "deploy");
+
+        Assert.True(deployed.ExitCode == 0, deployed.Error);
+        var row = Assert.Single(await ReadLedgersAsync(ct));
+        Assert.Equal((1, "prod"), (row.Id, row.LedgerName));
+        Assert.Equal(
+            [$"ledger prod ({new LedgerRef(row.LedgerRef)})", "no worker namespace is registered in this host; no namespace to deploy"],
+            deployed.Lines
+        );
+    }
+
+    [Fact(DisplayName = "A host with no worker that deploys as it starts adds the ledger row, names it, and loads it")]
+    public async Task A_start_with_no_worker_adds_and_names_the_row()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        await using var host = await StartHostAsync(ns: null, "prod", ct);
+
+        Assert.Equal("prod", Assert.Single(await ReadLedgersAsync(ct)).LedgerName);
+        Assert.Equal("prod", (await host.Jobs.Ledger.GetAsync(ct))?.LedgerName);
     }
 
     [Fact(DisplayName = "A host start under MigrateOnStartup adds the ledger row and loads it")]

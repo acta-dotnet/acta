@@ -23,7 +23,7 @@ internal sealed class AcquireSchemaLockHandler(DbConnection connection, SqlResou
     /// </summary>
     public static string LockKey(string schemaName) => $"{schemaName}-migrations";
 
-    /// <summary>The key a deploy locks before it adds a schema's ledger row, so two first deploys add one.</summary>
+    /// <summary>The key a deploy locks before it adds a schema's ledger row or names it, so of two at once one does.</summary>
     public static string LedgerLockKey(string schemaName) => $"{schemaName}-ledger";
 
     public async Task HandleAsync(AcquireSchemaLockCommand command, CancellationToken ct)

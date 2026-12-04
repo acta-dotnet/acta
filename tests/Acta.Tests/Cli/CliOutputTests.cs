@@ -934,7 +934,7 @@ public class CliOutputTests
     {
         var w = new StringWriter();
         CliOutput.WriteDeploy(w, null, [], dryRun: false, json: false);
-        Assert.Equal("no worker namespace is registered in this host; nothing to deploy", w.ToString().Trim());
+        Assert.Equal("no worker namespace is registered in this host; no namespace to deploy", w.ToString().Trim());
     }
 
     [Fact]

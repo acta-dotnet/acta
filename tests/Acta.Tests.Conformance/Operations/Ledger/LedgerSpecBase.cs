@@ -5,6 +5,7 @@ using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Xunit;
+using Deployed = (int ExitCode, string[] Lines, string Error, Acta.GetLedgerResponse? Ledger);
 
 namespace Acta.Tests.Conformance.Operations.Ledger;
 
@@ -82,6 +83,44 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
     }
 
     /// <summary>
+    /// Two deploys that find the ledger with no row, or with no name: the first holds the ledger lock and has not written
+    /// when the second asks for it. SQLite's one writer runs the two one after the other.
+    /// </summary>
+    private protected async Task<(Deployed First, Deployed Second)> DeployTogetherAsync(
+        string? firstName,
+        string? secondName,
+        CancellationToken ct
+    )
+    {
+        if (Db.Provider == DbProvider.Sqlite)
+        {
+            return (await DeployAsync(Unique("first"), firstName, ct), await DeployAsync(Unique("second"), secondName, ct));
+        }
+
+        var locked = new TaskCompletionSource<DbTransaction>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstRun = DeployAsync(Unique("first"), firstName, inner => new HoldingSession(inner, "RegisterLedger", transaction =>
+            {
+                locked.TrySetResult(transaction);
+                return release.Task;
+            }), ct);
+        Task<Deployed>? secondRun = null;
+        try
+        {
+            var holder = await locked.Task.WaitAsync(SpecWaits.Gate, ct);
+            secondRun = DeployAsync(Unique("second"), secondName, ct);
+            var statement = Db.Provider == DbProvider.SqlServer ? "sp_getapplock @p_key" : "pg_advisory_xact_lock(CAST(";
+            await LockWaitProbe.WaitAsync(Db, statement, LockWait.ApplicationLock, secondRun, holder, ct);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        return (await firstRun, await secondRun);
+    }
+
+    /// <summary>
     /// Starts a test host on the spec's schema, with a worker for <paramref name="ns"/> or with none when it is null. It runs
     /// the start every host runs and deploys as a start under <c>MigrateOnStartup</c> does.
     /// </summary>
@@ -124,10 +163,9 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
 
     /// <summary>
     /// Passes every call through to the real session, and runs <paramref name="hold"/> once on the deploy's transaction
-    /// when <paramref name="operation"/> reaches it: before its statement runs, or after it answered.
+    /// when <paramref name="operation"/> reaches it, before its statement runs.
     /// </summary>
-    private protected sealed class HoldingSession(IDbSession inner, string operation, bool after, Func<DbTransaction, Task> hold)
-        : IDbSession
+    private protected sealed class HoldingSession(IDbSession inner, string operation, Func<DbTransaction, Task> hold) : IDbSession
     {
         private Func<DbTransaction, Task>? _hold = hold;
 
@@ -164,18 +202,12 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
         )
         {
             var hook = command.Operation == operation ? Interlocked.Exchange(ref _hold, null) : null;
-            if (hook is not null && !after)
+            if (hook is not null)
             {
                 await hook(transaction);
             }
 
-            var rows = await inner.ExecuteInTransactionAsync(transaction, command, bind, mapRow, ct);
-            if (hook is not null && after)
-            {
-                await hook(transaction);
-            }
-
-            return rows;
+            return await inner.ExecuteInTransactionAsync(transaction, command, bind, mapRow, ct);
         }
 
         public Task<T?> ExecuteSingleAsync<T>(

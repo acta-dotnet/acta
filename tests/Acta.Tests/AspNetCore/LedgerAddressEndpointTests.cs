@@ -352,7 +352,7 @@ public sealed class LedgerAddressEndpointTests
     }
 
     private static Task WithSqliteHostAsync(string? ledgerName, Func<HttpClient, string, Task> act) =>
-        WithSqliteFileAsync(path => WithSqliteHostAsync(path, ledgerName, worker: true, client => act(client, path)));
+        WithSqliteFileAsync(path => WithSqliteHostAsync(path, ledgerName, deploys: true, client => act(client, path)));
 
     /// <summary>Runs <paramref name="act"/> on the path of a throwaway SQLite file, deleted after it.</summary>
     internal static async Task WithSqliteFileAsync(Func<string, Task> act)
@@ -373,10 +373,11 @@ public sealed class LedgerAddressEndpointTests
     }
 
     /// <summary>
-    /// One lifetime of a host over the SQLite file at <paramref name="path"/>: its start migrates the file and, with a
-    /// <paramref name="worker"/>, deploys the test jobs, which gives the database its ledger.
+    /// One lifetime of a host over the SQLite file at <paramref name="path"/>. One that <paramref name="deploys"/> migrates
+    /// the file as it starts and deploys the test jobs, which gives the database its ledger; one that does not runs no
+    /// worker and starts on the file as it is.
     /// </summary>
-    internal static async Task WithSqliteHostAsync(string path, string? ledgerName, bool worker, Func<HttpClient, Task> act)
+    internal static async Task WithSqliteHostAsync(string path, string? ledgerName, bool deploys, Func<HttpClient, Task> act)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -386,10 +387,10 @@ public sealed class LedgerAddressEndpointTests
             j.UseSqlite(o =>
             {
                 o.ConnectionString = new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString;
-                o.MigrateOnStartup = true;
+                o.MigrateOnStartup = deploys;
                 o.LedgerName = ledgerName;
             });
-            if (worker)
+            if (deploys)
             {
                 j.OverrideNamespace<TestJobs.TestJobsManifest>(Namespace);
                 j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
