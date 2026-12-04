@@ -110,7 +110,11 @@ The dashboard at `/acta` on the same port reads the same tables. Here it is on a
 
 ## How this was built
 
-The inner core is the author's. The data model, the execution semantics, the claim and lease machinery, and every public API signature are deliberate human decisions, defensible column by column and method by method. AI was used heavily, and deliberately, on the outer core: test scaffolding, documentation, consistency sweeps, benchmark tooling. Every line passed the same gates either way: the test suites on three databases, a conformance contract, drift-checked generated docs, recorded benchmark baselines. AI made the work faster. It did not make the decisions.
+Acta grew out of years of building and running backend production systems. It is designed from first principles around how I think durable execution should work, rather than modeled on another library's API. Before anything was published, it went through three private repositories focused on the relational data model, native SQL per provider, and execution semantics.
+
+All architecture, data-model, API, UX, and release decisions are mine. Every non-trivial change starts with a planning and grilling pass until the edge cases hold, before code is written. For implementation and review, I use multiple AI coding and review assistants across different model families: written briefs drive scoped implementation slices, and a separate model family challenges the result in adversarial review, because agreement within one model family is cheap. The tools change over time, while the direction and final ship call stay mine.
+
+Every change has to clear the same gates: hundreds of conformance specs against real PostgreSQL, SQL Server, and SQLite databases. Every release has to clear two more: chaos runs that kill a worker every five seconds and then check every job against its expected outcome, and a recorded benchmark round. The verdicts are in the [release notes](./docs/release-notes.md) and the numbers in the [benchmark](./docs/reference/benchmark.md).
 
 ## License
 
