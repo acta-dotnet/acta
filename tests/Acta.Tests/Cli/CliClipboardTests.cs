@@ -538,6 +538,8 @@ public class CliRunnerClipboardTests
             return acting;
         }
 
+        public IJobs For(string ledgerName) => throw new NotSupportedException();
+
         /// <summary>
         /// Simulates the purge race the read verbs have to survive: the up-front resolve still returns
         /// the snapshot, but every later read finds the row gone. Without it, "no result" / "no events"

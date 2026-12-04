@@ -92,6 +92,7 @@
     <!-- Generated per-handler invokers call ActivatorUtilities.CreateInstance<T>(IServiceProvider).
          Carried transitively so consuming assemblies (how-tos / user manifests) compile cleanly
          without an explicit reference. -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options" />

@@ -96,6 +96,7 @@ Execution is at-least-once, and a handler re-enters from the top with its comple
 A ledger is one Acta database, and its name is optional ([ledger identity](./operator-guide.md#ledger-identity)).
 
 - **A running host keeps the ledger it loaded.** It reads the `ledgers` row when it starts, after its own deploy commits, and when it is given an address its copy does not answer to; nothing refreshes it on a timer. After a hand rename it prints the old name, and `GET /capabilities` answers the row as it loaded it, until one of those happens, so hosts print and accept different names until each has restarted, and a rename ends with restarting every host ([Rename Or Describe The Ledger](./operator-guide.md#rename-or-describe-the-ledger)).
+- **A host keeps the peer it checked.** A peer ledger ([Peer Ledgers](./developer-guide.md#peer-ledgers)) is checked until it first answers to its registered name, and the host reads its row again only for an address its copy does not answer to. A peer renamed by hand afterwards is still reached, and its refs carry the name the host loaded, until the host restarts.
 - **A service container nobody started hands out bare refs.** The ledger loads when the host starts, so code that resolves `IJobs` from a container it never starts gets bare refs on a named ledger until something reads the ledger, such as `jobs.Ledger.GetAsync()`. A bare ref passes everywhere, and it equals the job's address only by `Bare`.
 
 ## Dashboard and API exposure

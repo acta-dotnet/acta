@@ -554,10 +554,11 @@ dotnet_diagnostic.CA1711.severity = none
 [src/Acta/Handlers/IJobPipelineBehavior.cs]
 dotnet_diagnostic.CA1716.severity = none
 
-# CA1716: IJobs.As, which collides with VB's As keyword. The member is named for how its call reads,
-# jobs.As("alice").CancelAsync(job), and a longer name would add a word and say nothing more. A
-# Visual Basic caller writes that line as it stands, since a keyword is a legal member name after a
-# dot; only a Visual Basic class that implements IJobs, a test double, spells the member [As].
+# CA1716: IJobs.As and IJobs.For, which collide with VB's As and For keywords. Each is named for how
+# its call reads, jobs.As("alice").CancelAsync(job) and jobs.For("analytics").EnqueueAsync(request),
+# and a longer name would add a word and say nothing more. A Visual Basic caller writes those lines as
+# they stand, since a keyword is a legal member name after a dot; only a Visual Basic class that
+# implements IJobs, a test double, spells the members [As] and [For].
 [src/Acta/Operations/Jobs/IJobs.cs]
 dotnet_diagnostic.CA1716.severity = none
 

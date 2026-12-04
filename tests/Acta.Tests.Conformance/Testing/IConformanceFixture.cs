@@ -121,6 +121,12 @@ public interface IConformanceFixture
     void ApplyProvider(Acta.IActaBuilder builder, string schemaName);
 
     /// <summary>
+    /// Registers the test database's <paramref name="schemaName"/> on <paramref name="builder"/> as a peer ledger under
+    /// <paramref name="name"/>, through the per-provider <c>Use{Provider}</c> of <c>AddLedger</c>.
+    /// </summary>
+    void ApplyPeer(Acta.IActaBuilder builder, string name, string schemaName);
+
+    /// <summary>
     /// Ensure a one-column (<c>marker</c>) business probe table named <paramref name="tableName"/> exists
     /// in the Acta schema, using provider-specific idempotent DDL executed on <paramref name="connection"/>
     /// (auto-commit, before the caller's transaction begins), and return the table's provider-qualified

@@ -275,6 +275,9 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 
     IJobs IJobs.As(string? actor) => As(actor);
 
+    // The fake holds one ledger, as the HTTP API serves one.
+    public IJobs For(string ledgerName) => throw new ArgumentException($"No ledger '{ledgerName}' is registered.", nameof(ledgerName));
+
     Task<GetJobResponse?> IJobs.GetAsync(JobLookup job, CancellationToken ct) => Get(job, ct);
 
     Task<ListJobsResponse> IJobs.ListAsync(ListJobsQuery query, CancellationToken ct) => List(query, ct);

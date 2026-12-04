@@ -151,6 +151,9 @@ public sealed partial class SqliteConformanceFixture : IConformanceFixture
         return Convert.ToInt32(await cmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 
+    public void ApplyPeer(IActaBuilder builder, string name, string schemaName) =>
+        builder.AddLedger(name, l => l.UseSqlite(SqliteIntegrationSchema.BootstrappedConnectionString, schemaName));
+
     public void ApplyProvider(IActaBuilder builder, string schemaName)
     {
         builder.UseSqlite(opts =>

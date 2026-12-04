@@ -72,6 +72,30 @@ internal sealed class GetLedgerHandler(IDbSession session, LedgerRegistry regist
     }
 
     /// <summary>
+    /// The check a peer makes before its first call: reads the row and throws unless the ledger answers to
+    /// <paramref name="name"/>, the name the host registered the peer under. A row that passes becomes the host's copy,
+    /// and one that fails is not kept, so no later call answers from it. An unnamed ledger answers to no name, so it
+    /// cannot be a peer.
+    /// </summary>
+    public async Task CheckPeerAsync(string name, CancellationToken ct)
+    {
+        var row = await session.QuerySingleAsync("GetLedger", static _ => { }, Read, ct);
+        if (LedgerRegistry.AnswersTo(row, name))
+        {
+            registry.Replace(registry.Current, row);
+            return;
+        }
+
+        var found =
+            row is null ? "has no ledger: nothing has deployed there"
+            : row.LedgerName is { } own ? $"is ledger '{own}' ({row.LedgerRef}), which does not answer to that name"
+            : $"is a ledger with no name ({row.LedgerRef}): the application that owns it names it at its deploy, with SqlProviderOptions.LedgerName";
+        throw new InvalidOperationException(
+            $"This host registered a peer ledger '{name}', and its database {found}. Register a peer under its ledger's name or one of its aliases."
+        );
+    }
+
+    /// <summary>
     /// One row of the ledger's columns, in GetLedger's order. A stored name or alias that is not a ledger name throws, so
     /// a hand edit with a typo does not pass in silence.
     /// </summary>

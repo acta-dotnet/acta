@@ -95,7 +95,7 @@ public static class ActaServiceCollectionExtensions
     /// Every group with a public interface, groups in alphabetical order: each group's handlers, its shared helpers, then
     /// its operations class. <see cref="IJobs"/> is the one interface the container resolves, and reaches the other groups.
     /// </summary>
-    private static void AddOperations(IServiceCollection services)
+    internal static void AddOperations(IServiceCollection services)
     {
         services.TryAddSingleton<AcknowledgeAlertHandler>();
         services.TryAddSingleton<ListAlertableEventsHandler>();
@@ -234,7 +234,7 @@ public static class ActaServiceCollectionExtensions
     }
 
     /// <summary>The groups only the engine calls, in the same order as <see cref="AddOperations"/>.</summary>
-    private static void AddEngineOperations(IServiceCollection services)
+    internal static void AddEngineOperations(IServiceCollection services)
     {
         services.TryAddSingleton<GetUtcNowHandler>();
         services.TryAddSingleton<ClockOperations>();
@@ -349,6 +349,9 @@ public static class ActaServiceCollectionExtensions
         // Every typed enqueue and read routes by the manifests the process has loaded, and by the ones this container
         // overrides or runs a worker for under the names it gives them.
         var held = builder.Held;
+        // Registered on every host, so IJobs.For answers a host with no peer by naming what is registered: nothing.
+        var ledgers = builder.Ledgers;
+        services.AddSingleton(sp => new PeerLedgers(sp, ledgers));
         services.TryAddSingleton(sp => new JobRequestRouting(sp.GetRequiredService<IJobPayloadSerializerRegistry>(), held));
 
         // The reflection-off JSON check of every job a worker runs or this container routes to. It rides JobsOptions

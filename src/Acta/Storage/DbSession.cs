@@ -19,6 +19,15 @@ internal sealed class DbSession : IDbSession
     private readonly ActaLog.NonThrowingLogger _log;
     private readonly LedgerRegistry? _ledgers;
 
+    /// <summary>The check a peer ledger's session makes on its first connection; null on a host's own ledger.</summary>
+    private readonly PeerLedgerCheck? _peer;
+
+    /// <summary>One once <see cref="_peer"/> has passed.</summary>
+    private int _peerChecked;
+
+    /// <summary>True in the call that is making the peer check, whose own read of the ledger opens a connection too.</summary>
+    private readonly AsyncLocal<bool> _checkingPeer = new();
+
     /// <summary>The queue this session's owned writes wait their turn on (<see cref="ISqlDialect.OwnedWriteQueue"/>), or null.</summary>
     private readonly SemaphoreSlim? _writeQueue;
 
@@ -30,7 +39,8 @@ internal sealed class DbSession : IDbSession
         ISqlDialect dialect,
         SqlResourceCatalog sql,
         ILogger<DbSession>? log = null,
-        LedgerRegistry? ledgers = null
+        LedgerRegistry? ledgers = null,
+        PeerLedgerCheck? peer = null
     )
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -49,6 +59,7 @@ internal sealed class DbSession : IDbSession
         _log = new ActaLog.NonThrowingLogger(log ?? NullLogger<DbSession>.Instance);
         _writeQueue = dialect.OwnedWriteQueue(options.ConnectionString);
         _ledgers = ledgers;
+        _peer = peer;
     }
 
     public DbProvider Provider { get; }
@@ -57,7 +68,9 @@ internal sealed class DbSession : IDbSession
 
     public string Schema { get; }
 
-    public string? LedgerName => _ledgers?.Current?.Ledger?.LedgerName;
+    // A handler reads this before a peer's first connection has loaded its ledger: until then a peer is addressed by the
+    // name its host registered it under, which the check that follows proves the ledger answers to.
+    public string? LedgerName => _ledgers?.Current?.Ledger?.LedgerName ?? _peer?.Name;
 
     public async Task<DbConnection> OpenConnectionAsync(CancellationToken ct)
     {
@@ -75,6 +88,22 @@ internal sealed class DbSession : IDbSession
                     + "outbox primitive (AddToActaOutboxAsync) for a different database; or wrap this call in a "
                     + "TransactionScope(TransactionScopeOption.Suppress) for a deliberate independent Acta commit."
             );
+        }
+
+        // Before this call holds a connection, since the check reads the ledger on one of its own.
+        if (_peer is not null && Volatile.Read(ref _peerChecked) == 0 && !_checkingPeer.Value)
+        {
+            _checkingPeer.Value = true;
+            try
+            {
+                await _peer.RunAsync(ct);
+            }
+            finally
+            {
+                _checkingPeer.Value = false;
+            }
+
+            Volatile.Write(ref _peerChecked, 1);
         }
 
         var connection = _dialect.CreateConnection(_connectionString);

@@ -23,6 +23,13 @@ public static class SqlServerActaExtensions
         });
 
     /// <summary>
+    /// Reaches a peer ledger in the SQL Server database at <paramref name="connectionString"/>, in <paramref name="schema"/>,
+    /// <c>acta</c> when omitted. Its command timeout and deadlock retries are the host's own.
+    /// </summary>
+    public static ILedgerBuilder UseSqlServer(this ILedgerBuilder ledger, string connectionString, string? schema = null) =>
+        ActaProviderRegistration.UsePeer<SqlServerDialect, SqlServerSchemaMigrator>(ledger, DbProvider.SqlServer, connectionString, schema);
+
+    /// <summary>
     /// Selects the producer's SQL Server database at <paramref name="connectionString"/> as the external-outbox relay
     /// source. The source is independent of the ledger's provider and may be another database or provider; schema and
     /// table overrides live on the source builder. Nothing connects at startup.

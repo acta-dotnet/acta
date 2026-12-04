@@ -56,6 +56,7 @@ sealed class Acta.EntityFrameworkCore.StagedJob
 static class Acta.Postgres.PostgresActaExtensions
     static Acta.IActaBuilder UsePostgres(this Acta.IActaBuilder builder, System.Action<Acta.SqlProviderOptions> configure)
     static Acta.IActaBuilder UsePostgres(this Acta.IActaBuilder builder, System.String connectionString, System.Action<Acta.SqlProviderOptions>? configure = null)
+    static Acta.ILedgerBuilder UsePostgres(this Acta.ILedgerBuilder ledger, System.String connectionString, System.String? schema = null)
     static Acta.IOutboxSourceBuilder UsePostgres(this Acta.IOutboxSourceBuilder source, System.String connectionString)
 static class Acta.Postgres.PostgresMigrations
     static System.String CreateOutboxScript(System.String table = "acta_outbox", System.String? schema = null)
@@ -79,6 +80,7 @@ sealed class Acta.Redis.RedisWakeupOptions
 static class Acta.SqlServer.SqlServerActaExtensions
     static Acta.IActaBuilder UseSqlServer(this Acta.IActaBuilder builder, System.Action<Acta.SqlProviderOptions> configure)
     static Acta.IActaBuilder UseSqlServer(this Acta.IActaBuilder builder, System.String connectionString, System.Action<Acta.SqlProviderOptions>? configure = null)
+    static Acta.ILedgerBuilder UseSqlServer(this Acta.ILedgerBuilder ledger, System.String connectionString, System.String? schema = null)
     static Acta.IOutboxSourceBuilder UseSqlServer(this Acta.IOutboxSourceBuilder source, System.String connectionString)
 static class Acta.SqlServer.SqlServerMigrations
     static System.String CreateOutboxScript(System.String table = "acta_outbox", System.String? schema = null)
@@ -92,6 +94,7 @@ static class Acta.Sqlite.SqliteActaExtensions
     static Acta.IActaBuilder UseSqlite(this Acta.IActaBuilder builder, System.Action<Acta.SqlProviderOptions> configure)
     static Acta.IActaBuilder UseSqlite(this Acta.IActaBuilder builder, System.String connectionString, System.Action<Acta.SqlProviderOptions>? configure = null)
     static Acta.IActaBuilder UseSqliteEphemeral(this Acta.IActaBuilder builder)
+    static Acta.ILedgerBuilder UseSqlite(this Acta.ILedgerBuilder ledger, System.String connectionString, System.String? schema = null)
     static Acta.IOutboxSourceBuilder UseSqlite(this Acta.IOutboxSourceBuilder source, System.String connectionString)
 static class Acta.Sqlite.SqliteMigrations
     static System.String CreateOutboxScript(System.String table = "acta_outbox")
@@ -1093,6 +1096,7 @@ sealed class Acta.HandlerCancelException : Acta.JobControlException
 sealed class Acta.HandlerFailException : Acta.JobControlException
 sealed class Acta.HandlerPauseException : Acta.JobControlException
 interface Acta.IActaBuilder
+    Acta.IActaBuilder AddLedger(System.String name, System.Action<Acta.ILedgerBuilder> configure)
     Acta.IActaBuilder AddPayloadSerializer<TSerializer>() where TSerializer : class, Acta.IJobPayloadSerializer
     Acta.IActaBuilder AddPipelineBehavior<TBehavior>(Microsoft.Extensions.DependencyInjection.ServiceLifetime lifetime = Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped) where TBehavior : class, Acta.IJobPipelineBehavior
     Acta.IActaBuilder AddWorker<TManifest>(System.Action<Acta.IWorkerBuilder>? configure = null) where TManifest : class, Acta.IJobManifest
@@ -1156,6 +1160,7 @@ interface Acta.IJobs
     Acta.ICalendars Calendars { get; }
     Acta.IDefinitions Definitions { get; }
     Acta.IJobs As(System.String? actor)
+    Acta.IJobs For(System.String ledgerName)
     Acta.ILedger Ledger { get; }
     Acta.INamespaces Namespaces { get; }
     Acta.IOutbox Outbox { get; }
@@ -1212,6 +1217,8 @@ interface Acta.ILedger
     System.Threading.Tasks.Task<Acta.GetLedgerResponse?> GetAsync(System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.GetOverviewResponse> GetOverviewAsync(Acta.GetOverviewQuery query, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ListEventsResponse> ListEventsAsync(Acta.ListEventsQuery query, System.Threading.CancellationToken ct = default)
+interface Acta.ILedgerBuilder
+    System.String Name { get; }
 interface Acta.INamespaces
     System.Threading.Tasks.Task<Acta.GetNamespaceResponse?> GetAsync(System.String jobNamespace, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ListNamespacesResponse> ListAsync(Acta.ListNamespacesQuery query, System.Threading.CancellationToken ct = default)

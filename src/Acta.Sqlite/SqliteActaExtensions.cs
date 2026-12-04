@@ -60,6 +60,23 @@ public static class SqliteActaExtensions
     }
 
     /// <summary>
+    /// Reaches a peer ledger in the SQLite database at <paramref name="connectionString"/>, in <paramref name="schema"/>,
+    /// <c>acta</c> when omitted. Its command timeout and deadlock retries are the host's own.
+    /// </summary>
+    public static ILedgerBuilder UseSqlite(this ILedgerBuilder ledger, string connectionString, string? schema = null)
+    {
+        if (schema?.StartsWith("sqlite", StringComparison.Ordinal) == true)
+        {
+            throw new ArgumentException(
+                $"A SQLite schema must not begin with 'sqlite': it is the prefix of every Acta table name ('{schema}_jobs'), and SQLite reserves names beginning 'sqlite_'.",
+                nameof(schema)
+            );
+        }
+
+        return ActaProviderRegistration.UsePeer<SqliteDialect, SqliteSchemaMigrator>(ledger, DbProvider.Sqlite, connectionString, schema);
+    }
+
+    /// <summary>
     /// Selects the producer's SQLite database at <paramref name="connectionString"/> as the external-outbox relay
     /// source. The source is independent of the ledger's provider and may be another database or provider; schema and
     /// table overrides live on the source builder. Nothing connects at startup.

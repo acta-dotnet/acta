@@ -46,7 +46,8 @@ internal sealed class JobsOperations(
     SchedulesOperations schedules,
     TagsOperations tags,
     TenantsOperations tenants,
-    WorkersOperations workers
+    WorkersOperations workers,
+    PeerLedgers peers
 ) : ActorOperations<JobsOperations>, IJobs
 {
     public async Task<JobHandle> EnqueueAsync(EnqueueJobRequest request, CancellationToken ct = default)
@@ -219,6 +220,8 @@ internal sealed class JobsOperations(
         listJobSteps.HandleAsync(query, ct);
 
     IJobs IJobs.As(string? actor) => As(actor);
+
+    public IJobs For(string ledgerName) => peers.Jobs(ledgerName).As(Actor);
 
     public Task<CancelJobResponse> CancelAsync(
         JobLookup job,

@@ -277,7 +277,10 @@ public sealed partial class PgConformanceFixture : IConformanceFixture
         return Convert.ToInt32(await cmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 
-    public void ApplyProvider(IActaBuilder builder, string schemaName)
+    public void ApplyPeer(IActaBuilder builder, string name, string schemaName) =>
+        builder.AddLedger(name, l => l.UsePostgres(HostConnectionString(), schemaName));
+
+    private static string HostConnectionString()
     {
         var connString = IntegrationConfig.PostgresConnectionString
             ?? throw new InvalidOperationException("Postgres tests require ACTA_TEST_PG.");
@@ -290,6 +293,13 @@ public sealed partial class PgConformanceFixture : IConformanceFixture
                     + "registration store would connect to the default `postgres` DB and fail."
             );
         }
+
+        return sb.ConnectionString;
+    }
+
+    public void ApplyProvider(IActaBuilder builder, string schemaName)
+    {
+        var connectionString = HostConnectionString();
         // Don't set SearchPath here - MSSQL has no analogue, and tests always qualify identifiers
         // with the schema. Quiet divergence trap if one provider auto-resolves unqualified names.
 
@@ -300,7 +310,7 @@ public sealed partial class PgConformanceFixture : IConformanceFixture
         // calendar publication) as ranges that the run's other writes keep restarting, so its retry is longer there.
         builder.UsePostgres(opts =>
         {
-            opts.ConnectionString = sb.ConnectionString;
+            opts.ConnectionString = connectionString;
             opts.Schema = schemaName;
             if (IntegrationConfig.PostgresServer == PgServer.PostgreSql)
             {

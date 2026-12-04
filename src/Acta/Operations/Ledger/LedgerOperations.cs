@@ -25,4 +25,7 @@ internal sealed class LedgerOperations(
     /// </summary>
     internal Task<RegisterLedgerResponse> RegisterLedgerAsync(RegisterLedgerCommand command, CancellationToken ct) =>
         registerLedger.HandleAsync(command, ct);
+
+    /// <inheritdoc cref="GetLedgerHandler.CheckPeerAsync"/>
+    internal Task CheckPeerAsync(string name, CancellationToken ct) => getLedger.CheckPeerAsync(name, ct);
 }

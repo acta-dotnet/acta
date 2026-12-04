@@ -24,8 +24,55 @@ internal static class ActaProviderRegistration
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configure);
+        Register<TDialect, TBootstrap>(builder.Services, provider, configure);
+        return builder;
+    }
 
-        var services = builder.Services;
+    /// <summary>
+    /// Selects the provider of a peer ledger: each provider package's <c>Use{Provider}</c> on <see cref="ILedgerBuilder"/>
+    /// is this call with its own types. The registration runs when the peer's container is built, with the host's
+    /// provider options at hand.
+    /// </summary>
+    public static ILedgerBuilder UsePeer<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TDialect,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TBootstrap
+    >(ILedgerBuilder ledger, DbProvider provider, string connectionString, string? schema)
+        where TDialect : class, ISqlDialect
+        where TBootstrap : SchemaBootstrap
+    {
+        ArgumentNullException.ThrowIfNull(ledger);
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        if (schema is not null)
+        {
+            SqlIdentifierSyntax.ValidateBareIdentifier(schema, nameof(schema));
+        }
+
+        var peer = (LedgerBuilder)ledger;
+        if (peer.Provider is not null)
+        {
+            throw new InvalidOperationException(
+                $"Ledger '{peer.Name}' already has a provider. Select exactly one inside its AddLedger callback."
+            );
+        }
+
+        // Each option is set by name: a host never names, describes or migrates a peer, so those stay at their defaults.
+        peer.Provider = (services, host) => Register<TDialect, TBootstrap>(services, provider, o =>
+            {
+                o.ConnectionString = connectionString;
+                o.Schema = schema ?? o.Schema;
+                o.CommandTimeout = host.CommandTimeout;
+                o.DeadlockRetryAttempts = host.DeadlockRetryAttempts;
+            });
+        return ledger;
+    }
+
+    private static void Register<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TDialect,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TBootstrap
+    >(IServiceCollection services, DbProvider provider, Action<SqlProviderOptions> configure)
+        where TDialect : class, ISqlDialect
+        where TBootstrap : SchemaBootstrap
+    {
         Add(services, new SelectedProvider(provider));
         services.Configure(configure);
         // The one place the configured ledger name, display name and description take their stored form; the validator
@@ -52,13 +99,13 @@ internal static class ActaProviderRegistration
             sp.GetRequiredService<ISqlDialect>(),
             sp.GetRequiredService<SqlResourceCatalog>(),
             sp.GetService<ILogger<DbSession>>(),
-            sp.GetRequiredService<LedgerRegistry>()
+            sp.GetRequiredService<LedgerRegistry>(),
+            sp.GetService<PeerLedgerCheck>()
         ));
         services.AddSingleton<IDbSession>(static sp => sp.GetRequiredService<DbSession>());
         // One instance behind both: the worker host runs it at startup, and jobs migrate applies through it.
         services.AddSingleton<SchemaBootstrap, TBootstrap>();
         services.AddSingleton<IProviderBootstrap>(static sp => sp.GetRequiredService<SchemaBootstrap>());
-        return builder;
     }
 
     public static void Add(IServiceCollection services, SelectedProvider provider)

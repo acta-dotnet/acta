@@ -446,6 +446,14 @@
   - After a hand rename that keeps the old name as an alias, a host with the old name starts and deploys
   - With no name configured nothing is checked: a named ledger takes any host and any deploy
 
+### A host reaches a peer ledger by a name that ledger answers to
+- **Contract:** Calls through For run on the peer, hand out its address and record the operator, once its database holds a ledger that answers to the registered name.
+- **Guarantees:**
+  - An enqueue through a peer lands in the peer addressed to it, its handle and As act there, and the host's own ledger refuses the ref
+  - A peer registered under one of its ledger's aliases is reached, and its refs carry the ledger's own name once the host has read it
+  - A peer with no ledger, an unnamed ledger or another name is refused at each call, and is reached once its ledger answers
+  - A peer whose schema was never migrated is refused, and the host creates nothing in it
+
 ### The catalog read returns every definition of one namespace
 - **Contract:** ListDefinitionContracts returns every definition of one namespace, retired ones included, with its contract, hash, status, and override-aware effective policy.
 - **Guarantees:**

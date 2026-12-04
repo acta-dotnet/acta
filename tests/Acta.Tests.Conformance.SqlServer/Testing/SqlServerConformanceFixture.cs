@@ -320,7 +320,10 @@ public sealed partial class SqlServerConformanceFixture : IConformanceFixture
         return Convert.ToInt32(await cmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 
-    public void ApplyProvider(IActaBuilder builder, string schemaName)
+    public void ApplyPeer(IActaBuilder builder, string name, string schemaName) =>
+        builder.AddLedger(name, l => l.UseSqlServer(HostConnectionString(), schemaName));
+
+    private static string HostConnectionString()
     {
         var connString = IntegrationConfig.SqlServerConnectionString
             ?? throw new InvalidOperationException("SQL Server tests require ACTA_TEST_MSSQL.");
@@ -339,11 +342,18 @@ public sealed partial class SqlServerConformanceFixture : IConformanceFixture
             );
         }
 
+        return sb.ConnectionString;
+    }
+
+    public void ApplyProvider(IActaBuilder builder, string schemaName)
+    {
+        var connectionString = HostConnectionString();
+
         // A test never retries a deadlock: the census fails the run on any, and the lock order is fixed instead. A
         // statement waits behind the suite's first wave as an open does, so the same gate bounds it.
         builder.UseSqlServer(opts =>
         {
-            opts.ConnectionString = sb.ConnectionString;
+            opts.ConnectionString = connectionString;
             opts.Schema = schemaName;
             opts.DeadlockRetryAttempts = 1;
             opts.CommandTimeout = SpecWaits.Gate;

@@ -909,6 +909,29 @@ SQL Server, Postgres, and SQLite all take the one `SqlProviderOptions` type, and
 Local how-tos, demos, and Anvil use `UseLocalDatabase(...)`, which selects a provider from explicit
 argument, `Acta:Provider`, `ACTA_LOCAL_PROVIDER`, then SQLite as the zero-setup default.
 
+### Peer Ledgers
+
+A host reaches another application's ledger by registering it beside its own and asking `IJobs` for it by name.
+
+```csharp
+builder.Services.UseActa(j =>
+{
+    j.UsePostgres(builder.Configuration.GetConnectionString("acta")!);
+    j.AddLedger("analytics", l => l.UsePostgres(analyticsConnectionString));
+    j.AddLedger("archive", l => l.UseSqlServer(archiveConnectionString, schema: "jobs"));
+});
+
+await jobs.For("analytics").EnqueueAsync(ReportJobs.Rebuild(day));
+```
+
+- `For` answers the whole of `IJobs` on the peer: enqueue, read and control, its groups, and the handles it gives out. `jobs.As("alice").For("analytics")` records `alice` there.
+- The name is the peer ledger's name or one of its aliases ([Ledger identity](operator-guide.md#ledger-identity)), so a peer is a named ledger. `For` takes a name given to `AddLedger`, and any other, the name of the host's own ledger included, throws `ArgumentException`.
+- Nothing connects at startup. The first call that connects checks that this build reads the peer's schema and that its ledger answers to the name. A peer that fails throws `InvalidOperationException` and is checked again at the next call, so one deployed, named or migrated meanwhile is reached with no restart. A call on a transaction of your own is not checked and runs where that transaction is, so pass a peer a transaction on the peer's database.
+- A peer belongs to the application that deploys to it. The host never migrates it, deploys nothing to it and runs no worker on it: a job enqueued through `For` is one the peer's application deployed, and its workers run it. The enqueue wakes none of them, and they find the job at their next poll.
+- A ref a peer hands out is addressed to it (`job_...@analytics`), and the host's own ledger refuses it with `LedgerMismatchException`. The address carries the peer ledger's own name, which the host reads at the first call that connects; that one call prints the registered name, which differs only for a peer registered under an alias.
+- A peer takes a connection string and a schema, `acta` when omitted. Its command timeout and deadlock retries are the host's.
+- The HTTP API, the CLI and the dashboard serve the host's own ledger, and a call through a peer records no `acta.*` metric.
+
 ### Worker And Cluster Options
 
 `JobsOptions` is validated at startup. Invalid retention, executor counts, payload caps,

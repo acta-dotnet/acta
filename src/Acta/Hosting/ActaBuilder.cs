@@ -16,6 +16,7 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
     private readonly List<Func<IServiceProvider, IJobPipelineBehavior>> _pipelineBehaviors = [];
     private readonly HashSet<Type> _pipelineBehaviorTypes = [];
     private readonly HashSet<Type> _doNotRetryTypes = [];
+    private readonly Dictionary<string, LedgerBuilder> _ledgers = new(StringComparer.Ordinal);
 
     public IServiceCollection Services { get; } = services;
 
@@ -68,6 +69,38 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
     /// build the <c>NonRetryableExceptions</c> every worker classifies with.
     /// </summary>
     internal IReadOnlyCollection<Type> DoNotRetryTypes => _doNotRetryTypes;
+
+    /// <summary>The peers declared via <c>AddLedger</c>, by name. Read by <see cref="ActaServiceCollectionExtensions.UseActa"/>.</summary>
+    internal IReadOnlyDictionary<string, LedgerBuilder> Ledgers => _ledgers;
+
+    public IActaBuilder AddLedger(string name, Action<ILedgerBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(configure);
+        var ledger = new LedgerBuilder(name.Trim().ToLowerInvariant());
+        if (!NameSyntax.IsLedgerName(ledger.Name))
+        {
+            throw new ArgumentException(
+                $"'{name}' is not a ledger name: a letter, then at most 15 letters, digits, or hyphens, the last not a hyphen.",
+                nameof(name)
+            );
+        }
+
+        configure(ledger);
+        if (ledger.Provider is null)
+        {
+            throw new InvalidOperationException(
+                $"AddLedger(\"{ledger.Name}\", ...) selected no provider. Call l.UseSqlServer(...), l.UsePostgres(...), or l.UseSqlite(...) inside its callback."
+            );
+        }
+
+        if (!_ledgers.TryAdd(ledger.Name, ledger))
+        {
+            throw new InvalidOperationException($"A ledger '{ledger.Name}' is already registered on this host.");
+        }
+
+        return this;
+    }
 
     public IActaBuilder ConfigureOptions(Action<JobsOptions> configure)
     {
