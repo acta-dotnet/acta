@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -104,6 +105,31 @@ public sealed class ControlEndpointTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var call = Assert.Single(fakes.Jobs.ControlCalls);
         Assert.Equal("test-operator", call.Actor);
+    }
+
+    [Fact]
+    public async Task Cancel_records_no_actor_for_a_named_principal_no_handler_authenticated()
+    {
+        var fakes = new FakeOperations();
+        var (app, client) = await TestDashboardHost.StartAsync(
+            options => options.EnableControls = true,
+            fakes: fakes,
+            configureApp: app =>
+                app.Use(
+                    (ctx, next) =>
+                    {
+                        // An identity with no authentication type: it has a name and IsAuthenticated is false.
+                        ctx.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "from-a-header")]));
+                        return next(ctx);
+                    }
+                )
+        );
+        await using var _ = app;
+
+        var response = await client.SendAsync(Post($"/acta/api/v1/jobs/{Found}/cancel"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Null(Assert.Single(fakes.Jobs.ControlCalls).Actor);
     }
 
     [Fact]

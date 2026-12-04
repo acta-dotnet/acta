@@ -344,9 +344,11 @@ internal static class RouteTable
 
     /// <summary>
     /// The jobs facade as the request's authenticated principal, whose name every control verb then records as the
-    /// operator. The name is never read from the body; a request with no principal records none.
+    /// operator. The name is never read from the body; a request with no principal, or with one no handler
+    /// authenticated, records none.
     /// </summary>
-    public static IJobs AsOperator(this IJobs jobs, HttpContext http) => jobs.As(http.User?.Identity?.Name);
+    public static IJobs AsOperator(this IJobs jobs, HttpContext http) =>
+        jobs.As(http.User?.Identity is { IsAuthenticated: true, Name: var name } ? name : null);
 
     public static IResult BadRequest(string? detail) =>
         Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid request.", detail: detail);
