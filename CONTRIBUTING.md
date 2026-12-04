@@ -548,7 +548,8 @@ Server scopes constraint names and PostgreSQL index names to the schema, not the
   database with one permanent name. Home's own ledger is the one its top-level `Use{Provider}` selects
   (`IsHome`); every other ledger it reaches is an `AddLedger` line of its configuration, by its database,
   by its API's URL, or both. A peer is a line reached by its database: the word names mechanics only
-  (`PeerLedgers`, `PeerLedgerCheck`), never a kind of ledger.
+  (`PeerLedgers`, `PeerLedgerCheck`), never a kind of ledger. A hub is a host with no ledger of its
+  own: no provider, and lines by API URL alone.
 - **`lock` is the object, `lease` is the grant.** A lock is the mutual-exclusion thing with an
   identity; a lease is a time-bounded, renewable ownership grant. Lease names mechanics only -
   columns, TTLs, heartbeats: the execution lease on `jobs_state`, the lease on a lock hold - never a

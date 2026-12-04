@@ -965,7 +965,8 @@ internal static partial class ActaOpenApiDocument
         + $"such a host answers 400 with the reasonCode {RouteTable.LedgerRequiredReasonCode}; for a name it does not answer "
         + $"for, 400 with {RouteTable.LedgerMismatchReasonCode}; and when it cannot reach the ledger, 502 with "
         + $"{RouteTable.LedgerUnreachableReasonCode}, which no operation lists. A host whose ledger has no name takes no "
-        + "header, and refuses one.";
+        + "header, and refuses one. A hub, a host with no ledger of its own, requires the header as a named ledger does, and "
+        + "its capabilities name no provider, schema or ledger.";
 
     // The introduction's paragraph for a mount whose controls require confirmation, naming its header.
     private static string ConfirmationRule(string header) =>

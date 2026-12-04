@@ -292,7 +292,10 @@ public class CliRunnerClipboardTests
     {
         var jobs = new NothingJobs();
         var invocation = new CliInvocation(["info", $"job_3f2b8c1e9d4a4f6b8e7c5a2d1b0f9e8d@{NothingJobs.RefusedLedger}"], ["shop"]);
-        var services = new ServiceCollection().AddSingleton<IJobs>(jobs).BuildServiceProvider();
+        var services = new ServiceCollection()
+            .AddSingleton<IJobs>(jobs)
+            .AddSingleton(new SelectedProvider(DbProvider.Sqlite))
+            .BuildServiceProvider();
         var error = new StringWriter();
 
         var exit = await new CliCommandHost(invocation, services).RunAsync(
@@ -629,7 +632,7 @@ public class CliRunnerClipboardTests
         public ITags Tags => throw new NotSupportedException();
         public IOutbox Outbox => throw new NotSupportedException();
         public ILedger Ledger => this;
-        public DbProvider Provider => DbProvider.Sqlite;
+        public DbProvider? Provider => DbProvider.Sqlite;
 
         public Task<ListJobsResponse> ListAsync(ListJobsQuery query, CancellationToken ct = default) => throw new NotSupportedException();
 

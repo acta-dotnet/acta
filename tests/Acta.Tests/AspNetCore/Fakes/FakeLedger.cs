@@ -3,7 +3,7 @@ namespace Acta.Tests.AspNetCore.Fakes;
 /// <summary>
 /// <see cref="ILedger"/> with no events: the event list is empty, the overview is a fixed set of counters, and no ledger
 /// is held until a test sets <see cref="Current"/>. The event list records the query it was bound to. The ledger list is
-/// the held ledger, then each of <see cref="Lines"/>.
+/// the held ledger, then each of <see cref="Lines"/>; with <see cref="Hub"/>, the lines alone.
 /// </summary>
 internal sealed class FakeLedger : ILedger
 {
@@ -31,6 +31,9 @@ internal sealed class FakeLedger : ILedger
 
     Task<GetLedgerResponse?> ILedger.GetAsync(CancellationToken ct) => Task.FromResult<GetLedgerResponse?>(null);
 
+    /// <summary>Whether the host is a hub, which lists no ledger of its own.</summary>
+    public bool Hub { get; set; }
+
     /// <summary>The other ledgers this host has a line for, by name: the line's API URL, or null for one it reaches by its database.</summary>
     public SortedDictionary<string, string?> Lines { get; } = new(StringComparer.Ordinal);
 
@@ -41,7 +44,7 @@ internal sealed class FakeLedger : ILedger
             new(Current?.LedgerName, IsHome: true, ApiUrl: null),
             .. Lines.Select(line => new ListLedgersItem(line.Key, IsHome: false, line.Value)),
         ];
-        var items = all.Where(item => query.LedgerName is null || item.LedgerName == query.LedgerName).ToList();
+        var items = all.Skip(Hub ? 1 : 0).Where(item => query.LedgerName is null || item.LedgerName == query.LedgerName).ToList();
         return Task.FromResult(new ListLedgersResponse(items, null, false, 50, null));
     }
 

@@ -54,15 +54,21 @@ internal static class LedgerSender
     // Null for this host's own ledger, else the answer.
     private static async ValueTask<object?> RouteAsync(HttpContext http, ActaEndpointOptions options)
     {
-        var ledger = http.RequestServices.GetRequiredService<IJobs>().Ledger;
+        var jobs = http.RequestServices.GetRequiredService<IJobs>();
+        var ledger = jobs.Ledger;
         var sent = http.Request.Headers[LedgerHeader];
         if (sent.Count == 0)
         {
-            // A named ledger answers only a request that names it; the host's own capabilities are asked with no name.
+            // A named ledger and a hub answer only a request that names a ledger; the host's own capabilities are asked
+            // with no name.
+            var whose =
+                ledger.Current?.LedgerName is { } own ? $"This host's ledger is '{own}'."
+                : jobs.Provider is null ? "This host has no ledger of its own."
+                : null;
             var operation = http.GetEndpoint()?.Metadata.GetMetadata<ActaOperationAttribute>()?.OperationId;
-            return ledger.Current?.LedgerName is { } own && operation != GetCapabilitiesEndpoint.OperationId
+            return whose is not null && operation != GetCapabilitiesEndpoint.OperationId
                 ? Refuse(
-                    $"This host's ledger is '{own}'. Send {LedgerHeader} with the name of the ledger the request is for.",
+                    $"{whose} Send {LedgerHeader} with the name of the ledger the request is for.",
                     RouteTable.LedgerRequiredReasonCode
                 )
                 : null;

@@ -8,7 +8,7 @@ namespace Acta.AspNetCore;
 
 /// <summary>
 /// GET /capabilities: answers <see cref="GetCapabilitiesResponse"/> from this host's options, its provider and the ledger
-/// it holds. It reads no database, so it answers no 503. It is the one read a named ledger answers with no
+/// it holds. It reads no database, so it answers no 503. It is the one read a named ledger and a hub answer with no
 /// <c>X-Acta-Ledger</c> header, since a caller asks it to learn the name.
 /// </summary>
 internal static class GetCapabilitiesEndpoint
@@ -25,11 +25,12 @@ internal static class GetCapabilitiesEndpoint
                 // The configured Acta schema qualifies the operator views the dashboard's Copy-SQL emits.
                 // Resolved optionally so a host that maps the API without a registered provider still answers
                 // (the provider package registers SqlProviderOptions); the default matches the option default.
-                var schema = http.RequestServices.GetService<SqlProviderOptions>()?.Schema ?? "acta";
+                // A hub has neither a provider nor a schema.
+                var schema = jobs.Provider is null ? null : http.RequestServices.GetService<SqlProviderOptions>()?.Schema ?? "acta";
                 var body = new GetCapabilitiesResponse(
                     ControlsEnabled: options.EnableControls,
                     EngineVersion: version,
-                    Provider: ProviderCode(jobs.Provider),
+                    Provider: jobs.Provider is { } provider ? ProviderCode(provider) : null,
                     Schema: schema,
                     ConfirmationHeader: options.ControlConfirmationHeaderName,
                     // Without RequirePermissions no policy exists to ask, and every route serves whoever reaches it. With it,

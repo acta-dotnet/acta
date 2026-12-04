@@ -1,8 +1,8 @@
 namespace Acta;
 
 /// <summary>
-/// <see cref="ILedger.ListAsync"/>: the host's own ledger, then its <c>AddLedger</c> lines by name. It runs no SQL of
-/// its own, and the list is the host's whichever ledger it is asked through. A name that neither the host's copy nor a
+/// <see cref="ILedger.ListAsync"/>: the host's own ledger, then its <c>AddLedger</c> lines by name; on a hub, its lines
+/// alone. It runs no SQL of its own, and the list is the host's whichever ledger it is asked through. A name that neither the host's copy nor a
 /// line answers to makes the host read its row again once, so a host that loaded before its ledger was named learns the
 /// name here.
 /// </summary>
@@ -34,11 +34,8 @@ internal sealed class ListLedgersHandler(PeerLedgers peers)
     {
         if (name is null)
         {
-            return
-            [
-                Home(await peers.Home.GetAsync(ct)),
-                .. peers.Lines.Values.OrderBy(line => line.Name, StringComparer.Ordinal).Select(Line),
-            ];
+            var lines = peers.Lines.Values.OrderBy(line => line.Name, StringComparer.Ordinal).Select(Line);
+            return peers.Hub ? [.. lines] : [Home(await peers.Home.GetAsync(ct)), .. lines];
         }
 
         // The host's own name is its own ledger, even where a line was given the same name. A line is asked before the
@@ -49,7 +46,7 @@ internal sealed class ListLedgersHandler(PeerLedgers peers)
         }
 
         return peers.Lines.TryGetValue(name, out var line) ? [Line(line)]
-            : NameSyntax.IsLedgerName(name) && await peers.Home.FindAsync(name, ct) is { } named ? [Home(named)]
+            : !peers.Hub && NameSyntax.IsLedgerName(name) && await peers.Home.FindAsync(name, ct) is { } named ? [Home(named)]
             : [];
     }
 

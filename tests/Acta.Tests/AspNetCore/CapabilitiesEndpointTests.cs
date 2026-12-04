@@ -61,6 +61,9 @@ public sealed class CapabilitiesEndpointTests
                 var body = await CapabilitiesAsync(client);
                 Assert.True(body.ContainsKey("ledger"));
                 Assert.Null(body["ledger"]);
+                // A database not yet deployed is still this host's own: only a hub answers no provider and no schema.
+                Assert.Equal("sqlite", body["provider"]!.GetValue<string>());
+                Assert.Equal("acta", body["schema"]!.GetValue<string>());
             });
         });
     }

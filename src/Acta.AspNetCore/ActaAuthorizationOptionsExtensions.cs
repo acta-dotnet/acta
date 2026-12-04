@@ -25,8 +25,8 @@ public static class ActaAuthorizationOptionsExtensions
     /// Defines the four policies of <see cref="ActaPermissions"/> from scopes: <c>acta.read</c> holds the permission on
     /// every ledger and <c>acta.eu.read</c> on the ledger named <c>eu</c> alone. Admin covers control, enqueue and read,
     /// and control and enqueue each cover read. The ledger asked about is the one the request's <c>X-Acta-Ledger</c>
-    /// header names, else the host's own. With no header on a host whose ledger has a name, a scope for any ledger admits
-    /// the caller to the dashboard's pages, <c>GET /ledgers</c> and <c>GET /capabilities</c>. Scopes are read from the
+    /// header names, else the host's own. With no header on a host whose ledger has a name, and on a hub, a scope for any
+    /// ledger admits the caller to the dashboard's pages, <c>GET /ledgers</c> and <c>GET /capabilities</c>. Scopes are read from the
     /// <c>scope</c>, <c>scp</c> and <c>roles</c> claims of an authenticated identity.
     /// </summary>
     public static void AddActaScopePolicies(this AuthorizationOptions options)
@@ -44,17 +44,19 @@ public static class ActaAuthorizationOptionsExtensions
     {
         // Asked outside a request, there is no ledger to ask about, and only a scope over every ledger counts.
         var http = context.Resource as HttpContext;
+        var jobs = http?.RequestServices.GetService<IJobs>();
         var sent = http?.Request.Headers[LedgerSender.LedgerHeader] ?? default;
         var ledger =
             sent is [{ Length: > 0 } named] ? named
-            : sent.Count == 0 ? http?.RequestServices.GetService<IJobs>()?.Ledger.Current?.LedgerName
+            : sent.Count == 0 ? jobs?.Ledger.Current?.LedgerName
             : null;
 
-        // A route of the mount about the host, asked as a client that does not know the ledgers yet asks it. Every
-        // permission covers read. A route of the host's own that asks one of these policies is about the host's ledger.
+        // A route of the mount about the host, asked as a client that does not know the ledgers yet asks it, on a host
+        // whose ledger has a name and on a hub. Every permission covers read. A route of the host's own that asks one of
+        // these policies is about the host's ledger.
         var aboutHost =
             sent.Count == 0
-            && ledger is not null
+            && (ledger is not null || jobs is { Provider: null })
             && permission == ActaPermissions.Read
             && http!.Items.ContainsKey(PermissionFilter.CallerKey)
             && http.GetEndpoint()?.Metadata.GetMetadata<ActaOperationAttribute>()?.OperationId

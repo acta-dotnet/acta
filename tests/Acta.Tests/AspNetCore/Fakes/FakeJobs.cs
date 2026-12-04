@@ -197,7 +197,7 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 
     public FakeOutbox Outbox { get; } = new();
 
-    public DbProvider Provider { get; set; } = DbProvider.Sqlite;
+    public DbProvider? Provider { get; set; } = DbProvider.Sqlite;
 
     public Func<JobLookup, CancellationToken, Task<GetJobResponse?>> Get { get; set; }
 

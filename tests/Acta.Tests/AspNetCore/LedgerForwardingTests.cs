@@ -131,6 +131,117 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
     }
 
     /// <summary>
+    /// A hub has no ledger of its own: its list is its lines, its capabilities name no provider, schema or ledger, and its
+    /// pages are served as on any host.
+    /// </summary>
+    [Fact]
+    public async Task A_hub_lists_its_lines_and_answers_for_itself_with_no_ledger()
+    {
+        using var list = await SendAsync(hosts.Hub, HttpMethod.Get, "ledgers", null);
+        using var own = await SendAsync(hosts.Hub, HttpMethod.Get, "capabilities", null);
+        using var page = await hosts.Client.GetAsync(new Uri(hosts.Hub.Root, "/pb/acta/"), Ct);
+
+        var items = JsonNode.Parse(await list.Content.ReadAsStringAsync(Ct))!["items"]!.AsArray();
+        var capabilities = JsonNode.Parse(await own.Content.ReadAsStringAsync(Ct))!.AsObject();
+        Assert.Equal("down,rd,us,wrong", string.Join(',', items.Select(item => item!["ledgerName"]!.GetValue<string>())));
+        Assert.DoesNotContain(items, item => item!["isHome"]!.GetValue<bool>());
+        Assert.True(capabilities.ContainsKey("provider") && capabilities.ContainsKey("schema") && capabilities.ContainsKey("ledger"));
+        Assert.Null(capabilities["provider"]);
+        Assert.Null(capabilities["schema"]);
+        Assert.Null(capabilities["ledger"]);
+        Assert.True(capabilities["controlsEnabled"]!.GetValue<bool>());
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
+    }
+
+    /// <summary>The rest of what a mount serves on a hub: the list across its pages, an asset of the dashboard, and the answer to a route the API does not have.</summary>
+    [Fact]
+    public async Task A_hub_pages_its_list_and_serves_the_dashboards_assets()
+    {
+        using var first = await SendAsync(hosts.Hub, HttpMethod.Get, "ledgers?pageSize=3", null);
+        var page = JsonNode.Parse(await first.Content.ReadAsStringAsync(Ct))!;
+        using var rest = await SendAsync(
+            hosts.Hub,
+            HttpMethod.Get,
+            $"ledgers?pageSize=3&cursor={page["nextCursor"]!.GetValue<string>()}",
+            null
+        );
+        var last = JsonNode.Parse(await rest.Content.ReadAsStringAsync(Ct))!;
+        var html = await hosts.Client.GetStringAsync(new Uri(hosts.Hub.Root, "/pb/acta/"), Ct);
+        var asset = System.Text.RegularExpressions.Regex.Match(html, "assets/[^\"]+\\.js").Value;
+        using var script = await hosts.Client.GetAsync(new Uri(hosts.Hub.Root, "/pb/acta/" + asset), Ct);
+        using var unknown = await SendAsync(hosts.Hub, HttpMethod.Get, "typo", null);
+
+        Assert.Equal("down,rd,us", string.Join(',', page["items"]!.AsArray().Select(item => item!["ledgerName"]!.GetValue<string>())));
+        Assert.Equal("wrong", Assert.Single(last["items"]!.AsArray())!["ledgerName"]!.GetValue<string>());
+        Assert.False(last["hasMore"]!.GetValue<bool>());
+        Assert.Equal(HttpStatusCode.OK, script.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal("Unknown endpoint.", (await ProblemAsync(unknown))["title"]!.GetValue<string>());
+    }
+
+    /// <summary>A hub mapped with the API alone answers the same: its list, the refusal with no name, and a request sent on.</summary>
+    [Fact]
+    public async Task A_hub_mapped_with_the_api_alone_routes_the_same()
+    {
+        var before = hosts.Us.Seen.Count;
+
+        using var list = await SendAsync(hosts.HubApi, HttpMethod.Get, "ledgers", null);
+        using var bare = await SendAsync(hosts.HubApi, HttpMethod.Get, "jobs", null);
+        using var read = await SendAsync(hosts.HubApi, HttpMethod.Get, "jobs", null, (Ledger, "us"));
+
+        var items = JsonNode.Parse(await list.Content.ReadAsStringAsync(Ct))!["items"]!.AsArray();
+        Assert.Equal("down,rd,us,wrong", string.Join(',', items.Select(item => item!["ledgerName"]!.GetValue<string>())));
+        Assert.Equal("ledger-required", (await ProblemAsync(bare))["reasonCode"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        Assert.Equal("/acta/api/v1/jobs", Assert.Single(hosts.Us.Seen.Skip(before)).RawTarget);
+    }
+
+    /// <summary>
+    /// On a hub every route about a ledger needs the name of one: with none it is refused before the route runs, a name
+    /// the hub has no line for is a mismatch, and a request another host sent on is never sent on again.
+    /// </summary>
+    [Fact]
+    public async Task A_hub_refuses_a_request_that_names_no_ledger_of_its_lines()
+    {
+        var before = hosts.Us.Seen.Count;
+
+        using var read = await SendAsync(hosts.Hub, HttpMethod.Get, "jobs", null);
+        using var control = await SendAsync(hosts.Hub, HttpMethod.Post, $"jobs/{JobRef.New()}/cancel", "{}", (Confirm, "true"));
+        using var unknown = await SendAsync(hosts.Hub, HttpMethod.Get, "jobs", null, (Ledger, "zz"));
+        using var sentOn = await SendAsync(hosts.Hub, HttpMethod.Get, "jobs", null, (Ledger, "us"), ("X-Acta-Forwarded", "1"));
+
+        var refused = await ProblemAsync(read);
+        Assert.Equal(HttpStatusCode.BadRequest, read.StatusCode);
+        Assert.Equal("ledger-required", refused["reasonCode"]!.GetValue<string>());
+        Assert.StartsWith("This host has no ledger of its own.", refused["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("ledger-required", (await ProblemAsync(control))["reasonCode"]!.GetValue<string>());
+        Assert.Equal("ledger-mismatch", (await ProblemAsync(unknown))["reasonCode"]!.GetValue<string>());
+        Assert.Equal("ledger-mismatch", (await ProblemAsync(sentOn))["reasonCode"]!.GetValue<string>());
+        Assert.Equal(before, hosts.Us.Seen.Count);
+    }
+
+    [Fact]
+    public async Task A_hub_sends_a_request_on_to_the_ledger_it_names()
+    {
+        var job = await EnqueueOnUsAsync();
+        var before = hosts.Us.Seen.Count;
+
+        using var read = await SendAsync(hosts.Hub, HttpMethod.Get, $"jobs/{job}", null, (Ledger, "us"));
+        using var cancel = await SendAsync(hosts.Hub, HttpMethod.Post, $"jobs/{job}/cancel", "{}", (Ledger, "us"), (Confirm, "true"));
+        using var theirs = await SendAsync(hosts.Hub, HttpMethod.Get, "capabilities", null, (Ledger, "us"));
+
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        Assert.Equal("us", Assert.Single(read.Headers.GetValues(Ledger)));
+        Assert.Equal(HttpStatusCode.OK, cancel.StatusCode);
+        Assert.Equal("us", JsonNode.Parse(await theirs.Content.ReadAsStringAsync(Ct))!["ledger"]!["ledgerName"]!.GetValue<string>());
+        Assert.Equal(
+            $"/acta/api/v1/jobs/{job},/acta/api/v1/jobs/{job}/cancel,/acta/api/v1/capabilities",
+            string.Join(',', hosts.Us.Seen.Skip(before).Select(seen => seen.RawTarget))
+        );
+    }
+
+    /// <summary>
     /// A cursor names the last ledger of its page, so a page ends on a ledger the caller is shown. Home's lines sort down,
     /// rd, us, wrong after its own ledger. Two to a page, the first page shows the caller nothing and is passed over, and
     /// the second is cut after rd where the caller may not read us: no cursor names a ledger left out.
@@ -832,6 +943,12 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
         public Listener HomeOff { get; private set; } = null!;
         public Listener HomePerm { get; private set; } = null!;
         public Listener HomeDash { get; private set; } = null!;
+
+        /// <summary>A host with the lines and no provider, mapped with the dashboard under a path base.</summary>
+        public Listener Hub { get; private set; } = null!;
+
+        /// <summary>The same hub mapped with the API alone.</summary>
+        public Listener HubApi { get; private set; } = null!;
         public Listener Redirector { get; private set; } = null!;
         public Listener Third { get; private set; } = null!;
         public HttpClient Client { get; } = new();
@@ -902,6 +1019,8 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
                     },
                 dashboardUnderPathBase: true
             );
+            Hub = await StartActaAsync(null, Lines, dashboardUnderPathBase: true);
+            HubApi = await StartActaAsync(null, Lines);
             HomePerm = await StartActaAsync(
                 "home",
                 Lines,
@@ -993,8 +1112,9 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
             return new Listener(app, new Uri(app.Urls.Single()), "/", null, seen);
         }
 
+        // A null ledger name starts a hub: the lines and no provider.
         private static async Task<Listener> StartActaAsync(
-            string ledgerName,
+            string? ledgerName,
             Action<IActaBuilder>? lines = null,
             Action<ActaEndpointOptions>? configure = null,
             Action<WebApplicationBuilder>? services = null,
@@ -1010,6 +1130,12 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Services.UseActa(j =>
             {
+                lines?.Invoke(j);
+                if (ledgerName is null)
+                {
+                    return;
+                }
+
                 j.UseSqlite(o =>
                 {
                     o.ConnectionString = new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString;
@@ -1018,7 +1144,6 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
                 });
                 j.OverrideNamespace<TestJobs.TestJobsManifest>(Namespace);
                 j.AddWorker<TestJobs.TestJobsManifest>(w => w.OwnerTeam = "test");
-                lines?.Invoke(j);
             });
             builder.Services.Configure<JobsOptions>(o =>
             {
@@ -1056,7 +1181,7 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
             Client.Dispose();
             UsClient?.Dispose();
             _down.Dispose();
-            Listener?[] all = [Home, HomeOff, HomePerm, HomeDash, Us, Redirector, Third];
+            Listener?[] all = [Home, HomeOff, HomePerm, HomeDash, Hub, HubApi, Us, Redirector, Third];
             foreach (var host in all.OfType<Listener>())
             {
                 await host.App.StopAsync(CancellationToken.None);

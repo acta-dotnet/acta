@@ -23,7 +23,8 @@ public static class ActaServiceCollectionExtensions
     /// Registers Acta core services and applies the builder callback. A durable provider must be
     /// selected inside the callback (<c>j.UseSqlServer(...)</c>, <c>j.UsePostgres(...)</c>, or the
     /// embedded single-node <c>j.UseSqlite(...)</c>); a missing provider fails fast with
-    /// <see cref="InvalidOperationException"/> on return.
+    /// <see cref="InvalidOperationException"/> on return. The one host that selects none is a hub: every
+    /// <c>AddLedger</c> line of its reaches a ledger by its API, and it runs no worker.
     /// </summary>
     public static IServiceCollection UseActa(this IServiceCollection services, Action<IActaBuilder> configure)
     {
@@ -42,23 +43,59 @@ public static class ActaServiceCollectionExtensions
         // provider extensions reject conflicts before adding their provider-specific graph; this final
         // check also protects internal/custom registrations that bypass those extensions.
         var providerRegistrations = ActaProviderRegistration.FindAll(services);
-        if (providerRegistrations.Count == 0)
+        // A hub: no provider, and a line that reaches a ledger by its API.
+        var hub = providerRegistrations.Count == 0 && builder.Ledgers.Values.Any(line => line.ApiUrl is not null);
+        if (providerRegistrations.Count == 0 && !hub)
         {
             throw new InvalidOperationException(
                 "UseActa requires a durable provider. Call j.UseSqlServer(...), j.UsePostgres(...), or j.UseSqlite(...) inside the configure callback."
             );
         }
-        if (providerRegistrations.Count != 1)
+        if (providerRegistrations.Count > 1)
         {
             throw new InvalidOperationException(
                 $"UseActa requires exactly one durable provider, but found {providerRegistrations.Count}: {string.Join(", ", providerRegistrations)}."
             );
         }
 
-        AddDeclared(services, builder);
-        AddHost(services, builder);
+        if (hub)
+        {
+            AddHub(services, builder);
+        }
+
+        AddDeclared(services, builder, hub);
+        AddHost(services, builder, hub);
 
         return services;
+    }
+
+    /// <summary>
+    /// What stands in for a provider on a hub: a session that refuses every call, and the provider options and SQL
+    /// catalog the operations take at construction and never read through to a database.
+    /// </summary>
+    private static void AddHub(IServiceCollection services, ActaBuilder builder)
+    {
+        const string Fix =
+            "Select the host's own provider with j.UseSqlServer(...), j.UsePostgres(...), or j.UseSqlite(...) inside the configure callback";
+        if (builder.Ledgers.Values.FirstOrDefault(line => line.Provider is not null) is { } byDatabase)
+        {
+            throw new InvalidOperationException(
+                $"AddLedger(\"{byDatabase.Name}\", ...) reaches a ledger by its database, and a host that selects no provider of its own "
+                    + $"reaches ledgers by their API alone. {Fix}, or give the line l.UseApi(url) and no provider."
+            );
+        }
+
+        if (builder.Workers is { Count: > 0 } workers)
+        {
+            throw new InvalidOperationException(
+                $"AddWorker for namespace {string.Join(", ", workers.Select(worker => $"'{worker.NamespaceName}'"))} needs a ledger to "
+                    + $"run its jobs from, and this host selects no provider. {Fix}, or run the worker in the application that owns its ledger."
+            );
+        }
+
+        services.AddSingleton<IDbSession, NoLedgerSession>();
+        services.AddSingleton(new SqlProviderOptions());
+        services.AddSingleton(new SqlResourceCatalog("none", schema: null));
     }
 
     /// <summary>Options and their validation, the wake transport, recovery, and the payload serializers.</summary>
@@ -311,7 +348,7 @@ public static class ActaServiceCollectionExtensions
     /// What the builder declared: alert channels and routing, the enqueue indexes and the JSON check of their types, the
     /// pipeline, the non-retryable exceptions, the workers, and outbox relays.
     /// </summary>
-    private static void AddDeclared(IServiceCollection services, ActaBuilder builder)
+    private static void AddDeclared(IServiceCollection services, ActaBuilder builder, bool hub)
     {
         var workers = builder.Workers;
         services.TryAddSingleton(new AlertChannelRegistry(workers));
@@ -353,7 +390,12 @@ public static class ActaServiceCollectionExtensions
         // Registered on every host, so IJobs.For answers a host with no peer by naming what is registered: nothing.
         var ledgers = builder.Ledgers;
         services.AddSingleton(sp => new PeerLedgers(sp, ledgers));
-        services.AddSingleton<IValidateOptions<SqlProviderOptions>>(new LedgerLinesValidator(ledgers));
+        if (!hub)
+        {
+            // The rules about the host's own ledger name, which a hub has none of.
+            services.AddSingleton<IValidateOptions<SqlProviderOptions>>(new LedgerLinesValidator(ledgers));
+        }
+
         services.TryAddSingleton(sp => new JobRequestRouting(sp.GetRequiredService<IJobPayloadSerializerRegistry>(), held));
 
         // The reflection-off JSON check of every job a worker runs or this container routes to. It rides JobsOptions
@@ -393,7 +435,7 @@ public static class ActaServiceCollectionExtensions
     }
 
     /// <summary>The process host: a CLI verb when the command line asks for one, else the worker host.</summary>
-    private static void AddHost(IServiceCollection services, ActaBuilder builder)
+    private static void AddHost(IServiceCollection services, ActaBuilder builder, bool hub)
     {
         // CLI mode: a process started as `myapp jobs <verb> ...` runs the verb and exits instead of
         // booting the worker. The swap replaces the worker host; WorkerRuntime singletons stay
@@ -407,18 +449,18 @@ public static class ActaServiceCollectionExtensions
 
             // A read verb's session opens the database read-only, so a read of a database nothing provisioned reports
             // it missing instead of creating an empty one.
-            if (CliCommandParser.TryParse(cliArgs, out var command, out _) && command.IsRead)
+            if (!hub && CliCommandParser.TryParse(cliArgs, out var command, out _) && command.IsRead)
             {
                 services
                     .AddOptions<SqlProviderOptions>()
                     .PostConfigure<ISqlDialect>(static (o, d) => o.ConnectionString = d.ReadOnlyConnectionString(o.ConnectionString));
             }
         }
-        else
+        else if (!hub)
         {
-            // The process host runs provider bootstrap once, then every worker's RunAsync; always
-            // registered so an enqueue-only process (no workers) still bootstraps the schema before any
-            // enqueue resolves.
+            // The process host runs provider bootstrap once, then every worker's RunAsync; registered on every host
+            // with a provider, so an enqueue-only process (no workers) still bootstraps the schema before any
+            // enqueue resolves. A hub has no schema to bootstrap and no worker to run.
             services.AddHostedService<WorkerRuntimeHost>();
         }
     }

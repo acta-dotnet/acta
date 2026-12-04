@@ -31,6 +31,8 @@ internal class UnreachableDatabase : DispatchProxy
             throw new TimeoutException("The database did not answer.");
         }
 
-        return returns.IsValueType && returns != typeof(void) ? Activator.CreateInstance(returns) : null;
+        // A value that may be null answers its inner default: a database that never answers is still one a provider reaches.
+        var value = Nullable.GetUnderlyingType(returns) ?? returns;
+        return value.IsValueType && value != typeof(void) ? Activator.CreateInstance(value) : null;
     }
 }

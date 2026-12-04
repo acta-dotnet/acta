@@ -229,6 +229,37 @@ public sealed class ScopePoliciesEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, await TwiceAsync("acta.read"));
     }
 
+    /// <summary>
+    /// A hub has no ledger of its own: a scope for any ledger opens its pages, its list and its capabilities, which hold
+    /// what the caller has on every ledger, and a request that names no ledger asks about none.
+    /// </summary>
+    [Fact]
+    public async Task A_hub_opens_to_a_scope_for_any_ledger_and_holds_none_itself()
+    {
+        var (app, client) = await StartAsync(hub: true);
+        await using var _ = app;
+        async Task<(HttpStatusCode Status, JsonNode? Body)> GetAsync(string path, string? ledger, string scope) =>
+            await SendAsync(client, HttpMethod.Get, path, ledger, $"scope={scope}");
+
+        var capabilities = await GetAsync("api/v1/capabilities", ledger: null, "acta.us.read");
+
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync("", ledger: null, "acta.us.read")).Status);
+        Assert.Equal(
+            "us",
+            Names(await GetAsync("api/v1/ledgers", ledger: null, "acta.us.read"), "items", item => item["ledgerName"]!.GetValue<string>())
+        );
+        Assert.Equal("", Names(capabilities, "permissions", held => held.GetValue<string>()));
+        Assert.Equal(
+            "acta.read,acta.control",
+            Names(await GetAsync("api/v1/capabilities", ledger: null, "acta.control"), "permissions", held => held.GetValue<string>())
+        );
+        Assert.Null(capabilities.Body!["provider"]);
+        Assert.Equal(HttpStatusCode.BadGateway, (await GetAsync("api/v1/jobs", "us", "acta.us.read")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("api/v1/jobs", ledger: null, "acta.us.read")).Status);
+        Assert.Equal("ledger-required", (await GetAsync("api/v1/jobs", ledger: null, "acta.read")).Body!["reasonCode"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync("", ledger: null, "jobs.read")).Status);
+    }
+
     /// <summary>A ledger with no name is held by a scope for every ledger alone, and its pages open to no other.</summary>
     [Fact]
     public async Task A_ledger_with_no_name_is_held_by_a_scope_for_every_ledger_alone()
@@ -268,12 +299,18 @@ public sealed class ScopePoliciesEndpointTests : IDisposable
         Assert.Equal(held, result.Succeeded);
     }
 
-    // The host eu, or one whose ledger has no name: permissions required, controls on, and the caller's claims taken
+    // The host eu, one whose ledger has no name, or a hub: permissions required, controls on, and the caller's claims taken
     // from a test header as type=value pairs.
-    private Task<(WebApplication App, HttpClient Client)> StartAsync(bool named = true)
+    private Task<(WebApplication App, HttpClient Client)> StartAsync(bool named = true, bool hub = false)
     {
         var fakes = new FakeOperations();
-        if (named)
+        if (hub)
+        {
+            fakes.Provider = null;
+            fakes.Ledger.Hub = true;
+            fakes.Ledger.Lines["us"] = _us.Url;
+        }
+        else if (named)
         {
             fakes.Ledger.Current = new GetLedgerResponse("eu", null, null);
             fakes.Ledger.Lines["us"] = _us.Url;

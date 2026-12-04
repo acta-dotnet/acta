@@ -88,12 +88,12 @@ public interface IActaBuilder
         where TException : Exception;
 
     /// <summary>
-    /// Registers a ledger that is not this host's own, under that ledger's name; its workers, deploys and migrations stay
-    /// with the application that owns it. <paramref name="configure"/> says how the host reaches it: by its database,
-    /// <c>l.UsePostgres(connectionString)</c>, which <see cref="IJobs.For"/> then enqueues into, reads and controls; by
-    /// its HTTP API, <c>l.UseApi("https://us.internal/acta/api")</c>, which the host's own HTTP API sends a request that
-    /// names the ledger on to; or both. Nothing connects at startup. A host with a <c>UseApi</c> line sets its own
-    /// <see cref="SqlProviderOptions.LedgerName"/>, and no line carries that name. The CLI serves the host's own ledger.
+    /// Registers a ledger that is not this host's own, under its name; its workers, deploys and migrations stay with its
+    /// owner. <paramref name="configure"/> says how the host reaches it: by its database, <c>l.UsePostgres(...)</c>, which
+    /// <see cref="IJobs.For"/> calls; by its HTTP API, <c>l.UseApi(url)</c>, which the host's HTTP API sends a request
+    /// that names the ledger on to; or both. A host with a <c>UseApi</c> line sets its own
+    /// <see cref="SqlProviderOptions.LedgerName"/>, and no line carries that name. A host with no provider is a hub: its
+    /// lines are <c>UseApi</c> alone, and it runs no worker. Nothing connects at startup; the CLI serves the host's ledger.
     /// </summary>
     IActaBuilder AddLedger(string name, Action<ILedgerBuilder> configure);
 }

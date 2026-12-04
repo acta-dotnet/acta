@@ -41,6 +41,13 @@ internal sealed class CliCommandHost(CliInvocation invocation, IServiceProvider 
     /// </summary>
     internal async Task<int> RunAsync(TextWriter output, TextWriter error, CancellationToken ct)
     {
+        // Every verb reads or writes the host's own ledger, so a hub refuses them all in one line, a mistyped one too.
+        if (services.GetService<SelectedProvider>() is null)
+        {
+            await error.WriteLineAsync(NoLedgerSession.Message);
+            return CliCommandRunner.ExitRejected;
+        }
+
         if (!CliCommandParser.TryParse(invocation.Args, out var command, out var parseError))
         {
             await error.WriteLineAsync(parseError);

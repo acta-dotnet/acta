@@ -525,6 +525,10 @@ public interface IJobs
     /// <summary>Cross-resource ledger reads (audit trail, overview, which ledger). See <see cref="ILedger"/>.</summary>
     ILedger Ledger { get; }
 
-    /// <summary>The durable provider backing this runtime (surfaced by the capabilities read).</summary>
-    DbProvider Provider { get; }
+    /// <summary>
+    /// The durable provider backing this runtime (surfaced by the capabilities read). Null on a hub, a host that selects
+    /// no provider and reaches other ledgers by their API: every call there that reads or writes the host's own ledger
+    /// throws <see cref="LedgerRequiredException"/>.
+    /// </summary>
+    DbProvider? Provider { get; }
 }

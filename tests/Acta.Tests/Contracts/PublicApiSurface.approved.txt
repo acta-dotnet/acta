@@ -1155,7 +1155,6 @@ interface Acta.IJobPayloadSerializerRegistry
 interface Acta.IJobPipelineBehavior
     System.Threading.Tasks.ValueTask<Acta.JobHandlerOutput> InvokeAsync(System.Object request, Acta.JobContext ctx, Acta.JobBehaviorDelegate next, System.Threading.CancellationToken ct)
 interface Acta.IJobs
-    Acta.DbProvider Provider { get; }
     Acta.IAlerts Alerts { get; }
     Acta.ICalendars Calendars { get; }
     Acta.IDefinitions Definitions { get; }
@@ -1168,6 +1167,7 @@ interface Acta.IJobs
     Acta.ITags Tags { get; }
     Acta.ITenants Tenants { get; }
     Acta.IWorkers Workers { get; }
+    System.Nullable<Acta.DbProvider> Provider { get; }
     System.Threading.Tasks.Task<Acta.CancelJobResponse> CancelAsync(Acta.JobLookup job, System.String? reasonMessage = null, System.Nullable<System.Int64> expectedVersion = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ClearJobSignalResponse> ClearSignalAsync(Acta.JobLookup job, System.String name, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueAsync(System.Data.Common.DbTransaction transaction, Acta.EnqueueJobRequest request, System.Threading.CancellationToken ct = default)
@@ -1739,6 +1739,8 @@ sealed class Acta.JsonJobPayloadSerializer : Acta.IJobPayloadSerializer
 static class Acta.KeySyntax
     static System.String Canonicalize(System.String value, System.String paramName, System.Int32 maxLength = 128)
 sealed class Acta.LedgerMismatchException : Acta.ActaException
+    .ctor(System.String message)
+sealed class Acta.LedgerRequiredException : Acta.ActaException
     .ctor(System.String message)
 sealed record Acta.ListAlertsItem
     .ctor(Acta.AlertRef AlertRef, System.Int64 AlertId, System.String JobNamespace, System.Nullable<System.Int64> JobId, System.Nullable<Acta.JobRef> JobRef, Acta.AlertSeverityCode Severity, Acta.AlertKindCode Kind, System.String Title, System.String Message, System.String ChannelName, System.Int32 OccurrenceCount, System.Nullable<System.DateTime> ResolvedAtUtc, Acta.AlertDeliveryStatusCode DeliveryStatus, System.Int32 RetryCount, System.Nullable<System.DateTime> RetryAfterUtc, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Nullable<System.DateTime> AcknowledgedAtUtc)

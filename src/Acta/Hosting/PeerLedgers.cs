@@ -18,6 +18,9 @@ internal sealed class PeerLedgers(IServiceProvider host, IReadOnlyDictionary<str
     /// <summary>Every <c>AddLedger</c> line of the host, by name.</summary>
     public IReadOnlyDictionary<string, LedgerBuilder> Lines => ledgers;
 
+    /// <summary>Whether the host is a hub, which has no ledger of its own to list or to read.</summary>
+    public bool Hub => host.GetService<SelectedProvider>() is null;
+
     /// <summary>The ledger operations of the host itself, which a peer's container reaches through here.</summary>
     public LedgerOperations Home => host.GetRequiredService<LedgerOperations>();
 
@@ -38,8 +41,9 @@ internal sealed class PeerLedgers(IServiceProvider host, IReadOnlyDictionary<str
         if (peer.Provider is null)
         {
             throw new InvalidOperationException(
-                $"Ledger '{name}' is registered with its API's URL only, and For calls a ledger's database. Add its provider to the line: "
-                    + $"AddLedger(\"{name}\", l => l.UseApi(...).UsePostgres(...)), or UseSqlServer(...) or UseSqlite(...)."
+                $"Ledger '{name}' is registered with its API's URL only, and For calls a ledger's database. On a host that selects a "
+                    + $"provider of its own, add the ledger's to the line: AddLedger(\"{name}\", l => l.UseApi(...).UsePostgres(...)), or "
+                    + "UseSqlServer(...) or UseSqlite(...)."
             );
         }
 

@@ -36,7 +36,6 @@ internal sealed class JobsOperations(
     ResetJobStateHandler resetJobState,
     ListJobsByRefHandler listJobsByRef,
     IDbSession session,
-    SelectedProvider provider,
     AlertsOperations alerts,
     CalendarsOperations calendars,
     DefinitionsOperations definitions,
@@ -47,7 +46,9 @@ internal sealed class JobsOperations(
     TagsOperations tags,
     TenantsOperations tenants,
     WorkersOperations workers,
-    PeerLedgers peers
+    PeerLedgers peers,
+    // A hub registers none.
+    SelectedProvider? provider = null
 ) : ActorOperations<JobsOperations>, IJobs
 {
     public async Task<JobHandle> EnqueueAsync(EnqueueJobRequest request, CancellationToken ct = default)
@@ -304,7 +305,7 @@ internal sealed class JobsOperations(
 
     public ILedger Ledger => ledger;
 
-    public DbProvider Provider => provider.Provider;
+    public DbProvider? Provider => provider?.Provider;
 
     /// <summary>
     /// Cancels the non-terminal descendants of a job its own handler cancelled, stamped as an ancestor's cancellation by

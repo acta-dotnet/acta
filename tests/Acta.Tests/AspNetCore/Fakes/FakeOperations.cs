@@ -30,7 +30,7 @@ internal sealed class FakeOperations
 
     public FakeOutbox Outbox => Jobs.Outbox;
 
-    public DbProvider Provider
+    public DbProvider? Provider
     {
         get => Jobs.Provider;
         set => Jobs.Provider = value;
