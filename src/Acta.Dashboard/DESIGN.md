@@ -81,7 +81,7 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 - A row's text starts at one edge: a disclosure's chevron hangs before its title, its hint follows the title, and an open section's heading stands where a title would. A disclosure's title is its section's heading, and the body under it repeats no heading of the same name, shown or hidden. On a narrow screen the edge is the frame's own: a section's content and a disclosure's chevron start there, and only a disclosure's title stands after its chevron. A disclosure inside a row's body is a ruled line of that body, not a second frame. The frame is not clipped, so a card that a row floats is never cut, and a summary's focus ring lies inside its row.
 - Show the entity name once as the page heading.
 - Put status, scope, and a compact reference directly under the heading.
-- Present the current state or problem before secondary facts, framed by a straight 2px vertical semantic rule rather than a boxed card. It stands on the canvas above the frame, never as a row of it.
+- Present the current state or problem before secondary facts, framed by a straight 2px vertical semantic rule rather than a boxed card. It stands on the canvas above the frame, never as a row of it. A page says its state there, once: the identity row above it names where the entity lives and its reference, and carries no badge for a status the block states. The block's heading carries the status in the word its list and filter use: a dead worker reads "Dead: the worker is offline".
 - Keep a relevant primary action beside the state when one applies.
 - Put secondary and destructive actions in a compact Actions menu in the page header. Preserve confirmations and audit-reason requirements.
 - Hide action controls that do not apply or that the operator cannot use. Once an operator could act on a page, keep its controls mounted, so a request refused by a revoked permission still shows its message.
@@ -123,7 +123,7 @@ Acta should feel calm, technically precise, modern, and readable. Focus is the d
 - Use the Focus single-page structure.
 - Show failure reasons, active waits, deadlines, blocked dependencies, and useful recovery actions near the top.
 - Say a job's state once. The status sentence names the wait and when it times out, so no line beneath it repeats them. In the lineage's child inspector a sentence that only repeats the badge beside it, such as "Succeeded.", is left out, and one that says more stays.
-- An executing job past its lease, whose worker stopped heartbeating, carries a "Lease lapsed" mark beside its status badge, in small text in the warning colour, so it does not pass for a live one until crash recovery reclaims it.
+- An executing job past its lease, whose worker stopped heartbeating, carries a "Lease lapsed" mark in its identity row, in small text in the warning colour, so it does not pass for a live one until crash recovery reclaims it.
 - Show a successful result prominently when one exists.
 - Collapse Activity, stored input and checkpoints, attached schedules, and technical details independently.
 - Keep execution history and timeline filters available within Activity.

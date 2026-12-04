@@ -86,12 +86,12 @@
   {:else if error}<div class="panel"><StateView {error} onRetry={() => detail.refetch()} /></div>
   {:else if alert}
     <section class="entity-summary" aria-label="Alert identity">
-      <SeverityBadge severity={alert.severity} /><span class="badge {bucket === 'resolved' ? 'ok' : bucket === 'acknowledged' ? 'held' : 'warn'}">{bucket === 'resolved' ? 'Resolved' : bucket === 'acknowledged' ? 'Acknowledged' : 'Open'}</span>
+      <SeverityBadge severity={alert.severity} />
       <a href={routes.namespace(alert.jobNamespace, { namespace: alert.jobNamespace })}>{alert.jobNamespace}</a><JobRef value={alert.alertRef} copy />
     </section>
     <section class="focus-state" style={'--tone:var(--' + (bucket === 'resolved' ? 'ok' : 'bad') + ')'} aria-label="What happened">
       <div class="focus-state-content">
-        <h2><Icon name={bucket === 'resolved' ? 'check' : 'warn'} />{bucket === 'resolved' ? 'Incident resolved' : bucket === 'acknowledged' ? 'Acknowledged and awaiting resolution' : 'Needs attention'}</h2>
+        <h2><Icon name={bucket === 'resolved' ? 'check' : 'warn'} />{bucket === 'resolved' ? 'Incident resolved' : bucket === 'acknowledged' ? 'Acknowledged and awaiting resolution' : 'Open and needs attention'}</h2>
         <p>{alert.message}</p>
         <div class="focus-facts"><span>Raised <RelativeTime value={alert.createdAtUtc} /></span><span><strong>{displayFormatter.number(alert.occurrenceCount)}</strong> {alert.occurrenceCount === 1 ? 'occurrence' : 'occurrences'}</span></div>
       </div>

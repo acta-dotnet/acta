@@ -211,14 +211,15 @@ describe('CalendarDetail archive', () => {
     expect(within(dialog).getByRole('button', { name: 'Archive calendar' })).toBeTruthy();
   });
 
-  it('is absent without a current version, which the header says in sentence case', async () => {
+  it('is absent without a current version, which the status says once', async () => {
     stubApi({ detail: () => detail(null), preview: { ...preview, currentVersion: null } });
 
     render(CalendarDetailHarness, { jobNamespace, calendarName });
     await screen.findByRole('button', { name: 'Publish version 2' });
 
     expect(screen.queryByRole('button', { name: 'Archive calendar' })).toBeNull();
-    expect(screen.getByText('No current version')).toBeTruthy();
+    // The identity row above the status carries no badge that says it again.
+    expect(screen.queryByText('No current version')).toBeNull();
     // The state says it in the warning tone: a bound schedule cannot be evaluated.
     expect(within(screen.getByRole('region', { name: 'Calendar status' })).getByRole('heading', { name: 'No version is current' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Calendar status' }).style.getPropertyValue('--tone')).toBe('var(--warn)');

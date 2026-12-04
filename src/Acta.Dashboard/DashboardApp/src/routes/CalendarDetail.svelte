@@ -353,7 +353,6 @@
     <section class="entity-summary calendar-summary" aria-label="Calendar identity">
       <div class="entity-meta mono">{scopeLabel} · {family?.role ?? draftRole}</div>
       {#if family && shownState}
-        {#if family.currentVersion !== null}<VersionStatus status="published" version={family.currentVersion} />{:else}<span class="badge no-current">No current version</span>{/if}
         {#if !shownState.shownIsCurrent}
           <span class="shown-note"><span class="dim">showing</span> <VersionStatus status={shownState.shownStatus} version={family.shownVersion} /></span>
         {/if}
@@ -581,7 +580,6 @@
   .calendar-summary .entity-meta { flex: 1 1 auto; min-width: 16ch; }
   .shown-note { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   /* A badge capitalizes its one word; this one is a phrase, so it reads in sentence case. */
-  .no-current { text-transform: none; }
   .definition-head {
     display: flex;
     flex-wrap: wrap;

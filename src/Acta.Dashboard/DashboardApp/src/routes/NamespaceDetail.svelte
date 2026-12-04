@@ -10,7 +10,6 @@
   import FocusDisclosure from '../components/FocusDisclosure.svelte';
   import Icon from '../components/Icon.svelte';
   import StateView from '../components/StateView.svelte';
-  import StatusBadge from '../components/StatusBadge.svelte';
   import ChangeHistory from '../components/ChangeHistory.svelte';
   import TagEditor from '../components/TagEditor.svelte';
   import ConfirmAction from '../components/ConfirmAction.svelte';
@@ -198,7 +197,6 @@
     </div>
   {:else}
     <section class="entity-summary" aria-label="Namespace identity">
-      <StatusBadge status={namespace.status} />
       <span class="entity-meta">Namespace</span>
     </section>
 

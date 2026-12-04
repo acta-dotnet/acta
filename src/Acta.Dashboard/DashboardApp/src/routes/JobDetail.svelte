@@ -12,7 +12,6 @@
   import DetailActions from '../components/DetailActions.svelte';
   import DetailLayout from '../components/DetailLayout.svelte';
   import FocusDisclosure from '../components/FocusDisclosure.svelte';
-  import StatusBadge from '../components/StatusBadge.svelte';
   import RelativeTime from '../components/RelativeTime.svelte';
   import SignalDrawer from '../components/SignalDrawer.svelte';
   import StateView from '../components/StateView.svelte';
@@ -203,7 +202,6 @@
     <div class="panel"><StateView error={errorMessage(detailQuery.error)} onRetry={() => detailQuery.refetch()} /></div>
   {:else if job && detail}
     <section class="entity-summary" aria-label="Job identity">
-      <StatusBadge status={job.status} />
       {#if job.leaseLapsed}<span class="lease-lapsed">Lease lapsed</span>{/if}
       <a href={routes.namespace(job.jobNamespace, { namespace: job.jobNamespace })}>{job.jobNamespace}</a>
       <JobRef value={job.jobRef} copy />

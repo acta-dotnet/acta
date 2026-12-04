@@ -10,7 +10,6 @@
   import FocusDisclosure from '../components/FocusDisclosure.svelte';
   import Icon from '../components/Icon.svelte';
   import StateView from '../components/StateView.svelte';
-  import ScheduleStatus from '../components/ScheduleStatus.svelte';
   import ScheduleControls from '../components/ScheduleControls.svelte';
   import RelativeTime from '../components/RelativeTime.svelte';
   import ChangeHistory from '../components/ChangeHistory.svelte';
@@ -157,11 +156,11 @@
   {#if loading || error || !schedule}
     <div class="panel"><StateView {loading} {error} loadingText="Loading schedule..." emptyText="Schedule not found." onRetry={() => detail.refetch()} /></div>
   {:else}
-    <section class="entity-summary" aria-label="Schedule identity"><ScheduleStatus status={schedule.status} /><a href={definitionHref}>{schedule.jobNamespace} / {schedule.jobName}</a></section>
+    <section class="entity-summary" aria-label="Schedule identity"><a href={definitionHref}>{schedule.jobNamespace} / {schedule.jobName}</a></section>
     {@const currentSchedule = schedule}
     <section class="focus-state" style={'--tone:var(--' + (currentSchedule.status === 'active' && !overdue ? 'ok' : 'warn') + ')'} aria-label="Schedule status">
       <div class="focus-state-content">
-        <h2><Icon name="calendar" />{currentSchedule.status === 'paused' ? 'Schedule paused' : currentSchedule.status === 'orphaned' ? 'Declaration removed' : overdue ? 'Overdue for evaluation' : 'Active and eligible to fire'}</h2>
+        <h2><Icon name="calendar" />{currentSchedule.status === 'paused' ? 'Schedule paused' : currentSchedule.status === 'orphaned' ? 'Orphaned: its declaration was removed' : overdue ? 'Overdue for evaluation' : 'Active and eligible to fire'}</h2>
         {#if overdue}<p>No live worker in this namespace has evaluated it since it fell due. When one does, its misfire strategy decides what fires.</p>{/if}
         <div class="focus-facts"><span>Next occurrence <strong><RelativeTime value={currentSchedule.nextOccurrenceAtUtc} /></strong></span>{#if currentSchedule.pausedUntilUtc}<span>Resumes <RelativeTime value={currentSchedule.pausedUntilUtc} /></span>{/if}</div>
       </div>

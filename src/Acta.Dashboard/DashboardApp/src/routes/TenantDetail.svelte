@@ -11,7 +11,6 @@
   import FocusDisclosure from '../components/FocusDisclosure.svelte';
   import Icon from '../components/Icon.svelte';
   import StateView from '../components/StateView.svelte';
-  import StatusBadge from '../components/StatusBadge.svelte';
   import ChangeHistory from '../components/ChangeHistory.svelte';
   import TagEditor from '../components/TagEditor.svelte';
   import ConfirmAction from '../components/ConfirmAction.svelte';
@@ -288,10 +287,9 @@
       <StateView {loading} {error} loadingText="Loading tenant..." emptyText="Tenant not found." onRetry={() => detail.refetch()} />
     </div>
   {:else}
-    <section class="entity-summary" aria-label="Tenant identity">
-      <StatusBadge status={tenant.status} />
-      {#if tenant.tenantName !== tenant.displayName}<span class="entity-meta mono">{tenant.tenantName}</span>{/if}
-    </section>
+    {#if tenant.tenantName !== tenant.displayName}
+      <section class="entity-summary" aria-label="Tenant identity"><span class="entity-meta mono">{tenant.tenantName}</span></section>
+    {/if}
 
     {@const currentTenant = tenant}
     <section class="focus-state" style={'--tone:var(--' + (currentTenant.status === 'active' ? 'ok' : 'warn') + ')'} aria-label="Current availability">
