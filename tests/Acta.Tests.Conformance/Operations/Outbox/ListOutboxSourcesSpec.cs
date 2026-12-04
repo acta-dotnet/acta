@@ -83,6 +83,6 @@ public sealed class ListOutboxSourcesSpec : OutboxRelayIntegrationBase
         );
         Assert.Contains("AddOutboxRelay", error.Message);
 
-        await Assert.ThrowsAsync<ArgumentException>(async () => await Outbox.RequeueAsync(TestNamespace, [], null, null, ct));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await Outbox.RequeueAsync(TestNamespace, [], null, ct));
     }
 }

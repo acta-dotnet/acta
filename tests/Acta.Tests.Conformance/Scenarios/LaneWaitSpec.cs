@@ -225,7 +225,7 @@ public sealed class LaneWaitSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         await using var connection = await Db.OpenConnectionAsync(ct);
         await using var blocker = await RowLockGate.HoldAsync(Db, connection, "jobs_state", "job_id", parked.JobId, ct);
         var definition = (await Jobs.Definitions.GetAsync(TestNamespace, "lane-defined", ct))!;
-        var retire = Jobs.Definitions.RetireAsync(TestNamespace, "lane-defined", definition.Version, "tester", "retired", ct);
+        var retire = Jobs.As("tester").Definitions.RetireAsync(TestNamespace, "lane-defined", definition.Version, "retired", ct);
         var passSql = Db.Provider == DbProvider.SqlServer ? "@p_pass_size" : "cancel_definition_jobs_slice";
         await LockWaitProbe.WaitAsync(Db, passSql, LockWait.Row, retire, blocker, ct);
         var completion = complete();

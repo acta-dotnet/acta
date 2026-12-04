@@ -7,7 +7,7 @@ namespace Acta.Tests.AspNetCore.Fakes;
 /// or a publication asks for, and an expected version of 999 is the stale one. Every other name applies, and every call is
 /// recorded.
 /// </summary>
-internal sealed class FakeCalendars : ICalendars
+internal sealed class FakeCalendars : ActingFake<FakeCalendars>, ICalendars
 {
     private static readonly DateTime At = new(2026, 6, 12, 9, 0, 0, DateTimeKind.Utc);
 
@@ -204,9 +204,8 @@ internal sealed class FakeCalendars : ICalendars
         string definition,
         long? expectedLatestVersion,
         string? reasonMessage,
-        string? actor,
         CancellationToken ct
-    ) => SaveDraft(calendar, role, definition, expectedLatestVersion, reasonMessage, actor, ct);
+    ) => SaveDraft(calendar, role, definition, expectedLatestVersion, reasonMessage, Actor, ct);
 
     Task<PreviewCalendarResponse?> ICalendars.PreviewAsync(
         CalendarLookup calendar,
@@ -223,17 +222,15 @@ internal sealed class FakeCalendars : ICalendars
         long? expectedCurrentVersion,
         OverdueDecisionCode overdue,
         string? reasonMessage,
-        string? actor,
         CancellationToken ct
-    ) => Publish(calendar, candidateVersion, expectedCurrentVersion, overdue, reasonMessage, actor, ct);
+    ) => Publish(calendar, candidateVersion, expectedCurrentVersion, overdue, reasonMessage, Actor, ct);
 
     Task<ArchiveCalendarResponse> ICalendars.ArchiveAsync(
         CalendarLookup calendar,
         long? expectedCurrentVersion,
         string? reasonMessage,
-        string? actor,
         CancellationToken ct
-    ) => Archive(calendar, expectedCurrentVersion, reasonMessage, actor, ct);
+    ) => Archive(calendar, expectedCurrentVersion, reasonMessage, Actor, ct);
 
     private static bool Known(CalendarLookup calendar, long version) => calendar.CalendarName != "missing" && version is 1 or 2;
 

@@ -28,9 +28,9 @@ public sealed class ResumeTenantSpec : ActaStorageTestBase<ConformanceFixture>
         var ct = TestContext.Current.CancellationToken;
         var key = Unique("adm-resume");
         var id = (await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(key, null, null, ct)).TenantId;
-        await Services.GetRequiredService<IJobs>().Tenants.SuspendAsync(key, null, "op-1", ct);
+        await Services.GetRequiredService<IJobs>().As("op-1").Tenants.SuspendAsync(key, null, ct);
 
-        var outcome = await Services.GetRequiredService<IJobs>().Tenants.ResumeAsync(key, "back", "op-1", ct);
+        var outcome = await Services.GetRequiredService<IJobs>().As("op-1").Tenants.ResumeAsync(key, "back", ct);
 
         Assert.Equal(ControlAction.Applied, outcome.Action);
         Assert.Equal(TenantStatusCode.Active, (await ReadTenantAsync(key, ct))!.Status);
@@ -44,7 +44,7 @@ public sealed class ResumeTenantSpec : ActaStorageTestBase<ConformanceFixture>
         var key = Unique("adm-resume-idem");
         var id = (await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(key, null, null, ct)).TenantId;
 
-        var outcome = await Services.GetRequiredService<IJobs>().Tenants.ResumeAsync(key, null, "op-1", ct);
+        var outcome = await Services.GetRequiredService<IJobs>().As("op-1").Tenants.ResumeAsync(key, null, ct);
 
         Assert.Equal(ControlAction.AlreadyInState, outcome.Action);
         Assert.Equal(0, await EventCountAsync(id, EventCode.TenantResumed, ct));

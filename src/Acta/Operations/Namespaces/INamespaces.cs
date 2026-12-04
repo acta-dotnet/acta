@@ -13,20 +13,10 @@ public interface INamespaces
     Task<ListNamespacesResponse> ListAsync(ListNamespacesQuery query, CancellationToken ct = default);
 
     /// <summary>Suspend a namespace by name (status-only, idempotent). Emits namespace.suspended.</summary>
-    Task<SuspendNamespaceResponse> SuspendAsync(
-        string jobNamespace,
-        string? reasonMessage = null,
-        string? actor = null,
-        CancellationToken ct = default
-    );
+    Task<SuspendNamespaceResponse> SuspendAsync(string jobNamespace, string? reasonMessage = null, CancellationToken ct = default);
 
     /// <summary>Resume a suspended namespace by name (status-only, idempotent). Emits namespace.resumed.</summary>
-    Task<ResumeNamespaceResponse> ResumeAsync(
-        string jobNamespace,
-        string? reasonMessage = null,
-        string? actor = null,
-        CancellationToken ct = default
-    );
+    Task<ResumeNamespaceResponse> ResumeAsync(string jobNamespace, string? reasonMessage = null, CancellationToken ct = default);
 
     /// <summary>
     /// Update a namespace owner team / description with a version CAS. Null clears the field. Emits namespace.updated.
@@ -39,7 +29,6 @@ public interface INamespaces
         string? ownerTeam,
         string? description,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
     );
 }

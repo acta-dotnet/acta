@@ -6,7 +6,7 @@ namespace Acta.Tests.AspNetCore.Fakes;
 /// that is no namespace name throws the name validation error production throws, a namespace of "missing" reports not
 /// found, and "rejected" a pending-command rejection.
 /// </summary>
-internal sealed class FakeOutbox : IOutbox
+internal sealed class FakeOutbox : ActingFake<FakeOutbox>, IOutbox
 {
     public static readonly JobRef QuarantinedId = new(Guid.Parse("00000000-0000-0000-0000-00000000000a"));
 
@@ -62,18 +62,16 @@ internal sealed class FakeOutbox : IOutbox
         string jobNamespace,
         IReadOnlyList<JobRef>? jobRefs,
         string? reasonMessage,
-        string? actor,
         CancellationToken ct
-    ) => Requeue(jobNamespace, jobRefs, reasonMessage, actor, ct);
+    ) => Requeue(jobNamespace, jobRefs, reasonMessage, Actor, ct);
 
     Task<DiscardOutboxResponse> IOutbox.DiscardAsync(
         string jobNamespace,
         IReadOnlyList<JobRef>? jobRefs,
         bool all,
         string? reasonMessage,
-        string? actor,
         CancellationToken ct
-    ) => Discard(jobNamespace, jobRefs, all, reasonMessage, actor, ct);
+    ) => Discard(jobNamespace, jobRefs, all, reasonMessage, Actor, ct);
 
     private static readonly ListOutboxSourcesItem Billing = new(
         "billing",

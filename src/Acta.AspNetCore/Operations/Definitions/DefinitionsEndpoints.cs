@@ -113,7 +113,6 @@ internal static class DefinitionsEndpoints
                         ?? throw new InvalidControlException("Invalid definition overrides.", "expectedVersion is required."),
                     call.Body.Overrides ?? throw new InvalidControlException("Invalid definition overrides.", "overrides is required."),
                     call.ReasonMessage,
-                    call.Actor,
                     call.Ct
                 )
         );
@@ -132,7 +131,6 @@ internal static class DefinitionsEndpoints
                     key.Name,
                     call.Body!.ExpectedVersion ?? throw new InvalidControlException("Invalid request.", "expectedVersion is required."),
                     call.ReasonMessage,
-                    call.Actor,
                     call.Ct
                 ),
             bodyRequired: true

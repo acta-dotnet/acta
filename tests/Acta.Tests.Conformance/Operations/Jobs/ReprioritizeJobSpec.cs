@@ -30,7 +30,7 @@ public sealed class ReprioritizeJobSpec : ActaRuntimeTestBase<ConformanceFixture
         );
         var before = await ReadJobAsync(enqueued.JobId, ct);
 
-        var result = await Jobs.ReprioritizeAsync(enqueued, JobPriorityCode.Critical, "ops", "spec-actor", ct: ct);
+        var result = await Jobs.As("spec-actor").ReprioritizeAsync(enqueued, JobPriorityCode.Critical, "ops", ct: ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
         Assert.Equal(JobStatusCode.Ready, result.Status);

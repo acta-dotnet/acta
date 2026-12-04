@@ -72,7 +72,7 @@ internal static class NamespacesEndpoints
             "Invalid namespace name.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Name,
-            static (call, name) => call.Jobs.Namespaces.SuspendAsync(name, call.ReasonMessage, call.Actor, call.Ct)
+            static (call, name) => call.Jobs.Namespaces.SuspendAsync(name, call.ReasonMessage, call.Ct)
         );
         controls.MapCommand(
             "/namespaces/{jobNamespace}/resume",
@@ -83,7 +83,7 @@ internal static class NamespacesEndpoints
             "Invalid namespace name.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Name,
-            static (call, name) => call.Jobs.Namespaces.ResumeAsync(name, call.ReasonMessage, call.Actor, call.Ct)
+            static (call, name) => call.Jobs.Namespaces.ResumeAsync(name, call.ReasonMessage, call.Ct)
         );
         // A stale ExpectedVersion is 409 carrying the row's current version, so the caller retries without a re-read.
         controls.MapUpdate(
@@ -108,7 +108,6 @@ internal static class NamespacesEndpoints
                     body.OwnerTeam,
                     body.Description,
                     call.ReasonMessage,
-                    call.Actor,
                     call.Ct
                 );
             }

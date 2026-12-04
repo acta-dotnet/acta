@@ -13,7 +13,7 @@ internal sealed class OutboxOperations(
     GetOutboxSignalHandler getOutboxSignal,
     PlanOutboxSignalHandler planOutboxSignal,
     ConsumeOutboxSignalHandler consumeOutboxSignal
-) : IOutbox
+) : ActorOperations<OutboxOperations>, IOutbox
 {
     public Task<ListOutboxSourcesResponse> ListSourcesAsync(ListOutboxSourcesQuery query, CancellationToken ct = default) =>
         listOutboxSources.HandleAsync(query, ct);
@@ -25,18 +25,16 @@ internal sealed class OutboxOperations(
         string jobNamespace,
         IReadOnlyList<JobRef>? jobRefs = null,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
-    ) => requeueOutbox.HandleAsync(new RequeueOutboxCommand(jobNamespace, jobRefs, reasonMessage, actor), ct);
+    ) => requeueOutbox.HandleAsync(new RequeueOutboxCommand(jobNamespace, jobRefs, reasonMessage, Actor), ct);
 
     public Task<DiscardOutboxResponse> DiscardAsync(
         string jobNamespace,
         IReadOnlyList<JobRef>? jobRefs = null,
         bool all = false,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
-    ) => discardOutbox.HandleAsync(new DiscardOutboxCommand(jobNamespace, jobRefs, all, reasonMessage, actor), ct);
+    ) => discardOutbox.HandleAsync(new DiscardOutboxCommand(jobNamespace, jobRefs, all, reasonMessage, Actor), ct);
 
     /// <summary>Reads the slot's pending command under <paramref name="name"/>, or null when the inbox holds none under that name.</summary>
     internal Task<GetOutboxSignalResponse?> GetOutboxSignalAsync(long slotJobId, string name, CancellationToken ct) =>

@@ -51,7 +51,7 @@ public sealed class ListTenantsSpec : ActaStorageTestBase<ConformanceFixture>
         await Tenants.RegisterAsync(key, null, "Acme Corp", ct);
 
         // Bump the row version off its default so a broken projection cannot pass by reading a stray 0.
-        var suspended = await Tenants.SuspendAsync(key, null, null, ct);
+        var suspended = await Tenants.SuspendAsync(key, null, ct);
         Assert.Equal(ControlAction.Applied, suspended.Action);
         Assert.NotNull(suspended.Version);
 

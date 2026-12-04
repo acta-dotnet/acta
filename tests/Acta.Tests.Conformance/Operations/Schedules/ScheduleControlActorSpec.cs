@@ -13,7 +13,7 @@ namespace Acta.Tests.Conformance.Operations.Schedules;
     "schedule.actor",
     "A schedule verb records its operator as the event's actor",
     Area = "Scheduling",
-    Contract = "The operator a schedule verb names is its event's actor, byte-identical on every provider, and the event's details name no actor."
+    Contract = "The operator a schedule verb acts as is its event's actor, byte-identical on every provider, and the event's details name no actor."
 )]
 public sealed class ScheduleControlActorSpec : ActaStorageTestBase<ConformanceFixture>
 {
@@ -63,11 +63,12 @@ public sealed class ScheduleControlActorSpec : ActaStorageTestBase<ConformanceFi
             Assert.Equal(ControlAction.Applied, (await Schedules.PauseAsync(schedule, ct: ct)).Action);
         }
 
+        var acting = Services.GetRequiredService<IJobs>().As(Operator).Schedules;
         var action = verb switch
         {
-            "pause" => (await Schedules.PauseAsync(schedule, reasonMessage: "why", actor: Operator, ct: ct)).Action,
-            "resume" => (await Schedules.ResumeAsync(schedule, reasonMessage: "why", actor: Operator, ct: ct)).Action,
-            _ => (await Schedules.TriggerAsync(schedule, reasonMessage: "why", actor: Operator, ct: ct)).Action,
+            "pause" => (await acting.PauseAsync(schedule, reasonMessage: "why", ct: ct)).Action,
+            "resume" => (await acting.ResumeAsync(schedule, reasonMessage: "why", ct: ct)).Action,
+            _ => (await acting.TriggerAsync(schedule, reasonMessage: "why", ct: ct)).Action,
         };
 
         Assert.Equal(ControlAction.Applied, action);

@@ -15,7 +15,7 @@ internal sealed class CalendarsOperations(
     ListCurrentCalendarsHandler listCurrentCalendars,
     GetCalendarVersionHandler getCalendarVersion,
     CalendarSources sources
-) : ICalendars
+) : ActorOperations<CalendarsOperations>, ICalendars
 {
     public Task<ListCalendarsResponse> ListAsync(ListCalendarsQuery query, CancellationToken ct = default) =>
         listCalendars.HandleAsync(query, ct);
@@ -35,11 +35,10 @@ internal sealed class CalendarsOperations(
         string definition,
         long? expectedLatestVersion = null,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
     ) =>
         saveCalendarDraft.HandleAsync(
-            new SaveCalendarDraftCommand(calendar, role, definition, expectedLatestVersion, reasonMessage, actor),
+            new SaveCalendarDraftCommand(calendar, role, definition, expectedLatestVersion, reasonMessage, Actor),
             ct
         );
 
@@ -58,11 +57,10 @@ internal sealed class CalendarsOperations(
         long? expectedCurrentVersion = null,
         OverdueDecisionCode overdue = OverdueDecisionCode.Refuse,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
     ) =>
         publishCalendar.HandleAsync(
-            new PublishCalendarCommand(calendar, candidateVersion, expectedCurrentVersion, overdue, reasonMessage, actor),
+            new PublishCalendarCommand(calendar, candidateVersion, expectedCurrentVersion, overdue, reasonMessage, Actor),
             ct
         );
 
@@ -70,9 +68,8 @@ internal sealed class CalendarsOperations(
         CalendarLookup calendar,
         long? expectedCurrentVersion = null,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
-    ) => archiveCalendar.HandleAsync(new ArchiveCalendarCommand(calendar, expectedCurrentVersion, reasonMessage, actor), ct);
+    ) => archiveCalendar.HandleAsync(new ArchiveCalendarCommand(calendar, expectedCurrentVersion, reasonMessage, Actor), ct);
 
     /// <summary>The source of <paramref name="timing"/>, its calendar names resolved now.</summary>
     internal Task<ScheduleSource> SourceAsync(int namespaceId, ScheduleTiming timing, CancellationToken ct) =>

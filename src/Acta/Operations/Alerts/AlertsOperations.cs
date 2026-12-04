@@ -14,7 +14,7 @@ internal sealed class AlertsOperations(
     GetAlertFloorHandler getAlertFloor,
     ListPoisonAlertEventsHandler listPoisonAlertEvents,
     GetAlertRefByDeduplicationKeyHandler getAlertRefByDeduplicationKey
-) : IAlerts
+) : ActorOperations<AlertsOperations>, IAlerts
 {
     /// <summary>The namespace's open alert holding the canonical key, which a handler's resolve by key resolves.</summary>
     internal async Task<AlertRef?> GetAlertRefByDeduplicationKeyAsync(int namespaceId, string deduplicationKey, CancellationToken ct) =>
@@ -36,16 +36,11 @@ internal sealed class AlertsOperations(
     public Task<AcknowledgeAlertResponse> AcknowledgeAsync(
         AlertRef alertRef,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
-    ) => acknowledgeAlert.HandleAsync(new AcknowledgeAlertCommand(alertRef, reasonMessage, actor), ct);
+    ) => acknowledgeAlert.HandleAsync(new AcknowledgeAlertCommand(alertRef, reasonMessage, Actor), ct);
 
-    public Task<ResolveAlertResponse> ResolveAsync(
-        AlertRef alertRef,
-        string? reasonMessage = null,
-        string? actor = null,
-        CancellationToken ct = default
-    ) => resolveAlert.HandleAsync(new ResolveAlertCommand(alertRef, reasonMessage, actor), ct);
+    public Task<ResolveAlertResponse> ResolveAsync(AlertRef alertRef, string? reasonMessage = null, CancellationToken ct = default) =>
+        resolveAlert.HandleAsync(new ResolveAlertCommand(alertRef, reasonMessage, Actor), ct);
 
     public Task<ListAlertsResponse> ListAsync(ListAlertsQuery query, CancellationToken ct = default) => listAlerts.HandleAsync(query, ct);
 

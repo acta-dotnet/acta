@@ -583,6 +583,11 @@ public sealed partial class OperationsIndexTests
         {
             MemberAccessExpressionSyntax inner => inner.Name.Identifier.Text,
             IdentifierNameSyntax plain => plain.Identifier.Text,
+            // jobs.As(actor).CancelAsync(...) is a call on jobs.
+            InvocationExpressionSyntax
+            {
+                Expression: MemberAccessExpressionSyntax { Name.Identifier.Text: "As", Expression: IdentifierNameSyntax acting }
+            } => acting.Identifier.Text,
             _ => null,
         };
         var matches = facadeMethods

@@ -163,7 +163,7 @@ internal static class JobsEndpoints
             "Invalid request.",
             [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
-            static (call, job) => call.Jobs.PauseAsync(job, call.ReasonMessage, call.Actor, call.Body?.ExpectedVersion, call.Ct)
+            static (call, job) => call.Jobs.PauseAsync(job, call.ReasonMessage, call.Body?.ExpectedVersion, call.Ct)
         );
         controls.MapCommand(
             "/jobs/{jobRef}/resume",
@@ -174,7 +174,7 @@ internal static class JobsEndpoints
             "Invalid request.",
             [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
-            static (call, job) => call.Jobs.ResumeAsync(job, call.ReasonMessage, call.Actor, call.Body?.ExpectedVersion, call.Ct)
+            static (call, job) => call.Jobs.ResumeAsync(job, call.ReasonMessage, call.Body?.ExpectedVersion, call.Ct)
         );
         controls.MapCommand(
             "/jobs/{jobRef}/restart",
@@ -185,7 +185,7 @@ internal static class JobsEndpoints
             "Invalid request.",
             [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
-            static (call, job) => call.Jobs.RestartAsync(job, call.ReasonMessage, call.Actor, call.Body?.ExpectedVersion, call.Ct)
+            static (call, job) => call.Jobs.RestartAsync(job, call.ReasonMessage, call.Body?.ExpectedVersion, call.Ct)
         );
         controls.MapCommand(
             "/jobs/{jobRef}/cancel",
@@ -196,7 +196,7 @@ internal static class JobsEndpoints
             "Invalid request.",
             [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
-            static (call, job) => call.Jobs.CancelAsync(job, call.ReasonMessage, call.Actor, call.Body?.ExpectedVersion, call.Ct)
+            static (call, job) => call.Jobs.CancelAsync(job, call.ReasonMessage, call.Body?.ExpectedVersion, call.Ct)
         );
         controls.MapCommand(
             "/jobs/{jobRef}/reschedule",
@@ -216,7 +216,6 @@ internal static class JobsEndpoints
                             : throw new InvalidControlException("Invalid request.", "nextRunAtUtc must be an instant, or omitted for now.")
                         : null,
                     call.ReasonMessage,
-                    call.Actor,
                     call.Body?.ExpectedVersion,
                     call.Ct
                 ),
@@ -232,7 +231,7 @@ internal static class JobsEndpoints
             [StatusCodes.Status200OK, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             RouteKeys.Job,
             static (call, job) =>
-                call.Jobs.ReprioritizeAsync(job, call.Body!.Priority, call.ReasonMessage, call.Actor, call.Body.ExpectedVersion, call.Ct),
+                call.Jobs.ReprioritizeAsync(job, call.Body!.Priority, call.ReasonMessage, call.Body.ExpectedVersion, call.Ct),
             bodyRequired: true
         );
     }

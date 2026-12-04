@@ -131,7 +131,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
         await Fixture.SeedOutboxRowAsync(SourceTable, malformed);
         await RunRelayPassAsync(ct);
         var address = new JobRef(malformed.JobRef, LedgerName);
-        Assert.Equal(ControlAction.Accepted, (await Jobs.Outbox.RequeueAsync(TestNamespace, [address], "fixed", "op-1", ct)).Action);
+        Assert.Equal(ControlAction.Accepted, (await Jobs.As("op-1").Outbox.RequeueAsync(TestNamespace, [address], "fixed", ct)).Action);
         strays.AddRange(await StraysAsync("the parked requeue", ct));
         await RunRelayPassAsync(ct);
         strays.AddRange(await StraysAsync("the requeue", ct));
@@ -143,7 +143,7 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
 
         // An acknowledge by address, and a trigger whose root's ref is minted for it.
         var incident = (await Jobs.Alerts.ListAsync(new ListAlertsQuery(Job: failed.JobRef), ct)).Items[0];
-        var acknowledged = await Jobs.Alerts.AcknowledgeAsync(incident.AlertRef, "seen", "op-1", ct);
+        var acknowledged = await Jobs.As("op-1").Alerts.AcknowledgeAsync(incident.AlertRef, "seen", ct);
         Assert.Equal(ControlAction.Applied, acknowledged.Action);
         var triggered = await Jobs.Schedules.TriggerAsync(new ScheduleLookup(TestNamespace, "named-ledger-scheduled", "daily"), ct: ct);
         Assert.Equal(ControlAction.Applied, triggered.Action);
@@ -213,11 +213,11 @@ public sealed partial class NamedLedgerStoresBareRefsSpec : ActaRuntimeTestBase<
         var version = (await Jobs.Namespaces.GetAsync(TestNamespace, ct))!.Version;
         Assert.Equal(
             ControlAction.Applied,
-            (await Jobs.Namespaces.UpdateAsync(TestNamespace, version, "team-a", null, null, "op-1", ct)).Action
+            (await Jobs.As("op-1").Namespaces.UpdateAsync(TestNamespace, version, "team-a", null, null, ct)).Action
         );
         var tenantName = Unique("named-tenant");
         var tenantId = (await Jobs.Tenants.RegisterAsync(tenantName, null, null, ct)).TenantId;
-        Assert.Equal(ControlAction.Applied, (await Jobs.Tenants.SuspendAsync(tenantName, "hold", "op-1", ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.As("op-1").Tenants.SuspendAsync(tenantName, "hold", ct)).Action);
         var definition = await Jobs.Definitions.GetAsync(TestNamespace, "echo", ct);
         var overrides = new DefinitionPolicyOverrides(MaxAttempts: 3);
         Assert.Equal(

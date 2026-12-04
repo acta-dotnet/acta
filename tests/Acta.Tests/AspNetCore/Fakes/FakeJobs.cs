@@ -8,7 +8,7 @@ namespace Acta.Tests.AspNetCore.Fakes;
 /// rejected. An expectedVersion other than <see cref="CurrentJobVersion"/> conflicts. The job list is
 /// <see cref="ListedJob"/> alone, and records the query it was bound to. The other groups are the fakes named for them.
 /// </summary>
-internal sealed class FakeJobs : IJobs
+internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 {
     /// <summary>Ref of the job the fakes know (internal id 42).</summary>
     public static readonly JobRef FoundJobRef = new(Guid.Parse("00000000-0000-0000-0000-000000000042"));
@@ -249,23 +249,25 @@ internal sealed class FakeJobs : IJobs
 
     ILedger IJobs.Ledger => Ledger;
 
-    ISchedules IJobs.Schedules => Schedules;
+    ISchedules IJobs.Schedules => Schedules.As(Actor);
 
-    ICalendars IJobs.Calendars => Calendars;
+    ICalendars IJobs.Calendars => Calendars.As(Actor);
 
-    IDefinitions IJobs.Definitions => Definitions;
+    IDefinitions IJobs.Definitions => Definitions.As(Actor);
 
     IWorkers IJobs.Workers => Workers;
 
-    IAlerts IJobs.Alerts => Alerts;
+    IAlerts IJobs.Alerts => Alerts.As(Actor);
 
-    ITenants IJobs.Tenants => Tenants;
+    ITenants IJobs.Tenants => Tenants.As(Actor);
 
-    INamespaces IJobs.Namespaces => Namespaces;
+    INamespaces IJobs.Namespaces => Namespaces.As(Actor);
 
     ITags IJobs.Tags => Tags;
 
-    IOutbox IJobs.Outbox => Outbox;
+    IOutbox IJobs.Outbox => Outbox.As(Actor);
+
+    IJobs IJobs.As(string? actor) => As(actor);
 
     Task<GetJobResponse?> IJobs.GetAsync(JobLookup job, CancellationToken ct) => Get(job, ct);
 
@@ -300,75 +302,47 @@ internal sealed class FakeJobs : IJobs
         return new JobHandle(this, enqueued.JobId, enqueued.JobRef, enqueued.Action);
     }
 
-    Task<PauseJobResponse> IJobs.PauseAsync(
-        JobLookup job,
-        string? reasonMessage,
-        string? actor,
-        long? expectedVersion,
-        CancellationToken ct
-    ) => Pause(job, reasonMessage, actor, expectedVersion, ct);
+    Task<PauseJobResponse> IJobs.PauseAsync(JobLookup job, string? reasonMessage, long? expectedVersion, CancellationToken ct) =>
+        Pause(job, reasonMessage, Actor, expectedVersion, ct);
 
-    Task<ResumeJobResponse> IJobs.ResumeAsync(
-        JobLookup job,
-        string? reasonMessage,
-        string? actor,
-        long? expectedVersion,
-        CancellationToken ct
-    ) => Resume(job, reasonMessage, actor, expectedVersion, ct);
+    Task<ResumeJobResponse> IJobs.ResumeAsync(JobLookup job, string? reasonMessage, long? expectedVersion, CancellationToken ct) =>
+        Resume(job, reasonMessage, Actor, expectedVersion, ct);
 
-    Task<RestartJobResponse> IJobs.RestartAsync(
-        JobLookup job,
-        string? reasonMessage,
-        string? actor,
-        long? expectedVersion,
-        CancellationToken ct
-    ) => Restart(job, reasonMessage, actor, expectedVersion, ct);
+    Task<RestartJobResponse> IJobs.RestartAsync(JobLookup job, string? reasonMessage, long? expectedVersion, CancellationToken ct) =>
+        Restart(job, reasonMessage, Actor, expectedVersion, ct);
 
-    Task<CancelJobResponse> IJobs.CancelAsync(
-        JobLookup job,
-        string? reasonMessage,
-        string? actor,
-        long? expectedVersion,
-        CancellationToken ct
-    ) => Cancel(job, reasonMessage, actor, expectedVersion, ct);
+    Task<CancelJobResponse> IJobs.CancelAsync(JobLookup job, string? reasonMessage, long? expectedVersion, CancellationToken ct) =>
+        Cancel(job, reasonMessage, Actor, expectedVersion, ct);
 
     Task<RescheduleJobResponse> IJobs.RescheduleAsync(
         JobLookup job,
         DateTimeOffset? nextRunAtUtc,
         string? reasonMessage,
-        string? actor,
         long? expectedVersion,
         CancellationToken ct
-    ) => Reschedule(job, nextRunAtUtc?.UtcDateTime, reasonMessage, actor, expectedVersion, ct);
+    ) => Reschedule(job, nextRunAtUtc?.UtcDateTime, reasonMessage, Actor, expectedVersion, ct);
 
     Task<ReprioritizeJobResponse> IJobs.ReprioritizeAsync(
         JobLookup job,
         JobPriorityCode priority,
         string? reasonMessage,
-        string? actor,
         long? expectedVersion,
         CancellationToken ct
-    ) => Reprioritize(job, priority, reasonMessage, actor, expectedVersion, ct);
+    ) => Reprioritize(job, priority, reasonMessage, Actor, expectedVersion, ct);
 
     Task<UpdateJobInputResponse> IJobs.UpdateInputAsync(
         JobLookup job,
         JobPayload input,
         string? reasonMessage,
-        string? actor,
         long? expectedVersion,
         CancellationToken ct
-    ) => UpdateInput(job, input, reasonMessage, actor, ct);
+    ) => UpdateInput(job, input, reasonMessage, Actor, ct);
 
-    Task<RaiseJobSignalResponse> IJobs.RaiseSignalAsync(
-        JobLookup job,
-        string name,
-        JobPayload value,
-        string? actor,
-        CancellationToken ct
-    ) => RaiseSignal(job, name, value, actor, ct);
+    Task<RaiseJobSignalResponse> IJobs.RaiseSignalAsync(JobLookup job, string name, JobPayload value, CancellationToken ct) =>
+        RaiseSignal(job, name, value, Actor, ct);
 
-    Task<ClearJobSignalResponse> IJobs.ClearSignalAsync(JobLookup job, string name, string? actor, CancellationToken ct) =>
-        ClearSignal(job, name, actor, ct);
+    Task<ClearJobSignalResponse> IJobs.ClearSignalAsync(JobLookup job, string name, CancellationToken ct) =>
+        ClearSignal(job, name, Actor, ct);
 
     Task<GetJobStatusResponse?> IJobs.GetStatusAsync(JobLookup job, CancellationToken ct) => throw new NotSupportedException();
 
@@ -383,7 +357,7 @@ internal sealed class FakeJobs : IJobs
     Task<TResult?> IJobs.GetStepResultOrDefaultAsync<TResult>(JobLookup job, string name, CancellationToken ct)
         where TResult : default => throw new NotSupportedException();
 
-    Task<RaiseJobSignalResponse> IJobs.RaiseSignalAsync<T>(JobLookup job, string name, T value, string? actor, CancellationToken ct) =>
+    Task<RaiseJobSignalResponse> IJobs.RaiseSignalAsync<T>(JobLookup job, string name, T value, CancellationToken ct) =>
         throw new NotSupportedException();
 
     Task<JobHandle> IJobs.EnqueueAsync<TInput>(TInput input, Action<JobEnqueueOptionsBuilder>? configure, CancellationToken ct) =>

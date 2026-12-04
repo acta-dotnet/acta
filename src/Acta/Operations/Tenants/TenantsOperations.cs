@@ -9,7 +9,7 @@ internal sealed class TenantsOperations(
     ResumeTenantHandler resumeTenant,
     UpdateTenantHandler updateTenant,
     GetTenantNameHandler getTenantName
-) : ITenants
+) : ActorOperations<TenantsOperations>, ITenants
 {
     public Task<RegisterTenantResponse> RegisterAsync(
         string tenantName,
@@ -24,19 +24,11 @@ internal sealed class TenantsOperations(
     public Task<ListTenantsResponse> ListAsync(ListTenantsQuery query, CancellationToken ct = default) =>
         listTenants.HandleAsync(query, ct);
 
-    public Task<SuspendTenantResponse> SuspendAsync(
-        string tenantName,
-        string? reasonMessage = null,
-        string? actor = null,
-        CancellationToken ct = default
-    ) => suspendTenant.HandleAsync(new SuspendTenantCommand(tenantName, reasonMessage, actor), ct);
+    public Task<SuspendTenantResponse> SuspendAsync(string tenantName, string? reasonMessage = null, CancellationToken ct = default) =>
+        suspendTenant.HandleAsync(new SuspendTenantCommand(tenantName, reasonMessage, Actor), ct);
 
-    public Task<ResumeTenantResponse> ResumeAsync(
-        string tenantName,
-        string? reasonMessage = null,
-        string? actor = null,
-        CancellationToken ct = default
-    ) => resumeTenant.HandleAsync(new ResumeTenantCommand(tenantName, reasonMessage, actor), ct);
+    public Task<ResumeTenantResponse> ResumeAsync(string tenantName, string? reasonMessage = null, CancellationToken ct = default) =>
+        resumeTenant.HandleAsync(new ResumeTenantCommand(tenantName, reasonMessage, Actor), ct);
 
     public Task<UpdateTenantResponse> UpdateAsync(
         string tenantName,
@@ -44,9 +36,8 @@ internal sealed class TenantsOperations(
         string? displayName,
         string? description,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
-    ) => updateTenant.HandleAsync(new UpdateTenantCommand(tenantName, expectedVersion, displayName, description, reasonMessage, actor), ct);
+    ) => updateTenant.HandleAsync(new UpdateTenantCommand(tenantName, expectedVersion, displayName, description, reasonMessage, Actor), ct);
 
     /// <summary>
     /// The name of the tenant with this id, null when no tenant has it. Known names are cached for the process lifetime:

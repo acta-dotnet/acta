@@ -45,7 +45,6 @@ public interface ICalendars
         string definition,
         long? expectedLatestVersion = null,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
     );
 
@@ -79,7 +78,6 @@ public interface ICalendars
         long? expectedCurrentVersion = null,
         OverdueDecisionCode overdue = OverdueDecisionCode.Refuse,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
     );
 
@@ -87,13 +85,12 @@ public interface ICalendars
     /// Archives the family's current version, after which the family has no current version until another is published.
     /// NotFound when the family has no current version; VersionConflict when <paramref name="expectedCurrentVersion"/> is given
     /// and the current version is another; Rejected while a live schedule of an active definition names the family in its scope,
-    /// answering how many do. Applied records <c>calendar.archived</c> with <paramref name="reasonMessage"/> and <paramref name="actor"/>.
+    /// answering how many do. Applied records <c>calendar.archived</c> with <paramref name="reasonMessage"/>.
     /// </summary>
     Task<ArchiveCalendarResponse> ArchiveAsync(
         CalendarLookup calendar,
         long? expectedCurrentVersion = null,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
     );
 }

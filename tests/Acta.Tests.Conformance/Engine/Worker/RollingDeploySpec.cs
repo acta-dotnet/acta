@@ -188,14 +188,8 @@ public sealed class RollingDeploySpec : ActaRuntimeTestBase<ConformanceFixture, 
         // --- 5. The stranded row waits until an operator says so. Retiring the definition the fleet
         // no longer carries is what clears it, and it closes the definition to new work too.
         var newOnlyDefinition = await ReadDefinitionAsync(NewJob, ct);
-        var retire = await Jobs.Definitions.RetireAsync(
-            TestNamespace,
-            NewJob,
-            newOnlyDefinition.Version,
-            "rollback-operator",
-            "rolled back",
-            ct
-        );
+        var retire = await Jobs.As("rollback-operator")
+            .Definitions.RetireAsync(TestNamespace, NewJob, newOnlyDefinition.Version, "rolled back", ct);
         Assert.Equal(ControlAction.Applied, retire.Action);
 
         Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(strandedNew.JobId, ct)).Status);

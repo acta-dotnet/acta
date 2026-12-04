@@ -61,7 +61,7 @@ public sealed class FinishedJobNextRunSpec : ActaRuntimeTestBase<ConformanceFixt
 
         var definition = await Jobs.Definitions.GetAsync(TestNamespace, "add-numbers", ct);
         Assert.NotNull(definition);
-        var retired = await Jobs.Definitions.RetireAsync(TestNamespace, "add-numbers", definition!.Version, "gone", "spec", ct);
+        var retired = await Jobs.As("spec").Definitions.RetireAsync(TestNamespace, "add-numbers", definition!.Version, "gone", ct);
         Assert.Equal(ControlAction.Applied, retired.Action);
 
         await AssertFinishedAsync(delayed.JobId, JobStatusCode.Cancelled, ct);

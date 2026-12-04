@@ -31,13 +31,8 @@ internal sealed class Primer(IJobs jobs, LearnLab lab, CheckoutLabScenario scena
         );
         await ShowSplitStateAsync("The append-mostly job row and hot jobs_state row start together", checkout.JobId, ct);
 
-        var release = await jobs.RescheduleAsync(
-            checkout,
-            DateTime.UnixEpoch,
-            "release the HERO 201 enqueue snapshot",
-            "how-to-201",
-            ct: ct
-        );
+        var release = await jobs.As("how-to-201")
+            .RescheduleAsync(checkout, DateTime.UnixEpoch, "release the HERO 201 enqueue snapshot", ct: ct);
         if (release.Action != ControlAction.Applied)
         {
             throw new InvalidOperationException($"Could not release checkout {checkout.JobRef}: {release.Action}.");

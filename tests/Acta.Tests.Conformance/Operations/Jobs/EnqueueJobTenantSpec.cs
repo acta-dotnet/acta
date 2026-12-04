@@ -93,7 +93,7 @@ public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixtur
         var (db, dialect) = Store();
         var name = Unique("ten-off");
         await Jobs.Tenants.RegisterAsync(name, null, null, ct);
-        await Jobs.Tenants.SuspendAsync(name, null, null, ct);
+        await Jobs.Tenants.SuspendAsync(name, null, ct);
         var before = await CountJobsAsync(ct);
 
         // A second benign row keeps this on the batch routine (single-row lists route to EnqueueJob).

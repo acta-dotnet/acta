@@ -342,25 +342,31 @@ public interface IJobs
     Task<(bool Found, TResult? Value)> TryGetResultAsync<TResult>(JobLookup job, CancellationToken ct = default);
 
     /// <summary>
+    /// These operations as <paramref name="actor"/>, the operator's identity, such as the authenticated principal's name:
+    /// every control verb called on the answer, on its group doors (<see cref="Schedules"/>, <see cref="Tenants"/> and the
+    /// rest) and on a handle it gives out records that operator on its event. This object is left as it was, so the
+    /// <see cref="IJobs"/> an application injects records no operator. A verb cuts the name to 128 characters and refuses
+    /// one that holds a control character.
+    /// </summary>
+    IJobs As(string? actor);
+
+    /// <summary>
     /// Cancel the job identified by <paramref name="job"/>: any non-terminal status moves to <c>Cancelled</c>, and the cancel cascades
     /// to its non-terminal descendants (event reason <c>parent-cancelled</c>), running to the end when <paramref name="ct"/> stops the
     /// wait for it. <paramref name="reasonMessage"/> is the message of the job.cancelled event, written at every recording level (a
-    /// descendant's only at Audit), and <paramref name="actor"/> is its actor, the operator identity (the authenticated principal name;
-    /// null when unknown). A Cancelled job is <see cref="ControlAction.AlreadyInState"/> and left as it is, its descendants walked again;
+    /// descendant's only at Audit). A Cancelled job is <see cref="ControlAction.AlreadyInState"/> and left as it is, its descendants walked again;
     /// a Succeeded or Failed job is <see cref="ControlAction.Rejected"/>; a missing job is <see cref="ControlAction.NotFound"/>.
     /// </summary>
     Task<CancelJobResponse> CancelAsync(
         JobLookup job,
         string? reasonMessage = null,
-        string? actor = null,
         long? expectedVersion = null,
         CancellationToken ct = default
     );
 
     /// <summary>
     /// Pause the job identified by <paramref name="job"/>: a job at or before <c>Ready</c> moves to <c>Paused</c>.
-    /// <paramref name="reasonMessage"/> is the audit event's message and <paramref name="actor"/> is recorded on it as the
-    /// operator identity (the authenticated principal name; null when unknown). A Paused job is
+    /// <paramref name="reasonMessage"/> is the audit event's message. A Paused job is
     /// <see cref="ControlAction.AlreadyInState"/> and is left as it is; a running or terminal job is
     /// <see cref="ControlAction.Rejected"/>. <see cref="ResumeAsync"/> is the way out: back to <c>Ready</c> at its kept next run
     /// (now if it was waiting), while <see cref="RescheduleAsync"/> re-arms it at a new instant.
@@ -368,7 +374,6 @@ public interface IJobs
     Task<PauseJobResponse> PauseAsync(
         JobLookup job,
         string? reasonMessage = null,
-        string? actor = null,
         long? expectedVersion = null,
         CancellationToken ct = default
     );
@@ -378,13 +383,11 @@ public interface IJobs
     /// kept, or now when that has passed or the job was paused while <c>Suspended</c> on a signal or child wait, so its handler
     /// sees a signal raised meanwhile or suspends again until the wait's timeout. A paused permanent job with no firing
     /// outstanding returns to <c>Idle</c>; <see cref="RescheduleAsync"/> with no instant runs a job now. <paramref name="reasonMessage"/>
-    /// is the audit event's message and <paramref name="actor"/> is recorded on it as the operator identity (e.g. the authenticated
-    /// principal name); null when unknown. A non-paused job is <see cref="ControlAction.Rejected"/>.
+    /// is the audit event's message. A non-paused job is <see cref="ControlAction.Rejected"/>.
     /// </summary>
     Task<ResumeJobResponse> ResumeAsync(
         JobLookup job,
         string? reasonMessage = null,
-        string? actor = null,
         long? expectedVersion = null,
         CancellationToken ct = default
     );
@@ -394,13 +397,12 @@ public interface IJobs
     /// to run now, with the failure budget reset, the retention deadline cleared, and the attempt counter unchanged; a
     /// permanent job returns to <c>Idle</c>, and is rejected while a firing is outstanding. Succeeded steps are kept and
     /// failed ones cleared, so a failed at-most-once body runs again: reconcile it first. <paramref name="reasonMessage"/>
-    /// and <paramref name="actor"/> go on the audit event. A laned job restarts in place under its lane's lock, Blocked
+    /// goes on the audit event. A laned job restarts in place under its lane's lock, Blocked
     /// while another member runs or an older one is unfinished, then runs first, since promotion takes the lowest id.
     /// </summary>
     Task<RestartJobResponse> RestartAsync(
         JobLookup job,
         string? reasonMessage = null,
-        string? actor = null,
         long? expectedVersion = null,
         CancellationToken ct = default
     );
@@ -411,13 +413,12 @@ public interface IJobs
     /// re-armed Ready so the new instant actually fires); an in-flight or terminal row is rejected. An <c>Idle</c>
     /// permanent job, or a Paused one with no firing outstanding, takes a manual firing at the instant, as a schedule
     /// trigger admits one, and returns to <c>Idle</c> when it settles; a retired definition's permanent job is rejected. Audited as
-    /// job.rescheduled with <paramref name="reasonMessage"/> and <paramref name="actor"/> (the operator; null when unknown).
+    /// job.rescheduled with <paramref name="reasonMessage"/>.
     /// </summary>
     Task<RescheduleJobResponse> RescheduleAsync(
         JobLookup job,
         DateTimeOffset? nextRunAtUtc = null,
         string? reasonMessage = null,
-        string? actor = null,
         long? expectedVersion = null,
         CancellationToken ct = default
     );
@@ -426,15 +427,12 @@ public interface IJobs
     /// Change the claim priority of the job identified by <paramref name="job"/>: any non-terminal
     /// row (including in-flight) accepts <paramref name="priority"/>, which affects only its next
     /// claim; status and cursor are unchanged. A terminal job is <see cref="ControlAction.Rejected"/>.
-    /// The transition is audited (job.reprioritized); <paramref name="reasonMessage"/> is the audit event's message
-    /// and <paramref name="actor"/> is recorded on it as the operator
-    /// identity (e.g. the authenticated principal name); null when unknown.
+    /// The transition is audited (job.reprioritized); <paramref name="reasonMessage"/> is the audit event's message.
     /// </summary>
     Task<ReprioritizeJobResponse> ReprioritizeAsync(
         JobLookup job,
         JobPriorityCode priority,
         string? reasonMessage = null,
-        string? actor = null,
         long? expectedVersion = null,
         CancellationToken ct = default
     );
@@ -444,31 +442,23 @@ public interface IJobs
     /// a handler may already have read it, compare-and-set on <paramref name="expectedVersion"/> when given; the outcomes
     /// are on <see cref="UpdateJobInputResponse.Action"/>. Completed steps keep what they computed from the old input, so a
     /// restart replays them, and a recompute is a new job. The event (<c>job.input-updated</c>) carries the previous
-    /// payload's format and byte count, never the payload, beside <paramref name="reasonMessage"/> and <paramref name="actor"/>.
+    /// payload's format and byte count, never the payload, beside <paramref name="reasonMessage"/>.
     /// </summary>
     Task<UpdateJobInputResponse> UpdateInputAsync(
         JobLookup job,
         JobPayload input,
         string? reasonMessage = null,
-        string? actor = null,
         long? expectedVersion = null,
         CancellationToken ct = default
     );
 
     /// <summary>
     /// Typed-payload variant of
-    /// <see cref="RaiseSignalAsync(JobLookup, string, JobPayload, string?, CancellationToken)"/>. <paramref name="value"/> is
+    /// <see cref="RaiseSignalAsync(JobLookup, string, JobPayload, CancellationToken)"/>. <paramref name="value"/> is
     /// JSON-serialized and stored on the signal; a handler reads it via
-    /// <c>ctx.WaitSignalAsync&lt;T&gt;(name)</c>. <paramref name="actor"/> is recorded on the audit event
-    /// as the operator identity (e.g. the authenticated principal name); null when unknown.
+    /// <c>ctx.WaitSignalAsync&lt;T&gt;(name)</c>.
     /// </summary>
-    Task<RaiseJobSignalResponse> RaiseSignalAsync<T>(
-        JobLookup job,
-        string name,
-        T value,
-        string? actor = null,
-        CancellationToken ct = default
-    );
+    Task<RaiseJobSignalResponse> RaiseSignalAsync<T>(JobLookup job, string name, T value, CancellationToken ct = default);
 
     /// <summary>
     /// Raises the signal with a pre-formed payload: stores
@@ -476,47 +466,23 @@ public interface IJobs
     /// <c>ctx.WaitSignalAsync&lt;T&gt;(name)</c>; <see cref="JobPayload.None"/> raises a presence-only signal. A raise that
     /// comes before the handler reaches its wait is stored, and the wait takes it when it comes. The HTTP
     /// signal endpoint uses it to pass a request body through as JSON without binding the handler's type.
-    /// <paramref name="actor"/> is recorded on the audit event as the operator identity; null when unknown.
     /// </summary>
-    Task<RaiseJobSignalResponse> RaiseSignalAsync(
-        JobLookup job,
-        string name,
-        JobPayload value,
-        string? actor = null,
-        CancellationToken ct = default
-    );
-
-    /// <summary>
-    /// Convenience overload of <see cref="RaiseSignalAsync{T}(JobLookup, string, T, string?, CancellationToken)"/>:
-    /// <paramref name="ct"/> takes the fourth position when no <c>actor</c> is recorded, instead of requiring the named
-    /// <c>ct: ct</c> form. Equivalent to <c>actor: null</c>.
-    /// </summary>
-    Task<RaiseJobSignalResponse> RaiseSignalAsync<T>(JobLookup job, string name, T value, CancellationToken ct) =>
-        RaiseSignalAsync(job, name, value, actor: null, ct);
-
-    /// <summary>
-    /// Convenience overload of <see cref="RaiseSignalAsync(JobLookup, string, JobPayload, string?, CancellationToken)"/>:
-    /// <paramref name="ct"/> takes the fourth position when no <c>actor</c> is recorded, instead of requiring the named
-    /// <c>ct: ct</c> form. Equivalent to <c>actor: null</c>.
-    /// </summary>
-    Task<RaiseJobSignalResponse> RaiseSignalAsync(JobLookup job, string name, JobPayload value, CancellationToken ct) =>
-        RaiseSignalAsync(job, name, value, actor: null, ct);
+    Task<RaiseJobSignalResponse> RaiseSignalAsync(JobLookup job, string name, JobPayload value, CancellationToken ct = default);
 
     /// <summary>
     /// Raises the signal with no value, for a wait that only needs to hear that something happened: the short form of
-    /// <see cref="RaiseSignalAsync(JobLookup, string, JobPayload, string?, CancellationToken)"/> with
-    /// <see cref="JobPayload.None"/> and no <c>actor</c>.
+    /// <see cref="RaiseSignalAsync(JobLookup, string, JobPayload, CancellationToken)"/> with
+    /// <see cref="JobPayload.None"/>.
     /// </summary>
     Task<RaiseJobSignalResponse> RaiseSignalAsync(JobLookup job, string name, CancellationToken ct = default) =>
-        RaiseSignalAsync(job, name, JobPayload.None, actor: null, ct);
+        RaiseSignalAsync(job, name, JobPayload.None, ct);
 
     /// <summary>
     /// Clears the signal <paramref name="name"/> from a finished job, or from a permanent job between firings, so its
     /// next wait for the signal waits again. To give a finished job's signal a new value, clear it, restart the job, then
     /// raise it. A system job keeps its signals: the clear answers Rejected with reason <c>system-job</c>.
-    /// <paramref name="actor"/> is recorded on the audit event as the operator identity; null when unknown.
     /// </summary>
-    Task<ClearJobSignalResponse> ClearSignalAsync(JobLookup job, string name, string? actor = null, CancellationToken ct = default);
+    Task<ClearJobSignalResponse> ClearSignalAsync(JobLookup job, string name, CancellationToken ct = default);
 
     /// <summary>Schedules domain (get/list/pause/resume/trigger/preview). See <see cref="ISchedules"/>.</summary>
     ISchedules Schedules { get; }

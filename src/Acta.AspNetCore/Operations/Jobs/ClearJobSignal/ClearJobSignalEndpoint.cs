@@ -35,8 +35,7 @@ internal static class ClearJobSignalEndpoint
                         return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid signal name.", ex.Message);
                     }
 
-                    // Operator identity for the audit trail comes from the authenticated principal.
-                    var result = await jobs.ClearSignalAsync(JobLookup.ByRef(parsed), signalName, http.User?.Identity?.Name, ct);
+                    var result = await jobs.AsOperator(http).ClearSignalAsync(JobLookup.ByRef(parsed), signalName, ct);
                     return RouteTable.Control(result);
                 }
             )

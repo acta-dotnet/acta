@@ -1,5 +1,6 @@
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Acta.Tests.Conformance.Operations.Calendars;
@@ -42,7 +43,7 @@ public sealed class ArchiveCalendarSpec : ActaStorageTestBase<ConformanceFixture
         await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, CalendarTestOps.AvailabilityDefinition, 0, ct: ct);
         await CalendarTestOps.PublishAsync(Db, TestNamespaceId, calendar.CalendarName, 1, ct);
 
-        var archived = await Calendars.ArchiveAsync(calendar, 1, "retired", "op-1", ct);
+        var archived = await Services.GetRequiredService<IJobs>().As("op-1").Calendars.ArchiveAsync(calendar, 1, "retired", ct);
 
         Assert.Equal((ControlAction.Applied, 1, 0), (archived.Action, archived.Version, archived.DependentCount));
         var read = await Calendars.GetAsync(calendar, ct: ct);
@@ -73,7 +74,10 @@ public sealed class ArchiveCalendarSpec : ActaStorageTestBase<ConformanceFixture
         await Calendars.SaveDraftAsync(calendar, CalendarRoleCode.Availability, revised, ct: ct);
         Assert.Equal(ControlAction.Applied, (await Calendars.PublishAsync(calendar, 2, ct: ct)).Action);
 
-        var archived = await Calendars.ArchiveAsync(calendar, reasonMessage: "retired", actor: "op-1", ct: ct);
+        var archived = await Services
+            .GetRequiredService<IJobs>()
+            .As("op-1")
+            .Calendars.ArchiveAsync(calendar, reasonMessage: "retired", ct: ct);
         var again = await Calendars.ArchiveAsync(calendar, ct: ct);
 
         Assert.Equal((ControlAction.Applied, 2, 0), (archived.Action, archived.Version, archived.DependentCount));

@@ -30,7 +30,7 @@ public sealed class GetNamespaceSpec : ActaStorageTestBase<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         // Distinct non-null fields and a bumped version, so a broken projection cannot pass on a stray null or 0.
-        var updated = await Namespaces().UpdateAsync(TestNamespace, await VersionAsync(ct), "platform-team", "detail read", null, null, ct);
+        var updated = await Namespaces().UpdateAsync(TestNamespace, await VersionAsync(ct), "platform-team", "detail read", null, ct);
 
         var row = await GetNamespace().HandleAsync(new GetNamespaceQuery(TestNamespace), ct);
         var listed = (await Namespaces().ListAsync(new ListNamespacesQuery(NameContains: TestNamespace), ct)).Items.Single(r =>
@@ -66,7 +66,7 @@ public sealed class GetNamespaceSpec : ActaStorageTestBase<ConformanceFixture>
     public async Task Suspended_namespace_resolves()
     {
         var ct = TestContext.Current.CancellationToken;
-        await Namespaces().SuspendAsync(TestNamespace, null, null, ct);
+        await Namespaces().SuspendAsync(TestNamespace, null, ct);
 
         var row = await GetNamespace().HandleAsync(new GetNamespaceQuery(TestNamespace), ct);
 

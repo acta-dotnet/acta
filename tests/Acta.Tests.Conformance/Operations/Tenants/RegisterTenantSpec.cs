@@ -86,7 +86,7 @@ public sealed class RegisterTenantSpec : ActaStorageTestBase<ConformanceFixture>
         var key = Unique("tenant-stays-suspended");
 
         var id = (await Tenants().RegisterAsync(key, null, null, ct)).TenantId;
-        await Tenants().SuspendAsync(key, "hold", null, ct);
+        await Tenants().SuspendAsync(key, "hold", ct);
         var suspended = await ReadAsync(key, ct);
 
         var again = (await Tenants().RegisterAsync(key, "New Name", "new-desc", ct)).TenantId;

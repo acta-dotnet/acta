@@ -102,7 +102,7 @@ public sealed class RescheduleSlotFiringSpec : ActaRuntimeTestBase<ConformanceFi
         var slotId = await ScheduleTestOps.SlotIdAsync(Db, TestNamespace, RescheduleSlotManifest.JobName, ct);
         Assert.Equal(JobStatusCode.Idle, (await ReadJobAsync(slotId, ct)).Status);
 
-        var result = await Jobs.RescheduleAsync(JobLookup.ById(slotId), reasonMessage: "run now", actor: "ops", ct: ct);
+        var result = await Jobs.As("ops").RescheduleAsync(JobLookup.ById(slotId), reasonMessage: "run now", ct: ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
         Assert.Equal(JobStatusCode.Ready, result.Status);

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Acta.Tests.Conformance.Operations.Calendars;
@@ -26,15 +27,17 @@ public sealed class SaveCalendarDraftSpec : ActaStorageTestBase<ConformanceFixtu
         var ct = TestContext.Current.CancellationToken;
         var name = Unique("office-hours");
 
-        var saved = await Calendars.SaveDraftAsync(
-            new CalendarLookup(TestNamespace, name),
-            CalendarRoleCode.Availability,
-            CalendarTestOps.AvailabilityDefinition,
-            0,
-            "first cut",
-            "op-1",
-            ct
-        );
+        var saved = await Services
+            .GetRequiredService<IJobs>()
+            .As("op-1")
+            .Calendars.SaveDraftAsync(
+                new CalendarLookup(TestNamespace, name),
+                CalendarRoleCode.Availability,
+                CalendarTestOps.AvailabilityDefinition,
+                0,
+                "first cut",
+                ct
+            );
 
         Assert.Equal(ControlAction.Applied, saved.Action);
         Assert.Equal(1, saved.Version);

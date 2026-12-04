@@ -54,25 +54,20 @@ public sealed partial class PublicApiContractTests
         Assert.Equal(File.ReadAllText(path).ReplaceLineEndings("\n"), actual.ReplaceLineEndings("\n"));
     }
 
-    // Both are optional string?s, so a verb that takes them the other way round compiles every
-    // positional call and files the reason as the actor; only one order across the surface is safe.
+    // The operator is named once, through IJobs.As. A verb that took one too would be a second way to say it, and an
+    // optional string? beside reasonMessage lets a positional call file its reason as the actor.
     [Fact]
-    public void Every_operator_verb_takes_the_reason_before_the_actor()
+    public void Only_As_takes_an_actor()
     {
-        var swapped = ShippedAssemblies
+        var taking = ShippedAssemblies
             .Select(file => Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, file)))
             .SelectMany(a => a.GetExportedTypes())
             .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
-            .Where(m =>
-            {
-                var names = m.GetParameters().Select(p => p.Name).ToList();
-                var reason = names.IndexOf("reasonMessage");
-                return reason >= 0 && names.Contains("actor") && names.IndexOf("actor") != reason + 1;
-            })
+            .Where(m => m.GetParameters().Any(p => p.Name == "actor"))
             .Select(m => $"{m.DeclaringType!.FullName}.{m.Name}")
             .ToList();
 
-        Assert.Empty(swapped);
+        Assert.Equal(["Acta.IJobs.As"], taking);
     }
 
     private static string RenderSurface()

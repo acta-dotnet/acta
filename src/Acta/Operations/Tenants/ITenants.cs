@@ -27,20 +27,10 @@ public interface ITenants
     Task<ListTenantsResponse> ListAsync(ListTenantsQuery query, CancellationToken ct = default);
 
     /// <summary>Suspend a registered tenant by name (status-only, idempotent). Emits tenant.suspended.</summary>
-    Task<SuspendTenantResponse> SuspendAsync(
-        string tenantName,
-        string? reasonMessage = null,
-        string? actor = null,
-        CancellationToken ct = default
-    );
+    Task<SuspendTenantResponse> SuspendAsync(string tenantName, string? reasonMessage = null, CancellationToken ct = default);
 
     /// <summary>Resume a suspended tenant by name (status-only, idempotent). Emits tenant.resumed.</summary>
-    Task<ResumeTenantResponse> ResumeAsync(
-        string tenantName,
-        string? reasonMessage = null,
-        string? actor = null,
-        CancellationToken ct = default
-    );
+    Task<ResumeTenantResponse> ResumeAsync(string tenantName, string? reasonMessage = null, CancellationToken ct = default);
 
     /// <summary>Update a tenant display name / description with a version CAS. Null clears the field. Emits tenant.updated.</summary>
     Task<UpdateTenantResponse> UpdateAsync(
@@ -49,7 +39,6 @@ public interface ITenants
         string? displayName,
         string? description,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
     );
 }

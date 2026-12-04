@@ -30,7 +30,7 @@ public sealed class RaiseJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture,
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal-typed", JobPayload.None), ct);
         var payload = JobPayload.Json(new ReviewDecision(true, "ship it"));
 
-        var raise = await Jobs.RaiseSignalAsync(enqueued, "review", payload, actor: "Jože Kovač", ct: ct);
+        var raise = await Jobs.As("Jože Kovač").RaiseSignalAsync(enqueued, "review", payload, ct: ct);
 
         Assert.Equal(ControlAction.Applied, raise.Action);
         Assert.Equal(JobStatusCode.Ready, raise.Status);

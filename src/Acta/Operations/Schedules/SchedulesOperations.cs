@@ -16,7 +16,7 @@ internal sealed class SchedulesOperations(
     ListDueSchedulesHandler listDueSchedules,
     GetScheduleHorizonHandler getScheduleHorizon,
     AdmitScheduleFiringsHandler admitScheduleFirings
-) : ISchedules
+) : ActorOperations<SchedulesOperations>, ISchedules
 {
     public Task<GetScheduleResponse?> GetAsync(ScheduleLookup schedule, CancellationToken ct = default) =>
         getSchedule.HandleAsync(new GetScheduleQuery(schedule), ct);
@@ -25,23 +25,20 @@ internal sealed class SchedulesOperations(
         ScheduleLookup schedule,
         DateTimeOffset? untilUtc = null,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
-    ) => pauseSchedule.HandleAsync(new PauseScheduleCommand(schedule, untilUtc?.UtcDateTime, reasonMessage, actor), ct);
+    ) => pauseSchedule.HandleAsync(new PauseScheduleCommand(schedule, untilUtc?.UtcDateTime, reasonMessage, Actor), ct);
 
     public Task<ResumeScheduleResponse> ResumeAsync(
         ScheduleLookup schedule,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
-    ) => resumeSchedule.HandleAsync(new ResumeScheduleCommand(schedule, reasonMessage, actor), ct);
+    ) => resumeSchedule.HandleAsync(new ResumeScheduleCommand(schedule, reasonMessage, Actor), ct);
 
     public Task<TriggerScheduleResponse> TriggerAsync(
         ScheduleLookup schedule,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
-    ) => triggerSchedule.HandleAsync(new TriggerScheduleCommand(schedule, reasonMessage, actor), ct);
+    ) => triggerSchedule.HandleAsync(new TriggerScheduleCommand(schedule, reasonMessage, Actor), ct);
 
     public Task<ListSchedulesResponse> ListAsync(ListSchedulesQuery query, CancellationToken ct = default) =>
         listSchedules.HandleAsync(query, ct);

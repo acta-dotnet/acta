@@ -12,7 +12,7 @@ internal sealed class DefinitionsOperations(
     GetDefinitionInputTemplateHandler getDefinitionInputTemplate,
     RegisterDefinitionsHandler registerDefinitions,
     ListDefinitionContractsHandler listDefinitionContracts
-) : IDefinitions
+) : ActorOperations<DefinitionsOperations>, IDefinitions
 {
     public Task<UpdateDefinitionOverridesResponse> UpdateOverridesAsync(
         string jobNamespace,
@@ -20,11 +20,10 @@ internal sealed class DefinitionsOperations(
         long expectedVersion,
         DefinitionPolicyOverrides overrides,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
     ) =>
         updateDefinitionOverrides.HandleAsync(
-            new UpdateDefinitionOverridesCommand(jobNamespace, jobName, expectedVersion, overrides, reasonMessage, actor),
+            new UpdateDefinitionOverridesCommand(jobNamespace, jobName, expectedVersion, overrides, reasonMessage, Actor),
             ct
         );
 
@@ -33,9 +32,8 @@ internal sealed class DefinitionsOperations(
         string jobName,
         long expectedVersion,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
-    ) => retireDefinition.HandleAsync(new RetireDefinitionCommand(jobNamespace, jobName, expectedVersion, reasonMessage, actor), ct);
+    ) => retireDefinition.HandleAsync(new RetireDefinitionCommand(jobNamespace, jobName, expectedVersion, reasonMessage, Actor), ct);
 
     public Task<GetDefinitionResponse?> GetAsync(string jobNamespace, string jobName, CancellationToken ct = default) =>
         getDefinition.HandleAsync(new GetDefinitionQuery(jobNamespace, jobName), ct);

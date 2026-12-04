@@ -13,7 +13,6 @@ public interface IDefinitions
         long expectedVersion,
         DefinitionPolicyOverrides overrides,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
     );
 
@@ -30,7 +29,6 @@ public interface IDefinitions
         string jobName,
         long expectedVersion,
         string? reasonMessage = null,
-        string? actor = null,
         CancellationToken ct = default
     );
 

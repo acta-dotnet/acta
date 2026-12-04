@@ -66,10 +66,7 @@ internal static class RaiseJobSignalEndpoint
                         return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid signal value.", ex.Message);
                     }
 
-                    // Operator identity for the audit trail comes from the authenticated principal, never the body.
-                    var actor = http.User?.Identity?.Name;
-
-                    var result = await jobs.RaiseSignalAsync(JobLookup.ByRef(parsed), signalName, payload, actor, ct);
+                    var result = await jobs.AsOperator(http).RaiseSignalAsync(JobLookup.ByRef(parsed), signalName, payload, ct);
                     return RouteTable.Control(result);
                 }
             )

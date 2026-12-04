@@ -49,7 +49,7 @@ public sealed class GetTenantSpec : ActaStorageTestBase<ConformanceFixture>
         var ct = TestContext.Current.CancellationToken;
         var key = Unique("get-ten-susp");
         var id = (await Tenants().RegisterAsync(key, null, null, ct)).TenantId;
-        await Tenants().SuspendAsync(key, null, null, ct);
+        await Tenants().SuspendAsync(key, null, ct);
 
         var row = await GetTenant().HandleAsync(new GetTenantQuery(key), ct);
 

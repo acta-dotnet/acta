@@ -13,7 +13,7 @@ namespace Acta.Tests.Conformance.Operations.Namespaces;
     "namespace.actor",
     "A namespace verb records its operator as the event's actor",
     Area = "Admin",
-    Contract = "The operator a namespace verb names is its event's actor, byte-identical on every provider, and the event carries no details."
+    Contract = "The operator a namespace verb acts as is its event's actor, byte-identical on every provider, and the event carries no details."
 )]
 public sealed class NamespaceControlActorSpec : ActaStorageTestBase<ConformanceFixture>
 {
@@ -33,11 +33,12 @@ public sealed class NamespaceControlActorSpec : ActaStorageTestBase<ConformanceF
         }
         var version = (await Db.From<NamespaceEntity>().Where(n => n.Id == TestNamespaceId).SingleOrDefaultAsync(ct))!.Version;
 
+        var acting = Services.GetRequiredService<IJobs>().As(Operator).Namespaces;
         var action = verb switch
         {
-            "suspend" => (await namespaces.SuspendAsync(TestNamespace, "why", Operator, ct)).Action,
-            "resume" => (await namespaces.ResumeAsync(TestNamespace, "why", Operator, ct)).Action,
-            _ => (await namespaces.UpdateAsync(TestNamespace, version, "team-a", "desc", "why", Operator, ct)).Action,
+            "suspend" => (await acting.SuspendAsync(TestNamespace, "why", ct)).Action,
+            "resume" => (await acting.ResumeAsync(TestNamespace, "why", ct)).Action,
+            _ => (await acting.UpdateAsync(TestNamespace, version, "team-a", "desc", "why", ct)).Action,
         };
 
         Assert.Equal(ControlAction.Applied, action);

@@ -5,7 +5,7 @@ namespace Acta.Tests.AspNetCore.Fakes;
 /// snapshot carries, so the definition link on the job screen addresses a real row. Both verbs answer a job name of
 /// "missing" as not found and an expectedVersion of 999 as the stale CAS token.
 /// </summary>
-internal sealed class FakeDefinitions : IDefinitions
+internal sealed class FakeDefinitions : ActingFake<FakeDefinitions>, IDefinitions
 {
     private static readonly DateTime CreatedAtUtc = new(2026, 6, 12, 6, 0, 0, DateTimeKind.Utc);
 
@@ -61,18 +61,16 @@ internal sealed class FakeDefinitions : IDefinitions
         long expectedVersion,
         DefinitionPolicyOverrides overrides,
         string? reasonMessage,
-        string? actor,
         CancellationToken ct
-    ) => UpdateOverrides(jobNamespace, jobName, expectedVersion, overrides, reasonMessage, actor, ct);
+    ) => UpdateOverrides(jobNamespace, jobName, expectedVersion, overrides, reasonMessage, Actor, ct);
 
     Task<RetireDefinitionResponse> IDefinitions.RetireAsync(
         string jobNamespace,
         string jobName,
         long expectedVersion,
         string? reasonMessage,
-        string? actor,
         CancellationToken ct
-    ) => Retire(jobNamespace, jobName, expectedVersion, reasonMessage, actor, ct);
+    ) => Retire(jobNamespace, jobName, expectedVersion, reasonMessage, Actor, ct);
 
     Task<GetDefinitionResponse?> IDefinitions.GetAsync(string jobNamespace, string jobName, CancellationToken ct) =>
         Get(jobNamespace, jobName, ct);

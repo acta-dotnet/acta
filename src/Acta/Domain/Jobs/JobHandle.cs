@@ -36,8 +36,8 @@ public record JobHandle : EnqueueJobResponse
         _jobs.TryGetResultAsync<TResult>(this, ct);
 
     /// <inheritdoc cref="IJobs.CancelAsync"/>
-    public Task<CancelJobResponse> CancelAsync(string? reasonMessage = null, string? actor = null, CancellationToken ct = default) =>
-        _jobs.CancelAsync(this, reasonMessage, actor, ct: ct);
+    public Task<CancelJobResponse> CancelAsync(string? reasonMessage = null, CancellationToken ct = default) =>
+        _jobs.CancelAsync(this, reasonMessage, ct: ct);
 
     /// <inheritdoc cref="IJobs.ExplainAsync"/>
     public Task<ExplainJobResponse?> ExplainAsync(CancellationToken ct = default) => _jobs.ExplainAsync(this, ct);

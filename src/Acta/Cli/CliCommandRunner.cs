@@ -90,15 +90,15 @@ internal sealed class CliCommandRunner(
             CliVerb.Info => Info(snapshot, command.Json),
             CliVerb.Status => await StatusAsync(job, jobRef, command.Json, ct),
             CliVerb.Result => await ResultAsync(job, ct),
-            CliVerb.Cancel => Control("cancel", jobRef, await jobs.CancelAsync(job, command.Reason, actor, ct: ct), command.Json),
-            CliVerb.Pause => Control("pause", jobRef, await jobs.PauseAsync(job, command.Reason, actor, ct: ct), command.Json),
-            CliVerb.Resume => Control("resume", jobRef, await jobs.ResumeAsync(job, command.Reason, actor, ct: ct), command.Json),
-            CliVerb.Restart => Control("restart", jobRef, await jobs.RestartAsync(job, command.Reason, actor, ct: ct), command.Json),
+            CliVerb.Cancel => Control("cancel", jobRef, await jobs.As(actor).CancelAsync(job, command.Reason, ct: ct), command.Json),
+            CliVerb.Pause => Control("pause", jobRef, await jobs.As(actor).PauseAsync(job, command.Reason, ct: ct), command.Json),
+            CliVerb.Resume => Control("resume", jobRef, await jobs.As(actor).ResumeAsync(job, command.Reason, ct: ct), command.Json),
+            CliVerb.Restart => Control("restart", jobRef, await jobs.As(actor).RestartAsync(job, command.Reason, ct: ct), command.Json),
             CliVerb.Signal => await SignalAsync(job, jobRef, command, actor, ct),
             CliVerb.ClearSignal => Control(
                 "clear-signal",
                 jobRef,
-                await jobs.ClearSignalAsync(job, command.SignalName!, actor, ct),
+                await jobs.As(actor).ClearSignalAsync(job, command.SignalName!, ct),
                 command.Json
             ),
             CliVerb.Debug => await DebugAsync(snapshot, command.Json, command.Break, actor, ct),
@@ -187,7 +187,7 @@ internal sealed class CliCommandRunner(
             return ExitUsage;
         }
 
-        return Control("signal", jobRef, await jobs.RaiseSignalAsync(job, command.SignalName!, payload, actor, ct), command.Json);
+        return Control("signal", jobRef, await jobs.As(actor).RaiseSignalAsync(job, command.SignalName!, payload, ct), command.Json);
     }
 
     private int Control(string verb, JobRef jobRef, IJobControlResponse result, bool json)
@@ -333,7 +333,7 @@ internal sealed class CliCommandRunner(
             var restarted = false;
             if (snapshot.Status != JobStatusCode.Ready)
             {
-                var restart = await jobs.RestartAsync(JobLookup.ById(jobId), "cli debug", actor, ct: ct);
+                var restart = await jobs.As(actor).RestartAsync(JobLookup.ById(jobId), "cli debug", ct: ct);
                 if (restart.Action != ControlAction.Applied)
                 {
                     var why = restart.Action == ControlAction.Rejected ? " Its status, lane, firing or schedule refuses a restart." : "";

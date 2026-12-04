@@ -47,7 +47,7 @@ public sealed class EnqueueJobTenantSuspensionSpec : ActaRuntimeTestBase<Conform
         var tenantId = (await Tenants().RegisterAsync(key, null, null, ct)).TenantId;
 
         var parent = (await EnqueueTestOps.EnqueueJobsAsync(Services, [Row(tenantName: key)], ct)).Jobs;
-        await Tenants().SuspendAsync(key, "hold", null, ct);
+        await Tenants().SuspendAsync(key, "hold", ct);
 
         var child = (await EnqueueTestOps.EnqueueJobsAsync(Services, [Row(tenantName: null, parentId: parent[0].JobId)], ct)).Jobs;
         var childJob = await ReadJobAsync(child[0].JobId, ct);
@@ -64,7 +64,7 @@ public sealed class EnqueueJobTenantSuspensionSpec : ActaRuntimeTestBase<Conform
         await Tenants().RegisterAsync(key, null, null, ct);
 
         var parent = (await EnqueueTestOps.EnqueueJobsAsync(Services, [Row(tenantName: key)], ct)).Jobs;
-        await Tenants().SuspendAsync(key, "hold", null, ct);
+        await Tenants().SuspendAsync(key, "hold", ct);
 
         await Assert.ThrowsAnyAsync<Exception>(() =>
             EnqueueTestOps.EnqueueJobsAsync(Services, [Row(tenantName: key, parentId: parent[0].JobId)], ct)
@@ -95,7 +95,7 @@ public sealed class EnqueueJobTenantSuspensionSpec : ActaRuntimeTestBase<Conform
                 }
             })
             .ToArray();
-        await Tenants().SuspendAsync(key, "hold", null, ct);
+        await Tenants().SuspendAsync(key, "hold", ct);
         var landed = (await Task.WhenAll(enqueues)).Count(ok => ok);
 
         var stored = await Db.From<JobEntity>().Where(j => j.TenantId == tenantId).CountAsync(ct);

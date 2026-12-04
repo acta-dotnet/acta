@@ -525,8 +525,18 @@ public class CliRunnerClipboardTests
         /// <summary>The jobs a cancel was applied to.</summary>
         public List<JobLookup> Controls { get; } = [];
 
-        /// <summary>The actor each control was handed.</summary>
+        /// <summary>The actor each control ran as: the one named through <see cref="As"/> on the object it was called on.</summary>
         public List<string?> Actors { get; } = [];
+
+        private string? _actor;
+
+        // A copy, as the real operations answer: it shares this fake's lists, and this fake goes on recording no actor.
+        public IJobs As(string? actor)
+        {
+            var acting = (NothingJobs)MemberwiseClone();
+            acting._actor = actor;
+            return acting;
+        }
 
         /// <summary>
         /// Simulates the purge race the read verbs have to survive: the up-front resolve still returns
@@ -757,49 +767,45 @@ public class CliRunnerClipboardTests
         public Task<CancelJobResponse> CancelAsync(
             JobLookup job,
             string? reasonMessage = null,
-            string? actor = null,
             long? expectedVersion = null,
             CancellationToken ct = default
         )
         {
             Controls.Add(job);
-            Actors.Add(actor);
+            Actors.Add(_actor);
             return Task.FromResult(new CancelJobResponse(KnownJobId, ControlAction.Applied, JobStatusCode.Cancelled, 4));
         }
 
         public Task<PauseJobResponse> PauseAsync(
             JobLookup job,
             string? reasonMessage = null,
-            string? actor = null,
             long? expectedVersion = null,
             CancellationToken ct = default
         )
         {
-            Actors.Add(actor);
+            Actors.Add(_actor);
             return Task.FromResult(new PauseJobResponse(KnownJobId, ControlAction.Applied, JobStatusCode.Paused, 4));
         }
 
         public Task<ResumeJobResponse> ResumeAsync(
             JobLookup job,
             string? reasonMessage = null,
-            string? actor = null,
             long? expectedVersion = null,
             CancellationToken ct = default
         )
         {
-            Actors.Add(actor);
+            Actors.Add(_actor);
             return Task.FromResult(new ResumeJobResponse(KnownJobId, ControlAction.Applied, JobStatusCode.Ready, 4));
         }
 
         public Task<RestartJobResponse> RestartAsync(
             JobLookup job,
             string? reasonMessage = null,
-            string? actor = null,
             long? expectedVersion = null,
             CancellationToken ct = default
         )
         {
-            Actors.Add(actor);
+            Actors.Add(_actor);
             return Task.FromResult(new RestartJobResponse(KnownJobId, ControlAction.Applied, JobStatusCode.Ready, 4));
         }
 
@@ -807,7 +813,6 @@ public class CliRunnerClipboardTests
             JobLookup job,
             DateTimeOffset? nextRunAtUtc = null,
             string? reasonMessage = null,
-            string? actor = null,
             long? expectedVersion = null,
             CancellationToken ct = default
         ) => throw new NotSupportedException();
@@ -816,7 +821,6 @@ public class CliRunnerClipboardTests
             JobLookup job,
             JobPriorityCode priority,
             string? reasonMessage = null,
-            string? actor = null,
             long? expectedVersion = null,
             CancellationToken ct = default
         ) => throw new NotSupportedException();
@@ -825,18 +829,12 @@ public class CliRunnerClipboardTests
             JobLookup job,
             JobPayload input,
             string? reasonMessage = null,
-            string? actor = null,
             long? expectedVersion = null,
             CancellationToken ct = default
         ) => throw new NotSupportedException();
 
-        public Task<RaiseJobSignalResponse> RaiseSignalAsync<T>(
-            JobLookup job,
-            string name,
-            T value,
-            string? actor = null,
-            CancellationToken ct = default
-        ) => throw new NotSupportedException();
+        public Task<RaiseJobSignalResponse> RaiseSignalAsync<T>(JobLookup job, string name, T value, CancellationToken ct = default) =>
+            throw new NotSupportedException();
 
         /// <summary>Recorded signal raises with the delivered payload format and bytes (null when presence-only).</summary>
         public List<(string Name, byte FormatId, byte[]? Value)> Signals { get; } = [];
@@ -844,27 +842,16 @@ public class CliRunnerClipboardTests
         /// <summary>What every raise answers.</summary>
         public ControlAction SignalAction { get; set; } = ControlAction.Applied;
 
-        public Task<RaiseJobSignalResponse> RaiseSignalAsync(
-            JobLookup job,
-            string name,
-            JobPayload value,
-            string? actor = null,
-            CancellationToken ct = default
-        )
+        public Task<RaiseJobSignalResponse> RaiseSignalAsync(JobLookup job, string name, JobPayload value, CancellationToken ct = default)
         {
             Signals.Add((name, value.Format.Id, value.IsNone ? null : value.Data.ToArray()));
-            Actors.Add(actor);
+            Actors.Add(_actor);
             return Task.FromResult(new RaiseJobSignalResponse(1, SignalAction, JobStatusCode.Ready));
         }
 
-        public Task<ClearJobSignalResponse> ClearSignalAsync(
-            JobLookup job,
-            string name,
-            string? actor = null,
-            CancellationToken ct = default
-        )
+        public Task<ClearJobSignalResponse> ClearSignalAsync(JobLookup job, string name, CancellationToken ct = default)
         {
-            Actors.Add(actor);
+            Actors.Add(_actor);
             return Task.FromResult(new ClearJobSignalResponse(KnownJobId, ControlAction.Applied, JobStatusCode.Ready));
         }
     }

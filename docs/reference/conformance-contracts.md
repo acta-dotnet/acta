@@ -18,7 +18,7 @@
   - An id no tenant has reads null
 
 ### A namespace verb records its operator as the event's actor
-- **Contract:** The operator a namespace verb names is its event's actor, byte-identical on every provider, and the event carries no details.
+- **Contract:** The operator a namespace verb acts as is its event's actor, byte-identical on every provider, and the event carries no details.
 - **Guarantees:**
   - The operator who applied a namespace verb is the event's actor, and the event carries no details
 
@@ -57,7 +57,7 @@
   - Suspending an unknown key is NotFound
 
 ### A tenant verb records its operator as the event's actor
-- **Contract:** The operator a tenant verb names is its event's actor, byte-identical on every provider, and the event carries no details.
+- **Contract:** The operator a tenant verb acts as is its event's actor, byte-identical on every provider, and the event carries no details.
 - **Guarantees:**
   - The operator who applied a tenant verb is the event's actor, and the event carries no details
 
@@ -825,9 +825,10 @@
   - Control on a missing job is NotFound
 
 ### A job verb records its operator as the event's actor
-- **Contract:** The operator a job verb names is its event's actor, byte-identical on every provider, and the event's details name no actor.
+- **Contract:** The operator a job verb acts as is its event's actor, byte-identical on every provider, and the event's details name no actor.
 - **Guarantees:**
   - The operator who applied a job verb is the event's actor, and the details name no actor
+  - Each As answer records its own operator, through a handle too, and the operations it came from record none
 
 ### Control verbs record their event at every recording level
 - **Contract:** A control verb that applies writes its event at every recording level, while a cascaded cancel and a raised signal write theirs only at Audit.
@@ -2429,7 +2430,7 @@
 ## Scheduling
 
 ### A calendar verb records its operator as the event's actor
-- **Contract:** The operator a calendar verb names is its event's actor, byte-identical on every provider, and the event's details name no actor.
+- **Contract:** The operator a calendar verb acts as is its event's actor, byte-identical on every provider, and the event's details name no actor.
 - **Guarantees:**
   - The operator who applied a calendar verb is the event's actor, and the details name no actor
 
@@ -2607,7 +2608,7 @@
   - A second distinct pending sleep is rejected and re-arms without touching the existing timer
 
 ### A schedule verb records its operator as the event's actor
-- **Contract:** The operator a schedule verb names is its event's actor, byte-identical on every provider, and the event's details name no actor.
+- **Contract:** The operator a schedule verb acts as is its event's actor, byte-identical on every provider, and the event's details name no actor.
 - **Guarantees:**
   - The operator who applied a schedule verb is the event's actor, and the details name no actor
 

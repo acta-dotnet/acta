@@ -43,13 +43,13 @@ public sealed class JobControlEventRecordingSpec : ActaRuntimeTestBase<Conforman
 
         var action = verb switch
         {
-            "pause" => (await Jobs.PauseAsync(job, "why", "op", ct: ct)).Action,
-            "resume" => (await Jobs.ResumeAsync(job, "why", "op", ct: ct)).Action,
-            "cancel" => (await Jobs.CancelAsync(job, "why", "op", ct: ct)).Action,
-            "restart" => (await Jobs.RestartAsync(job, "why", "op", ct: ct)).Action,
-            "reschedule" => (await Jobs.RescheduleAsync(job, DateTime.UtcNow.AddHours(1), "why", "op", ct: ct)).Action,
-            "reprioritize" => (await Jobs.ReprioritizeAsync(job, JobPriorityCode.High, "why", "op", ct: ct)).Action,
-            _ => (await Jobs.UpdateInputAsync(job, JobPayload.Json(new AddNumbers(4, 5)), "why", "op", ct: ct)).Action,
+            "pause" => (await Jobs.As("op").PauseAsync(job, "why", ct: ct)).Action,
+            "resume" => (await Jobs.As("op").ResumeAsync(job, "why", ct: ct)).Action,
+            "cancel" => (await Jobs.As("op").CancelAsync(job, "why", ct: ct)).Action,
+            "restart" => (await Jobs.As("op").RestartAsync(job, "why", ct: ct)).Action,
+            "reschedule" => (await Jobs.As("op").RescheduleAsync(job, DateTime.UtcNow.AddHours(1), "why", ct: ct)).Action,
+            "reprioritize" => (await Jobs.As("op").ReprioritizeAsync(job, JobPriorityCode.High, "why", ct: ct)).Action,
+            _ => (await Jobs.As("op").UpdateInputAsync(job, JobPayload.Json(new AddNumbers(4, 5)), "why", ct: ct)).Action,
         };
 
         Assert.Equal(ControlAction.Applied, action);
@@ -64,7 +64,7 @@ public sealed class JobControlEventRecordingSpec : ActaRuntimeTestBase<Conforman
         var quietChild = await EnqueueAsync(parent.JobId, EventRecordingCode.Failures, ct);
         var auditedChild = await EnqueueAsync(parent.JobId, EventRecordingCode.Audit, ct);
 
-        Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(parent, "why", "op", ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.As("op").CancelAsync(parent, "why", ct: ct)).Action);
 
         // One cancel of a wide tree must not write an event per descendant where the definitions asked for quiet.
         Assert.Equal(1, await CountEventsAsync(parent.JobId, EventCode.JobCancelled, ct));
@@ -83,7 +83,7 @@ public sealed class JobControlEventRecordingSpec : ActaRuntimeTestBase<Conforman
         var claimed = await Services.GetRequiredService<ExecutionOperations>().ClaimJobAsync(ns, worker.Id, 30, job.JobId, ct);
         Assert.Single(claimed);
 
-        Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(job, "why", "op", ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.As("op").CancelAsync(job, "why", ct: ct)).Action);
 
         // The yield is the attempt's outcome, which this level records only for a failure.
         Assert.Equal(1, await CountEventsAsync(job.JobId, EventCode.JobCancelled, ct));

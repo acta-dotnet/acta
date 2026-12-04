@@ -29,7 +29,7 @@ public sealed class UpdateJobInputSpec : ActaRuntimeTestBase<ConformanceFixture,
         var newInput = JobPayload.Json(new AddNumbers(7, 8));
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", oldInput), ct);
 
-        var result = await Jobs.UpdateInputAsync(enqueued, newInput, "corrected operands", "spec-actor", ct: ct);
+        var result = await Jobs.As("spec-actor").UpdateInputAsync(enqueued, newInput, "corrected operands", ct: ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
         Assert.Equal(JobStatusCode.Ready, result.Status);
@@ -66,7 +66,7 @@ public sealed class UpdateJobInputSpec : ActaRuntimeTestBase<ConformanceFixture,
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "purge-now", oldInput), ct);
         Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(enqueued, ct));
 
-        var update = await Jobs.UpdateInputAsync(enqueued, JobPayload.Json(new PurgeProbe("clean")), "scrub", "spec-actor", ct: ct);
+        var update = await Jobs.As("spec-actor").UpdateInputAsync(enqueued, JobPayload.Json(new PurgeProbe("clean")), "scrub", ct: ct);
         Assert.Equal(ControlAction.Applied, update.Action);
 
         // Sweep with the retention window wide open: the job row goes, its events stay.
@@ -154,7 +154,7 @@ public sealed class UpdateJobInputSpec : ActaRuntimeTestBase<ConformanceFixture,
         var newInput = JobPayload.Bytes([3, 4, 5]);
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", oldInput), ct);
 
-        var result = await Jobs.UpdateInputAsync(enqueued, newInput, "reformat", "spec-actor", ct: ct);
+        var result = await Jobs.As("spec-actor").UpdateInputAsync(enqueued, newInput, "reformat", ct: ct);
         Assert.Equal(ControlAction.Applied, result.Action);
 
         var stored = (await Jobs.GetInputAsync(enqueued, ct))?.Input;

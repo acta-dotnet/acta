@@ -51,7 +51,7 @@ public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         _wakeups.Cancel = caller;
         try
         {
-            await Jobs.Definitions.RetireAsync(TestNamespace, "lane-step", definition!.Version, "tester", "retired", caller.Token);
+            await Jobs.As("tester").Definitions.RetireAsync(TestNamespace, "lane-step", definition!.Version, "retired", caller.Token);
         }
         catch (OperationCanceledException)
         {
@@ -80,7 +80,7 @@ public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var otherB = await Jobs.EnqueueAsync(Other("b"), ct);
         var definition = await Jobs.Definitions.GetAsync(TestNamespace, "lane-step", ct);
 
-        var retired = await Jobs.Definitions.RetireAsync(TestNamespace, "lane-step", definition!.Version, "tester", "retired", ct);
+        var retired = await Jobs.As("tester").Definitions.RetireAsync(TestNamespace, "lane-step", definition!.Version, "retired", ct);
 
         Assert.Equal(ControlAction.Applied, retired.Action);
         foreach (var job in new[] { looseOne, looseTwo, headA, headB, followerB })
@@ -107,7 +107,7 @@ public sealed class LaneRetireSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var run = Runtime.RunOnceAsync(head, ct);
         await ChaosProbes.WaitStartedAsync(head.JobId, ct);
         var definition = await Jobs.Definitions.GetAsync(TestNamespace, "chaos-holding", ct);
-        await Jobs.Definitions.RetireAsync(TestNamespace, "chaos-holding", definition!.Version, "retired mid-run", "tester", ct);
+        await Jobs.As("tester").Definitions.RetireAsync(TestNamespace, "chaos-holding", definition!.Version, "retired mid-run", ct);
         await RunAnsweredHeartbeatAsync(ct);
         ChaosProbes.Fail(head.JobId);
 

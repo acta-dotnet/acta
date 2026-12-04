@@ -65,8 +65,7 @@ internal static class OutboxEndpoints
             "Invalid outbox command.",
             [StatusCodes.Status202Accepted, StatusCodes.Status409Conflict, StatusCodes.Status404NotFound],
             Namespace,
-            static (call, jobNamespace) =>
-                call.Jobs.Outbox.RequeueAsync(jobNamespace, call.Body?.JobRefs, call.ReasonMessage, call.Actor, call.Ct)
+            static (call, jobNamespace) => call.Jobs.Outbox.RequeueAsync(jobNamespace, call.Body?.JobRefs, call.ReasonMessage, call.Ct)
         );
         controls.MapCommand(
             "/outbox/{jobNamespace}/discard",
@@ -79,7 +78,7 @@ internal static class OutboxEndpoints
             Namespace,
             static (call, jobNamespace) =>
                 call.Body!.JobRefs is null == call.Body.All
-                    ? call.Jobs.Outbox.DiscardAsync(jobNamespace, call.Body.JobRefs, call.Body.All, call.ReasonMessage, call.Actor, call.Ct)
+                    ? call.Jobs.Outbox.DiscardAsync(jobNamespace, call.Body.JobRefs, call.Body.All, call.ReasonMessage, call.Ct)
                     : throw new InvalidControlException("Invalid outbox command.", "Send jobRefs or all: true, exactly one."),
             bodyRequired: true
         );

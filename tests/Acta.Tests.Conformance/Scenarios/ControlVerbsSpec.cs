@@ -65,7 +65,7 @@ public sealed class ControlVerbsSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await EnqueueJobAsync(ct);
 
-        var cancel = await Jobs.CancelAsync(enqueued, "no longer needed", actor: "spec-actor", ct: ct);
+        var cancel = await Jobs.As("spec-actor").CancelAsync(enqueued, "no longer needed", ct: ct);
         Assert.Equal(ControlAction.Applied, cancel.Action);
         Assert.Equal(JobStatusCode.Cancelled, cancel.Status);
 

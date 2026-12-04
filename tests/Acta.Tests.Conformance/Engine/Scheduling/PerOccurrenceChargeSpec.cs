@@ -204,14 +204,14 @@ public sealed class PerOccurrenceChargeSpec : ActaRuntimeTestBase<ConformanceFix
         var (schedule, root) = await FinishedRootAsync(ct);
 
         var definition = await Db.From<DefinitionEntity>().Where(d => d.Id == schedule.DefinitionId).SingleOrDefaultAsync(ct);
-        var retire = await Jobs.Definitions.RetireAsync(
-            TestNamespace,
-            PerOccurrenceChargeManifest.OneAttemptJobName,
-            definition!.Version,
-            "retired with its root finished",
-            "ops",
-            ct
-        );
+        var retire = await Jobs.As("ops")
+            .Definitions.RetireAsync(
+                TestNamespace,
+                PerOccurrenceChargeManifest.OneAttemptJobName,
+                definition!.Version,
+                "retired with its root finished",
+                ct
+            );
         Assert.Equal(ControlAction.Applied, retire.Action);
 
         // A retire leaves the schedule Active: what refuses the restart is the retired definition.

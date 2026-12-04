@@ -81,7 +81,7 @@ internal static class AlertsEndpoints
             "Invalid alert command.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             RouteKeys.Alert,
-            static (call, alertRef) => call.Jobs.Alerts.AcknowledgeAsync(alertRef, call.ReasonMessage, call.Actor, call.Ct)
+            static (call, alertRef) => call.Jobs.Alerts.AcknowledgeAsync(alertRef, call.ReasonMessage, call.Ct)
         );
         controls.MapCommand(
             "/alerts/{alertRef}/resolve",
@@ -92,7 +92,7 @@ internal static class AlertsEndpoints
             "Invalid alert command.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             RouteKeys.Alert,
-            static (call, alertRef) => call.Jobs.Alerts.ResolveAsync(alertRef, call.ReasonMessage, call.Actor, call.Ct)
+            static (call, alertRef) => call.Jobs.Alerts.ResolveAsync(alertRef, call.ReasonMessage, call.Ct)
         );
     }
 }

@@ -458,7 +458,7 @@ internal sealed partial class RuntimeJobContext(
         CancellationToken ct
     ) =>
         await alerts.GetAlertRefByDeduplicationKeyAsync(NamespaceId, deduplicationKey, ct) is { } open
-        && (await alerts.ResolveAsync(open, reasonMessage, JobRef.Bare.ToString(), ct)).Action == ControlAction.Applied;
+        && (await alerts.As(JobRef.Bare.ToString()).ResolveAsync(open, reasonMessage, ct)).Action == ControlAction.Applied;
 
     /// <summary>
     /// A write the handler sends (a variable, progress, a note's detail) throws past the inline cap and never reaches

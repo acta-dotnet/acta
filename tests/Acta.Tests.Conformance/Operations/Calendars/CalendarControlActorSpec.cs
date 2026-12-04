@@ -1,5 +1,6 @@
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Acta.Tests.Conformance.Operations.Calendars;
@@ -12,7 +13,7 @@ namespace Acta.Tests.Conformance.Operations.Calendars;
     "calendar.actor",
     "A calendar verb records its operator as the event's actor",
     Area = "Scheduling",
-    Contract = "The operator a calendar verb names is its event's actor, byte-identical on every provider, and the event's details name no actor."
+    Contract = "The operator a calendar verb acts as is its event's actor, byte-identical on every provider, and the event's details name no actor."
 )]
 public sealed class CalendarControlActorSpec : ActaStorageTestBase<ConformanceFixture>
 {
@@ -39,11 +40,12 @@ public sealed class CalendarControlActorSpec : ActaStorageTestBase<ConformanceFi
             Assert.Equal(ControlAction.Applied, (await Calendars.PublishAsync(calendar, 1, ct: ct)).Action);
         }
 
+        var acting = Services.GetRequiredService<IJobs>().As(Operator).Calendars;
         var action = verb switch
         {
-            "save-draft" => (await Calendars.SaveDraftAsync(calendar, role, definition, 0, "why", Operator, ct)).Action,
-            "publish" => (await Calendars.PublishAsync(calendar, 1, reasonMessage: "why", actor: Operator, ct: ct)).Action,
-            _ => (await Calendars.ArchiveAsync(calendar, 1, "why", Operator, ct)).Action,
+            "save-draft" => (await acting.SaveDraftAsync(calendar, role, definition, 0, "why", ct)).Action,
+            "publish" => (await acting.PublishAsync(calendar, 1, reasonMessage: "why", ct: ct)).Action,
+            _ => (await acting.ArchiveAsync(calendar, 1, "why", ct)).Action,
         };
 
         Assert.Equal(ControlAction.Applied, action);

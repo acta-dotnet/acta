@@ -66,13 +66,19 @@ public sealed class RequeueOutboxSpec : OutboxRelayIntegrationBase
         await Fixture.SeedOutboxRowAsync(SourceTable, row);
         var (slotJobId, _) = await SeedSlotJobAsync("sys.outbox", ct);
 
-        var accepted = await Outbox.RequeueAsync(TestNamespace, null, "fixed the target route", "Jože Kovač", ct);
+        var accepted = await Services
+            .GetRequiredService<IJobs>()
+            .As("Jože Kovač")
+            .Outbox.RequeueAsync(TestNamespace, null, "fixed the target route", ct);
         Assert.Equal(ControlAction.Accepted, accepted.Action);
         Assert.Null(accepted.PendingSinceUtc);
 
         // The inbox slot is occupied and the parked command is unapplied, so a second requeue is
         // rejected carrying the pending command's park instant.
-        var rejected = await Outbox.RequeueAsync(TestNamespace, [new JobRef(row.JobRef)], "second try", "marko", ct);
+        var rejected = await Services
+            .GetRequiredService<IJobs>()
+            .As("marko")
+            .Outbox.RequeueAsync(TestNamespace, [new JobRef(row.JobRef)], "second try", ct);
         Assert.Equal(ControlAction.Rejected, rejected.Action);
         Assert.NotNull(rejected.PendingSinceUtc);
 
@@ -91,7 +97,7 @@ public sealed class RequeueOutboxSpec : OutboxRelayIntegrationBase
         Assert.Null(EventDetail(evidence, "actor"));
         Assert.Contains("fixed the target route", evidence.EventMessage);
 
-        var again = await Outbox.RequeueAsync(TestNamespace, null, null, null, ct);
+        var again = await Outbox.RequeueAsync(TestNamespace, null, null, ct);
         Assert.Equal(ControlAction.Accepted, again.Action);
     }
 
@@ -106,7 +112,7 @@ public sealed class RequeueOutboxSpec : OutboxRelayIntegrationBase
         // A user job reusing the "sys.outbox" idempotency key resolves by key but fails the job-name
         // gate, so it can never receive operator commands.
         await SeedSlotJobAsync("user-job", ct);
-        var spoofed = await Outbox.RequeueAsync(TestNamespace, null, null, null, ct);
+        var spoofed = await Outbox.RequeueAsync(TestNamespace, null, null, ct);
         Assert.Equal(ControlAction.NotFound, spoofed.Action);
     }
 }

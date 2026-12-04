@@ -335,7 +335,10 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
 
         // An operator's name is display text: it reads back as given, whatever the database's code page.
         const string Operator = "Jože ✓";
-        Assert.Equal(ControlAction.Applied, (await Schedules.TriggerAsync(lookup, reasonMessage: "now", actor: Operator, ct: ct)).Action);
+        Assert.Equal(
+            ControlAction.Applied,
+            (await Services.GetRequiredService<IJobs>().As(Operator).Schedules.TriggerAsync(lookup, reasonMessage: "now", ct: ct)).Action
+        );
 
         var root = Assert.Single(await RootsAsync(schedule.Id, ct));
         var envelope = await EnvelopeAsync(root.Id, ct);
@@ -550,14 +553,14 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         Assert.Equal(JobStatusCode.Suspended, (await ReadJobAsync(suspended.Id, ct)).Status);
 
         var definition = await Jobs.Definitions.GetAsync(TestNamespace, PerOccurrenceManifest.RetiredJobName, ct);
-        var retired = await Jobs.Definitions.RetireAsync(
-            TestNamespace,
-            PerOccurrenceManifest.RetiredJobName,
-            definition!.Version,
-            "retired with roots out",
-            "ops",
-            ct
-        );
+        var retired = await Jobs.As("ops")
+            .Definitions.RetireAsync(
+                TestNamespace,
+                PerOccurrenceManifest.RetiredJobName,
+                definition!.Version,
+                "retired with roots out",
+                ct
+            );
 
         Assert.Equal(ControlAction.Applied, retired.Action);
         Assert.Equal(JobStatusCode.Cancelled, (await ReadJobAsync(ready.Id, ct)).Status);
@@ -599,14 +602,14 @@ public sealed class PerOccurrenceSchedulingSpec : ActaRuntimeTestBase<Conformanc
         await ForceEnvelopeAsync(PerOccurrenceManifest.SettledRetireJobName, root.Id, CheckpointStatusCode.Cancelled, -1, ct);
 
         var definition = await Jobs.Definitions.GetAsync(TestNamespace, PerOccurrenceManifest.SettledRetireJobName, ct);
-        var retired = await Jobs.Definitions.RetireAsync(
-            TestNamespace,
-            PerOccurrenceManifest.SettledRetireJobName,
-            definition!.Version,
-            "retired after a cancel",
-            "ops",
-            ct
-        );
+        var retired = await Jobs.As("ops")
+            .Definitions.RetireAsync(
+                TestNamespace,
+                PerOccurrenceManifest.SettledRetireJobName,
+                definition!.Version,
+                "retired after a cancel",
+                ct
+            );
 
         Assert.Equal(ControlAction.Applied, retired.Action);
         Assert.Equal(0, (await ScheduleAsync(PerOccurrenceManifest.SettledRetireJobName, ct)).State.OutstandingCount);

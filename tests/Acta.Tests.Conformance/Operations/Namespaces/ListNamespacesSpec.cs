@@ -38,7 +38,6 @@ public sealed class ListNamespacesSpec : ActaRuntimeTestBase<ConformanceFixture,
             "platform-team",
             "namespace admin description",
             null,
-            null,
             ct
         );
         Assert.NotNull(updated.Version);

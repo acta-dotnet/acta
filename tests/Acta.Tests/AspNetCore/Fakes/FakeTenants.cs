@@ -7,7 +7,7 @@ namespace Acta.Tests.AspNetCore.Fakes;
 /// applied, as tenant 7, for any other name. Every other verb applies and answers the version after one change:
 /// cust-001's 0, or the expected version, plus one.
 /// </summary>
-internal sealed class FakeTenants : ITenants
+internal sealed class FakeTenants : ActingFake<FakeTenants>, ITenants
 {
     private static readonly DateTime CreatedAtUtc = new(2026, 6, 12, 6, 0, 0, DateTimeKind.Utc);
 
@@ -78,11 +78,11 @@ internal sealed class FakeTenants : ITenants
 
     Task<ListTenantsResponse> ITenants.ListAsync(ListTenantsQuery query, CancellationToken ct) => List(query, ct);
 
-    Task<SuspendTenantResponse> ITenants.SuspendAsync(string tenantName, string? reasonMessage, string? actor, CancellationToken ct) =>
-        Suspend(tenantName, reasonMessage, actor, ct);
+    Task<SuspendTenantResponse> ITenants.SuspendAsync(string tenantName, string? reasonMessage, CancellationToken ct) =>
+        Suspend(tenantName, reasonMessage, Actor, ct);
 
-    Task<ResumeTenantResponse> ITenants.ResumeAsync(string tenantName, string? reasonMessage, string? actor, CancellationToken ct) =>
-        Resume(tenantName, reasonMessage, actor, ct);
+    Task<ResumeTenantResponse> ITenants.ResumeAsync(string tenantName, string? reasonMessage, CancellationToken ct) =>
+        Resume(tenantName, reasonMessage, Actor, ct);
 
     Task<UpdateTenantResponse> ITenants.UpdateAsync(
         string tenantName,
@@ -90,9 +90,8 @@ internal sealed class FakeTenants : ITenants
         string? displayName,
         string? description,
         string? reasonMessage,
-        string? actor,
         CancellationToken ct
-    ) => Update(tenantName, expectedVersion, displayName, description, reasonMessage, actor, ct);
+    ) => Update(tenantName, expectedVersion, displayName, description, reasonMessage, Actor, ct);
 
     private Task<T> Apply<T>(
         string tenantName,

@@ -58,7 +58,7 @@ public sealed class AcknowledgeAlertSpec : ActaRuntimeTestBase<ConformanceFixtur
         var ct = TestContext.Current.CancellationToken;
         var (alertRef, jobId) = await RaiseAlertAsync(ct);
 
-        var result = await Jobs.Alerts.AcknowledgeAsync(alertRef, "looks fine", "spec-actor", ct);
+        var result = await Jobs.As("spec-actor").Alerts.AcknowledgeAsync(alertRef, "looks fine", ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
         Assert.NotNull(result.AcknowledgedAtUtc);

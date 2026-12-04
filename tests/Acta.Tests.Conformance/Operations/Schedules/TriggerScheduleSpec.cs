@@ -154,7 +154,10 @@ public sealed class TriggerScheduleSpec : ActaStorageTestBase<ConformanceFixture
         var slotId = await SlotIdAsync(jobName, ct);
         await JobStateStaging.SetEventRecordingAsync(Db, slotId, EventRecordingCode.Failures, ct);
 
-        var result = await Schedules.TriggerAsync(Lookup(jobName, "only"), reasonMessage: "fire now", actor: "op", ct: ct);
+        var result = await Services
+            .GetRequiredService<IJobs>()
+            .As("op")
+            .Schedules.TriggerAsync(Lookup(jobName, "only"), reasonMessage: "fire now", ct: ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
         var triggered = await ReadSingleEventAsync(slotId, EventCode.ScheduleTriggered, ct);

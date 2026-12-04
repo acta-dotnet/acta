@@ -1,5 +1,6 @@
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Acta.Tests.Conformance.Operations.Outbox;
@@ -18,15 +19,24 @@ public sealed class DiscardOutboxSpec : OutboxRelayHostBase
     {
         var ct = TestContext.Current.CancellationToken;
 
-        var accepted = await Outbox.DiscardAsync(TestNamespace, all: true, reasonMessage: "first", actor: "op-1", ct: ct);
+        var accepted = await Services
+            .GetRequiredService<IJobs>()
+            .As("op-1")
+            .Outbox.DiscardAsync(TestNamespace, all: true, reasonMessage: "first", ct: ct);
         Assert.Equal(ControlAction.Accepted, accepted.Action);
         Assert.Null(accepted.PendingSinceUtc);
 
-        var rejected = await Outbox.DiscardAsync(TestNamespace, all: true, reasonMessage: "second", actor: "op-1", ct: ct);
+        var rejected = await Services
+            .GetRequiredService<IJobs>()
+            .As("op-1")
+            .Outbox.DiscardAsync(TestNamespace, all: true, reasonMessage: "second", ct: ct);
         Assert.Equal(ControlAction.Rejected, rejected.Action);
         Assert.NotNull(rejected.PendingSinceUtc);
 
-        Assert.Equal(ControlAction.Accepted, (await Outbox.RequeueAsync(TestNamespace, null, null, "op-1", ct)).Action);
+        Assert.Equal(
+            ControlAction.Accepted,
+            (await Services.GetRequiredService<IJobs>().As("op-1").Outbox.RequeueAsync(TestNamespace, null, null, ct)).Action
+        );
     }
 
     [Fact(DisplayName = "The relay pass deletes only the named rows, records the operator and the ids, and frees the inbox")]
@@ -38,7 +48,12 @@ public sealed class DiscardOutboxSpec : OutboxRelayHostBase
 
         Assert.Equal(
             ControlAction.Accepted,
-            (await Outbox.DiscardAsync(TestNamespace, [new JobRef(named)], reasonMessage: "poison payload", actor: "op-1", ct: ct)).Action
+            (
+                await Services
+                    .GetRequiredService<IJobs>()
+                    .As("op-1")
+                    .Outbox.DiscardAsync(TestNamespace, [new JobRef(named)], reasonMessage: "poison payload", ct: ct)
+            ).Action
         );
         var slotId = await RunRelayPassAsync(ct);
 

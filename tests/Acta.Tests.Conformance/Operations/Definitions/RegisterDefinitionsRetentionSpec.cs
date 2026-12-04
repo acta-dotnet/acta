@@ -116,14 +116,8 @@ public sealed class RegisterDefinitionsRetentionSpec : ActaRuntimeTestBase<Confo
                         break;
                     default:
                         var definition = (await Jobs.Definitions.GetAsync(TestNamespace, "keep-forever", ct))!;
-                        var retire = await Jobs.Definitions.RetireAsync(
-                            TestNamespace,
-                            "keep-forever",
-                            definition.Version,
-                            "kept",
-                            "spec",
-                            ct
-                        );
+                        var retire = await Jobs.As("spec")
+                            .Definitions.RetireAsync(TestNamespace, "keep-forever", definition.Version, "kept", ct);
                         Assert.Equal(ControlAction.Applied, retire.Action);
                         break;
                 }

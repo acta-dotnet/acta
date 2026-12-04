@@ -93,7 +93,7 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
             ct
         );
         var alertRef = new AlertRef(raised.AlertRef);
-        Assert.Equal(ControlAction.Applied, (await Jobs.Alerts.AcknowledgeAsync(alertRef, "seen", "op-1", ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.As("op-1").Alerts.AcknowledgeAsync(alertRef, "seen", ct)).Action);
 
         var listed = await SingleEventAsync(
             new ListEventsQuery(LineageRoot: enqueued.JobRef, EventCode: EventCode.AlertAcknowledged),
@@ -159,7 +159,7 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
         var version = (await Jobs.Namespaces.GetAsync(TestNamespace, ct))!.Version;
         Assert.Equal(
             ControlAction.Applied,
-            (await Jobs.Namespaces.UpdateAsync(TestNamespace, version, "team-a", null, null, "op-1", ct)).Action
+            (await Jobs.As("op-1").Namespaces.UpdateAsync(TestNamespace, version, "team-a", null, null, ct)).Action
         );
 
         var listed = await SingleEventAsync(
@@ -177,7 +177,7 @@ public sealed class ListEventsSubjectSpec : ActaRuntimeTestBase<ConformanceFixtu
         var ct = TestContext.Current.CancellationToken;
         var tenantName = Unique("subject-tenant");
         var tenantId = (await Jobs.Tenants.RegisterAsync(tenantName, null, null, ct)).TenantId;
-        Assert.Equal(ControlAction.Applied, (await Jobs.Tenants.SuspendAsync(tenantName, "hold", "op-1", ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.As("op-1").Tenants.SuspendAsync(tenantName, "hold", ct)).Action);
 
         var listed = await SingleEventAsync(
             new ListEventsQuery(Entity: EntityCode.Tenant, EntityId: tenantId, EventCode: EventCode.TenantSuspended),

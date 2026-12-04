@@ -58,7 +58,7 @@ public sealed class ResolveAlertSpec : ActaRuntimeTestBase<ConformanceFixture, J
         var ct = TestContext.Current.CancellationToken;
         var (alertRef, jobId) = await RaiseAlertAsync(ct);
 
-        var result = await Jobs.Alerts.ResolveAsync(alertRef, "handled", "spec-actor", ct);
+        var result = await Jobs.As("spec-actor").Alerts.ResolveAsync(alertRef, "handled", ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
         Assert.Null(result.AcknowledgedAtUtc);

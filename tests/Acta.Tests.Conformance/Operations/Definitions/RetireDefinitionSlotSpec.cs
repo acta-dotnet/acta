@@ -213,6 +213,6 @@ public sealed class RetireDefinitionSlotSpec : ActaRuntimeTestBase<ConformanceFi
     {
         var definition = await Jobs.Definitions.GetAsync(TestNamespace, jobName, ct);
         Assert.NotNull(definition);
-        return await Jobs.Definitions.RetireAsync(TestNamespace, jobName, definition!.Version, Reason, Actor, ct);
+        return await Jobs.As(Actor).Definitions.RetireAsync(TestNamespace, jobName, definition!.Version, Reason, ct);
     }
 }

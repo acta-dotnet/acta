@@ -30,7 +30,7 @@ public sealed class UpdateTenantSpec : ActaStorageTestBase<ConformanceFixture>
         var id = (await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(key, "Old", "old-desc", ct)).TenantId;
         var v = (await ReadAsync(key, ct))!.Version;
 
-        var outcome = await Services.GetRequiredService<IJobs>().Tenants.UpdateAsync(key, v, "New", "new-desc", "edit", "op-1", ct);
+        var outcome = await Services.GetRequiredService<IJobs>().As("op-1").Tenants.UpdateAsync(key, v, "New", "new-desc", "edit", ct);
 
         Assert.Equal(ControlAction.Applied, outcome.Action);
         var row = await ReadAsync(key, ct);
@@ -49,7 +49,7 @@ public sealed class UpdateTenantSpec : ActaStorageTestBase<ConformanceFixture>
         await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(key, "Old", "old-desc", ct);
         var v = (await ReadAsync(key, ct))!.Version;
 
-        await Services.GetRequiredService<IJobs>().Tenants.UpdateAsync(key, v, null, null, null, "op-1", ct);
+        await Services.GetRequiredService<IJobs>().As("op-1").Tenants.UpdateAsync(key, v, null, null, null, ct);
 
         var row = await ReadAsync(key, ct);
         Assert.Null(row!.DisplayName);
@@ -64,7 +64,7 @@ public sealed class UpdateTenantSpec : ActaStorageTestBase<ConformanceFixture>
         var id = (await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(key, "Old", null, ct)).TenantId;
         var v = (await ReadAsync(key, ct))!.Version;
 
-        var outcome = await Services.GetRequiredService<IJobs>().Tenants.UpdateAsync(key, v + 5, "New", null, null, "op-1", ct);
+        var outcome = await Services.GetRequiredService<IJobs>().As("op-1").Tenants.UpdateAsync(key, v + 5, "New", null, null, ct);
 
         Assert.Equal(ControlAction.VersionConflict, outcome.Action);
         Assert.Equal(v, outcome.Version);
@@ -78,7 +78,8 @@ public sealed class UpdateTenantSpec : ActaStorageTestBase<ConformanceFixture>
         var ct = TestContext.Current.CancellationToken;
         var outcome = await Services
             .GetRequiredService<IJobs>()
-            .Tenants.UpdateAsync(Unique("adm-meta-ghost"), 0, "x", null, null, "op-1", ct);
+            .As("op-1")
+            .Tenants.UpdateAsync(Unique("adm-meta-ghost"), 0, "x", null, null, ct);
         Assert.Equal(ControlAction.NotFound, outcome.Action);
     }
 
@@ -90,7 +91,7 @@ public sealed class UpdateTenantSpec : ActaStorageTestBase<ConformanceFixture>
         var key = Unique("adm-meta-long");
 
         await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await service.UpdateAsync(key, 0, new string('x', TextLimits.TenantDisplayName + 1), null, null, null, ct)
+            await service.UpdateAsync(key, 0, new string('x', TextLimits.TenantDisplayName + 1), null, null, ct)
         );
     }
 }

@@ -554,6 +554,13 @@ dotnet_diagnostic.CA1711.severity = none
 [src/Acta/Handlers/IJobPipelineBehavior.cs]
 dotnet_diagnostic.CA1716.severity = none
 
+# CA1716: IJobs.As, which collides with VB's As keyword. The member is named for how its call reads,
+# jobs.As("alice").CancelAsync(job), and a longer name would add a word and say nothing more. A
+# Visual Basic caller writes that line as it stands, since a keyword is a legal member name after a
+# dot; only a Visual Basic class that implements IJobs, a test double, spells the member [As].
+[src/Acta/Operations/Jobs/IJobs.cs]
+dotnet_diagnostic.CA1716.severity = none
+
 # CA1815: JobPayload deliberately does not define what two payloads being equal means. The struct is
 # a (format, buffer) pair in transit, and its two candidate meanings are both wrong: the inherited
 # ValueType.Equals compares the ReadOnlyMemory field, which is equal when two payloads point at the

@@ -30,7 +30,7 @@ public sealed class JobControlVersionGuardSpec : ActaRuntimeTestBase<Conformance
             .Select(async _ =>
             {
                 await start.Task;
-                return await Jobs.PauseAsync(JobLookup.ById(job), "race", "spec-actor", before.Version, ct);
+                return await Jobs.As("spec-actor").PauseAsync(JobLookup.ById(job), "race", before.Version, ct);
             })
             .ToArray();
         start.SetResult();
@@ -49,7 +49,7 @@ public sealed class JobControlVersionGuardSpec : ActaRuntimeTestBase<Conformance
         var job = await EnqueueAsync(ct);
         var before = await ReadJobAsync(job, ct);
 
-        var result = await Jobs.PauseAsync(JobLookup.ById(job), "ops", "spec-actor", before.Version + 5, ct);
+        var result = await Jobs.As("spec-actor").PauseAsync(JobLookup.ById(job), "ops", before.Version + 5, ct);
 
         Assert.Equal(ControlAction.VersionConflict, result.Action);
         Assert.Equal(before.Status, result.Status);
@@ -68,7 +68,7 @@ public sealed class JobControlVersionGuardSpec : ActaRuntimeTestBase<Conformance
         var job = await EnqueueAsync(ct);
         var before = await ReadJobAsync(job, ct);
 
-        var result = await Jobs.PauseAsync(JobLookup.ById(job), "ops", "spec-actor", before.Version, ct);
+        var result = await Jobs.As("spec-actor").PauseAsync(JobLookup.ById(job), "ops", before.Version, ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
         Assert.Equal(JobStatusCode.Paused, result.Status);
@@ -101,14 +101,8 @@ public sealed class JobControlVersionGuardSpec : ActaRuntimeTestBase<Conformance
         var job = await EnqueueAsync(ct);
         var before = await ReadJobAsync(job, ct);
 
-        var result = await Jobs.RescheduleAsync(
-            JobLookup.ById(job),
-            DateTime.UtcNow.AddMinutes(5),
-            "ops",
-            "spec-actor",
-            before.Version + 5,
-            ct
-        );
+        var result = await Jobs.As("spec-actor")
+            .RescheduleAsync(JobLookup.ById(job), DateTime.UtcNow.AddMinutes(5), "ops", before.Version + 5, ct);
 
         Assert.Equal(ControlAction.VersionConflict, result.Action);
         Assert.Equal(before.Version, result.Version);
@@ -127,7 +121,7 @@ public sealed class JobControlVersionGuardSpec : ActaRuntimeTestBase<Conformance
         var before = await ReadJobAsync(job, ct);
         var near = DateTime.UtcNow.AddMinutes(5);
 
-        var result = await Jobs.RescheduleAsync(JobLookup.ById(job), near, "ops", "spec-actor", before.Version, ct);
+        var result = await Jobs.As("spec-actor").RescheduleAsync(JobLookup.ById(job), near, "ops", before.Version, ct);
 
         Assert.Equal(ControlAction.Applied, result.Action);
         Assert.Equal(before.Version + 1, result.Version);
@@ -141,7 +135,7 @@ public sealed class JobControlVersionGuardSpec : ActaRuntimeTestBase<Conformance
     {
         var ct = TestContext.Current.CancellationToken;
 
-        var guarded = await Jobs.PauseAsync(JobLookup.ById(999_999_999_999L), null, null, 1, ct);
+        var guarded = await Jobs.PauseAsync(JobLookup.ById(999_999_999_999L), null, 1, ct);
         var unguarded = await Jobs.PauseAsync(JobLookup.ById(999_999_999_999L), ct: ct);
 
         Assert.Equal(ControlAction.NotFound, guarded.Action);
@@ -162,7 +156,7 @@ public sealed class JobControlVersionGuardSpec : ActaRuntimeTestBase<Conformance
         Assert.NotNull(detail);
         Assert.Equal(row.Version, detail!.Version);
 
-        var result = await Jobs.PauseAsync(JobLookup.ById(job), null, null, detail.Version, ct);
+        var result = await Jobs.PauseAsync(JobLookup.ById(job), null, detail.Version, ct);
         Assert.Equal(ControlAction.Applied, result.Action);
     }
 

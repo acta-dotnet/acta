@@ -25,7 +25,7 @@ public sealed class ClearJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture,
         await Jobs.RaiseSignalAsync(enqueued, "review", new ReviewDecision(false, "first"), ct);
         Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(enqueued, ct: ct)).Action);
 
-        var clear = await Jobs.ClearSignalAsync(enqueued, "review", actor: "Jože Kovač", ct: ct);
+        var clear = await Jobs.As("Jože Kovač").ClearSignalAsync(enqueued, "review", ct: ct);
 
         Assert.Equal((ControlAction.Applied, JobStatusCode.Cancelled, (string?)null), (clear.Action, clear.Status, clear.Reason));
         Assert.Empty(await ReadSignalsAsync(enqueued.JobId, ct));

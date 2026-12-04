@@ -6,7 +6,7 @@ namespace Acta.Tests.AspNetCore.Fakes;
 /// verbs. On those "missing" reports not found, and a patch with expectedVersion 999 conflicts. Every other verb applies
 /// and answers the version after one change: billing's 3, or the expected version, plus one.
 /// </summary>
-internal sealed class FakeNamespaces : INamespaces
+internal sealed class FakeNamespaces : ActingFake<FakeNamespaces>, INamespaces
 {
     public FakeNamespaces()
     {
@@ -64,19 +64,11 @@ internal sealed class FakeNamespaces : INamespaces
 
     Task<ListNamespacesResponse> INamespaces.ListAsync(ListNamespacesQuery query, CancellationToken ct) => List(query, ct);
 
-    Task<SuspendNamespaceResponse> INamespaces.SuspendAsync(
-        string jobNamespace,
-        string? reasonMessage,
-        string? actor,
-        CancellationToken ct
-    ) => Suspend(jobNamespace, reasonMessage, actor, ct);
+    Task<SuspendNamespaceResponse> INamespaces.SuspendAsync(string jobNamespace, string? reasonMessage, CancellationToken ct) =>
+        Suspend(jobNamespace, reasonMessage, Actor, ct);
 
-    Task<ResumeNamespaceResponse> INamespaces.ResumeAsync(
-        string jobNamespace,
-        string? reasonMessage,
-        string? actor,
-        CancellationToken ct
-    ) => Resume(jobNamespace, reasonMessage, actor, ct);
+    Task<ResumeNamespaceResponse> INamespaces.ResumeAsync(string jobNamespace, string? reasonMessage, CancellationToken ct) =>
+        Resume(jobNamespace, reasonMessage, Actor, ct);
 
     Task<UpdateNamespaceResponse> INamespaces.UpdateAsync(
         string jobNamespace,
@@ -84,9 +76,8 @@ internal sealed class FakeNamespaces : INamespaces
         string? ownerTeam,
         string? description,
         string? reasonMessage,
-        string? actor,
         CancellationToken ct
-    ) => Update(jobNamespace, expectedVersion, ownerTeam, description, reasonMessage, actor, ct);
+    ) => Update(jobNamespace, expectedVersion, ownerTeam, description, reasonMessage, Actor, ct);
 
     private Task<T> Apply<T>(
         string verb,

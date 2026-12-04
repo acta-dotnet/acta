@@ -30,7 +30,7 @@ public sealed class TenantUnicodeActorSpec : ActaStorageTestBase<ConformanceFixt
         var key = Unique("adm-unicode-actor");
         var id = (await Services.GetRequiredService<IJobs>().Tenants.RegisterAsync(key, null, null, ct)).TenantId;
 
-        var outcome = await Services.GetRequiredService<IJobs>().Tenants.SuspendAsync(key, "hold", OperatorName, ct);
+        var outcome = await Services.GetRequiredService<IJobs>().As(OperatorName).Tenants.SuspendAsync(key, "hold", ct);
 
         Assert.Equal(ControlAction.Applied, outcome.Action);
         var ev = await Db.From<EventEntity>()

@@ -5,7 +5,7 @@ namespace Acta.Tests.AspNetCore.Fakes;
 /// schedule's state forbids; every other name reads as, and applies to, an active schedule at version 2 whose next
 /// occurrence is <see cref="NextOccurrence"/>, leaving it at version 3.
 /// </summary>
-internal sealed class FakeSchedules : ISchedules
+internal sealed class FakeSchedules : ActingFake<FakeSchedules>, ISchedules
 {
     private static readonly DateTime NextOccurrence = new(2026, 6, 12, 10, 0, 0, DateTimeKind.Utc);
 
@@ -56,23 +56,14 @@ internal sealed class FakeSchedules : ISchedules
         ScheduleLookup schedule,
         DateTimeOffset? untilUtc,
         string? reasonMessage,
-        string? actor,
         CancellationToken ct
-    ) => Pause(schedule, untilUtc?.UtcDateTime, reasonMessage, actor, ct);
+    ) => Pause(schedule, untilUtc?.UtcDateTime, reasonMessage, Actor, ct);
 
-    Task<ResumeScheduleResponse> ISchedules.ResumeAsync(
-        ScheduleLookup schedule,
-        string? reasonMessage,
-        string? actor,
-        CancellationToken ct
-    ) => Resume(schedule, reasonMessage, actor, ct);
+    Task<ResumeScheduleResponse> ISchedules.ResumeAsync(ScheduleLookup schedule, string? reasonMessage, CancellationToken ct) =>
+        Resume(schedule, reasonMessage, Actor, ct);
 
-    Task<TriggerScheduleResponse> ISchedules.TriggerAsync(
-        ScheduleLookup schedule,
-        string? reasonMessage,
-        string? actor,
-        CancellationToken ct
-    ) => Trigger(schedule, reasonMessage, actor, ct);
+    Task<TriggerScheduleResponse> ISchedules.TriggerAsync(ScheduleLookup schedule, string? reasonMessage, CancellationToken ct) =>
+        Trigger(schedule, reasonMessage, Actor, ct);
 
     Task<ListSchedulesResponse> ISchedules.ListAsync(ListSchedulesQuery query, CancellationToken ct) => List(query, ct);
 

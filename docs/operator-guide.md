@@ -185,7 +185,7 @@ The reason for a transition lives on the `events` timeline (and per-step on `ste
 All per-job actions go through `IJobs` (or your own endpoint that wraps it), which records the
 actor and reason on the verb's event. Over HTTP the actor is the authenticated caller's name, never a
 request field; on the [CLI](#built-in-control-cli) it is `--actor <name>`, or the operating system's user name
-without it; a C# caller passes it.
+without it; a C# caller names it once, with `jobs.As(...)`.
 
 ```csharp
 // Address the job by its public ref: what dashboards, logs and clients hold, one word that is unique
@@ -200,7 +200,14 @@ await jobs.RaiseSignalAsync(job, "approval", payload);  // releases a Suspended 
 await jobs.RescheduleAsync(job, inTwoHours);             // move a waiting job's next run (re-arms Ready)
 await jobs.RescheduleAsync(job);                         // run now: an idle permanent job takes a manual firing
 await jobs.ReprioritizeAsync(job, JobPriorityCode.High); // change claim priority in place
+
+await jobs.As("alice").CancelAsync(job, "Duplicate order"); // the cancel's event names alice as its actor
 ```
+
+`jobs.As("alice")` is the same operations acting as that operator. The name travels with the answer: every verb
+called on it, on its groups (`jobs.As("alice").Tenants.SuspendAsync("acme")`) and on a handle it gives out records
+it, so an endpoint of your own names its caller once. `jobs` itself is left as it was, and a verb called on it
+records no actor. A verb cuts the name to 128 characters and refuses one that holds a control character.
 
 Cancel of a parent cancels the whole non-terminal subtree (descendants carry reason
 `parent-cancelled`); every other verb acts on the one job it names, so a pause or a resume does not reach a child. A
@@ -214,7 +221,7 @@ Every verb returns Applied / Rejected / NotFound rather than throwing on an ille
 Paused job or a cancel of a Cancelled one returns AlreadyInState.
 
 Cancel, pause, resume, restart, reschedule, reprioritize, and an input update also take an optional
-`expectedVersion` after `actor`. Left null, the verb writes unconditionally, which is what an operator acting on a
+`expectedVersion` after the reason. Left null, the verb writes unconditionally, which is what an operator acting on a
 moving job wants. Pass the `Version` from a `GetJobResponse` (or from a previous control result) and the
 write becomes a compare-and-set: a row that changed underneath you answers `VersionConflict` with its
 current version instead of overwriting someone else's decision.

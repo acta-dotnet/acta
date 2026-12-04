@@ -47,7 +47,7 @@ internal sealed class JobsOperations(
     TagsOperations tags,
     TenantsOperations tenants,
     WorkersOperations workers
-) : IJobs
+) : ActorOperations<JobsOperations>, IJobs
 {
     public async Task<JobHandle> EnqueueAsync(EnqueueJobRequest request, CancellationToken ct = default)
     {
@@ -218,105 +218,86 @@ internal sealed class JobsOperations(
     public Task<ListJobStepsResponse> ListStepsAsync(ListJobStepsQuery query, CancellationToken ct = default) =>
         listJobSteps.HandleAsync(query, ct);
 
+    IJobs IJobs.As(string? actor) => As(actor);
+
     public Task<CancelJobResponse> CancelAsync(
         JobLookup job,
         string? reasonMessage = null,
-        string? actor = null,
         long? expectedVersion = null,
         CancellationToken ct = default
-    ) => cancelJob.HandleAsync(new CancelJobCommand(job, reasonMessage, actor, expectedVersion), ct);
+    ) => cancelJob.HandleAsync(new CancelJobCommand(job, reasonMessage, Actor, expectedVersion), ct);
 
     public Task<PauseJobResponse> PauseAsync(
         JobLookup job,
         string? reasonMessage = null,
-        string? actor = null,
         long? expectedVersion = null,
         CancellationToken ct = default
-    ) => pauseJob.HandleAsync(new PauseJobCommand(job, reasonMessage, actor, expectedVersion), ct);
+    ) => pauseJob.HandleAsync(new PauseJobCommand(job, reasonMessage, Actor, expectedVersion), ct);
 
     public Task<ResumeJobResponse> ResumeAsync(
         JobLookup job,
         string? reasonMessage = null,
-        string? actor = null,
         long? expectedVersion = null,
         CancellationToken ct = default
-    ) => resumeJob.HandleAsync(new ResumeJobCommand(job, reasonMessage, actor, expectedVersion), ct);
+    ) => resumeJob.HandleAsync(new ResumeJobCommand(job, reasonMessage, Actor, expectedVersion), ct);
 
     public Task<RestartJobResponse> RestartAsync(
         JobLookup job,
         string? reasonMessage = null,
-        string? actor = null,
         long? expectedVersion = null,
         CancellationToken ct = default
-    ) => restartJob.HandleAsync(new RestartJobCommand(job, reasonMessage, actor, expectedVersion), ct);
+    ) => restartJob.HandleAsync(new RestartJobCommand(job, reasonMessage, Actor, expectedVersion), ct);
 
     public Task<RescheduleJobResponse> RescheduleAsync(
         JobLookup job,
         DateTimeOffset? nextRunAtUtc = null,
         string? reasonMessage = null,
-        string? actor = null,
         long? expectedVersion = null,
         CancellationToken ct = default
-    ) => rescheduleJob.HandleAsync(new RescheduleJobCommand(job, nextRunAtUtc?.UtcDateTime, reasonMessage, actor, expectedVersion), ct);
+    ) => rescheduleJob.HandleAsync(new RescheduleJobCommand(job, nextRunAtUtc?.UtcDateTime, reasonMessage, Actor, expectedVersion), ct);
 
     public Task<ReprioritizeJobResponse> ReprioritizeAsync(
         JobLookup job,
         JobPriorityCode priority,
         string? reasonMessage = null,
-        string? actor = null,
         long? expectedVersion = null,
         CancellationToken ct = default
-    ) => reprioritizeJob.HandleAsync(new ReprioritizeJobCommand(job, priority, reasonMessage, actor, expectedVersion), ct);
+    ) => reprioritizeJob.HandleAsync(new ReprioritizeJobCommand(job, priority, reasonMessage, Actor, expectedVersion), ct);
 
     public Task<UpdateJobInputResponse> UpdateInputAsync(
         JobLookup job,
         JobPayload input,
         string? reasonMessage = null,
-        string? actor = null,
         long? expectedVersion = null,
         CancellationToken ct = default
-    ) => updateJobInput.HandleAsync(new UpdateJobInputCommand(job, input, reasonMessage, actor, expectedVersion), ct);
+    ) => updateJobInput.HandleAsync(new UpdateJobInputCommand(job, input, reasonMessage, Actor, expectedVersion), ct);
 
-    public Task<RaiseJobSignalResponse> RaiseSignalAsync<T>(
-        JobLookup job,
-        string name,
-        T value,
-        string? actor = null,
-        CancellationToken ct = default
-    ) => RaiseSignalAsync(job, name, routing.Json(value), actor, ct);
+    public Task<RaiseJobSignalResponse> RaiseSignalAsync<T>(JobLookup job, string name, T value, CancellationToken ct = default) =>
+        RaiseSignalAsync(job, name, routing.Json(value), ct);
 
-    public Task<RaiseJobSignalResponse> RaiseSignalAsync(
-        JobLookup job,
-        string name,
-        JobPayload value,
-        string? actor = null,
-        CancellationToken ct = default
-    ) => raiseJobSignal.HandleAsync(new RaiseJobSignalCommand(job, name, value, actor), ct);
+    public Task<RaiseJobSignalResponse> RaiseSignalAsync(JobLookup job, string name, JobPayload value, CancellationToken ct = default) =>
+        raiseJobSignal.HandleAsync(new RaiseJobSignalCommand(job, name, value, Actor), ct);
 
-    public Task<ClearJobSignalResponse> ClearSignalAsync(
-        JobLookup job,
-        string name,
-        string? actor = null,
-        CancellationToken ct = default
-    ) => clearJobSignal.HandleAsync(new ClearJobSignalCommand(job, name, actor), ct);
+    public Task<ClearJobSignalResponse> ClearSignalAsync(JobLookup job, string name, CancellationToken ct = default) =>
+        clearJobSignal.HandleAsync(new ClearJobSignalCommand(job, name, Actor), ct);
 
-    public ISchedules Schedules => schedules;
+    public ISchedules Schedules => schedules.As(Actor);
 
-    public ICalendars Calendars => calendars;
+    public ICalendars Calendars => calendars.As(Actor);
 
-    public IDefinitions Definitions => definitions;
+    public IDefinitions Definitions => definitions.As(Actor);
 
     public IWorkers Workers => workers;
 
-    public IAlerts Alerts => alerts;
+    public IAlerts Alerts => alerts.As(Actor);
 
-    public ITenants Tenants => tenants;
+    public ITenants Tenants => tenants.As(Actor);
 
-    public INamespaces Namespaces => namespaces;
+    public INamespaces Namespaces => namespaces.As(Actor);
 
     public ITags Tags => tags;
 
-    public IOutbox Outbox => outbox;
+    public IOutbox Outbox => outbox.As(Actor);
 
     public ILedger Ledger => ledger;
 

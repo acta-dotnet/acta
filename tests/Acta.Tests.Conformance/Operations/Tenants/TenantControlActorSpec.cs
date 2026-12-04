@@ -13,7 +13,7 @@ namespace Acta.Tests.Conformance.Operations.Tenants;
     "tenant.actor",
     "A tenant verb records its operator as the event's actor",
     Area = "Admin",
-    Contract = "The operator a tenant verb names is its event's actor, byte-identical on every provider, and the event carries no details."
+    Contract = "The operator a tenant verb acts as is its event's actor, byte-identical on every provider, and the event carries no details."
 )]
 public sealed class TenantControlActorSpec : ActaStorageTestBase<ConformanceFixture>
 {
@@ -35,11 +35,12 @@ public sealed class TenantControlActorSpec : ActaStorageTestBase<ConformanceFixt
         }
         var version = (await Db.From<TenantEntity>().Where(t => t.Id == id).SingleOrDefaultAsync(ct))!.Version;
 
+        var acting = Services.GetRequiredService<IJobs>().As(Operator).Tenants;
         var action = verb switch
         {
-            "suspend" => (await tenants.SuspendAsync(key, "why", Operator, ct)).Action,
-            "resume" => (await tenants.ResumeAsync(key, "why", Operator, ct)).Action,
-            _ => (await tenants.UpdateAsync(key, version, "Tenant", "desc", "why", Operator, ct)).Action,
+            "suspend" => (await acting.SuspendAsync(key, "why", ct)).Action,
+            "resume" => (await acting.ResumeAsync(key, "why", ct)).Action,
+            _ => (await acting.UpdateAsync(key, version, "Tenant", "desc", "why", ct)).Action,
         };
 
         Assert.Equal(ControlAction.Applied, action);

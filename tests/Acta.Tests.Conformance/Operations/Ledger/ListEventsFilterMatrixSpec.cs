@@ -313,8 +313,8 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         var outcomes = await EnqueueAsync([AddNumbersRow(), AddNumbersRow()], ct);
         var j1 = outcomes[0].JobId;
         var j2 = outcomes[1].JobId;
-        await Jobs.CancelAsync(JobLookup.ById(j1), "spec cancel", "op", ct: ct);
-        await Jobs.CancelAsync(JobLookup.ById(j2), "spec cancel", "op", ct: ct);
+        await Jobs.As("op").CancelAsync(JobLookup.ById(j1), "spec cancel", ct: ct);
+        await Jobs.As("op").CancelAsync(JobLookup.ById(j2), "spec cancel", ct: ct);
 
         var byJob = (await queries.Ledger.ListEventsAsync(new ListEventsQuery(Job: outcomes[0].JobRef, PageSize: 100), ct)).Items;
         Assert.NotEmpty(byJob);
@@ -348,7 +348,7 @@ public sealed class ListEventsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
 
         var outcomes = await EnqueueAsync([AddNumbersRow()], ct);
         var j1 = outcomes[0].JobId;
-        await Jobs.CancelAsync(JobLookup.ById(j1), "spec cancel", "op", ct: ct);
+        await Jobs.As("op").CancelAsync(JobLookup.ById(j1), "spec cancel", ct: ct);
 
         var page = await queries.Ledger.ListEventsAsync(
             new ListEventsQuery(Job: outcomes[0].JobRef, EventCode: EventCode.JobCancelled, PageSize: 100),

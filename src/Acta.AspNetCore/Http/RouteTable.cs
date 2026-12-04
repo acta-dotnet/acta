@@ -222,7 +222,8 @@ internal static class RouteTable
         return route;
     }
 
-    // The request arrives as a call with no body yet; the verb gets it back with the body read and its reason capped.
+    // The request arrives as a call with no body yet; the verb gets it back with the body read, its reason capped, and
+    // its jobs facade acting as the request's operator.
     private static async Task<IResult> ControlAsync<TKey, TBody, TResponse>(
         ControlCall<TBody> request,
         ActaEndpointOptions options,
@@ -260,7 +261,8 @@ internal static class RouteTable
 
         try
         {
-            return Control(await apply(request with { Body = body, ReasonMessage = reason }, target));
+            var call = request with { Jobs = request.Jobs.AsOperator(http), Body = body, ReasonMessage = reason };
+            return Control(await apply(call, target));
         }
         catch (InvalidControlException ex)
         {
@@ -340,6 +342,12 @@ internal static class RouteTable
             ? JobLookup.ById((await call.Jobs.GetIdAsync(lookup, call.Ct))?.JobId ?? throw new TargetNotFoundException("Job"))
             : (JobLookup?)null;
 
+    /// <summary>
+    /// The jobs facade as the request's authenticated principal, whose name every control verb then records as the
+    /// operator. The name is never read from the body; a request with no principal records none.
+    /// </summary>
+    public static IJobs AsOperator(this IJobs jobs, HttpContext http) => jobs.As(http.User?.Identity?.Name);
+
     public static IResult BadRequest(string? detail) =>
         Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid request.", detail: detail);
 
@@ -354,13 +362,12 @@ internal static class RouteTable
         Results.Problem(statusCode: StatusCodes.Status404NotFound, title: $"{entity} not found.", detail: detail);
 }
 
-/// <summary>One control request as a route table's verb sees it: the parsed body, its trimmed and capped reason, and the operator.</summary>
+/// <summary>
+/// One control request as a route table's verb sees it: the parsed body, its trimmed and capped reason, and the jobs
+/// facade as the request's operator (<see cref="RouteTable.AsOperator"/>).
+/// </summary>
 internal sealed record ControlCall<TBody>(HttpContext Http, IJobs Jobs, TBody? Body, string? ReasonMessage, CancellationToken Ct)
-    where TBody : class
-{
-    /// <summary>The authenticated principal, stamped as the operator; never read from the body.</summary>
-    public string? Actor => Http.User?.Identity?.Name;
-}
+    where TBody : class;
 
 /// <summary>What a route table's reads use: the jobs facade, which resolves a job ref and reaches the other groups.</summary>
 internal sealed record ReadCall(IJobs Jobs, CancellationToken Ct);

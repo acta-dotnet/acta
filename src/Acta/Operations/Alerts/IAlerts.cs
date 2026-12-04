@@ -11,30 +11,18 @@ public interface IAlerts
     /// always emits <c>alert.acknowledged</c>, whatever the job's event recording, since this is low-volume operator
     /// activity. Re-acknowledging is <see cref="ControlAction.Applied"/> without mutation: the existing timestamp
     /// comes back and no second event is emitted. A missing alert is <see cref="ControlAction.NotFound"/>.
-    /// <paramref name="reasonMessage"/> is folded into the audit event's reason beside the alert ref, and
-    /// <paramref name="actor"/> is recorded on it as the operator identity; null when unknown.
+    /// <paramref name="reasonMessage"/> is folded into the audit event's reason beside the alert ref.
     /// </summary>
-    Task<AcknowledgeAlertResponse> AcknowledgeAsync(
-        AlertRef alertRef,
-        string? reasonMessage = null,
-        string? actor = null,
-        CancellationToken ct = default
-    );
+    Task<AcknowledgeAlertResponse> AcknowledgeAsync(AlertRef alertRef, string? reasonMessage = null, CancellationToken ct = default);
 
     /// <summary>
     /// Manually resolve the alert identified by <paramref name="alertRef"/>: sets <c>ResolvedAtUtc</c> to now and
     /// always emits <c>alert.resolved</c>, whatever the job's event recording; no prior acknowledge is needed.
     /// Re-resolving is <see cref="ControlAction.Applied"/> without mutation: the existing timestamp comes back and
     /// no second event is emitted. A missing alert is <see cref="ControlAction.NotFound"/>.
-    /// <paramref name="reasonMessage"/> is folded into the audit event's reason beside the alert ref, and
-    /// <paramref name="actor"/> is recorded on it as the operator identity; null when unknown.
+    /// <paramref name="reasonMessage"/> is folded into the audit event's reason beside the alert ref.
     /// </summary>
-    Task<ResolveAlertResponse> ResolveAsync(
-        AlertRef alertRef,
-        string? reasonMessage = null,
-        string? actor = null,
-        CancellationToken ct = default
-    );
+    Task<ResolveAlertResponse> ResolveAsync(AlertRef alertRef, string? reasonMessage = null, CancellationToken ct = default);
 
     /// <summary>
     /// List alerts newest first, optionally filtered by namespace, job, resolution, acknowledgement,

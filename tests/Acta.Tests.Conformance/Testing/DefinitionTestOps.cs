@@ -83,7 +83,8 @@ internal static class DefinitionTestOps
     ) =>
         await services
             .GetRequiredService<IJobs>()
-            .Definitions.UpdateOverridesAsync(jobNamespace, jobName, expectedVersion, overrides, reasonMessage, actor, ct);
+            .As(actor)
+            .Definitions.UpdateOverridesAsync(jobNamespace, jobName, expectedVersion, overrides, reasonMessage, ct);
 
     /// <summary>
     /// A retire's first transaction alone, as a retire stopped before its first pass leaves it: the definition Retired,

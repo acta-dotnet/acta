@@ -74,7 +74,7 @@ if (suspendActive)
     var preExisting = await jobs.EnqueueAsync(new TenantLifecycleProbe("acme"), options =>
         options.TenantName("acme").CorrelationKey(runId).Delayed(TimeSpan.FromSeconds(2))
     );
-    await jobs.Tenants.SuspendAsync("acme", "tenant lifecycle lab", "lab-user");
+    await jobs.As("lab-user").Tenants.SuspendAsync("acme", "tenant lifecycle lab");
     try
     {
         try
@@ -101,7 +101,7 @@ if (suspendActive)
     }
     finally
     {
-        await jobs.Tenants.ResumeAsync("acme", "restore repeatable lab state", "lab-user");
+        await jobs.As("lab-user").Tenants.ResumeAsync("acme", "restore repeatable lab state");
     }
 }
 

@@ -24,7 +24,7 @@ public sealed class ExplainJobCancelReasonSpec : ActaRuntimeTestBase<Conformance
         var ct = TestContext.Current.CancellationToken;
         var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 2))), ct);
 
-        Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(job, "duplicate order", "alice", ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.As("alice").CancelAsync(job, "duplicate order", ct: ct)).Action);
         var explanation = Assert.IsType<ExplainJobResponse>(await Jobs.ExplainAsync(job, ct));
 
         Assert.Equal(JobStatusCode.Cancelled, explanation.Status);
@@ -39,7 +39,7 @@ public sealed class ExplainJobCancelReasonSpec : ActaRuntimeTestBase<Conformance
         var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "failures-audit-probe", JobPayload.None), ct);
         await AlertTestOps.RunUntilAttemptsAsync(Runtime, job, () => FailuresAuditProbe.Attempts(TestNamespace), 1, ct);
 
-        Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(job, "duplicate order", "alice", ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.As("alice").CancelAsync(job, "duplicate order", ct: ct)).Action);
         var explanation = Assert.IsType<ExplainJobResponse>(await Jobs.ExplainAsync(job, ct));
 
         Assert.Equal(JobStatusCode.Cancelled, explanation.Status);
@@ -58,11 +58,11 @@ public sealed class ExplainJobCancelReasonSpec : ActaRuntimeTestBase<Conformance
             new EnqueueJobRequest(TestNamespace, "failures-audit-probe", JobPayload.None, ParentJobId: parent.JobId),
             ct
         );
-        Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(child, "bad data", "alice", ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.As("alice").CancelAsync(child, "bad data", ct: ct)).Action);
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(child, ct: ct)).Action);
 
         // The parent's cancel reaches the child without a record of its own at this level.
-        Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(parent, "duplicate order", "bob", ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.As("bob").CancelAsync(parent, "duplicate order", ct: ct)).Action);
         var explanation = Assert.IsType<ExplainJobResponse>(await Jobs.ExplainAsync(child, ct));
 
         Assert.Equal(JobStatusCode.Cancelled, explanation.Status);
@@ -82,7 +82,7 @@ public sealed class ExplainJobCancelReasonSpec : ActaRuntimeTestBase<Conformance
             ct
         );
 
-        Assert.Equal(ControlAction.Applied, (await Jobs.CancelAsync(parent, "duplicate order", "alice", ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Jobs.As("alice").CancelAsync(parent, "duplicate order", ct: ct)).Action);
         var explanation = Assert.IsType<ExplainJobResponse>(await Jobs.ExplainAsync(child, ct));
 
         Assert.Equal(JobStatusCode.Cancelled, explanation.Status);

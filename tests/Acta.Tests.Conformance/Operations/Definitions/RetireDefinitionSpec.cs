@@ -275,11 +275,11 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
             ct
         );
 
-        var missing = await Jobs.Definitions.RetireAsync(TestNamespace, "no-such-job", 0, Reason, Actor, ct);
+        var missing = await Jobs.As(Actor).Definitions.RetireAsync(TestNamespace, "no-such-job", 0, Reason, ct);
         Assert.Equal(ControlAction.NotFound, missing.Action);
         Assert.Null(missing.Version);
 
-        var stale = await Jobs.Definitions.RetireAsync(TestNamespace, "add-numbers", 9999, Reason, Actor, ct);
+        var stale = await Jobs.As(Actor).Definitions.RetireAsync(TestNamespace, "add-numbers", 9999, Reason, ct);
         Assert.Equal(ControlAction.VersionConflict, stale.Action);
         Assert.Equal(before.Version, stale.Version);
 
@@ -303,7 +303,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         var definition = await Jobs.Definitions.GetAsync(TestNamespace, "job-wait-signal", ct);
         var eventsBefore = await CountDefinitionEventsAsync(definition!.DefinitionId, ct);
 
-        var second = await Jobs.Definitions.RetireAsync(TestNamespace, "job-wait-signal", definition.Version, Reason, Actor, ct);
+        var second = await Jobs.As(Actor).Definitions.RetireAsync(TestNamespace, "job-wait-signal", definition.Version, Reason, ct);
         Assert.Equal(ControlAction.Applied, second.Action);
         Assert.Equal(definition.Version, second.Version);
 
@@ -332,7 +332,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(JobStatusCode.Paused, (await ReadJobAsync(paused.JobId, ct)).Status);
         var eventsBefore = await CountDefinitionEventsAsync(definition.DefinitionId, ct);
 
-        var second = await Jobs.Definitions.RetireAsync(TestNamespace, "job-wait-signal", definition.Version, Reason, Actor, ct);
+        var second = await Jobs.As(Actor).Definitions.RetireAsync(TestNamespace, "job-wait-signal", definition.Version, Reason, ct);
 
         Assert.Equal(ControlAction.Applied, second.Action);
         Assert.Equal(definition.Version, second.Version);
@@ -388,7 +388,7 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
     {
         var definition = await Jobs.Definitions.GetAsync(TestNamespace, jobName, ct);
         Assert.NotNull(definition);
-        return await Jobs.Definitions.RetireAsync(TestNamespace, jobName, definition!.Version, Reason, Actor, ct);
+        return await Jobs.As(Actor).Definitions.RetireAsync(TestNamespace, jobName, definition!.Version, Reason, ct);
     }
 
     /// <summary>Ticks the namespace claim until one claims a row, and answers that tick's outcome.</summary>

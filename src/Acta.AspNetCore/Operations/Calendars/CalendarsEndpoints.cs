@@ -174,7 +174,6 @@ internal static class CalendarsEndpoints
                             : throw new InvalidControlException("Invalid calendar request.", "definition must be a JSON object."),
                         call.Body.ExpectedLatestVersion,
                         call.ReasonMessage,
-                        call.Actor,
                         call.Ct
                     );
                 }
@@ -203,7 +202,6 @@ internal static class CalendarsEndpoints
                     call.Body.ExpectedCurrentVersion,
                     call.Body.OverdueDecision,
                     call.ReasonMessage,
-                    call.Actor,
                     call.Ct
                 ),
             bodyRequired: true
@@ -218,7 +216,7 @@ internal static class CalendarsEndpoints
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Key,
             static (call, calendar) =>
-                call.Jobs.Calendars.ArchiveAsync(calendar, call.Body!.ExpectedCurrentVersion, call.ReasonMessage, call.Actor, call.Ct),
+                call.Jobs.Calendars.ArchiveAsync(calendar, call.Body!.ExpectedCurrentVersion, call.ReasonMessage, call.Ct),
             bodyRequired: true
         );
     }

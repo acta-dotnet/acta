@@ -80,9 +80,8 @@ internal static class UpdateJobInputEndpoint
                     payload = JobPayload.CopyBytes(stored.Format, payload.Data.Span);
                 }
 
-                // Operator identity for the audit trail comes from the authenticated principal, never the body.
-                var actor = http.User?.Identity?.Name;
-                var result = await jobs.UpdateInputAsync(JobLookup.ByRef(parsed), payload, reason, actor, body.ExpectedVersion, ct);
+                var result = await jobs.AsOperator(http)
+                    .UpdateInputAsync(JobLookup.ByRef(parsed), payload, reason, body.ExpectedVersion, ct);
                 return RouteTable.Control(result);
             })
             .WithMetadata(new ActaOperationAttribute("updateJobInput", ActaPermissions.Control))

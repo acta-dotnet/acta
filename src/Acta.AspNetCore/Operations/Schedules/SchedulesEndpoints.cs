@@ -85,7 +85,6 @@ internal static class SchedulesEndpoints
                     schedule,
                     call.Body?.PausedUntilUtc is { } until ? ControlEndpointValidation.Instant(until) : null,
                     call.ReasonMessage,
-                    call.Actor,
                     call.Ct
                 )
         );
@@ -98,7 +97,7 @@ internal static class SchedulesEndpoints
             "Invalid schedule request.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound],
             Key,
-            static (call, schedule) => call.Jobs.Schedules.ResumeAsync(schedule, call.ReasonMessage, call.Actor, call.Ct)
+            static (call, schedule) => call.Jobs.Schedules.ResumeAsync(schedule, call.ReasonMessage, call.Ct)
         );
         controls.MapCommand(
             "/schedules/{jobNamespace}/{jobName}/{scheduleName}/trigger",
@@ -109,7 +108,7 @@ internal static class SchedulesEndpoints
             "Invalid schedule request.",
             [StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict],
             Key,
-            static (call, schedule) => call.Jobs.Schedules.TriggerAsync(schedule, call.ReasonMessage, call.Actor, call.Ct)
+            static (call, schedule) => call.Jobs.Schedules.TriggerAsync(schedule, call.ReasonMessage, call.Ct)
         );
     }
 
