@@ -3,6 +3,8 @@
 # Every line here is a 1.0 commitment: additive in 1.x, breaking only in 2.0.
 
 ## Acta.AspNetCore
+static class Acta.AspNetCore.ActaAuthorizationOptionsExtensions
+    static System.Void AddActaScopePolicies(this Microsoft.AspNetCore.Authorization.AuthorizationOptions options)
 class Acta.AspNetCore.ActaEndpointOptions
     .ctor()
     System.Action<Microsoft.AspNetCore.Routing.RouteGroupBuilder>? ConfigureEndpoints { get;set; }

@@ -130,6 +130,35 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
         Assert.Equal(before + 1, hosts.Us.Seen.Count);
     }
 
+    /// <summary>
+    /// A cursor names the last ledger of its page, so a page ends on a ledger the caller is shown. Home's lines sort down,
+    /// rd, us, wrong after its own ledger. Two to a page, the first page shows the caller nothing and is passed over, and
+    /// the second is cut after rd where the caller may not read us: no cursor names a ledger left out.
+    /// </summary>
+    [Theory]
+    [InlineData("us", "rd")]
+    [InlineData("rd", "us")]
+    public async Task A_cursor_of_the_list_names_only_a_ledger_the_caller_may_read(string held, string other)
+    {
+        var holds = (Hosts.HoldsHeader, $":acta.read,{held}:acta.read");
+
+        using var first = await SendAsync(hosts.HomePerm, HttpMethod.Get, "ledgers?pageSize=2", null, holds);
+        var page = JsonNode.Parse(await first.Content.ReadAsStringAsync(Ct))!;
+        var cursor = page["nextCursor"]!.GetValue<string>();
+        using var rest = await SendAsync(hosts.HomePerm, HttpMethod.Get, $"ledgers?pageSize=2&cursor={cursor}", null, holds);
+        var last = JsonNode.Parse(await rest.Content.ReadAsStringAsync(Ct))!;
+
+        Assert.Equal(held, Assert.Single(page["items"]!.AsArray())!["ledgerName"]!.GetValue<string>());
+        Assert.Equal(2, page["pageSize"]!.GetValue<int>());
+        var names = Encoding.UTF8.GetString(System.Buffers.Text.Base64Url.DecodeFromChars(cursor));
+        Assert.Contains($"\"{held}\"", names, StringComparison.Ordinal);
+        Assert.DoesNotContain($"\"{other}\"", names, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"down\"", names, StringComparison.Ordinal);
+        Assert.Empty(last["items"]!.AsArray());
+        Assert.False(last["hasMore"]!.GetValue<bool>());
+        Assert.Null(last["nextCursor"]);
+    }
+
     [Fact]
     public async Task Home_answers_its_own_ledger_the_list_and_an_unknown_name_itself()
     {

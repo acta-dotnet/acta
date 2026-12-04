@@ -7,11 +7,13 @@ namespace Acta.AspNetCore;
 /// <summary>
 /// GET /ledgers: the ledgers a caller can ask this host about, which are its own and each one a line gave an API URL.
 /// It is about the host, so it takes no <c>X-Acta-Ledger</c> header and is never sent on. Under
-/// <see cref="ActaEndpointOptions.RequirePermissions"/> a ledger the caller may not read is left out, so a page may hold
-/// fewer items than its size.
+/// <see cref="ActaEndpointOptions.RequirePermissions"/> a ledger the caller may not read is left out. A page may hold
+/// fewer items than its size, and its cursor names a ledger it shows, so a ledger left out is named nowhere.
 /// </summary>
 internal static class ListLedgersEndpoint
 {
+    public const string OperationId = "listLedgers";
+
     private static readonly string[] Read = [ActaPermissions.Read];
 
     public static void Map(RouteGroupBuilder api, ActaEndpointOptions options) =>
@@ -22,22 +24,46 @@ internal static class ListLedgersEndpoint
                         Cursor: query.Text("cursor")
                     ));
                     var page = await jobs.Ledger.ListAsync(query, ct);
-                    var items = new List<ListLedgersItem>(page.Items.Count);
-                    foreach (var ledger in page.Items)
+                    var size = page.PageSize;
+                    while (true)
                     {
-                        // A line with no URL is reached by its database, which no request to this API is.
-                        if (
-                            (ledger.IsHome || ledger.ApiUrl is not null)
-                            && (!options.RequirePermissions || (await PermissionFilter.HeldAsync(http, ledger.LedgerName, Read)).Count > 0)
-                        )
+                        var items = new List<ListLedgersItem>(page.Items.Count);
+                        var last = -1;
+                        for (var at = 0; at < page.Items.Count; at++)
                         {
-                            items.Add(ledger);
+                            // A line with no URL is reached by its database, which no request to this API is.
+                            var ledger = page.Items[at];
+                            if (
+                                (ledger.IsHome || ledger.ApiUrl is not null)
+                                && (
+                                    !options.RequirePermissions
+                                    || (await PermissionFilter.HeldAsync(http, ledger.LedgerName, Read)).Count > 0
+                                )
+                            )
+                            {
+                                items.Add(ledger);
+                                last = at;
+                            }
                         }
-                    }
 
-                    return Results.Json(page with { Items = items }, ActaApiJsonContext.Relaxed.ListLedgersResponse);
+                        // A cursor names the last ledger of its page. A page that shows none gives way to the next, and one
+                        // that ends on a ledger left out is asked again up to the last one shown.
+                        if (page.HasMore && last < 0)
+                        {
+                            query = query with { Cursor = page.NextCursor };
+                            page = await jobs.Ledger.ListAsync(query, ct);
+                            continue;
+                        }
+
+                        if (page.HasMore && last < page.Items.Count - 1)
+                        {
+                            page = await jobs.Ledger.ListAsync(query with { PageSize = last + 1 }, ct);
+                        }
+
+                        return Results.Json(page with { Items = items, PageSize = size }, ActaApiJsonContext.Relaxed.ListLedgersResponse);
+                    }
                 }))
-            .WithMetadata(new ActaOperationAttribute("listLedgers", ActaPermissions.Read))
+            .WithMetadata(new ActaOperationAttribute(OperationId, ActaPermissions.Read))
             .WithSummary("List the ledgers this host answers for")
             .Produces<ListLedgersResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)

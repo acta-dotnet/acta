@@ -24,7 +24,8 @@ internal static class PermissionFilter
     ];
 
     // The principal the request carried before the check authenticated it for its route, kept for the capabilities read.
-    private static readonly object CallerKey = new();
+    // Its presence says the mount's own check is asking a policy.
+    internal static readonly object CallerKey = new();
 
     /// <summary>Attaches the check to the mount; throws unless the host defines a policy for every permission.</summary>
     public static void Attach(RouteGroupBuilder group, IServiceProvider services)
@@ -60,11 +61,25 @@ internal static class PermissionFilter
     private static async ValueTask<object?> CheckAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var http = context.HttpContext;
+        http.Items[CallerKey] = http.User;
+        try
+        {
+            return await CheckRouteAsync(context, next);
+        }
+        finally
+        {
+            // Gone with the check, so a pipeline run again on this request, as for an error page, carries no mark of it.
+            http.Items.Remove(CallerKey);
+        }
+    }
+
+    private static async ValueTask<object?> CheckRouteAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var http = context.HttpContext;
 
         // A route of the API names its permission; what else the mount serves is the dashboard's pages, which read.
         var operation = http.GetEndpoint()?.Metadata.GetMetadata<ActaOperationAttribute>();
         var permission = operation?.Permission ?? ActaPermissions.Read;
-        http.Items[CallerKey] = http.User;
         var (policy, authorization) = await EvaluateAsync(http, permission);
         if (authorization.Succeeded)
         {
@@ -120,8 +135,8 @@ internal static class PermissionFilter
     /// in the order given. A policy is asked as a request that names the ledger asks it, so the request's
     /// <c>X-Acta-Ledger</c> header holds that name while it is asked, and no header for a ledger with no name. Each is
     /// probed from the principal the request carried before its route's check: a policy that names its own schemes
-    /// replaces the principal, so a probe that started from another probe's would answer for a different caller. The
-    /// header and <c>HttpContext.User</c> are put back after.
+    /// replaces the principal, so a probe that started from another probe's would answer for a different caller. A probe
+    /// is no check of the route, so the mark of that check is away while it runs. All three are put back after.
     /// </summary>
     public static async Task<IReadOnlyList<string>> HeldAsync(HttpContext http, string? ledger, IReadOnlyList<string> permissions)
     {
@@ -129,6 +144,7 @@ internal static class PermissionFilter
         var caller = http.Items[CallerKey] as System.Security.Claims.ClaimsPrincipal ?? current;
         var sent = http.Request.Headers[LedgerSender.LedgerHeader];
         http.Request.Headers[LedgerSender.LedgerHeader] = ledger;
+        var checking = http.Items.Remove(CallerKey);
         var held = new List<string>();
         try
         {
@@ -154,6 +170,10 @@ internal static class PermissionFilter
         {
             http.User = current;
             http.Request.Headers[LedgerSender.LedgerHeader] = sent;
+            if (checking)
+            {
+                http.Items[CallerKey] = caller;
+            }
         }
 
         return held;
