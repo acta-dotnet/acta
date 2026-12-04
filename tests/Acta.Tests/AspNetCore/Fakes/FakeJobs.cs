@@ -111,7 +111,11 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
             var (jobId, action, status, current) = ResultFor(job, version, JobStatusCode.Ready);
             return Task.FromResult(new ReprioritizeJobResponse(jobId, action, status, current));
         };
-        UpdateInput = (job, input, _, _, _) => Task.FromResult(Update(job, input));
+        UpdateInput = (job, input, _, actor, _) =>
+        {
+            InputUpdateActors.Add(actor);
+            return Task.FromResult(Update(job, input));
+        };
         // An input update and a signal carry no version.
         RaiseSignal = (job, name, value, actor, _) =>
         {
@@ -166,6 +170,8 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 
     /// <summary>The format-resolved payloads the update endpoint built.</summary>
     public List<JobPayload> InputUpdateCalls { get; } = [];
+
+    public List<string?> InputUpdateActors { get; } = [];
 
     public List<EnqueueJobRequest> EnqueueRequests { get; } = [];
 

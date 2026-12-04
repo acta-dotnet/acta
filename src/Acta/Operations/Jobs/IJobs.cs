@@ -343,10 +343,11 @@ public interface IJobs
 
     /// <summary>
     /// These operations as <paramref name="actor"/>, the operator's identity, such as the authenticated principal's name:
-    /// every control verb called on the answer, on its group doors (<see cref="Schedules"/>, <see cref="Tenants"/> and the
+    /// every control verb called on the answer, on its groups (<see cref="Schedules"/>, <see cref="Tenants"/> and the
     /// rest) and on a handle it gives out records that operator on its event. This object is left as it was, so the
-    /// <see cref="IJobs"/> an application injects records no operator. A verb cuts the name to 128 characters and refuses
-    /// one that holds a control character.
+    /// <see cref="IJobs"/> an application injects records no operator. The name is cut to 128 characters, a blank one
+    /// records none, and one that holds a control character is refused. Acta's HTTP routes and CLI call their control
+    /// verbs on the answer, so an implementation of its own answers an object that keeps what it adds.
     /// </summary>
     IJobs As(string? actor);
 

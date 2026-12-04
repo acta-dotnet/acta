@@ -204,10 +204,11 @@ await jobs.ReprioritizeAsync(job, JobPriorityCode.High); // change claim priorit
 await jobs.As("alice").CancelAsync(job, "Duplicate order"); // the cancel's event names alice as its actor
 ```
 
-`jobs.As("alice")` is the same operations acting as that operator. The name travels with the answer: every verb
+`jobs.As("alice")` is the same operations acting as that operator. The answer holds the name: every verb
 called on it, on its groups (`jobs.As("alice").Tenants.SuspendAsync("acme")`) and on a handle it gives out records
 it, so an endpoint of your own names its caller once. `jobs` itself is left as it was, and a verb called on it
-records no actor. A verb cuts the name to 128 characters and refuses one that holds a control character.
+records no actor. `As` cuts the name to 128 characters, reads a blank one as none, and refuses one that holds a
+control character.
 
 Cancel of a parent cancels the whole non-terminal subtree (descendants carry reason
 `parent-cancelled`); every other verb acts on the one job it names, so a pause or a resume does not reach a child. A

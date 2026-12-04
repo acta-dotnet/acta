@@ -19928,7 +19928,7 @@
               "null",
               "string"
             ],
-            "description": "Who performed the action: the operator an operator verb was given, as text, or the job's own bare ref when its handler reset its state or resolved an alert; null on an event the engine or a worker wrote, and when the operator was unknown."
+            "description": "Who performed the action: the operator the verb's caller acted as, as text, or the job's own bare ref when its handler reset its state or resolved an alert; null on an event the engine or a worker wrote, and when the operator was unknown."
           },
           "detailsText": {
             "type": [

@@ -107,6 +107,32 @@ public sealed class ControlEndpointTests
     }
 
     [Fact]
+    public async Task The_signal_and_input_routes_record_the_authenticated_principal_as_actor()
+    {
+        // These three name the operator themselves, outside the helper every other control route shares.
+        var fakes = JobWithInput(JobPayload.FromBytes(JobPayloadFormat.Json, Encoding.UTF8.GetBytes("{\"a\":1}")));
+        var (app, client) = await TestDashboardHost.StartAuthenticatedAsync(
+            "test-operator",
+            options => options.EnableControls = true,
+            fakes
+        );
+        await using var _ = app;
+        var ct = TestContext.Current.CancellationToken;
+        var signal = $"/acta/api/v1/jobs/{Found}/signals/approval";
+
+        var raised = await client.SendAsync(Confirmed(new HttpRequestMessage(HttpMethod.Post, signal), confirm: true), ct);
+        var cleared = await client.SendAsync(Confirmed(new HttpRequestMessage(HttpMethod.Delete, signal), confirm: true), ct);
+        var replaced = await client.SendAsync(UpdateInput(new { input = new { json = new { b = 2 } } }), ct);
+
+        Assert.Equal(HttpStatusCode.OK, raised.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
+        Assert.Equal("test-operator", Assert.Single(fakes.Jobs.SignalCalls).Actor);
+        Assert.Equal("test-operator", Assert.Single(fakes.Jobs.ClearSignalCalls).Actor);
+        Assert.Equal("test-operator", Assert.Single(fakes.Jobs.InputUpdateActors));
+    }
+
+    [Fact]
     public async Task Rejected_maps_to_409_with_blocking_status()
     {
         var (app, client) = await StartWithControlsAsync();

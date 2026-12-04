@@ -33,6 +33,17 @@ public sealed class ActorOperationsTests
         Assert.Same(alice, alice.As("alice"));
     }
 
+    [Fact]
+    public void As_checks_the_name_it_is_given()
+    {
+        var registered = new Probe();
+
+        // A blank name is no operator, so nothing is copied; a long one is cut; a control character is refused here.
+        Assert.Same(registered, registered.As("  "));
+        Assert.Equal(new string('a', 128), registered.As(new string('a', 200)).Recorded);
+        Assert.Equal("actor", Assert.Throws<ArgumentException>(() => registered.As("al\u0001ice")).ParamName);
+    }
+
     private sealed class Probe : ActorOperations<Probe>
     {
         public string? Recorded => Actor;
