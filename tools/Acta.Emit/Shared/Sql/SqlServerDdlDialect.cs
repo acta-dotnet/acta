@@ -125,8 +125,8 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
             EXEC(N'CREATE TYPE {{schema}}.enqueue_jobs AS TABLE (
                 ordinal                    INT              NOT NULL,
                 job_ref                    UNIQUEIDENTIFIER NOT NULL,
-                namespace_name             VARCHAR(128)     NOT NULL,
-                job_name                   VARCHAR(128)     NOT NULL,
+                namespace_name             VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
+                job_name                   VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
                 idempotency_key            VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 correlation_key            VARCHAR(64)      COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 job_priority_code_override TINYINT          NULL,
@@ -136,9 +136,9 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
                 next_run_at_utc            DATETIME2(3)     NULL,
                 delay_seconds              INT              NULL,
                 parent_job_id              BIGINT           NULL,
-                tenant_name                VARCHAR(128)     NULL,
+                tenant_name                VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 tenant_override            BIT              NOT NULL,
-                lane_name                  VARCHAR(128)     NULL,
+                lane_name                  VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 PRIMARY KEY (ordinal)
             );');
             GO
@@ -148,7 +148,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
             IF TYPE_ID(N'{{schema}}.enqueue_tags') IS NULL
             EXEC(N'CREATE TYPE {{schema}}.enqueue_tags AS TABLE (
                 ordinal          INT           NOT NULL,
-                tag_name         VARCHAR(128)  NOT NULL,
+                tag_name         VARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
                 tag_value        NVARCHAR(128) NULL,
                 tag_value_search NVARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 PRIMARY KEY (ordinal, tag_name)
@@ -174,7 +174,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
                 reschedule_event_code    TINYINT        NULL,
                 reschedule_delay_seconds INT            NULL,
                 reschedule_resume_at_utc DATETIME2(3)   NULL,
-                wait_signal_name         NVARCHAR(128)  NULL,
+                wait_signal_name         NVARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 handler_job_status_code  TINYINT        NULL,
                 final_job_status_code    TINYINT        NULL,
                 job_next_run_at_utc      DATETIME2(3)   NULL,
@@ -187,12 +187,12 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
             -- worker regardless of definition count). definition_name is the per-namespace natural key.
             IF TYPE_ID(N'{{schema}}.register_definitions') IS NULL
             EXEC(N'CREATE TYPE {{schema}}.register_definitions AS TABLE (
-                definition_name                      VARCHAR(128)  NOT NULL,
+                definition_name                      VARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
                 job_priority_code                    TINYINT       NOT NULL,
                 max_attempts                         INT           NOT NULL,
                 concurrency_limit                    INT           NULL,
                 rate_limit                           VARCHAR(16)   NULL,
-                rate_name                            VARCHAR(128)  NULL,
+                rate_name                            VARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 backoff                              NVARCHAR(64)  NOT NULL,
                 execution_timeout_seconds            INT           NOT NULL,
                 deadline_seconds                     INT           NOT NULL,
@@ -208,13 +208,13 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
                 alert_profile_code                   TINYINT       NOT NULL,
                 firing_failure_policy_code           TINYINT       NOT NULL,
                 scheduled_delivery_code              TINYINT       NOT NULL,
-                alert_channel_name                  VARCHAR(128)  NULL,
+                alert_channel_name                  VARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 runbook_url                          VARCHAR(512)  NULL,
                 display_name                         NVARCHAR(128) NULL,
                 description                          NVARCHAR(512) NULL,
                 definition_hash                      VARCHAR(128)  NOT NULL,
                 tenant_requirement_code              TINYINT       NOT NULL,
-                lane_name                            VARCHAR(128)  NULL,
+                lane_name                            VARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 default_input_format_id              TINYINT       NOT NULL,
                 default_input                        VARBINARY(MAX) NULL,
                 manifest                             VARCHAR(MAX)  NOT NULL,
@@ -241,7 +241,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
             IF TYPE_ID(N'{{schema}}.register_schedules') IS NULL
             EXEC(N'CREATE TYPE {{schema}}.register_schedules AS TABLE (
                 definition_id                 INT          NOT NULL,
-                schedule_name                 VARCHAR(128) NOT NULL,
+                schedule_name                 VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
                 expression                    VARCHAR(128) NOT NULL,
                 time_zone_id                  VARCHAR(128) NOT NULL,
                 expression_kind_code          TINYINT      NOT NULL,
@@ -254,7 +254,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
                 full_behavior_code            TINYINT      NOT NULL,
                 expire_after_seconds          INT          NULL,
                 expire_action_code            TINYINT      NULL,
-                availability_calendar_name    VARCHAR(128) NULL,
+                availability_calendar_name    VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
                 start_at_utc                  DATETIME2(3) NULL,
                 end_before_utc                DATETIME2(3) NULL,
                 PRIMARY KEY (definition_id, schedule_name)

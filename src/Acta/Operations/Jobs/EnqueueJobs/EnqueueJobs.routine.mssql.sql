@@ -29,7 +29,7 @@ BEGIN
             def_status TINYINT NOT NULL,
             def_tenant_req TINYINT NOT NULL,
             tenant_id INT NULL,
-            lane VARCHAR(128) NULL,
+            lane VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
             lane_id BIGINT NULL,
             lane_position BIGINT NULL,
             lane_head BIT NOT NULL DEFAULT 0
@@ -122,7 +122,7 @@ BEGIN
         -- at a time in id order (docs/sql-internals.md, "Lane lock order").
         DECLARE @lanes TABLE (
             ns_id INT NOT NULL,
-            lane_name VARCHAR(128) NOT NULL,
+            lane_name VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
             lane_id BIGINT NULL,
             PRIMARY KEY (ns_id, lane_name)
         );

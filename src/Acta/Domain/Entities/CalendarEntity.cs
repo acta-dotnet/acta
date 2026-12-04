@@ -37,7 +37,7 @@ internal sealed class CalendarEntity : IEntity<int>
     public int NamespaceId { get; init; }
 
     /// <summary>The family's name, dotted kebab-case, unique within the namespace; a schedule binds the family by it.</summary>
-    [DbColumn("calendar_name", DbKind.AsciiString, Size = 128)]
+    [DbColumn("calendar_name", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string CalendarName { get; init; } = default!;
 
     /// <summary>The version within the family, from 1; a draft takes the family's latest version plus one.</summary>

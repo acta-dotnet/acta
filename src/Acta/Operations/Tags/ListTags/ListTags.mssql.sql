@@ -24,8 +24,8 @@ SELECT TOP (@p_take)
 FROM target x
 INNER JOIN {{schema}}.tags tg WITH (FORCESEEK (pk_tags (entity_code, entity_id)))
     ON tg.entity_code = @p_entity_code AND tg.entity_id = x.entity_id
-WHERE @p_cursor_tag_name IS NULL OR tg.tag_name COLLATE Latin1_General_100_BIN2_UTF8 > @p_cursor_tag_name
-ORDER BY tg.tag_name COLLATE Latin1_General_100_BIN2_UTF8;
+WHERE @p_cursor_tag_name IS NULL OR tg.tag_name > @p_cursor_tag_name
+ORDER BY tg.tag_name;
 
 WITH target (entity_id) AS (
     SELECT CONVERT(BIGINT, t.tenant_id)

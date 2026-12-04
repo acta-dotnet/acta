@@ -32,7 +32,7 @@ internal sealed class DbColumnAttribute : Attribute
     public int Size { get; init; }
 
     /// <summary>
-    /// The column holds a key or a search projection compared bytewise, so a provider whose default collation folds case gives it a
+    /// The column holds a name, a key or a search projection compared bytewise, so a provider whose default collation folds case gives it a
     /// binary one (SQL Server <c>Latin1_General_100_BIN2_UTF8</c>); PostgreSQL and SQLite already compare exactly.
     /// </summary>
     public bool CaseExact { get; init; }

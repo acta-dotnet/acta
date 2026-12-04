@@ -22,7 +22,7 @@ internal sealed class TenantEntity : IEntity<int>
     /// Trimmed and lowercased, at most 128 chars, never <c>sys</c> or under <c>sys.</c>. Resolved to
     /// <see cref="Id"/> at enqueue; the human label lives in <see cref="DisplayName"/>.
     /// </summary>
-    [DbColumn("tenant_name", DbKind.AsciiString, Size = 128)]
+    [DbColumn("tenant_name", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string TenantName { get; init; } = default!;
 
     /// <summary>

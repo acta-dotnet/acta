@@ -18,7 +18,7 @@ CREATE TABLE {{schema}}.alerts (
     alert_kind_code tinyint NOT NULL,
     title nvarchar(512) NOT NULL,
     alert_message nvarchar(512) NOT NULL,
-    channel_name varchar(128) NOT NULL,
+    channel_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     deduplication_key varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     occurrence_count int NOT NULL,
     last_projected_execution_number bigint NULL,
@@ -50,7 +50,7 @@ BEGIN
 CREATE TABLE {{schema}}.checkpoints (
     job_id bigint NOT NULL,
     checkpoint_kind_code tinyint NOT NULL,
-    checkpoint_name varchar(128) NOT NULL,
+    checkpoint_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     checkpoint_status_code tinyint NULL,
     due_at_utc datetime2(3) NULL,
     value_format_id tinyint DEFAULT 0 NOT NULL,
@@ -73,7 +73,7 @@ BEGIN
 CREATE TABLE {{schema}}.definitions (
     definition_id int IDENTITY(1,1) NOT NULL,
     namespace_id int NOT NULL,
-    definition_name varchar(128) NOT NULL,
+    definition_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     definition_status_code tinyint NOT NULL,
     definition_hash varchar(128) NOT NULL,
     created_deployment_version varchar(128) NOT NULL,
@@ -96,8 +96,8 @@ CREATE TABLE {{schema}}.definitions (
     rate_limit varchar(16) NULL,
     rate_limit_override varchar(16) NULL,
     rate_limit_effective AS (COALESCE(rate_limit_override, rate_limit)) PERSISTED,
-    rate_name varchar(128) NULL,
-    lane_name varchar(128) NULL,
+    rate_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    lane_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     backoff nvarchar(64) NOT NULL,
     backoff_override nvarchar(64) NULL,
     backoff_effective AS (COALESCE(backoff_override, backoff)) PERSISTED,
@@ -123,8 +123,8 @@ CREATE TABLE {{schema}}.definitions (
     scheduled_delivery_code tinyint NOT NULL,
     default_input_format_id tinyint DEFAULT 0 NOT NULL,
     default_input varbinary(max) NULL,
-    alert_channel_name varchar(128) NULL,
-    alert_channel_name_override varchar(128) NULL,
+    alert_channel_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    alert_channel_name_override varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     alert_channel_name_effective AS (COALESCE(alert_channel_name_override, alert_channel_name)) PERSISTED,
     runbook_url varchar(512) NULL,
     runbook_url_override varchar(512) NULL,
@@ -237,7 +237,7 @@ BEGIN
 CREATE TABLE {{schema}}.lanes (
     lane_id bigint IDENTITY(1,1) NOT NULL,
     namespace_id int NOT NULL,
-    lane_name varchar(128) NOT NULL,
+    lane_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     last_position bigint DEFAULT 0 NOT NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
     , CONSTRAINT pk_lanes PRIMARY KEY (lane_id)
@@ -296,8 +296,8 @@ BEGIN
 CREATE TABLE {{schema}}.ledgers (
     ledger_id int DEFAULT 1 NOT NULL,
     ledger_ref uniqueidentifier NOT NULL,
-    ledger_name varchar(16) NULL,
-    ledger_aliases varchar(256) NULL,
+    ledger_name varchar(16) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    ledger_aliases varchar(256) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     display_name nvarchar(128) NULL,
     description nvarchar(512) NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
@@ -333,7 +333,7 @@ IF OBJECT_ID(N'{{schema}}.namespaces', N'U') IS NULL
 BEGIN
 CREATE TABLE {{schema}}.namespaces (
     namespace_id int IDENTITY(1,1) NOT NULL,
-    namespace_name varchar(128) NOT NULL,
+    namespace_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     owner_team nvarchar(512) NULL,
     description nvarchar(512) NULL,
     namespace_status_code tinyint NOT NULL,
@@ -364,7 +364,7 @@ BEGIN
 CREATE TABLE {{schema}}.calendars (
     calendar_id int IDENTITY(1,1) NOT NULL,
     namespace_id int NOT NULL,
-    calendar_name varchar(128) NOT NULL,
+    calendar_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     version int NOT NULL,
     calendar_role_code tinyint NOT NULL,
     definition_format_id tinyint DEFAULT 0 NOT NULL,
@@ -391,7 +391,7 @@ CREATE TABLE {{schema}}.schedules (
     namespace_id int NOT NULL,
     job_id bigint NULL,
     definition_id int NOT NULL,
-    schedule_name varchar(128) NOT NULL,
+    schedule_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     expression varchar(128) NOT NULL,
     time_zone_id varchar(128) NOT NULL,
     expression_kind_code tinyint NOT NULL,
@@ -402,7 +402,7 @@ CREATE TABLE {{schema}}.schedules (
     full_behavior_code tinyint NOT NULL,
     expire_after_seconds int NULL,
     expire_action_code tinyint NULL,
-    availability_calendar_name varchar(128) NULL,
+    availability_calendar_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     start_at_utc datetime2(3) NULL,
     end_before_utc datetime2(3) NULL,
     schedule_status_code tinyint NOT NULL,
@@ -450,7 +450,7 @@ IF OBJECT_ID(N'{{schema}}.steps', N'U') IS NULL
 BEGIN
 CREATE TABLE {{schema}}.steps (
     job_id bigint NOT NULL,
-    step_name varchar(128) NOT NULL,
+    step_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     step_status_code tinyint NOT NULL,
     failure_message nvarchar(512) NULL,
     result_format_id tinyint NOT NULL,
@@ -474,7 +474,7 @@ BEGIN
 CREATE TABLE {{schema}}.tags (
     entity_code tinyint NOT NULL,
     entity_id bigint NOT NULL,
-    tag_name varchar(128) NOT NULL,
+    tag_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     tag_value nvarchar(128) NULL,
     tag_value_search nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL
     , CONSTRAINT pk_tags PRIMARY KEY (entity_code, entity_id, tag_name)
@@ -489,7 +489,7 @@ IF OBJECT_ID(N'{{schema}}.tenants', N'U') IS NULL
 BEGIN
 CREATE TABLE {{schema}}.tenants (
     tenant_id int IDENTITY(1,1) NOT NULL,
-    tenant_name varchar(128) NOT NULL,
+    tenant_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     tenant_status_code tinyint NOT NULL,
     display_name nvarchar(128) NULL,
     description nvarchar(512) NULL,
@@ -540,8 +540,8 @@ IF TYPE_ID(N'{{schema}}.enqueue_jobs') IS NULL
 EXEC(N'CREATE TYPE {{schema}}.enqueue_jobs AS TABLE (
     ordinal                    INT              NOT NULL,
     job_ref                    UNIQUEIDENTIFIER NOT NULL,
-    namespace_name             VARCHAR(128)     NOT NULL,
-    job_name                   VARCHAR(128)     NOT NULL,
+    namespace_name             VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
+    job_name                   VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     idempotency_key            VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     correlation_key            VARCHAR(64)      COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     job_priority_code_override TINYINT          NULL,
@@ -551,9 +551,9 @@ EXEC(N'CREATE TYPE {{schema}}.enqueue_jobs AS TABLE (
     next_run_at_utc            DATETIME2(3)     NULL,
     delay_seconds              INT              NULL,
     parent_job_id              BIGINT           NULL,
-    tenant_name                VARCHAR(128)     NULL,
+    tenant_name                VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     tenant_override            BIT              NOT NULL,
-    lane_name                  VARCHAR(128)     NULL,
+    lane_name                  VARCHAR(128)     COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     PRIMARY KEY (ordinal)
 );');
 GO
@@ -563,7 +563,7 @@ GO
 IF TYPE_ID(N'{{schema}}.enqueue_tags') IS NULL
 EXEC(N'CREATE TYPE {{schema}}.enqueue_tags AS TABLE (
     ordinal          INT           NOT NULL,
-    tag_name         VARCHAR(128)  NOT NULL,
+    tag_name         VARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     tag_value        NVARCHAR(128) NULL,
     tag_value_search NVARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     PRIMARY KEY (ordinal, tag_name)
@@ -589,7 +589,7 @@ EXEC(N'CREATE TYPE {{schema}}.complete_executions AS TABLE (
     reschedule_event_code    TINYINT        NULL,
     reschedule_delay_seconds INT            NULL,
     reschedule_resume_at_utc DATETIME2(3)   NULL,
-    wait_signal_name         NVARCHAR(128)  NULL,
+    wait_signal_name         NVARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     handler_job_status_code  TINYINT        NULL,
     final_job_status_code    TINYINT        NULL,
     job_next_run_at_utc      DATETIME2(3)   NULL,
@@ -602,12 +602,12 @@ GO
 -- worker regardless of definition count). definition_name is the per-namespace natural key.
 IF TYPE_ID(N'{{schema}}.register_definitions') IS NULL
 EXEC(N'CREATE TYPE {{schema}}.register_definitions AS TABLE (
-    definition_name                      VARCHAR(128)  NOT NULL,
+    definition_name                      VARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     job_priority_code                    TINYINT       NOT NULL,
     max_attempts                         INT           NOT NULL,
     concurrency_limit                    INT           NULL,
     rate_limit                           VARCHAR(16)   NULL,
-    rate_name                            VARCHAR(128)  NULL,
+    rate_name                            VARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     backoff                              NVARCHAR(64)  NOT NULL,
     execution_timeout_seconds            INT           NOT NULL,
     deadline_seconds                     INT           NOT NULL,
@@ -623,13 +623,13 @@ EXEC(N'CREATE TYPE {{schema}}.register_definitions AS TABLE (
     alert_profile_code                   TINYINT       NOT NULL,
     firing_failure_policy_code           TINYINT       NOT NULL,
     scheduled_delivery_code              TINYINT       NOT NULL,
-    alert_channel_name                  VARCHAR(128)  NULL,
+    alert_channel_name                  VARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     runbook_url                          VARCHAR(512)  NULL,
     display_name                         NVARCHAR(128) NULL,
     description                          NVARCHAR(512) NULL,
     definition_hash                      VARCHAR(128)  NOT NULL,
     tenant_requirement_code              TINYINT       NOT NULL,
-    lane_name                            VARCHAR(128)  NULL,
+    lane_name                            VARCHAR(128)  COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     default_input_format_id              TINYINT       NOT NULL,
     default_input                        VARBINARY(MAX) NULL,
     manifest                             VARCHAR(MAX)  NOT NULL,
@@ -656,7 +656,7 @@ GO
 IF TYPE_ID(N'{{schema}}.register_schedules') IS NULL
 EXEC(N'CREATE TYPE {{schema}}.register_schedules AS TABLE (
     definition_id                 INT          NOT NULL,
-    schedule_name                 VARCHAR(128) NOT NULL,
+    schedule_name                 VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     expression                    VARCHAR(128) NOT NULL,
     time_zone_id                  VARCHAR(128) NOT NULL,
     expression_kind_code          TINYINT      NOT NULL,
@@ -669,7 +669,7 @@ EXEC(N'CREATE TYPE {{schema}}.register_schedules AS TABLE (
     full_behavior_code            TINYINT      NOT NULL,
     expire_after_seconds          INT          NULL,
     expire_action_code            TINYINT      NULL,
-    availability_calendar_name    VARCHAR(128) NULL,
+    availability_calendar_name    VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     start_at_utc                  DATETIME2(3) NULL,
     end_before_utc                DATETIME2(3) NULL,
     PRIMARY KEY (definition_id, schedule_name)
@@ -1257,7 +1257,7 @@ BEGIN
             parent_job_id BIGINT NULL,
             job_ref UNIQUEIDENTIFIER NULL,
             -- The parent's latch on a child, lowercase as every writer of it builds it: the lock below compares names byte for byte.
-            latch_name AS ('sys.child.' + LOWER(REPLACE(CONVERT(CHAR(36), job_ref), '-', ''))),
+            latch_name AS ('sys.child.' + LOWER(REPLACE(CONVERT(CHAR(36), job_ref), '-', '')) COLLATE Latin1_General_100_BIN2_UTF8),
             schedule_id INT NULL,
             sig_state TINYINT NULL,
             sig_due DATETIME2(3) NULL,
@@ -1607,7 +1607,7 @@ BEGIN
                         child_job_id BIGINT NOT NULL,
                         child_ref UNIQUEIDENTIFIER NOT NULL,
                         child_status TINYINT NOT NULL,
-                        latch_name VARCHAR(128) NOT NULL,
+                        latch_name VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
                         envelope VARBINARY(MAX) NOT NULL,
                         reason VARCHAR(64) NULL,
                         event_message NVARCHAR(512) NULL,
@@ -2525,7 +2525,7 @@ BEGIN
             def_status TINYINT NOT NULL,
             def_tenant_req TINYINT NOT NULL,
             tenant_id INT NULL,
-            lane VARCHAR(128) NULL,
+            lane VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
             lane_id BIGINT NULL,
             lane_position BIGINT NULL,
             lane_head BIT NOT NULL DEFAULT 0
@@ -2618,7 +2618,7 @@ BEGIN
         -- at a time in id order (docs/sql-internals.md, "Lane lock order").
         DECLARE @lanes TABLE (
             ns_id INT NOT NULL,
-            lane_name VARCHAR(128) NOT NULL,
+            lane_name VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
             lane_id BIGINT NULL,
             PRIMARY KEY (ns_id, lane_name)
         );
@@ -5118,7 +5118,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261204075057_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261204142813_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261204075057_init', {{content_hash}});
+VALUES ('M20261204142813_init', {{content_hash}});
 GO

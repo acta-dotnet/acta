@@ -217,9 +217,9 @@ public sealed class BaselineInstallSpec : IntegrationSpec<ConformanceFixture>
     [Fact(DisplayName = "On SQL Server exactly the case-exact columns carry a binary collation, and no column elsewhere")]
     public async Task InstallsBinaryCollationOnExactlyTheCaseExactColumns()
     {
-        // Names fold on input, so they compare equal under any collation; keys compare bytewise. PostgreSQL
-        // and SQLite already compare exactly, while SQL Server's default collation folds case, so there the
-        // case-exact columns carry a binary collation. Any other override is drift.
+        // Names and keys compare bytewise. PostgreSQL and SQLite already compare exactly, while SQL Server
+        // compares under the database's collation, so there the case-exact columns carry a binary one. Any
+        // other override is drift.
         var expected = new List<string>();
         var actual = new List<string>();
         foreach (var entity in ActaSchema.Entities)

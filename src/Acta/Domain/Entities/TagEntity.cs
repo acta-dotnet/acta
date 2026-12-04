@@ -22,7 +22,7 @@ internal sealed class TagEntity : IEntity
     public long EntityId { get; init; }
 
     /// <summary>Normalized dotted-kebab ASCII name.</summary>
-    [DbColumn("tag_name", DbKind.AsciiString, Size = 128)]
+    [DbColumn("tag_name", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string TagName { get; init; } = default!;
 
     /// <summary>Optional caller-preserved Unicode value; null represents a presence-only tag.</summary>

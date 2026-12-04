@@ -103,7 +103,7 @@ public sealed partial class TvpParityTests
     }
 
     /// <summary>
-    /// A TVP column holding a case-exact key carries the key column's binary collation, and no other TVP column
+    /// A TVP column holding a case-exact name or key carries that column's binary collation, and no other TVP column
     /// carries one: a routine joining the two under the database default fails on a collation conflict.
     /// </summary>
     [Fact]
@@ -114,6 +114,8 @@ public sealed partial class TvpParityTests
             .Where(c => c.CaseExact)
             .Select(c => c.Name)
             .ToHashSet(StringComparer.Ordinal);
+        // The batches' words for definitions.definition_name and checkpoints.checkpoint_name.
+        caseExact.UnionWith(["job_name", "wait_signal_name"]);
 
         var wrong = DeclaredColumns()
             .SelectMany(t => t.Value.Where(c => c.Collated != caseExact.Contains(c.Name)).Select(c => $"{t.Key}.{c.Name}"))

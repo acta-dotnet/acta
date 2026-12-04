@@ -62,7 +62,7 @@ internal sealed class ScheduleEntity : IEntity<int>
     /// attribute parameter. Kebab-case ASCII. The <c>sys.</c> prefix is reserved for system-owned schedule names, for
     /// parity with the other Name columns.
     /// </summary>
-    [DbColumn("schedule_name", DbKind.AsciiString, Size = 128)]
+    [DbColumn("schedule_name", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string ScheduleName { get; init; } = default!;
 
     // ---------- Schedule expression (code-owned, refreshed by catalog upsert) ----------
@@ -136,7 +136,7 @@ internal sealed class ScheduleEntity : IEntity<int>
     /// expression kind; NULL means none. Like a calendar's name in <see cref="Expression"/>, it is all the row keeps of
     /// the binding: the name resolves afresh at every evaluation.
     /// </summary>
-    [DbColumn("availability_calendar_name", DbKind.AsciiString, Size = 128)]
+    [DbColumn("availability_calendar_name", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string? AvailabilityCalendarName { get; init; }
 
     /// <summary>

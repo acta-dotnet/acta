@@ -49,7 +49,7 @@ internal sealed class CheckpointEntity : IEntity
     /// for a bounded group wait's shared deadline; <c>sys.firing</c> for the scheduler's envelope. The <c>sys.</c>
     /// prefix stays system-reserved for user-writable kinds. Part of the composite PK.
     /// </summary>
-    [DbColumn("checkpoint_name", DbKind.AsciiString, Size = 128)]
+    [DbColumn("checkpoint_name", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string CheckpointName { get; init; } = default!;
 
     /// <summary>

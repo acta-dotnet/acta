@@ -461,6 +461,9 @@ LIMIT 1;
   `x, x_override, x_effective` policy triples stay on one line per family); the same latitude
   covers recurring paired predicates in `WHERE` (the tag owner `entity_code = N AND entity_id = x`
   idiom).
+- SQL Server SQL that compares a column of a temp table, a table variable or a table type with a name or a key declares
+  that column `COLLATE Latin1_General_100_BIN2_UTF8`, the collation a `CaseExact` column has: left under the database's
+  own collation, the comparison fails with a collation conflict when the routine is created or run.
 - PostgreSQL SQL spells a 32-bit integer `INT4`, never `INTEGER` or `INT`, because other
   PostgreSQL-compatible databases read those words as another width.
 - PostgreSQL SQL creates no temp table and runs no `TRUNCATE` or `ANALYZE`: CockroachDB keeps temp tables behind an
@@ -589,8 +592,8 @@ Server scopes constraint names and PostgreSQL index names to the schema, not the
   `worker_ref` is `wrk_...`). A uuid with no rendered handle is never a `_ref`.
 - **`_id`** is a numeric identity, a uuid with no rendered handle, or a standard string identifier kept as its
   standard writes it (`time_zone_id`, an IANA tz id).
-- **`_name`** is a name: Acta's vocabulary, ASCII `dotted.kebab-case`, trimmed and lowercased on input, so it compares
-  equal under any collation (`tenant_name`, `rate_name`, `lane_name`, `definition_name`).
+- **`_name`** is a name: Acta's vocabulary, ASCII `dotted.kebab-case`, trimmed and lowercased on input and compared
+  bytewise (`tenant_name`, `rate_name`, `lane_name`, `definition_name`).
 - **`_key`** is a key: the caller's identity, printable ASCII without whitespace, kept exactly as given and compared
   bytewise (`idempotency_key`, `concurrency_key`, `lock_key`, `correlation_key`). Only an idempotency key
   reserves `sys.`, because the system jobs' keys share its index.

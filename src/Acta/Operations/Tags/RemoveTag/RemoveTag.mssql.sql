@@ -3,7 +3,7 @@ SET XACT_ABORT ON;
 
 DECLARE @entry_trancount INT = @@TRANCOUNT;
 DECLARE @entity_id BIGINT;
-DECLARE @items TABLE (tag_name VARCHAR(128) NOT NULL PRIMARY KEY, tag_value NVARCHAR(128) NULL, tag_value_search NVARCHAR(128) NULL);
+DECLARE @items TABLE (tag_name VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL PRIMARY KEY, tag_value NVARCHAR(128) NULL, tag_value_search NVARCHAR(128) NULL);
 
 INSERT INTO @items (tag_name, tag_value, tag_value_search)
 SELECT tag_name, tag_value, tag_value_search

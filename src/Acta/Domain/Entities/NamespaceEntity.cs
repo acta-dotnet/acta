@@ -21,7 +21,7 @@ internal sealed class NamespaceEntity : IEntity<int>
     /// <summary>
     /// Operator-readable namespace name. Unique. Kebab-case.
     /// </summary>
-    [DbColumn("namespace_name", DbKind.AsciiString, Size = 128)]
+    [DbColumn("namespace_name", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string NamespaceName { get; init; } = default!;
 
     /// <summary>

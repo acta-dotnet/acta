@@ -43,7 +43,7 @@ internal sealed class DefinitionEntity : IEntity<int>
     /// <summary>
     /// Operator-facing kebab-case identifier; the natural key together with the namespace.
     /// </summary>
-    [DbColumn("definition_name", DbKind.AsciiString, Size = 128)]
+    [DbColumn("definition_name", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string DefinitionName { get; init; } = default!;
 
     /// <summary>
@@ -200,7 +200,7 @@ internal sealed class DefinitionEntity : IEntity<int>
     /// definitions it competes with, which is a contract change rather than an operator dial.
     /// Definitions sharing a key must declare the same rate, which registration enforces.
     /// </summary>
-    [DbColumn("rate_name", DbKind.AsciiString, Size = 128)]
+    [DbColumn("rate_name", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string? RateName { get; internal set; }
 
     /// <summary>
@@ -209,7 +209,7 @@ internal sealed class DefinitionEntity : IEntity<int>
     /// override triple, like <see cref="RateName"/>: a lane decides ordering, a contract rather than an
     /// operator dial. Stored canonical, like <c>lanes.lane_name</c>.
     /// </summary>
-    [DbColumn("lane_name", DbKind.AsciiString, Size = 128)]
+    [DbColumn("lane_name", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string? LaneName { get; internal set; }
 
     /// <summary>
@@ -349,11 +349,11 @@ internal sealed class DefinitionEntity : IEntity<int>
     /// Channel that automatic alerts route to; must resolve to a startup-configured alert channel at
     /// delivery / config-validation time. The database stores only this logical routing name.
     /// </summary>
-    [DbColumn("alert_channel_name", DbKind.AsciiString, Size = 128)]
+    [DbColumn("alert_channel_name", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string? AlertChannelName { get; internal set; }
 
     /// <summary>Operator override of <see cref="AlertChannelName"/>; NULL = inherit.</summary>
-    [DbColumn("alert_channel_name_override", DbKind.AsciiString, Size = 128)]
+    [DbColumn("alert_channel_name_override", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string? AlertChannelNameOverride { get; internal set; }
 
     /// <summary>Effective alert channel (DB-computed); read-only. Nullable when neither is set.</summary>
@@ -361,6 +361,7 @@ internal sealed class DefinitionEntity : IEntity<int>
         "alert_channel_name_effective",
         DbKind.AsciiString,
         Size = 128,
+        CaseExact = true,
         Generated = "COALESCE(alert_channel_name_override, alert_channel_name)"
     )]
     public string? AlertChannelNameEffective { get; internal set; }

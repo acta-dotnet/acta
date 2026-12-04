@@ -296,7 +296,7 @@ BEGIN TRY
                                 f.event_message,
                                 CHARINDEX('''', f.event_message) + 1,
                                 CHARINDEX('''', f.event_message, CHARINDEX('''', f.event_message) + 1) - CHARINDEX('''', f.event_message) - 1
-                            )
+                            ) COLLATE Latin1_General_100_BIN2_UTF8
                     END
                 FROM {{schema}}.events AS f
                 JOIN {{schema}}.jobs_state AS r ON r.job_id = f.entity_id

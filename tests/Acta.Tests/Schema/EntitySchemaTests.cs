@@ -157,24 +157,43 @@ public class EntitySchemaTests
     }
 
     [Fact]
-    public void CaseExact_Marks_Only_The_Compared_Keys()
+    public void CaseExact_Marks_Names_And_Compared_Keys()
     {
-        // The actor is display text, never compared, and names fold on input: neither needs it. A deployment version is
-        // an application's own text, compared to decide whether a build has deployed.
+        // A name is ASCII and folded on input, and a database collation may still call two different names equal. A
+        // deployment version is an application's own text, compared to decide whether a build has deployed. The actor
+        // is display text, never compared, so it is not here.
         var caseExact = ActaSchema
             .Entities.SelectMany(e => e.Columns.Where(c => c.CaseExact).Select(c => $"{e.TableName}.{c.Name}"))
             .Order(StringComparer.Ordinal);
 
         Assert.Equal(
             [
+                "alerts.channel_name",
                 "alerts.deduplication_key",
+                "calendars.calendar_name",
+                "checkpoints.checkpoint_name",
+                "definitions.alert_channel_name",
+                "definitions.alert_channel_name_effective",
+                "definitions.alert_channel_name_override",
+                "definitions.definition_name",
+                "definitions.lane_name",
+                "definitions.rate_name",
                 "deployments.deployment_version",
                 "jobs.concurrency_key",
                 "jobs.correlation_key",
                 "jobs.idempotency_key",
+                "lanes.lane_name",
+                "ledgers.ledger_aliases",
+                "ledgers.ledger_name",
                 "locks.lock_key",
                 "namespaces.deployment_version",
+                "namespaces.namespace_name",
+                "schedules.availability_calendar_name",
+                "schedules.schedule_name",
+                "steps.step_name",
+                "tags.tag_name",
                 "tags.tag_value_search",
+                "tenants.tenant_name",
             ],
             caseExact
         );

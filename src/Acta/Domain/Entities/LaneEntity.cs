@@ -31,7 +31,7 @@ internal sealed class LaneEntity : IEntity<long>
     /// Caller-supplied lane, a name: trimmed, lowercased, dotted kebab of 1 to 128 characters. The C# layer
     /// canonicalizes it before any write.
     /// </summary>
-    [DbColumn("lane_name", DbKind.AsciiString, Size = 128)]
+    [DbColumn("lane_name", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string LaneName { get; init; } = default!;
 
     /// <summary>

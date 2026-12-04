@@ -26,7 +26,7 @@ internal sealed class StepEntity : IEntity
     /// <summary>
     /// Step name. Kebab-case ASCII. The key's second column.
     /// </summary>
-    [DbColumn("step_name", DbKind.AsciiString, Size = 128)]
+    [DbColumn("step_name", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string StepName { get; init; } = default!;
 
     /// <summary>

@@ -125,7 +125,7 @@ internal sealed class AlertEntity : IEntity<long>
     /// Channel that delivers this alert; resolved at delivery time, not at write, so there is no enforced
     /// FK.
     /// </summary>
-    [DbColumn("channel_name", DbKind.AsciiString, Size = 128)]
+    [DbColumn("channel_name", DbKind.AsciiString, Size = 128, CaseExact = true)]
     public string ChannelName { get; init; } = default!;
 
     /// <summary>

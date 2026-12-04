@@ -32,7 +32,7 @@ SELECT
                 AND (
                     (
                         s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */
-                        AND s.expression = f.calendar_name
+                        AND s.expression COLLATE Latin1_General_100_BIN2_UTF8 = f.calendar_name
                     )
                     OR s.availability_calendar_name = f.calendar_name
                 )
@@ -49,7 +49,7 @@ SELECT
                 AND (
                     (
                         s.expression_kind_code = 30 /* ScheduleExpressionKindCode.Calendar */
-                        AND s.expression = f.calendar_name
+                        AND s.expression COLLATE Latin1_General_100_BIN2_UTF8 = f.calendar_name
                     )
                     OR s.availability_calendar_name = f.calendar_name
                 )

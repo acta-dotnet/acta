@@ -566,7 +566,7 @@ In production a deploy step applies Acta's migrations, never application startup
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu (ldg_01a1eb6c4f2a7d3e9b815c0f2e7a4d96)
-applied M20261204075057_init to schema acta
+applied M20261204142813_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -1821,9 +1821,9 @@ UPDATE acta.ledgers
 ### Identifier Casing In Raw SQL
 
 Names (namespace, job, schedule, signal, channel, lane, tenant, rate meter) are stored lowercase: Acta
-trims and lowercases them on input, so a name compares equal under any collation. Keys (idempotency,
-concurrency, lock, correlation) are stored as the caller gave them, case included, with surrounding whitespace trimmed, and compared bytewise; on
-SQL Server the compared key columns carry a binary collation for that, on PostgreSQL and SQLite equality
+trims and lowercases them on input. Keys (idempotency,
+concurrency, lock, correlation) are stored as the caller gave them, case included, with surrounding whitespace trimmed. Names and keys are compared bytewise: on
+SQL Server their columns carry a binary collation (`Latin1_General_100_BIN2_UTF8`) whatever the database's collation is, and on PostgreSQL and SQLite equality
 is already exact. Display text (`display_name`, `alert_message`, `actor`) is stored verbatim and never compared.
 
 For raw SQL this means: compare a name with a lowercase literal, and supply lowercase when you insert a

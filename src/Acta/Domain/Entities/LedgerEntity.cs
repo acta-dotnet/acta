@@ -18,11 +18,11 @@ internal sealed class LedgerEntity : IEntity<int>
     public Guid LedgerRef { get; init; }
 
     /// <summary>The ledger's name, written once from null by a deploy that configures <c>SqlProviderOptions.LedgerName</c>.</summary>
-    [DbColumn("ledger_name", DbKind.AsciiString, Size = 16)]
+    [DbColumn("ledger_name", DbKind.AsciiString, Size = 16, CaseExact = true)]
     public string? LedgerName { get; init; }
 
     /// <summary>The other names the ledger answers to, comma-delimited; written only by hand.</summary>
-    [DbColumn("ledger_aliases", DbKind.AsciiString, Size = 256)]
+    [DbColumn("ledger_aliases", DbKind.AsciiString, Size = 256, CaseExact = true)]
     public string? Aliases { get; init; }
 
     /// <summary>Display text for the ledger; written by a deploy that configures <c>SqlProviderOptions.DisplayName</c>, or by hand.</summary>

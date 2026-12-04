@@ -21,7 +21,7 @@ BEGIN
             parent_job_id BIGINT NULL,
             job_ref UNIQUEIDENTIFIER NULL,
             -- The parent's latch on a child, lowercase as every writer of it builds it: the lock below compares names byte for byte.
-            latch_name AS ('sys.child.' + LOWER(REPLACE(CONVERT(CHAR(36), job_ref), '-', ''))),
+            latch_name AS ('sys.child.' + LOWER(REPLACE(CONVERT(CHAR(36), job_ref), '-', '')) COLLATE Latin1_General_100_BIN2_UTF8),
             schedule_id INT NULL,
             sig_state TINYINT NULL,
             sig_due DATETIME2(3) NULL,
@@ -371,7 +371,7 @@ BEGIN
                         child_job_id BIGINT NOT NULL,
                         child_ref UNIQUEIDENTIFIER NOT NULL,
                         child_status TINYINT NOT NULL,
-                        latch_name VARCHAR(128) NOT NULL,
+                        latch_name VARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
                         envelope VARBINARY(MAX) NOT NULL,
                         reason VARCHAR(64) NULL,
                         event_message NVARCHAR(512) NULL,
