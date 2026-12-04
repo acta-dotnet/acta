@@ -158,6 +158,7 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<GetOverviewHandler>();
         services.TryAddSingleton<ListEventsHandler>();
         services.TryAddSingleton<ListJobsHandler>();
+        services.TryAddSingleton<ListLedgersHandler>();
         services.TryAddSingleton<RegisterLedgerHandler>();
         services.TryAddSingleton<LedgerOperations>();
 
@@ -352,6 +353,7 @@ public static class ActaServiceCollectionExtensions
         // Registered on every host, so IJobs.For answers a host with no peer by naming what is registered: nothing.
         var ledgers = builder.Ledgers;
         services.AddSingleton(sp => new PeerLedgers(sp, ledgers));
+        services.AddSingleton<IValidateOptions<SqlProviderOptions>>(new LedgerLinesValidator(ledgers));
         services.TryAddSingleton(sp => new JobRequestRouting(sp.GetRequiredService<IJobPayloadSerializerRegistry>(), held));
 
         // The reflection-off JSON check of every job a worker runs or this container routes to. It rides JobsOptions

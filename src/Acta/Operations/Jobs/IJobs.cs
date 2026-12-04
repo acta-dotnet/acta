@@ -352,8 +352,8 @@ public interface IJobs
     IJobs As(string? actor);
 
     /// <summary>
-    /// The same operations on another ledger, one this host gave to <see cref="IActaBuilder.AddLedger"/> as
-    /// <paramref name="ledgerName"/>; any other name, the host's own ledger's included, throws <see cref="ArgumentException"/>.
+    /// The same operations on another ledger, one this host gave to <see cref="IActaBuilder.AddLedger"/> with a provider
+    /// as <paramref name="ledgerName"/>; any other name, the host's own ledger's included, throws <see cref="ArgumentException"/>.
     /// The answer keeps this object's operator, addresses every ref it hands out to that ledger, and its handles call that
     /// ledger. The first call that connects checks that this build reads the peer's schema and that its ledger answers
     /// to the name, and throws when either fails; a call on a transaction of your own is not checked. An enqueue

@@ -46,12 +46,34 @@ internal sealed class GetLedgerHandler(IDbSession session, LedgerRegistry regist
             : RefuseAsync(given, ledger, seen, ct);
     }
 
+    /// <summary>
+    /// The host's ledger when it answers to <paramref name="name"/>, else null. A copy that does not answer is read
+    /// again once, as <see cref="CheckAsync"/> does for an address.
+    /// </summary>
+    public async Task<GetLedgerResponse?> FindAsync(string name, CancellationToken ct)
+    {
+        var seen = registry.Current;
+        if (seen is not null && LedgerRegistry.AnswersTo(seen.Ledger, name))
+        {
+            return seen.Ledger;
+        }
+
+        var row = await ReloadAsync(seen, ct);
+        return LedgerRegistry.AnswersTo(row, name) ? row : null;
+    }
+
+    // Answers the row this call read, which is what its caller judges by: another reader's older row may have won the swap.
+    private async Task<GetLedgerResponse?> ReloadAsync(LedgerRegistry.Loaded? seen, CancellationToken ct)
+    {
+        var row = await session.QuerySingleAsync("GetLedger", static _ => { }, Read, ct);
+        registry.Replace(seen, row);
+        return row;
+    }
+
     private async ValueTask RefuseAsync<TRef>(TRef given, string ledger, LedgerRegistry.Loaded? seen, CancellationToken ct)
         where TRef : struct, IEntityRef
     {
-        // Judged by the row this call read: another reader's older row may have won the swap.
-        var row = await session.QuerySingleAsync("GetLedger", static _ => { }, Read, ct);
-        registry.Replace(seen, row);
+        var row = await ReloadAsync(seen, ct);
         if (LedgerRegistry.AnswersTo(row, ledger))
         {
             return;

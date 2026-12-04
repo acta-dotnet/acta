@@ -15,6 +15,12 @@ internal sealed class PeerLedgers(IServiceProvider host, IReadOnlyDictionary<str
 {
     private readonly ConcurrentDictionary<string, Lazy<ServiceProvider>> _built = new(StringComparer.Ordinal);
 
+    /// <summary>Every <c>AddLedger</c> line of the host, by name.</summary>
+    public IReadOnlyDictionary<string, LedgerBuilder> Lines => ledgers;
+
+    /// <summary>The ledger operations of the host itself, which a peer's container reaches through here.</summary>
+    public LedgerOperations Home => host.GetRequiredService<LedgerOperations>();
+
     /// <summary>The operations of the peer registered as <paramref name="ledgerName"/>; any other name throws.</summary>
     public JobsOperations Jobs(string ledgerName)
     {
@@ -26,6 +32,14 @@ internal sealed class PeerLedgers(IServiceProvider host, IReadOnlyDictionary<str
             throw new ArgumentException(
                 $"No ledger '{ledgerName}' is registered on this host. For takes a name given to AddLedger (registered: {registered}); the host's own ledger is the object For is called on.",
                 nameof(ledgerName)
+            );
+        }
+
+        if (peer.Provider is null)
+        {
+            throw new InvalidOperationException(
+                $"Ledger '{name}' is registered with its API's URL only, and For calls a ledger's database. Add its provider to the line: "
+                    + $"AddLedger(\"{name}\", l => l.UseApi(...).UsePostgres(...)), or UseSqlServer(...) or UseSqlite(...)."
             );
         }
 

@@ -931,6 +931,8 @@ await jobs.For("analytics").EnqueueAsync(ReportJobs.Rebuild(day));
 - A ref a peer hands out is addressed to it (`job_...@analytics`), and the host's own ledger refuses it with `LedgerMismatchException`.
 - A peer takes a connection string and a schema, `acta` when omitted. Its command timeout and deadlock retries are the host's.
 - The HTTP API, the CLI and the dashboard serve the host's own ledger, and a call through a peer records no `acta.*` metric.
+- A line may also say where the ledger's HTTP API is mounted, `j.AddLedger("us", l => l.UseApi("https://us.internal/acta/api"))`, alone or beside a provider. The URL is absolute `http` or `https` with no user info, query or fragment. `For` takes only a line with a provider. A host with a `UseApi` line sets its own `LedgerName`, and no line carries the host's own name: both are checked when the host starts.
+- `jobs.Ledger.ListAsync(new ListLedgersQuery())` answers the ledgers the host reaches: its own first (`IsHome`), then its lines by name, each with its `ApiUrl`. `new ListLedgersQuery(LedgerName: "us")` answers that one ledger or none. It reads the host's configuration and the ledger the host loaded, and connects to no other ledger. Asked through `For` it answers the same list, the host's.
 
 ### Worker And Cluster Options
 

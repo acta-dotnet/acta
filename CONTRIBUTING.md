@@ -544,6 +544,11 @@ Server scopes constraint names and PostgreSQL index names to the schema, not the
 - **`reasonMessage` is the operator-authored justification on control verbs; `note` is the
   application-authored annotation** (`ctx.NoteAsync`, the `job.note-recorded` event). One word, one
   meaning: a control endpoint never takes a `note`, a handler API never records a `reasonMessage`.
+- **Home is the host a request arrives at, and a line is a ledger that host reaches.** A ledger is one
+  database with one permanent name. Home's own ledger is the one its top-level `Use{Provider}` selects
+  (`IsHome`); every other ledger it reaches is an `AddLedger` line of its configuration, by its database,
+  by its API's URL, or both. A peer is a line reached by its database: the word names mechanics only
+  (`PeerLedgers`, `PeerLedgerCheck`), never a kind of ledger.
 - **`lock` is the object, `lease` is the grant.** A lock is the mutual-exclusion thing with an
   identity; a lease is a time-bounded, renewable ownership grant. Lease names mechanics only -
   columns, TTLs, heartbeats: the execution lease on `jobs_state`, the lease on a lock hold - never a

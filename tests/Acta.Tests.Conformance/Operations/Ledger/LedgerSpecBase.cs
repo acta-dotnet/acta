@@ -151,13 +151,20 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
 
     /// <summary>
     /// Starts a test host on the spec's schema, with a worker for <paramref name="ns"/> or with none when it is null. It runs
-    /// the start every host runs and deploys as a start under <c>MigrateOnStartup</c> does.
+    /// the start every host runs and deploys as a start under <c>MigrateOnStartup</c> does. <paramref name="lines"/> adds
+    /// the host's <c>AddLedger</c> lines.
     /// </summary>
-    private protected Task<IActaTestHost> StartHostAsync(string? ns, string? ledgerName, CancellationToken ct) =>
+    private protected Task<IActaTestHost> StartHostAsync(
+        string? ns,
+        string? ledgerName,
+        CancellationToken ct,
+        Action<IActaBuilder>? lines = null
+    ) =>
         ActaTestHost.StartAsync(
             (j, schema) =>
             {
                 Fixture.ApplyProvider(j, schema);
+                lines?.Invoke(j);
                 if (Named(ledgerName) is { } named)
                 {
                     j.Services.Configure(named);

@@ -1,8 +1,8 @@
 namespace Acta;
 
 /// <summary>
-/// Cross-resource reads over the ledger: its audit trail, the aggregate health snapshot, and which ledger the database
-/// is. Reached through <see cref="IJobs.Ledger"/>. The job reads and the job list stay on <see cref="IJobs"/>;
+/// Cross-resource reads over the ledger: its audit trail, the aggregate health snapshot, which ledger the database
+/// is, and which ledgers the host reaches. Reached through <see cref="IJobs.Ledger"/>. The job reads and the job list stay on <see cref="IJobs"/>;
 /// per-resource lists stay on their own domains.
 /// </summary>
 public interface ILedger
@@ -19,6 +19,13 @@ public interface ILedger
     /// addressed to a name its copy does not answer to makes it read the row again.
     /// </summary>
     Task<GetLedgerResponse?> GetAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// The ledgers this host reaches: its own first, then one for each <see cref="IActaBuilder.AddLedger"/> line, by
+    /// name. It reads the host's configuration and the ledger the host loaded, and connects to no other ledger. Asked
+    /// through <see cref="IJobs.For"/> it answers the same list, the host's.
+    /// </summary>
+    Task<ListLedgersResponse> ListAsync(ListLedgersQuery query, CancellationToken ct = default);
 
     /// <summary>
     /// The ledger this process holds, with no read: what <see cref="GetAsync"/> answers once the process has loaded the

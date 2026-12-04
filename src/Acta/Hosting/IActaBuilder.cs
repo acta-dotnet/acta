@@ -88,12 +88,12 @@ public interface IActaBuilder
         where TException : Exception;
 
     /// <summary>
-    /// Registers a peer: another application's ledger that this host enqueues into, reads and controls through
-    /// <see cref="IJobs.For"/>, while its workers, its deploys and its migrations stay with the application that owns
-    /// it. <paramref name="name"/> is that ledger's name, and <paramref name="configure"/> selects
-    /// its provider: <c>a.AddLedger("analytics", l =&gt; l.UsePostgres(connectionString))</c>. Nothing connects at
-    /// startup. The host's own ledger stays the one the top-level <c>Use{Provider}</c> selects, and the HTTP API, the
-    /// CLI and the dashboard serve that one alone.
+    /// Registers a ledger that is not this host's own, under that ledger's name; its workers, deploys and migrations stay
+    /// with the application that owns it. <paramref name="configure"/> says how the host reaches it: by its database,
+    /// <c>l.UsePostgres(connectionString)</c>, which <see cref="IJobs.For"/> then enqueues into, reads and controls; by
+    /// its HTTP API, <c>l.UseApi("https://us.internal/acta/api")</c>; or both. Nothing connects at startup. A host with a
+    /// <c>UseApi</c> line sets its own <see cref="SqlProviderOptions.LedgerName"/>, and no line carries that name. The
+    /// HTTP API, the CLI and the dashboard serve the host's own ledger alone.
     /// </summary>
     IActaBuilder AddLedger(string name, Action<ILedgerBuilder> configure);
 }

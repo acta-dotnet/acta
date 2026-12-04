@@ -70,7 +70,7 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
     /// </summary>
     internal IReadOnlyCollection<Type> DoNotRetryTypes => _doNotRetryTypes;
 
-    /// <summary>The peers declared via <c>AddLedger</c>, by name. Read by <see cref="ActaServiceCollectionExtensions.UseActa"/>.</summary>
+    /// <summary>The ledgers declared via <c>AddLedger</c>, by name. Read by <see cref="ActaServiceCollectionExtensions.UseActa"/>.</summary>
     internal IReadOnlyDictionary<string, LedgerBuilder> Ledgers => _ledgers;
 
     public IActaBuilder AddLedger(string name, Action<ILedgerBuilder> configure)
@@ -87,10 +87,11 @@ internal sealed class ActaBuilder(IServiceCollection services) : IActaBuilder
         }
 
         configure(ledger);
-        if (ledger.Provider is null)
+        if (ledger.Provider is null && ledger.ApiUrl is null)
         {
             throw new InvalidOperationException(
-                $"AddLedger(\"{ledger.Name}\", ...) selected no provider. Call l.UseSqlServer(...), l.UsePostgres(...), or l.UseSqlite(...) inside its callback."
+                $"AddLedger(\"{ledger.Name}\", ...) selected no provider and no API. Call l.UseSqlServer(...), l.UsePostgres(...), "
+                    + "l.UseSqlite(...), or l.UseApi(url) inside its callback."
             );
         }
 

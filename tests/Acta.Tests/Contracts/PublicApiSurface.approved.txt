@@ -1214,7 +1214,9 @@ interface Acta.ILedger
     System.Threading.Tasks.Task<Acta.GetLedgerResponse?> GetAsync(System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.GetOverviewResponse> GetOverviewAsync(Acta.GetOverviewQuery query, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ListEventsResponse> ListEventsAsync(Acta.ListEventsQuery query, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<Acta.ListLedgersResponse> ListAsync(Acta.ListLedgersQuery query, System.Threading.CancellationToken ct = default)
 interface Acta.ILedgerBuilder
+    Acta.ILedgerBuilder UseApi(System.String url)
     System.String Name { get; }
 interface Acta.INamespaces
     System.Threading.Tasks.Task<Acta.GetNamespaceResponse?> GetAsync(System.String jobNamespace, System.Threading.CancellationToken ct = default)
@@ -2015,6 +2017,24 @@ sealed record Acta.ListJobsResponse : Acta.IPagedResponse<Acta.ListJobsItem>
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListJobsItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListJobsItem> Items { get;init; }
+    System.Int32 PageSize { get;init; }
+    System.Nullable<System.Int64> TotalCount { get;init; }
+    System.String? NextCursor { get;init; }
+sealed record Acta.ListLedgersItem
+    .ctor(System.String? LedgerName, System.Boolean IsHome, System.String? ApiUrl)
+    System.Boolean IsHome { get;init; }
+    System.String? ApiUrl { get;init; }
+    System.String? LedgerName { get;init; }
+sealed record Acta.ListLedgersQuery
+    .ctor(System.String? LedgerName = null, System.Nullable<System.Int32> PageSize = null, System.String? Cursor = null, System.Boolean IncludeTotal = false)
+    System.Boolean IncludeTotal { get;init; }
+    System.Nullable<System.Int32> PageSize { get;init; }
+    System.String? Cursor { get;init; }
+    System.String? LedgerName { get;init; }
+sealed record Acta.ListLedgersResponse : Acta.IPagedResponse<Acta.ListLedgersItem>
+    .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListLedgersItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
+    System.Boolean HasMore { get;init; }
+    System.Collections.Generic.IReadOnlyList<Acta.ListLedgersItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }

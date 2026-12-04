@@ -2197,6 +2197,18 @@
   - ListJobs returns the keyset page and the filter-wide total from one command
   - The list projection exposes no payload column
 
+### A host lists its own ledger, then the ledgers its lines name
+- **Contract:** ILedger.ListAsync answers the host's own ledger first and its AddLedger lines by name, pages and filters them by name, and connects to no other ledger.
+- **Guarantees:**
+  - A host with no line lists its own ledger alone, under its name or under none
+  - The host's own ledger comes first, then its lines by name, each with the URL its line gave
+  - Pages walk every ledger once, in the list's order, each page full but the last
+  - A cursor resumes only the list it came from: under a name it is refused
+  - A host that reaches a ledger by its API and has no name of its own does not start
+  - A name answers the one ledger of that name, the host's own or a line's, and any other text answers none
+  - A host that started before its ledger was named finds it by its name, and lists it named after that
+  - Asked through a line's ledger, the list is still the host's, and nothing connects to that ledger
+
 ### ListNamespaces pages namespaces with status, fields, and version
 - **Contract:** ListNamespaces pages namespaces name-ascending carrying id, status, owner_team, description, and version, and includes the seeded sys row.
 - **Guarantees:**

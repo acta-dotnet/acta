@@ -5,6 +5,7 @@ internal sealed class LedgerOperations(
     ListEventsHandler listEvents,
     GetOverviewHandler getOverview,
     GetLedgerHandler getLedger,
+    ListLedgersHandler listLedgers,
     RegisterLedgerHandler registerLedger,
     LedgerRegistry registry
 ) : ILedger
@@ -17,6 +18,9 @@ internal sealed class LedgerOperations(
 
     public Task<GetLedgerResponse?> GetAsync(CancellationToken ct = default) => getLedger.HandleAsync(new GetLedgerQuery(null), ct);
 
+    public Task<ListLedgersResponse> ListAsync(ListLedgersQuery query, CancellationToken ct = default) =>
+        listLedgers.HandleAsync(query, ct);
+
     public GetLedgerResponse? Current => registry.Current?.Ledger;
 
     /// <summary>
@@ -25,6 +29,9 @@ internal sealed class LedgerOperations(
     /// </summary>
     internal Task<RegisterLedgerResponse> RegisterLedgerAsync(RegisterLedgerCommand command, CancellationToken ct) =>
         registerLedger.HandleAsync(command, ct);
+
+    /// <inheritdoc cref="GetLedgerHandler.FindAsync"/>
+    internal Task<GetLedgerResponse?> FindAsync(string name, CancellationToken ct) => getLedger.FindAsync(name, ct);
 
     /// <inheritdoc cref="GetLedgerHandler.CheckPeerAsync"/>
     internal Task CheckPeerAsync(string name, CancellationToken ct) => getLedger.CheckPeerAsync(name, ct);

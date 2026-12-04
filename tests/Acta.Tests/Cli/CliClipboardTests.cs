@@ -642,6 +642,8 @@ public class CliRunnerClipboardTests
 
         Task<GetLedgerResponse?> ILedger.GetAsync(CancellationToken ct) => Task.FromResult<GetLedgerResponse?>(null);
 
+        Task<ListLedgersResponse> ILedger.ListAsync(ListLedgersQuery query, CancellationToken ct) => throw new NotSupportedException();
+
         GetLedgerResponse? ILedger.Current => null;
 
         public Task<JobHandle> EnqueueAsync<TInput>(

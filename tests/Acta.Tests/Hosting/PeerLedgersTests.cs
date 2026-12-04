@@ -4,13 +4,15 @@ using Acta.Tests.Runtime;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Acta.Tests.Hosting;
 
 /// <summary>
-/// <see cref="IActaBuilder.AddLedger"/> and <see cref="IJobs.For"/> with no database: what a registration refuses, and
-/// that a peer's container holds every service its operations need. The conformance peer spec covers the calls.
+/// <see cref="IActaBuilder.AddLedger"/> and <see cref="IJobs.For"/> with no database: what a registration and a start
+/// refuse, and that a peer's container holds every service its operations need. The conformance peer spec covers the
+/// calls, and the list spec the list.
 /// </summary>
 public sealed class PeerLedgersTests
 {
@@ -90,6 +92,86 @@ public sealed class PeerLedgersTests
                 .Throws<ArgumentException>(() => Declare(a => a.AddLedger("analytics", l => l.UseSqlite(Home, schema: "sqlite_x"))))
                 .ParamName
         );
+    }
+
+    [Fact]
+    public async Task A_line_keeps_its_APIs_url_and_For_takes_only_a_line_with_a_provider()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = Build(a =>
+        {
+            a.Services.Configure<SqlProviderOptions>(o => o.LedgerName = "eu");
+            a.AddLedger("us", l => l.UseApi("https://US.internal/acta/api/"));
+            a.AddLedger("ai", l => l.UseApi("http://ai:5000").UseSqlite("Data Source=ai.db"));
+        });
+        var jobs = host.GetRequiredService<IJobs>();
+
+        // A line's name is answered from the host's configuration, with no read.
+        async Task<ListLedgersItem> LineAsync(string name) =>
+            Assert.Single((await jobs.Ledger.ListAsync(new ListLedgersQuery(LedgerName: name), ct)).Items);
+
+        Assert.Equal(new ListLedgersItem("us", IsHome: false, "https://us.internal/acta/api"), await LineAsync("us"));
+        Assert.Equal(new ListLedgersItem("ai", IsHome: false, "http://ai:5000"), await LineAsync("ai"));
+        Assert.NotSame(jobs, jobs.For("ai"));
+        var refused = Assert.Throws<InvalidOperationException>(() => jobs.For("us"));
+        Assert.Contains("its API's URL only", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("AddLedger(\"us\", l => l.UseApi(...).UsePostgres(...))", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("us.internal/acta/api")]
+    [InlineData("/acta/api")]
+    [InlineData("ftp://us.internal/acta/api")]
+    [InlineData("https://ops:secret@us.internal/acta/api")]
+    [InlineData("https://@us.internal/acta/api")]
+    [InlineData("https://us.internal/acta/api?tenant=1")]
+    [InlineData("https://us.internal/acta/api#jobs")]
+    public void UseApi_refuses_what_is_not_the_url_of_an_api(string url)
+    {
+        var thrown = Assert.ThrowsAny<ArgumentException>(() => Build(a => a.AddLedger("us", l => l.UseApi(url))).Dispose());
+
+        Assert.Equal("url", thrown.ParamName);
+    }
+
+    [Fact]
+    public void UseApi_is_called_once_on_a_line()
+    {
+        var thrown = Assert.Throws<InvalidOperationException>(() =>
+            Build(a => a.AddLedger("us", l => l.UseApi("https://us.internal/a").UseApi("https://us.internal/b"))).Dispose()
+        );
+
+        Assert.Contains("already has an API URL", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_host_that_reaches_a_ledger_by_its_API_does_not_start_without_a_name_of_its_own()
+    {
+        await using var unnamed = Build(a => a.AddLedger("us", l => l.UseApi("https://us.internal/acta/api")));
+        await using var peerOnly = Build(a => a.AddLedger("analytics", l => l.UseSqlite("Data Source=analytics.db")));
+
+        var thrown = Assert.Throws<OptionsValidationException>(unnamed.GetRequiredService<SqlProviderOptions>);
+
+        Assert.Contains("AddLedger(\"us\", ...) reaches a ledger by its API", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("SqlProviderOptions.LedgerName", thrown.Message, StringComparison.Ordinal);
+        // A line reached by its database asks no name of the host.
+        Assert.Null(peerOnly.GetRequiredService<SqlProviderOptions>().LedgerName);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_line_that_carries_the_hosts_own_ledger_name_is_refused_at_start(bool byApi)
+    {
+        await using var host = Build(a =>
+        {
+            a.Services.Configure<SqlProviderOptions>(o => o.LedgerName = " EU ");
+            a.AddLedger("eu", l => _ = byApi ? l.UseApi("https://eu.internal/acta/api") : l.UseSqlite("Data Source=eu.db"));
+        });
+
+        var thrown = Assert.Throws<OptionsValidationException>(host.GetRequiredService<SqlProviderOptions>);
+
+        Assert.Contains("AddLedger(\"eu\", ...) carries this host's own ledger name", thrown.Message, StringComparison.Ordinal);
     }
 
     [Fact]
