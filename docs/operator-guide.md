@@ -549,7 +549,7 @@ share `main` with the application's under the schema's prefix (`acta_jobs`), so 
 [known limitations](./known-limitations.md#storage-and-providers) lists what a clash does.
 
 Redis wakeup is optional. SQL polling is the correctness baseline; a wakeup transport only lowers
-pickup latency.
+pickup latency. Two ledgers on one Redis take different `ChannelPrefix` values.
 
 ### Migration ownership
 
@@ -636,6 +636,7 @@ namespace billing: 1.6.2+5c0ffee (Production)
 - The name after the version is `JobsOptions.EnvironmentName`, which decides the schedules a `[Schedule(Environments = ...)]` declares. Run the verb with the workers' configuration.
 - `not declared by this build` lists the active definitions the build does not carry. The deploy leaves them as they are, their stored durable names included.
 - `--json` prints `{"ledger":{...},"dryRun":false,"refused":false,"namespaces":[...]}`: `ledger` is `ledgerRef`, `ledgerName`, `ledgerAliases`, `displayName`, `description`, and `createdAtUtc`, or null when there is none, and `namespaces` holds one object per namespace: `namespace`, `deploymentVersion`, `environment`, `currentDeploymentVersion`, `older`, `added`, `changed`, `unchanged`, `undeclared`, `refused`, `payloadChanges` (each a `job` and the `change`, such as `input type A -> B`), `nameChanges` (each a `job`, `kind`, `name`, and `change` of `added`, `removed`, or `guard`, and a `guard` change also its `storedGuard` and `buildGuard`, `none` for a step without one), and `unknown` (each a `job` and the `kinds` it could not check).
+- A script that parses `--json` sends the app's console log to stderr: the JSON goes to stdout, and so does the default console logger, with any warning the run logs. Set `Logging__Console__LogToStandardErrorThreshold=Trace` in the step's environment.
 - A schedule that names a calendar needs that calendar published first: the deploy fails on a family with no published version ([Calendars](./scheduling.md#calendars)).
 - A host that runs no worker deploys the ledger alone: its `jobs deploy`, its `jobs migrate` and its start under `MigrateOnStartup` add the database's ledger row when it has none, name an unnamed ledger with the configured name, and write no namespace.
 
