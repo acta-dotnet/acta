@@ -97,7 +97,6 @@
 </script>
 
 <div class="perf">
-  <h2 class="sr-only">Performance</h2>
   <div class="perf-controls">
     <div class="perf-choice">
       <span class="perf-choice-label" id="{id}-window">Window</span>

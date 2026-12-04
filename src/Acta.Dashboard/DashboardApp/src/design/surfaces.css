@@ -58,7 +58,8 @@
 .detail-main > .focus-disclosure:only-child:not([open]) > summary { border-radius: calc(var(--radius-panel) - 1px); }
 .focus-disclosure > summary > .ic { width: 14px; height: 14px; flex: none; color: var(--muted); }
 .focus-disclosure[open] > summary > .ic { transform: rotate(90deg); }
-.disclosure-title { font-family: var(--font-display); font-weight: 500; }
+/* The title is its section's heading, set as the summary's own line of text. */
+.focus-disclosure > summary > .disclosure-title { margin: 0; font-size: inherit; font-family: var(--font-display); font-weight: 500; }
 .disclosure-hint { color: var(--muted); font-size: var(--text-micro); }
 .focus-disclosure-body { padding: 4px 20px 22px 44px; display: grid; gap: 16px; min-width: 0; }
 /* A row's padding spaces what it holds: a list of facts adds no room over itself, nor under itself where it ends the row. */
@@ -944,7 +945,6 @@ button.value-detail:hover:not(:disabled) { color: var(--accent); background: non
 
 .copy .ic { width: 14px; height: 14px; }
 .focus-state + .detail-workspace { margin-top: 24px; }
-.focus-disclosure.hide-heading > .focus-disclosure-body > .detail-panel > h2:first-child { display: none; }
 
 /* ---------- Paper: an archival monograph laid on a desk ----------
    Sections are sheets of a lighter paper with a hairline edge, as the other themes' panels are; what makes the theme

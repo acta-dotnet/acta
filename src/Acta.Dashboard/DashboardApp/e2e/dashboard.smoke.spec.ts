@@ -2587,14 +2587,19 @@ test('the events From and To fields take a time in the zone the page writes its 
   });
 
   // Each time has seconds: a field drops them from its value when they are zero.
-  // The address carries UTC; the field shows that instant in the browser's zone and its label names the zone.
+  // The address carries UTC; the field shows that instant in the browser's zone, which the note line names with the
+  // drawer shut and open.
   const first = read('2026-07-14T10:00:07.000Z');
   await page.goto('/#/events?from=2026-07-14T10:00:07');
   await first;
+  const note = page.locator('.toolbar-note');
+  await expect(note).toContainText('Times in Asia/Kabul (+04:30)');
   await page.getByRole('button', { name: 'Filters (1)' }).click();
-  const from = page.getByLabel('From (Asia/Kabul)');
+  const from = page.getByLabel('From', { exact: true });
   await expect(from).toHaveValue('2026-07-14T14:30:07');
-  await expect(page.getByTitle('Remove the From (Asia/Kabul) filter')).toContainText('2026-07-14 14:30:07');
+  await expect(from).toHaveAccessibleDescription('Times in Asia/Kabul (+04:30)');
+  await expect(page.getByTitle('Remove the From filter')).toContainText('2026-07-14 14:30:07');
+  await expect(note).toContainText('Times in Asia/Kabul (+04:30)');
 
   // A time typed there is that zone's, and reaches the address and the read as UTC.
   const typed = read('2026-07-14T10:30:09.000Z');
@@ -2607,18 +2612,19 @@ test('the events From and To fields take a time in the zone the page writes its 
   await page.getByRole('button', { name: 'Appearance', exact: true }).click();
   await page.getByRole('radio', { name: 'UTC' }).check();
   await page.keyboard.press('Escape');
-  await expect(page.getByLabel('From (UTC)')).toHaveValue('2026-07-14T10:30:09');
-  await expect(page.getByLabel('To (UTC)')).toBeVisible();
+  await expect(from).toHaveValue('2026-07-14T10:30:09');
+  await expect(note).toContainText('Times in UTC');
+  await expect(page.getByLabel('To', { exact: true })).toBeVisible();
   await context.close();
 });
 
-test('on a phone each events date field takes the row under its label, however long the zone is named', async ({ browser, baseURL }) => {
+test('on a phone each events date field takes the row under its label', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, timezoneId: 'America/Argentina/Buenos_Aires', viewport: { width: 320, height: 700 } });
   const page = await context.newPage();
   await mockDashboard(page, { controls: false });
   await page.goto('/#/events?from=2026-07-14T10:00:07');
   await page.getByRole('button', { name: 'Filters (1)' }).click();
-  await expect(page.getByLabel('From (America/Buenos_Aires)')).toHaveValue('2026-07-14T07:00:07');
+  await expect(page.getByLabel('From', { exact: true })).toHaveValue('2026-07-14T07:00:07');
   const fields = await page.locator('.toolbar-drawer').evaluate((drawer) => ({
     pageWider: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     rows: Array.from(drawer.querySelectorAll<HTMLElement>('label:has(input[type="datetime-local"])')).map((label) => {
@@ -3502,7 +3508,8 @@ test('compact references and relative dates expose complete values through keybo
   await expect(fullValue).toContainText(jobRef);
   await expect(fullValue.getByRole('button', { name: 'Copy full reference' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.locator('.focus-disclosure').filter({ has: page.locator('summary .disclosure-title', { hasText: 'Technical details' }) }).locator('summary').first().click();
+  // A disclosure's title is its section's heading, and a click on it opens the section.
+  await page.getByRole('heading', { level: 2, name: 'Technical details' }).click();
   const created = page.locator('dl > div').filter({ has: page.locator('dt', { hasText: /^Created$/ }) });
   await created.getByRole('button', { name: /Show exact date and time/ }).click();
   await expect(page.locator('.technical-popover:popover-open')).toContainText(job.createdAtUtc);
@@ -4116,7 +4123,7 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>, object?]
     await page.goto('/#/events?entity=job&eventCode=job.failed');
     await expect(page.getByRole('radio', { name: 'Job', exact: true })).toBeChecked();
     await page.getByRole('button', { name: 'Filters (2)' }).click();
-    await expect(page.getByLabel(/^From \(/)).toBeVisible();
+    await expect(page.getByLabel('From', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'View SQL' }).click();
     await expect(page.getByRole('region', { name: 'Operator view SQL' })).toContainText('job.failed');
   }],

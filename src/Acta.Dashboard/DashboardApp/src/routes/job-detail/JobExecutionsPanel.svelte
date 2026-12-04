@@ -94,7 +94,6 @@
 </script>
 
 <section class="detail-panel" aria-label="Executions">
-  <h2>Executions</h2>
   <p class="detail-help">
     One row per handler invocation: a finished one from its event, the one in flight from the
     job's own record. Open a row to walk its events in the timeline. Showing {displayFormatter.number(gap.shown)}

@@ -30,7 +30,7 @@
     { key: 'jobNamespace', header: 'Name', class: 'mono' },
     { key: 'status', header: 'Status' },
     { key: 'ownerTeam', header: 'Owner team' },
-    { key: 'description', header: 'Description' },
+    { key: 'description', header: 'Description', class: 'mobile-hide' },
     { key: 'actions', header: '', class: 'col-open' }
   ];
 

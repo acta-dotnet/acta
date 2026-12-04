@@ -248,9 +248,8 @@
         <a href={jobsHref(def)}>Jobs</a>
       {/snippet}
 
-      <FocusDisclosure hideHeading={true} title="Effective policy" hint="Defaults with overrides applied" open={true}>
+      <FocusDisclosure title="Effective policy" hint="Defaults with overrides applied" open={true}>
       <section class="detail-panel" aria-label="Effective policy">
-        <h2>Effective policy</h2>
         {#if def.descriptionEffective}<p class="focus-context">{def.descriptionEffective}</p>{/if}
         <dl class="detail-readonly detail-readonly-grid">
           {#each FIELDS.filter((field) => ['priority', 'maxAttempts', 'backoff', 'executionTimeoutSeconds'].includes(field.key)) as field}
@@ -268,9 +267,8 @@
           eventRecording={def.eventRecordingEffective} />
       </FocusDisclosure>
 
-      <FocusDisclosure hideHeading={true} title="Policy overrides" hint="Defaults, overrides and effective values">
+      <FocusDisclosure title="Policy overrides" hint="Defaults, overrides and effective values">
       <section class="detail-panel">
-        <h2>Policy overrides</h2>
         <p class="detail-help">
           Each policy field shows the code default, operator override, and effective value. Blank overrides inherit the default;
           identity, contract, and formats remain code-owned.

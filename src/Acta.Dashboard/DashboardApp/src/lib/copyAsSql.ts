@@ -12,13 +12,13 @@ import { parseRef } from './refs.ts';
 const ROW_LIMIT = 100;
 
 // The SQL flavor the emitted statement targets. Provider and schema come from the /capabilities read;
-// both default to a pg-shaped statement in the `acta` schema so a Copy fired before capabilities loads
-// still yields a runnable starting point. PostgreSQL and SQL Server qualify a view with the schema,
+// both default to a pg-shaped statement in the `acta` schema so a Copy fired before capabilities loads,
+// or on a host with no database of its own, still yields a runnable starting point. PostgreSQL and SQL Server qualify a view with the schema,
 // `acta.jobs_view`; SQLite has no schemas, so there the schema is the prefix of the view's own name in
 // the main database, `main.acta_jobs_view`. The row-cap syntax differs too (SQL Server has no LIMIT).
 export interface SqlDialect {
-  provider?: string;
-  schema?: string;
+  provider?: string | null;
+  schema?: string | null;
 }
 
 // A view's own name, which a column reference names it by: the prefixed name on SQLite.

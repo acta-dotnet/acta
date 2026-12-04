@@ -309,9 +309,8 @@
         <a href={eventsHref}>Events</a>
       {/snippet}
 
-      <FocusDisclosure hideHeading={true} title="Edit details" hint="Human context and audit note">
+      <FocusDisclosure title="Edit details" hint="Human context and audit note">
       <section class="detail-panel">
-        <h2>Details</h2>
         <p class="detail-help">Operator-owned context for this tenant. The tenant name is stable and cannot be edited.</p>
         <form onsubmit={(event) => { event.preventDefault(); saveDetails(); }}>
           <label class="detail-field">

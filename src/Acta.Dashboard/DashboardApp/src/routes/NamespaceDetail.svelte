@@ -220,9 +220,8 @@
         <a href={routes.alerts({ namespace: currentNamespace.jobNamespace })}>Alerts</a>
       {/snippet}
 
-      <FocusDisclosure hideHeading={true} title="Edit details" hint="Human context and audit note">
+      <FocusDisclosure title="Edit details" hint="Human context and audit note">
       <section class="detail-panel">
-        <h2>Details</h2>
         {#if systemNamespace}
           <p class="detail-help">Seeded system namespace: protected, not editable.</p>
           <dl class="detail-readonly">

@@ -503,9 +503,8 @@
         </section>
 
         {#if family.dependents.length > 0 || (family.dependentsTotal ?? 0) > 0}
-        <FocusDisclosure hideHeading={true} title="Bound schedules" hint={String(family.dependentsTotal ?? family.dependents.length) + ' bindings'}>
+        <FocusDisclosure title="Bound schedules" hint={String(family.dependentsTotal ?? family.dependents.length) + ' bindings'}>
         <section class="detail-panel" aria-label="Bound schedules">
-          <h2>Bound schedules</h2>
           {#if family.dependents.length === 0}
             <StateView emptyText="No schedule binds this calendar through the catalog." />
           {:else}

@@ -24,7 +24,6 @@
 </script>
 
 <section class="detail-panel" aria-label="Job schedules">
-  <h2>Schedules</h2>
   {#if schedules.length > 0}
     <p class="detail-help">
       Recurring schedules bound to this permanent job. Pause, resume, or trigger each one; open a schedule for

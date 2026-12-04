@@ -56,7 +56,8 @@
     return Number.isNaN(date.getTime()) ? '' : date.toISOString();
   }
 
-  // The two fields show and take a time in the zone the page writes its times in: UTC, or the browser's own.
+  // The two fields show and take a time in the zone the page writes its times in: UTC, or the browser's own. The note
+  // line names that zone, and describes each field to a reader that lands on it.
   let zone = $derived(displayFormatter.instantZone($appearance.timestamps));
   function shownInZone(utcWallClock: string): string {
     if (!utcWallClock || zone === 'UTC') return utcWallClock;
@@ -109,8 +110,8 @@
       $filters.entity ? { label: 'Subject', value: $filters.entity, onRemove: () => filters.patch({ entity: '' }) } : null,
       $filters.jobRef ? { label: 'Job', value: $filters.jobRef, onRemove: () => filters.patch({ jobRef: '' }) } : null,
       $filters.tenantName ? { label: 'Tenant', value: $filters.tenantName, onRemove: () => filters.patch({ tenantName: '' }) } : null,
-      $filters.createdFrom ? { label: `From (${zone})`, value: shownInZone($filters.createdFrom).replace('T', ' '), onRemove: () => filters.patch({ createdFrom: '' }) } : null,
-      $filters.createdTo ? { label: `To (${zone})`, value: shownInZone($filters.createdTo).replace('T', ' '), onRemove: () => filters.patch({ createdTo: '' }) } : null
+      $filters.createdFrom ? { label: 'From', value: shownInZone($filters.createdFrom).replace('T', ' '), onRemove: () => filters.patch({ createdFrom: '' }) } : null,
+      $filters.createdTo ? { label: 'To', value: shownInZone($filters.createdTo).replace('T', ' '), onRemove: () => filters.patch({ createdTo: '' }) } : null
     ].filter((chip) => chip !== null)
   );
 
@@ -146,12 +147,12 @@
           </select>
         </label>
         <label>
-          From ({zone})
-          <input type="datetime-local" step="1" value={shownInZone($filters.createdFrom)} onchange={(event) => filters.patch({ createdFrom: readInZone(event.currentTarget.value) })} />
+          From
+          <input type="datetime-local" step="1" aria-describedby="events-zone" value={shownInZone($filters.createdFrom)} onchange={(event) => filters.patch({ createdFrom: readInZone(event.currentTarget.value) })} />
         </label>
         <label>
-          To ({zone})
-          <input type="datetime-local" step="1" value={shownInZone($filters.createdTo)} onchange={(event) => filters.patch({ createdTo: readInZone(event.currentTarget.value) })} />
+          To
+          <input type="datetime-local" step="1" aria-describedby="events-zone" value={shownInZone($filters.createdTo)} onchange={(event) => filters.patch({ createdTo: readInZone(event.currentTarget.value) })} />
         </label>
       {/snippet}
       {#snippet note()}
@@ -160,7 +161,7 @@
         {:else}
           Latest events across all namespaces.
         {/if}
-        Scroll down for history; new events surface as a jump-to-top pill. {displayFormatter.zoneNote($now, displayFormatter.instantZone($appearance.timestamps))}.
+        Scroll down for history; new events surface as a jump-to-top pill. <span id="events-zone">{displayFormatter.zoneNote($now, displayFormatter.instantZone($appearance.timestamps))}</span>.
       {/snippet}
       {#snippet aside()}
         {#if newCount > 0}

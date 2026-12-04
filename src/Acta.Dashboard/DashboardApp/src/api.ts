@@ -221,8 +221,9 @@ function controlHeaders(): Record<string, string> {
 
 export interface Capabilities {
   controlsEnabled: boolean;
-  provider: string;
-  schema: string;
+  // Both are null on a host with no database of its own.
+  provider: string | null;
+  schema: string | null;
   confirmationHeader: string;
   // The permissions this caller holds: acta.read, acta.enqueue, acta.control, acta.admin.
   permissions: string[];

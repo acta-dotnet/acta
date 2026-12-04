@@ -258,7 +258,7 @@
         {/key}
         </div>
         {#if hasExecutions}
-          <FocusDisclosure title="Executions" hint="Attempts, durations and outcomes" bind:open={executionsOpen} lazy={true} hideHeading={true} id="job-executions-section">
+          <FocusDisclosure title="Executions" hint="Attempts, durations and outcomes" bind:open={executionsOpen} lazy={true} id="job-executions-section">
             <JobExecutionsPanel bind:this={executionsPanel} jobRef={job.jobRef} {job} polling={!TERMINAL_STATUSES.includes(job.status)} {focusExecution} onViewInTimeline={viewInTimeline} />
           </FocusDisclosure>
         {/if}
@@ -271,7 +271,7 @@
         </FocusDisclosure>
       {/if}
       {#if hasSchedules}
-        <FocusDisclosure title="Schedules" hint={String(detail.schedulesTotal ?? detail.schedules.length) + ' attached'} bind:open={schedulesOpen} hideHeading={true} id="job-schedules">
+        <FocusDisclosure title="Schedules" hint={String(detail.schedulesTotal ?? detail.schedules.length) + ' attached'} bind:open={schedulesOpen} id="job-schedules">
           <JobSchedulesPanel schedules={detail.schedules} total={detail.schedulesTotal} onChanged={reload} />
         </FocusDisclosure>
       {/if}
