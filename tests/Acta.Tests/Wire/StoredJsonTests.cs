@@ -52,19 +52,32 @@ public sealed partial class StoredJsonTests
     }
 
     /// <summary>
-    /// A property's name is written as the options that hold its metadata encoded it: as text by Acta's own, and
-    /// escaped by a context that carries the default encoder.
+    /// A property's name and an enum's are escaped by the options' own metadata, before any writer sees them, and are
+    /// stored as text all the same.
     /// </summary>
     [Fact]
-    public void A_property_name_follows_the_options_that_hold_its_metadata()
+    public void A_name_the_options_escaped_is_stored_as_text()
     {
-        var order = new Naročilo("Vončina");
+        var order = new Naročilo("Vončina", Vrsta.Običajno);
 
-        Assert.Equal("""{"naročnik":"Vončina"}""", Encoding.UTF8.GetString(JobPayload.Json(order).Data.Span));
         Assert.Equal(
-            """{"naro\u010Dnik":"Vončina"}""",
+            """{"naročnik":"Vončina","vrsta":"Običajno"}""",
             Encoding.UTF8.GetString(JobPayload.Json(order, NoteContext.Default.Naročilo).Data.Span)
         );
+    }
+
+    [Fact]
+    public void An_application_serializers_depth_limit_holds_whatever_its_indentation()
+    {
+        var nested = JsonDocument.Parse("[[1]]").RootElement;
+        var shallow = new JsonSerializerOptions { MaxDepth = 1, TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
+        var indented = new JsonSerializerOptions(shallow) { WriteIndented = true };
+
+        Assert.Throws<JsonException>(() => new JsonJobPayloadSerializer(shallow).Serialize(nested));
+        Assert.Throws<JsonException>(() => new JsonJobPayloadSerializer(indented).Serialize(nested));
+
+        var atTheLimit = new JsonJobPayloadSerializer(new JsonSerializerOptions(indented) { MaxDepth = 2 });
+        Assert.Equal("[[1]]", Encoding.UTF8.GetString(atTheLimit.Serialize(nested).Data.Span));
     }
 
     [Fact]
@@ -93,9 +106,15 @@ public sealed partial class StoredJsonTests
 
     public sealed record Note(string Text, string Zone);
 
-    public sealed record Naročilo(string Naročnik);
+    public sealed record Naročilo(string Naročnik, Vrsta Vrsta);
 
-    [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+    public enum Vrsta
+    {
+        Nujno,
+        Običajno,
+    }
+
+    [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
     [JsonSerializable(typeof(Note))]
     [JsonSerializable(typeof(Naročilo))]
     private sealed partial class NoteContext : JsonSerializerContext;

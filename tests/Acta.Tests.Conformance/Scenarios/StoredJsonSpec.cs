@@ -10,15 +10,15 @@ using Xunit;
 namespace Acta.Tests.Conformance.Scenarios;
 
 /// <summary>
-/// A value is stored as the compact JSON text it was written as, with only the escapes JSON asks for, in every column
-/// that holds one, and an operator view returns that text. The letters outside ASCII are what a view has to read as
-/// UTF-8 whatever code page its database has.
+/// A value the serializer writes is stored as the compact JSON text it was written as, with only the escapes JSON asks
+/// for, in every column that holds one, and an operator view returns that text. The letters outside ASCII are what a
+/// view has to read as UTF-8 whatever code page its database has.
 /// </summary>
 [ConformanceSpec(
     "schema.stored-json",
     "Stored JSON reads as it was written",
     Area = "Schema",
-    Contract = "A value is stored as compact UTF-8 JSON with only the escapes JSON requires, in every payload column, and the operator views return that text."
+    Contract = "A value Acta serializes is stored as compact UTF-8 JSON with only the escapes JSON requires, and each operator view returns that text."
 )]
 [Deploys("stored-json-probe", "stored-json-scheduled")]
 public sealed class StoredJsonSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<StoredJsonSpec>>

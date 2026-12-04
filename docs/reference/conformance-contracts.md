@@ -2971,7 +2971,7 @@
   - A history carrying migrations this build has never heard of still passes
 
 ### Stored JSON reads as it was written
-- **Contract:** A value is stored as compact UTF-8 JSON with only the escapes JSON requires, in every payload column, and the operator views return that text.
+- **Contract:** A value Acta serializes is stored as compact UTF-8 JSON with only the escapes JSON requires, and each operator view returns that text.
 - **Guarantees:**
   - An input, a variable, a step's result, a signal's value, a note's detail, a result and a default input hold the text as written, and the views read it back
 
