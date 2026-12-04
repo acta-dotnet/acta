@@ -427,7 +427,7 @@
   - A later deploy writes a configured value over the one the row has, and leaves a column its host does not configure, the name and the ref
   - A deploy whose display name and description the row already holds does not wait on the ledger lock
   - A dry run and a deploy refused for contract drift leave the display name and description as they found them
-  - Two deploys that configure different display names at once both pass, and the row holds one of the two
+  - Two deploys that configure different display names at once both pass, and the row holds the later one's
 
 ### A configured name names an unnamed ledger once, and other names are refused
 - **Contract:** A deploy with LedgerName names an unnamed ledger once, and a deploy or start with a name the ledger does not answer to is refused, the deploy writing nothing.

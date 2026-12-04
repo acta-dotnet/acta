@@ -126,7 +126,7 @@ public sealed class LedgerDisplayNameSpec : LedgerSpecBase
         Assert.Equal(("By hand", null), (row.DisplayName, row.Description));
     }
 
-    [Fact(DisplayName = "Two deploys that configure different display names at once both pass, and the row holds one of the two")]
+    [Fact(DisplayName = "Two deploys that configure different display names at once both pass, and the row holds the later one's")]
     public async Task Two_deploys_with_different_display_names_both_pass()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -135,8 +135,8 @@ public sealed class LedgerDisplayNameSpec : LedgerSpecBase
 
         Assert.True(first.ExitCode == 0, first.Error);
         Assert.True(second.ExitCode == 0, second.Error);
-        var displayName = Assert.Single(await ReadLedgersAsync(ct)).DisplayName;
-        Assert.True(displayName is "First" or "Second", displayName);
+        // The second waits for the first's commit, finds another display name than its own, and writes over it.
+        Assert.Equal("Second", Assert.Single(await ReadLedgersAsync(ct)).DisplayName);
     }
 
     /// <summary>The operator's hand edit of a ledger row's display name and description.</summary>
