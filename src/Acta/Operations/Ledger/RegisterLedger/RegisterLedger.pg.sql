@@ -8,7 +8,11 @@ UPDATE {{schema}}.ledgers
 SET
     ledger_name = COALESCE(ledger_name, @p_ledger_name),
     display_name = COALESCE(@p_display_name, display_name),
-    description = COALESCE(@p_description, description);
+    description = COALESCE(@p_description, description)
+WHERE
+    (ledger_name IS NULL AND @p_ledger_name IS NOT NULL)
+    OR @p_display_name IS NOT NULL
+    OR @p_description IS NOT NULL;
 
 SELECT
     l.ledger_ref,
