@@ -21123,7 +21123,7 @@
           },
           "stale": {
             "type": "boolean",
-            "description": "Whether the worker is active or draining and has sent no heartbeat within this deployment's lease window, judged on the database clock: past it the worker's jobs are reclaimable, and the overview counts it among the stale workers."
+            "description": "Whether the worker is active or draining and past its own expiry, one lease window of its own after its last heartbeat, judged on the database clock: past it the worker's jobs are reclaimable, and the overview counts it among the stale workers."
           },
           "startedAtUtc": {
             "type": "string",

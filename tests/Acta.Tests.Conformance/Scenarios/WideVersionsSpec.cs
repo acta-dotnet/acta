@@ -491,9 +491,9 @@ public sealed class WideVersionsSpec : ActaRuntimeTestBase<ConformanceFixture, J
                 break;
             case "mark-dead":
                 await Db.ExecuteRawAsync(
-                    "UPDATE {schema}.workers SET last_seen_at_utc = @p_seen WHERE worker_id = @p_id",
+                    "UPDATE {schema}.workers SET expires_at_utc = @p_expired WHERE worker_id = @p_id",
                     ct,
-                    ("@p_seen", DateTime.UtcNow.AddHours(-2)),
+                    ("@p_expired", DateTime.UtcNow.AddHours(-2)),
                     ("@p_id", workerId)
                 );
                 // The sweep is global and skips rows another sweep holds, so it repeats until this worker is reaped.

@@ -517,6 +517,7 @@ CREATE TABLE {{schema}}.workers (
     process_id int NULL,
     max_concurrent_executors int NOT NULL,
     last_seen_at_utc datetime2(3) NOT NULL,
+    expires_at_utc datetime2(3) NOT NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
@@ -3162,6 +3163,7 @@ BEGIN
         UPDATE {{schema}}.workers
         SET
             last_seen_at_utc = @now,
+            expires_at_utc = @new_expiry,
             -- A worker marked Dead through a database outage longer than its dead-after window is alive again the
             -- moment it heartbeats; Stopped stays Stopped.
             worker_status_code = CASE
@@ -5107,6 +5109,7 @@ SELECT
     w.process_id,
     w.max_concurrent_executors,
     w.last_seen_at_utc,
+    w.expires_at_utc,
     w.created_at_utc,
     w.modified_at_utc,
     w.version
@@ -5115,7 +5118,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261204073350_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261204075057_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261204073350_init', {{content_hash}});
+VALUES ('M20261204075057_init', {{content_hash}});
 GO

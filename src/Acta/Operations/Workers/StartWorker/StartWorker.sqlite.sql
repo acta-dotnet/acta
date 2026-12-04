@@ -2,7 +2,7 @@
    recorded takes any version, a recorded one takes the versions in deployments. No row comes back for a name that is
    absent, and worker_id is NULL for a version that may not run. */
 INSERT INTO {{schema}}.workers
-(namespace_id, worker_ref, worker_status_code, deployment_version, host_name, engine_version, dotnet_version, process_id, max_concurrent_executors, last_seen_at_utc)
+(namespace_id, worker_ref, worker_status_code, deployment_version, host_name, engine_version, dotnet_version, process_id, max_concurrent_executors, last_seen_at_utc, expires_at_utc)
 SELECT
     ns.namespace_id,
     @p_worker_ref,
@@ -13,7 +13,8 @@ SELECT
     @p_dotnet_version,
     @p_process_id,
     @p_max_concurrent_executors,
-    {{now}}
+    {{now}},
+    {{now}} + (@p_lease_ttl_seconds) * 1000
 FROM {{schema}}.namespaces ns
 WHERE
     ns.namespace_name = @p_namespace_name

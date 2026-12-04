@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **18 entities**, **266 columns**, **42 indexes**, **41 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **18 entities**, **267 columns**, **42 indexes**, **41 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -759,6 +759,7 @@ Worker registration and liveness row. One row per worker process; every `WorkerR
 | `process_id`<a id="column-acta-workers--process-id"></a> | `Int32` | · | yes | · | · | OS process id of the worker process (`Environment.ProcessId`); informational. NULL when the OS process id was not captured / unavailable. |
 | `max_concurrent_executors`<a id="column-acta-workers--max-concurrent-executors"></a> | `Int32` | · | no | · | · | This worker's executor cap (`JobsOptions.MaxConcurrentExecutors`) recorded at registration. |
 | `last_seen_at_utc`<a id="column-acta-workers--last-seen-at-utc"></a> | `UtcInstant` | · | no | · | · | Liveness heartbeat. Written on startup by `StartWorker` and refreshed every `JobsOptions.HeartbeatInterval` by `WorkerHeartbeat` while the worker runs. |
+| `expires_at_utc`<a id="column-acta-workers--expires-at-utc"></a> | `UtcInstant` | · | no | · | · | When this worker's lease window ends unless it heartbeats again: every write of `LastSeenAtUtc` sets it one `JobsOptions.LeaseTtl` later, by the worker's own options. A reader judges the worker by this instant, so a host with other options reads the same answer. |
 | `created_at_utc`<a id="column-acta-workers--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | Process start time. |
 | `modified_at_utc`<a id="column-acta-workers--modified-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · | When the worker row was last updated. Set server-side on every mutation. |
 | `version`<a id="column-acta-workers--version"></a> | `Int64` | · | no | `0` | concurrency token | Optimistic-concurrency token; SPs manually increment on UPDATE. |

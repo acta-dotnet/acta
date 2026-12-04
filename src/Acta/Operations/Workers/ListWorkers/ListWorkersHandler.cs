@@ -1,13 +1,12 @@
 using System.Globalization;
-using Microsoft.Extensions.Options;
 
 namespace Acta;
 
 /// <summary>
 /// <see cref="IWorkers.ListAsync"/>: workers most recently seen first, one keyset page at a time, each judged stale against
-/// this deployment's lease window, the one the overview counts stale workers by.
+/// its own expiry, the instant the overview counts stale workers by.
 /// </summary>
-internal sealed class ListWorkersHandler(IDbSession session, IOptions<JobsOptions> options)
+internal sealed class ListWorkersHandler(IDbSession session)
 {
     public async Task<ListWorkersResponse> HandleAsync(ListWorkersQuery query, CancellationToken ct)
     {
@@ -30,7 +29,6 @@ internal sealed class ListWorkersHandler(IDbSession session, IOptions<JobsOption
             {
                 cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Worker.WorkerStatusCode, query.Status);
-                cmd.Add(session.Dialect, ActaSchema.Sql.StaleAfterSeconds, options.Value.LeaseTtlSeconds);
                 cmd.Add(session.Dialect, ActaSchema.Sql.CursorLastSeenAtUtc, (DateTime?)paging.After?[0]);
                 cmd.Add(session.Dialect, ActaSchema.Sql.CursorIntId, (int?)paging.After?[1]);
                 cmd.Add(session.Dialect, ActaSchema.Sql.PageTake, paging.Fetch);

@@ -30,7 +30,18 @@ public sealed class StartWorkerSpec : ActaStorageTestBase<ConformanceFixture>
         Services
             .GetRequiredService<WorkersOperations>()
             .StartWorkerAsync(
-                StartWorkerCommand.Create(namespaceName, "host1", deploymentVersion, null, null, 1001, 4, workerRef, requiresDeployment),
+                StartWorkerCommand.Create(
+                    namespaceName,
+                    "host1",
+                    deploymentVersion,
+                    null,
+                    null,
+                    1001,
+                    4,
+                    180,
+                    workerRef,
+                    requiresDeployment
+                ),
                 ct
             );
 

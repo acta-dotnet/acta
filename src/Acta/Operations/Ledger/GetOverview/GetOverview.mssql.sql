@@ -83,7 +83,7 @@ SELECT
         FROM {{schema}}.workers w WITH (NOLOCK)
         WHERE
             w.worker_status_code IN (10 /* WorkerStatusCode.Active */, 80 /* WorkerStatusCode.Draining */)
-            AND w.last_seen_at_utc < DATEADD(SECOND, -@p_stale_after_seconds, @now)
+            AND w.expires_at_utc < @now
             AND (@p_namespace_name IS NULL OR w.namespace_id = @ns_id)
     ) AS stale_worker_count,
     (
@@ -103,7 +103,7 @@ SELECT
         FROM {{schema}}.workers w WITH (NOLOCK)
         WHERE
             w.worker_status_code IN (10 /* WorkerStatusCode.Active */, 80 /* WorkerStatusCode.Draining */)
-            AND w.last_seen_at_utc >= DATEADD(SECOND, -@p_stale_after_seconds, @now)
+            AND w.expires_at_utc >= @now
             AND (@p_namespace_name IS NULL OR w.namespace_id = @ns_id)
     ) AS executor_capacity,
     (

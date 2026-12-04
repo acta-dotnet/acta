@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Acta.AspNetCore;
 
-/// <summary>GET /overview: the ledger's health counters, judged against this deployment's own lease window.</summary>
+/// <summary>GET /overview: the ledger's health counters, each worker judged by its own expiry.</summary>
 internal static class GetOverviewEndpoint
 {
     public static void Map(RouteGroupBuilder reads) =>

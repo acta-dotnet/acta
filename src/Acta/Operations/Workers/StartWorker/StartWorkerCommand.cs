@@ -3,7 +3,7 @@ namespace Acta;
 /// <summary>
 /// Validated worker bootstrap; construct via <see cref="Create"/> so the namespace canonicalization is computed once,
 /// identically for every caller. <c>RequiresDeployment</c> false admits the worker whatever versions have deployed in
-/// the namespace.
+/// the namespace. <c>LeaseTtlSeconds</c> is the worker's own lease window, which its row's expiry is written from.
 /// </summary>
 internal sealed record StartWorkerCommand(
     string NamespaceName,
@@ -13,6 +13,7 @@ internal sealed record StartWorkerCommand(
     string? DotnetVersion,
     int ProcessId,
     int MaxConcurrentExecutors,
+    int LeaseTtlSeconds,
     Guid WorkerRef,
     bool RequiresDeployment
 )
@@ -25,6 +26,7 @@ internal sealed record StartWorkerCommand(
         string? dotnetVersion,
         int processId,
         int maxConcurrentExecutors,
+        int leaseTtlSeconds,
         Guid workerRef,
         bool requiresDeployment
     ) =>
@@ -36,6 +38,7 @@ internal sealed record StartWorkerCommand(
             dotnetVersion,
             processId,
             maxConcurrentExecutors,
+            leaseTtlSeconds,
             workerRef,
             requiresDeployment
         );

@@ -11,7 +11,7 @@ SELECT
     w.last_seen_at_utc,
     (
         w.worker_status_code IN (10 /* WorkerStatusCode.Active */, 80 /* WorkerStatusCode.Draining */)
-        AND w.last_seen_at_utc < now() - @p_stale_after_seconds * INTERVAL '1 second'
+        AND w.expires_at_utc < now()
     ) AS stale,
     w.created_at_utc AS started_at_utc,
     w.modified_at_utc,

@@ -556,7 +556,7 @@ In production a deploy step applies Acta's migrations, never application startup
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu (ldg_01a1eb6c4f2a7d3e9b815c0f2e7a4d96)
-applied M20261204073350_init to schema acta
+applied M20261204075057_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -1639,18 +1639,21 @@ operator's edit (`NULL` when none), and `_effective` is the value that runs. The
 ### Worker Liveness
 
 ```sql
-SELECT namespace_name, worker_id, host_name, worker_status, deployment_version, max_concurrent_executors, last_seen_at_utc
+SELECT namespace_name, worker_id, host_name, worker_status, deployment_version, max_concurrent_executors, last_seen_at_utc, expires_at_utc
   FROM acta.workers_view
  ORDER BY last_seen_at_utc DESC;
 ```
 
-Crash recovery marks Active and Draining workers Dead when `last_seen_at_utc` falls past
-`JobsOptions.WorkerDeadAfter`. A Dead worker that heartbeats again, after a database outage for
-example, turns Active again. The workers list reads an Active or Draining worker as stale once it has sent no
-heartbeat for a lease, judged by the reading host's lease window: about when the leases of its jobs lapse, so
-nothing tells a dead worker from a slow one before then. Recovery reclaims those jobs on its first pass after the
-lapse, which can come minutes before the pass that marks the worker Dead, so a recovered job can sit beside its old
-worker still listed as Active.
+Each heartbeat sets a worker's `expires_at_utc` one lease ahead, by the worker's own `LeaseTtl`. The workers list
+reads an Active or Draining worker as stale once that instant has passed, so every host reads the same answer
+whatever its own heartbeat: it is about when the leases of the worker's jobs lapse, so nothing tells a dead worker
+from a slow one before then. Recovery reclaims those jobs on its first pass after the lapse, which can come minutes
+before the pass that marks the worker Dead, so a recovered job can sit beside its old worker still listed as Active.
+
+Crash recovery marks an Active or Draining worker Dead once its `expires_at_utc` lies further back than the
+recovering host's `WorkerDeadAfter` less its `LeaseTtl`, about three heartbeats. Between hosts of one heartbeat that
+is `JobsOptions.WorkerDeadAfter` after the worker's last heartbeat, and the pass never marks a worker Dead while that
+worker's own lease runs. A Dead worker that heartbeats again, after a database outage for example, turns Active again.
 
 ### Pending Or Failed Alert Delivery
 

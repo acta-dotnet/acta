@@ -19,7 +19,7 @@
 -- before changing anything, in a client that halts on an error (sqlite3 -bail). A later 1.x
 -- release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261204073350_init has no upgrade path: provision a new one.
+-- init migration other than M20261204075057_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlite3 -bail. A client that runs on past a failed statement would reach the history
@@ -73,11 +73,11 @@ CREATE TEMP TABLE release_guard (
 INSERT INTO release_guard
 SELECT EXISTS (
     SELECT 1 FROM main.acta_migrations
-    WHERE name NOT IN ('M20261204073350_init')
+    WHERE name NOT IN ('M20261204075057_init')
 );
 DROP TABLE release_guard;
 
--- ===== BEGIN M20261204073350_init =====
+-- ===== BEGIN M20261204075057_init =====
 CREATE TABLE IF NOT EXISTS main.acta_alerts (
     alert_id integer PRIMARY KEY AUTOINCREMENT,
     alert_ref text NOT NULL,
@@ -512,6 +512,7 @@ CREATE TABLE IF NOT EXISTS main.acta_workers (
     process_id integer NULL,
     max_concurrent_executors integer NOT NULL,
     last_seen_at_utc integer NOT NULL,
+    expires_at_utc integer NOT NULL,
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     version integer DEFAULT 0 NOT NULL
@@ -879,6 +880,7 @@ SELECT
     w.process_id,
     w.max_concurrent_executors,
     strftime('%Y-%m-%dT%H:%M:%fZ', w.last_seen_at_utc / 1000.0, 'unixepoch') AS last_seen_at_utc,
+    strftime('%Y-%m-%dT%H:%M:%fZ', w.expires_at_utc / 1000.0, 'unixepoch') AS expires_at_utc,
     strftime('%Y-%m-%dT%H:%M:%fZ', w.created_at_utc / 1000.0, 'unixepoch') AS created_at_utc,
     strftime('%Y-%m-%dT%H:%M:%fZ', w.modified_at_utc / 1000.0, 'unixepoch') AS modified_at_utc,
     w.version
@@ -887,10 +889,10 @@ JOIN main.acta_namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO main.acta_migrations (name, content_hash)
-VALUES ('M20261204073350_init', NULL)
+VALUES ('M20261204075057_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261204073350_init =====
+-- ===== END M20261204075057_init =====
 
 COMMIT;
 

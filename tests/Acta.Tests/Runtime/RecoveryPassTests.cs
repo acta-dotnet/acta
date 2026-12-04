@@ -13,15 +13,16 @@ namespace Acta.Tests.Runtime;
 public sealed class RecoveryPassTests
 {
     [Fact]
-    public async Task A_fractional_dead_after_window_is_handed_to_the_store_rounded_up()
+    public async Task A_fractional_dead_after_window_is_rounded_up_before_the_lease_comes_off()
     {
         var workers = WorkerSweep();
-        // 45.1s of heartbeat derives 315.7s; flooring it would tombstone a live worker early.
+        // 45.1s of heartbeat derives 315.7s; flooring it would tombstone a live worker early. The store takes what is left
+        // of it past the default 180s lease.
         var pass = Pass(workers, ExecutionStore(), SignalStore(releases: false), TimeSpan.FromSeconds(315.7));
 
         await pass.RunAsync(namespaceId: 1, namespaceName: "payments", releasedWorkerIds: null, TestContext.Current.CancellationToken);
 
-        Assert.Equal(316, Assert.Single(workers.Calls).Get(ActaSchema.Sql.DeadAfterSeconds));
+        Assert.Equal(136, Assert.Single(workers.Calls).Get(ActaSchema.Sql.PastExpirySeconds));
     }
 
     [Fact]

@@ -16,7 +16,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261204073350_init has no upgrade path: provision a new one.
+-- init migration other than M20261204075057_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error: psql -v ON_ERROR_STOP=1 (PostgreSQL),
 -- ysqlsh -v ON_ERROR_STOP=1 (YugabyteDB), or cockroach sql --set=errexit=true (CockroachDB).
@@ -56,14 +56,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261204073350_init')
+        WHERE name NOT IN ('M20261204075057_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261204073350_init =====
+-- ===== BEGIN M20261204075057_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -506,6 +506,7 @@ CREATE TABLE IF NOT EXISTS acta.workers (
     process_id int4 NULL,
     max_concurrent_executors int4 NOT NULL,
     last_seen_at_utc timestamptz NOT NULL,
+    expires_at_utc timestamptz NOT NULL,
     created_at_utc timestamptz DEFAULT now() NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
@@ -2934,6 +2935,7 @@ BEGIN
     UPDATE acta.workers
     SET
         last_seen_at_utc = now(),
+        expires_at_utc = v_new_expiry,
         -- A worker marked Dead through a database outage longer than its dead-after window is alive again the
         -- moment it heartbeats; Stopped stays Stopped.
         worker_status_code = CASE
@@ -4738,6 +4740,7 @@ SELECT
     w.process_id,
     w.max_concurrent_executors,
     w.last_seen_at_utc,
+    w.expires_at_utc,
     w.created_at_utc,
     w.modified_at_utc,
     w.version
@@ -4751,10 +4754,10 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261204073350_init', NULL)
+VALUES ('M20261204075057_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261204073350_init =====
+-- ===== END M20261204075057_init =====
 
 COMMIT;
 

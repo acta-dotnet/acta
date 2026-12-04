@@ -22,10 +22,13 @@ internal sealed class RecoveryPass(
 )
 {
     /// <summary>
-    /// Ceiling, because the boundary is a promise to the worker: flooring a fractional window (a
-    /// 45.1s heartbeat derives 315.7s) would tombstone a live worker up to a second early.
+    /// How long past its own expiry a silent worker is left: this host's dead-after window less its lease, so a worker
+    /// of the same options is marked the window after its last heartbeat. The window is taken at its ceiling, because
+    /// the boundary is a promise to the worker: flooring a fractional one (a 45.1s heartbeat derives 315.7s) would
+    /// tombstone a live worker up to a second early.
     /// </summary>
-    private readonly int _deadAfterSeconds = (int)Math.Ceiling(options.Value.WorkerDeadAfter.TotalSeconds);
+    private readonly int _deadPastExpirySeconds =
+        (int)Math.Ceiling(options.Value.WorkerDeadAfter.TotalSeconds) - options.Value.LeaseTtlSeconds;
 
     /// <summary>Logging is optional in a host, as for the rest of the engine: without it the pass writes nothing.</summary>
     private readonly ILogger _log = (ILogger?)log ?? NullLogger.Instance;
@@ -45,7 +48,7 @@ internal sealed class RecoveryPass(
         CancellationToken ct
     )
     {
-        var deadWorkers = (await workers.MarkDeadWorkersAsync(_deadAfterSeconds, ct)).Marked;
+        var deadWorkers = (await workers.MarkDeadWorkersAsync(_deadPastExpirySeconds, ct)).Marked;
 
         // A call reclaims one batch in its own transaction and answers the row to read on past, and the pass calls until
         // a call answers none; the cursor only moves forward, so the pass ends. It wakes and raises after each call, so

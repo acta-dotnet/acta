@@ -94,10 +94,10 @@ public sealed class JobsOptions
 
     /// <summary>
     /// Derived, <see cref="HeartbeatInterval"/> x7, the lease window plus three further beats: how long a worker may
-    /// go without heartbeating before crash recovery flips its <c>workers</c> row from Active to Dead, measured
-    /// against <c>last_seen_at_utc</c>. The margin past the lease keeps a worker whose leases just lapsed from being
-    /// retired while it might still recover; crash recovery applies the running worker's value, the second reason
-    /// this is derived. The retention sweep deletes Dead rows per <see cref="Retention"/>. Default 315s.
+    /// go without heartbeating before crash recovery flips its <c>workers</c> row from Active to Dead. The margin past
+    /// the lease keeps a worker whose leases just lapsed from being retired while it might still recover. Recovery
+    /// counts from the silent worker's own <c>expires_at_utc</c> and adds the margin of the worker running the pass,
+    /// the second reason this is derived. The retention sweep deletes Dead rows per <see cref="Retention"/>. Default 315s.
     /// </summary>
     public TimeSpan WorkerDeadAfter
     {

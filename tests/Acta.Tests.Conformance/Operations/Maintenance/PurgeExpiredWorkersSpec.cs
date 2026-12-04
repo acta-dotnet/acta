@@ -54,11 +54,13 @@ public sealed class PurgeExpiredWorkersSpec : ActaRuntimeTestBase<ConformanceFix
         );
         await workers.StopWorkerAsync(ns, stoppedId, ct);
 
-        // Retire the first one: age last_seen an hour back, then the global sweep flips it to Dead. The
+        // Retire the first one: age its last heartbeat and its expiry an hour back, then the global sweep flips it to Dead. The
         // sweep reaches every namespace, so its window stays far above the few minutes other specs age
         // their live workers by. The cleanly-stopped row is untouched by that sweep and stays Stopped.
         var agedAt = DateTime.UtcNow.AddHours(-1);
-        await Db.From<WorkerEntity>().Where(w => w.Id == worker.Id).UpdateOnlyAsync(() => new WorkerEntity { LastSeenAtUtc = agedAt }, ct);
+        await Db.From<WorkerEntity>()
+            .Where(w => w.Id == worker.Id)
+            .UpdateOnlyAsync(() => new WorkerEntity { LastSeenAtUtc = agedAt, ExpiresAtUtc = agedAt }, ct);
         await workers.MarkDeadWorkersAsync(1800, ct);
         Assert.Equal(
             WorkerStatusCode.Stopped,

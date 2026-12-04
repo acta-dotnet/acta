@@ -46,12 +46,12 @@ internal sealed class WorkersOperations(
         extendWorkerLeases.HandleAsync(command, ct);
 
     /// <summary>
-    /// Dead-worker sweep across all namespaces: flips Active <c>workers</c> rows whose
-    /// <c>last_seen_at_utc</c> is older than the window to Dead, skipping rows another sweep holds, and
-    /// emits one <c>worker.died</c> event per reaped worker. The count marked is diagnostic.
+    /// Dead-worker sweep across all namespaces: flips Active and Draining <c>workers</c> rows whose own
+    /// <c>expires_at_utc</c> lies more than <paramref name="pastExpirySeconds"/> back to Dead, skipping rows another
+    /// sweep holds, and emits one <c>worker.died</c> event per reaped worker. The count marked is diagnostic.
     /// </summary>
-    internal Task<MarkDeadWorkersResponse> MarkDeadWorkersAsync(int deadAfterSeconds, CancellationToken ct) =>
-        markDeadWorkers.HandleAsync(new MarkDeadWorkersCommand(deadAfterSeconds), ct);
+    internal Task<MarkDeadWorkersResponse> MarkDeadWorkersAsync(int pastExpirySeconds, CancellationToken ct) =>
+        markDeadWorkers.HandleAsync(new MarkDeadWorkersCommand(pastExpirySeconds), ct);
 
     /// <summary>
     /// Releases workers whose process is known to be gone: each still Active or Draining turns Dead with a

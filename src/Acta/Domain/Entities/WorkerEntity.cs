@@ -110,6 +110,14 @@ internal sealed class WorkerEntity : IEntity<int>
     public DateTime LastSeenAtUtc { get; set; }
 
     /// <summary>
+    /// When this worker's lease window ends unless it heartbeats again: every write of <see cref="LastSeenAtUtc"/>
+    /// sets it one <c>JobsOptions.LeaseTtl</c> later, by the worker's own options. A reader judges the worker by
+    /// this instant, so a host with other options reads the same answer.
+    /// </summary>
+    [DbColumn("expires_at_utc", DbKind.UtcInstant)]
+    public DateTime ExpiresAtUtc { get; set; }
+
+    /// <summary>
     /// Process start time.
     /// </summary>
     [DbColumn("created_at_utc", DbKind.UtcInstant, Default = DbDefault.UtcNow)]

@@ -70,7 +70,7 @@ public sealed class OperatorViewSpec : ActaRuntimeTestBase<ConformanceFixture, J
         ["tags_view"] = "entity entity_code entity_id tag_name tag_value tag_value_search",
         ["workers_view"] =
             "worker_id worker_ref namespace_name worker_status worker_status_code deployment_version host_name engine_version "
-            + "dotnet_version process_id max_concurrent_executors last_seen_at_utc created_at_utc modified_at_utc version",
+            + "dotnet_version process_id max_concurrent_executors last_seen_at_utc expires_at_utc created_at_utc modified_at_utc version",
     };
 
     [Theory(DisplayName = "An operator view returns its pinned columns in order")]

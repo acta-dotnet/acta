@@ -1567,6 +1567,10 @@
           "Signature": "UtcInstant|0|0|0|False|None||coded=False|codeKind=|caseExact=False"
         },
         {
+          "Name": "expires_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|None||coded=False|codeKind=|caseExact=False"
+        },
+        {
           "Name": "created_at_utc",
           "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False"
         },
@@ -1626,7 +1630,7 @@
       "enqueue_job": "b9e6ef3927a6b78f5e0b571dfdf66e30b93fa849aef6bd76923742a20fc6e7d3",
       "enqueue_jobs": "0387b70f1a3244cae9bc424a505098fdc56a3732f33a4a8785d69cfeedec1273",
       "events_view": "69d2eb6f389ba7c862d4c0414385d5b988e26e21d0fd2d9426b345487072d439",
-      "extend_worker_leases": "a89a834a06b1e8b36940214f9089340c3430038b5572c6d27a73218930bf87d4",
+      "extend_worker_leases": "37dfdaa76ef6050cff4568c269e9123721740137d29658781c182b88848b8a59",
       "jobs_view": "1885716fe1c82478c94ea31f289bf02b80bd70e212398ed96d3bd5c21ac97848",
       "raise_job_signal": "c1d01fb1c0244b773d47b0a24df8c4b96311ebeb1daf27cfd58de26a035bf649",
       "reclaim_stuck_jobs": "230082a30a34c725a8f263fb40830c4ccf424b2187089a2cd262fdc3675dfb4b",
@@ -1636,7 +1640,7 @@
       "steps_view": "ff5bf86ffeb3779ba698fb22687572bac13864a48e79a46dfde87dbf2f5caa94",
       "tags_view": "f0b84be965cdcb4121e2b40fef361c5c65239024215c1d524cab515723e95417",
       "wait_job_signal": "2b43935d5ecd1626665f76a757168884412f87a561751649b19f73be0ce58059",
-      "workers_view": "479bc6e7fdd8a3e6948fd652689e36e7942bcfc90cb8c1cce6ef63e442ce9f08"
+      "workers_view": "25682f5a1138b3ddf9b1dbd4c9f048489abb7be7c7a0ba9f40bb8cea1e991674"
     },
     "pg": {
       "access_job_checkpoint": "64892b98ce71c4481f870345d91075f78fa6f336f72e8fbf8706231592c94364",
@@ -1652,7 +1656,7 @@
       "enqueue_job": "c4cdaceaa0fd8277bb121118b41c8ab2e9bde2dc918054ae91cc5bb8db8bf78b",
       "enqueue_jobs": "d6101264a7a060bcc59fc13dcfc8149bca783c9d7b57c31838c19a2050fc1022",
       "events_view": "6284e61930d8a1ff12820453d8943fd05793d3921d9d54211414163c2fd2a4aa",
-      "extend_worker_leases": "c81af8af2926ec46bf82d9f4cbbde0725cd5ff978e539ce432101954b8297bc9",
+      "extend_worker_leases": "781771d6b832882956d84dcad1a0edc7125f46507808b170929c152261fd7d42",
       "jobs_view": "f3bd9eebdcf1c7f37e605ebc94caebf81019dd86881e3d8e17848f6375cde7fd",
       "raise_job_signal": "210d30db2f6153ea2f3cb3efc0d4f88ba9086a084630f7f1df19dddd7e54985b",
       "reclaim_stuck_jobs": "9ce9e7af1de05882e845390b50f6bf0cc33588ecbfe64b15a9d7cabac3745344",
@@ -1662,7 +1666,7 @@
       "steps_view": "eb2ce49eac75888d9f534e685a8fa2d1b1e5960abaec31db51f0b8fd4b438df0",
       "tags_view": "4a5c6dab37f89d4d83abc49cae6efa071eb38406d5085e06bc65e44515bc2675",
       "wait_job_signal": "adc1b022aab919b3883190c300c41c111f69e59382c9448890dd3beb2db9fd51",
-      "workers_view": "83b2b8503a31f125ebc4c2c1b362fe0f180c5f04c6f679e63225612fcafcfeaa"
+      "workers_view": "b9f13cacfd7f0e75df161f21a7435c3a502aea25f4b518c6cebe6b6939eaa0e9"
     },
     "sqlite": {
       "alerts_view": "cef158903005e54de1b00fb7e98c4d277e5aba26871dcd56a5bc8e34a4563164",
@@ -1675,7 +1679,7 @@
       "schedules_view": "156ce16cbd3fe2ba06011263454b9e51ea7aea52420cf9c2f990f2fe1afa06ed",
       "steps_view": "41ea62145b3dabc3a6a8f38c0958c89c07e553695ecdd46faec09dd56adea20d",
       "tags_view": "fd4caf91cd40af9d5c9400ce976831a86cb18745e4b666af6f21d412f0861328",
-      "workers_view": "8c78976802433bc1cb0c5f94453e3d7a3f5d1cd041716809ccb6da84f5688873"
+      "workers_view": "92b05a91e87324ada48395f1a58b5cdeae45e09cfb6d497dd80c094006deb654"
     }
   }
 }

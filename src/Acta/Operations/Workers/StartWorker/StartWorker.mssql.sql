@@ -40,6 +40,7 @@ BEGIN TRY
             process_id,
             max_concurrent_executors,
             last_seen_at_utc,
+            expires_at_utc,
             created_at_utc,
             modified_at_utc,
             version
@@ -56,6 +57,7 @@ BEGIN TRY
             @p_process_id,
             @p_max_concurrent_executors,
             @now,
+            DATEADD(SECOND, @p_lease_ttl_seconds, @now),
             @now,
             @now,
             0

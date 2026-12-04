@@ -9,7 +9,7 @@ internal sealed class MarkDeadWorkersHandler(IDbSession session)
     {
         var counts = await session.ExecuteAsync(
             new StoreCommand("MarkDeadWorkers"),
-            cmd => cmd.Add(session.Dialect, ActaSchema.Sql.DeadAfterSeconds, command.DeadAfterSeconds),
+            cmd => cmd.Add(session.Dialect, ActaSchema.Sql.PastExpirySeconds, command.PastExpirySeconds),
             static reader => reader.IsDBNull(0) ? (int?)null : Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture),
             ct
         );

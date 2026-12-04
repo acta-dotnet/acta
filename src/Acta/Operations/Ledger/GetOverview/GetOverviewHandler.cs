@@ -1,14 +1,12 @@
-using Microsoft.Extensions.Options;
-
 namespace Acta;
 
 /// <summary>
 /// <see cref="ILedger.GetOverviewAsync"/>: the one-row health snapshot in one round trip, times from the
-/// database clock; an unknown namespace yields all-zero counters. Staleness and executor capacity key on this
-/// deployment's lease window, the one the worker list judges by: past it a worker's jobs are already reclaimable, so
-/// its executors are not capacity, and a host that widens the lease widens both readings with it.
+/// database clock; an unknown namespace yields all-zero counters. Staleness and executor capacity key on each worker's
+/// own expiry, the instant the worker list judges by: past it a worker's jobs are already reclaimable, so its
+/// executors are not capacity, and every host reads the same counts whatever its own lease window.
 /// </summary>
-internal sealed class GetOverviewHandler(IDbSession session, IOptions<JobsOptions> options)
+internal sealed class GetOverviewHandler(IDbSession session)
 {
     public async Task<GetOverviewResponse> HandleAsync(GetOverviewQuery query, CancellationToken ct)
     {
@@ -21,7 +19,6 @@ internal sealed class GetOverviewHandler(IDbSession session, IOptions<JobsOption
             cmd =>
             {
                 cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
-                cmd.Add(session.Dialect, ActaSchema.Sql.StaleAfterSeconds, options.Value.LeaseTtlSeconds);
                 cmd.Add(session.Dialect, ActaSchema.Sql.DueSoonSeconds, query.DueSoonWindowSeconds);
             },
             static reader => new GetOverviewResponse(

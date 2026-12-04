@@ -7,11 +7,11 @@ namespace Acta.Tests.Conformance.Operations.Workers;
 
 /// <summary>
 /// Conformance for crash recovery's dead-worker sweep (<c>mark_dead_workers</c>), now namespace-agnostic:
-/// a sweep flips every Active or Draining worker whose <c>last_seen_at_utc</c> is past the dead-after window
-/// to Dead across all namespaces, emitting one <c>worker.died</c> event per worker into that worker's own
+/// a sweep flips every Active or Draining worker whose own <c>expires_at_utc</c> lies further back than the sweep's
+/// window to Dead across all namespaces, whenever it was last seen, emitting one <c>worker.died</c> event per worker into that worker's own
 /// namespace.
-/// A worker is aged into the past and a positive window is used, so the sweep targets only the aged worker
-/// (a fresh worker in the same shared DB survives). A worker seeded in a second namespace is reaped by the
+/// A worker's expiry is aged into the past and a positive window is used, so the sweep targets only the aged worker
+/// (a worker in the same shared DB whose expiry is ahead survives, though it was last seen an hour ago). A worker seeded in a second namespace is reaped by the
 /// same global sweep, proving the sweep is global and that each event lands in the dead worker's namespace.
 /// The routine claims its rows with <c>FOR UPDATE SKIP LOCKED</c>, and this spec shares its schema with
 /// every sibling spec sweeping the same table, so this spec re-sweeps until both aged workers settle Dead
@@ -29,14 +29,9 @@ namespace Acta.Tests.Conformance.Operations.Workers;
 [Deploys("add-numbers")]
 public sealed class MarkDeadWorkersSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<MarkDeadWorkersSpec>>
 {
-    // 300s, comfortably above SpecWaits.Converge's 90s bound below. The convergence loop re-sweeps with
-    // this same window every iteration, and the fresh worker's survival is asserted only after the loop
-    // exits; if this window were close to the loop's own bound, a slow convergence could age the fresh
-    // worker's heartbeat past the cutoff before the loop stops, and this spec's own re-sweep would retire
-    // the very worker it asserts stays Active. The margin over Converge keeps the hang guard from ever
-    // being able to falsify that assertion. The aged Active workers and the aged Stopped worker are all
-    // backdated a full hour, so a 300s window leaves them past the cutoff with room to spare.
-    private const int DeadAfterSeconds = 300;
+    // How long past its expiry the sweep leaves a worker. The aged Active workers and the aged Stopped worker are
+    // all backdated a full hour, so a 300s window leaves them past the cutoff with room to spare.
+    private const int PastExpirySeconds = 300;
 
     [Fact(
         DisplayName = "A global sweep marks aged workers Dead in every namespace, keeps fresh and cleanly-stopped workers, and attributes each event to the worker's namespace"
@@ -46,14 +41,12 @@ public sealed class MarkDeadWorkersSpec : ActaRuntimeTestBase<ConformanceFixture
         var ct = TestContext.Current.CancellationToken;
         var nsA = Runtime.RegisteredNamespaceIds[TestNamespace];
 
-        // The registered worker in namespace A: age its last_seen far past the window.
+        // The registered worker in namespace A: age its expiry far past the window, and leave when it was last seen.
         var workerA = await Db.From<WorkerEntity>().Where(w => w.NamespaceId == nsA).SingleOrDefaultAsync(ct);
         Assert.NotNull(workerA);
         Assert.Equal(WorkerStatusCode.Active, workerA!.Status);
-        var agedAtA = workerA.LastSeenAtUtc.AddHours(-1);
-        await Db.From<WorkerEntity>()
-            .Where(w => w.Id == workerA.Id)
-            .UpdateOnlyAsync(() => new WorkerEntity { LastSeenAtUtc = agedAtA }, ct);
+        var agedAt = DateTime.UtcNow.AddHours(-1);
+        await Db.From<WorkerEntity>().Where(w => w.Id == workerA.Id).UpdateOnlyAsync(() => new WorkerEntity { ExpiresAtUtc = agedAt }, ct);
 
         // A worker in a SECOND namespace: StartWorker upserts the namespace and registers the worker.
         var nsBName = Unique("mark-dead-ns-b");
@@ -70,11 +63,10 @@ public sealed class MarkDeadWorkersSpec : ActaRuntimeTestBase<ConformanceFixture
             maxConcurrentExecutors: 1,
             ct
         );
-        var agedAtB = DateTime.UtcNow.AddHours(-1);
-        await Db.From<WorkerEntity>().Where(w => w.Id == workerBId).UpdateOnlyAsync(() => new WorkerEntity { LastSeenAtUtc = agedAtB }, ct);
+        await Db.From<WorkerEntity>().Where(w => w.Id == workerBId).UpdateOnlyAsync(() => new WorkerEntity { ExpiresAtUtc = agedAt }, ct);
 
         // A cleanly-stopped worker that must ALSO survive, aged past the same window. The sweep matches on
-        // a live status AND a stale heartbeat, so aging this row leaves its status as the only thing
+        // a live status AND a past expiry, so aging this row leaves its status as the only thing
         // keeping it out - the assertion below is then a real negative rather than a vacuous one. A worker
         // that shut down cleanly never went silent, so retiring it as Dead would misreport why it left.
         var (_, stoppedWorkerId) = await WorkerTestOps.StartAsync(
@@ -93,7 +85,7 @@ public sealed class MarkDeadWorkersSpec : ActaRuntimeTestBase<ConformanceFixture
         await Services.GetRequiredService<WorkersOperations>().StopWorkerAsync(nsA, stoppedWorkerId, ct);
         await Db.From<WorkerEntity>()
             .Where(w => w.Id == stoppedWorkerId)
-            .UpdateOnlyAsync(() => new WorkerEntity { LastSeenAtUtc = DateTime.UtcNow.AddHours(-1) }, ct);
+            .UpdateOnlyAsync(() => new WorkerEntity { ExpiresAtUtc = agedAt }, ct);
 
         // A worker that went silent mid-drain, killed or past its host's shutdown budget: nothing but this
         // sweep ever moves a Draining row, so it must be reaped like an Active one.
@@ -112,13 +104,9 @@ public sealed class MarkDeadWorkersSpec : ActaRuntimeTestBase<ConformanceFixture
         );
         await Db.From<WorkerEntity>()
             .Where(w => w.Id == drainingWorkerId)
-            .UpdateOnlyAsync(
-                () => new WorkerEntity { Status = WorkerStatusCode.Draining, LastSeenAtUtc = DateTime.UtcNow.AddHours(-1) },
-                ct
-            );
+            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatusCode.Draining, ExpiresAtUtc = agedAt }, ct);
 
-        // A fresh worker that must SURVIVE: seed one in namespace A with a current last_seen. Seeded
-        // last so the window in which it could itself age past the sweep's own cutoff is one call wide.
+        // A worker that must SURVIVE: last seen an hour ago, by a lease of its own that still has an hour to run.
         var (_, freshWorkerId) = await WorkerTestOps.StartAsync(
             Services,
             TestNamespace,
@@ -132,6 +120,9 @@ public sealed class MarkDeadWorkersSpec : ActaRuntimeTestBase<ConformanceFixture
             maxConcurrentExecutors: 1,
             ct
         );
+        await Db.From<WorkerEntity>()
+            .Where(w => w.Id == freshWorkerId)
+            .UpdateOnlyAsync(() => new WorkerEntity { LastSeenAtUtc = agedAt, ExpiresAtUtc = DateTime.UtcNow.AddHours(1) }, ct);
 
         // Global sweep: no namespace argument. Being namespace-agnostic is the contract, so every
         // sibling spec sharing the acta_test schema sweeps these same rows, and the routine claims them
@@ -151,7 +142,7 @@ public sealed class MarkDeadWorkersSpec : ActaRuntimeTestBase<ConformanceFixture
         WorkerEntity? afterDraining;
         while (true)
         {
-            await Services.GetRequiredService<WorkersOperations>().MarkDeadWorkersAsync(DeadAfterSeconds, ct);
+            await Services.GetRequiredService<WorkersOperations>().MarkDeadWorkersAsync(PastExpirySeconds, ct);
             afterA = await Db.From<WorkerEntity>().Where(w => w.Id == workerA.Id).SingleOrDefaultAsync(ct);
             afterB = await Db.From<WorkerEntity>().Where(w => w.Id == workerBId).SingleOrDefaultAsync(ct);
             afterDraining = await Db.From<WorkerEntity>().Where(w => w.Id == drainingWorkerId).SingleOrDefaultAsync(ct);

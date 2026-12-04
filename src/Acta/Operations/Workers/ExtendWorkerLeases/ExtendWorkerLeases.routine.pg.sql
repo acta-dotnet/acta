@@ -36,6 +36,7 @@ BEGIN
     UPDATE {{schema}}.workers
     SET
         last_seen_at_utc = now(),
+        expires_at_utc = v_new_expiry,
         -- A worker marked Dead through a database outage longer than its dead-after window is alive again the
         -- moment it heartbeats; Stopped stays Stopped.
         worker_status_code = CASE

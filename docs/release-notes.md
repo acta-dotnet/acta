@@ -102,6 +102,7 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 - The dashboard reads both forms of a ref, and a link addressed to another ledger opens on the refusal's sentence.
 - The job page places each step under the execution that began it, and a step's name opens its idempotency key.
 - A how-to page ends with a link to its program's complete source on GitHub, where it embedded the whole program.
+- A worker stores when its lease window ends: `workers.expires_at_utc`, and `acta.workers_view.expires_at_utc`, set one lease ahead at each heartbeat by the worker's own options. The workers list's `stale` and the overview's stale count and executor capacity read that instant, where each read the last heartbeat against the reading host's own lease, so hosts with different heartbeats on one ledger read one answer. The dead-worker pass counts from it too and adds its own host's margin, so it never marks a worker Dead while that worker's lease runs.
 
 ### Fixes
 

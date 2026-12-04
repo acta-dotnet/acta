@@ -62,13 +62,13 @@ public sealed class ListWorkersFilterMatrixSpec : ActaRuntimeTestBase<Conformanc
         var deadIds = new HashSet<int> { wDeadId };
 
         // Force the Active worker back to Active + fresh right before the read. MarkDeadWorkers is a GLOBAL
-        // sweep and other specs run it with a shorter dead-after window on the shared schema; a concurrent
+        // sweep and other specs run it with a shorter window on the shared schema; a concurrent
         // sweep can flip this worker Active->Dead between InitializeAsync and our assertion. Resetting BOTH
-        // the status (undo any sweep that already fired) and last_seen (block any sweep in the next window)
+        // the status (undo any sweep that already fired) and the expiry (block any sweep in the next window)
         // makes the Active partition deterministic.
         await Db.From<WorkerEntity>()
             .Where(w => w.Id == wRuntimeId)
-            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatusCode.Active, LastSeenAtUtc = DateTime.UtcNow }, ct);
+            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatusCode.Active, ExpiresAtUtc = DateTime.UtcNow.AddMinutes(5) }, ct);
 
         // Active filter: exact set + total, Stopped and Dead excluded
         var activePage = await queries.Workers.ListAsync(

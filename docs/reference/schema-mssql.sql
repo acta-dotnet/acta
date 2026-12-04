@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261204073350_init has no upgrade path: provision a new one.
+-- init migration other than M20261204075057_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261204073350_init')
+    WHERE name NOT IN ('M20261204075057_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261204073350_init =====
+-- ===== BEGIN M20261204075057_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -588,6 +588,7 @@ CREATE TABLE acta.workers (
     process_id int NULL,
     max_concurrent_executors int NOT NULL,
     last_seen_at_utc datetime2(3) NOT NULL,
+    expires_at_utc datetime2(3) NOT NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
@@ -3233,6 +3234,7 @@ BEGIN
         UPDATE acta.workers
         SET
             last_seen_at_utc = @now,
+            expires_at_utc = @new_expiry,
             -- A worker marked Dead through a database outage longer than its dead-after window is alive again the
             -- moment it heartbeats; Stopped stays Stopped.
             worker_status_code = CASE
@@ -5178,6 +5180,7 @@ SELECT
     w.process_id,
     w.max_concurrent_executors,
     w.last_seen_at_utc,
+    w.expires_at_utc,
     w.created_at_utc,
     w.modified_at_utc,
     w.version
@@ -5186,11 +5189,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261204073350_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261204075057_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261204073350_init', NULL);
+VALUES ('M20261204075057_init', NULL);
 GO
--- ===== END M20261204073350_init =====
+-- ===== END M20261204075057_init =====
 GO
 COMMIT TRANSACTION;
 GO

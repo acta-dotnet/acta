@@ -87,7 +87,7 @@ SELECT
         FROM {{schema}}.workers w
         WHERE
             w.worker_status_code IN (10 /* WorkerStatusCode.Active */, 80 /* WorkerStatusCode.Draining */)
-            AND w.last_seen_at_utc < {{now}} - (@p_stale_after_seconds) * 1000
+            AND w.expires_at_utc < {{now}}
             AND (
                 @p_namespace_name IS NULL
                 OR w.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
@@ -113,7 +113,7 @@ SELECT
         FROM {{schema}}.workers w
         WHERE
             w.worker_status_code IN (10 /* WorkerStatusCode.Active */, 80 /* WorkerStatusCode.Draining */)
-            AND w.last_seen_at_utc >= {{now}} - (@p_stale_after_seconds) * 1000
+            AND w.expires_at_utc >= {{now}}
             AND (
                 @p_namespace_name IS NULL
                 OR w.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)

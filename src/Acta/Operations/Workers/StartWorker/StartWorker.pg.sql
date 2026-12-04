@@ -18,6 +18,7 @@ w AS (
         process_id,
         max_concurrent_executors,
         last_seen_at_utc,
+        expires_at_utc,
         created_at_utc,
         modified_at_utc,
         version)
@@ -32,6 +33,7 @@ w AS (
         @p_process_id,
         @p_max_concurrent_executors,
         now(),
+        now() + @p_lease_ttl_seconds * INTERVAL '1 second',
         now(),
         now(),
         0

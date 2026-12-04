@@ -16,6 +16,7 @@ internal sealed class StartWorkerHandler(IDbSession session)
                 cmd.Add(session.Dialect, ActaSchema.Worker.DotnetVersion, command.DotnetVersion);
                 cmd.Add(session.Dialect, ActaSchema.Worker.ProcessId, command.ProcessId);
                 cmd.Add(session.Dialect, ActaSchema.Worker.MaxConcurrentExecutors, command.MaxConcurrentExecutors);
+                cmd.Add(session.Dialect, ActaSchema.Sql.LeaseTtlSeconds, command.LeaseTtlSeconds);
                 cmd.Add(session.Dialect, ActaSchema.Worker.WorkerRef, command.WorkerRef);
             },
             DbProjectionResolver.Resolve<StartWorkerResponse>(),

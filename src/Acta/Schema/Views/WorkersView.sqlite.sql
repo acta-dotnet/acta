@@ -11,6 +11,7 @@ SELECT
     w.process_id,
     w.max_concurrent_executors,
     strftime('%Y-%m-%dT%H:%M:%fZ', w.last_seen_at_utc / 1000.0, 'unixepoch') AS last_seen_at_utc,
+    strftime('%Y-%m-%dT%H:%M:%fZ', w.expires_at_utc / 1000.0, 'unixepoch') AS expires_at_utc,
     strftime('%Y-%m-%dT%H:%M:%fZ', w.created_at_utc / 1000.0, 'unixepoch') AS created_at_utc,
     strftime('%Y-%m-%dT%H:%M:%fZ', w.modified_at_utc / 1000.0, 'unixepoch') AS modified_at_utc,
     w.version

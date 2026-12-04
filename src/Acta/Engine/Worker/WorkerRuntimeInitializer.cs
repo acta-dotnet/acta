@@ -230,6 +230,7 @@ internal sealed class WorkerRuntimeInitializer(
                 RuntimeInformation.FrameworkDescription,
                 Environment.ProcessId,
                 options.Value.MaxConcurrentExecutors,
+                options.Value.LeaseTtlSeconds,
                 WorkerRef.New().Value,
                 requiresDeployment: !debug
             ),

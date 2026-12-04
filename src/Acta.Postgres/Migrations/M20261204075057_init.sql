@@ -440,6 +440,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.workers (
     process_id int4 NULL,
     max_concurrent_executors int4 NOT NULL,
     last_seen_at_utc timestamptz NOT NULL,
+    expires_at_utc timestamptz NOT NULL,
     created_at_utc timestamptz DEFAULT now() NOT NULL,
     modified_at_utc timestamptz DEFAULT now() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
@@ -2868,6 +2869,7 @@ BEGIN
     UPDATE {{schema}}.workers
     SET
         last_seen_at_utc = now(),
+        expires_at_utc = v_new_expiry,
         -- A worker marked Dead through a database outage longer than its dead-after window is alive again the
         -- moment it heartbeats; Stopped stays Stopped.
         worker_status_code = CASE
@@ -4672,6 +4674,7 @@ SELECT
     w.process_id,
     w.max_concurrent_executors,
     w.last_seen_at_utc,
+    w.expires_at_utc,
     w.created_at_utc,
     w.modified_at_utc,
     w.version
@@ -4685,5 +4688,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261204073350_init', {{content_hash}})
+VALUES ('M20261204075057_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

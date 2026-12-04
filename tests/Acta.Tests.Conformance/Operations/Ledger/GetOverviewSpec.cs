@@ -1,7 +1,6 @@
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using TestJobs;
 using Xunit;
 
@@ -94,9 +93,9 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
     ///   <item>ReadyCount / ExecutingCount / FailedCount · driven via enqueue + claim + CompleteExecutions.</item>
     ///   <item>UnresolvedAlertCount / UnresolvedCriticalAlertCount · 2 / 1: one Error + one Critical raised via RaiseAlert.</item>
     ///   <item>DeadWorkerCount · 1: W1 aged 2 h, swept by MarkDeadWorkers with 60 s window.</item>
-    ///   <item>StaleWorkerCount · lease flip: W2 fresh → 0, W2 aged a minute past the configured lease → 1.</item>
+    ///   <item>StaleWorkerCount · expiry flip: W2 inside its own expiry → 0, though last seen an hour ago; a minute past it → 1.</item>
     ///   <item>DueSoonScheduleCount · 0: dueSoonSeconds=1 and the slot cursors are parked a day out, so the one-second window can never include them.</item>
-    ///   <item>ExecutorCapacity · lease flip, inverted from StaleWorkerCount: W2 fresh → 1 (its single slot), W2 aged → 0.</item>
+    ///   <item>ExecutorCapacity · expiry flip, inverted from StaleWorkerCount: W2 inside it → 1 (its single slot), past it → 0.</item>
     ///   <item>ScheduleLagSeconds · null: the parked cursors are a day ahead, so no live schedule is past due.</item>
     /// </list>
     /// </para>
@@ -214,9 +213,9 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
             .Where(w => w.Id == w1.Id)
             .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatusCode.Dead }, ct);
 
-        // ── Stale-worker lease flip ───────────────────────────────────────────────────────────────
-        // W2 is started fresh after W1 is dead and reads live, then aged a minute past the configured lease.
-        var configuredLease = Services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds;
+        // ── Stale-worker expiry flip ──────────────────────────────────────────────────────────────
+        // W2 is started after W1 is dead. It reads live while its own expiry is ahead, though last seen an hour ago, and
+        // stale a minute past that expiry.
         var (_, w2Id) = await WorkerTestOps.StartAsync(
             Services,
             TestNamespace,
@@ -232,9 +231,12 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         );
         await Db.From<WorkerEntity>()
             .Where(w => w.Id == w2Id)
-            .UpdateOnlyAsync(() => new WorkerEntity { Status = WorkerStatusCode.Draining }, ct);
+            .UpdateOnlyAsync(
+                () => new WorkerEntity { Status = WorkerStatusCode.Draining, LastSeenAtUtc = DateTime.UtcNow.AddHours(-1) },
+                ct
+            );
 
-        // ── Fresh assertion: W2 heard from inside the lease ──────────────────────────────────────
+        // ── Fresh assertion: W2 inside its own expiry ────────────────────────────────────────────
         var ovFresh = await Jobs.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 1), ct);
 
         // ReadyCount: delta from before (before includes slot jobs seeded by the deploy).
@@ -244,22 +246,25 @@ public sealed class GetOverviewSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         Assert.Equal(2, ovFresh.UnresolvedAlertCount); // 2 raised, none resolved
         Assert.Equal(1, ovFresh.UnresolvedCriticalAlertCount); // 1 Critical (severity = 40)
         Assert.Equal(1, ovFresh.DeadWorkerCount); // W1 swept Dead, scoped to TestNamespace
-        Assert.Equal(0, ovFresh.StaleWorkerCount); // W2 Draining, heard from inside the lease
+        Assert.Equal(0, ovFresh.StaleWorkerCount); // W2 Draining, inside its own expiry
         Assert.Equal(1, ovFresh.ExecutorCapacity); // W2's single slot; W1 is Dead
         Assert.Equal(0, ovFresh.DueSoonScheduleCount); // dueSoonSeconds=1: harness parks slot cursors a day out
         Assert.NotNull(ovFresh.OldestReadyAgeSeconds);
         Assert.True(ovFresh.OldestReadyAgeSeconds >= 0);
         Assert.Null(ovFresh.ScheduleLagSeconds); // the harness parks slot cursors a day out, so none is past due
 
-        // ── Aged assertion: W2 a minute past the lease ───────────────────────────────────────────
-        // Well inside every dead-after window the suite's global reapers use (five minutes and up), so a concurrent
-        // sweep never flips W2 Dead and inflates DeadWorkerCount (the off-by-one flake).
-        var past = DateTime.UtcNow.AddSeconds(-(configuredLease + 60));
-        await Db.From<WorkerEntity>().Where(w => w.Id == w2Id).UpdateOnlyAsync(() => new WorkerEntity { LastSeenAtUtc = past }, ct);
+        // ── Aged assertion: W2 a minute past its expiry ──────────────────────────────────────────
+        // Well inside what every global reaper of the suite leaves a worker past its expiry (over two minutes), so a
+        // concurrent sweep never flips W2 Dead and inflates DeadWorkerCount (the off-by-one flake).
+        // Heard from just now, so only the expiry says stale.
+        var past = DateTime.UtcNow.AddMinutes(-1);
+        await Db.From<WorkerEntity>()
+            .Where(w => w.Id == w2Id)
+            .UpdateOnlyAsync(() => new WorkerEntity { LastSeenAtUtc = DateTime.UtcNow, ExpiresAtUtc = past }, ct);
         var ovAged = await Jobs.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace, DueSoonWindowSeconds: 1), ct);
 
-        Assert.Equal(1, ovAged.StaleWorkerCount); // W2 Draining, silent past the lease
-        // Capacity is StaleWorkerCount's exact inverse here: W1 is Dead and W2 is past the lease, so neither
+        Assert.Equal(1, ovAged.StaleWorkerCount); // W2 Draining, past its own expiry
+        // Capacity is StaleWorkerCount's exact inverse here: W1 is Dead and W2 is past its expiry, so neither
         // contributes a slot. A capacity that ignored freshness would read 1.
         Assert.Equal(0, ovAged.ExecutorCapacity);
         Assert.Null(ovAged.ScheduleLagSeconds);

@@ -435,6 +435,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.workers (
     process_id integer NULL,
     max_concurrent_executors integer NOT NULL,
     last_seen_at_utc integer NOT NULL,
+    expires_at_utc integer NOT NULL,
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
     version integer DEFAULT 0 NOT NULL
@@ -802,6 +803,7 @@ SELECT
     w.process_id,
     w.max_concurrent_executors,
     strftime('%Y-%m-%dT%H:%M:%fZ', w.last_seen_at_utc / 1000.0, 'unixepoch') AS last_seen_at_utc,
+    strftime('%Y-%m-%dT%H:%M:%fZ', w.expires_at_utc / 1000.0, 'unixepoch') AS expires_at_utc,
     strftime('%Y-%m-%dT%H:%M:%fZ', w.created_at_utc / 1000.0, 'unixepoch') AS created_at_utc,
     strftime('%Y-%m-%dT%H:%M:%fZ', w.modified_at_utc / 1000.0, 'unixepoch') AS modified_at_utc,
     w.version
@@ -810,5 +812,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261204073350_init', {{content_hash}})
+VALUES ('M20261204075057_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

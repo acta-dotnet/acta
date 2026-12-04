@@ -540,6 +540,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
                 HostName = "test-host",
                 MaxConcurrentExecutors = maxConcurrentExecutors,
                 LastSeenAtUtc = DateTime.UtcNow,
+                ExpiresAtUtc = DateTime.UtcNow,
             };
 
         Assert.True(await Db.From<WorkerEntity>().InsertAsync<int>(NewWorker(4), ct) > 0);

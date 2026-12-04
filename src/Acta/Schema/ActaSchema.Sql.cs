@@ -61,7 +61,8 @@ internal static partial class ActaSchema
         /// </summary>
         public static readonly DbValueSpec<int> RateGraceSeconds = new("p_grace_seconds", DbKind.Int32);
 
-        public static readonly DbValueSpec<int> DeadAfterSeconds = new("p_dead_after_seconds", DbKind.Int32);
+        /// <summary>How long past its own expiry the dead-worker sweep leaves a live worker.</summary>
+        public static readonly DbValueSpec<int> PastExpirySeconds = new("p_past_expiry_seconds", DbKind.Int32);
 
         /// <summary>
         /// enqueue_job's parent fence: the execution number and worker of the parent attempt starting the child, both
@@ -215,9 +216,6 @@ internal static partial class ActaSchema
 
         /// <summary>A manual firing's envelope, the ASCII JSON of a <c>FiringEnvelope</c> with no contributors.</summary>
         public static readonly DbValueSpec<string> FiringEnvelope = new("p_envelope", DbKind.UnicodeString, 512);
-
-        /// <summary>Last-seen age in seconds after which a live worker counts as stale.</summary>
-        public static readonly DbValueSpec<int> StaleAfterSeconds = new("p_stale_after_seconds", DbKind.Int32);
 
         /// <summary>Window ahead of the database clock for the due-soon schedule count.</summary>
         public static readonly DbValueSpec<int> DueSoonSeconds = new("p_due_soon_seconds", DbKind.Int32);

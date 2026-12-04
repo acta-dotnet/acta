@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Acta.Tests.Conformance.Testing;
 
@@ -56,6 +57,7 @@ internal static class WorkerTestOps
                     dotnetVersion,
                     processId,
                     maxConcurrentExecutors,
+                    services.GetRequiredService<IOptions<JobsOptions>>().Value.LeaseTtlSeconds,
                     workerRef ?? WorkerRef.New().Value,
                     requiresDeployment: true
                 ),
