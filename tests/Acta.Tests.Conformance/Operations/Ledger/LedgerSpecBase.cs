@@ -11,7 +11,8 @@ namespace Acta.Tests.Conformance.Operations.Ledger;
 
 /// <summary>
 /// A ledger spec's schema of its own on every provider, with its <c>ledgers</c> table emptied before each fact, and the
-/// processes that deploy into it or start on it: the CLI host and the test host, each with the ledger name it is given.
+/// processes that deploy into it or start on it: the CLI host and the test host, each with the ledger name or the provider
+/// options it is given.
 /// </summary>
 public abstract class LedgerSpecBase : DeployDurableNamesBase
 {
@@ -32,21 +33,38 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
         string? ledgerName,
         CancellationToken ct,
         params string[] flags
-    ) => DeployAsync(ns, ledgerName, wrap: null, ct, flags);
+    ) => DeployAsync(ns, Named(ledgerName), wrap: null, ct, flags);
+
+    /// <summary>The same deploy, from a host whose provider options <paramref name="configure"/> sets.</summary>
+    private protected Task<Deployed> DeployAsync(
+        string ns,
+        Action<SqlProviderOptions> configure,
+        CancellationToken ct,
+        params string[] flags
+    ) => DeployAsync(ns, configure, wrap: null, ct, flags);
 
     /// <summary>The same deploy, its session wrapped by <paramref name="wrap"/>.</summary>
-    private protected Task<(int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger)> DeployAsync(
+    private protected Task<Deployed> DeployAsync(
         string ns,
-        string? ledgerName,
+        Action<SqlProviderOptions>? configure,
         Func<IDbSession, IDbSession>? wrap,
         CancellationToken ct,
         params string[] flags
-    ) => RunVerbAsync(ns, ledgerName, wrap, ct, ["deploy", .. flags]);
+    ) => RunVerbAsync(ns, configure, wrap, ct, ["deploy", .. flags]);
 
     /// <summary>The same process running <paramref name="args"/>, a verb and its flags, with no worker when <paramref name="ns"/> is null.</summary>
-    private protected async Task<(int ExitCode, string[] Lines, string Error, GetLedgerResponse? Ledger)> RunVerbAsync(
+    private protected Task<Deployed> RunVerbAsync(
         string? ns,
         string? ledgerName,
+        Func<IDbSession, IDbSession>? wrap,
+        CancellationToken ct,
+        params string[] args
+    ) => RunVerbAsync(ns, Named(ledgerName), wrap, ct, args);
+
+    /// <summary>The same process, its provider options set by <paramref name="configure"/>.</summary>
+    private protected async Task<Deployed> RunVerbAsync(
+        string? ns,
+        Action<SqlProviderOptions>? configure,
         Func<IDbSession, IDbSession>? wrap,
         CancellationToken ct,
         params string[] args
@@ -60,7 +78,11 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
                     j.OverrideNamespace<DurableNamesFirstManifest>(ns).AddWorker<DurableNamesFirstManifest>();
                 }
 
-                Name(j.Services, ledgerName);
+                if (configure is not null)
+                {
+                    j.Services.Configure(configure);
+                }
+
                 if (wrap is not null)
                 {
                     j.Services.AddSingleton(sp => wrap(sp.GetRequiredService<DbSession>()));
@@ -86,20 +108,27 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
     /// Two deploys that find the ledger with no row, or with no name: the first holds the ledger lock and has not written
     /// when the second asks for it. SQLite's one writer runs the two one after the other.
     /// </summary>
-    private protected async Task<(Deployed First, Deployed Second)> DeployTogetherAsync(
+    private protected Task<(Deployed First, Deployed Second)> DeployTogetherAsync(
         string? firstName,
         string? secondName,
+        CancellationToken ct
+    ) => DeployTogetherAsync(Named(firstName), Named(secondName), ct);
+
+    /// <summary>The same two deploys, each from a host whose provider options its own action sets.</summary>
+    private protected async Task<(Deployed First, Deployed Second)> DeployTogetherAsync(
+        Action<SqlProviderOptions>? first,
+        Action<SqlProviderOptions>? second,
         CancellationToken ct
     )
     {
         if (Db.Provider == DbProvider.Sqlite)
         {
-            return (await DeployAsync(Unique("first"), firstName, ct), await DeployAsync(Unique("second"), secondName, ct));
+            return (await DeployAsync(Unique("first"), first, wrap: null, ct), await DeployAsync(Unique("second"), second, wrap: null, ct));
         }
 
         var locked = new TaskCompletionSource<DbTransaction>(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var firstRun = DeployAsync(Unique("first"), firstName, inner => new HoldingSession(inner, "RegisterLedger", transaction =>
+        var firstRun = DeployAsync(Unique("first"), first, inner => new HoldingSession(inner, "RegisterLedger", transaction =>
             {
                 locked.TrySetResult(transaction);
                 return release.Task;
@@ -108,7 +137,7 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
         try
         {
             var holder = await locked.Task.WaitAsync(SpecWaits.Gate, ct);
-            secondRun = DeployAsync(Unique("second"), secondName, ct);
+            secondRun = DeployAsync(Unique("second"), second, wrap: null, ct);
             var statement = Db.Provider == DbProvider.SqlServer ? "sp_getapplock @p_key" : "pg_advisory_xact_lock(CAST(";
             await LockWaitProbe.WaitAsync(Db, statement, LockWait.ApplicationLock, secondRun, holder, ct);
         }
@@ -129,7 +158,11 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
             (j, schema) =>
             {
                 Fixture.ApplyProvider(j, schema);
-                Name(j.Services, ledgerName);
+                if (Named(ledgerName) is { } named)
+                {
+                    j.Services.Configure(named);
+                }
+
                 if (ns is not null)
                 {
                     j.OverrideNamespace<DurableNamesFirstManifest>(ns).AddWorker<DurableNamesFirstManifest>();
@@ -153,13 +186,7 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
             .Where(l => l.Id == ledgerId)
             .UpdateOnlyAsync(() => new LedgerEntity { LedgerName = name, Aliases = aliases }, ct);
 
-    private static void Name(IServiceCollection services, string? ledgerName)
-    {
-        if (ledgerName is not null)
-        {
-            services.Configure<SqlProviderOptions>(o => o.LedgerName = ledgerName);
-        }
-    }
+    private static Action<SqlProviderOptions>? Named(string? ledgerName) => ledgerName is null ? null : o => o.LedgerName = ledgerName;
 
     /// <summary>
     /// Passes every call through to the real session, and runs <paramref name="hold"/> once on the deploy's transaction

@@ -28,8 +28,14 @@ internal static class ActaProviderRegistration
         var services = builder.Services;
         Add(services, new SelectedProvider(provider));
         services.Configure(configure);
-        // The one place the configured ledger name takes its stored form; the validator checks that form.
-        services.PostConfigure<SqlProviderOptions>(static o => o.LedgerName = o.LedgerName?.Trim().ToLowerInvariant());
+        // The one place the configured ledger name, display name and description take their stored form; the validator
+        // checks that form.
+        services.PostConfigure<SqlProviderOptions>(static o =>
+        {
+            o.LedgerName = o.LedgerName?.Trim().ToLowerInvariant();
+            o.DisplayName = o.DisplayName?.Trim();
+            o.Description = o.Description?.Trim();
+        });
         services.AddOptions<SqlProviderOptions>().ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SqlProviderOptions>, SqlProviderOptionsValidator>());
         services.AddSingleton(static sp => sp.GetRequiredService<IOptions<SqlProviderOptions>>().Value);
@@ -116,6 +122,9 @@ internal sealed class SqlProviderOptionsValidator : IValidateOptions<SqlProvider
             );
         }
 
+        Fits(options.DisplayName, nameof(options.DisplayName), ActaSchema.Ledger.DisplayName.Size);
+        Fits(options.Description, nameof(options.Description), ActaSchema.Ledger.Description.Size);
+
         if (options.DeadlockRetryAttempts is < 1 or > SqlProviderOptions.MaxDeadlockRetryAttempts)
         {
             failures.Add(
@@ -135,5 +144,14 @@ internal sealed class SqlProviderOptionsValidator : IValidateOptions<SqlProvider
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+
+        // Text a deploy writes to the ledgers row fits its column on every provider, SQLite's unsized one included.
+        void Fits(string? value, string option, int? size)
+        {
+            if (value is not null && (string.IsNullOrWhiteSpace(value) || value.Length > size))
+            {
+                failures.Add($"{prefix}.{option} must be non-whitespace and at most {size} characters ({value.Length} given).");
+            }
+        }
     }
 }

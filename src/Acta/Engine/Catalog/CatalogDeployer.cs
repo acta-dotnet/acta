@@ -124,7 +124,10 @@ internal sealed class CatalogDeployer(
         CancellationToken ct
     )
     {
-        var registered = await ledger.RegisterLedgerAsync(new(transaction, ledgerRef, registry.ConfiguredName), ct);
+        var registered = await ledger.RegisterLedgerAsync(
+            new(transaction, ledgerRef, registry.ConfiguredName, registry.ConfiguredDisplayName, registry.ConfiguredDescription),
+            ct
+        );
         registry.Check(registered.Ledger);
         if (planned.Count == 0)
         {

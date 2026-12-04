@@ -12,6 +12,12 @@ internal sealed class LedgerRegistry(SqlProviderOptions options)
     /// <summary>The configured <see cref="SqlProviderOptions.LedgerName"/> in its stored form, or null when none is.</summary>
     public string? ConfiguredName => options.LedgerName;
 
+    /// <summary>The configured <see cref="SqlProviderOptions.DisplayName"/>, or null when none is.</summary>
+    public string? ConfiguredDisplayName => options.DisplayName;
+
+    /// <summary>The configured <see cref="SqlProviderOptions.Description"/>, or null when none is.</summary>
+    public string? ConfiguredDescription => options.Description;
+
     /// <summary>The value last loaded, or null when the registry never was.</summary>
     public Loaded? Current => Volatile.Read(ref _current);
 

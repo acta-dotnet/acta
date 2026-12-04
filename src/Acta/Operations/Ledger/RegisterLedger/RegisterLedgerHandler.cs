@@ -3,10 +3,11 @@ using System.Diagnostics.CodeAnalysis;
 namespace Acta;
 
 /// <summary>
-/// The deploy's first statement: adds the database's ledger row when it has none and names an unnamed one, every
-/// statement on the deploy's own connection. A ledger that needs neither costs one read and takes no ledger lock.
-/// One that needs either is written under the ledger lock and read again under it, so of the deploys that arrive
-/// together one finds it unwritten, and <see cref="RegisterLedgerResponse.Existing"/> is what each found.
+/// The deploy's first statement: adds the database's ledger row when it has none, names an unnamed one, and writes the
+/// display name and description the host configures, every statement on the deploy's own connection. A ledger that
+/// needs none of it costs one read and takes no ledger lock. One that needs any is written under the ledger lock and
+/// read again under it, so of the deploys that arrive together one finds it unwritten, and
+/// <see cref="RegisterLedgerResponse.Existing"/> is what each found.
 /// </summary>
 internal sealed class RegisterLedgerHandler(IDbSession session, SqlResourceCatalog sql, GetLedgerHandler getLedger)
 {
@@ -37,14 +38,19 @@ internal sealed class RegisterLedgerHandler(IDbSession session, SqlResourceCatal
             {
                 cmd.Add(session.Dialect, ActaSchema.Ledger.LedgerRef, command.LedgerRef.Value);
                 cmd.Add(session.Dialect, ActaSchema.Ledger.LedgerName, command.LedgerName);
+                cmd.Add(session.Dialect, ActaSchema.Ledger.DisplayName, command.DisplayName);
+                cmd.Add(session.Dialect, ActaSchema.Ledger.Description, command.Description);
             },
             GetLedgerHandler.Read,
             ct
         );
         return new RegisterLedgerResponse(existing, rows.Single());
 
-        // The row exists, and has a name or is offered none.
+        // The row exists, has a name or is offered none, and holds the display name and description it is offered.
         bool Settled([NotNullWhen(true)] GetLedgerResponse? ledger) =>
-            ledger is not null && (ledger.LedgerName is not null || command.LedgerName is null);
+            ledger is not null
+            && (ledger.LedgerName is not null || command.LedgerName is null)
+            && (command.DisplayName is null || command.DisplayName == ledger.DisplayName)
+            && (command.Description is null || command.Description == ledger.Description);
     }
 }

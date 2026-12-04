@@ -651,11 +651,12 @@ Running `jobs deploy`, or `jobs migrate` under the deploy login, as a step befor
 
 #### Ledger identity
 
-A ledger is one Acta database. Its identity is the one row of the database's `ledgers` table: a ref, `ldg_` and 32 hex digits, which Acta only prints; a name; and the aliases, display name and description an operator sets by hand ([Rename Or Describe The Ledger](#rename-or-describe-the-ledger)). The table refuses a second row, since its key, `ledger_id`, is always 1. `jobs.Ledger.GetAsync()` reads it. A host holds the copy it loaded or its own deploy committed, which `jobs.Ledger.Current` and the `ledger` of `GET /capabilities` answer without a read, null while it holds none.
+A ledger is one Acta database. Its identity is the one row of the database's `ledgers` table: a ref, `ldg_` and 32 hex digits, which Acta only prints; a name; the aliases an operator sets by hand; and a display name and a description, which a deploy writes when its host configures them and an operator may set by hand ([Rename Or Describe The Ledger](#rename-or-describe-the-ledger)). The table refuses a second row, since its key, `ledger_id`, is always 1. `jobs.Ledger.GetAsync()` reads it. A host holds the copy it loaded or its own deploy committed, which `jobs.Ledger.Current` and the `ledger` of `GET /capabilities` answer without a read, null while it holds none.
 
 - The database's first committed deploy adds the row and mints its ref: `jobs deploy`, `jobs migrate`, or a start under `MigrateOnStartup`, from a host that runs a worker or from one that runs none. A dry run and a refused deploy add none, and the schema script and `{Provider}Migrations.ApplyAsync`, which deploy nothing, leave the table empty, so two databases provisioned from one migrated copy get two refs.
 - A name is optional: up to 16 lowercase letters, digits and inner hyphens, starting with a letter, such as `eu` or `eu-west-1`. There is no default name and no reserved one, and a ledger with no name prints every ref bare.
 - A host configured with a ledger name names an unnamed ledger with it at its deploy, a start under `MigrateOnStartup` included. A ledger keeps the first name it is given: Acta never renames one. The deploy that names it logs one warning, with the name in the `ActaLedger` field: `Acta ledger (ldg_...) is now named (eu). The name is permanent: every ref this ledger hands out carries it, and a host configured with another name is refused.` When the ledger has a name and the configured one is neither that name nor one of its aliases, the host's deploys and starts are refused, and so is every CLI verb that reads the database: `This host is configured for ledger 'eu', and its database is ledger 'us' (ldg_..., no aliases).` The verbs exit 1 with the message on stderr, under `--dry-run`, `--force` and `--json` too, and `jobs deploy` then prints nothing on stdout. `jobs migrate` and a start under `MigrateOnStartup` apply their migrations before the refusal, and the migrations stay applied ([Migration ownership](#migration-ownership)). An empty or whitespace configured name is refused, not read as unset. With no name configured nothing is checked.
+- A host configured with `DisplayName` or `Description` writes each at its deploy, a start under `MigrateOnStartup` included, over what the row has, and a host that configures neither leaves both. Each is trimmed, may hold any text, and runs to 128 and 512 characters. Hosts of one ledger configure the same values: two that differ write over each other at every deploy. No event and no log line records the write.
 - On a named ledger every ref Acta hands out is an address, the ref, `@` and the name (`job_...@eu`): in results, HTTP bodies and `Location` headers, CLI output, the `ActaJobRef` and `ActaAlertRef` log fields, alert notifications, and an event's `subject`. Acta prints the current name, also for a ref it was given bare or under an alias. Every ref Acta stores stays bare, so naming or renaming a ledger changes no row.
 - An address may also name the ledger by its ref, `job_...@ldg_...`, which no rename changes. Acta reads that form wherever it reads an address and never hands it out. A ledger answers to its own ref whether it has a name or not, and to no other ledger's.
 - Before naming a ledger whose jobs are in flight, check that the application builds no lock key or idempotency key from a ref's text ([durable names and keys](./developer-guide.md#renaming-a-step-variable-signal-or-timer)): a job replays under the keys its ref prints.
@@ -1777,9 +1778,10 @@ scoping to Quarantined makes the intent explicit and the statement idempotent.
 
 ### Rename Or Describe The Ledger
 
-Acta never renames a ledger, and never writes its aliases, display name or description: an operator sets them
-with one UPDATE of the `ledgers` row, keeping its `ledger_ref` ([Ledger identity](#ledger-identity)). No
-other row changes, since every ref Acta stores is bare.
+Acta never renames a ledger and never writes its aliases: an operator sets them with one UPDATE of the
+`ledgers` row, keeping its `ledger_ref` ([Ledger identity](#ledger-identity)). No other row changes, since
+every ref Acta stores is bare. The display name and the description belong in the host's options where a host
+configures them: a hand edit of either lasts until such a host deploys.
 
 - Keep the old name in `ledger_aliases`, comma-separated, while addresses under it must still open and while
   any host is still configured with it.

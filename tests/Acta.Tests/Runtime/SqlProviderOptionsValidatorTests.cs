@@ -162,6 +162,31 @@ public sealed class SqlProviderOptionsValidatorTests
     }
 
     [Fact]
+    public void A_display_name_and_a_description_pass_up_to_their_columns_widths_and_fail_past_them_or_blank()
+    {
+        Assert.True(Validate(o => (o.DisplayName, o.Description) = (new string('d', 128), new string('n', 512))).Succeeded);
+        Assert.True(Validate(o => (o.DisplayName, o.Description) = (null, null)).Succeeded);
+
+        var wide = Validate(o => (o.DisplayName, o.Description) = (new string('d', 129), new string('n', 513)));
+        Assert.Contains("SqlProviderOptions.DisplayName must be non-whitespace and at most 128 characters (129 given).", wide.Failures!);
+        Assert.Contains("SqlProviderOptions.Description must be non-whitespace and at most 512 characters (513 given).", wide.Failures!);
+
+        // Blank is refused, not read as unset.
+        var blank = Validate(o => (o.DisplayName, o.Description) = ("", "  "));
+        Assert.Contains(blank.Failures!, f => f.StartsWith("SqlProviderOptions.DisplayName ", StringComparison.Ordinal));
+        Assert.Contains(blank.Failures!, f => f.StartsWith("SqlProviderOptions.Description ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_configured_display_name_and_description_are_trimmed_before_they_are_checked()
+    {
+        using var provider = SqliteHost(static o => (o.DisplayName, o.Description) = ("  EU West ", " Orders and billing\n"));
+
+        var registry = provider.GetRequiredService<LedgerRegistry>();
+        Assert.Equal(("EU West", "Orders and billing"), (registry.ConfiguredDisplayName, registry.ConfiguredDescription));
+    }
+
+    [Fact]
     public void A_configured_ledger_name_that_breaks_the_rule_fails_options_validation()
     {
         using var provider = SqliteHost(static o => o.LedgerName = " Eu- ");

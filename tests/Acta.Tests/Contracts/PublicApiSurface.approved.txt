@@ -2650,6 +2650,8 @@ sealed class Acta.SqlProviderOptions
     System.Int32 DeadlockRetryAttempts { get;set; }
     System.String ConnectionString { get;set; }
     System.String Schema { get;set; }
+    System.String? Description { get;set; }
+    System.String? DisplayName { get;set; }
     System.String? LedgerName { get;set; }
     System.TimeSpan CommandTimeout { get;set; }
     const System.Int32 MaxDeadlockRetryAttempts = 100

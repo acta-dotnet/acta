@@ -18639,14 +18639,14 @@
               "null",
               "string"
             ],
-            "description": "Display text for the ledger, which an operator sets by hand."
+            "description": "Display text for the ledger, which a deploy writes from its host's options or an operator sets by hand."
           },
           "description": {
             "type": [
               "null",
               "string"
             ],
-            "description": "Notes about the ledger, which an operator sets by hand."
+            "description": "Notes about the ledger, which a deploy writes from its host's options or an operator sets by hand."
           },
           "createdAtUtc": {
             "type": "string",

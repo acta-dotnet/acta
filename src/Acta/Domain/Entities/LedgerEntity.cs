@@ -25,11 +25,11 @@ internal sealed class LedgerEntity : IEntity<int>
     [DbColumn("ledger_aliases", DbKind.AsciiString, Size = 256)]
     public string? Aliases { get; init; }
 
-    /// <summary>Display text for the ledger; written only by hand.</summary>
+    /// <summary>Display text for the ledger; written by a deploy that configures <c>SqlProviderOptions.DisplayName</c>, or by hand.</summary>
     [DbColumn("display_name", DbKind.UnicodeString, Size = 128)]
     public string? DisplayName { get; init; }
 
-    /// <summary>Operator notes about the ledger; written only by hand.</summary>
+    /// <summary>Notes about the ledger; written by a deploy that configures <c>SqlProviderOptions.Description</c>, or by hand.</summary>
     [DbColumn("description", DbKind.UnicodeString, Size = 512)]
     public string? Description { get; init; }
 

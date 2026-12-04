@@ -478,8 +478,8 @@ Which ledger this database is: the table's one row, whose `Id` is always 1. A fi
 | `ledger_ref`<a id="column-acta-ledgers--ledger-ref"></a> | `Guid` | · | no | · | · | The ledger's public reference, rendered "ldg_" plus 32 hex digits; minted in C# by the first deploy. |
 | `ledger_name`<a id="column-acta-ledgers--ledger-name"></a> | `AsciiString` | 16 | yes | · | · | The ledger's name, written once from null by a deploy that configures `SqlProviderOptions.LedgerName`. |
 | `ledger_aliases`<a id="column-acta-ledgers--ledger-aliases"></a> | `AsciiString` | 256 | yes | · | · | The other names the ledger answers to, comma-delimited; written only by hand. |
-| `display_name`<a id="column-acta-ledgers--display-name"></a> | `UnicodeString` | 128 | yes | · | · | Display text for the ledger; written only by hand. |
-| `description`<a id="column-acta-ledgers--description"></a> | `UnicodeString` | 512 | yes | · | · | Operator notes about the ledger; written only by hand. |
+| `display_name`<a id="column-acta-ledgers--display-name"></a> | `UnicodeString` | 128 | yes | · | · | Display text for the ledger; written by a deploy that configures `SqlProviderOptions.DisplayName`, or by hand. |
+| `description`<a id="column-acta-ledgers--description"></a> | `UnicodeString` | 512 | yes | · | · | Notes about the ledger; written by a deploy that configures `SqlProviderOptions.Description`, or by hand. |
 | `created_at_utc`<a id="column-acta-ledgers--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | · |  |
 
 **Indexes**

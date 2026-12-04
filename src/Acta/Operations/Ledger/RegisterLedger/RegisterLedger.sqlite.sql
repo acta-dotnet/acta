@@ -3,12 +3,12 @@ INSERT INTO {{schema}}.ledgers (ledger_ref, ledger_name)
 SELECT @p_ledger_ref, @p_ledger_name
 WHERE NOT EXISTS (SELECT 1 FROM {{schema}}.ledgers);
 
--- The name is written once, from null.
+-- The name is written once, from null. A display name or a description the host configures is written over the row's.
 UPDATE {{schema}}.ledgers
-SET ledger_name = @p_ledger_name
-WHERE
-    ledger_name IS NULL
-    AND @p_ledger_name IS NOT NULL;
+SET
+    ledger_name = COALESCE(ledger_name, @p_ledger_name),
+    display_name = COALESCE(@p_display_name, display_name),
+    description = COALESCE(@p_description, description);
 
 SELECT
     l.ledger_ref,

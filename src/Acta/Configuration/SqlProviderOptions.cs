@@ -28,6 +28,18 @@ public sealed class SqlProviderOptions
     public string? LedgerName { get; set; }
 
     /// <summary>
+    /// Optional display text recorded on the <c>ledgers</c> row, trimmed. Max 128 characters, and non-whitespace when
+    /// supplied. Every deploy rewrites a value set here; left unset, the value an operator set by hand stays.
+    /// </summary>
+    public string? DisplayName { get; set; }
+
+    /// <summary>
+    /// Optional notes recorded on the <c>ledgers</c> row, trimmed. Max 512 characters, and non-whitespace when supplied.
+    /// Every deploy rewrites a value set here; left unset, the value an operator set by hand stays.
+    /// </summary>
+    public string? Description { get; set; }
+
+    /// <summary>
     /// Maximum execution time for every runtime operation command, applied by the store to all
     /// operations uniformly. Rounded up to whole seconds. Default 30 seconds. Must be positive;
     /// startup validation rejects zero (ADO.NET's infinite-timeout sentinel), which conflicts with
