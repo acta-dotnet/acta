@@ -3,14 +3,22 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { get } from 'svelte/store';
 import {
-  DEFAULT_APPEARANCE,
+  accentIndex,
+  activeTheme,
   appearance,
+  defaultAppearance,
   gridRowHeight,
   loadAppearance,
+  removeCustomTheme,
   resetAppearance,
-  setMatchOs,
+  saveCustomTheme,
+  setAccent,
+  setTheme,
 } from './appearance.ts';
+import { importTheme } from './custom.ts';
+import { BUILTIN_THEMES } from './themes.ts';
 
+const KEY = 'acta-appearance-v2';
 const records = new Map<string, string>();
 
 function installStorage(): void {
@@ -24,81 +32,88 @@ function installStorage(): void {
   });
 }
 
+const nord = importTheme('{"name":"Nord","base":"#1c212b","accents":["#88c0d0","#bf616a"]}', []);
+
 afterEach(() => {
   Reflect.deleteProperty(globalThis, 'localStorage');
-  resetAppearance();
+  appearance.set(defaultAppearance());
 });
 
-test('default settings', () => {
+test('a browser that stored nothing starts on the first built-in theme', () => {
   installStorage();
-  assert.deepEqual(loadAppearance(), DEFAULT_APPEARANCE);
-});
-
-test('valid persisted settings', () => {
-  installStorage();
-  records.set('acta-appearance-v2', JSON.stringify({
-    version: 2,
-    theme: 'paper',
-    accent: 'violet',
-    textSize: 'large',
-    tableDensity: 'compact',
-    timestamps: 'utc',
-  }));
   assert.deepEqual(loadAppearance(), {
-    version: 2,
-    theme: 'paper',
-    accent: 'violet',
-    textSize: 'large',
-    tableDensity: 'compact',
-    timestamps: 'utc',
-  });
-});
-
-test('a setting stored before table density and timestamps existed loads with comfortable tables and relative times', () => {
-  installStorage();
-  records.set('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'paper', accent: 'violet', textSize: 'large' }));
-  assert.deepEqual(loadAppearance(), {
-    version: 2,
-    theme: 'paper',
-    accent: 'violet',
-    textSize: 'large',
+    themeId: 'crna-prst',
+    accentByTheme: {},
+    customThemes: [],
+    textSize: 'default',
     tableDensity: 'comfortable',
     timestamps: 'relative',
   });
 });
 
+test('only a browser that stored nothing takes its theme from the OS', () => {
+  installStorage();
+  Object.defineProperty(globalThis, 'matchMedia', {
+    configurable: true,
+    value: (query: string) => ({ matches: query === '(prefers-color-scheme: light)' }),
+  });
+  try {
+    assert.equal(loadAppearance().themeId, 'triglav');
+    for (const stored of ['{', '"kras"', '[]', '{"themeId":7}', '{"textSize":"large"}']) {
+      records.set(KEY, stored);
+      assert.equal(loadAppearance().themeId, 'crna-prst', stored);
+    }
+    records.set(KEY, '{"themeId":"soca"}');
+    assert.equal(loadAppearance().themeId, 'soca');
+  } finally {
+    Reflect.deleteProperty(globalThis, 'matchMedia');
+  }
+});
+
+test('valid persisted settings', () => {
+  installStorage();
+  const stored = {
+    themeId: nord.id,
+    accentByTheme: { kras: 2, [nord.id]: 1 },
+    customThemes: [nord],
+    textSize: 'large',
+    tableDensity: 'compact',
+    timestamps: 'utc',
+  };
+  records.set(KEY, JSON.stringify(stored));
+  assert.deepEqual(loadAppearance(), stored);
+});
+
 test('a field that is unknown or missing takes its default, and the others are kept', () => {
   installStorage();
   for (const [stored, expected] of [
-    [{ theme: 'dark', accent: 'cobalt', textSize: 'large' }, { theme: 'system', accent: 'cobalt', textSize: 'large' }],
-    [{ theme: 'midnight', accent: 'orange', textSize: 'small' }, { theme: 'midnight', accent: 'emerald', textSize: 'small' }],
-    [{ theme: 'paper', accent: 'amber', textSize: 'compact' }, { theme: 'paper', accent: 'amber', textSize: 'default' }],
-    [{ theme: 'light' }, { theme: 'light', accent: 'emerald', textSize: 'default' }],
-    [{ theme: 'light', tableDensity: 'dense' }, { theme: 'light', accent: 'emerald', textSize: 'default' }],
-    [{ tableDensity: 'compact' }, { theme: 'system', accent: 'emerald', textSize: 'default', tableDensity: 'compact' }],
-    [{ timestamps: 'zulu' }, { theme: 'system', accent: 'emerald', textSize: 'default' }],
-    [{ timestamps: 'local' }, { theme: 'system', accent: 'emerald', textSize: 'default', timestamps: 'local' }],
+    [{ themeId: 'jadran', textSize: 'huge' }, { themeId: 'jadran' }],
+    [{ themeId: 7, textSize: 'small' }, { textSize: 'small' }],
+    [{ tableDensity: 'dense', timestamps: 'local' }, { timestamps: 'local' }],
+    [{ tableDensity: 'compact', timestamps: 'zulu' }, { tableDensity: 'compact' }],
+    [{ themeId: 'kras', accentByTheme: 'first', customThemes: {} }, { themeId: 'kras' }],
   ] as const) {
-    records.set('acta-appearance-v2', JSON.stringify(stored));
-    assert.deepEqual(loadAppearance(), { version: 2, tableDensity: 'comfortable', timestamps: 'relative', ...expected });
+    records.set(KEY, JSON.stringify(stored));
+    assert.deepEqual(loadAppearance(), { ...defaultAppearance(), ...expected });
   }
 });
 
 for (const [name, value] of [
   ['invalid JSON', '{'],
-  ['not an object', '"paper"'],
+  ['not an object', '"kras"'],
+  ['null', 'null'],
 ] as const) {
-  test(name, () => {
+  test(`stored settings that are ${name} are read as none`, () => {
     installStorage();
-    records.set('acta-appearance-v2', value);
-    assert.deepEqual(loadAppearance(), DEFAULT_APPEARANCE);
+    records.set(KEY, value);
+    assert.deepEqual(loadAppearance(), defaultAppearance());
   });
 }
 
-test('a setting stored before the four themes is ignored', () => {
+test('settings stored before themes were data keep what still reads, on the first built-in theme', () => {
   installStorage();
-  records.set('acta-appearance-v1', JSON.stringify({ version: 1, theme: 'paper', accent: 'violet', textSize: 'large' }));
-  assert.deepEqual(loadAppearance(), DEFAULT_APPEARANCE);
+  records.set(KEY, JSON.stringify({ version: 2, theme: 'paper', accent: 'violet', textSize: 'large', timestamps: 'utc' }));
+  assert.deepEqual(loadAppearance(), { ...defaultAppearance(), textSize: 'large', timestamps: 'utc' });
 });
 
 test('storage unavailable', () => {
@@ -109,31 +124,93 @@ test('storage unavailable', () => {
       setItem: () => { throw new Error('unavailable'); },
     },
   });
-  assert.deepEqual(loadAppearance(), DEFAULT_APPEARANCE);
+  assert.deepEqual(loadAppearance(), defaultAppearance());
   assert.doesNotThrow(() => resetAppearance());
 });
 
-test('persisted system theme is honored', () => {
+test('a stored id that names no theme shows the first built-in', () => {
   installStorage();
-  records.set('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'system', accent: 'emerald', textSize: 'default' }));
-  assert.equal(loadAppearance().theme, 'system');
+  records.set(KEY, JSON.stringify({ themeId: 'custom-4', accentByTheme: { 'custom-4': 1 } }));
+  const settings = loadAppearance();
+  assert.equal(activeTheme(settings), BUILTIN_THEMES[0]);
+  assert.equal(accentIndex(settings, activeTheme(settings)), 0);
+  // The accent of a theme that is gone is not kept for whichever theme takes its id next.
+  assert.deepEqual(settings.accentByTheme, {});
 });
 
-test('reset restores System, Emerald, and Default atomically', () => {
+test('a stored custom theme that cannot be read is left out, and the rest load', () => {
   installStorage();
-  appearance.set({ version: 2, theme: 'paper', accent: 'violet', textSize: 'large', tableDensity: 'compact', timestamps: 'utc' });
+  records.set(KEY, JSON.stringify({
+    themeId: nord.id,
+    customThemes: [{ id: 'custom-7', name: 'Broken', base: 'navy', accents: ['#88c0d0'] }, nord],
+  }));
+  const settings = loadAppearance();
+  assert.deepEqual(settings.customThemes, [nord]);
+  assert.equal(activeTheme(settings).id, nord.id);
+});
+
+test('an accent a theme does not have shows its first, and a stored place that is no place is dropped', () => {
+  installStorage();
+  records.set(KEY, JSON.stringify({ themeId: 'korita', accentByTheme: { korita: 3, kras: -1, soca: 1.5, jadran: '2', triglav: 4 } }));
+  const settings = loadAppearance();
+  assert.deepEqual(settings.accentByTheme, { korita: 3, triglav: 4 });
+  // Korita has three accents.
+  assert.equal(accentIndex(settings, activeTheme(settings)), 0);
+  assert.equal(accentIndex(settings, BUILTIN_THEMES[3]), 4);
+});
+
+test('each theme keeps the accent chosen for it', () => {
+  installStorage();
+  setTheme('jadran');
+  setAccent(2);
+  setTheme('kras');
+  setAccent(1);
+  const settings = get(appearance);
+  assert.deepEqual(settings.accentByTheme, { jadran: 2, kras: 1 });
+  assert.equal(accentIndex(settings, activeTheme(settings)), 1);
+  setTheme('jadran');
+  assert.equal(accentIndex(get(appearance), activeTheme(get(appearance))), 2);
+  assert.deepEqual(JSON.parse(records.get(KEY)!).accentByTheme, { jadran: 2, kras: 1 });
+});
+
+test('a saved custom theme is shown, and removing the theme on screen shows the first built-in', () => {
+  installStorage();
+  saveCustomTheme(nord);
+  setAccent(1);
+  assert.equal(activeTheme(get(appearance)), nord);
+  assert.deepEqual(JSON.parse(records.get(KEY)!).customThemes, [nord]);
+
+  removeCustomTheme(nord.id);
+  assert.deepEqual(get(appearance), defaultAppearance());
+});
+
+test('removing a custom theme that is not on screen leaves the theme that is', () => {
+  installStorage();
+  saveCustomTheme(nord);
+  setTheme('soca');
+  removeCustomTheme(nord.id);
+  assert.equal(get(appearance).themeId, 'soca');
+  assert.deepEqual(get(appearance).customThemes, []);
+});
+
+test('a theme saved onto another custom theme\'s name leaves no accent behind for a later theme', () => {
+  installStorage();
+  const aurora = importTheme('{"name":"Aurora","base":"#1c212b","accents":["#88c0d0","#bf616a"]}', [nord]);
+  saveCustomTheme(nord);
+  saveCustomTheme(aurora);
+  setAccent(1);
+  // Nord, edited, is renamed onto Aurora and takes its place.
+  saveCustomTheme({ ...nord, name: 'Aurora' });
+  assert.deepEqual(get(appearance).customThemes.map((theme) => theme.id), [nord.id]);
+  assert.deepEqual(get(appearance).accentByTheme, {});
+});
+
+test('restoring the defaults keeps the custom themes', () => {
+  installStorage();
+  saveCustomTheme(nord);
+  appearance.update((current) => ({ ...current, accentByTheme: { kras: 2 }, textSize: 'large', tableDensity: 'compact', timestamps: 'utc' }));
   resetAppearance();
-  assert.deepEqual(get(appearance), DEFAULT_APPEARANCE);
-});
-
-test('Match OS turned off keeps the theme on screen as the stored choice', () => {
-  installStorage();
-  appearance.set({ ...DEFAULT_APPEARANCE, theme: 'system' });
-  setMatchOs(false);
-  // Nothing here states an OS preference, which reads as dark.
-  assert.equal(get(appearance).theme, 'graphite');
-  setMatchOs(true);
-  assert.equal(get(appearance).theme, 'system');
+  assert.deepEqual(get(appearance), defaultAppearance([nord]));
 });
 
 test('the grid is told the row height the stylesheet sets, for every text size and density', () => {

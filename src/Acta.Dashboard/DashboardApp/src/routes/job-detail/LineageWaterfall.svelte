@@ -56,7 +56,7 @@
   .lineage-line { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) 5.5em; align-items: center; gap: 0 14px; width: 100%; min-height: 36px; padding: 5px 8px; border: 0; border-radius: 0; background: none; box-shadow: inset 0 1px 0 var(--line-subtle); color: var(--ink); font-size: inherit; text-align: left; }
   .lineage-line.head { box-shadow: none; }
   .head { min-height: 0; padding-block: 7px; color: var(--muted); font-size: var(--text-micro); font-weight: 500; }
-  .axis { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+  .axis { display: flex; justify-content: space-between; font-variant-numeric: lining-nums tabular-nums; }
   button.lineage-line:hover { background: var(--panel-subtle); color: var(--ink); }
   button.lineage-line.failed { background: color-mix(in srgb, var(--bad) 5.5%, transparent); }
   button.lineage-line.selected { background: color-mix(in srgb, var(--accent) 8%, transparent); box-shadow: inset 2px 0 0 var(--accent), inset 0 1px 0 var(--line-subtle); }

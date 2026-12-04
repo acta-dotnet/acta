@@ -19,5 +19,5 @@
 <style>
   /* A badge capitalizes its word; a version marker is written v1, never V1. The number keeps the badge's own face, with
      tabular digits, so it and the word sit on one baseline. */
-  .version { text-transform: none; font-variant-numeric: tabular-nums; }
+  .version { text-transform: none; font-variant-numeric: lining-nums tabular-nums; }
 </style>

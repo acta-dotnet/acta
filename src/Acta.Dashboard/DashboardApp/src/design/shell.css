@@ -194,16 +194,6 @@ main { position: relative; flex: 1; min-height: 0; padding: 24px 28px 28px; over
 }
 .mode-chip .ic { width: 11px; height: 11px; top: 0; }
 
-/* Paper colours a link as prose. The shell's links are not prose: they keep the shell's tones. */
-:root[data-theme='paper'] nav.side a,
-:root[data-theme='paper'] nav.ctx-trail a { color: var(--muted); }
-:root[data-theme='paper'] nav.side a.brand,
-:root[data-theme='paper'] nav.side a.active,
-:root[data-theme='paper'] nav.side .side-scroll a:hover,
-:root[data-theme='paper'] nav.ctx-trail a:hover { color: var(--ink); }
-/* Paper draws a button as ink on the sheet. The footer's rows keep the fill the navigation rows show. */
-:root[data-theme='paper'] nav.side .side-foot .side-collapse:hover:not(:disabled) { background-color: var(--panel-hover); }
-
 .app > .mobile-nav-toggle,
 .nav-scrim { display: none; }
 

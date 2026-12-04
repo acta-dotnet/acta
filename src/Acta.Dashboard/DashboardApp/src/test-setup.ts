@@ -4,6 +4,8 @@ import { online, resetSessionForTests } from './api.ts';
 import { livePaused } from './polling.ts';
 
 beforeAll(() => {
+  // jsdom lays nothing out, so it has nowhere to scroll.
+  Element.prototype.scrollIntoView ??= () => {};
   Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
     configurable: true,
     get() {

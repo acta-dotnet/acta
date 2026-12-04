@@ -1,10 +1,6 @@
 import { writable } from 'svelte/store';
-import {
-  buildAccentTokens,
-  MANAGED_ACCENT_TOKENS,
-  type AccentId,
-} from './accents.ts';
-import { THEME_METADATA, THEMES, type ThemeId } from './themes.ts';
+import { storedThemes, withTheme } from './custom.ts';
+import { BUILTIN_THEMES, THEME_COLORS, type Theme, type ThemeAccent, type ThemeColor } from './themes.ts';
 
 export type TextSize = 'small' | 'default' | 'large';
 
@@ -13,40 +9,32 @@ export type TableDensity = 'comfortable' | 'compact';
 /** How a time reads: as its distance from now, or written out in UTC or in the browser's zone. */
 export type Timestamps = 'relative' | 'utc' | 'local';
 
-/** A concrete theme, or 'system' which follows the OS light/dark preference. */
-export type ThemeChoice = ThemeId | 'system';
-
 export interface AppearanceSettings {
-  version: 2;
-  theme: ThemeChoice;
-  accent: AccentId;
+  /** A built-in theme's id or a custom theme's. One that names no theme shows the first built-in. */
+  themeId: string;
+  /** The accent each theme shows, by its place in that theme's list. A theme with no entry shows its first. */
+  accentByTheme: Readonly<Record<string, number>>;
+  customThemes: readonly Theme[];
   textSize: TextSize;
   tableDensity: TableDensity;
   timestamps: Timestamps;
 }
 
-export const DEFAULT_APPEARANCE: AppearanceSettings = {
-  version: 2,
-  theme: 'system',
-  accent: 'emerald',
-  textSize: 'default',
-  tableDensity: 'comfortable',
-  timestamps: 'relative',
-};
-
-// No swatch here: it depends on the active theme, so the menu resolves it per render via
-// accentSwatch(id, theme).
-export const ACCENTS: ReadonlyArray<{
-  id: AccentId;
-  label: string;
-}> = [
-  { id: 'emerald', label: 'Emerald' },
-  { id: 'graphite', label: 'Graphite' },
-  { id: 'cobalt', label: 'Cobalt' },
-  { id: 'indigo', label: 'Indigo' },
-  { id: 'violet', label: 'Violet' },
-  { id: 'amber', label: 'Amber' },
-];
+/**
+ * The settings of a browser that stored none: the first built-in theme, or Triglav where the OS asks for light.
+ * Restoring them keeps the custom themes, which are the user's files and not a setting.
+ */
+export function defaultAppearance(customThemes: readonly Theme[] = []): AppearanceSettings {
+  const light = typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: light)').matches;
+  return {
+    themeId: light ? 'triglav' : BUILTIN_THEMES[0].id,
+    accentByTheme: {},
+    customThemes,
+    textSize: 'default',
+    tableDensity: 'comfortable',
+    timestamps: 'relative',
+  };
+}
 
 export const TEXT_SIZES: ReadonlyArray<{
   id: TextSize;
@@ -92,20 +80,6 @@ function safeSet(key: string, value: string): void {
   }
 }
 
-function isThemeChoice(value: unknown): value is ThemeChoice {
-  return value === 'system' || THEMES.some((theme) => theme.id === value);
-}
-
-const prefersDark = typeof matchMedia === 'undefined' ? null : matchMedia('(prefers-color-scheme: dark)');
-
-export function resolveTheme(choice: ThemeChoice): ThemeId {
-  return choice === 'system' ? (prefersDark?.matches !== false ? 'graphite' : 'light') : choice;
-}
-
-function isAccentId(value: unknown): value is AccentId {
-  return ACCENTS.some((accent) => accent.id === value);
-}
-
 function isTextSize(value: unknown): value is TextSize {
   return value === 'small' || value === 'default' || value === 'large';
 }
@@ -118,52 +92,98 @@ function isTimestamps(value: unknown): value is Timestamps {
   return value === 'relative' || value === 'utc' || value === 'local';
 }
 
-/** Each stored field is read on its own: one that is missing or unknown takes its default and the rest are kept. */
+/** The theme on screen. A stored id that names no theme, as after its theme is removed, shows the first built-in. */
+export function activeTheme(settings: AppearanceSettings): Theme {
+  return [...BUILTIN_THEMES, ...settings.customThemes].find((theme) => theme.id === settings.themeId) ?? BUILTIN_THEMES[0];
+}
+
+/** The place of the accent a theme shows: the chosen one where the theme has it, else its first. */
+export function accentIndex(settings: AppearanceSettings, theme: Theme): number {
+  const chosen = settings.accentByTheme[theme.id] ?? 0;
+  return chosen < theme.accents.length ? chosen : 0;
+}
+
+/** The chosen accents of the themes that exist. A removed custom theme's id is given to a later one. */
+function accentsOf(value: unknown, customThemes: readonly Theme[]): Record<string, number> {
+  const stored = typeof value === 'object' && value !== null ? Object.entries(value) : [];
+  return Object.fromEntries(
+    stored.filter(
+      ([themeId, index]) =>
+        Number.isInteger(index) && index >= 0 && [...BUILTIN_THEMES, ...customThemes].some((theme) => theme.id === themeId),
+    ),
+  );
+}
+
+/**
+ * Each stored field is read on its own: one that is missing or unknown takes its default and the rest are kept.
+ * Only a browser that stored nothing takes its theme from the OS: stored settings that name none show the first built-in.
+ */
 export function loadAppearance(): AppearanceSettings {
+  const raw = safeGet(STORAGE_KEY);
   let stored: Record<string, unknown> = {};
   try {
-    const parsed: unknown = JSON.parse(safeGet(STORAGE_KEY) ?? '{}');
+    const parsed: unknown = JSON.parse(raw ?? '{}');
     if (typeof parsed === 'object' && parsed !== null) stored = parsed as Record<string, unknown>;
   } catch {
     // Unparseable settings fall back to the defaults below.
   }
 
+  const customThemes = storedThemes(stored.customThemes);
+  const defaults = defaultAppearance(customThemes);
   return {
-    version: 2,
-    theme: isThemeChoice(stored.theme) ? stored.theme : DEFAULT_APPEARANCE.theme,
-    accent: isAccentId(stored.accent) ? stored.accent : DEFAULT_APPEARANCE.accent,
-    textSize: isTextSize(stored.textSize) ? stored.textSize : DEFAULT_APPEARANCE.textSize,
-    tableDensity: isTableDensity(stored.tableDensity) ? stored.tableDensity : DEFAULT_APPEARANCE.tableDensity,
-    timestamps: isTimestamps(stored.timestamps) ? stored.timestamps : DEFAULT_APPEARANCE.timestamps,
+    themeId: typeof stored.themeId === 'string' ? stored.themeId : raw === null ? defaults.themeId : BUILTIN_THEMES[0].id,
+    accentByTheme: accentsOf(stored.accentByTheme, customThemes),
+    customThemes,
+    textSize: isTextSize(stored.textSize) ? stored.textSize : defaults.textSize,
+    tableDensity: isTableDensity(stored.tableDensity) ? stored.tableDensity : defaults.tableDensity,
+    timestamps: isTimestamps(stored.timestamps) ? stored.timestamps : defaults.timestamps,
   };
 }
 
-const initialAppearance = loadAppearance();
+export const appearance = writable<AppearanceSettings>(loadAppearance());
 
-export const appearance = writable<AppearanceSettings>(initialAppearance);
+/** Hands tokens.css the theme: its scheme and font as attributes of the root element, its colours as inputs on it. */
+function applyTheme(root: HTMLElement, theme: Theme, accent: ThemeAccent): void {
+  const inputs: Record<string, string | undefined> = {
+    '--t-base': theme.base,
+    '--t-accent': accent.color,
+    '--t-cta': accent.cta,
+    '--t-cta-ink': accent.ctaInk,
+    '--t-radius': theme.radius === undefined ? undefined : `${theme.radius}px`,
+  };
+  for (const [color, input] of Object.entries(THEME_COLORS)) {
+    inputs[input] = theme[color as ThemeColor];
+  }
+  for (const [input, value] of Object.entries(inputs)) {
+    if (value === undefined) {
+      root.style.removeProperty(input);
+    } else {
+      root.style.setProperty(input, value);
+    }
+  }
+
+  root.dataset.theme = theme.id;
+  root.dataset.scheme = theme.scheme;
+  root.dataset.font = theme.font ?? 'sans';
+  root.style.colorScheme = theme.scheme;
+}
 
 function applyAppearance(settings: AppearanceSettings): void {
   if (typeof document === 'undefined') {
     return;
   }
 
-  const theme = resolveTheme(settings.theme);
   const root = document.documentElement;
-  root.dataset.theme = theme;
-  root.dataset.accent = settings.accent;
   root.dataset.textSize = settings.textSize;
   root.dataset.tableDensity = settings.tableDensity;
   root.dataset.timestamps = settings.timestamps;
-  root.style.colorScheme = THEME_METADATA[theme].scheme;
 
-  const accentTokens = buildAccentTokens(settings.accent, theme);
-  for (const token of MANAGED_ACCENT_TOKENS) {
-    const value = accentTokens[token];
-    if (value) {
-      root.style.setProperty(token, value);
-    } else {
-      root.style.removeProperty(token);
-    }
+  const theme = activeTheme(settings);
+  try {
+    applyTheme(root, theme, theme.accents[accentIndex(settings, theme)]);
+  } catch {
+    // A theme that cannot be applied leaves the page on the first built-in, whole, and says nothing.
+    applyTheme(root, BUILTIN_THEMES[0], BUILTIN_THEMES[0].accents[0]);
   }
 }
 
@@ -172,22 +192,44 @@ appearance.subscribe((settings) => {
   safeSet(STORAGE_KEY, JSON.stringify(settings));
 });
 
-// Re-emit on OS preference change so a 'system' choice re-resolves (and dependents re-render).
-prefersDark?.addEventListener('change', () => {
-  appearance.update((current) => ({ ...current }));
-});
-
-export function setTheme(theme: ThemeChoice): void {
-  appearance.update((current) => ({ ...current, theme }));
+// Open tabs follow each other. One that kept its own settings would write them over a theme saved in another.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === STORAGE_KEY) appearance.set(loadAppearance());
+  });
 }
 
-/** Turned off, Match OS leaves the theme on screen as the stored choice, so nothing changes at that moment. */
-export function setMatchOs(on: boolean): void {
-  appearance.update((current) => ({ ...current, theme: on ? 'system' : resolveTheme(current.theme) }));
+export function setTheme(themeId: string): void {
+  appearance.update((current) => ({ ...current, themeId }));
 }
 
-export function setAccent(accent: AccentId): void {
-  appearance.update((current) => ({ ...current, accent }));
+/** Chooses an accent of the theme on screen. Each theme keeps its own choice. */
+export function setAccent(index: number): void {
+  appearance.update((current) => ({
+    ...current,
+    accentByTheme: { ...current.accentByTheme, [activeTheme(current).id]: index },
+  }));
+}
+
+/** Saves an imported or edited theme and shows it. */
+export function saveCustomTheme(theme: Theme): void {
+  appearance.update((current) => {
+    const customThemes = withTheme(current.customThemes, theme);
+    return { ...current, themeId: theme.id, customThemes, accentByTheme: accentsOf(current.accentByTheme, customThemes) };
+  });
+}
+
+/** Removes a custom theme. Where it was the one on screen, the first built-in takes its place. */
+export function removeCustomTheme(themeId: string): void {
+  appearance.update((current) => {
+    const customThemes = current.customThemes.filter((theme) => theme.id !== themeId);
+    return {
+      ...current,
+      themeId: current.themeId === themeId ? BUILTIN_THEMES[0].id : current.themeId,
+      customThemes,
+      accentByTheme: accentsOf(current.accentByTheme, customThemes),
+    };
+  });
 }
 
 export function setTextSize(textSize: TextSize): void {
@@ -203,7 +245,7 @@ export function setTimestamps(timestamps: Timestamps): void {
 }
 
 export function resetAppearance(): void {
-  appearance.set(DEFAULT_APPEARANCE);
+  appearance.update((current) => defaultAppearance(current.customThemes));
 }
 
 /** A table row's height in CSS pixels: what --grid-row-height holds in tokens.css for the same two settings. */

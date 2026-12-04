@@ -23,6 +23,7 @@
     'lock': 'M3.5 7h8v5.5h-8zM5 7V4.8a2.5 2.5 0 0 1 5 0V7',
     'copy': 'M5.25 4.75V2.25H12.75V10.25H10.25M2.25 4.75H10.25V12.75H2.25Z',
     'plus': 'M7.5 2.5v10M2.5 7.5h10',
+    'pencil': 'M9.5 3 12 5.5 5.5 12H3V9.5zM8 4.5l2.5 2.5',
     'lightning-bolt': 'm8.5 1-6 7h4L6 14l6.5-8H8z',
     'calendar': 'M2 3.5h11v10H2zM2 6.5h11M5 1.5v4m5-4v4M5 9h1m3 0h1M5 11h1',
     'counter-clockwise-clock': 'M2 5a5.5 5.5 0 1 1-.1 4M2 1.5V5h3.5M7.5 4v3.5l2.5 1.7',

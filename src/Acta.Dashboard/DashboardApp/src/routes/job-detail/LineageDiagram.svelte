@@ -77,8 +77,6 @@
   .lineage-node.failed { border-color: color-mix(in srgb, var(--bad) 58%, var(--line)); background: color-mix(in srgb, var(--bad) 6%, var(--panel)); }
   .lineage-node.selected { border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: 0; }
   .lineage-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  /* Paper is flat: a card on it is its hairline and nothing under it. */
-  :global(:root[data-theme='paper']) .lineage-node { box-shadow: none; }
   /* A port where a wire leaves the parent and where it enters a child, in the wire's tone. */
   .parent::after, .children .lineage-node::before { content: ''; position: absolute; top: 50%; width: 3px; height: 3px; margin-top: -1.5px; border-radius: 50%; background: var(--tone); }
   .parent::after { right: -2.5px; }

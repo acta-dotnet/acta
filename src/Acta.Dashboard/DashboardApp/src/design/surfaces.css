@@ -201,7 +201,7 @@ table.data th, .kv dt, .detail-readonly dt, .detail-kicker, .metric-label, .pale
   letter-spacing: 0;
 }
 .table-wrap { overflow: auto; max-height: 70vh; }
-table.data { width: 100%; border-collapse: collapse; font-size: var(--text-md); font-variant-numeric: tabular-nums; }
+table.data { width: 100%; border-collapse: collapse; font-size: var(--text-md); font-variant-numeric: lining-nums tabular-nums; }
 table.data .col-num { text-align: right; }
 table.data td.cell-repeat, table.data td.cell-repeat a { color: var(--muted); }
 /* Trailing action columns: col-open holds the drill-in chevron, col-actions holds verb buttons. */
@@ -644,7 +644,7 @@ a.metric:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)
 .metric-value {
   display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px;
   min-width: 0; overflow-wrap: anywhere; line-height: 1.15;
-  font-size: var(--text-metric-value); font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -0.035em;
+  font-size: var(--text-metric-value); font-weight: 500; font-variant-numeric: lining-nums tabular-nums; letter-spacing: -0.035em;
 }
 .metric-note { font-size: var(--text-supporting); font-weight: 400; color: var(--muted); letter-spacing: 0; }
 .metric.warn { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
@@ -748,7 +748,7 @@ button.timeline-steps-earlier {
 }
 button.timeline-steps-earlier:hover:not(:disabled) { color: var(--accent); }
 
-.rail { list-style: none; margin: 0; padding: 0; --tone: var(--muted); --tone-bg: var(--badge-bg); --on-tone: var(--panel); }
+.rail { list-style: none; margin: 0; padding: 0; --tone: var(--muted); --tone-bg: var(--badge-bg); }
 .rail li {
   position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto;
   gap: 0 13px; padding: 0 0 20px; align-items: start;
@@ -759,21 +759,22 @@ button.timeline-steps-earlier:hover:not(:disabled) { color: var(--accent); }
   border-left: 1px solid var(--line);
 }
 .rail li:last-child::before { display: none; }
-/* Shared tone classes: any element carrying one exposes --tone / --tone-bg / --on-tone to its
-   subtree (rail nodes, the job-detail hero, lineage dots). */
-.t-ok { --tone: var(--ok); --tone-bg: var(--badge-ok-bg); --on-tone: var(--on-ok); }
-.t-warn { --tone: var(--warn); --tone-bg: var(--badge-warn-bg); --on-tone: var(--on-warn); }
-.t-bad { --tone: var(--bad); --tone-bg: var(--badge-bad-bg); --on-tone: var(--on-bad); }
-.t-held { --tone: var(--held); --tone-bg: var(--badge-held-bg); --on-tone: var(--on-held); }
-.t-run { --tone: var(--run); --tone-bg: var(--badge-run-bg); --on-tone: var(--on-run); }
-.t-neutral { --tone: var(--muted); --tone-bg: var(--badge-bg); --on-tone: var(--panel); }
+/* Shared tone classes: any element carrying one exposes --tone / --tone-bg to its subtree (rail nodes, the job-detail
+   hero, lineage dots). */
+.t-ok { --tone: var(--ok); --tone-bg: var(--badge-ok-bg); }
+.t-warn { --tone: var(--warn); --tone-bg: var(--badge-warn-bg); }
+.t-bad { --tone: var(--bad); --tone-bg: var(--badge-bad-bg); }
+.t-held { --tone: var(--held); --tone-bg: var(--badge-held-bg); }
+.t-run { --tone: var(--run); --tone-bg: var(--badge-run-bg); }
+.t-neutral { --tone: var(--muted); --tone-bg: var(--badge-bg); }
 .rail-node {
   width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
   font-size: var(--text-sm); position: relative; z-index: 1;
   background: var(--tone-bg); color: var(--tone);
 }
 .rail-node .ic { top: 0; }
-.rail-node.terminal { background: var(--tone); color: var(--on-tone); }
+/* A filled node carries the panel's colour, which every status colour reads against. */
+.rail-node.terminal { background: var(--tone); color: var(--panel); }
 .rail-node.ghost {
   background: transparent; color: var(--muted);
   border: 1px dashed color-mix(in srgb, var(--muted) 55%, transparent);
@@ -945,39 +946,3 @@ button.value-detail:hover:not(:disabled) { color: var(--accent); background: non
 
 .copy .ic { width: 14px; height: 14px; }
 .focus-state + .detail-workspace { margin-top: 24px; }
-
-/* ---------- Paper: an archival monograph laid on a desk ----------
-   Sections are sheets of a lighter paper with a hairline edge, as the other themes' panels are; what makes the theme
-   is the type and the ink. A link is ink with a quiet accent underline. */
-/* Lining figures: a reading serif's old-style figures set a lone zero as a small o. */
-:root[data-theme='paper'] body { line-height: 1.6; font-variant-numeric: lining-nums; }
-:root[data-theme='paper'] table.data,
-:root[data-theme='paper'] .metric { font-variant-numeric: lining-nums tabular-nums; }
-/* A figure set large: the serif's round zero reads as the letter O, so it takes the slashed one. */
-:root[data-theme='paper'] .metric-value { font-variant-numeric: lining-nums tabular-nums slashed-zero; }
-:root[data-theme='paper'] .perf-facts dd { font-variant-numeric: lining-nums slashed-zero; }
-
-/* A table's columns: a firmer rule under the heads, hairlines between rows. */
-:root[data-theme='paper'] table.data thead th { box-shadow: 0 1px 0 var(--line-strong); }
-
-/* An exemption inside :where adds no weight: the shell's own link rules still outrank this one. */
-:root[data-theme='paper'] a:not(.primary-action):where(:not(.jobref)) { color: color-mix(in srgb, var(--accent) 55%, var(--ink)); }
-:root[data-theme='paper'] p a {
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  text-underline-offset: 3px;
-}
-:root[data-theme='paper'] .chip { background: none; border: 1px solid var(--line); }
-
-/* The colour alone: the namespace picker draws its caret as a background image. A lineage node or line is a surface
-   of its own, with its own ground and edge. */
-:root[data-theme='paper'] button:not(.primary):not(.copy):not(.jobref):not(.value-detail):where(:not(.nav-scrim, .mobile-nav-toggle, .lineage-node, .lineage-line)) { background-color: transparent; border-color: var(--line-strong); }
-:root[data-theme='paper'] button:not(.primary):hover:not(:disabled) { border-color: var(--ink); color: var(--ink); }
-:root[data-theme='paper'] input:not([type='checkbox']):not([type='radio']),
-:root[data-theme='paper'] select,
-:root[data-theme='paper'] textarea { background-color: var(--paper-lift); }
-
-:root[data-theme='paper'] .detail-action-content,
-:root[data-theme='paper'] .confirm-box,
-:root[data-theme='paper'] .technical-popover,
-:root[data-theme='paper'] .palette { background: var(--paper-lift); border-color: var(--line-strong); }

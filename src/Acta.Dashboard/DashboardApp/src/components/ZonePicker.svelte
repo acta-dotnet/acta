@@ -178,7 +178,8 @@
     cursor: pointer;
   }
   .zone-option.inherit { color: var(--muted); }
+  /* Muted text does not read on the accent's wash, so what the wash is under takes the ink. */
   .zone-option:hover,
-  .zone-option.active { background: var(--accent-soft); }
+  .zone-option.active { background: var(--accent-soft); color: var(--ink); }
   .zone-empty { padding: 6px 8px; color: var(--muted); }
 </style>

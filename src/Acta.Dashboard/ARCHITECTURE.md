@@ -11,18 +11,18 @@ This document defines the frontend architecture, layer boundaries, and code conv
   - Embedded single JS + single CSS output (`vite.config.ts`, enforced by `scripts/size-budget.mjs`).
   - Reverse-proxy `<base href>` path-base safety and hash routing.
   - Strict CSP (`connect-src 'self'`).
-  - Full 3-layer verification: `svelte-check` (`0` errors/warnings), pure TypeScript helper tests (`node --test`), Vitest component tests, and Playwright smoke + WCAG 2.2 AA scans across all four themes.
+  - Full 3-layer verification: `svelte-check` (`0` errors/warnings), pure TypeScript helper tests (`node --test`), Vitest component tests, and Playwright smoke + WCAG 2.2 AA scans in every built-in theme.
 
 ## Target Layer Map & Dependency Rules
 
 ```text
 src/
 ├── design/             # Visual system only (zero business logic, zero fetches)
-│   ├── tokens.css          # 4 themes (Graphite, Midnight, Light, Paper), 6 accents, density/type tokens
+│   ├── tokens.css          # Every colour derived from a theme's inputs (--t-*), density/type tokens
 │   ├── base.css            # Reset, typography, focus rings, themed <select> chevrons
 │   ├── shell.css           # Fixed full-height sidebar, icon rail, host notice strip, context row, main canvas, mobile drawer
 │   ├── surfaces.css        # Panels, the detail frame and its rows, 2px status rules, tables, toolbars, drawers
-│   └── appearance.svelte.ts# Theme, accent, text size, table density, timestamps persistence
+│   └── appearance.svelte.ts# Themes as data, the accent of each, text size, table density, timestamps persistence
 │
 ├── data/               # Pure TypeScript transport, cache, routing & DTOs (zero .svelte imports)
 │   ├── client.ts           # Ledger-aware fetch, ProblemDetails, control verbs, host vs per-ledger faults
@@ -78,7 +78,7 @@ Before wiring Multi-Ledger screens, remove the single-ledger assumptions in `api
 
 ### 3. Ordered `design/` Modules
 - `main.ts` imports `tokens.css` → `base.css` → `shell.css` → `surfaces.css` in that order, and a rule lives in the file of its layer. Adopt the v4 surface rules from `site/prototypes/design-system/` and [DESIGN.md](./DESIGN.md) as each screen is ported.
-- Style every `<select>` with `appearance: none` and `background-color` (never shorthand `background`) so custom themed chevrons work consistently in all four themes.
+- Style every `<select>` with `appearance: none` and `background-color` (never shorthand `background`) so custom themed chevrons work consistently in every theme.
 - Keep component-specific CSS minimal and avoid global selectors overriding Svelte scoped styles.
 
 ### 4. Split `api.ts` and Eliminate Duplicate Inline DTOs

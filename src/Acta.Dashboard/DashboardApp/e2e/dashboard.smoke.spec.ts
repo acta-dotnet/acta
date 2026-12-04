@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Route, type Locator } from '@playwright/test';
 import { routeMetadata, type RouteName } from '../src/routes';
+import { BUILTIN_THEMES } from '../src/theme/themes';
 
 // The API refuses a query parameter a route does not declare, so the mock does too: each route's declared names,
 // from the OpenAPI document, keyed by method and by the path as a pattern.
@@ -20,6 +21,25 @@ const undeclaredQuery = (method: string, path: string, url: URL): string | undef
   const route = declaredQueries.find((r) => r.method === method && r.path.test(path));
   return route && [...url.searchParams.keys()].find((name) => !route.names.has(name.toLowerCase()));
 };
+
+// The built-in themes, as the Appearance popover lists them: the dark ones, then the light.
+const THEMES = BUILTIN_THEMES.map((theme) => theme.id);
+/** What the page's stylesheet makes of each token, as #rrggbb. A derived colour is a mix the browser resolves, so each is read from a painted pixel. */
+const painted = (page: Page, tokens: string[]) =>
+  page.evaluate((tokens) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    const probe = document.body.appendChild(document.createElement('i'));
+    const colours = tokens.map((token) => {
+      probe.style.color = `var(${token})`;
+      context.fillStyle = getComputedStyle(probe).color;
+      context.fillRect(0, 0, 1, 1);
+      return '#' + [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).map((channel) => channel.toString(16).padStart(2, '0')).join('');
+    });
+    probe.remove();
+    return colours;
+  }, tokens);
 
 const jobRef = 'job_019f9b3509487d1b911f2020158384a3';
 const timestamp = '2026-07-14T08:00:00Z';
@@ -986,10 +1006,10 @@ test('a backend that takes a request and never answers holds one probe open, and
 
 test('the shell\'s links and footer rows rest muted and answer the pointer, in every theme', async ({ page }) => {
   await mockDashboard(page, { controls: false });
-  for (const theme of ['graphite', 'midnight', 'light', 'paper']) {
+  for (const theme of THEMES) {
     await page.goto(`/#/jobs/${jobRef}?ns=billing`);
     await page.evaluate(
-      (chosen) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: chosen, accent: 'emerald', textSize: 'default' })),
+      (chosen) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: chosen })),
       theme
     );
     await page.reload();
@@ -1148,10 +1168,10 @@ test('on a phone the context row starts beside the navigation toggle and keeps S
 
 test('a linked reference rests in neutral ink and takes the accent under the pointer, in every theme', async ({ page }) => {
   await mockDashboard(page, { controls: false });
-  for (const theme of ['graphite', 'midnight', 'light', 'paper']) {
+  for (const theme of THEMES) {
     await page.goto('/#/jobs?ns=billing');
     await page.evaluate(
-      (chosen) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: chosen, accent: 'emerald', textSize: 'default' })),
+      (chosen) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: chosen })),
       theme
     );
     await page.reload();
@@ -1182,10 +1202,10 @@ test('a linked reference rests in neutral ink and takes the accent under the poi
 test('the phone drawer dims the page behind it and closes from beside the brand, in every theme', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockDashboard(page, { controls: false });
-  for (const theme of ['graphite', 'midnight', 'light', 'paper']) {
+  for (const theme of THEMES) {
     await page.goto('/#/jobs?ns=billing');
     await page.evaluate(
-      (chosen) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: chosen, accent: 'emerald', textSize: 'default' })),
+      (chosen) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: chosen })),
       theme
     );
     await page.reload();
@@ -1222,7 +1242,7 @@ test('the collapsed sidebar keeps appearance accessible by name', async ({ page 
 
 test('large-text mobile confirmation stays above navigation and inside the viewport', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'light', accent: 'emerald', textSize: 'large' })));
+  await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: 'triglav', textSize: 'large' })));
   await mockDashboard(page, { controls: true });
   await page.goto(`/#/jobs/${jobRef}?ns=billing`);
   await page.getByRole('button', { name: 'Run again', exact: true }).click();
@@ -2135,63 +2155,43 @@ test('the Definitions table shows every column at a 1440 px viewport, and a job 
 
 test('appearance defaults, themes, accents, text sizing, persistence, and reset stay coherent', async ({ page }) => {
   await mockDashboard(page, { controls: true });
-  await page.addInitScript(() => {
-    localStorage.removeItem('acta-appearance-v2');
-  });
-  // A fresh install follows the OS preference; pin it dark so the golden tokens are deterministic.
+  // A first visit takes the scheme the OS asks for; pin it dark so the first built-in theme is the one on screen.
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
 
-  const golden = await page.evaluate(() => {
+  const first = await page.evaluate(() => {
     const root = document.documentElement;
-    const styles = getComputedStyle(root);
-    const before = getComputedStyle(document.body, '::before');
-    const tokens = [
-      '--bg',
-      '--panel',
-      '--sidebar',
-      '--ink',
-      '--muted',
-      '--accent',
-      '--accent-solid',
-      '--on-accent',
-    ];
     return {
       theme: root.dataset.theme,
-      accent: root.dataset.accent,
+      scheme: root.dataset.scheme,
+      font: root.dataset.font,
       textSize: root.dataset.textSize,
       colorScheme: root.style.colorScheme,
-      tokens: Object.fromEntries(tokens.map((token) => [token, styles.getPropertyValue(token).trim()])),
-      overlayContent: before.content,
+      overlayContent: getComputedStyle(document.body, '::before').content,
       bodyBackground: getComputedStyle(document.body).backgroundImage,
     };
   });
-
-  expect(golden).toEqual({
-    theme: 'graphite',
-    accent: 'emerald',
+  expect(first).toEqual({
+    theme: 'crna-prst',
+    scheme: 'dark',
+    font: 'sans',
     textSize: 'default',
     colorScheme: 'dark',
-    tokens: {
-      '--bg': '#111216',
-      '--panel': '#16181d',
-      '--sidebar': '#0a0b0d',
-      '--ink': '#e5e7ec',
-      '--muted': '#989ea9',
-      '--accent': '#42cc9c',
-      '--accent-solid': '#147558',
-      '--on-accent': '#f1fbf7',
-    },
     // Nothing is drawn behind operational data: no arc, pool or glow.
     overlayContent: 'none',
     bodyBackground: 'none',
   });
+  // The theme names these; the stylesheet derives the rest from them.
+  expect(await painted(page, ['--bg', '--panel', '--sidebar', '--ink', '--accent', '--accent-solid', '--on-accent'])).toEqual([
+    '#111216', '#17181d', '#09090c', '#e5e7ec', '#cfd4de', '#cfd4de', '#111216',
+  ]);
 
   const trigger = page.getByRole('button', { name: /^Appearance$/ });
   await trigger.click();
-  // The OS under test prefers dark, which Match OS shows as Graphite.
-  await expect(page.getByRole('switch', { name: 'Match OS' })).toBeChecked();
-  await expect(page.getByRole('radio', { name: 'Graphite Carbon dark' })).toBeFocused();
+  await expect(page.getByRole('radio', { name: 'Črna prst' })).toBeFocused();
+  // The popover is its settings and nothing over them: no heading, and no switch that follows the OS.
+  await expect(page.getByRole('switch')).toHaveCount(0);
+  await expect(page.locator('.appearance-menu .popover > :first-child')).toHaveText(/^\s*Theme/);
 
   const popoverGeometry = await page.evaluate(() => {
     const nav = document.querySelector<HTMLElement>('nav.side');
@@ -2214,80 +2214,82 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
     navigationHasHorizontalOverflow: false,
   });
 
-  await page.getByRole('radio', { name: /^Light/ }).check();
-  await expect(page.getByRole('switch', { name: 'Match OS' })).not.toBeChecked();
+  await page.getByRole('radio', { name: 'Triglav' }).check();
   await page.getByRole('radio', { name: 'Violet' }).check();
   await page.getByRole('radio', { name: 'Large' }).check();
 
-  const lightViolet = await page.evaluate(() => {
+  const triglavViolet = await page.evaluate(() => {
     const root = document.documentElement;
-    const styles = getComputedStyle(root);
     return {
       theme: root.dataset.theme,
-      accent: root.dataset.accent,
+      scheme: root.dataset.scheme,
       textSize: root.dataset.textSize,
       colorScheme: root.style.colorScheme,
-      background: styles.getPropertyValue('--bg').trim(),
-      panel: styles.getPropertyValue('--panel').trim(),
-      accentToken: styles.getPropertyValue('--accent').trim(),
-      rowHeight: styles.getPropertyValue('--grid-row-height').trim(),
+      rowHeight: getComputedStyle(root).getPropertyValue('--grid-row-height').trim(),
       stored: JSON.parse(localStorage.getItem('acta-appearance-v2') ?? 'null'),
     };
   });
-  expect(lightViolet).toEqual({
-    theme: 'light',
-    accent: 'violet',
+  expect(triglavViolet).toEqual({
+    theme: 'triglav',
+    scheme: 'light',
     textSize: 'large',
     colorScheme: 'light',
-    // The build writes a token in its shortest form.
-    background: '#fff',
-    panel: '#fff',
-    accentToken: '#61429c',
     rowHeight: '50px',
-    stored: { version: 2, theme: 'light', accent: 'violet', textSize: 'large', tableDensity: 'comfortable', timestamps: 'relative' },
+    stored: { themeId: 'triglav', accentByTheme: { triglav: 3 }, customThemes: [], textSize: 'large', tableDensity: 'comfortable', timestamps: 'relative' },
   });
+  expect(await painted(page, ['--bg', '--panel', '--accent'])).toEqual(['#ffffff', '#ffffff', '#733e99']);
 
+  // An accent changes no neutral.
   await page.getByRole('radio', { name: 'Amber' }).check();
-  const neutralsAfterAccentSwitch = await page.evaluate(() => {
-    const styles = getComputedStyle(document.documentElement);
-    return [styles.getPropertyValue('--bg').trim(), styles.getPropertyValue('--panel').trim()];
-  });
-  expect(neutralsAfterAccentSwitch).toEqual(['#fff', '#fff']);
+  expect(await painted(page, ['--bg', '--panel', '--accent'])).toEqual(['#ffffff', '#ffffff', '#8a5207']);
 
-  await page.getByRole('radio', { name: /^Paper/ }).check();
-  await page.getByRole('radio', { name: 'Cobalt' }).check();
+  // Each theme keeps the accent chosen for it: Kras opens on its first, and Triglav is still on Amber.
+  await page.getByRole('radio', { name: 'Kras' }).check();
+  await expect(page.getByRole('radio', { name: 'Umber' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Petrol' }).check();
   await page.getByRole('radio', { name: 'Small' }).check();
-  const paper = await page.evaluate(() => {
-    const rootStyles = getComputedStyle(document.documentElement);
-    const heading = document.querySelector<HTMLElement>('.page-head h1');
+  const kras = await page.evaluate(() => {
+    const root = document.documentElement;
+    const heading = document.querySelector<HTMLElement>('.page-head h1')!;
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.borderRadius = 'var(--radius-panel)';
+    const radius = getComputedStyle(probe).borderTopLeftRadius;
+    probe.remove();
     return {
-      colorScheme: document.documentElement.style.colorScheme,
-      background: rootStyles.getPropertyValue('--bg').trim(),
-      panel: rootStyles.getPropertyValue('--panel').trim(),
-      radius: rootStyles.getPropertyValue('--radius-panel').trim(),
-      rowHeight: rootStyles.getPropertyValue('--grid-row-height').trim(),
-      headingFont: heading ? getComputedStyle(heading).fontFamily : '',
+      font: root.dataset.font,
+      colorScheme: root.style.colorScheme,
+      radius,
+      rowHeight: getComputedStyle(root).getPropertyValue('--grid-row-height').trim(),
+      headingFont: getComputedStyle(heading).fontFamily,
+      figures: getComputedStyle(heading).fontVariantNumeric,
       ruledBackground: getComputedStyle(document.body, '::before').backgroundImage,
     };
   });
-  // Paper is sheets of a lighter paper on a sepia desk, set in a reading serif.
-  expect(paper).toEqual({
+  // Kras is its data: a warm base, a serif face with lining figures, and a tighter corner.
+  expect(kras).toEqual({
+    font: 'serif',
     colorScheme: 'light',
-    background: '#f4eee2',
-    panel: '#f8f3e9',
     radius: '8px',
     rowHeight: '38px',
-    headingFont: expect.stringContaining('serif'),
+    headingFont: expect.stringMatching(/^"?Sitka Text/),
+    figures: 'lining-nums tabular-nums',
     ruledBackground: 'none',
   });
+  expect(await painted(page, ['--bg', '--panel', '--sidebar', '--accent', '--bad', '--badge-bad-bg'])).toEqual([
+    '#f4eee2', '#f8f3e9', '#e7dfd0', '#2b5570', '#751b1c', '#ecd6d2',
+  ]);
+  await page.getByRole('radio', { name: 'Triglav' }).check();
+  await expect(page.getByRole('radio', { name: 'Amber' })).toBeChecked();
+  // Triglav names no status colour, so Kras's are taken back and the stylesheet's own show.
+  expect(await painted(page, ['--bad'])).toEqual(['#921a1f']);
 
   await page.getByRole('radio', { name: 'Compact' }).check();
   await expect(page.locator('html')).toHaveAttribute('data-table-density', 'compact');
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--grid-row-height').trim())).toBe('32px');
 
   await page.getByRole('button', { name: 'Restore defaults' }).click();
-  await expect(page.getByRole('switch', { name: 'Match OS' })).toBeChecked();
-  await expect(page.getByRole('radio', { name: 'Emerald', exact: true })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Črna prst' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Steel' })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Default', exact: true })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Comfortable' })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Relative' })).toBeChecked();
@@ -2296,62 +2298,270 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
   await expect(page.getByRole('button', { name: /^Appearance$/ })).toBeFocused();
 });
 
-test('Match OS follows the OS setting, and switched off keeps the theme it was showing', async ({ page }) => {
+test('a first visit takes the scheme the OS asks for, once, and the theme then stays whatever the OS does', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await mockDashboard(page, { controls: false });
   await page.goto('/#/jobs');
   const root = page.locator('html');
-  await expect(root).toHaveAttribute('data-theme', 'light');
+  await expect(root).toHaveAttribute('data-theme', 'triglav');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('acta-appearance-v2')!).themeId)).toBe('triglav');
   await page.emulateMedia({ colorScheme: 'dark' });
-  await expect(root).toHaveAttribute('data-theme', 'graphite');
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expect(root).toHaveAttribute('data-theme', 'light');
+  await expect(root).toHaveAttribute('data-theme', 'triglav');
+  await page.reload();
+  await expect(root).toHaveAttribute('data-theme', 'triglav');
 
   await page.getByRole('button', { name: 'Appearance', exact: true }).click();
-  const matchOs = page.getByRole('switch', { name: 'Match OS' });
-  await expect(matchOs).toBeChecked();
-  const light = page.getByRole('radio', { name: /^Light/ });
-  const graphite = page.getByRole('radio', { name: 'Graphite Carbon dark' });
-  await expect(light).toBeChecked();
-  // The open popover follows too.
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await expect(graphite).toBeChecked();
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expect(light).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Triglav' })).toBeFocused();
+  // The arrow keys choose as a click does, from the light themes into the dark ones.
+  await page.keyboard.press('ArrowUp');
+  await expect(root).toHaveAttribute('data-theme', 'korita');
+  await expect(page.getByRole('radio', { name: 'Korita' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(root).toHaveAttribute('data-theme', 'kras');
 
-  await matchOs.uncheck();
-  await expect(root).toHaveAttribute('data-theme', 'light');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('acta-appearance-v2')!).theme)).toBe('light');
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await expect(root).toHaveAttribute('data-theme', 'light');
-  await expect(light).toBeChecked();
-
-  await matchOs.check();
-  await expect(root).toHaveAttribute('data-theme', 'graphite');
-  await expect(graphite).toBeChecked();
-
-  // Choosing the theme the OS already picked makes it the stored one.
-  await graphite.click();
-  await expect(matchOs).not.toBeChecked();
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expect(root).toHaveAttribute('data-theme', 'graphite');
-
-  // The arrow keys choose as a click does.
-  await graphite.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(root).toHaveAttribute('data-theme', 'midnight');
-  await expect(page.getByRole('radio', { name: /^Midnight/ })).toBeFocused();
-
-  // Space on the theme the OS picked chooses it as a click does, though a checked radio sends no click for the key.
-  await matchOs.check();
-  await expect(light).toBeChecked();
-  await light.focus();
-  await page.keyboard.down('Space');
-  await expect(matchOs).toBeChecked();
-  await page.keyboard.up('Space');
-  await expect(matchOs).not.toBeChecked();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('acta-appearance-v2')!).theme)).toBe('light');
+  // Restoring the defaults asks the OS again.
+  await page.getByRole('button', { name: 'Restore defaults' }).click();
+  await expect(root).toHaveAttribute('data-theme', 'crna-prst');
 });
+
+test('stored appearance that cannot be read shows the first built-in theme, and nothing breaks', async ({ page }) => {
+  const thrown: string[] = [];
+  page.on('pageerror', (error) => thrown.push(error.message));
+  // The OS asks for light, which only a first visit follows.
+  await page.emulateMedia({ colorScheme: 'light' });
+  await mockDashboard(page, { controls: false });
+  await page.goto('/#/jobs');
+  for (const stored of [
+    '{',
+    '"kras"',
+    '[]',
+    JSON.stringify({ themeId: 42, accentByTheme: [], customThemes: 'none', textSize: null }),
+    JSON.stringify({
+      themeId: 'custom-9',
+      accentByTheme: { 'crna-prst': 99, 'custom-9': 1 },
+      customThemes: [null, 7, { id: 'custom-9', name: 'Broken', base: 'url(x)', accents: [] }, { id: 'custom-8', name: 'No accent', base: '#101010' }],
+    }),
+  ]) {
+    await page.evaluate((value) => localStorage.setItem('acta-appearance-v2', value), stored);
+    await page.reload();
+    await expect(page.locator('html'), stored).toHaveAttribute('data-theme', 'crna-prst');
+    await expect(page.getByRole('heading', { level: 1, name: 'Jobs' }), stored).toBeVisible();
+    expect(await painted(page, ['--bg', '--accent']), stored).toEqual(['#111216', '#cfd4de']);
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+    await expect(page.getByRole('radio', { name: 'Črna prst' }), stored).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Steel' }), stored).toBeChecked();
+    // What could not be read is not listed.
+    await expect(page.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio'), stored).toHaveCount(THEMES.length);
+  }
+  expect(thrown).toEqual([]);
+});
+
+test('a custom theme is written as JSON in the list\'s place, shown, kept, edited under its id, and removed', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await mockDashboard(page, { controls: false });
+  await page.goto('/#/jobs');
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+  const popover = page.locator('.appearance-menu .popover');
+  const frame = () => popover.evaluate((popover) => { const box = popover.getBoundingClientRect(); return [box.top, box.height]; });
+  const listed = await frame();
+
+  await page.getByRole('button', { name: 'New theme' }).click();
+  const editor = page.getByRole('textbox', { name: 'New theme' });
+  await expect(editor).toBeFocused();
+  // The editor takes the list's room, so nothing in the popover moves.
+  expect(await frame()).toEqual(listed);
+  // The draft is selected whole: what is typed or pasted next replaces it.
+  expect(JSON.parse(await editor.inputValue())).toMatchObject({ name: 'Črna prst 2', base: '#111216' });
+  const nordJson = '{ "name": "Nord", "base": "#1c212b", "accents": ["#88c0d0", { "name": "Aurora", "color": "#bf616a" }], "radius": 3 }';
+  await page.keyboard.insertText(nordJson);
+  await expect(editor).toHaveValue(nordJson);
+
+  // What cannot be read stays in the editor with its reason, and Escape closes the editor alone.
+  await editor.fill('{ "name": "Nord", "base": "navy", "accent": "#88c0d0" }');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('alert')).toHaveText('"base" must be a hex color such as #1c212b.');
+  expect(await frame()).toEqual(listed);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Appearance' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Črna prst' })).toBeFocused();
+
+  // A file is read into the editor.
+  await page.getByRole('button', { name: 'New theme' }).click();
+  await page.locator('.appearance-menu input[type="file"]').setInputFiles({
+    name: 'nord.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(nordJson),
+  });
+  await expect(editor).toHaveValue(/"Aurora"/);
+  await page.getByRole('button', { name: 'Save' }).click();
+
+  const nord = page.getByRole('radio', { name: 'Nord' });
+  await expect(nord).toBeChecked();
+  await expect(nord).toBeFocused();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'custom-1');
+  await expect(page.locator('html')).toHaveAttribute('data-scheme', 'dark');
+  // The theme names a base, two accents and a radius. The stylesheet makes the rest, a readable ink among it.
+  expect(await painted(page, ['--bg', '--accent'])).toEqual(['#1c212b', '#88c0d0']);
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--radius-panel'))).toContain('3px');
+  await page.getByRole('radio', { name: 'Aurora' }).check();
+  expect(await painted(page, ['--accent'])).toEqual(['#bf616a']);
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'custom-1');
+  expect(await painted(page, ['--bg', '--accent'])).toEqual(['#1c212b', '#bf616a']);
+
+  // Edited, it keeps its id and its place under a new name, and the accent chosen for it.
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit Nord' }).click();
+  const edited = page.getByRole('textbox', { name: 'Edit theme' });
+  await edited.fill((await edited.inputValue()).replace('"Nord"', '"Nordic"').replace('#1c212b', '#20242e'));
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('radio', { name: 'Nordic' })).toBeChecked();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'custom-1');
+  expect(await painted(page, ['--bg', '--accent'])).toEqual(['#20242e', '#bf616a']);
+
+  // Removed while on screen, it leaves the first built-in theme, and nothing of it in storage.
+  await page.getByRole('button', { name: 'Remove Nordic' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'crna-prst');
+  await expect(page.getByRole('radio', { name: 'Črna prst' })).toBeFocused();
+  await expect(page.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio')).toHaveCount(THEMES.length);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('acta-appearance-v2')!))).toMatchObject({ themeId: 'crna-prst', customThemes: [], accentByTheme: {} });
+});
+
+test('the theme on screen is in view when the popover opens and after a save, however long the list', async ({ page }) => {
+  const customThemes = Array.from({ length: 8 }, (_, index) => ({ id: `custom-${index + 1}`, name: `Light ${index + 1}`, base: '#f6f4ef', accents: ['#0b5a8f'] }));
+  await page.addInitScript((stored) => localStorage.setItem('acta-appearance-v2', JSON.stringify(stored)), { themeId: 'custom-8', customThemes });
+  await mockDashboard(page, { controls: false });
+  await page.goto('/#/jobs');
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+  const inView = (name: string) => page.getByRole('radio', { name, exact: true }).evaluate((radio) => {
+    const row = radio.closest('.theme-row')!.getBoundingClientRect();
+    const list = radio.closest('.theme-list')!.getBoundingClientRect();
+    return row.top >= list.top && row.bottom <= list.bottom;
+  });
+
+  // The last of the light themes is under the list's fold.
+  await expect(page.getByRole('radio', { name: 'Light 8', exact: true })).toBeFocused();
+  expect(await inView('Light 8')).toBe(true);
+  expect(await inView('Črna prst')).toBe(false);
+
+  await page.getByRole('button', { name: 'New theme' }).click();
+  await page.getByRole('textbox', { name: 'New theme' }).fill('{ "name": "Zarja", "base": "#f6f4ef", "accent": "#0b5a8f" }');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('radio', { name: 'Zarja', exact: true })).toBeFocused();
+  expect(await inView('Zarja')).toBe(true);
+});
+
+test('open tabs follow each other, so a theme saved in one is not lost to a setting changed in another', async ({ page, context }) => {
+  await mockDashboard(page, { controls: false });
+  await page.goto('/#/jobs');
+  const other = await context.newPage();
+  await mockDashboard(other, { controls: false });
+  await other.goto('/#/jobs');
+
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+  await page.getByRole('button', { name: 'New theme' }).click();
+  await page.getByRole('textbox', { name: 'New theme' }).fill('{ "name": "Nord", "base": "#1c212b", "accent": "#88c0d0" }');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'custom-1');
+
+  // The other tab shows the theme without a reload, and a setting changed there keeps it.
+  await expect(other.locator('html')).toHaveAttribute('data-theme', 'custom-1');
+  expect(await painted(other, ['--bg', '--accent'])).toEqual(['#1c212b', '#88c0d0']);
+  await other.getByRole('button', { name: 'Appearance', exact: true }).click();
+  await other.getByRole('radiogroup', { name: 'Text size' }).getByRole('radio', { name: 'Large' }).check();
+  await expect(page.locator('html')).toHaveAttribute('data-text-size', 'large');
+  await expect(page.getByRole('radio', { name: 'Nord' })).toBeChecked();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('acta-appearance-v2')!))).toMatchObject({ themeId: 'custom-1', textSize: 'large', customThemes: [{ name: 'Nord' }] });
+});
+
+// An older browser draws what tokens.css declares outside its feature query, so the test takes the query out and reads again.
+for (const [browser, derives] of [['', true], [', in a browser that cannot read one colour from another', false]] as const) {
+  test(`every built-in theme keeps its text readable with every one of its accents, on each surface that carries it${browser}`, async ({ page }) => {
+  await mockDashboard(page, { controls: false });
+  await page.goto('/#/jobs');
+  if (!derives) {
+    const removed = await page.evaluate(() => {
+      let removed = 0;
+      for (const sheet of document.styleSheets) {
+        for (let index = sheet.cssRules.length - 1; index >= 0; index--) {
+          const rule = sheet.cssRules[index];
+          if (rule instanceof CSSSupportsRule && rule.conditionText.includes('oklab(from')) {
+            sheet.deleteRule(index);
+            removed++;
+          }
+        }
+      }
+      return removed;
+    });
+    expect(removed).toBe(1);
+  }
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+  const themes = page.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio');
+  const accents = page.getByRole('radiogroup', { name: 'Accent' }).getByRole('radio');
+  const low: string[] = [];
+  const read: string[] = [];
+  for (let theme = 0; theme < await themes.count(); theme++) {
+    await themes.nth(theme).check();
+    await expect(accents).toHaveCount(BUILTIN_THEMES[theme].accents.length);
+    for (let accent = 0; accent < await accents.count(); accent++) {
+      await accents.nth(accent).check();
+      // The accent chosen is the accent drawn, or every reading below is of the first one.
+      expect(await painted(page, ['--accent'])).toEqual([BUILTIN_THEMES[theme].accents[accent].color]);
+      low.push(...await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 1;
+        const context = canvas.getContext('2d', { willReadFrequently: true })!;
+        const probe = document.body.appendChild(document.createElement('i'));
+        // Paints the layers bottom up and reads the pixel, so a wash is read over the surface under it.
+        const pixel = (layers: string[]) => {
+          context.clearRect(0, 0, 1, 1);
+          for (const token of layers) {
+            probe.style.color = `var(--${token})`;
+            context.fillStyle = getComputedStyle(probe).color;
+            context.fillRect(0, 0, 1, 1);
+          }
+          return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        };
+        const luminance = (rgb: number[]) => {
+          const [red, green, blue] = rgb.map((channel) => (channel / 255 <= 0.04045 ? channel / 255 / 12.92 : ((channel / 255 + 0.055) / 1.055) ** 2.4));
+          return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+        };
+        const low: string[] = [];
+        const reads = (text: string, floor: number, grounds: string[][]) => {
+          for (const ground of grounds) {
+            const [darker, lighter] = [luminance(pixel([text])), luminance(pixel(ground))].sort((a, b) => a - b);
+            const ratio = (lighter + 0.05) / (darker + 0.05);
+            if (ratio < floor) low.push(`${text} on ${ground.join(' over ')} ${ratio.toFixed(2)}`);
+          }
+        };
+        const surfaces = [['bg'], ['panel'], ['panel-subtle'], ['panel-elevated'], ['recessed']];
+        reads('ink', 7, [['bg'], ['panel'], ['panel-subtle'], ['sidebar']]);
+        reads('ink', 4.5, [['panel-hover'], ['panel-elevated'], ['recessed'], ['panel', 'badge-ok-bg'], ['panel', 'badge-warn-bg'], ['panel', 'badge-bad-bg'], ['panel', 'accent-soft'], ['sidebar', 'nav-active-bg'], ['sidebar', 'panel-hover']]);
+        // A verdict stands on the canvas, on a wash of its tone, with its reason in muted text. Nothing muted stands on the
+        // accent's wash: what it is under takes the ink.
+        reads('muted', 4.5, [...surfaces, ['panel-hover'], ['sidebar'], ['panel', 'badge-bg'], ['bg', 'badge-ok-bg'], ['bg', 'badge-warn-bg'], ['badge-bad-bg']]);
+        reads('accent', 4.5, [...surfaces, ['sidebar'], ['panel', 'accent-soft']]);
+        reads('on-accent', 4.5, [['accent-solid']]);
+        // Three statuses are set as text. A running and a held one are a dot, a wire or a mark, which need less.
+        for (const [status, floor] of [['ok', 4.5], ['warn', 4.5], ['bad', 4.5], ['run', 3], ['held', 3]] as const) {
+          reads(status, floor, [...surfaces, ['panel', `badge-${status}-bg`], ['bg', `badge-${status}-bg`]]);
+        }
+        // The calendar version on show is washed in the accent, and names its status in the status's tone.
+        reads('ok', 4.5, [['panel', 'accent-soft']]);
+        reads('warn', 4.5, [['panel', 'accent-soft']]);
+        probe.remove();
+        const accent = document.querySelector('.appearance-menu .accent.selected')!.getAttribute('title');
+        return low.map((pair) => `${document.documentElement.dataset.theme} with ${accent}: ${pair}`);
+      }));
+    }
+    read.push(await page.locator('html').getAttribute('data-theme') ?? '');
+  }
+  expect(low).toEqual([]);
+  expect(read).toEqual(THEMES);
+  });
+}
 
 test('a choice a list is never without is not a filter: it is not counted, and Clear all leaves it as chosen', async ({ page }) => {
   await mockDashboard(page, { controls: true, alerts: [alertRow], schedules: [scheduleRow(30_000)], namespaces: ['billing', 'shipping'] });
@@ -2465,13 +2675,13 @@ test('a list row stands at the height its text size and density name, whatever i
     ['Events', '/#/events?ns=billing']
   ];
   const off: string[] = [];
-  // Paper sets a taller line than the other themes.
-  for (const theme of ['graphite', 'paper']) {
+  // Kras sets a serif face, whose line is its own.
+  for (const theme of ['crna-prst', 'kras']) {
     for (const textSize of ['small', 'default', 'large']) {
       for (const tableDensity of ['comfortable', 'compact']) {
         await page.evaluate(
           (stored) => localStorage.setItem('acta-appearance-v2', JSON.stringify(stored)),
-          { version: 2, theme, accent: 'emerald', textSize, tableDensity }
+          { themeId: theme, textSize, tableDensity }
         );
         await page.reload();
         for (const [heading, list] of lists) {
@@ -2519,7 +2729,7 @@ const ringCut = (control: Locator) =>
   });
 
 test('a focus ring in the lowest row shows whole, and a ring beside a name stays off it', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'graphite', accent: 'emerald', textSize: 'small', tableDensity: 'compact' })));
+  await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: 'crna-prst', textSize: 'small', tableDensity: 'compact' })));
   await mockDashboard(page, { controls: true, definitions: firstLookDefinitions });
   await page.goto('/#/events?ns=billing');
   const details = page.locator('table.data').getByRole('button', { name: /^Show full details/ }).first();
@@ -2694,7 +2904,7 @@ test('the Timestamps setting changes how every time on the page reads, at once: 
 test('an instant written out stays inside its card on the narrowest phone at Large text', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, timezoneId: 'Asia/Kabul', viewport: { width: 320, height: 700 } });
   const page = await context.newPage();
-  await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'graphite', accent: 'emerald', textSize: 'large', timestamps: 'local' })));
+  await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: 'crna-prst', textSize: 'large', timestamps: 'local' })));
   await mockDashboard(page, {
     controls: false,
     schedules: [scheduleRow(30_000)],
@@ -2722,7 +2932,7 @@ test('the Overview\'s time column holds a time written out, in every theme and a
     workers: [workerRow('wrk_01a1b27e82e87edfb219e2785be47301', '1.6.2+5c0ffee', 'active')]
   });
   await page.goto('/');
-  const store = (stored: object) => page.evaluate((value) => localStorage.setItem('acta-appearance-v2', JSON.stringify(value)), { version: 2, accent: 'emerald', ...stored });
+  const store = (stored: object) => page.evaluate((value) => localStorage.setItem('acta-appearance-v2', JSON.stringify(value)), stored);
   const grid = page.locator('table.data.ledger');
   const times = grid.locator('tbody td:nth-child(4) .relative-time > button');
   // How far each time runs past the room its cell gives it, and how many of the shared tables are wider than their panel.
@@ -2734,10 +2944,10 @@ test('the Overview\'s time column holds a time written out, in every theme and a
   );
   const columns = () => grid.first().locator('thead th').evaluateAll((heads) => heads.map((head) => Math.round(head.getBoundingClientRect().width)));
   const off: string[] = [];
-  for (const theme of ['graphite', 'midnight', 'light', 'paper']) {
+  for (const theme of THEMES) {
     for (const textSize of ['small', 'default', 'large']) {
       // UTC is the longer of the two written forms: it ends in Z.
-      await store({ theme, textSize, timestamps: 'utc' });
+      await store({ themeId: theme, textSize, timestamps: 'utc' });
       await page.reload();
       await expect(times.first()).toHaveText(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ$/);
       await expect(grid.first()).toHaveCSS('table-layout', 'fixed');
@@ -2751,14 +2961,14 @@ test('the Overview\'s time column holds a time written out, in every theme and a
   const [identity, , namespace] = await columns();
   expect(namespace).toBeLessThan(identity);
 
-  // The tightest corner, at the narrowest container the grid is in force for: Paper at Large text, as the loop left it.
+  // The tightest corner, at the narrowest container the grid is in force for: the last theme at Large text, as the loop left it.
   await page.setViewportSize({ width: 1204, height: 900 });
   await expect(grid.first()).toHaveCSS('table-layout', 'fixed');
   expect(await cut()).toEqual([]);
   expect(await page.locator('.table-wrap:has(table.ledger)').evaluateAll((wraps) => wraps.filter((wrap) => wrap.scrollWidth > wrap.clientWidth).length)).toBe(0);
 
   // Read as distances the grid keeps its four shares: namespace is as wide as identity, and the time a sixth.
-  await store({ theme: 'graphite', textSize: 'default', timestamps: 'relative' });
+  await store({ themeId: 'crna-prst', textSize: 'default', timestamps: 'relative' });
   await page.reload();
   await expect(times.first()).toHaveText(/ago$|^in |^now$/);
   const shares = await columns();
@@ -2769,7 +2979,7 @@ test('the Overview\'s time column holds a time written out, in every theme and a
 
 test('the wordmark closes on a drawn dot of the accent colour, on its baseline', async ({ page }) => {
   // A pale accent: set as a full stop, a dot this small reads as white on a screen that smooths text by subpixel.
-  await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'midnight', accent: 'cobalt', textSize: 'default' })));
+  await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: 'jadran' })));
   await mockDashboard(page, { controls: true });
   await page.goto('/#/jobs');
   const brand = await page.locator('nav.side .brand').evaluate((brand) => {
@@ -2789,7 +2999,7 @@ test('the wordmark closes on a drawn dot of the accent colour, on its baseline',
       onBaseline: Math.abs(box.bottom - baseline) < 0.5
     };
   });
-  expect(brand).toEqual({ glyph: '', colour: 'rgb(116, 180, 251)', mark: 'rgb(116, 180, 251)', round: true, onBaseline: true });
+  expect(brand).toEqual({ glyph: '', colour: 'rgb(94, 184, 248)', mark: 'rgb(94, 184, 248)', round: true, onBaseline: true });
 });
 
 test('a list is one flush panel: bands edge to edge, the pager at its foot naming its page, freshness in the page head', async ({ page }) => {
@@ -2914,8 +3124,8 @@ const listChoices: Array<[string, string, string, string, string, string]> = [
 ];
 for (const [list, group, choice, read, parameter, value] of listChoices) {
   test(`the ${list} list filters on the server by a segment of its toolbar, which stays one row at a 1280px window`, async ({ page }) => {
-    // Paper sets the widest words.
-    await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'paper', accent: 'emerald', textSize: 'default' })));
+    // Kras sets the widest words.
+    await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: 'kras' })));
     await mockDashboard(page, { controls: true });
     await page.goto(`/#/${list}`);
     const segments = page.getByRole('radiogroup', { name: group });
@@ -3016,10 +3226,10 @@ test('a filter shows on the Filters toggle alone: no chip appears and no row mov
 });
 
 test.describe('the jobs toolbar', () => {
-  for (const theme of ['graphite', 'midnight', 'light', 'paper']) {
+  for (const theme of THEMES) {
     test(`is one row at a 1280px window in the ${theme} theme, with a search field that keeps its width`, async ({ page }) => {
       await page.addInitScript(
-        (chosen) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: chosen, accent: 'emerald', textSize: 'default' })),
+        (chosen) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: chosen })),
         theme
       );
       await mockDashboard(page, { controls: true });
@@ -3032,7 +3242,7 @@ test.describe('the jobs toolbar', () => {
   }
 
   test('breaks into two rows before its search field or a toggle gives way', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'paper', accent: 'emerald', textSize: 'large' })));
+    await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: 'kras', textSize: 'large' })));
     await mockDashboard(page, { controls: true });
     await page.setViewportSize({ width: 1204, height: 900 });
     await page.goto('/#/jobs');
@@ -3044,10 +3254,10 @@ test.describe('the jobs toolbar', () => {
     expect(heights[0]).toBe(heights[1]);
   });
 
-  // Paper sets the widest words, and Large text the largest.
-  for (const [theme, textSize] of [['graphite', 'default'], ['paper', 'default'], ['paper', 'large']]) {
+  // Kras sets the widest words, and Large text the largest.
+  for (const [theme, textSize] of [['crna-prst', 'default'], ['kras', 'default'], ['kras', 'large']]) {
     test(`shows each field's whole hint in the ${theme} theme at ${textSize} text`, async ({ page }) => {
-      await page.addInitScript(([theme, textSize]) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme, accent: 'emerald', textSize })), [theme, textSize]);
+      await page.addInitScript(([theme, textSize]) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: theme, textSize })), [theme, textSize]);
       await mockDashboard(page, { controls: true, jobs: firstLookJobs });
       // How far each hint runs past its field, read by setting the hint as the field's own text.
       const cut = () => page.locator('.list-toolbar').evaluate((toolbar) => Array.from(toolbar.querySelectorAll<HTMLInputElement>('input[placeholder]')).map((field) => {
@@ -3070,7 +3280,7 @@ test.describe('the jobs toolbar', () => {
   }
 
   test('on a phone gives each zone its own rows, its segments equal widths, and its list room for rows', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ version: 2, theme: 'paper', accent: 'emerald', textSize: 'large' })));
+    await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: 'kras', textSize: 'large' })));
     await mockDashboard(page, { controls: true, jobs: firstLookJobs });
     await page.setViewportSize({ width: 320, height: 700 });
     await page.goto('/#/jobs?ns=billing');
@@ -3183,7 +3393,7 @@ test('the lineage opens as a diagram: this job beside its children on a recessed
   await routeLineage(page);
   for (const textSize of ['default', 'large']) {
     await page.goto('about:blank');
-    await page.addInitScript((stored) => localStorage.setItem('acta-appearance-v2', JSON.stringify(stored)), { version: 2, theme: 'graphite', accent: 'emerald', textSize });
+    await page.addInitScript((stored) => localStorage.setItem('acta-appearance-v2', JSON.stringify(stored)), { themeId: 'crna-prst', textSize });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/#/jobs/${jobRef}?ns=billing`);
     await expect(page.locator('html')).toHaveAttribute('data-text-size', textSize);
@@ -3237,23 +3447,23 @@ test('the lineage opens as a diagram: this job beside its children on a recessed
   }
 });
 
-test('a lineage node lifts off its stage in every theme but Paper, which lays it flat on a ground of its own', async ({ page }) => {
+test('a lineage node lifts off its stage in every theme, on a ground of its own', async ({ page }) => {
   await mockDashboard(page, { controls: false });
   await routeLineage(page);
-  for (const theme of ['graphite', 'midnight', 'light', 'paper']) {
+  for (const theme of THEMES) {
     await page.goto('about:blank');
-    await page.addInitScript((stored) => localStorage.setItem('acta-appearance-v2', JSON.stringify(stored)), { version: 2, theme, accent: 'emerald', textSize: 'default' });
+    await page.addInitScript((stored) => localStorage.setItem('acta-appearance-v2', JSON.stringify(stored)), { themeId: theme });
     await page.goto(`/#/jobs/${jobRef}?ns=billing`);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     const node = page.locator('#job-lineage-evidence').getByRole('button', { name: /^typeset/ });
     await expect(node).toBeVisible();
     const look = () => node.evaluate((node) => ({ flat: getComputedStyle(node).boxShadow === 'none', card: getComputedStyle(node).backgroundColor, ground: getComputedStyle(node.closest('.stage')!).backgroundColor }));
     const resting = await look();
-    expect(resting.flat, theme).toBe(theme === 'paper');
+    expect(resting.flat, theme).toBe(false);
     expect(resting.card, theme).not.toBe('rgba(0, 0, 0, 0)');
     expect(resting.card, theme).not.toBe(resting.ground);
     await node.hover();
-    expect((await look()).flat, theme).toBe(theme === 'paper');
+    expect((await look()).flat, theme).toBe(false);
   }
 });
 
@@ -3996,6 +4206,21 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>, object?]
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Appearance' })).toBeVisible();
   }],
+  ['jobs', 'the appearance dialog with a custom theme in its list', async (page) => {
+    await mockDashboard(page, { controls: false });
+    await page.goto('/#/jobs');
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Edit Nord' })).toBeVisible();
+  }, { customThemes: [{ id: 'custom-1', name: 'Nord', base: '#1c212b', accents: ['#88c0d0'] }] }],
+  ['jobs', 'the appearance dialog with its theme editor refusing a theme', async (page) => {
+    await mockDashboard(page, { controls: false });
+    await page.goto('/#/jobs');
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+    await page.getByRole('button', { name: 'New theme' }).click();
+    await page.getByRole('textbox', { name: 'New theme' }).fill('{ "name": "Nord" }');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+  }],
   ['jobs', 'the jobs list with its times written out', async (page) => {
     await mockDashboard(page, { controls: true });
     await page.goto('/#/jobs');
@@ -4402,11 +4627,11 @@ test('every screen has an accessibility scan', () => {
 });
 
 for (const [, state, stage, settings] of scanned) {
-  for (const theme of ['graphite', 'midnight', 'light', 'paper']) {
+  for (const theme of THEMES) {
     test(`${state} passes the accessibility scan in the ${theme} theme`, async ({ page }) => {
       await page.addInitScript(
         (stored) => localStorage.setItem('acta-appearance-v2', JSON.stringify(stored)),
-        { version: 2, theme, accent: 'emerald', textSize: 'default', ...settings }
+        { themeId: theme, ...settings }
       );
       await stage(page);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
