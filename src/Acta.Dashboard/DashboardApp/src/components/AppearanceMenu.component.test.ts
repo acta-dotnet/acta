@@ -80,7 +80,7 @@ describe('AppearanceMenu', () => {
     expect(root.dataset).toMatchObject({ theme: 'korita', scheme: 'dark', font: 'sans' });
     expect(root.style.getPropertyValue('--t-ok')).toBe('#3ad4be');
     expect(root.style.getPropertyValue('--t-cta')).toBe('#cdd8d7');
-    expect(root.style.getPropertyValue('--t-cta-ink')).toBe('#061618');
+    expect(root.style.getPropertyValue('--t-cta-ink')).toBe('#031113');
     for (const input of ['--t-bad-bg', '--t-held', '--t-warn', '--t-bad', '--t-run']) {
       expect(root.style.getPropertyValue(input), input).toBe('');
     }
@@ -201,7 +201,7 @@ describe('AppearanceMenu', () => {
     expect(document.activeElement).toBe(text);
     // Selected whole, so a paste replaces it.
     expect([text.selectionStart, text.selectionEnd]).toEqual([0, text.value.length]);
-    expect(JSON.parse(text.value)).toMatchObject({ name: 'Korita 2', base: '#061618' });
+    expect(JSON.parse(text.value)).toMatchObject({ name: 'Korita 2', base: '#031113' });
 
     await user.paste('{"name":"Nord","base":"#1c212b","accents":["#88c0d0","#bf616a"]}');
     await user.click(screen.getByRole('button', { name: 'Save' }));

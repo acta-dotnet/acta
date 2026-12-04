@@ -17,7 +17,7 @@
   font-family: var(--font-ui);
 
   /* Črna prst's, so the page has its colours before appearance.ts runs. */
-  --t-base: #111216;
+  --t-base: #0d0e11;
   --t-accent: #cfd4de;
 
   --radius-panel: calc(var(--t-radius, 8px) + 2px);

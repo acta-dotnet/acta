@@ -12,7 +12,7 @@
   import LineageDiagram from './LineageDiagram.svelte';
   import LineageWaterfall from './LineageWaterfall.svelte';
   import type { JobLineage, JobDetail } from './types.ts';
-  import { activeWaitLabel, childRollup } from './jobDetailState.ts';
+  import { childRollup } from './jobDetailState.ts';
   import { CLUSTER_FROM, LINEAGE_FILTERS, lineageProgress, lineageRows, type LineageFilter } from './lineageState.ts';
   import { lineageView, type LineageView } from './lineageView.ts';
   import { routes } from '../../routes.ts';
@@ -162,8 +162,9 @@
       {#if selectedQuery.isPending}<StateView loading={true} loadingText="Loading child details…" />
       {:else if selectedQuery.error}<StateView error={selectedQuery.error.message} onRetry={() => selectedQuery.refetch()} />
       {:else if selectedDetail}
-        <p>{selectedDetail.explain?.reason ?? selectedDetail.explain?.headline ?? 'Open this job for its complete execution details.'}</p>
-        {#if selectedDetail.explain?.activeWait}{@const wait = activeWaitLabel(selectedDetail.explain.activeWait.kind, selectedDetail.explain.activeWait.name, selectedDetail.explain.activeWait.childJobRef)}<p class="dim">Waiting on {wait.kind} <span class="mono">{wait.name}</span>{#if selectedDetail.explain.activeWait.dueAtUtc}{' · due '}<RelativeTime value={selectedDetail.explain.activeWait.dueAtUtc} />{/if}</p>{/if}
+        {@const sentence = selectedDetail.explain?.reason ?? selectedDetail.explain?.headline ?? 'Open this job for its complete execution details.'}
+        <!-- A sentence that only repeats the badge beside it, such as "Succeeded.", is left out. -->
+        {#if sentence.toLowerCase() !== `${selectedDetail.job.status}.`.toLowerCase()}<p>{sentence}</p>{/if}
       {:else}<p class="dim">This job is no longer available. Its recorded lineage is shown above.</p>{/if}
       <div class="control-row">
         {#if selectedDetail?.lineage?.children.length}<button onclick={() => explore(selected!.jobRef)}>{selectedDetail.lineage.children.length}{selectedDetail.lineage.childrenHasMore ? '+' : ''} {selectedDetail.lineage.children.length === 1 && !selectedDetail.lineage.childrenHasMore ? 'child' : 'children'}<Icon name="chevron-right" /></button>{/if}

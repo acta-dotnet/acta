@@ -53,4 +53,36 @@ describe('JobLineage', () => {
     const path = screen.getByRole('navigation', { name: 'Lineage path' });
     expect(path.textContent?.replace(/\s+/g, ' ').trim()).toBe('This job typeset-pdf');
   });
+
+  it('says a child\'s state once: a sentence that only repeats the badge is left out, one that says more stays', async () => {
+    HTMLElement.prototype.scrollIntoView = () => {};
+    const headlines: Record<string, string> = { [childRef]: 'Succeeded.', [leafRef]: 'Succeeded after 1 failed execution.' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const jobRef = new URL(String(input)).pathname.split('/jobs/')[1].split('/')[0];
+        const detail = {
+          job: row(jobRef, 'thumbnail', 'succeeded'),
+          explain: { headline: headlines[jobRef], reason: null, activeWait: null },
+          lineage: lineageOf(node(jobRef, 'thumbnail', 'succeeded'), [], [])
+        };
+        return new Response(JSON.stringify(detail), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      })
+    );
+    const job = row(parentRef, 'publish-manuscript', 'succeeded');
+    const { component } = render(JobLineageHarness, {
+      job,
+      lineage: lineageOf(node(job.jobRef, job.jobName, job.status), [], [node(childRef, 'thumbnail', 'succeeded'), node(leafRef, 'poster', 'succeeded')])
+    });
+
+    component.inspect(childRef);
+    const inspector = await screen.findByRole('region', { name: 'Selected child' });
+    await within(inspector).findByRole('link', { name: /Open job detail/ });
+    await vi.waitFor(() => expect(inspector.querySelector('[aria-busy], .state-loading')).toBeNull());
+    expect(within(inspector).queryByText('Succeeded.')).toBeNull();
+    expect(inspector.querySelector('.badge')?.textContent).toBe('succeeded');
+
+    component.inspect(leafRef);
+    expect(await within(inspector).findByText('Succeeded after 1 failed execution.')).toBeTruthy();
+  });
 });

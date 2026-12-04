@@ -2183,7 +2183,7 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
   });
   // The theme names these; the stylesheet derives the rest from them.
   expect(await painted(page, ['--bg', '--panel', '--sidebar', '--ink', '--accent', '--accent-solid', '--on-accent'])).toEqual([
-    '#111216', '#17181d', '#09090c', '#e5e7ec', '#cfd4de', '#cfd4de', '#111216',
+    '#0d0e11', '#15161a', '#101114', '#e5e7ec', '#cfd4de', '#cfd4de', '#0d0e11',
   ]);
 
   const trigger = page.getByRole('button', { name: /^Appearance$/ });
@@ -2347,7 +2347,7 @@ test('stored appearance that cannot be read shows the first built-in theme, and 
     await page.reload();
     await expect(page.locator('html'), stored).toHaveAttribute('data-theme', 'crna-prst');
     await expect(page.getByRole('heading', { level: 1, name: 'Jobs' }), stored).toBeVisible();
-    expect(await painted(page, ['--bg', '--accent']), stored).toEqual(['#111216', '#cfd4de']);
+    expect(await painted(page, ['--bg', '--accent']), stored).toEqual(['#0d0e11', '#cfd4de']);
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await expect(page.getByRole('radio', { name: 'Črna prst' }), stored).toBeChecked();
     await expect(page.getByRole('radio', { name: 'Steel' }), stored).toBeChecked();
@@ -2372,7 +2372,7 @@ test('a custom theme is written as JSON in the list\'s place, shown, kept, edite
   // The editor takes the list's room, so nothing in the popover moves.
   expect(await frame()).toEqual(listed);
   // The draft is selected whole: what is typed or pasted next replaces it.
-  expect(JSON.parse(await editor.inputValue())).toMatchObject({ name: 'Črna prst 2', base: '#111216' });
+  expect(JSON.parse(await editor.inputValue())).toMatchObject({ name: 'Črna prst 2', base: '#0d0e11' });
   const nordJson = '{ "name": "Nord", "base": "#1c212b", "accents": ["#88c0d0", { "name": "Aurora", "color": "#bf616a" }], "radius": 3 }';
   await page.keyboard.insertText(nordJson);
   await expect(editor).toHaveValue(nordJson);

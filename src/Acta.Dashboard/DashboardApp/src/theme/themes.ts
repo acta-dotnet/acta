@@ -55,9 +55,9 @@ export const SCHEME_DEFAULTS = {
 export const BUILTIN_THEMES = [
   {
     id: 'crna-prst', name: 'Črna prst', scheme: 'dark', radius: 8,
-    base: '#111216', surface: '#17181d', sidebar: '#09090c', ink: '#e5e7ec',
+    base: '#0d0e11', surface: '#15161a', sidebar: '#101114', ink: '#e5e7ec',
     accents: [
-      { name: 'Steel', color: '#cfd4de', cta: '#cfd4de', ctaInk: '#111216' },
+      { name: 'Steel', color: '#cfd4de', cta: '#cfd4de', ctaInk: '#0d0e11' },
       { name: 'Cobalt', color: '#5eb4f6' },
       { name: 'Indigo', color: '#8f9cf7' },
       { name: 'Violet', color: '#be92ea' },
@@ -66,23 +66,23 @@ export const BUILTIN_THEMES = [
   },
   {
     id: 'jadran', name: 'Jadran', scheme: 'dark', radius: 8,
-    base: '#0d172a', surface: '#15233d', sidebar: '#070e1c', ink: '#e4ecf7',
+    base: '#090e18', surface: '#0f1624', sidebar: '#0b111d', ink: '#e4ecf7',
     accents: [
       { name: 'Cobalt', color: '#5eb8f8' },
       { name: 'Indigo', color: '#8e9ef8' },
-      { name: 'Steel', color: '#cfd8e8', cta: '#cfd8e8', ctaInk: '#0d172a' },
+      { name: 'Steel', color: '#cfd8e8', cta: '#cfd8e8', ctaInk: '#090e18' },
       { name: 'Violet', color: '#be98ee' },
       { name: 'Amber', color: '#e6b662' },
     ],
   },
   {
     id: 'korita', name: 'Korita', scheme: 'dark', radius: 8,
-    base: '#061618', surface: '#06272a', sidebar: '#010f11', ink: '#e0eeec',
+    base: '#031113', surface: '#031a1d', sidebar: '#041416', ink: '#e0eeec',
     ok: '#3ad4be',
     accents: [
       { name: 'Turquoise', color: '#3ad4be' },
       { name: 'Emerald', color: '#6fda75' },
-      { name: 'Steel', color: '#cdd8d7', cta: '#cdd8d7', ctaInk: '#061618' },
+      { name: 'Steel', color: '#cdd8d7', cta: '#cdd8d7', ctaInk: '#031113' },
     ],
   },
   {

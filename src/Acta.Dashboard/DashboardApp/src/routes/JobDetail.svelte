@@ -31,7 +31,7 @@
   import JobSchedulesPanel from './job-detail/JobSchedulesPanel.svelte';
   import { createUrlFilters } from '../urlFilters.ts';
   import { ledgerMismatch } from '../lib/ledgerMismatch.ts';
-  import { activeWaitLabel, buildIncidentSummary, executionLabel } from './job-detail/jobDetailState.ts';
+  import { buildIncidentSummary, executionLabel } from './job-detail/jobDetailState.ts';
   import { statusTonePresentation } from '../components/jobTimelineState.ts';
   import { routes } from '../routes.ts';
   import { capabilitiesQuery, can, Permission } from '../query.ts';
@@ -216,10 +216,6 @@
         {#if explanation?.reason}<p>{explanation.reason}</p>{/if}
         {#if explanation?.lease?.expired}<p>{explanation.lease.recoveryExpectation}</p>{/if}
         <div class="focus-facts">
-          {#if explanation?.activeWait}
-            {@const wait = activeWaitLabel(explanation.activeWait.kind, explanation.activeWait.name, explanation.activeWait.childJobRef)}
-            <span>Waiting on <strong class="mono">{wait.name}</strong>{#if explanation.activeWait.dueAtUtc}{' · due '}<RelativeTime value={explanation.activeWait.dueAtUtc} />{/if}</span>
-          {/if}
           {#if job.status === 'blocked' && job.blockedBehindJobRef}<span>Blocked behind <JobRef value={job.blockedBehindJobRef} href={routes.job(job.blockedBehindJobRef, { namespace: job.jobNamespace })} /></span>{/if}
           {#if !TERMINAL_STATUSES.includes(job.status) && job.status !== 'blocked' && (job.nextRunAtUtc || job.status === 'idle')}<span>{job.status === 'suspended' ? 'Times out' : 'Next run'} <JobNextRun {job} schedules={detail.schedules} total={detail.schedulesTotal} /></span>{/if}
           {#if hasExecutions}<button class="hero-attempt" onclick={showExecutions}>{heroAttempt}</button>{/if}
