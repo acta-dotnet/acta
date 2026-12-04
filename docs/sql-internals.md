@@ -629,8 +629,10 @@ PostgreSQL, [PostgreSQL lock keys](#postgresql-lock-keys)) and reads the row aga
 only what the row still lacks: the row itself where the table is empty, and the name where it is null. So of the
 deploys that arrive together one adds the row and one writes the name, and the one that writes the name logs the
 warning that the name is permanent. A deploy that finds nothing left to write holds the lock until its own deploy
-ends. A deploy into a ledger that needs neither takes no lock.
+ends. A deploy into a ledger that needs neither does not take it.
 
+- SQLite has no such lock to take: the statement does nothing there. A deploy opens with the file's write lock
+  (`BEGIN IMMEDIATE`) whatever the ledger needs, so two deploys run one after the other.
 - SQL Server's applock waits up to 60 s, past the session's command timeout, so it runs under the installer's own
   timeout and a refusal fails with the statement's own message. PostgreSQL's advisory wait has no bound of its own.
 - The read, a deploy's and a host's load alike, is a plain committed read on every provider: no `NOLOCK`, which could

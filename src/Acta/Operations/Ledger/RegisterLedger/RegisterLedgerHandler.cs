@@ -4,9 +4,9 @@ namespace Acta;
 
 /// <summary>
 /// The deploy's first statement: adds the database's ledger row when it has none and names an unnamed one, every
-/// statement on the deploy's own connection. A ledger that needs neither costs one read and no lock. One that needs
-/// either is written under the ledger lock and read again under it, so of the deploys that arrive together one finds it
-/// unwritten, and <see cref="RegisterLedgerResponse.Existing"/> is what each found.
+/// statement on the deploy's own connection. A ledger that needs neither costs one read and takes no ledger lock.
+/// One that needs either is written under the ledger lock and read again under it, so of the deploys that arrive
+/// together one finds it unwritten, and <see cref="RegisterLedgerResponse.Existing"/> is what each found.
 /// </summary>
 internal sealed class RegisterLedgerHandler(IDbSession session, SqlResourceCatalog sql, GetLedgerHandler getLedger)
 {
