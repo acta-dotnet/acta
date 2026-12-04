@@ -3,8 +3,9 @@ namespace Acta.Tests.AspNetCore.Fakes;
 /// <summary>
 /// <see cref="ITenants"/> over one tenant, "cust-001" (id 1). A name that is no tenant name, such as "bad key", throws the
 /// name validation error production throws, and so does "sys" on the registration and the admin verbs; "missing" reports
-/// not found, and a patch with expectedVersion 999 conflicts. Every other verb applies and answers the version after one
-/// change: cust-001's 0, or the expected version, plus one.
+/// not found, and a patch with expectedVersion 999 conflicts. A registration answers already-in-state for cust-001 and
+/// applied, as tenant 7, for any other name. Every other verb applies and answers the version after one change:
+/// cust-001's 0, or the expected version, plus one.
 /// </summary>
 internal sealed class FakeTenants : ITenants
 {
@@ -16,7 +17,11 @@ internal sealed class FakeTenants : ITenants
         {
             NameSyntax.Canonicalize(tenantName, nameof(tenantName), NameSyntax.ExtendedMaxLength, reserveSystem: true);
             RegisterCalls.Add((tenantName, displayName, description));
-            return Task.FromResult(new RegisterTenantResponse(7, tenantName));
+            return Task.FromResult(
+                tenantName == "cust-001"
+                    ? new RegisterTenantResponse(1, tenantName, ControlAction.AlreadyInState)
+                    : new RegisterTenantResponse(7, tenantName, ControlAction.Applied)
+            );
         };
         Get = static (tenantName, _) =>
         {

@@ -484,13 +484,13 @@
   - A host start under MigrateOnStartup adds the ledger row and loads it
 
 ### Tenant registration inserts a new Active tenant or returns the existing row
-- **Contract:** Registering a new tenant inserts it Active and returns a new id, and re-registering returns the same id without changing status, metadata, or version.
+- **Contract:** Registering a new tenant inserts it Active and answers applied, and re-registering answers already-in-state with the same id and leaves its row untouched.
 - **Guarantees:**
   - A new tenant name inserts and returns a positive id with status Active
-  - Re-registering the same key returns the same id (idempotent)
+  - Re-registering the same key answers already-in-state with the same id (idempotent)
   - Re-registering an existing key leaves metadata and version untouched
   - Re-registering a suspended tenant does not resume it
-  - Concurrent same-key registrations all return the same id
+  - Concurrent same-key registrations all return the same id, and one of them created the tenant
   - Registering with a display name reads it back
   - The bare reserved tenant name 'sys' is rejected
 

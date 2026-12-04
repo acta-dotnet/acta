@@ -361,11 +361,12 @@ export async function getNamespace(
 
 export interface RegisterTenantResponse {
   tenantName: string;
+  action: 'applied' | 'already-in-state';
 }
 
-// Tenant register POST. Insert-or-return-existing: a new tenant is created active, an existing one
-// is returned untouched (suspend/resume own status changes). Returns the canonical tenant name; a
-// 400/404 (bad name, or controls disabled) throws with the problem detail.
+// Tenant register POST. Insert-or-return-existing: a new tenant is created active and answers applied, an
+// existing one is returned untouched and answers already-in-state (suspend/resume own status changes). Returns
+// the canonical tenant name; a 400/404 (bad name, or controls disabled) throws with the problem detail.
 export async function registerTenant(
   tenantName: string,
   displayName?: string | null,

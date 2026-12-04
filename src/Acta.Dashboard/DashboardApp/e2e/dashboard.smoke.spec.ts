@@ -4239,8 +4239,14 @@ test('a page that is one form shows the note on what it does under the form, and
   await expect(rows.nth(1)).toContainText('a repeat with the same key returns the existing job');
   await expect(page.locator('.control-message').getByRole('link')).toHaveText('Open job');
 
+  // The first registration creates the tenant; a repeat finds it there.
+  let registrations = 0;
   await page.route('**/api/v1/tenants', (route) => (route.request().method() === 'POST'
-    ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...tenantRows[0], tenantName: 'new-corp', version: 1 }) })
+    ? route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ tenantName: 'new-corp', action: registrations++ === 0 ? 'applied' : 'already-in-state' }),
+    })
     : route.fallback()));
   await page.goto('/#/tenants/new');
   await expect(rows).toHaveCount(2);
@@ -4249,6 +4255,10 @@ test('a page that is one form shows the note on what it does under the form, and
   await page.getByLabel('Tenant name').fill('new-corp');
   await page.getByRole('button', { name: 'Register tenant' }).click();
   await expect(page.locator('.control-message')).toContainText('Tenant new-corp registered.');
+  await expect(page.locator('.control-message').getByRole('link')).toHaveText('Open tenant');
+  await page.getByLabel('Tenant name').fill('new-corp');
+  await page.getByRole('button', { name: 'Register tenant' }).click();
+  await expect(page.locator('.control-message')).toContainText('Tenant new-corp was already registered. Nothing changed.');
   await expect(page.locator('.control-message').getByRole('link')).toHaveText('Open tenant');
 });
 

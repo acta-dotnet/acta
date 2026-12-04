@@ -8,8 +8,8 @@ public interface ITenants
 {
     /// <summary>
     /// Register a tenant by <paramref name="tenantName"/>, a kebab-case name folded to lowercase, and return its stable numeric id, insert-or-return-existing:
-    /// a new tenant is created Active with the supplied fields, while an existing name returns its id and leaves the
-    /// row untouched (no status, field, or version change). Status changes go through <see cref="SuspendAsync"/> and
+    /// a new tenant is created Active with the supplied fields and answers applied, while an existing name answers
+    /// already-in-state with its id and leaves the row untouched (no status, field, or version change). Status changes go through <see cref="SuspendAsync"/> and
     /// <see cref="ResumeAsync"/>, field edits through <see cref="UpdateAsync"/>. <paramref name="displayName"/> is the
     /// human label for dashboards; null keeps the column empty and dashboards fall back to the name.
     /// </summary>

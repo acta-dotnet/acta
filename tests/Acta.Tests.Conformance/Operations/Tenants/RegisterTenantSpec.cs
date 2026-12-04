@@ -7,15 +7,15 @@ namespace Acta.Tests.Conformance.Operations.Tenants;
 
 /// <summary>
 /// Conformance for tenant registration: <c>register_tenant</c> inserts a new Active tenant by key and
-/// returns its DB-assigned id, and on an existing key returns the same id while leaving the stored
-/// status, metadata, and version untouched. Status changes belong to suspend/resume, metadata to the
+/// answers applied with its DB-assigned id, and on an existing key answers already-in-state with the same id while
+/// leaving the stored status, metadata, and version untouched. Status changes belong to suspend/resume, metadata to the
 /// version-guarded metadata update.
 /// </summary>
 [ConformanceSpec(
     "register-tenant.insert-or-get",
     "Tenant registration inserts a new Active tenant or returns the existing row",
     Area = "Catalog",
-    Contract = "Registering a new tenant inserts it Active and returns a new id, and re-registering returns the same id without changing status, metadata, or version."
+    Contract = "Registering a new tenant inserts it Active and answers applied, and re-registering answers already-in-state with the same id and leaves its row untouched."
 )]
 public sealed class RegisterTenantSpec : ActaStorageTestBase<ConformanceFixture>
 {
@@ -38,6 +38,7 @@ public sealed class RegisterTenantSpec : ActaStorageTestBase<ConformanceFixture>
         var id = registered.TenantId;
 
         Assert.True(id > 0);
+        Assert.Equal(ControlAction.Applied, registered.Action);
         Assert.Equal(canonical, registered.TenantName); // the response names the tenant by its folded name
         var row = await ReadAsync(canonical, ct); // the stored name is the folded form
         Assert.NotNull(row);
@@ -47,16 +48,16 @@ public sealed class RegisterTenantSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(TenantStatusCode.Active, row.Status);
     }
 
-    [Fact(DisplayName = "Re-registering the same key returns the same id (idempotent)")]
+    [Fact(DisplayName = "Re-registering the same key answers already-in-state with the same id (idempotent)")]
     public async Task Duplicate_key_is_idempotent()
     {
         var ct = TestContext.Current.CancellationToken;
         var key = Unique("tenant-dup");
 
-        var first = (await Tenants().RegisterAsync(key, null, null, ct)).TenantId;
-        var second = (await Tenants().RegisterAsync(key, null, null, ct)).TenantId;
+        var first = await Tenants().RegisterAsync(key, null, null, ct);
+        var second = await Tenants().RegisterAsync(key, null, null, ct);
 
-        Assert.Equal(first, second);
+        Assert.Equal(first with { Action = ControlAction.AlreadyInState }, second);
     }
 
     [Fact(DisplayName = "Re-registering an existing key leaves metadata and version untouched")]
@@ -99,7 +100,7 @@ public sealed class RegisterTenantSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(suspended!.Version, after.Version);
     }
 
-    [Fact(DisplayName = "Concurrent same-key registrations all return the same id")]
+    [Fact(DisplayName = "Concurrent same-key registrations all return the same id, and one of them created the tenant")]
     public async Task Concurrent_registration_converges()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -107,10 +108,12 @@ public sealed class RegisterTenantSpec : ActaStorageTestBase<ConformanceFixture>
 
         // Overlapping insert-or-get calls must all converge on the winner's row; a losing arm
         // returning no row (or a different id) is the failure mode this pins per provider.
-        var ids = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Tenants().RegisterAsync(key, null, null, ct)));
+        var registered = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Tenants().RegisterAsync(key, null, null, ct)));
 
-        Assert.True(ids[0].TenantId > 0);
-        Assert.All(ids, id => Assert.Equal(ids[0], id));
+        Assert.True(registered[0].TenantId > 0);
+        Assert.All(registered, one => Assert.Equal(registered[0].TenantId, one.TenantId));
+        Assert.Single(registered, one => one.Action == ControlAction.Applied);
+        Assert.Equal(7, registered.Count(one => one.Action == ControlAction.AlreadyInState));
     }
 
     [Fact(DisplayName = "Registering with a display name reads it back")]

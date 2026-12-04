@@ -30,7 +30,7 @@ public enum ControlAction : byte
     [JsonStringEnumMemberName("version-conflict")]
     VersionConflict = 5,
 
-    /// <summary>The target was already in the requested state, so nothing was written; <c>Version</c> is the current version. Answered by the tenant and namespace suspend and resume verbs, a pause of a paused job, a cancel of a cancelled job, a calendar draft equal to its family's latest version, a publication of the current calendar version, and a signal raised again with the value it holds.</summary>
+    /// <summary>The target was already in the requested state, so no row changed; a response that carries <c>Version</c> holds the current one. Answered by the tenant and namespace suspend and resume verbs, a pause of a paused job, a cancel of a cancelled job, a calendar draft equal to its family's latest version, a publication of the current calendar version, a signal raised again with the value it holds, and a registration of a tenant that was there.</summary>
     [JsonStringEnumMemberName("already-in-state")]
     AlreadyInState = 6,
 }

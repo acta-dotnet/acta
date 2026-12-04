@@ -320,7 +320,9 @@ edited. Every applied transition is audited on the events timeline in the admin 
 `sys` namespace, namespace events on the namespace itself.
 
 A tenant is registered with `ITenants.RegisterAsync(tenantName, displayName, description)` or
-`POST /tenants`; an enqueue that names an unregistered tenant is refused.
+`POST /tenants`; an enqueue that names an unregistered tenant is refused. Registering a name again leaves
+the tenant as it is: the answer is 200 both times, and its `action` is `applied` for a tenant the call
+created and `already-in-state` for one that was there.
 
 Over HTTP the same verbs are control-gated (`EnableControls` + confirmation):
 `POST /tenants`, `POST /tenants/{tenantName}/suspend|resume`, `PUT /tenants/{tenantName}`, `POST /namespaces/{name}/suspend|resume`,

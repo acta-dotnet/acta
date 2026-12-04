@@ -64,9 +64,8 @@ internal static class RegisterTenantEndpoint
                 }
             })
             .WithMetadata(new ActaOperationAttribute("registerTenant", ActaPermissions.Admin))
-            // RegisterAsync is insert-or-get, and it succeeds either way without saying which, so this
-            // cannot claim 201. An idempotent upsert answering 200 with the canonical key is
-            // the accurate shape.
+            // RegisterAsync is insert-or-get and succeeds either way, so the status is 200 for both and the
+            // body's action says which: applied for a tenant it created, already-in-state for one that was there.
             .WithSummary("Register a tenant, or return the existing one")
             // The body is read manually rather than bound, so the document only learns its shape here.
             .AcceptsJson<RegisterTenantRequest>()

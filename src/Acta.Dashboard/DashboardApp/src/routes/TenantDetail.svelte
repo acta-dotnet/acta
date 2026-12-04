@@ -103,7 +103,10 @@
     try {
       const result = await registerTenant(newName, newDisplayName, newDescription);
       createdName = result.tenantName;
-      registerMessage = `Tenant ${result.tenantName} registered.`;
+      registerMessage =
+        result.action === 'already-in-state'
+          ? `Tenant ${result.tenantName} was already registered. Nothing changed.`
+          : `Tenant ${result.tenantName} registered.`;
       registerMessageKind = 'ok';
       newName = '';
       newDisplayName = '';

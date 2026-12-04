@@ -52,8 +52,8 @@ public sealed class ControlContractTests
 
     /// <summary>
     /// One row: a real request, the outcome it stages, and the (status, type) pair the endpoint has
-    /// to declare for it. <paramref name="Action"/> is null for the two verbs whose response is not
-    /// an action envelope (tenant registration answers with the canonical key).
+    /// to declare for it. <paramref name="Action"/> is null for the read whose response carries no
+    /// action (the input template).
     /// </summary>
     private sealed record Case(
         string Family,
@@ -629,22 +629,24 @@ public sealed class ControlContractTests
         int? version = null
     ) => new(family, route, method, outcome, path, status, declared, action, body, version);
 
-    // Registration is insert-or-get and answers with the canonical key rather than an action, so this
-    // row asserts the shape and leaves the action unchecked.
-    private static IEnumerable<Case> TenantRegistration() =>
-        [
+    // Registration is insert-or-get: 200 either way, and the action says whether this call created the tenant.
+    private static IEnumerable<Case> TenantRegistration()
+    {
+        static Case Row(string outcome, string tenantName, string action) =>
             new(
                 "tenants",
                 "/tenants",
                 "POST",
-                "registered",
+                outcome,
                 "/tenants",
                 StatusCodes.Status200OK,
                 typeof(RegisterTenantResponse),
-                null,
-                new { tenantName = "cust-002" }
-            ),
-        ];
+                action,
+                new { tenantName }
+            );
+
+        return [Row("registered", "cust-002", "applied"), Row("already-registered", "cust-001", "already-in-state")];
+    }
 
     // Every taggable entity carries the same two mutations answering the same two ways, so the target
     // is the only thing that varies across the fourteen tag routes.

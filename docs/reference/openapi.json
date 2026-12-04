@@ -4553,7 +4553,8 @@
                 "examples": {
                   "registerTenant": {
                     "value": {
-                      "tenantName": "cust-002"
+                      "tenantName": "cust-002",
+                      "action": "applied"
                     }
                   }
                 }
@@ -21699,13 +21700,18 @@
       },
       "RegisterTenantResponse": {
         "required": [
-          "tenantName"
+          "tenantName",
+          "action"
         ],
         "type": "object",
         "properties": {
           "tenantName": {
             "type": "string",
             "description": "The tenant's name."
+          },
+          "action": {
+            "description": "What the call did: applied, when it created the tenant; or already-in-state, when the tenant was there.",
+            "$ref": "#/components/schemas/ControlAction"
           }
         },
         "description": "The tenant a registration created or found, by the name every other call and route addresses it with."

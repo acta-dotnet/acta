@@ -509,7 +509,8 @@ takes a new one.
 ## Tenants
 
 - A tenant names who a job is about, a customer such as `acme-corp`; the namespace names who runs it. Register one
-  with `await jobs.Tenants.RegisterAsync("acme-corp", ct: ct)`, enqueue with `o => o.TenantName("acme-corp")`, and the
+  with `await jobs.Tenants.RegisterAsync("acme-corp", ct: ct)` (a repeat changes nothing; the answer's `Action` is
+  `Applied` for a tenant the call created, `AlreadyInState` for one that was there), enqueue with `o => o.TenantName("acme-corp")`, and the
   handler reads `ctx.TenantName`. A child inherits its parent's tenant; naming another takes `overrideParent: true`.
 - `[Job("bill-tenant", TenantRequirement = TenantRequirementCode.Required)]` refuses an enqueue without a tenant, and
   `Forbidden` one with a tenant.
