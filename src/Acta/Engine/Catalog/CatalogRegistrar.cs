@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Data.Common;
+using System.Text;
 using Microsoft.Extensions.Options;
 
 namespace Acta;
@@ -183,8 +184,8 @@ internal sealed class CatalogRegistrar(
     /// Fail fast on an unresolvable schedule timezone before any catalog write. A bad identifier
     /// would otherwise surface deep in the claim and fire path. This applies to every schedule that
     /// reads its zone: a cron, and any schedule held to an availability calendar's windows. An
-    /// interval on its own ignores zones by design. Operator overrides applied through SQL
-    /// templates remain the operator's responsibility.
+    /// interval on its own ignores zones by design, and its id is held to ASCII only. Operator overrides
+    /// applied through SQL templates remain the operator's responsibility.
     /// </summary>
     internal static void ValidateScheduleTimeZones(ImmutableArray<JobDescriptor> descriptors)
     {
@@ -197,6 +198,15 @@ internal sealed class CatalogRegistrar(
 
             foreach (var schedule in descriptor.Schedules)
             {
+                // The column is ASCII, and a firing's envelope carries the id through SQL as ASCII text.
+                if (schedule.TimeZoneId is { } id && !Ascii.IsValid(id))
+                {
+                    throw new InvalidOperationException(
+                        $"Job '{descriptor.JobName}' schedule '{schedule.ScheduleName}' declares TimeZoneId '{id}', "
+                            + "which holds a character outside ASCII. No time zone id does."
+                    );
+                }
+
                 var readsZone = schedule.ExpressionKind == ScheduleExpressionKindCode.Cron || schedule.AvailabilityCalendarName is not null;
                 if (!readsZone || string.IsNullOrWhiteSpace(schedule.TimeZoneId))
                 {

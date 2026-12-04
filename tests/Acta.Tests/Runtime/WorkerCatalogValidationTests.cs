@@ -194,6 +194,23 @@ public sealed class WorkerCatalogValidationTests
     }
 
     [Fact]
+    public void A_zone_id_outside_ascii_fails_startup_on_an_interval_too()
+    {
+        var every = Hourly("year-end", "push") with
+        {
+            ExpressionKind = ScheduleExpressionKindCode.Interval,
+            Expression = "PT5M",
+            TimeZoneId = "Café",
+        };
+        var built = Descriptor("year-end", typeof(HandlerA)) with { Schedules = [every] };
+
+        var ex = Assert.Throws<InvalidOperationException>(() => CatalogRegistrar.ValidateScheduleTimeZones([built]));
+
+        Assert.Contains("'push'", ex.Message);
+        Assert.Contains("outside ASCII", ex.Message);
+    }
+
+    [Fact]
     public void A_hand_built_schedule_bound_that_is_not_utc_fails_startup()
     {
         var local = new DateTime(2027, 12, 1, 0, 0, 0, DateTimeKind.Local);

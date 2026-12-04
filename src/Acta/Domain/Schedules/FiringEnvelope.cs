@@ -8,8 +8,8 @@ namespace Acta;
 /// What an admission froze for one firing, stored as the <c>sys.firing</c> checkpoint's JSON value: the firing's
 /// id, how it was admitted, and every contributing schedule as the handler reads it, in name order. Immutable while
 /// the firing is outstanding; the checkpoint's status is the settlement. Pure ASCII by construction (names are dotted
-/// kebab, a zone id is stored in an ASCII column, the rest are ids and instants), which is what lets the SQL store it as
-/// UTF-8 bytes without a conversion step.
+/// kebab, a zone id is held to ASCII when its schedule registers, the rest are ids and instants), which is what lets
+/// the SQL store it as UTF-8 bytes without a conversion step.
 /// </summary>
 internal sealed record FiringEnvelope(Guid FiringId, string Kind, DateTime AdmittedAtUtc, IReadOnlyList<TriggeringSchedule> Contributors)
 {
