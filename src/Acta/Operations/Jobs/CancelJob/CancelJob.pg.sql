@@ -165,16 +165,16 @@ WITH promoted AS (
 SELECT
 FROM set_config('acta.cancel_job_promoted', (EXISTS (SELECT 1 FROM promoted))::text, true);
 
--- An executing job's attempt yields first, then the job is cancelled. The attempt's details lead with its outcome,
--- then the cancel's own: the writer's payload is a compact JSON object, so its members follow the outcome once its
--- opening brace is dropped.
+-- An executing job's attempt yields first, then the job is cancelled; the cancel's sentence is on the job's event
+-- alone. The attempt's details lead with its outcome, then the cancel's own: the writer's payload is a compact JSON
+-- object, so its members follow the outcome once its opening brace is dropped.
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
     worker_id,
     entity_code, entity_id,
     definition_id, tenant_id, lineage_root_job_id,
     execution_number,
-    event_message, actor, details_format_id, details
+    actor, details_format_id, details
 )
 SELECT
     12 /* EventCode.JobExecutionYielded */, now(), j.namespace_id,
@@ -182,7 +182,7 @@ SELECT
     4 /* EntityCode.Job */, @p_job_id,
     j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, @p_job_id),
     s.execution_number,
-    @p_event_message, @p_actor, 1 /* JobPayloadFormat.Json */,
+    @p_actor, 1 /* JobPayloadFormat.Json */,
     CASE
         WHEN @p_details IS NULL THEN convert_to('{"outcome":"cancelled"}', 'UTF8')
         ELSE convert_to('{"outcome":"cancelled",', 'UTF8') || substring(@p_details FROM 2)

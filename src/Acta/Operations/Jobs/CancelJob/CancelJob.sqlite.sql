@@ -31,9 +31,9 @@ FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE j.job_id = @p_job_id;
 
--- An executing job's attempt yields first, then the job is cancelled. The attempt's details lead with its outcome,
--- then the cancel's own: the writer's payload is a compact JSON object, so its members follow the outcome once its
--- opening brace is dropped.
+-- An executing job's attempt yields first, then the job is cancelled; the cancel's sentence is on the job's event
+-- alone. The attempt's details lead with its outcome, then the cancel's own: the writer's payload is a compact JSON
+-- object, so its members follow the outcome once its opening brace is dropped.
 INSERT INTO {{schema}}.events (
     event_code,
     created_at_utc,
@@ -45,7 +45,6 @@ INSERT INTO {{schema}}.events (
     tenant_id,
     lineage_root_job_id,
     execution_number,
-    event_message,
     actor,
     details_format_id,
     details)
@@ -60,7 +59,6 @@ SELECT
     j.tenant_id,
     COALESCE(j.lineage_root_job_id, j.job_id),
     r.execution_number,
-    @p_event_message,
     @p_actor,
     1 /* JobPayloadFormat.Json */,
     CAST(CASE

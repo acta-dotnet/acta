@@ -57,13 +57,27 @@ function outcomeOf(eventCode: string, yielded: string | undefined): ExecutionOut
   return (yielded !== undefined && YIELD_OUTCOMES.get(yielded)) || 'unknown';
 }
 
+// The order two events were written in: by time, then by event id at one stamp.
+function byWriteOrder(a: EventItem, b: EventItem): number {
+  return Date.parse(a.createdAtUtc) - Date.parse(b.createdAtUtc) || compareEventIds(a.eventId, b.eventId);
+}
+
+// A yield carries no sentence. The job's event written with it does: it is named for the yield's outcome, carries
+// the attempt's number, and is the first such after the yield, since a later control can write another.
+function parkSentence(events: EventItem[], yielded: EventItem, outcome: string | undefined): string | null {
+  const said = events
+    .filter((e) => e.eventCode === `job.${outcome}` && e.executionNumber === yielded.executionNumber && byWriteOrder(e, yielded) > 0)
+    .sort(byWriteOrder)[0];
+  return said?.message ?? null;
+}
+
 export function deriveExecutions(events: EventItem[]): ExecutionSummary[] {
-  // Defensive against replays: the latest closing event of an execution wins, by its time, then by event id at one stamp.
+  // Defensive against replays: the latest closing event of an execution wins.
   const closing = new Map<number, EventItem>();
   for (const event of events) {
     if (!CLOSING_CODES.has(event.eventCode) || event.executionNumber == null) continue;
     const seen = closing.get(event.executionNumber);
-    if (!seen || (Date.parse(event.createdAtUtc) - Date.parse(seen.createdAtUtc) || compareEventIds(event.eventId, seen.eventId)) > 0) {
+    if (!seen || byWriteOrder(event, seen) > 0) {
       closing.set(event.executionNumber, event);
     }
   }
@@ -80,7 +94,7 @@ export function deriveExecutions(events: EventItem[]): ExecutionSummary[] {
       workerRef: end.workerRef,
       outcome,
       reason: facts.reason ?? null,
-      message: end.message,
+      message: end.eventCode === 'job.execution-yielded' ? parkSentence(events, end, facts.outcome) : end.message,
     };
   });
 

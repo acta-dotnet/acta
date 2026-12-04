@@ -268,7 +268,8 @@ SELECT
     x.event_code, (SELECT now_utc FROM temp._ces_done LIMIT 1), x.namespace_id, 4 /* EntityCode.Job */, x.job_id,
     x.definition_id, x.tenant_id, COALESCE(x.lineage_root_job_id, x.job_id), @p_leased_by_worker_id, x.execution_number,
     x.duration_ms, x.wait_ms,
-    x.event_message,
+    -- A yield carries no sentence: the job's event below says what the job did.
+    CASE WHEN x.event_code <> 12 /* EventCode.JobExecutionYielded */ THEN x.event_message END,
     CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
     CAST(x.details AS BLOB)
 FROM (

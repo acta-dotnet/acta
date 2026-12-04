@@ -98,12 +98,13 @@ public sealed class UnsupportedDefinitionClaimSpec : ActaRuntimeTestBase<Conform
         var yielded = await ReadSingleEventAsync(audited.JobId, EventCode.JobExecutionYielded, ct);
         Assert.Equal("rescheduled", EventDetail(yielded, "outcome"));
 
-        // No reason describes a worker declining a claim, so none is written; the message tells the operator-readable
-        // story with no id in it, and the event row names the definition whose handler is missing.
+        // No reason describes a worker declining a claim, so none is written; the job's event tells the
+        // operator-readable story with no id in it, and the event row names the definition whose handler is missing.
         Assert.Null(EventDetail(yielded, "reason"));
+        Assert.Null(yielded.EventMessage);
         Assert.Equal(
             "No handler for the job's definition in this deployment; returned to Ready for a worker that has one.",
-            yielded.EventMessage
+            (await ReadSingleEventAsync(audited.JobId, EventCode.JobRescheduled, ct)).EventMessage
         );
         Assert.Equal((await ReadJobAsync(audited.JobId, ct)).DefinitionId, yielded.DefinitionId);
 

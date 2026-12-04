@@ -114,16 +114,16 @@ public sealed class ClaimAndControlRaceChaosSpec : ActaRuntimeTestBase<Conforman
         Assert.Equal(JobStatusCode.Cancelled, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
 
         // --- 3. Timeline: the attempt yielded as cancelled and the job-cancelled event, both written by the cancel.
-        // cancel_job ends the executing attempt before it writes JobCancelled, so both are deterministic here, and the
-        // yield carries the cancel's attempt, message and actor. Written in one transaction, the two carry no order.
+        // cancel_job ends the executing attempt before it writes JobCancelled, so both are deterministic here. The
+        // yield carries the cancel's attempt and actor, and the sentence is the job's event's alone. Written in one
+        // transaction, the two carry no order.
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);
         var yielded = Assert.Single(events, e => e.EventCode == EventCode.JobExecutionYielded);
         Assert.Equal("cancelled", yielded.Outcome);
         var cancelled = Assert.Single(events, e => e.EventCode == EventCode.JobCancelled);
-        Assert.Equal(
-            (cancelled.ExecutionNumber, cancelled.Message, cancelled.Actor),
-            (yielded.ExecutionNumber, yielded.Message, yielded.Actor)
-        );
+        Assert.Equal((cancelled.ExecutionNumber, cancelled.Actor), (yielded.ExecutionNumber, yielded.Actor));
+        Assert.NotNull(cancelled.Message);
+        Assert.Null(yielded.Message);
     }
 
     [Fact(DisplayName = "Resume after pause returns to Ready")]

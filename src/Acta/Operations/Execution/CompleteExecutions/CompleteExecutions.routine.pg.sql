@@ -310,7 +310,8 @@ BEGIN
         4 /* EntityCode.Job */, r.job_id,
         j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, r.job_id),
         p_leased_by_worker_id, r.execution_number, c.duration_ms, c.wait_ms,
-        c.event_message,
+        -- A yield carries no sentence: the job's event below says what the job did.
+        CASE WHEN c.event_code <> 12 /* EventCode.JobExecutionYielded */ THEN c.event_message END,
         CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
         convert_to(x.details, 'UTF8')
     FROM unnest(

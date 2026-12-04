@@ -17,7 +17,16 @@ namespace Acta.Tests.Conformance.Scenarios;
     Area = "Control",
     Contract = "Handler control verbs and non-retryable exceptions finalize the attempt without returning to user code, budget untouched and no result written."
 )]
-[Deploys("job-handler-cancel", "job-handler-fail", "job-handler-pause", "job-throw-not-implemented", "missing-service-probe")]
+[Deploys(
+    "job-handler-cancel",
+    "job-handler-fail",
+    "job-handler-pause",
+    "job-reschedule-delay",
+    "job-sleep-basic",
+    "job-throw-not-implemented",
+    "job-wait-signal",
+    "missing-service-probe"
+)]
 public sealed class HandlerControlSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<HandlerControlSpec>>
 {
     [Fact(
@@ -156,6 +165,23 @@ public sealed class HandlerControlSpec : ActaRuntimeTestBase<ConformanceFixture,
         // whenever the test happens to straddle the slot's cron boundary.
         Assert.Equal(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(TestNamespace, enqueued.JobId, ct));
         Assert.Equal(JobStatusCode.Paused, (await ReadJobAsync(enqueued.JobId, ct)).Status);
+    }
+
+    [Theory(DisplayName = "A park's sentence is on the job's event, and the attempt that yielded carries none")]
+    [InlineData("job-reschedule-delay", EventCode.JobRescheduled, "cooldown")]
+    [InlineData("job-sleep-basic", EventCode.JobSlept, "waiting")]
+    [InlineData("job-wait-signal", EventCode.JobSuspended, "Signal 'go' pending.")]
+    [InlineData("job-handler-pause", EventCode.JobPaused, "awaiting manual review")]
+    [InlineData("job-handler-cancel", EventCode.JobCancelled, "duplicate request")]
+    public async Task A_parks_sentence_is_on_the_jobs_event(string job, EventCode parked, string sentence)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, job, JobPayload.None), ct);
+
+        await Runtime.RunOnceAsync(enqueued, ct);
+
+        Assert.Equal(sentence, (await ReadSingleEventAsync(enqueued.JobId, parked, ct)).EventMessage);
+        Assert.Null((await ReadSingleEventAsync(enqueued.JobId, EventCode.JobExecutionYielded, ct)).EventMessage);
     }
 
     [Fact(DisplayName = "A handler-paused job resumes to Ready via external control")]

@@ -1499,7 +1499,8 @@ BEGIN
             4 /* EntityCode.Job */, d.job_id,
             j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, d.job_id),
             @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
-            c.event_message,
+            -- A yield carries no sentence: the job's event below says what the job did.
+            CASE WHEN c.event_code <> 12 /* EventCode.JobExecutionYielded */ THEN c.event_message END,
             CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
             CAST(x.details AS VARBINARY(MAX))
         FROM @done d
@@ -5114,7 +5115,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261204065509_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261204073350_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261204065509_init', {{content_hash}});
+VALUES ('M20261204073350_init', {{content_hash}});
 GO

@@ -303,7 +303,7 @@ BEGIN TRY
                 WHERE
                     f.entity_code = 4 /* EntityCode.Job */
                     AND f.entity_id = @p_job_id
-                    AND f.event_code IN (12 /* EventCode.JobExecutionYielded */, 13 /* EventCode.JobFailed */, 8 /* EventCode.JobCancelled */)
+                    AND f.event_code IN (13 /* EventCode.JobFailed */, 8 /* EventCode.JobCancelled */)
                     AND f.execution_number = r.execution_number
                     -- Read as UTF-8, as jobs_view reads a payload: in a multi-byte code page another fact's text can end the JSON early.
                     AND JSON_VALUE(

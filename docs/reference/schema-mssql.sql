@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261204065509_init has no upgrade path: provision a new one.
+-- init migration other than M20261204073350_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261204065509_init')
+    WHERE name NOT IN ('M20261204073350_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261204065509_init =====
+-- ===== BEGIN M20261204073350_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -1570,7 +1570,8 @@ BEGIN
             4 /* EntityCode.Job */, d.job_id,
             j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, d.job_id),
             @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
-            c.event_message,
+            -- A yield carries no sentence: the job's event below says what the job did.
+            CASE WHEN c.event_code <> 12 /* EventCode.JobExecutionYielded */ THEN c.event_message END,
             CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
             CAST(x.details AS VARBINARY(MAX))
         FROM @done d
@@ -5185,11 +5186,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261204065509_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261204073350_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261204065509_init', NULL);
+VALUES ('M20261204073350_init', NULL);
 GO
--- ===== END M20261204065509_init =====
+-- ===== END M20261204073350_init =====
 GO
 COMMIT TRANSACTION;
 GO

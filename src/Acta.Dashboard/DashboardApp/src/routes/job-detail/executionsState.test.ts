@@ -97,6 +97,21 @@ test('an execution that slept reads Sleeping, and one that waits Waiting', () =>
   assert.deepEqual(runs.map((run) => executionPresentation(run.outcome).label), ['Sleeping', 'Waiting']);
 });
 
+test("a yielded attempt takes its sentence from the job's event written with it, not from a later one", () => {
+  const at = '2026-08-09T10:00:00Z';
+  const runs = deriveExecutions([
+    event({ eventCode: 'job.execution-yielded', executionNumber: 3, createdAtUtc: at, detailsText: '{"outcome":"paused"}' }),
+    event({ eventCode: 'job.paused', executionNumber: 3, createdAtUtc: at, message: 'awaiting manual review' }),
+    event({ eventCode: 'job.resumed', executionNumber: 3, createdAtUtc: '2026-08-09T10:05:00Z' }),
+    event({ eventCode: 'job.paused', executionNumber: 3, createdAtUtc: '2026-08-09T10:06:00Z', message: 'Paused by an operator' }),
+    event({ eventCode: 'job.execution-yielded', executionNumber: 2, createdAtUtc: '2026-08-09T09:00:00Z', detailsText: '{"outcome":"slept"}' }),
+    event({ eventCode: 'job.slept', executionNumber: 2, createdAtUtc: '2026-08-09T09:00:00Z', message: 'waiting' }),
+    // A wait whose signal had already arrived: the job landed Ready and wrote no event of its own.
+    event({ eventCode: 'job.execution-yielded', executionNumber: 1, createdAtUtc: '2026-08-09T08:00:00Z', detailsText: '{"outcome":"suspended"}' }),
+  ]);
+  assert.deepEqual(runs.map((run) => run.message), ['awaiting manual review', 'waiting', null]);
+});
+
 test('a yield whose outcome is missing, unrecognized, or unreadable maps to unknown', () => {
   for (const detailsText of [null, 'not json', '{"outcome":"mystery"}', '{"outcome":"executing"}', '{"outcome":7}']) {
     const runs = deriveExecutions([event({ eventCode: 'job.execution-yielded', detailsText })]);

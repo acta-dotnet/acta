@@ -556,7 +556,7 @@ In production a deploy step applies Acta's migrations, never application startup
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu (ldg_01a1eb6c4f2a7d3e9b815c0f2e7a4d96)
-applied M20261204065509_init to schema acta
+applied M20261204073350_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -1073,8 +1073,8 @@ A worker with no handler for a claimed job returns it to `Ready` with the lease 
 charged and no retry consumed, due again one safety-poll interval later, and stops claiming that
 definition for the rest of its process life; the first hand-back logs a warning naming the job ref
 and definition id, and the rest of the same claimed batch log nothing. Under `Audit` recording the
-hand-back writes one `job.execution-yielded` row that says no handler is deployed, with the definition in its
-`definition_id`; under
+hand-back writes a `job.execution-yielded` row and a `job.rescheduled` row that says no handler is deployed,
+each with the definition in its `definition_id`; under
 `Failures` it writes nothing, because nothing failed. A job whose definition
 no live worker carries sits `Ready` without progressing, and its definition page shows it `Active`
 with queued work and no worker that carries it; the fix is to redeploy a build that carries the

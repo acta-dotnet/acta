@@ -16,7 +16,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261204065509_init has no upgrade path: provision a new one.
+-- init migration other than M20261204073350_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error: psql -v ON_ERROR_STOP=1 (PostgreSQL),
 -- ysqlsh -v ON_ERROR_STOP=1 (YugabyteDB), or cockroach sql --set=errexit=true (CockroachDB).
@@ -56,14 +56,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261204065509_init')
+        WHERE name NOT IN ('M20261204073350_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261204065509_init =====
+-- ===== BEGIN M20261204073350_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -1275,7 +1275,8 @@ BEGIN
         4 /* EntityCode.Job */, r.job_id,
         j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, r.job_id),
         p_leased_by_worker_id, r.execution_number, c.duration_ms, c.wait_ms,
-        c.event_message,
+        -- A yield carries no sentence: the job's event below says what the job did.
+        CASE WHEN c.event_code <> 12 /* EventCode.JobExecutionYielded */ THEN c.event_message END,
         CASE WHEN x.details IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
         convert_to(x.details, 'UTF8')
     FROM unnest(
@@ -4750,10 +4751,10 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261204065509_init', NULL)
+VALUES ('M20261204073350_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261204065509_init =====
+-- ===== END M20261204073350_init =====
 
 COMMIT;
 

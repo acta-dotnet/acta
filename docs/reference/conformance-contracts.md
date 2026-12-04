@@ -861,6 +861,7 @@
   - A handler DI cannot build lands terminal Failed on its first attempt, names the missing service, and raises its final-failure alert
   - Handler cancel lands terminal Cancelled with the matching reason, no result, and a JobCancelled lifecycle event
   - Handler pause holds Paused with a next run, the matching reason, no result, and a JobPaused lifecycle event
+  - A park's sentence is on the job's event, and the attempt that yielded carries none
   - A handler-paused job resumes to Ready via external control
 
 ### A job control verb takes an optional expected version and refuses a stale one.

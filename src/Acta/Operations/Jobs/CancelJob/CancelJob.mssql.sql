@@ -235,9 +235,9 @@ BEGIN TRY
             SET @promoted = @@ROWCOUNT;
         END;
 
-    -- The attempt's details lead with its outcome, then the cancel's own: the writer's payload is a compact
-    -- JSON object, so its members follow the outcome once its opening brace is dropped. Pure ASCII, so
-    -- VARCHAR -> VARBINARY is UTF-8.
+    -- The attempt's event carries no sentence: the cancel's is on the job's event alone. Its details lead with its
+    -- outcome, then the cancel's own: the writer's payload is a compact JSON object, so its members follow the
+    -- outcome once its opening brace is dropped. Pure ASCII, so VARCHAR -> VARBINARY is UTF-8.
     IF @event_recording = 20 /* EventRecordingCode.Audit */ AND @from_status = 50 /* JobStatusCode.Executing */
         BEGIN
             INSERT INTO {{schema}}.events (
@@ -246,7 +246,7 @@ BEGIN TRY
                 entity_code, entity_id,
                 definition_id, tenant_id, lineage_root_job_id,
                 execution_number,
-                event_message, actor, details_format_id, details
+                actor, details_format_id, details
             )
             VALUES (
                 12 /* EventCode.JobExecutionYielded */, @now, @namespace_id,
@@ -254,7 +254,7 @@ BEGIN TRY
                 4 /* EntityCode.Job */, @p_job_id,
                 @definition_id, @tenant_id, COALESCE(@lineage_root_job_id, @p_job_id),
                 @execution_number,
-                @p_event_message, @p_actor, 1 /* JobPayloadFormat.Json */,
+                @p_actor, 1 /* JobPayloadFormat.Json */,
                 CASE
                     WHEN @p_details IS NULL THEN CONVERT(VARBINARY(MAX), '{"outcome":"cancelled"}')
                     ELSE
