@@ -44,6 +44,10 @@ public sealed class ActorOperationsTests
         Assert.Equal(enqueued, rebuilt);
         Assert.Equal(enqueued.GetHashCode(), rebuilt.GetHashCode());
         Assert.NotEqual(enqueued, new JobHandle(new FakeJobs(), 41, FakeJobs.MissingJobRef, EnqueueJobAction.Inserted));
+        // A named ledger hands out its address, and a handle rebuilt from a bare ref is the same job's.
+        var addressed = new JobHandle(new FakeJobs(), 42, new JobRef(FakeJobs.FoundJobRef.Value, "eu"), EnqueueJobAction.Inserted);
+        Assert.Equal(enqueued, addressed);
+        Assert.Equal(enqueued.GetHashCode(), addressed.GetHashCode());
         // A typed handle is another type, so the two compare unequal from either side.
         var typed = new JobHandle<int>(new FakeJobs(), 42, FakeJobs.FoundJobRef, EnqueueJobAction.Inserted);
         Assert.False(enqueued.Equals(typed));

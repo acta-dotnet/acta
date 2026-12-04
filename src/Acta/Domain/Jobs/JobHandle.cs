@@ -43,13 +43,13 @@ public record JobHandle : EnqueueJobResponse
     public Task<ExplainJobResponse?> ExplainAsync(CancellationToken ct = default) => _jobs.ExplainAsync(this, ct);
 
     /// <summary>
-    /// Two handles of one type are equal when they name one job, whichever call answered them and whoever its
-    /// operator is, so a handle keys a dictionary.
+    /// Two handles of one type are equal when they name one job, whichever call answered them, whoever its operator
+    /// is and whether or not its ref carries the ledger's address, so a handle keys a dictionary.
     /// </summary>
-    public virtual bool Equals(JobHandle? other) => other is not null && EqualityContract == other.EqualityContract && JobRef == other.JobRef;
+    public virtual bool Equals(JobHandle? other) => other is not null && EqualityContract == other.EqualityContract && JobRef.Value == other.JobRef.Value;
 
     /// <inheritdoc/>
-    public override int GetHashCode() => JobRef.GetHashCode();
+    public override int GetHashCode() => JobRef.Value.GetHashCode();
 }
 
 /// <summary>

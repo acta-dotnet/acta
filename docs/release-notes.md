@@ -72,7 +72,7 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 
 **Give the request's identity an authentication type if the HTTP API should record its name**: the API records an operator only for an identity a handler authenticated (`IsAuthenticated`). A name on a bare `ClaimsIdentity` was recorded before and is not now.
 
-**Expect two `JobHandle`s of one type on one job to be equal**: equality is by the job's ref, whichever call answered the handle and whoever its operator is, so a handle keys a dictionary. A handle from `jobs.As("alice")` and one from `jobs` differed before.
+**Expect two `JobHandle`s of one type on one job to be equal**: equality is by the job, whichever call answered the handle, whoever its operator is and whether its ref is bare or addressed, so a handle keys a dictionary. A handle from `jobs.As("alice")` and one from `jobs` differed before.
 
 **Declare `Task<JobHandle>` where a method hands on the raw enqueue as a `Task<EnqueueJobResponse>`**: `jobs.EnqueueAsync(request)` answers the `JobHandle` a typed enqueue answers. `EnqueueJobResponse response = await jobs.EnqueueAsync(request)` compiles unchanged, but `Task<EnqueueJobResponse> EnqueueAsync() => jobs.EnqueueAsync(request)` does not, since a task of the handle is not a task of the response.
 
