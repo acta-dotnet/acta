@@ -305,7 +305,10 @@ BEGIN TRY
                     AND f.entity_id = @p_job_id
                     AND f.event_code IN (12 /* EventCode.JobExecutionYielded */, 13 /* EventCode.JobFailed */, 8 /* EventCode.JobCancelled */)
                     AND f.execution_number = r.execution_number
-                    AND JSON_VALUE(CAST(f.details AS varchar(max)), '$.reason') = 'wait-timed-out'
+                    -- Read as UTF-8, as jobs_view reads a payload: in a multi-byte code page another fact's text can end the JSON early.
+                    AND JSON_VALUE(
+                        ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, f.details), '$.reason'
+                    ) = 'wait-timed-out'
                     AND (f.event_message LIKE 'The wait for signal ''%' OR f.event_message LIKE 'Durable wait ''%')
                 ORDER BY f.created_at_utc DESC, f.event_id DESC
             );

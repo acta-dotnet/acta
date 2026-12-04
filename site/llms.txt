@@ -367,7 +367,9 @@ timeout the handler went past stays as it was.
 A signal keeps the value of its first raise: raising it again with the same value answers `AlreadyInState`, after
 the job finished too, and with another value `Rejected` (`Reason` `value-differs`), so a wait that already returned never reads a different value on replay. A raise on a finished job answers `Rejected` with `job-finished`; the reason is in the HTTP 409 body and the CLI's output too.
 The values compare as stored bytes, so keep volatile fields (a timestamp, a per-attempt id) out of a raised value: a
-retry after a lost answer then repeats the same value and answers `AlreadyInState`.
+retry after a lost answer then repeats the same value and answers `AlreadyInState`. Acta's JSON serializer stores
+a value compact, with only the escapes JSON requires (`Vončina's` as written), whatever `Encoder` or `WriteIndented`
+its options carry; naming and converters stay the options' own, so repeat a raise through the same options. A value sent over HTTP or the CLI is stored as sent.
 A second window, or a second value, is a wait under a new name (`"shipped-2"`) or a new job.
 A finished job, or a permanent job between firings, forgets a signal with `jobs.ClearSignalAsync(job, name)`
 (`DELETE /jobs/{jobRef}/signals/{name}`, which has no JSON body and so sends the header `X-Acta-Control: true`;

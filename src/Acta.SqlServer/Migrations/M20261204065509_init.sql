@@ -4801,7 +4801,7 @@ SELECT
     CASE
         WHEN
             c.value_format_id = 1 /* JobPayloadFormat.Json */
-            THEN CAST(c.value AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, c.value)
     END AS value_text,
     c.execution_number,
     c.created_at_utc,
@@ -4925,7 +4925,7 @@ SELECT
     CASE
         WHEN
             e.details_format_id = 1 /* JobPayloadFormat.Json */
-            THEN CAST(e.details AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, e.details)
     END AS details_text
 FROM {{schema}}.events AS e
 JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = e.namespace_id
@@ -4965,10 +4965,12 @@ SELECT
         WHEN 2 /* JobPayloadFormat.Bytes */ THEN 'bytes'
         ELSE CONCAT('custom-', j.input_format_id)
     END AS input_format,
+    -- The bytes are read as UTF-8: they take the type and collation of the typed NULL, where a CAST reads them in the
+    -- database's code page before any collation applies.
     CASE
         WHEN
             j.input_format_id = 1 /* JobPayloadFormat.Json */
-            THEN CAST(j.input AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, j.input)
     END AS input_text,
     CASE r.result_format_id
         WHEN 0 /* JobPayloadFormat.None */ THEN 'none'
@@ -4979,7 +4981,7 @@ SELECT
     CASE
         WHEN
             r.result_format_id = 1 /* JobPayloadFormat.Json */
-            THEN CAST(r.result AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, r.result)
     END AS result_text,
     r.next_run_at_utc,
     r.execution_number,
@@ -5066,7 +5068,7 @@ SELECT
     CASE
         WHEN
             s.result_format_id = 1 /* JobPayloadFormat.Json */
-            THEN CAST(s.result AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, s.result)
     END AS result_text,
     s.started_execution_number,
     s.recorded_execution_number,
@@ -5112,7 +5114,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261204063818_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261204065509_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261204063818_init', {{content_hash}});
+VALUES ('M20261204065509_init', {{content_hash}});
 GO

@@ -26,10 +26,12 @@ SELECT
         WHEN 2 /* JobPayloadFormat.Bytes */ THEN 'bytes'
         ELSE CONCAT('custom-', j.input_format_id)
     END AS input_format,
+    -- The bytes are read as UTF-8: they take the type and collation of the typed NULL, where a CAST reads them in the
+    -- database's code page before any collation applies.
     CASE
         WHEN
             j.input_format_id = 1 /* JobPayloadFormat.Json */
-            THEN CAST(j.input AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, j.input)
     END AS input_text,
     CASE r.result_format_id
         WHEN 0 /* JobPayloadFormat.None */ THEN 'none'
@@ -40,7 +42,7 @@ SELECT
     CASE
         WHEN
             r.result_format_id = 1 /* JobPayloadFormat.Json */
-            THEN CAST(r.result AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, r.result)
     END AS result_text,
     r.next_run_at_utc,
     r.execution_number,

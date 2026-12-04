@@ -78,7 +78,7 @@ internal sealed class ParkOutboxSignalHandler(
         var admission = await AdmitAsync(
             slot.JobId,
             name,
-            JsonSerializer.SerializeToUtf8Bytes(payload, OutboxSignalJsonContext.Default.OutboxSignalPayload),
+            StoredJson.Write(payload, OutboxSignalJsonContext.Default.OutboxSignalPayload),
             nowUtc - options.Value.WorkerDeadAfter,
             ct
         );

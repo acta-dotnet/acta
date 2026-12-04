@@ -4684,5 +4684,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261204063818_init', {{content_hash}})
+VALUES ('M20261204065509_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

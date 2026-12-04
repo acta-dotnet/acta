@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
-using System.Text.Json;
+using System.Text;
 
 namespace Acta;
 
@@ -108,5 +108,5 @@ internal static class OutboxMetaWriter
     public static string? Write(IReadOnlyList<TagInput>? tags) =>
         tags is null || tags.Count == 0
             ? null
-            : JsonSerializer.Serialize(new OutboxMetaJson(tags), OutboxMetaJsonContext.Default.OutboxMetaJson);
+            : Encoding.UTF8.GetString(StoredJson.Write(new OutboxMetaJson(tags), OutboxMetaJsonContext.Default.OutboxMetaJson));
 }

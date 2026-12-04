@@ -556,7 +556,7 @@ In production a deploy step applies Acta's migrations, never application startup
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu (ldg_01a1eb6c4f2a7d3e9b815c0f2e7a4d96)
-applied M20261204063818_init to schema acta
+applied M20261204065509_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -1463,7 +1463,7 @@ SELECT job_id, job_ref, namespace_name, definition_name, job_status, failure_cou
  LIMIT 50;
 ```
 
-`input_text` and `result_text` decode only `json` payloads. Binary and custom
+`input_text` and `result_text` decode only `json` payloads, as UTF-8 on every provider. Binary and custom
 formats stay opaque: the format columns tell you why the text column is `NULL`; inspect those payloads
 through application code.
 

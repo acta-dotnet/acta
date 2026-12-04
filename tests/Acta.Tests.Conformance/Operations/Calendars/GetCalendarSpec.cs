@@ -69,7 +69,9 @@ public sealed class GetCalendarSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Null(await Calendars.GetAsync(new CalendarLookup(TestNamespace, Unique("no-such-calendar")), ct: ct));
     }
 
-    [Fact(DisplayName = "Get answers the definition as the save stored it: compact, its keys in the order sent, its escapes as written")]
+    [Fact(
+        DisplayName = "Get answers the definition as the save stored it: compact, its keys in the order sent, with only the escapes JSON asks for"
+    )]
     public async Task Get_answers_the_definition_as_stored()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -81,10 +83,7 @@ public sealed class GetCalendarSpec : ActaStorageTestBase<ConformanceFixture>
 
         var read = await Calendars.GetAsync(calendar, ct: ct);
 
-        Assert.Equal(
-            """{"timeZone":"UTC","kind":"daily-local-time","description":"Caf\u00E9 \u003Cclosed\u003E","times":["09:00"]}""",
-            read!.Definition
-        );
+        Assert.Equal("""{"timeZone":"UTC","kind":"daily-local-time","description":"Café <closed>","times":["09:00"]}""", read!.Definition);
     }
 
     private static string? Kind(string definition)

@@ -108,6 +108,8 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 - A calendar definition names each problem once: an excluded range with `toUtc` and no `fromUtc` reports `fromUtc: required.` where it reported a format problem, and only an empty list is told to list at least one item: an `instants` list whose items do not read, or an `instants`, `of`, `times` or weekday value that is not a list, no longer also reports `list at least one instant.`, `operand.`, `time.` or `weekday.`
 - On SQLite, an engine older than the supported one is refused before the database file's journal mode changes, so a refused file is left as it was.
 - A `LedgerRef` as a job's whole payload needs no registration when reflection-based serialization is off, as `JobRef`, `WorkerRef` and `AlertRef` already did.
+- Stored JSON keeps text as written. A payload Acta serializes (an input, a result, a step's result, a variable, a signal's value, a calendar's definition, an outbox row's tags) is compact JSON with only the escapes JSON requires: `Vončina's` where it stored `Von\u010Dina\u0027s`. The `Encoder` and `WriteIndented` of your own options no longer reach stored bytes, so two writers that differ only in escaping or indentation raise the same value.
+- On SQL Server, `jobs_view`, `steps_view`, `checkpoints_view` and `events_view` read stored JSON as UTF-8. In a database whose collation is not a UTF-8 one, `input_text`, `result_text`, `value_text` and `details_text` garbled every character outside ASCII.
 
 ## 1.0.0-rc.15
 

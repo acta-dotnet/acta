@@ -88,7 +88,7 @@ internal static partial class CalendarDefinition
     private static byte[] Canonical(JsonElement root)
     {
         var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = false, SkipValidation = true }))
+        using (var writer = new Utf8JsonWriter(buffer, StoredJson.WriterOptions with { SkipValidation = true }))
         {
             writer.WriteStartObject();
             foreach (var member in root.EnumerateObject())

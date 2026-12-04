@@ -18,7 +18,7 @@ SELECT
     CASE
         WHEN
             c.value_format_id = 1 /* JobPayloadFormat.Json */
-            THEN CAST(c.value AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, c.value)
     END AS value_text,
     c.execution_number,
     c.created_at_utc,

@@ -2461,7 +2461,7 @@
 - **Guarantees:**
   - Get shows the latest definition while none is current
   - Get shows the current version by default and a requested one on demand; a version or family it lacks is null
-  - Get answers the definition as the save stored it: compact, its keys in the order sent, its escapes as written
+  - Get answers the definition as the save stored it: compact, its keys in the order sent, with only the escapes JSON asks for
 
 ### Calendar families list by name with their current and latest versions
 - **Contract:** The list answers one item per family by name with its versions and live bound schedules, in one namespace or in all, filtered and paged.
@@ -2969,6 +2969,11 @@
   - An unprovisioned schema is refused as unprovisioned, naming the provisioning script
   - A migration this build ships that the database never applied is refused by name
   - A history carrying migrations this build has never heard of still passes
+
+### Stored JSON reads as it was written
+- **Contract:** A value is stored as compact UTF-8 JSON with only the escapes JSON requires, in every payload column, and the operator views return that text.
+- **Guarantees:**
+  - An input, a variable, a step's result, a signal's value, a note's detail, a result and a default input hold the text as written, and the views read it back
 
 ### A row past a 32-bit version is read, compared and moved like any other
 - **Contract:** A row past a 32-bit version is read, compared and moved like any other, and no verb on it cuts, wraps or refuses the value.

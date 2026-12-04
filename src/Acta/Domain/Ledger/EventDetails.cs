@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Acta;
@@ -11,8 +10,6 @@ namespace Acta;
 /// </summary>
 internal static class EventDetails
 {
-    private static readonly JsonWriterOptions WriterOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-
     /// <summary>The format id a payload from <see cref="Write"/> is stored with: JSON, or none when there is no payload.</summary>
     public static byte FormatId(byte[]? details) => details is null ? JobPayloadFormat.None.Id : JobPayloadFormat.Json.Id;
 
@@ -38,7 +35,7 @@ internal static class EventDetails
         }
 
         using var buffer = new MemoryStream();
-        using (var json = new Utf8JsonWriter(buffer, WriterOptions))
+        using (var json = new Utf8JsonWriter(buffer, StoredJson.WriterOptions))
         {
             json.WriteStartObject();
             foreach (var (name, value) in facts)

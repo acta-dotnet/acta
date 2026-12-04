@@ -6,12 +6,12 @@ using System.Text.Json.Serialization.Metadata;
 namespace Acta;
 
 /// <summary>
-/// Built-in <see cref="IJobPayloadSerializer"/> for <see cref="JobPayloadFormat.Json"/>. Wraps
-/// <see cref="System.Text.Json.JsonSerializer"/> with the framework's <see cref="DefaultJsonOptions"/>:
-/// Web defaults (camelCase property names, case-insensitive reads), enums as camelCase strings,
-/// strict JSON on input, numbers readable from JSON strings. Consumer apps needing
-/// different behavior either supply their own <see cref="JsonSerializerOptions"/> through the
-/// constructor or register a different <see cref="IJobPayloadSerializer"/> for the <c>json</c> format id.
+/// Built-in <see cref="IJobPayloadSerializer"/> for <see cref="JobPayloadFormat.Json"/>: <see cref="System.Text.Json.JsonSerializer"/>
+/// with the framework's <see cref="DefaultJsonOptions"/>, which are Web defaults (camelCase property names, case-insensitive reads),
+/// enums as camelCase strings, strict JSON on input, numbers readable from JSON strings. An app that needs other behavior passes its
+/// own <see cref="JsonSerializerOptions"/> to the constructor or registers another <see cref="IJobPayloadSerializer"/> for the
+/// <c>json</c> format id. A payload is stored compact, with only the escapes JSON asks for: the options'
+/// <see cref="JsonSerializerOptions.Encoder"/> and <see cref="JsonSerializerOptions.WriteIndented"/> do not apply to it.
 /// </summary>
 public sealed class JsonJobPayloadSerializer(JsonSerializerOptions options) : IJobPayloadSerializer
 {
@@ -103,6 +103,8 @@ public sealed class JsonJobPayloadSerializer(JsonSerializerOptions options) : IJ
             // these options into a different baseline see what we depend on).
             PropertyNameCaseInsensitive = true,
             DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+            // The stored form's, so a property's name is written as its value is.
+            Encoder = StoredJson.Encoder,
             Converters =
             {
                 new BareRefJsonConverter<JobRef>(new JobRefJsonConverter(), r => r.Bare),
@@ -132,8 +134,7 @@ public sealed class JsonJobPayloadSerializer(JsonSerializerOptions options) : IJ
     public JobPayload Serialize<T>(T value)
     {
         var typeInfo = (JsonTypeInfo<T>)_options.GetTypeInfo(typeof(T));
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(value, typeInfo);
-        return JobPayload.Trusted(Format, bytes);
+        return JobPayload.Trusted(Format, StoredJson.Write(value, typeInfo));
     }
 
     public T Deserialize<T>(JobPayload payload)

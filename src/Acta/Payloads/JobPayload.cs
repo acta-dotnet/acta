@@ -126,12 +126,13 @@ public readonly struct JobPayload
     /// <summary>
     /// Serializes <paramref name="value"/> with an explicit source-generated <paramref name="typeInfo"/>,
     /// so the payload is built without reflection. The Native-AOT-safe counterpart to
-    /// <see cref="Json{T}(T)"/>; the type info comes from an app-supplied <c>JsonSerializerContext</c>.
+    /// <see cref="Json{T}(T)"/>; the type info comes from an app-supplied <c>JsonSerializerContext</c>. The payload
+    /// is stored in the form <see cref="JsonJobPayloadSerializer"/> names, whatever encoder that context carries.
     /// </summary>
     public static JobPayload Json<T>(T value, JsonTypeInfo<T> typeInfo)
     {
         ArgumentNullException.ThrowIfNull(typeInfo);
-        return Trusted(JobPayloadFormat.Json, JsonSerializer.SerializeToUtf8Bytes(value, typeInfo));
+        return Trusted(JobPayloadFormat.Json, StoredJson.Write(value, typeInfo));
     }
 
     /// <summary>

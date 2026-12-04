@@ -30,7 +30,7 @@ SELECT
     CASE
         WHEN
             e.details_format_id = 1 /* JobPayloadFormat.Json */
-            THEN CAST(e.details AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, e.details)
     END AS details_text
 FROM {{schema}}.events AS e
 JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = e.namespace_id

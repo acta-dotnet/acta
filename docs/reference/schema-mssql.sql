@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261204063818_init has no upgrade path: provision a new one.
+-- init migration other than M20261204065509_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261204063818_init')
+    WHERE name NOT IN ('M20261204065509_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261204063818_init =====
+-- ===== BEGIN M20261204065509_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -4872,7 +4872,7 @@ SELECT
     CASE
         WHEN
             c.value_format_id = 1 /* JobPayloadFormat.Json */
-            THEN CAST(c.value AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, c.value)
     END AS value_text,
     c.execution_number,
     c.created_at_utc,
@@ -4996,7 +4996,7 @@ SELECT
     CASE
         WHEN
             e.details_format_id = 1 /* JobPayloadFormat.Json */
-            THEN CAST(e.details AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, e.details)
     END AS details_text
 FROM acta.events AS e
 JOIN acta.namespaces AS ns ON ns.namespace_id = e.namespace_id
@@ -5036,10 +5036,12 @@ SELECT
         WHEN 2 /* JobPayloadFormat.Bytes */ THEN 'bytes'
         ELSE CONCAT('custom-', j.input_format_id)
     END AS input_format,
+    -- The bytes are read as UTF-8: they take the type and collation of the typed NULL, where a CAST reads them in the
+    -- database's code page before any collation applies.
     CASE
         WHEN
             j.input_format_id = 1 /* JobPayloadFormat.Json */
-            THEN CAST(j.input AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, j.input)
     END AS input_text,
     CASE r.result_format_id
         WHEN 0 /* JobPayloadFormat.None */ THEN 'none'
@@ -5050,7 +5052,7 @@ SELECT
     CASE
         WHEN
             r.result_format_id = 1 /* JobPayloadFormat.Json */
-            THEN CAST(r.result AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, r.result)
     END AS result_text,
     r.next_run_at_utc,
     r.execution_number,
@@ -5137,7 +5139,7 @@ SELECT
     CASE
         WHEN
             s.result_format_id = 1 /* JobPayloadFormat.Json */
-            THEN CAST(s.result AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8
+            THEN ISNULL(CAST(NULL AS VARCHAR(MAX)) COLLATE latin1_general_100_bin2_utf8, s.result)
     END AS result_text,
     s.started_execution_number,
     s.recorded_execution_number,
@@ -5183,11 +5185,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261204063818_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261204065509_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261204063818_init', NULL);
+VALUES ('M20261204065509_init', NULL);
 GO
--- ===== END M20261204063818_init =====
+-- ===== END M20261204065509_init =====
 GO
 COMMIT TRANSACTION;
 GO

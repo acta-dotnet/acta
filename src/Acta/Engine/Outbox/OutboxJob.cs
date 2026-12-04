@@ -156,13 +156,7 @@ internal sealed class OutboxSignalApplier(OutboxOperations.Source source, Outbox
         if (planned is null)
         {
             planned = (await source.ListQuarantinedIdsAsync(new ListQuarantinedOutboxIdsQuery(payload.JobRefs), ct)).JobRefs;
-            var plannedValue = JsonSerializer.SerializeToUtf8Bytes(
-                payload with
-                {
-                    PlannedIds = planned,
-                },
-                OutboxSignalJsonContext.Default.OutboxSignalPayload
-            );
+            var plannedValue = StoredJson.Write(payload with { PlannedIds = planned }, OutboxSignalJsonContext.Default.OutboxSignalPayload);
             if (!(await outbox.PlanOutboxSignalAsync(slotJobId, name, value, plannedValue, ct)).Planned)
             {
                 return 0;
