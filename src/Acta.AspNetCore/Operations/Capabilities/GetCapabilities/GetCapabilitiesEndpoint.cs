@@ -8,10 +8,13 @@ namespace Acta.AspNetCore;
 
 /// <summary>
 /// GET /capabilities: answers <see cref="GetCapabilitiesResponse"/> from this host's options, its provider and the ledger
-/// it holds. It reads no database, so it answers no 503.
+/// it holds. It reads no database, so it answers no 503. It is the one read a named ledger answers with no
+/// <c>X-Acta-Ledger</c> header, since a caller asks it to learn the name.
 /// </summary>
 internal static class GetCapabilitiesEndpoint
 {
+    public const string OperationId = "getCapabilities";
+
     public static void Map(RouteGroupBuilder reads, ActaEndpointOptions options) =>
         reads
             .MapGet("/capabilities", async (HttpContext http, IJobs jobs) =>
@@ -29,13 +32,16 @@ internal static class GetCapabilitiesEndpoint
                     Provider: ProviderCode(jobs.Provider),
                     Schema: schema,
                     ConfirmationHeader: options.ControlConfirmationHeaderName,
-                    // Without RequirePermissions no policy exists to ask, and every route serves whoever reaches it.
-                    Permissions: options.RequirePermissions ? await PermissionFilter.HeldAsync(http) : PermissionFilter.Permissions,
+                    // Without RequirePermissions no policy exists to ask, and every route serves whoever reaches it. With it,
+                    // the answer is what the caller holds on this host's own ledger, whether or not the request named it.
+                    Permissions: options.RequirePermissions
+                        ? await PermissionFilter.HeldAsync(http, jobs.Ledger.Current?.LedgerName, PermissionFilter.Permissions)
+                        : PermissionFilter.Permissions,
                     Ledger: jobs.Ledger.Current
                 );
                 return Results.Json(body, ActaApiJsonContext.Relaxed.GetCapabilitiesResponse);
             })
-            .WithMetadata(new ActaOperationAttribute("getCapabilities", ActaPermissions.Read))
+            .WithMetadata(new ActaOperationAttribute(OperationId, ActaPermissions.Read))
             .WithSummary("Read this host's API capabilities")
             .Produces<GetCapabilitiesResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest);

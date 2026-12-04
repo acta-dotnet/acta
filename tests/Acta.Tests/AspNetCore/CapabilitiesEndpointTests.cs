@@ -55,6 +55,8 @@ public sealed class CapabilitiesEndpointTests
             );
             await LedgerAddressEndpointTests.WithSqliteHostAsync(path, "eu", deploys: false, async client =>
             {
+                // A host that holds no ledger answers to no name; its capabilities are asked with no header.
+                client.DefaultRequestHeaders.Remove("X-Acta-Ledger");
                 Assert.False(await HasRowAsync(path));
                 var body = await CapabilitiesAsync(client);
                 Assert.True(body.ContainsKey("ledger"));

@@ -31,6 +31,7 @@ internal static partial class ActaOpenApiDocument
         ["Events"] = "List the ledger's events, filtered and paged by cursor.",
         ["Overview"] = "Read the ledger's health counters in one call.",
         ["Capabilities"] = "Read what this host's API allows, such as whether controls are enabled.",
+        ["Ledgers"] = "List the ledgers this host answers for: its own, and each one it reaches by that ledger's API.",
     };
 
     // What a status means on a read (a GET) and on a control (any other method), written once per status and route

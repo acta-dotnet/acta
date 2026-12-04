@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
 namespace Acta.AspNetCore;
@@ -74,4 +75,13 @@ public class ActaEndpointOptions
     /// credential as the host's scheme does, which for a cookie scheme is a redirect to its login page.
     /// </summary>
     public Action<RouteGroupBuilder>? ConfigureEndpoints { get; set; }
+
+    /// <summary>
+    /// Called on each request this host sends on to another ledger's API, one an <c>AddLedger</c> line gave a URL with
+    /// <c>UseApi</c>, when its URL, its <c>X-Acta-Ledger</c> header and the caller's <c>Authorization</c> header are set
+    /// and before it is sent. Unset, the caller's <c>Authorization</c> header goes on as it came, and none when the
+    /// caller sent none. Set it where that header is not what the other ledger takes, as behind a cookie sign-in:
+    /// <c>request.Headers.Authorization = new("Bearer", token)</c>.
+    /// </summary>
+    public Func<HttpContext, HttpRequestMessage, Task>? ConfigureLedgerRequest { get; set; }
 }

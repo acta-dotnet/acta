@@ -1,0 +1,328 @@
+using System.Buffers;
+using System.Diagnostics;
+using System.Net;
+using System.Runtime.ExceptionServices;
+using System.Text;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Net.Http.Headers;
+
+namespace Acta.AspNetCore;
+
+/// <summary>
+/// The filter that settles which ledger a request is for, from its <c>X-Acta-Ledger</c> header read once. A request for
+/// this host's own ledger goes on to its route. One for a ledger an <c>AddLedger</c> line gave a URL is sent on to that
+/// ledger's API and answered with its answer. The filter runs last on the reads and after the confirmation on the
+/// controls, so every check this host makes for its own ledger has passed before anything is sent.
+/// </summary>
+internal static class LedgerSender
+{
+    /// <summary>Names the ledger a request is for; on an answer, the ledger this host relayed it from.</summary>
+    public const string LedgerHeader = "X-Acta-Ledger";
+
+    /// <summary>
+    /// Marks a request one host sent on to another. The host that receives it answers for its own ledger or refuses, so
+    /// two hosts that name each other never loop. It grants nothing.
+    /// </summary>
+    public const string ForwardedHeader = "X-Acta-Forwarded";
+
+    // How long a ledger has to start its answer, as HttpClient waits by default. A body is not timed: it is as long as it is.
+    private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(100);
+
+    // One connection pool for the process. No redirect is followed, so a credential goes only to the configured URL. No
+    // cookie is kept between requests, a body is relayed as sent, and no trace header is added, so only the listed
+    // headers leave. A pooled connection is replaced in time to follow a DNS change.
+    private static readonly HttpMessageInvoker Invoker = new(
+        new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            AutomaticDecompression = DecompressionMethods.None,
+            ConnectTimeout = TimeSpan.FromSeconds(5),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            ActivityHeadersPropagator = DistributedContextPropagator.CreateNoOutputPropagator(),
+        }
+    );
+
+    /// <summary>The filter for one mount.</summary>
+    public static Func<EndpointFilterInvocationContext, EndpointFilterDelegate, ValueTask<object?>> Filter(ActaEndpointOptions options) =>
+        async (context, next) => await RouteAsync(context.HttpContext, options) ?? await next(context);
+
+    // Null for this host's own ledger, else the answer.
+    private static async ValueTask<object?> RouteAsync(HttpContext http, ActaEndpointOptions options)
+    {
+        var ledger = http.RequestServices.GetRequiredService<IJobs>().Ledger;
+        var sent = http.Request.Headers[LedgerHeader];
+        if (sent.Count == 0)
+        {
+            // A named ledger answers only a request that names it; the host's own capabilities are asked with no name.
+            var operation = http.GetEndpoint()?.Metadata.GetMetadata<ActaOperationAttribute>()?.OperationId;
+            return ledger.Current?.LedgerName is { } own && operation != GetCapabilitiesEndpoint.OperationId
+                ? Refuse(
+                    $"This host's ledger is '{own}'. Send {LedgerHeader} with the name of the ledger the request is for.",
+                    RouteTable.LedgerRequiredReasonCode
+                )
+                : null;
+        }
+
+        // Exactly one value, compared as written.
+        if (sent is not [{ Length: > 0 } name])
+        {
+            return Refuse($"{LedgerHeader} names one ledger.", reasonCode: null);
+        }
+
+        var found = (await ledger.ListAsync(new ListLedgersQuery(LedgerName: name), http.RequestAborted)).Items;
+        if (found is [{ IsHome: true }])
+        {
+            return null;
+        }
+
+        if (http.Request.Headers.ContainsKey(ForwardedHeader))
+        {
+            return Refuse(
+                $"Another host sent this request on for ledger '{name}', and this host's ledger is not '{name}'. Check the URL "
+                    + "that host has for the ledger.",
+                RouteTable.LedgerMismatchReasonCode
+            );
+        }
+
+        if (found is not [{ ApiUrl: { } url }])
+        {
+            return Refuse(
+                $"This host's ledger is not '{name}', and it has no API URL for a ledger of that name.",
+                RouteTable.LedgerMismatchReasonCode
+            );
+        }
+
+        return Target(http) is var (mount, below)
+            ? await SendAsync(http, options, name, url, mount, below)
+            : Refuse(
+                "The path this host routed is not the request's path as written, so it is not sent on to another ledger.",
+                reasonCode: null
+            );
+    }
+
+    /// <summary>
+    /// The request target as the client wrote it, cut at the version segment: the mount before it and the rest from it on,
+    /// percent-escapes and query kept. Null unless the path as written decodes to the path the server routed, so what is
+    /// sent on names the route this host matched and checked: a dot segment, which the server removes, and a path a
+    /// middleware rewrote are refused.
+    /// </summary>
+    internal static (string Mount, string Below)? Target(HttpContext http)
+    {
+        var request = http.Request;
+        var raw = http.Features.Get<IHttpRequestFeature>()?.RawTarget ?? "";
+
+        // The absolute form names a scheme and a host first, and the path starts at the slash after them.
+        if (raw is not ['/', ..] && raw.IndexOf("://", StringComparison.Ordinal) is > 0 and var scheme)
+        {
+            raw = raw.IndexOf('/', scheme + 3) is >= 0 and var start ? raw[start..] : "/";
+        }
+
+        if (raw.Length == 0)
+        {
+            // A server that keeps no target as written, as the test server, gives the path it routed.
+            raw = request.PathBase.ToUriComponent() + request.Path.ToUriComponent() + request.QueryString.ToUriComponent();
+        }
+
+        var query = raw.IndexOf('?', StringComparison.Ordinal);
+        var path = query < 0 ? raw : raw[..query];
+        if (Decode(path) != request.PathBase.Value + request.Path.Value)
+        {
+            return null;
+        }
+
+        // The version is the last literal of its text in the route's pattern, which holds every group the mount was mapped
+        // in; the path base stands before the pattern, and the empty text before the leading slash before that.
+        var version = ActaEndpointRouteBuilderExtensions.ApiVersionSegment.TrimStart('/');
+        var at =
+            1
+            + request.PathBase.Value!.Count(c => c == '/')
+            + ((RouteEndpoint)http.GetEndpoint()!)
+                .RoutePattern.PathSegments.Select(
+                    (segment, index) => segment.Parts is [RoutePatternLiteralPart literal] && literal.Content == version ? index : -1
+                )
+                .Max();
+        var segments = path.Split('/');
+        return (string.Join('/', segments[..at]), "/" + string.Join('/', segments[at..]) + raw[path.Length..]);
+    }
+
+    // A path as the server decodes it to route: every escape but that of a slash, which stays as written.
+    private static string Decode(string path)
+    {
+        var decoded = new StringBuilder();
+        for (var from = 0; ; )
+        {
+            var slash = path.IndexOf("%2F", from, StringComparison.OrdinalIgnoreCase);
+            decoded.Append(Uri.UnescapeDataString(path[from..(slash < 0 ? path.Length : slash)]));
+            if (slash < 0)
+            {
+                return decoded.ToString();
+            }
+
+            decoded.Append(path, slash, 3);
+            from = slash + 3;
+        }
+    }
+
+    private static async ValueTask<object?> SendAsync(
+        HttpContext http,
+        ActaEndpointOptions options,
+        string name,
+        string url,
+        string mount,
+        string below
+    )
+    {
+        var request = http.Request;
+        var ct = http.RequestAborted;
+
+        // The target is joined as text and sent as written: a canonical form would unescape what a route key escapes.
+        using var message = new HttpRequestMessage(
+            new HttpMethod(request.Method),
+            new Uri(url + below, new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true })
+        );
+
+        // A server that does not say whether a body follows is taken to send one unless it declared none.
+        var hasBody = http.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody ?? request.ContentLength != 0;
+        if (hasBody || request.ContentType is not null)
+        {
+            // A body goes as a stream with the length it declared, chunked when it declared none. A content type with no
+            // body goes with an empty one, so the ledger reads the same confirmation.
+            message.Content = hasBody ? new BodyContent(request.Body) : new ByteArrayContent([]);
+            message.Content.Headers.ContentLength = hasBody ? request.ContentLength : 0;
+            if (request.ContentType is { } contentType)
+            {
+                message.Content.Headers.TryAddWithoutValidation(HeaderNames.ContentType, contentType);
+            }
+        }
+
+        foreach (
+            var header in (string[])[HeaderNames.Accept, HeaderNames.Authorization, LedgerHeader, options.ControlConfirmationHeaderName]
+        )
+        {
+            if (request.Headers.TryGetValue(header, out var values))
+            {
+                message.Headers.TryAddWithoutValidation(header, (IEnumerable<string?>)values);
+            }
+        }
+
+        message.Headers.TryAddWithoutValidation(ForwardedHeader, "1");
+        if (options.ConfigureLedgerRequest is { } configure)
+        {
+            await configure(http, message);
+        }
+
+        HttpResponseMessage answer;
+        using (var waiting = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            waiting.CancelAfter(AnswerTimeout);
+            try
+            {
+                answer = await Invoker.SendAsync(message, waiting.Token);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+            {
+                // The caller's own abort and the caller's own malformed body are not the ledger's failure, and the error
+                // backstop answers each.
+                ct.ThrowIfCancellationRequested();
+                if (ex.InnerException is BadHttpRequestException malformed)
+                {
+                    ExceptionDispatchInfo.Throw(malformed);
+                }
+
+                return Unreachable($"Ledger '{name}' did not answer.");
+            }
+        }
+
+        using (answer)
+        {
+            var status = (int)answer.StatusCode;
+            if (status is 301 or 302 or 303 or 307 or 308)
+            {
+                return Unreachable($"Ledger '{name}' answered with a redirect ({status}), which is not followed.");
+            }
+
+            // Of the ledger's headers these cross, and no other: not its challenge, its cookies or its own relay mark.
+            var response = http.Response;
+            response.StatusCode = status;
+            response.ContentType = answer.Content.Headers.ContentType?.ToString();
+            response.ContentLength = answer.Content.Headers.ContentLength;
+            if (answer.Headers.TryGetValues(RawPayload.FormatHeader, out var format))
+            {
+                response.Headers[RawPayload.FormatHeader] = format.ToArray();
+            }
+
+            // A Location under the ledger's mount is the same route under this host's.
+            var path = new Uri(url).AbsolutePath.TrimEnd('/');
+            if (answer.Headers.Location?.OriginalString is { } location && location.StartsWith(path + "/", StringComparison.Ordinal))
+            {
+                response.Headers.Location = mount + location[path.Length..];
+            }
+
+            response.Headers[LedgerHeader] = name;
+            try
+            {
+                await using var body = await answer.Content.ReadAsStreamAsync(ct);
+                await response.StartAsync(ct);
+                await body.CopyToAsync(response.Body, ct);
+            }
+            catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException)
+            {
+                // The status has gone, so the caller learns of the ledger's failure as a cut connection and reads no short
+                // body as whole. A caller who left gets the same and misses nothing.
+                http.Abort();
+            }
+
+            return Results.Empty;
+        }
+    }
+
+    private static IResult Unreachable(string detail) =>
+        Problem(StatusCodes.Status502BadGateway, "Ledger unreachable.", detail, RouteTable.LedgerUnreachableReasonCode);
+
+    private static IResult Refuse(string detail, string? reasonCode) =>
+        Problem(StatusCodes.Status400BadRequest, "Invalid request.", detail, reasonCode);
+
+    private static IResult Problem(int status, string title, string detail, string? reasonCode) =>
+        Results.Problem(
+            statusCode: status,
+            title: title,
+            detail: detail,
+            extensions: reasonCode is null ? null : new Dictionary<string, object?> { ["reasonCode"] = reasonCode }
+        );
+
+    // The caller's body, written on as it arrives: each read is flushed, so the ledger sees it before the next one comes.
+    private sealed class BodyContent(Stream body) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken)
+        {
+            var buffer = ArrayPool<byte>.Shared.Rent(16 * 1024);
+            try
+            {
+                int read;
+                while ((read = await body.ReadAsync(buffer, cancellationToken)) > 0)
+                {
+                    await stream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    await stream.FlushAsync(cancellationToken);
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
+}

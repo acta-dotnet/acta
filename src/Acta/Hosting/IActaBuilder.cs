@@ -91,9 +91,9 @@ public interface IActaBuilder
     /// Registers a ledger that is not this host's own, under that ledger's name; its workers, deploys and migrations stay
     /// with the application that owns it. <paramref name="configure"/> says how the host reaches it: by its database,
     /// <c>l.UsePostgres(connectionString)</c>, which <see cref="IJobs.For"/> then enqueues into, reads and controls; by
-    /// its HTTP API, <c>l.UseApi("https://us.internal/acta/api")</c>; or both. Nothing connects at startup. A host with a
-    /// <c>UseApi</c> line sets its own <see cref="SqlProviderOptions.LedgerName"/>, and no line carries that name. The
-    /// HTTP API, the CLI and the dashboard serve the host's own ledger alone.
+    /// its HTTP API, <c>l.UseApi("https://us.internal/acta/api")</c>, which the host's own HTTP API sends a request that
+    /// names the ledger on to; or both. Nothing connects at startup. A host with a <c>UseApi</c> line sets its own
+    /// <see cref="SqlProviderOptions.LedgerName"/>, and no line carries that name. The CLI serves the host's own ledger.
     /// </summary>
     IActaBuilder AddLedger(string name, Action<ILedgerBuilder> configure);
 }

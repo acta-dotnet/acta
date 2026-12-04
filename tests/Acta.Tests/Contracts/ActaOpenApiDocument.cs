@@ -611,14 +611,19 @@ internal static partial class ActaOpenApiDocument
             {
                 Type = JsonSchemaType.String,
                 Description =
-                    "Why a call was refused, on the answers that carry it: a refused enqueue's 409 names its reason, and a 400 "
-                    + $"answers {RouteTable.LedgerMismatchReasonCode} for a ref addressed to another ledger.",
+                    "Why a call was refused, on the answers that carry it: a refused enqueue's 409 names its reason; a 400 "
+                    + $"answers {RouteTable.LedgerMismatchReasonCode} for a ref or an {LedgerSender.LedgerHeader} header that "
+                    + $"names a ledger the host does not answer for, and {RouteTable.LedgerRequiredReasonCode} where that "
+                    + $"header is needed and missing; and a 502 answers {RouteTable.LedgerUnreachableReasonCode} when the host "
+                    + "could not reach the ledger named.",
                 Extensions = new Dictionary<string, IOpenApiExtension>(StringComparer.Ordinal)
                 {
                     [KnownValuesExtension] = new JsonNodeExtension(
                         new JsonArray([
                             .. Enum.GetValues<EnqueueRejectionReason>().Select(r => (JsonNode)ReasonCode(r)),
                             RouteTable.LedgerMismatchReasonCode,
+                            RouteTable.LedgerRequiredReasonCode,
+                            RouteTable.LedgerUnreachableReasonCode,
                         ])
                     ),
                 },
@@ -946,7 +951,21 @@ internal static partial class ActaOpenApiDocument
         + "compare against the known values and keep any other value as it is. The document declares no security scheme: "
         + "the host adds its own authentication, which a client sends as the host asks. Each operation names the permission it "
         + "needs in x-acta-permission; where the host turns permission checks on, a call with no credential answers 401, and one "
-        + "whose caller lacks the permission answers 403.";
+        + "whose caller lacks the permission answers 403."
+        + "\n\n"
+        + LedgerRule;
+
+    // The introduction's paragraph on the header that names a request's ledger, which is no parameter of any operation:
+    // a host whose ledger has no name takes none.
+    private const string LedgerRule =
+        $"A host whose ledger has a name answers a request only when its {LedgerSender.LedgerHeader} header names a ledger: the "
+        + "host's own, or one the host reaches by that ledger's API, which it sends the request on to and answers from, with "
+        + $"{LedgerSender.LedgerHeader} on the answer naming the ledger it came from. GET /ledgers lists the names; it and GET "
+        + "/capabilities take no header, and capabilities without one answers for the host's own ledger. Without the header "
+        + $"such a host answers 400 with the reasonCode {RouteTable.LedgerRequiredReasonCode}; for a name it does not answer "
+        + $"for, 400 with {RouteTable.LedgerMismatchReasonCode}; and when it cannot reach the ledger, 502 with "
+        + $"{RouteTable.LedgerUnreachableReasonCode}, which no operation lists. A host whose ledger has no name takes no "
+        + "header, and refuses one.";
 
     // The introduction's paragraph for a mount whose controls require confirmation, naming its header.
     private static string ConfirmationRule(string header) =>

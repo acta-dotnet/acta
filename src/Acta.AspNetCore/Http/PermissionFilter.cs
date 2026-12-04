@@ -116,36 +116,44 @@ internal static class PermissionFilter
     }
 
     /// <summary>
-    /// The permissions whose policy this request's caller satisfies, in declared order, each probed from the principal
-    /// the request carried before its route's check: a policy that names its own schemes replaces the principal, so a
-    /// probe that started from another probe's would answer for a different caller. <c>HttpContext.User</c> is put back
-    /// after each probe.
+    /// Those of <paramref name="permissions"/> whose policy this request's caller satisfies for <paramref name="ledger"/>,
+    /// in the order given. A policy is asked as a request that names the ledger asks it, so the request's
+    /// <c>X-Acta-Ledger</c> header holds that name while it is asked, and no header for a ledger with no name. Each is
+    /// probed from the principal the request carried before its route's check: a policy that names its own schemes
+    /// replaces the principal, so a probe that started from another probe's would answer for a different caller. The
+    /// header and <c>HttpContext.User</c> are put back after.
     /// </summary>
-    public static async Task<IReadOnlyList<string>> HeldAsync(HttpContext http)
+    public static async Task<IReadOnlyList<string>> HeldAsync(HttpContext http, string? ledger, IReadOnlyList<string> permissions)
     {
         var current = http.User;
         var caller = http.Items[CallerKey] as System.Security.Claims.ClaimsPrincipal ?? current;
+        var sent = http.Request.Headers[LedgerSender.LedgerHeader];
+        http.Request.Headers[LedgerSender.LedgerHeader] = ledger;
         var held = new List<string>();
-        foreach (var permission in Permissions)
+        try
         {
-            http.User = caller;
-            try
+            foreach (var permission in permissions)
             {
-                if ((await EvaluateAsync(http, permission)).Authorization.Succeeded)
+                http.User = caller;
+                try
                 {
-                    held.Add(permission);
+                    if ((await EvaluateAsync(http, permission)).Authorization.Succeeded)
+                    {
+                        held.Add(permission);
+                    }
+                }
+                // A policy whose scheme fails to run is not held: its own routes answer that failure, and the other
+                // permissions still answer for the dashboard's gates.
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    // Not held.
                 }
             }
-            // A policy whose scheme fails to run is not held: its own routes answer that failure, and the other
-            // permissions still answer for the dashboard's gates.
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                // Not held.
-            }
-            finally
-            {
-                http.User = current;
-            }
+        }
+        finally
+        {
+            http.User = current;
+            http.Request.Headers[LedgerSender.LedgerHeader] = sent;
         }
 
         return held;

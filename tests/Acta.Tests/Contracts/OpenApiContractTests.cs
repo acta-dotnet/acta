@@ -465,7 +465,8 @@ public sealed partial class OpenApiContractTests
 
     /// <summary>
     /// A problem's reasonCode is a ProblemReasonCode, whose known values are exactly what the server answers: a refused
-    /// enqueue's 409 for each reason, then the 400 of a ref addressed to another ledger.
+    /// enqueue's 409 for each reason, the 400 of a ref addressed to another ledger, the 400 of a named ledger asked with no
+    /// header, and the 502 of a ledger that does not answer.
     /// </summary>
     [Fact]
     public async Task A_problem_writes_its_reason_as_the_document_spells_it()
@@ -495,6 +496,24 @@ public sealed partial class OpenApiContractTests
 
             Assert.Equal(refusal is LedgerMismatchException ? HttpStatusCode.BadRequest : HttpStatusCode.Conflict, response.StatusCode);
             answered.Add(problem["reasonCode"]!.GetValue<string>());
+        }
+
+        // The host's ledger gets a name, and a line whose URL nothing answers at.
+        using var down = new DroppingListener();
+        fakes.Ledger.Current = new GetLedgerResponse("eu", null, null);
+        fakes.Ledger.Lines["us"] = down.Url;
+        foreach (var (ledger, status) in new[] { ((string?)null, HttpStatusCode.BadRequest), ("us", HttpStatusCode.BadGateway) })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/acta/api/v1/jobs");
+            if (ledger is not null)
+            {
+                request.Headers.Add("X-Acta-Ledger", ledger);
+            }
+
+            var response = await client.SendAsync(request, ct);
+
+            Assert.Equal(status, response.StatusCode);
+            answered.Add(JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!["reasonCode"]!.GetValue<string>());
         }
 
         Assert.Equal(
@@ -1288,7 +1307,14 @@ public sealed partial class OpenApiContractTests
         try
         {
             await app.StartAsync(TestContext.Current.CancellationToken);
-            await act(app.GetTestClient());
+            var client = app.GetTestClient();
+            if (ledgerName is not null)
+            {
+                // A named ledger answers a request that names it.
+                client.DefaultRequestHeaders.Add("X-Acta-Ledger", ledgerName);
+            }
+
+            await act(client);
         }
         finally
         {

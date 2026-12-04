@@ -101,6 +101,7 @@ namespace Acta.AspNetCore;
 [JsonSerializable(typeof(ListTagsResponse))]
 [JsonSerializable(typeof(UpsertTagRequest))]
 [JsonSerializable(typeof(GetCapabilitiesResponse))]
+[JsonSerializable(typeof(ListLedgersResponse))]
 [JsonSerializable(typeof(GetJobDetailResponse))]
 [JsonSerializable(typeof(ListJobCheckpointsResponse))]
 [JsonSerializable(typeof(ListJobStepsResponse))]

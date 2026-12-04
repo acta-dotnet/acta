@@ -146,17 +146,27 @@ public static class ActaEndpointRouteBuilderExtensions
             );
         }
 
-        JobsEndpoints.Map(api, controls, options);
-        WorkersEndpoints.Map(api);
-        NamespacesEndpoints.Map(api, controls, options);
-        TenantsEndpoints.Map(api, controls, options);
-        AlertsEndpoints.Map(api, controls, options);
-        OutboxEndpoints.Map(api, controls, options);
-        DefinitionsEndpoints.Map(api, controls, options);
-        SchedulesEndpoints.Map(api, controls, options);
-        CalendarsEndpoints.Map(api, controls, options);
-        LedgerEndpoints.Map(api);
-        GetCapabilitiesEndpoint.Map(api, options);
+        // The reads have an empty-prefix group of their own, so the sender can stand last on them without reaching the
+        // controls, where it stands after the confirmation or the refusal above: a request this host would refuse for
+        // its own ledger is never sent on to another.
+        var sender = LedgerSender.Filter(options);
+        controls.AddEndpointFilter(sender);
+        var reads = api.MapGroup("");
+        reads.AddEndpointFilter(sender);
+
+        JobsEndpoints.Map(reads, controls, options);
+        WorkersEndpoints.Map(reads);
+        NamespacesEndpoints.Map(reads, controls, options);
+        TenantsEndpoints.Map(reads, controls, options);
+        AlertsEndpoints.Map(reads, controls, options);
+        OutboxEndpoints.Map(reads, controls, options);
+        DefinitionsEndpoints.Map(reads, controls, options);
+        SchedulesEndpoints.Map(reads, controls, options);
+        CalendarsEndpoints.Map(reads, controls, options);
+        LedgerEndpoints.Map(reads);
+        GetCapabilitiesEndpoint.Map(reads, options);
+        // About the host, so on the API itself: the sender never sees it.
+        ListLedgersEndpoint.Map(api, options);
     }
 
     private static void EnsureActaApiJsonContext(IEndpointRouteBuilder endpoints)
@@ -170,6 +180,8 @@ public static class ActaEndpointRouteBuilderExtensions
     }
 
     private static readonly string[] SafelistedRequestHeaders = ["Accept", "Accept-Language", "Content-Language", "Content-Type", "Range"];
+
+    private static readonly string[] RoutingHeaders = [LedgerSender.LedgerHeader, LedgerSender.ForwardedHeader];
 
     private static void ValidateOptions(ActaEndpointOptions options)
     {
@@ -185,6 +197,14 @@ public static class ActaEndpointRouteBuilderExtensions
         {
             throw new ArgumentException(
                 $"ActaEndpointOptions.ControlConfirmationHeaderName must name a header a cross-site page cannot send without a preflight; '{header}' is not one.",
+                nameof(options)
+            );
+        }
+
+        if (RoutingHeaders.Contains(header.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException(
+                $"ActaEndpointOptions.ControlConfirmationHeaderName must not be '{header}': that header says which ledger a request is for.",
                 nameof(options)
             );
         }

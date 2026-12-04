@@ -54,6 +54,8 @@ public sealed class ActaEndpointOptionsValidationTests
     [InlineData("rAnGe")]
     [InlineData("")]
     [InlineData("   ")]
+    [InlineData("X-Acta-Ledger")]
+    [InlineData("x-acta-forwarded")]
     public async Task MapActa_rejects_a_confirmation_header_any_page_may_send(string name)
     {
         var thrown = await Assert.ThrowsAsync<ArgumentException>(() =>

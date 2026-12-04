@@ -353,8 +353,17 @@ internal static class RouteTable
     public static IResult BadRequest(string? detail) =>
         Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid request.", detail: detail);
 
-    /// <summary>The reasonCode of a ref addressed to another ledger, which <see cref="ApiFilters.ErrorBackstop"/> answers.</summary>
+    /// <summary>
+    /// The reasonCode of a ref addressed to another ledger, which <see cref="ApiFilters.ErrorBackstop"/> answers, and of a
+    /// request for a ledger this host is not and sends nothing on to, which <see cref="LedgerSender"/> answers.
+    /// </summary>
     public const string LedgerMismatchReasonCode = "ledger-mismatch";
+
+    /// <summary>The reasonCode of a request that names no ledger on a host whose ledger has a name, which <see cref="LedgerSender"/> answers.</summary>
+    public const string LedgerRequiredReasonCode = "ledger-required";
+
+    /// <summary>The reasonCode of the 502 for a ledger this host sent a request on to and got no answer from.</summary>
+    public const string LedgerUnreachableReasonCode = "ledger-unreachable";
 
     /// <summary>
     /// The entity is named at every call site: one shared noun would answer every other route with the wrong one. A job

@@ -11,6 +11,7 @@ class Acta.AspNetCore.ActaEndpointOptions
     System.Boolean RequireControlConfirmation { get;set; }
     System.Boolean RequirePermissions { get;set; }
     System.Boolean UnsafeAllowAnonymousRemoteAccess { get;set; }
+    System.Func<Microsoft.AspNetCore.Http.HttpContext, System.Net.Http.HttpRequestMessage, System.Threading.Tasks.Task>? ConfigureLedgerRequest { get;set; }
     System.Int32 MaxReasonMessageLength { get;set; }
     System.String ControlConfirmationHeaderName { get;set; }
 static class Acta.AspNetCore.ActaEndpointRouteBuilderExtensions

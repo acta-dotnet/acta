@@ -354,7 +354,8 @@ public sealed class LedgerAddressEndpointTests
     /// <summary>
     /// One lifetime of a host over the SQLite file at <paramref name="path"/>. One that <paramref name="deploys"/> migrates
     /// the file as it starts and deploys the test jobs, which gives the database its ledger; one that does not runs no
-    /// worker and starts on the file as it is.
+    /// worker and starts on the file as it is. The client names <paramref name="ledgerName"/> on every request, as a named
+    /// ledger asks.
     /// </summary>
     internal static async Task WithSqliteHostAsync(string path, string? ledgerName, bool deploys, Func<HttpClient, Task> act)
     {
@@ -381,7 +382,13 @@ public sealed class LedgerAddressEndpointTests
         try
         {
             await app.StartAsync(TestContext.Current.CancellationToken);
-            await act(app.GetTestClient());
+            var client = app.GetTestClient();
+            if (ledgerName is not null)
+            {
+                client.DefaultRequestHeaders.Add("X-Acta-Ledger", ledgerName);
+            }
+
+            await act(client);
         }
         finally
         {
