@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseRouteHash } from './router.ts';
-import { routes } from './routes.ts';
+import { onLedger, routes } from './routes.ts';
+import { linkLedger, openLedgers, pageLedger } from './ledger.ts';
 
 const WORKER_REF = 'wrk_01a00839ac007d0897f301df388fb723';
 const ALERT_REF = 'alr_01a0083ad2c8768f88152ef8864d3a8c';
@@ -62,4 +63,42 @@ test('worker links preserve namespace scope', () => {
 
 test('definition links carry the natural key and default their scope to the namespace', () => {
   assert.equal(routes.definition('billing', 'send-invoice'), '#/definitions/billing/send-invoice?ns=billing');
+});
+
+// Last in the file: the page's ledger is module state, and this test leaves it as it found it.
+test('on a host that lists several ledgers every address names one, and an addressed ref names its own', () => {
+  const fleet = [
+    { ledgerName: 'eu', isHome: true },
+    { ledgerName: 'us', isHome: false }
+  ];
+  try {
+    // One ledger, named or not: no address carries a name, and a named one is still what every request names.
+    openLedgers([{ ledgerName: 'eu', isHome: true }], null);
+    assert.equal(pageLedger(), 'eu');
+    assert.equal(routes.jobs({ status: 'failed' }), '#/jobs?status=failed');
+    assert.equal(linkLedger('job_0195c3e8a4f17d2e9b6a51c072c9e1a4@us'), undefined);
+
+    // The address's ledger where the host lists it, else the first listed: the host's own.
+    openLedgers(fleet, 'us');
+    assert.equal(pageLedger(), 'us');
+    openLedgers(fleet, 'zz');
+    assert.equal(pageLedger(), 'eu');
+
+    assert.equal(routes.jobs({ namespace: 'shop', status: 'failed' }), '#/jobs?ledger=eu&ns=shop&status=failed');
+    assert.equal(routes.overview(), '#/?ledger=eu');
+    assert.equal(routes.global(), '#/global');
+    assert.equal(routes.job('job_0195c3e8a4f17d2e9b6a51c072c9e1a4@us'), '#/jobs/job_0195c3e8a4f17d2e9b6a51c072c9e1a4@us?ledger=us');
+    assert.equal(routes.job('job_0195c3e8a4f17d2e9b6a51c072c9e1a4'), '#/jobs/job_0195c3e8a4f17d2e9b6a51c072c9e1a4?ledger=eu');
+    // A namespace is one ledger's: it stays on a link within the page's ledger and is left off a link to another.
+    assert.equal(routes.job('job_0195c3e8a4f17d2e9b6a51c072c9e1a4@eu', { namespace: 'shop' }), '#/jobs/job_0195c3e8a4f17d2e9b6a51c072c9e1a4@eu?ledger=eu&ns=shop');
+    assert.equal(routes.job('job_0195c3e8a4f17d2e9b6a51c072c9e1a4@us', { namespace: 'shop' }), '#/jobs/job_0195c3e8a4f17d2e9b6a51c072c9e1a4@us?ledger=us');
+    // A ref addressed to a ledger the host does not list stays on the page's, which refuses it by name.
+    assert.equal(routes.worker('wrk_0195c3e8a4f17d2e9b6a51c072c9e1a4@zz'), '#/workers/wrk_0195c3e8a4f17d2e9b6a51c072c9e1a4@zz?ledger=eu');
+    assert.equal(onLedger(routes.jobs({ status: 'failed' }), 'us'), '#/jobs?ledger=us&status=failed');
+    assert.equal(onLedger('#/jobs', 'us'), '#/jobs?ledger=us');
+    assert.deepEqual(parseRouteHash('#/global'), { name: 'global' });
+    assert.deepEqual(parseRouteHash('#/jobs?ledger=us'), { name: 'jobs' });
+  } finally {
+    openLedgers([], null);
+  }
 });

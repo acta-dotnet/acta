@@ -331,6 +331,14 @@ async function mockDashboard(
     onInputUpdate?: (body: Record<string, unknown>) => void;
     // Writes made elsewhere: each one moves the job's version, as another operator's update would.
     otherWrites?: { count: number };
+    // The ledgers the host lists; eu alone, its own, unless a test names them. Each other one is reached through it.
+    ledgers?: { ledgerName: string; isHome: boolean }[];
+    // What a listed ledger answers in place of its data, by name.
+    ledgerFaults?: Record<string, 'unreachable' | 'unauthorized' | 'mismatch'>;
+    // Counts a listed ledger's overview answers over the mock's own, by name.
+    overviews?: Record<string, Record<string, number>>;
+    // Sees the ledger each call names, or null, with its path.
+    onLedger?: (asked: string | null, path: string) => void;
   }
 ): Promise<void> {
   let inputUpdates = 0;
@@ -340,10 +348,21 @@ async function mockDashboard(
     const request = route.request();
     const url = new URL(request.url());
     const sent = url.pathname.split('/api/v1/')[1] ?? '';
-    // The mock is the eu ledger, which takes a ref addressed to it as the bare ref, as the server does its own.
-    const path = sent.replace(new RegExp(`(?:@|%40)${ledger}(?=/|$)`, 'g'), '');
-    const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    // The ledger the call names. The mock's own is eu; an answer for any other is relayed, says so in the same header,
+    // and hands out that ledger's addresses.
+    const asked = request.headers()['x-acta-ledger'] ?? null;
+    const relayed: Record<string, string> = asked !== null && asked !== ledger ? { 'X-Acta-Ledger': asked } : {};
+    // A ledger takes a ref addressed to it as the bare ref, as the server does its own.
+    const path = sent.replace(new RegExp(`(?:@|%40)${asked ?? ledger}(?=/|$)`, 'g'), '');
+    const json = (body: unknown, status = 200) =>
+      route.fulfill({
+        status,
+        contentType: 'application/json',
+        headers: relayed,
+        body: JSON.stringify(body).replaceAll(`@${ledger}"`, `@${asked ?? ledger}"`)
+      });
     options.onRequest?.(sent);
+    options.onLedger?.(asked, sent);
     const undeclared = undeclaredQuery(request.method(), path, url);
     if (undeclared) {
       return json({ title: 'Invalid request.', status: 400, detail: `Unknown query parameter '${undeclared}'.` }, 400);
@@ -364,13 +383,35 @@ async function mockDashboard(
       return json({ title: 'Invalid request.', status: 400, detail, reasonCode: 'ledger-mismatch' }, 400);
     }
 
+    // The list is the host's own answer. Every other route but the host's capabilities needs a ledger's name, as on a
+    // host whose ledger has one, and a listed ledger that is in trouble answers its trouble for every route.
+    const listed = options.ledgers ?? [{ ledgerName: ledger, isHome: true }];
+    if (path === 'ledgers') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(paged(listed)) });
+    if (asked === null && path !== 'capabilities') {
+      const detail = `This host's ledger is '${ledger}'. Send X-Acta-Ledger with the name of the ledger the request is for.`;
+      return json({ title: 'Invalid request.', status: 400, detail, reasonCode: 'ledger-required' }, 400);
+    }
+    if (asked !== null && !listed.some((item) => item.ledgerName === asked)) {
+      return json({ title: 'Invalid request.', status: 400, detail: `This host reaches no ledger asked '${asked}'.`, reasonCode: 'ledger-mismatch' }, 400);
+    }
+    const fault = asked === null ? undefined : options.ledgerFaults?.[asked];
+    if (fault === 'unreachable') {
+      const body = { title: 'Ledger unreachable.', status: 502, detail: `Ledger '${asked}' did not answer.`, reasonCode: 'ledger-unreachable' };
+      return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify(body) });
+    }
+    if (fault === 'unauthorized') return route.fulfill({ status: 401, headers: relayed, body: '' });
+    if (fault === 'mismatch') {
+      return json({ title: 'Invalid request.', status: 400, detail: `This database is ledger 'other'.`, reasonCode: 'ledger-mismatch' }, 400);
+    }
+
     if (path === 'capabilities') {
       return json({
         controlsEnabled: options.controls,
         engineVersion: 'test',
         provider: 'mock',
         confirmationHeader: 'X-Acta-Control',
-        permissions: options.permissions ?? ['acta.read', 'acta.enqueue', 'acta.control', 'acta.admin']
+        permissions: options.permissions ?? ['acta.read', 'acta.enqueue', 'acta.control', 'acta.admin'],
+        ledger: { ledgerName: asked ?? ledger, displayName: null, description: null }
       });
     }
     const namespaceRow = (jobNamespace: string) => ({ jobNamespace, status: 'active', ownerTeam: null, description: null, deploymentVersion: '1.6.2+5c0ffee', version: 1 });
@@ -390,7 +431,8 @@ async function mockDashboard(
         staleWorkerCount: 0,
         dueSoonScheduleCount: 0,
         executorCapacity: 8,
-        scheduleLagSeconds: null
+        scheduleLagSeconds: null,
+        ...(asked === null ? {} : options.overviews?.[asked])
       });
     }
     if (path === 'jobs' && request.method() === 'GET') return json(paged(options.jobs ?? [job]));
@@ -898,8 +940,8 @@ test('a host notice sits in the main pane beside a full-height sidebar, and Retr
   await page.clock.install({ time: loaded });
   await page.goto('/#/jobs');
   await expect(page.getByRole('link', { name: jobRef }).first()).toBeVisible();
-  // Only the shell's probe reads the overview from this screen.
-  const probes = () => sent.filter((path) => path.startsWith('overview')).length;
+  // The page's first read is the list of ledgers; every later read of it is the shell's probe.
+  const probes = () => sent.filter((path) => path.startsWith('ledgers')).length - 1;
   expect(probes()).toBe(0);
   // The page's timers stop here, so the shell's own probe never fires and every probe counted is Retry's.
   await page.clock.pauseAt(new Date(loaded.getTime() + 20_000));
@@ -953,19 +995,19 @@ test('a backend that takes a request and never answers holds one probe open, and
   let probes = 0;
   let asked = 0;
   let withdrawn = 0;
-  // Only the shell's probe reads the overview from this screen.
+  // After the page's first read, only the shell's probe reads the list of ledgers.
   await mockDashboard(page, {
     controls: false,
     offline: () => down,
     stalled: () => stalled,
     onRequest: (path) => {
-      if (!path.startsWith('overview')) return;
+      if (!path.startsWith('ledgers')) return;
       probes++;
       if (stalled) asked++;
     },
   });
   page.on('requestfailed', (request) => {
-    if (stalled && new URL(request.url()).pathname.endsWith('/overview')) withdrawn++;
+    if (stalled && new URL(request.url()).pathname.endsWith('/ledgers')) withdrawn++;
   });
   const loaded = new Date('2026-06-01T10:00:00Z');
   await page.clock.install({ time: loaded });
@@ -1591,9 +1633,9 @@ test("a checkpoint's value is read only when its row is opened", async ({ page }
   await page.locator('#job-data > summary').click();
   const table = page.getByRole('table', { name: 'Job checkpoints' });
   await expect(table.getByText('json, 18 B')).toBeVisible();
-  // The row offers its download before anything is read; the link costs no request.
-  await expect(table.getByRole('link', { name: 'Download signal approval' })).toHaveAttribute(
-    'download',
+  // The row offers its download before anything is read; offering it costs no request.
+  await expect(table.getByRole('button', { name: 'Download signal approval' })).toHaveAttribute(
+    'data-download',
     `${jobRef}-signal-approval.json`
   );
   expect(reads).toHaveLength(0);
@@ -1609,7 +1651,7 @@ test('the input, the result, and a checkpoint value are each read from their own
 
   const result = page.getByRole('region', { name: 'Job result' });
   await expect(result).toContainText('"sent": true');
-  await expect(result.getByRole('link', { name: 'Download result' })).toHaveAttribute('download', `${jobRef}-result.json`);
+  await expect(result.getByRole('button', { name: 'Download result' })).toHaveAttribute('data-download', `${jobRef}-result.json`);
   await page.locator('#job-data > summary').click();
   await expect(page.getByRole('region', { name: 'Job input' })).toContainText('"invoiceId": 42');
   const table = page.getByRole('table', { name: 'Job checkpoints' });
@@ -1637,13 +1679,13 @@ test('a payload over the display limit states its size and offers its download w
 
   const result = page.getByRole('region', { name: 'Job result' });
   await expect(result).toContainText('Payload is 12.0 MB; too large to display.');
-  const link = result.getByRole('link', { name: 'Download result' });
-  await expect(link).toHaveAttribute('href', new RegExp(`/api/v1/jobs/${jobRef}/result$`));
+  const button = result.getByRole('button', { name: 'Download result' });
   expect(resultReads).toBe(0);
 
-  // The browser follows the link itself and saves the route's answer under the link's name.
-  const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  // The download reads the route once and saves its answer under the name the button states.
+  const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
   expect(download.suggestedFilename()).toBe(`${jobRef}-result.bin`);
+  expect(resultReads).toBe(1);
 });
 
 test('an input is read when its disclosure opens, edited as a compare-and-set, and a larger one is not editable here', async ({ page }) => {
@@ -4085,6 +4127,16 @@ const tightestRows = { textSize: 'small', tableDensity: 'compact' };
 
 // A state, the route it is on, how it is staged, and the settings it is scanned under beside the theme.
 const scanned: Array<[RouteName, string, (page: Page) => Promise<void>, object?]> = [
+  ['global', 'Global overview with a ledger in trouble, one unreachable and one quiet', async (page) => {
+    await openFleet(page);
+    await expect(page.getByRole('table').getByText('Unreachable')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Recent failed jobs' })).toBeVisible();
+  }],
+  ['global', 'the ledger list, open', async (page) => {
+    await openFleet(page);
+    await page.getByRole('button', { name: 'Ledger: All ledgers' }).click();
+    await expect(page.getByRole('option', { name: /^us/ })).toContainText('Unreachable');
+  }],
   ['overview', 'the overview with an outbox relay', async (page) => {
     await mockDashboard(page, { controls: true, onDiscard: () => {} });
     await page.goto('/');
@@ -4162,7 +4214,7 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>, object?]
   }],
   ['job-detail', 'a result over the display limit', async (page) => {
     await openJob(page, { controls: true, jobRow: { ...job, status: 'succeeded', resultFormatId: 2, resultByteLength: 12 * 1048576 } });
-    await expect(page.getByRole('link', { name: 'Download result' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Download result' })).toBeVisible();
   }],
   ['job-detail', "a checkpoint's value, opened", async (page) => {
     await openJob(page, { controls: true, checkpoints: [approvalSignal] });
@@ -4620,6 +4672,157 @@ for (const [route, has] of framedPages) {
     expect(await page.locator('main').evaluate((main) => main.scrollWidth - main.clientWidth)).toBe(0);
   });
 }
+
+// A host whose own ledger is eu and that reaches three more: apac quiet, sa refusing the sign-in, us not answering.
+const fleet = [
+  { ledgerName: 'eu', isHome: true },
+  { ledgerName: 'apac', isHome: false },
+  { ledgerName: 'sa', isHome: false },
+  { ledgerName: 'us', isHome: false }
+];
+const openFleet = async (page: Page, options: Partial<Parameters<typeof mockDashboard>[1]> = {}, address = '/') => {
+  await mockDashboard(page, {
+    controls: true,
+    ledgers: fleet,
+    ledgerFaults: { us: 'unreachable', sa: 'unauthorized' },
+    overviews: { apac: { failedCount: 0, readyCount: 40, executingCount: 3 } },
+    ...options
+  });
+  await page.goto(address);
+  await expect(page.locator('main h1')).toBeVisible();
+};
+
+test('a host that lists several ledgers opens on Global overview, trouble first and the quiet ledgers folded', async ({ page }) => {
+  await openFleet(page);
+
+  await expect(page).toHaveURL(/#\/global$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Global overview' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Ledger' })).toHaveText('All ledgers');
+  // No ledger is the picked one here, and a namespace belongs to one ledger.
+  await expect(page.getByRole('button', { name: 'Ledger: All ledgers' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Namespace:/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Acta: go to Global overview' })).toHaveAttribute('href', '#/global');
+  const table = page.getByRole('table');
+  // us did not answer; eu has a failed job; sa refused; apac is quiet and folded under the rest.
+  await expect(table.getByRole('rowheader')).toHaveText([/^\s*us\s*$/, /^\s*eu\s*this host\s*$/, /^\s*sa\s*$/]);
+  await expect(table.getByRole('row', { name: /^eu/ })).toContainText('Degraded');
+  await expect(table.getByRole('row', { name: /^us/ })).toContainText('Unreachable It did not answer.');
+  await expect(table.getByRole('row', { name: /^sa/ })).toContainText('No access It did not accept this sign-in.');
+  // A ledger's fault is its own: the host is neither offline nor signed out.
+  await expect(page.locator('.host-strip')).toHaveCount(0);
+  // The totals are of the two that answered, and say which are left out.
+  await expect(page.locator('.fleet-note')).toHaveText('The totals count 2 of 4 ledgers. Not counted: us, sa.');
+  await expect(page.locator('.metric', { hasText: 'Ready' }).locator('.metric-value')).toHaveText('40');
+  await expect(page.locator('.metric', { hasText: 'Executing' }).locator('.metric-value')).toHaveText('3 · 16 executors');
+  // What needs a look in eu is under its row, and opens on eu.
+  await expect(table.locator(`a[href="#/jobs/${jobRef}?ledger=eu"]`)).toBeVisible();
+  await expect(table.getByRole('link', { name: 'All 1 failed jobs in eu' })).toHaveAttribute('href', '#/jobs?ledger=eu&status=failed');
+
+  const fold = table.getByRole('button', { name: /1 ledger with no immediate issues/ });
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await fold.click();
+  const quiet = table.getByRole('row', { name: /^apac/ });
+  await expect(quiet).toContainText('No immediate issues detected');
+  await expect(quiet.getByRole('link', { name: '40' })).toHaveAttribute('href', '#/jobs?ledger=apac&status=ready');
+});
+
+test('opening a ledger loads the page on it, and every call after names it', async ({ page }) => {
+  const calls: string[] = [];
+  await openFleet(page, { onLedger: (asked, path) => calls.push(`${asked ?? '-'} ${path}`) });
+  await page.getByRole('table').getByRole('button', { name: /no immediate issues/ }).click();
+  calls.length = 0;
+
+  // The page is loaded again: nothing the last one held, a cached answer or a form, comes along.
+  await Promise.all([page.waitForEvent('load'), page.getByRole('table').getByRole('link', { name: 'apac' }).click()]);
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/\?ledger=apac$/);
+  // The new page's first call is the list. From there on, the list and the host's own capabilities name no ledger
+  // and everything else names apac.
+  const since = calls.slice(calls.indexOf('- ledgers'));
+  expect([...new Set(since.map((call) => call.split(' ')[0]))].sort()).toEqual(['-', 'apac']);
+  expect([...new Set(since.filter((call) => call.startsWith('- ')))].sort()).toEqual(['- capabilities', '- ledgers']);
+  // The context row says where the page is, and every link of the shell stays on that ledger.
+  await expect(page.getByRole('navigation', { name: 'Ledger' })).toContainText('apac');
+  await expect(page.getByRole('link', { name: 'All ledgers' })).toHaveAttribute('href', '#/global');
+  await expect(page.getByRole('link', { name: 'Jobs', exact: true })).toHaveAttribute('href', '#/jobs?ledger=apac');
+  // Every link of a screen stays on it too.
+  await page.getByRole('link', { name: 'Jobs', exact: true }).click();
+  await expect(page.locator(`a[href^="#/jobs/${jobRef}?ledger=apac"]`).first()).toBeVisible();
+
+  // A detail's link back to its list stays on the ledger too, on a page loaded at the detail's own address.
+  await page.goto(`/#/jobs/${jobRef}@apac?ledger=apac`);
+  await page.reload();
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link')).toHaveAttribute('href', '#/jobs?ledger=apac');
+  await page.goBack();
+  // The list of ledgers moves the page to another, onto the list this screen belongs to.
+  await page.getByRole('button', { name: 'Ledger: apac' }).click();
+  await expect(page.getByRole('option', { name: /^us/ })).toContainText('Unreachable');
+  await expect(page.getByRole('option', { name: /^eu/ })).toContainText('This host');
+  await page.getByRole('option', { name: /^eu/ }).click();
+  await expect(page).toHaveURL(/#\/jobs\?ledger=eu$/);
+  await expect(page.locator(`a[href^="#/jobs/${jobRef}?ledger=eu"]`).first()).toBeVisible();
+});
+
+test("a ledger that refuses the sign-in, or does not answer, says so on its own screens and ends no session", async ({ page }) => {
+  await openFleet(page, {}, '/#/jobs?ledger=sa');
+
+  await expect(page.getByRole('alert').first()).toContainText("Ledger 'sa' did not accept this sign-in.");
+  await expect(page.locator('.host-strip')).toHaveCount(0);
+
+  await page.goto('/#/jobs?ledger=us');
+  await expect(page.getByRole('alert').first()).toContainText("Ledger 'us' did not answer.");
+  await expect(page.locator('.host-strip')).toHaveCount(0);
+  // The host still answers: its own ledger is one pick away.
+  await page.getByRole('button', { name: 'Ledger: us' }).click();
+  await page.getByRole('option', { name: /^eu/ }).click();
+  await expect(page.locator(`a[href^="#/jobs/${jobRef}?ledger=eu"]`).first()).toBeVisible();
+});
+
+test('an address that names no ledger of the host opens Global overview, and one ledger alone has none of it', async ({ page }) => {
+  await openFleet(page, {}, '/#/jobs?ledger=zz');
+  await expect(page).toHaveURL(/#\/global$/);
+  await page.goto('/#/jobs');
+  await expect(page).toHaveURL(/#\/global$/);
+  // A ref addressed to another ledger of the list opens on that ledger from wherever it is typed.
+  await page.goto(`/#/jobs/${jobRef}@apac?ledger=apac`);
+  await expect(page.getByRole('region', { name: 'Job status' })).toBeVisible();
+  await page.unrouteAll();
+
+  // One ledger: no list of ledgers, no crumb, no name in any address, and the brand opens its Overview.
+  await mockDashboard(page, { controls: true });
+  await page.goto('about:blank');
+  await page.goto('/#/global');
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Ledger' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Ledger:/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Acta: go to Overview' })).toHaveAttribute('href', '#/');
+  await expect(page.getByRole('link', { name: 'Jobs', exact: true })).toHaveAttribute('href', '#/jobs');
+  await page.goto('/#/global/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+  // An address kept from a sign-in that listed more loses the ledger's own name: the page is on it already.
+  await page.goto('/#/jobs?ledger=eu&status=failed');
+  await expect(page).toHaveURL(/#\/jobs\?status=failed$/);
+  await expect(page.locator(`a[href^="#/jobs/${jobRef}"]`).first()).toBeVisible();
+  // One that names another ledger is never answered with this one's rows: the page says so and asks nothing.
+  const asked: string[] = [];
+  page.on('request', (request) => { if (request.url().includes('/api/v1/jobs')) asked.push(request.url()); });
+  await page.goto('/#/jobs?ledger=us&status=failed');
+  await expect(page.locator('main .state')).toHaveText("This sign-in reads no ledger named 'us' on this host. Open Overview");
+  expect(asked).toEqual([]);
+  await page.getByRole('link', { name: 'Open Overview' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+});
+
+test('a sign-in that reads no ledger of the host is told so, and nothing is asked of a ledger', async ({ page }) => {
+  const sent: string[] = [];
+  await mockDashboard(page, { controls: true, ledgers: [], onRequest: (path) => sent.push(path) });
+  await page.goto('/#/jobs');
+
+  await expect(page.locator('main .state')).toHaveText('This sign-in reads no ledger on this host.');
+  await expect(page.getByRole('button', { name: /^Namespace:/ })).toHaveCount(0);
+  expect([...new Set(sent)].sort()).toEqual(['capabilities', 'ledgers']);
+});
 
 test('every screen has an accessibility scan', () => {
   const screens = Object.values(routeMetadata).filter((route) => !route.navQuery).map((route) => route.name);

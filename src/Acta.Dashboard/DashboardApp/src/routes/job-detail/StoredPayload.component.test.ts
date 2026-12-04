@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import StoredPayload, { payloadDisplayLimitBytes } from './StoredPayload.svelte';
 
@@ -56,17 +56,35 @@ describe('StoredPayload', () => {
     await waitFor(() => expect(malformed.container.textContent).toContain('stored JSON is malformed'));
   });
 
-  it('reads nothing over the limit, states its size, and offers its download right after the sentence', () => {
-    const paths = serve();
+  it('reads nothing over the limit, states its size, and offers its download right after the sentence', async () => {
+    const paths = serve(bytes(2), () => new Response('{"title":"Job not found."}', { status: 404 }));
+    const saved: string[] = [];
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:payload', revokeObjectURL: () => {} }));
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
     const { container } = render(StoredPayload, props({ formatId: 2, byteLength: 12 * 1048576 }));
 
     const line = container.querySelector('p')!;
     expect(line.textContent?.trim()).toMatch(/^Payload is 12\.0 MB; too large to display\.\s+Download$/);
-    const download = screen.getByRole('link', { name: 'Download result' });
+    const download = screen.getByRole('button', { name: 'Download result' });
     expect(line.contains(download)).toBe(true);
-    expect(download.getAttribute('href')).toBe(new URL(`api/v1/${path}`, document.baseURI).href);
-    expect(download.getAttribute('download')).toBe(`${jobRef}-result.bin`);
+    expect(download.getAttribute('data-download')).toBe(`${jobRef}-result.bin`);
     expect(paths).toHaveLength(0);
+
+    // The download is a read of the payload's own route, saved under the name the button states.
+    await fireEvent.click(download);
+    await waitFor(() => expect(saved).toEqual([`${jobRef}-result.bin`]));
+    expect(paths).toEqual([`/api/v1/${path}`]);
+
+    // While it reads, the button is busy and keeps the focus a disabled one would drop; a press then asks nothing.
+    await waitFor(() => expect(download.getAttribute('aria-busy')).toBe('false'));
+    expect(download.hasAttribute('disabled')).toBe(false);
+
+    // A read that fails says so beside the button, and saves nothing.
+    await fireEvent.click(download);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Job not found.'));
+    expect(saved).toHaveLength(1);
   });
 
   it('holds the limit against the answer: a declared length past it is not read, and a longer body is not shown', async () => {
@@ -108,7 +126,7 @@ describe('StoredPayload', () => {
   it('names a json download .json and any other .bin, and offers it before the body lands', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
     render(StoredPayload, props({ fileName: `${jobRef}-input`, label: 'input' }));
-    expect(screen.getByRole('link', { name: 'Download input' }).getAttribute('download')).toBe(`${jobRef}-input.json`);
+    expect(screen.getByRole('button', { name: 'Download input' }).getAttribute('data-download')).toBe(`${jobRef}-input.json`);
   });
 
   it('shows the loading state in the body box until the body lands', async () => {

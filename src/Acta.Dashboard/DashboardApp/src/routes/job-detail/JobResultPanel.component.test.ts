@@ -15,7 +15,7 @@ describe('JobResultPanel', () => {
 
     await waitFor(() => expect(container.querySelector('pre')?.textContent).toBe('{\n  "sent": true\n}'));
     expect(new URL(String(fetch.mock.calls[0]![0])).pathname).toBe(`/api/v1/jobs/${jobRef}/result`);
-    const download = screen.getByRole('link', { name: 'Download result' });
-    expect(download.getAttribute('download')).toBe(`${jobRef}-result.json`);
+    const download = screen.getByRole('button', { name: 'Download result' });
+    expect(download.getAttribute('data-download')).toBe(`${jobRef}-result.json`);
   });
 });

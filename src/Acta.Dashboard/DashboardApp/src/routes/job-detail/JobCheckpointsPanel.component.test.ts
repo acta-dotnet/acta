@@ -57,8 +57,8 @@ describe('JobCheckpointsPanel', () => {
 
     expect(screen.getByText('json, 11 B')).toBeTruthy();
     expect(container.querySelectorAll('details')).toHaveLength(1);
-    const download = screen.getByRole('link', { name: 'Download variable counter' });
-    expect(download.getAttribute('download')).toBe(`${jobRef}-variable-counter.json`);
+    const download = screen.getByRole('button', { name: 'Download variable counter' });
+    expect(download.getAttribute('data-download')).toBe(`${jobRef}-variable-counter.json`);
     expect(download.closest('details')).toBeNull();
     expect(paths).toHaveLength(0);
   });

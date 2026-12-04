@@ -4,6 +4,7 @@
   import { api, type NamespaceListItem, type Paged } from '../api.ts';
   import { keys, capabilitiesQuery } from '../query.ts';
   import { scope, setScope } from '../scope.ts';
+  import { linkLedger } from '../ledger.ts';
   import { routes } from '../routes.ts';
   import { loadRecents, matchPages, parseQuery, pushRecent, type RecentItem } from '../lib/quickSearch.ts';
   import { jobsListSql, COPY_SQL_TITLE } from '../lib/copyAsSql.ts';
@@ -100,7 +101,7 @@
   // Hash link with palette-only params (tags / name filters that routes.* helpers don't cover).
   function hashHref(path: string, params: Record<string, string | undefined>): string {
     const search = new URLSearchParams();
-    for (const [key, value] of Object.entries(params)) {
+    for (const [key, value] of Object.entries({ ledger: linkLedger(), ...params })) {
       if (value) search.set(key, value);
     }
     const encoded = search.toString();

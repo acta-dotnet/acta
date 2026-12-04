@@ -1,14 +1,19 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { hashParams, hashPath, route } from './router';
+  import { hashParams, hashPath, parseRouteHash, route, updateHashParams } from './router';
   import { scope } from './scope';
-  import { api, online, permissionRefused, sessionExpired } from './api';
+  import { api, online, permissionRefused, sessionExpired, type Paged } from './api';
+  import { isFleet, isListed, ledgers, openLedgers, pageLedger, type LedgerItem } from './ledger.ts';
+  import { readAllPages } from './lib/pagedWalk.ts';
   import ScopeSelector from './components/ScopeSelector.svelte';
+  import LedgerSelector from './components/LedgerSelector.svelte';
+  import StateView from './components/StateView.svelte';
   import AppearanceMenu from './components/AppearanceMenu.svelte';
   import QuickSearch from './components/QuickSearch.svelte';
   import Icon from './components/Icon.svelte';
   import LogoMark from './components/LogoMark.svelte';
   import { sidebarRail, toggleSidebarRail } from './theme/sidebar.ts';
+  import GlobalOverview from './routes/GlobalOverview.svelte';
   import Overview from './routes/Overview.svelte';
   import JobsList from './routes/JobsList.svelte';
   import JobDetail from './routes/JobDetail.svelte';
@@ -33,11 +38,63 @@
   import { QueryClientProvider, createQuery } from '@tanstack/svelte-query';
   import { createAppQueryClient, capabilitiesQuery, canWriteAny, ENABLE_CONTROLS_HINT, keys } from './query';
 
+  // App renders the QueryClientProvider in its own markup, so it is not itself inside that context. Its own
+  // queries take the client explicitly, the instance the provider gets, so each shares the cache key every child
+  // later reads from context: one fetch, not two.
   const queryClient = createAppQueryClient();
-  // App renders the QueryClientProvider in its own markup, so it is not itself inside that context.
-  // Pass the client explicitly (same instance the provider gets) so this top-level fetch shares the
-  // one cache key every child later reads from context - one fetch, not two.
-  const capabilities = createQuery(() => capabilitiesQuery(), () => queryClient);
+  // The page's first read: the ledgers this host lists. It puts the page on one of them, and no screen is drawn and
+  // nothing is asked of a ledger before it has.
+  const opened = createQuery(
+    () => ({
+      queryKey: ['ledgers'],
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const items = await readAllPages((cursor) => api<Paged<LedgerItem>>('ledgers', { pageSize: 100, cursor }, { signal, ledger: null }));
+        openLedgers(items, hashParams().get('ledger'));
+        followLedger();
+        return items;
+      },
+      staleTime: Infinity
+    }),
+    () => queryClient
+  );
+  // On a host that lists several ledgers an address names its ledger. An address that names another ledger loads the
+  // page again on that one; an address that names none, or one the host does not list, opens Global overview.
+  // Whether the address is Global overview's, as the router reads it.
+  const atGlobal = () => parseRouteHash(location.hash).name === 'global';
+  function followLedger() {
+    const global = atGlobal();
+    const named = hashParams().get('ledger');
+    if (!isFleet()) {
+      // One ledger: no address names it, so its own name in an address, kept from a wider sign-in, is dropped.
+      if (global) location.replace(routes.overview());
+      else if (named !== null && named === pageLedger()) updateHashParams({ ledger: null });
+      return;
+    }
+    if (global) return;
+    if (!isListed(named)) location.replace(routes.global());
+    else if (named !== pageLedger()) location.reload();
+  }
+  // The ledger the address names where this page is on another, or on none of that name. Read from the address at
+  // each change of route, before anything is drawn for it: the screens of one ledger are never drawn, and nothing is
+  // asked, for an address that is another's.
+  let elsewhere = $derived.by(() => {
+    void $route;
+    if (!opened.isSuccess || atGlobal()) return null;
+    const named = hashParams().get('ledger');
+    if (isFleet()) return named === pageLedger() ? null : (named ?? '');
+    return named !== null ? named : null;
+  });
+  // A sign-in the host lets in and that reads none of its ledgers: there is nothing to draw and nothing to ask.
+  let none = $derived(opened.isSuccess && ledgers().length === 0);
+  let ready = $derived(opened.isSuccess && !none && elsewhere === null);
+  let fleet = $derived(ready && isFleet());
+  let onGlobal = $derived($route.name === 'global');
+  // The one ledger listed is another host's: this sign-in reads it through this host, and not this host's own.
+  let away = $derived(ready && !fleet && ledgers().some((item) => item.ledgerName !== null && !item.isHome));
+
+  const capabilities = createQuery(() => ({ ...capabilitiesQuery(), enabled: opened.isSuccess }), () => queryClient);
+  // The page's ledger as the context row names it: its display name where it has one, then its name.
+  let ledgerDisplayName = $derived(capabilities.data?.ledger?.displayName ?? null);
 
   let currentMetadata = $derived(routeMetadata[$route.name]);
   // A detail or a form belongs to the list its nav entry names, and the context row links back to it.
@@ -79,7 +136,12 @@
     const next = hashPath();
     if (next !== page) closeDrawer();
     page = next;
+    if (opened.isSuccess) followLedger();
   }
+  // Where picking another ledger lands: the list this screen belongs to, on that ledger, or its Overview.
+  let ledgerTarget = $derived(
+    navigationHref(parentList ?? (currentMetadata.navPath !== undefined ? currentMetadata : routeMetadata.overview))
+  );
   // Only the phone layout has a drawer. A window that grows out of it would keep the page inert behind a drawer
   // nothing can close, so the drawer goes with the stylesheet's own condition (shell.css).
   onMount(() => {
@@ -101,7 +163,8 @@
     // requests and never answers holds one connection, and is asked again.
     asked?.abort();
     asked = new AbortController();
-    api('overview', {}, { signal: asked.signal }).catch(() => {});
+    // The list is the host's own answer, whichever ledger the page is on.
+    api('ledgers', { pageSize: 1 }, { signal: asked.signal, ledger: null }).catch(() => {});
     delay = Math.min(delay * 2, 30_000);
     heartbeat = setTimeout(probe, delay);
   }
@@ -116,6 +179,8 @@
       if (up) {
         clearTimeout(heartbeat);
         heartbeat = undefined;
+        // A page that was opened while the host was down reads its ledgers now that it answers.
+        if (opened.isError) void opened.refetch();
       } else if (heartbeat === undefined) {
         delay = 2000;
         heartbeat = setTimeout(probe, delay);
@@ -143,13 +208,23 @@
   {#if mobileNavOpen}<button class="nav-scrim" aria-label="Close navigation" onclick={closeDrawer}></button>{/if}
 
   <nav id="dashboard-navigation" class="side" class:rail={$sidebarRail} class:mobile-open={mobileNavOpen} aria-label="Dashboard sections">
-    <a class="brand" href={routes.overview({ namespace: $scope })} aria-label="Acta: go to Overview" onclick={closeDrawer}>
+    <a
+      class="brand"
+      href={fleet ? routes.global() : routes.overview({ namespace: $scope })}
+      aria-label={fleet ? 'Acta: go to Global overview' : 'Acta: go to Overview'}
+      onclick={closeDrawer}>
       <span class="brand-mark"><LogoMark /></span><span class="nav-label">Acta<span class="brand-dot"></span></span>
     </a>
-    <div class="side-scope"><ScopeSelector /></div>
+    {#if ready}
+    <div class="side-scope">
+      {#if fleet}<LedgerSelector target={ledgerTarget} all={onGlobal} />{/if}
+      <!-- A namespace belongs to one ledger, so the screen about all of them has none to pick. -->
+      {#if !onGlobal}<ScopeSelector />{/if}
+    </div>
+    {/if}
     <!-- Keep the navigation groups together in one independently scrollable column. -->
     <div class="side-scroll">
-      {#each navigationGroups as group}
+      {#each ready ? navigationGroups : [] as group}
         <section class="nav-group" aria-labelledby={'nav-' + group.label.toLowerCase()}>
           <h2 class="nav-group-label" id={'nav-' + group.label.toLowerCase()}>{group.label}</h2>
           {#each group.routes as item}
@@ -195,7 +270,22 @@
     <main class:fill-page={currentMetadata.fullHeight}>
       <!-- The context row scrolls away with the page: where this screen sits, and Search. -->
       <div class="ctx-bar">
-        {#if readOnlyHost}
+        {#if fleet || away}
+          <!-- Where the page is among the host's ledgers: all of them, or one, under a link back to all. A sign-in
+               that reads one ledger, and not the host's own, is told which one it is looking at. -->
+          <nav class="ctx-trail" aria-label="Ledger">
+            {#if onGlobal}
+              <span class="ctx-root"><Icon name="globe" />All ledgers</span>
+            {:else}
+              {#if fleet}
+                <a class="ctx-root" href={routes.global()} aria-label="All ledgers" title="All ledgers"><Icon name="globe" /></a>
+                <span aria-hidden="true">/</span>
+              {/if}
+              <span class="ctx-ledger-name">{#if ledgerDisplayName}{ledgerDisplayName} {/if}<span class="mono">{pageLedger()}</span></span>
+            {/if}
+          </nav>
+        {/if}
+        {#if readOnlyHost && !onGlobal}
           <!-- A host mode, not a message: never dismissible, and quiet by design - read-only is
                the safe default, so it states itself in the dashboard's own label voice. -->
           <div
@@ -211,7 +301,7 @@
             <Icon name="lock" />Read only
           </div>
         {/if}
-        {#if parentList}
+        {#if ready && parentList}
           <nav class="ctx-trail" aria-label="Breadcrumb">
             <a href={navigationHref(parentList, $scope)}><Icon name="chevron-left" />{parentList.label}</a>
           </nav>
@@ -220,7 +310,20 @@
           <Icon name="magnifying-glass" /><span class="ctx-search-label">Search</span><kbd class="nav-kbd">Ctrl K</kbd>
         </button>
       </div>
-    {#if $route.name === 'overview'}
+    {#if opened.isError}
+      <div class="panel"><StateView error={opened.error.message} onRetry={() => opened.refetch()} /></div>
+    {:else if opened.isSuccess && !isFleet() && elsewhere !== null && elsewhere !== pageLedger()}
+      <!-- An address for a ledger this sign-in does not read here: never another ledger's screen under that address. -->
+      <div class="panel">
+        <div class="state">This sign-in reads no ledger named '{elsewhere}' on this host. <a href={routes.overview()}>Open Overview</a></div>
+      </div>
+    {:else if none}
+      <div class="panel"><StateView emptyText="This sign-in reads no ledger on this host." /></div>
+    {:else if !ready}
+      <!-- Nothing of a ledger is drawn before the page knows which one it is on, or while it leaves for another. -->
+    {:else if onGlobal}
+      <GlobalOverview />
+    {:else if $route.name === 'overview'}
       <Overview />
     {:else if $route.name === 'jobs'}
       <JobsList />
@@ -285,5 +388,5 @@
     </main>
   </div>
 </div>
-<QuickSearch bind:this={quickSearch} />
+{#if ready}<QuickSearch bind:this={quickSearch} />{/if}
 </QueryClientProvider>

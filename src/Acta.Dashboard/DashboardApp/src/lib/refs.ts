@@ -23,9 +23,11 @@ export function bareRef(value: string): string {
   return ref ? `${ref.kind}_${ref.hex.toLowerCase()}` : value;
 }
 
-/** Whether two values name one thing, an address and the bare reference read from stored text alike. */
+/** Whether two values name one thing, an address and the bare reference read from stored text alike; never two addresses on different ledgers. */
 export function sameRef(a: string | null | undefined, b: string | null | undefined): boolean {
-  return a != null && b != null && bareRef(a) === bareRef(b);
+  if (a == null || b == null || bareRef(a) !== bareRef(b)) return false;
+  const [onA, onB] = [parseRef(a)?.ledger, parseRef(b)?.ledger];
+  return !onA || !onB || onA === onB;
 }
 
 /** The compact label: the type, an ellipsis, and the last eight hex digits, as in job…72c9e1a4; any other value as it is. */

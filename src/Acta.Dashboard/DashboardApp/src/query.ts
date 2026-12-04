@@ -46,6 +46,20 @@ export function capabilitiesQuery() {
   };
 }
 
+/** How often Global overview asks each ledger again. */
+export const FLEET_REFETCH_MS = 30_000;
+
+// One listed ledger's capabilities, asked of it by name: what the selector's state column reads.
+// A ledger that is down is not asked twice in a row; the next read finds out whether it is back.
+export function ledgerCapabilitiesQuery(ledger: string) {
+  return {
+    queryKey: ['fleet', ledger, 'capabilities'] as const,
+    queryFn: ({ signal }: { signal: AbortSignal }) => api<Capabilities>('capabilities', {}, { signal, ledger }),
+    staleTime: 30_000,
+    retry: false
+  };
+}
+
 // The namespaces a scope can name, read whole: every one but the reserved sys namespace, which holds no jobs.
 export function namespaceNamesQuery() {
   return {

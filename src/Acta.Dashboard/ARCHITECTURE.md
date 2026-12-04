@@ -68,9 +68,9 @@ src/
 ### 1. Replace Single-Ledger Global Singletons in `data/`
 Before wiring Multi-Ledger screens, remove the single-ledger assumptions in `api.ts` and `query.ts`:
 
-- **Ledger-scoped URLs:** route requests through a ledger-aware client (`/api/v1/...` for home/single-ledger, `/api/ledgers/{ledger}/v1/...` for named ledgers, `/api/v1/global/...` for on-demand global reads).
-- **Ledger-prefixed cache keys:** every TanStack Query key (`list`, `feed`, `detail`, `namespace-names`, `capabilities`) must include the ledger identifier (`[ledger, entity, ...]`) so switching ledgers never serves stale rows via `keepPreviousData` or `staleTime`.
-- **Isolate per-ledger faults from host-level state:** never let a single peer ledger's `401`, `403`, or network timeout flip the app-wide `sessionExpired` or `online` banner for healthy ledgers. Separate host session/connectivity from per-ledger `unreachable` / `unauthorized` / `identity-mismatch` states.
+- **One ledger per page, named in a header:** every request goes to the host's own `/api/v1/...`, and `send()` in `api.ts`, the one place a call ends in `fetch`, names the page's ledger in `X-Acta-Ledger`. `ledger.ts` holds the ledgers the host lists (`GET /v1/ledgers`, read first and with no header) and the one the page is on, bound at load from the address's `ledger` parameter. A ledger with no name is called with no header.
+- **A switch is a reload:** an address that names another listed ledger loads the page again (`followLedger` in `App.svelte`), so the query cache, open forms and pending controls of one ledger never meet another's, and no cache key carries a ledger. Only Global overview and the Ledger Selector ask several ledgers from one page, and their keys start with `fleet` and the ledger's name.
+- **Isolate per-ledger faults from host-level state:** never let one ledger's `401`, `403`, `502` or refusal flip the app-wide session or offline notice. A `401` that carries the relay mark (`X-Acta-Ledger` on the response) is that ledger's, and one without it ends the host's session; the shell's heartbeat asks the host's own list of ledgers. `lib/ledgerFault.ts` maps a ledger's fault to `unreachable` / `unauthorized` / `mismatch`.
 
 ### 2. Single Source of Truth for URL State (`data/router.ts`)
 - Unify route path, active ledger, namespace scope (`ns`), and list filters behind one reactive URL layer.
@@ -100,4 +100,4 @@ Keep the build and all test suites green at every step (no big-bang rewrite):
 
 1. **Ledger-aware `data/` layer:** split `api.ts` into `data/{client,types,query,endpoints}`, prefix all cache keys with ledger identity, and separate host session errors from per-ledger faults.
 2. **Declarative `ui/` primitives & screen slim-down:** introduce `ListToolbar`, `SqlQueryDrawer`, and `DetailShell`; port Jobs, Definitions, Events, Alerts, Schedules, Calendars, Job Detail (compact `Diagram`-first + single-line `Waterfall`), and Definition Detail, each in the one framed layout; split `CalendarDetail` and `QuickSearch`.
-3. **Multi-Ledger UI:** add `GlobalOverview`, 2-column Ledger Selector popover, icon-only `17px` earth root breadcrumb (`🌐 / EU · Frankfurt eu`), and `@ledger` / bare-UUID search.
+3. **Multi-Ledger UI:** `GlobalOverview`, the Ledger Selector, the icon-only `17px` earth root breadcrumb (`🌐 / EU · Frankfurt eu`), and `@ledger` search, where a bare reference asks the page's ledger.

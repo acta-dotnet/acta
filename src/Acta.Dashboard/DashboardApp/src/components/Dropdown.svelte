@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
 
   // A DOM listbox rather than a native <select>. Two reasons, both visible to users: the OS-drawn
   // popup paints with UA colors before the page theme reaches it, which reads as a white sheet on the
@@ -14,20 +14,30 @@
   // Short enum filters should keep using a native <select> - this is for the long, data-driven lists
   // (namespaces, job names). ZonePicker stays its own component: it lazy-loads the tzdb and does
   // zone-specific matching, which is not worth generalising into here.
-  type Option = { value: string; label: string };
+  // `note` is a second column beside the label, in `tone` when it has one.
+  type Option = { value: string; label: string; note?: string; tone?: string };
 
   let {
     options = [],
     value = $bindable(''),
     label,
+    placeholder = '',
     disabled = false,
     onchange = undefined,
+    onopen = undefined,
+    footer = undefined,
   }: {
     options?: Option[];
     value?: string;
     label: string;
+    // What the control reads while its value is none of the options.
+    placeholder?: string;
     disabled?: boolean;
     onchange?: (value: string) => void;
+    // Told each time the list opens, so a caller can load what only an open list shows.
+    onopen?: () => void;
+    // What stands under the options, such as a link to where every option is shown together.
+    footer?: Snippet;
   } = $props();
 
   const uid = 'dd-' + seq++;
@@ -46,13 +56,13 @@
       ? options
       : options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
   );
-  // Every caller lists the current value, so the selection always has a label.
-  let selectedLabel = $derived(options.find((o) => o.value === value)?.label ?? '');
+  let selectedLabel = $derived(options.find((o) => o.value === value)?.label ?? placeholder);
 
   async function openList(): Promise<void> {
     if (disabled) return;
     open = true;
     query = '';
+    onopen?.();
     await tick();
     if (typeahead) inputEl?.focus();
     else optionEls[Math.max(matches.findIndex((o) => o.value === value), 0)]?.focus();
@@ -163,13 +173,18 @@
             bind:this={optionEls[index]}
             aria-selected={value === option.value}
             onclick={() => choose(option.value)}>
-            {option.label}
+            {#if option.note}
+              <span class="option-label">{option.label}</span><span class="option-note {option.tone ?? ''}">{option.note}</span>
+            {:else}
+              {option.label}
+            {/if}
           </button>
         {/each}
       </div>
       {#if matches.length === 0}
         <div class="empty">No matches</div>
       {/if}
+      {#if footer}<div class="footer">{@render footer()}</div>{/if}
     </div>
   {/if}
 </div>
@@ -220,6 +235,12 @@
     text-overflow: ellipsis;
   }
   .option:hover { background: var(--panel-subtle); }
+  .option:has(.option-note) { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  .option-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .option-note { flex: none; color: var(--muted); font-family: var(--font-body, inherit); font-size: var(--text-xs); font-weight: 400; }
+  .option-note.bad { color: var(--bad); }
+  .option-note.warn { color: var(--warn); }
+  .footer { margin-top: 4px; padding: 7px 8px 4px; border-top: 1px solid var(--line); }
   .option.selected { color: var(--accent); font-weight: 500; }
 
   .empty { padding: 7px 8px; color: var(--muted); }

@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { get } from 'svelte/store';
 import {
   api,
-  apiHref,
   ApiError,
   compareEventIds,
   controlRequest,
+  fetchCapabilities,
   getJobInputJson,
   getJobPayload,
   getNamespace,
@@ -16,6 +16,7 @@ import {
   resetSessionForTests,
   sessionExpired
 } from './api.ts';
+import { openLedgers } from './ledger.ts';
 
 (globalThis as unknown as { document: { baseURI: string } }).document = {
   baseURI: 'http://localhost/acta/'
@@ -291,7 +292,94 @@ test('getJobPayload reads a payload route: json as its exact text, bytes as base
     '/acta/api/v1/jobs/job_1/input',
     '/acta/api/v1/jobs/job_1/result'
   ]);
-  assert.equal(apiHref(payloadRoutes.result('job_1')), 'http://localhost/acta/api/v1/jobs/job_1/result');
+});
+
+// The requests one call makes, each as its path and the ledger it names; the answers are scripted by the test.
+function ledgerCalls(answer: (ledger: string | null, path: string) => Response) {
+  const calls: string[] = [];
+  globalThis.fetch = (async (input: URL | RequestInfo, init?: RequestInit) => {
+    const ledger = new Headers(init?.headers).get('X-Acta-Ledger');
+    const path = new URL(String(input)).pathname.replace('/acta/api/v1/', '');
+    calls.push(`${path} ${ledger ?? '-'}`);
+    return answer(ledger, path);
+  }) as typeof fetch;
+  return calls;
+}
+
+const fleet = [
+  { ledgerName: 'eu', isHome: true },
+  { ledgerName: 'us', isHome: false }
+];
+
+test('every call names the ledger the page is on, the one it is given, or none', async () => {
+  const calls = ledgerCalls(() => new Response('{"action":"applied"}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  try {
+    await api('jobs');
+    openLedgers(fleet, 'us');
+    await api('jobs');
+    await api('overview', {}, { ledger: 'eu' });
+    await api('ledgers', {}, { ledger: null });
+    await controlRequest('jobs/J1/pause', {}, { action: 'not-found' });
+    await getJobInputJson('job_1');
+    await getJobPayload(payloadRoutes.result('job_1'), { limit: 64 });
+
+    assert.deepEqual(calls, ['jobs -', 'jobs us', 'overview eu', 'ledgers -', 'jobs/J1/pause us', 'jobs/job_1/input us', 'jobs/job_1/result us']);
+  } finally {
+    openLedgers([], null);
+  }
+});
+
+test("capabilities are the ledger's, with the host's confirmation header, and controls only where both have them on", async () => {
+  const body = (ledgerName: string, controlsEnabled: boolean, confirmationHeader: string) =>
+    JSON.stringify({ controlsEnabled, provider: 'sqlite', schema: 'acta', confirmationHeader, permissions: ['acta.read'], ledger: { ledgerName } });
+  const calls = ledgerCalls((ledger) =>
+    new Response(ledger === 'us' ? body('us', true, 'X-Us') : body('eu', false, 'X-Eu'), { status: 200 })
+  );
+  try {
+    // On the host's own ledger the host's answer is the whole of it: one read.
+    openLedgers(fleet, 'eu');
+    assert.equal((await fetchCapabilities()).ledger?.ledgerName, 'eu');
+    assert.deepEqual(calls.splice(0), ['capabilities -']);
+
+    openLedgers(fleet, 'us');
+    const there = await fetchCapabilities();
+    assert.deepEqual(calls.splice(0), ['capabilities -', 'capabilities us']);
+    assert.deepEqual([there.ledger?.ledgerName, there.controlsEnabled, there.confirmationHeader], ['us', false, 'X-Eu']);
+
+    let sent: Headers | undefined;
+    globalThis.fetch = (async (_input: URL | RequestInfo, init?: RequestInit) => {
+      sent = new Headers(init?.headers);
+      return new Response('{"action":"applied"}', { status: 200 });
+    }) as typeof fetch;
+    await controlRequest('jobs/J1/pause', {}, { action: 'not-found' });
+    assert.equal(sent?.get('X-Eu'), 'true');
+    assert.equal(sent?.has('X-Us'), false);
+  } finally {
+    openLedgers([], null);
+    globalThis.fetch = (async () =>
+      new Response('{"controlsEnabled":true,"provider":"sqlite","schema":"acta","confirmationHeader":"X-Acta-Control","permissions":[],"ledger":null}', { status: 200 })) as typeof fetch;
+    await fetchCapabilities();
+  }
+});
+
+test("a 401 a ledger answered is that ledger's: the session stands, and the host's own calls go on", async () => {
+  ledgerCalls((ledger) =>
+    ledger === 'us'
+      ? new Response('', { status: 401, headers: { 'X-Acta-Ledger': 'us' } })
+      : new Response('{"items":[]}', { status: 200 })
+  );
+  try {
+    openLedgers(fleet, 'us');
+    const refused = (error: unknown) =>
+      error instanceof ApiError && error.status === 401 && error.message === "Ledger 'us' did not accept this sign-in.";
+
+    await assert.rejects(() => api('jobs'), refused);
+    await assert.rejects(() => getJobInputJson('job_1'), refused);
+    assert.equal(get(sessionExpired), false);
+    assert.deepEqual(await api('ledgers', {}, { ledger: null }), { items: [] });
+  } finally {
+    openLedgers([], null);
+  }
 });
 
 test("a 403 asks for the caller's permissions again, but the capabilities read's own 403 does not", async () => {

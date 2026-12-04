@@ -40,6 +40,8 @@ export function parseRouteHash(hash: string): Route {
   if (parts.length === 0) return { name: 'overview' };
 
   switch (parts[0]) {
+    case 'global':
+      return parts.length === 1 ? { name: 'global' } : { name: 'not-found' };
     case 'jobs':
       if (parts.length === 1) return { name: 'jobs' };
       return parts.length === 2 ? { name: 'job-detail', jobRef: decoded(parts, 1) } : { name: 'not-found' };

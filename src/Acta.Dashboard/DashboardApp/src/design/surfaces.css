@@ -652,6 +652,29 @@ a.metric:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)
 .metric.warn .metric-value { color: var(--warn); }
 .metric.bad .metric-value { color: var(--bad); }
 
+/* Global overview: the ledgers a host reaches, one row each. */
+.fleet-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.fleet-note { margin: -12px 0 24px; font-size: var(--text-sm); }
+.fleet-ledger { display: inline-flex; align-items: baseline; gap: 8px; color: var(--ink); font-weight: 500; }
+.fleet-name { font-family: var(--mono); font-weight: 400; }
+.fleet-ledger span + .fleet-name { color: var(--muted); }
+.fleet-home { margin-left: 10px; color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
+.fleet-state { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.fleet-state::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.fleet-state.ok::before { background: var(--ok); }
+.fleet-state.warn::before { background: var(--warn); }
+.fleet-state.bad::before { background: var(--bad); }
+table.data td.num a { color: var(--ink); }
+table.data td.num a.bad { color: var(--bad); }
+table.data tr.fleet-attention > td { padding-top: 0; border-top: 0; }
+.fleet-fold-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 2px 6px 2px 0; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.fleet-fold-toggle:hover { background: none; }
+.fleet-fold-toggle .ic { transition: transform 120ms; }
+.fleet-fold-toggle[aria-expanded='true'] .ic { transform: rotate(90deg); }
+@media (max-width: 1080px) {
+  .fleet-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 .overview-attention { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .overview-attention > .panel { min-width: 0; }
 .overview-attention:has(tbody) { grid-template-columns: minmax(0, 1fr); gap: 0; }

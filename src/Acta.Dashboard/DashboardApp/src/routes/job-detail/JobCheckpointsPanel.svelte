@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, apiHref, controlRequest, payloadRoutes, type JobCheckpoint, type JobControlResponse, type Paged } from '../../api.ts';
+  import { api, controlRequest, payloadRoutes, type JobCheckpoint, type JobControlResponse, type Paged } from '../../api.ts';
   import ConfirmAction from '../../components/ConfirmAction.svelte';
   import DataTable from '../../components/DataTable.svelte';
   import RelativeTime from '../../components/RelativeTime.svelte';
@@ -8,6 +8,7 @@
   import { jobControlMessage } from '../../lib/controlMessages.ts';
   import { payloadFormatLabel } from './jobDetailState.ts';
   import StoredPayload, { downloadName } from './StoredPayload.svelte';
+  import PayloadDownload from './PayloadDownload.svelte';
 
   // Checkpoints (variables, signals, timers, progress, children) come from the aggregate detail read's first
   // page, each value by its format and size with its download beside it; a value is read only while its row is open,
@@ -154,11 +155,10 @@
                       </div>
                     {/if}
                   </details>
-                  <a
-                    class="payload-download"
-                    href={apiHref(pathOf(checkpoint))}
-                    download={downloadName(fileName, checkpoint.valueFormatId)}
-                    aria-label={'Download ' + checkpoint.kind + ' ' + checkpoint.name}>Download</a>
+                  <PayloadDownload
+                    path={pathOf(checkpoint)}
+                    fileName={downloadName(fileName, checkpoint.valueFormatId)}
+                    label={checkpoint.kind + ' ' + checkpoint.name} />
                 </div>
               {:else}
                 <span class="dim">·</span>
@@ -204,5 +204,4 @@
   .checkpoint-value { margin-top: 8px; }
   .checkpoint-value-cell { display: flex; align-items: baseline; gap: 10px; }
   .checkpoint-value-cell details { flex: 1; min-width: 0; }
-  .payload-download { color: var(--accent); }
 </style>

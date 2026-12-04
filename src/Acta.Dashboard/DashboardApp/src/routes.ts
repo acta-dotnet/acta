@@ -1,4 +1,7 @@
+import { linkLedger, pageLedger } from './ledger.ts';
+
 export type RouteName =
+  | 'global'
   | 'overview'
   | 'jobs'
   | 'jobs-permanent'
@@ -39,6 +42,7 @@ export interface RouteMetadata {
 }
 
 const routeRegistry: RouteMetadata[] = [
+  { name: 'global', label: 'Global overview', section: null, fullHeight: false, activeNav: null },
   { name: 'overview', label: 'Overview', section: 'Operate', fullHeight: false, activeNav: 'overview', navPath: '', navOrder: 0, icon: 'dashboard' },
   { name: 'jobs', label: 'Jobs', section: 'Operate', fullHeight: true, activeNav: 'jobs', navPath: 'jobs', navOrder: 1, icon: 'cube' },
   // Filtered aliases of the jobs screen: same route, a baked-in view filter.
@@ -81,9 +85,14 @@ export function navigationHref(route: RouteMetadata, namespace?: string | null):
 
 type QueryValue = string | number | boolean | null | undefined;
 
-function href(path: string, query: Record<string, QueryValue> = {}): string {
+// Every address of a ledger's screen is built here, so the ledger's name joins each one in one place: the page's, or
+// the one the ref of a job, a worker or an alert is addressed to.
+function href(path: string, query: Record<string, QueryValue> = {}, ref?: string): string {
+  const ledger = linkLedger(ref);
+  // A namespace belongs to one ledger, so a link to another ledger carries none.
+  const away = ledger !== undefined && ledger !== pageLedger();
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) {
+  for (const [key, value] of Object.entries({ ledger, ...query, ...(away ? { ns: undefined } : {}) })) {
     if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
   }
   const encoded = params.toString();
@@ -95,22 +104,33 @@ const ns = (namespace?: string | null) => namespace || undefined;
 // A ref's path segment, where an address's `@` stays literal: a fragment may carry it, and the router reads both forms.
 const refSegment = (ref: string) => encodeURIComponent(ref).replaceAll('%40', '@');
 
+/** The same address on another ledger of the host's list. */
+export function onLedger(address: string, ledger: string): string {
+  const [path, query = ''] = address.split('?');
+  const params = new URLSearchParams(query);
+  params.delete('ledger');
+  const rest = params.toString();
+  return path + '?ledger=' + encodeURIComponent(ledger) + (rest ? '&' + rest : '');
+}
+
 export const routes = {
+  // Every ledger the host lists; it belongs to none, so it carries no ledger's name.
+  global: () => '#/global',
   overview: (options: { namespace?: string | null } = {}) => href('', { ns: ns(options.namespace) }),
   jobs: (options: { namespace?: string | null; status?: string | null; jobName?: string | null; correlationKey?: string | null; tenantName?: string | null; lane?: string | null } = {}) =>
     href('jobs', { ns: ns(options.namespace), status: options.status, jobName: options.jobName, correlationKey: options.correlationKey, tenantName: options.tenantName, lane: options.lane }),
   job: (jobRef: string, options: { namespace?: string | null } = {}) =>
-    href(`jobs/${refSegment(jobRef)}`, { ns: ns(options.namespace) }),
+    href(`jobs/${refSegment(jobRef)}`, { ns: ns(options.namespace) }, jobRef),
   enqueue: (options: { namespace?: string | null; jobName?: string | null; from?: string | null } = {}) =>
     href('enqueue', { ns: ns(options.namespace), jobName: options.jobName, from: options.from }),
   events: (options: { namespace?: string | null; tenantName?: string | null; jobRef?: string | null } = {}) =>
     href('events', { ns: ns(options.namespace), tenantName: options.tenantName, jobRef: options.jobRef }),
   workers: (options: { namespace?: string | null; status?: string | null } = {}) => href('workers', { ns: ns(options.namespace), status: options.status }),
   worker: (workerRef: string, options: { namespace?: string | null } = {}) =>
-    href(`workers/${refSegment(workerRef)}`, { ns: ns(options.namespace) }),
+    href(`workers/${refSegment(workerRef)}`, { ns: ns(options.namespace) }, workerRef),
   alerts: (options: { namespace?: string | null } = {}) => href('alerts', { ns: ns(options.namespace) }),
   alert: (alertRef: string, options: { namespace?: string | null } = {}) =>
-    href(`alerts/${refSegment(alertRef)}`, { ns: ns(options.namespace) }),
+    href(`alerts/${refSegment(alertRef)}`, { ns: ns(options.namespace) }, alertRef),
   definitions: (options: { namespace?: string | null } = {}) => href('definitions', { ns: ns(options.namespace) }),
   definition: (jobNamespace: string, jobName: string, options: { namespace?: string | null } = {}) =>
     href(`definitions/${encodeURIComponent(jobNamespace)}/${encodeURIComponent(jobName)}`, { ns: ns(options.namespace ?? jobNamespace) }),

@@ -41,7 +41,8 @@ const caps = (controlsEnabled: boolean, permissions: string[]) => ({
   provider: 'pg',
   schema: 'acta',
   confirmationHeader: 'X-Acta-Control',
-  permissions
+  permissions,
+  ledger: null
 });
 
 test('can fails closed until capabilities load, when controls are off, or when the caller lacks the permission', () => {

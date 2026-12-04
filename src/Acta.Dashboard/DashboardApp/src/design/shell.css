@@ -32,6 +32,7 @@ nav.side {
 
 .side-scope { margin-bottom: 14px; }
 .side-scope .dropdown { display: block; font-size: var(--text-sm); white-space: nowrap; }
+.side-scope .dropdown + .dropdown { margin-top: 6px; }
 /* The colour alone: the caret is a background image. */
 .side-scope .dropdown .trigger {
   width: 100%;
@@ -166,6 +167,11 @@ main { position: relative; flex: 1; min-height: 0; padding: 24px 28px 28px; over
 .ctx-trail { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ctx-trail a { display: inline-flex; align-items: center; gap: 2px; color: var(--muted); }
 .ctx-trail a:hover { color: var(--ink); text-decoration: none; }
+/* The ledger the page is on, under the earth that stands for all of them. */
+.ctx-root { display: inline-flex; align-items: center; gap: 6px; }
+.ctx-root .ic { width: 17px; height: 17px; top: 0; }
+.ctx-ledger-name { color: var(--ink); white-space: nowrap; }
+.ctx-ledger-name .mono { color: var(--muted); }
 .ctx-bar .ctx-search {
   display: inline-flex;
   align-items: center;

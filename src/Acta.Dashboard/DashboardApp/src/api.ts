@@ -1,6 +1,7 @@
 import { writable } from 'svelte/store';
 import { advanceNow } from './time.ts';
 import { RawJson, stringifyBody } from './lib/rawJson.ts';
+import { pageLedger } from './ledger.ts';
 import type { JobDetail, JobExplanation, JobLineage, JobWorker } from './routes/job-detail/types.ts';
 
 export const online = writable(true);
@@ -59,6 +60,8 @@ interface RequestOptions {
   headers?: Record<string, string>;
   signal?: AbortSignal;
   acceptedStatuses?: readonly number[];
+  /** The ledger the request names: the page's unless given; null names none, as the routes about the host take it. */
+  ledger?: string | null;
 }
 
 function isAbortError(error: unknown): boolean {
@@ -106,12 +109,22 @@ function sessionError(): ApiError {
   return new ApiError(401, 'Your session has ended.', 'Reload to sign in again.', null);
 }
 
-// A network failure marks the dashboard offline; any answer marks it online again. A 401 ends the session.
-async function send(url: URL, init: RequestInit): Promise<Response> {
+// The header that names the ledger a request is for. On a response it means the host relayed the answer from that
+// ledger, so a fault it carries is that ledger's and not the host's.
+const LEDGER_HEADER = 'X-Acta-Ledger';
+
+/** The ledger an answer was relayed from; null when the host answered itself. */
+function relayedFrom(response: Response): string | null {
+  return response.headers.get(LEDGER_HEADER);
+}
+
+// The one door to the network. A network failure marks the dashboard offline; any answer marks it online again. A
+// 401 of the host's own ends the session; one relayed from a ledger is that ledger's refusal, and the session stands.
+async function send(url: URL, init: RequestInit, ledger: string | null = pageLedger()): Promise<Response> {
   if (expired) throw sessionError();
   let response: Response;
   try {
-    response = await fetch(url, init);
+    response = await fetch(url, ledger === null ? init : { ...init, headers: { ...(init.headers as Record<string, string>), [LEDGER_HEADER]: ledger } });
   } catch (error) {
     if (!isAbortError(error)) online.set(false);
     throw error;
@@ -119,11 +132,19 @@ async function send(url: URL, init: RequestInit): Promise<Response> {
 
   online.set(true);
   advanceNow();
-  if (response.status === 401) {
+  if (response.status === 401 && relayedFrom(response) === null) {
     expired = true;
     sessionExpired.set(true);
   }
   return response;
+}
+
+// A 401 as its caller sees it: the host's own ended the session, a ledger's is that ledger refusing the sign-in.
+function unauthorized(response: Response): ApiError {
+  const ledger = relayedFrom(response);
+  return ledger === null
+    ? sessionError()
+    : new ApiError(401, 'Sign-in refused.', `Ledger '${ledger}' did not accept this sign-in.`, null);
 }
 
 async function request<T>(options: RequestOptions): Promise<{ response: Response; body: T | null }> {
@@ -131,16 +152,17 @@ async function request<T>(options: RequestOptions): Promise<{ response: Response
   const serializedBody = options.body === undefined ? undefined : stringifyBody(options.body);
   if (serializedBody !== undefined) headers['Content-Type'] = 'application/json';
 
-  const response = await send(apiUrl(options.path, options.query), {
-    method: options.method ?? 'GET',
-    headers,
-    body: serializedBody,
-    signal: options.signal
-  });
+  const response = await send(
+    apiUrl(options.path, options.query),
+    { method: options.method ?? 'GET', headers, body: serializedBody, signal: options.signal },
+    options.ledger
+  );
   const parsed = await parseJson(response);
   const accepted = response.ok || options.acceptedStatuses?.includes(response.status) === true;
-  if (response.status === 401) throw sessionError();
-  if (response.status === 403 && options.path !== 'capabilities') permissionRefused.update((n) => n + 1);
+  if (response.status === 401) throw unauthorized(response);
+  // A refusal on the page's own ledger may mean a grant was withdrawn, and the shell reads capabilities again. One
+  // from another ledger, as Global overview may meet on each poll, says nothing about this page's.
+  if (response.status === 403 && options.path !== 'capabilities' && options.ledger === undefined) permissionRefused.update((n) => n + 1);
   if (!accepted) {
     throw new ApiError(
       response.status,
@@ -202,14 +224,15 @@ export function compareEventIds(a: string, b: string): number {
 export async function api<T>(
   path: string,
   query: Record<string, unknown> = {},
-  options: { signal?: AbortSignal } = {}
+  options: { signal?: AbortSignal; ledger?: string | null } = {}
 ): Promise<T> {
-  const { body } = await request<T>({ path, query, signal: options.signal });
+  const { body } = await request<T>({ path, query, signal: options.signal, ledger: options.ledger });
   return body as T;
 }
 
 // Confirmation header the dashboard sends on every control, which confirms it (value is always the literal
-// string 'true'; see GetCapabilitiesResponse.ConfirmationHeader). Defaults to the backend's own default
+// string 'true'; see GetCapabilitiesResponse.ConfirmationHeader). It is the host's own: the host checks a control
+// before it sends it on, and sends the header with it. Defaults to the backend's own default
 // so a control request fired before capabilities loads still matches an unconfigured server;
 // fetchCapabilities() below keeps this in sync with the live value, the same "module state kept in
 // sync by a fetch" pattern the `online` store above uses.
@@ -227,12 +250,19 @@ export interface Capabilities {
   confirmationHeader: string;
   // The permissions this caller holds: acta.read, acta.enqueue, acta.control, acta.admin.
   permissions: string[];
+  // The ledger that answered; null on a host with no database of its own.
+  ledger: { ledgerName: string | null; displayName: string | null; description: string | null } | null;
 }
 
+// What the page's ledger answers, through the host. A control passes two checks, the host's and then the ledger's,
+// so it shows only where both have controls on, and the confirmation header it carries is the host's.
 export async function fetchCapabilities(options: { signal?: AbortSignal } = {}): Promise<Capabilities> {
-  const result = await api<Capabilities>('capabilities', {}, options);
-  confirmationHeaderName = result.confirmationHeader;
-  return result;
+  const host = await api<Capabilities>('capabilities', {}, { ...options, ledger: null });
+  confirmationHeaderName = host.confirmationHeader;
+  const ledger = pageLedger();
+  if (ledger === null || host.ledger?.ledgerName === ledger) return host;
+  const there = await api<Capabilities>('capabilities', {}, options);
+  return { ...there, controlsEnabled: host.controlsEnabled && there.controlsEnabled, confirmationHeader: host.confirmationHeader };
 }
 
 export async function controlRequest<TResult extends { action: string }>(
@@ -809,10 +839,19 @@ export async function getJobInputJson(jobRef: string, options: { signal?: AbortS
   return response.headers.get('Content-Type')?.startsWith('application/json') ? await response.text() : null;
 }
 
-// The absolute URL of an API path, for a link the browser follows itself: a read sends no header of its own, so a
-// same-origin link carries the same cookie or host sign-in a fetch does.
-export function apiHref(path: string): string {
-  return apiUrl(path).href;
+// Saves what a payload route answers as a file. A link the browser follows itself can name no ledger, so the body is
+// fetched as every other call is and handed to the browser from memory; a stored payload is small enough to hold.
+export async function downloadPayload(path: string, fileName: string): Promise<void> {
+  const response = await send(apiUrl(path), {});
+  if (!response.ok) throw await problemError(response);
+  if (response.status === 204) throw new Error('Nothing is stored there.');
+  const url = URL.createObjectURL(await response.blob());
+  const link = Object.assign(document.createElement('a'), { href: url, download: fileName });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // A browser may read the address only after the click returns.
+  setTimeout(() => URL.revokeObjectURL(url));
 }
 
 // What one payload route answered: a json body as its exact text, any other body as base64 under its format id (1
@@ -869,9 +908,9 @@ async function readUpTo(response: Response, limit: number): Promise<Uint8Array |
   return body;
 }
 
-// A failed read as the API's problem; a 401 ends the session as every other call's does.
+// A failed read as the API's problem; a 401 is read as every other call's is.
 async function problemError(response: Response): Promise<ApiError> {
-  if (response.status === 401) return sessionError();
+  if (response.status === 401) return unauthorized(response);
   const problem = (await parseJson(response)).body;
   return new ApiError(
     response.status,

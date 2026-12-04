@@ -49,6 +49,8 @@ test('an address and its bare reference name one thing', () => {
   assert.equal(sameRef(bare, addressed), true);
   assert.equal(sameRef(addressed, addressed), true);
   assert.equal(sameRef(addressed, 'job_0195c3e8a4f17d2e9b6a51c072c9e1a5'), false);
+  // Two addresses on different ledgers are two jobs, whatever their digits.
+  assert.equal(sameRef(addressed, bare + '@other'), false);
   assert.equal(sameRef(addressed, null), false);
   assert.equal(sameRef(undefined, undefined), false);
 });

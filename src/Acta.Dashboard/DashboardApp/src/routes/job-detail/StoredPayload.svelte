@@ -9,7 +9,8 @@
 </script>
 
 <script lang="ts">
-  import { apiHref, getJobPayload, type PayloadRead } from '../../api.ts';
+  import { getJobPayload, type PayloadRead } from '../../api.ts';
+  import PayloadDownload from './PayloadDownload.svelte';
   import PayloadView from '../../components/PayloadView.svelte';
   import StateView from '../../components/StateView.svelte';
   import { displayFormatter } from '../../format.ts';
@@ -19,7 +20,7 @@
   // route that serves its body. While `active`, a body at or under the display limit is read, and read again when
   // `version` changes; the last body stays in view, without Copy or Edit, until the newer one lands. Over the limit,
   // by the job's read or by the answer itself, nothing is held and the payload states its size. Every payload offers
-  // its download, a plain link to the same route, so the browser streams the file and the page never holds it.
+  // its download (PayloadDownload).
   let {
     path,
     formatId,
@@ -126,7 +127,7 @@
 
 {#snippet download()}
   {#if showDownload}
-    <a class="payload-download" href={apiHref(path)} download={downloadName(fileName, formatId)} aria-label={'Download ' + label}>Download</a>
+    <PayloadDownload {path} fileName={downloadName(fileName, formatId)} {label} />
   {/if}
 {/snippet}
 
@@ -161,8 +162,6 @@
 </div>
 
 <style>
-  .payload-download { color: var(--accent); }
-  .dim .payload-download { text-decoration: underline; }
   /* A short body takes the box the loading line held, so it lands without moving anything; a long one grows it once. */
   .stored-payload :global(pre),
   .stored-payload :global(.payload-box) { min-height: calc(4.5rem + 22px); }
