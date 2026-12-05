@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using Npgsql;
 using NpgsqlTypes;
@@ -196,7 +197,7 @@ internal sealed class PostgresDialect : ISqlDialect
             correlationKeys[i] = row.CorrelationKey;
             priorityOverrides[i] = row.PriorityOverride is { } priority ? (short)priority : null;
             inputFormatIds[i] = row.Input.Format.Id;
-            inputs[i] = row.Input.Format.IsNone ? null : row.Input.Data.ToArray();
+            inputs[i] = row.Input.Format.IsNone ? null : OwnedBytes(row.Input.Data);
             concurrencyKeys[i] = row.ConcurrencyKey;
             nextRunAtUtcs[i] = row.NextRunAtUtc is { } nextRun ? DbParams.ToUtc(nextRun) : null;
             delaySeconds[i] = row.DelaySeconds;
@@ -266,7 +267,7 @@ internal sealed class PostgresDialect : ISqlDialect
             row.PriorityOverride is { } priority ? (short)priority : DBNull.Value
         );
         AddScalar(postgres, "@p_input_format_id", NpgsqlDbType.Smallint, (short)row.Input.Format.Id);
-        AddScalar(postgres, "@p_input", NpgsqlDbType.Bytea, row.Input.Format.IsNone ? DBNull.Value : row.Input.Data.ToArray());
+        AddScalar(postgres, "@p_input", NpgsqlDbType.Bytea, row.Input.Format.IsNone ? DBNull.Value : OwnedBytes(row.Input.Data));
         AddScalar(postgres, "@p_concurrency_key", NpgsqlDbType.Varchar, (object?)row.ConcurrencyKey ?? DBNull.Value);
         AddScalar(
             postgres,
@@ -417,7 +418,7 @@ internal sealed class PostgresDialect : ISqlDialect
             postgres,
             "@p_results",
             NpgsqlDbType.Bytea,
-            completions.Select(c => c.ResultFormatId == JobPayloadFormat.None.Id ? null : c.Result.ToArray()).ToArray()
+            completions.Select(c => c.ResultFormatId == JobPayloadFormat.None.Id ? null : OwnedBytes(c.Result)).ToArray()
         );
         AddArray(postgres, "@p_event_codes", NpgsqlDbType.Smallint, completions.Select(c => (short)c.EventCode).ToArray());
         AddArray(postgres, "@p_reasons", NpgsqlDbType.Varchar, completions.Select(c => c.Reason).ToArray());
@@ -458,6 +459,15 @@ internal sealed class PostgresDialect : ISqlDialect
         AddScalar(postgres, "@p_plain", NpgsqlDbType.Boolean, completions.All(c => c.IsPlain));
         AddScalar(postgres, "@p_schedule_lock_key", NpgsqlDbType.Integer, AdvisoryLockKey.Schedules(schema));
     }
+
+    /// <summary>
+    /// The array behind a payload's bytes when they are all of it, and a copy otherwise. A <see cref="JobPayload"/> owns
+    /// its array and nothing writes to it, so the command sends it as it is.
+    /// </summary>
+    private static byte[] OwnedBytes(ReadOnlyMemory<byte> bytes) =>
+        MemoryMarshal.TryGetArray(bytes, out var segment) && segment.Array is { } array && segment.Count == array.Length
+            ? array
+            : bytes.ToArray();
 
     /// <summary>Npgsql parameter primitives the dialect's own binders use to shape command parameters.</summary>
     private static void AddScalar(NpgsqlCommand command, string name, NpgsqlDbType type, object value) =>
