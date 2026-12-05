@@ -5115,7 +5115,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261205075332_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261205133938_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261205075332_init', {{content_hash}});
+VALUES ('M20261205133938_init', {{content_hash}});
 GO

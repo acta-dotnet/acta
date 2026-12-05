@@ -334,13 +334,16 @@ BEGIN
             now(),
             0);
 
-        INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
-        SELECT 4 /* EntityCode.Job */, v_job_id, t.tag_name, t.tag_value, t.tag_value_search
-        FROM unnest(
-            COALESCE(p_tag_name, ARRAY[]::VARCHAR []),
-            COALESCE(p_tag_value, ARRAY[]::VARCHAR []),
-            COALESCE(p_tag_value_search, ARRAY[]::VARCHAR [])
-        ) AS t(tag_name, tag_value, tag_value_search);
+        -- Three empty arrays are a job with no tags, which runs no statement for them.
+        IF COALESCE(array_length(p_tag_name, 1), array_length(p_tag_value, 1), array_length(p_tag_value_search, 1)) IS NOT NULL THEN
+            INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
+            SELECT 4 /* EntityCode.Job */, v_job_id, t.tag_name, t.tag_value, t.tag_value_search
+            FROM unnest(
+                COALESCE(p_tag_name, ARRAY[]::VARCHAR []),
+                COALESCE(p_tag_value, ARRAY[]::VARCHAR []),
+                COALESCE(p_tag_value_search, ARRAY[]::VARCHAR [])
+            ) AS t(tag_name, tag_value, tag_value_search);
+        END IF;
 
         RETURN QUERY SELECT 0::INT4, v_job_id, p_job_ref, 1 /* EnqueueJobAction.Inserted */::INT4;
     ELSE

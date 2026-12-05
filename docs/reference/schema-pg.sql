@@ -16,7 +16,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261205075332_init has no upgrade path: provision a new one.
+-- init migration other than M20261205133938_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error: psql -v ON_ERROR_STOP=1 (PostgreSQL),
 -- ysqlsh -v ON_ERROR_STOP=1 (YugabyteDB), or cockroach sql --set=errexit=true (CockroachDB).
@@ -56,14 +56,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261205075332_init')
+        WHERE name NOT IN ('M20261205133938_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261205075332_init =====
+-- ===== BEGIN M20261205133938_init =====
 CREATE SCHEMA IF NOT EXISTS acta;
 
 -- alerts
@@ -2209,13 +2209,16 @@ BEGIN
             now(),
             0);
 
-        INSERT INTO acta.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
-        SELECT 4 /* EntityCode.Job */, v_job_id, t.tag_name, t.tag_value, t.tag_value_search
-        FROM unnest(
-            COALESCE(p_tag_name, ARRAY[]::VARCHAR []),
-            COALESCE(p_tag_value, ARRAY[]::VARCHAR []),
-            COALESCE(p_tag_value_search, ARRAY[]::VARCHAR [])
-        ) AS t(tag_name, tag_value, tag_value_search);
+        -- Three empty arrays are a job with no tags, which runs no statement for them.
+        IF COALESCE(array_length(p_tag_name, 1), array_length(p_tag_value, 1), array_length(p_tag_value_search, 1)) IS NOT NULL THEN
+            INSERT INTO acta.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
+            SELECT 4 /* EntityCode.Job */, v_job_id, t.tag_name, t.tag_value, t.tag_value_search
+            FROM unnest(
+                COALESCE(p_tag_name, ARRAY[]::VARCHAR []),
+                COALESCE(p_tag_value, ARRAY[]::VARCHAR []),
+                COALESCE(p_tag_value_search, ARRAY[]::VARCHAR [])
+            ) AS t(tag_name, tag_value, tag_value_search);
+        END IF;
 
         RETURN QUERY SELECT 0::INT4, v_job_id, p_job_ref, 1 /* EnqueueJobAction.Inserted */::INT4;
     ELSE
@@ -2281,6 +2284,8 @@ DECLARE
     resolved_count INT4;
     laned_count INT4;
     ns_active_count INT4;
+    retired_count INT4;
+    tenant_count INT4;
     parent_count INT4;
     parent_live INT4;
     parent_locked INT4;
@@ -2326,14 +2331,20 @@ BEGIN
     batch_count := COALESCE(array_length(p_b_ordinal, 1), 0);
 
     -- Each row's effective lane is its own, else its definition's, read once: a definition registered
-    -- mid-batch cannot move a row out of the lane locked for it.
+    -- mid-batch cannot move a row out of the lane locked for it. The same read counts what the batch holds,
+    -- so a statement below that only a child or a named tenant can fail runs for a batch that has one.
     SELECT
         COUNT(*),
         COUNT(*) FILTER (WHERE COALESCE(b.lane, jd.lane_name) IS NOT NULL),
+        COUNT(*) FILTER (WHERE ns.namespace_status_code = 10 /* NamespaceStatusCode.Active */ OR b.parent_job_id IS NOT NULL),
+        COUNT(*) FILTER (WHERE jd.definition_status_code <> 10 /* DefinitionStatusCode.Active */),
+        COUNT(b.parent_job_id),
+        COUNT(b.tenant_name),
         array_agg(COALESCE(b.lane, jd.lane_name) ORDER BY b.ord)
-    INTO resolved_count, laned_count, v_lane
-    FROM unnest(p_b_namespace_name, p_b_job_name, COALESCE(p_b_lane_name, ARRAY[]::VARCHAR []))
-        WITH ORDINALITY AS b(namespace_name, job_name, lane, ord)
+    INTO resolved_count, laned_count, ns_active_count, retired_count, parent_count, tenant_count, v_lane
+    FROM unnest(
+        p_b_namespace_name, p_b_job_name, COALESCE(p_b_lane_name, ARRAY[]::VARCHAR []), p_b_parent_job_id, p_b_tenant_name
+    ) WITH ORDINALITY AS b(namespace_name, job_name, lane, parent_job_id, tenant_name, ord)
     INNER JOIN acta.namespaces ns ON ns.namespace_name = b.namespace_name
     INNER JOIN acta.definitions jd
         ON jd.namespace_id = ns.namespace_id
@@ -2345,28 +2356,12 @@ BEGIN
     END IF;
 
     -- A suspended namespace refuses new roots only: a child is the work of a parent already admitted.
-    SELECT COUNT(*)
-    INTO ns_active_count
-    FROM unnest(p_b_namespace_name, p_b_job_name, p_b_parent_job_id) AS b(namespace_name, job_name, parent_job_id)
-    INNER JOIN acta.namespaces ns
-        ON ns.namespace_name = b.namespace_name
-        AND (ns.namespace_status_code = 10 /* NamespaceStatusCode.Active */ OR b.parent_job_id IS NOT NULL)
-    INNER JOIN acta.definitions jd
-        ON jd.namespace_id = ns.namespace_id
-        AND jd.definition_name = b.job_name;
-
     IF batch_count IS DISTINCT FROM ns_active_count THEN
         RAISE EXCEPTION 'ACTA:ENQ_NS_SUSPENDED:Enqueue rejected: one or more rows reference a suspended namespace.'
             USING ERRCODE = 'P0001';
     END IF;
 
-    IF EXISTS (
-        SELECT 1
-        FROM unnest(p_b_namespace_name, p_b_job_name) AS b(namespace_name, job_name)
-        INNER JOIN acta.namespaces ns ON ns.namespace_name = b.namespace_name
-        INNER JOIN acta.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = b.job_name
-        WHERE jd.definition_status_code <> 10 /* DefinitionStatusCode.Active */
-    ) THEN
+    IF retired_count > 0 THEN
         RAISE EXCEPTION 'ACTA:ENQ_DEF_RETIRED:Enqueue rejected: the job definition is retired.'
             USING ERRCODE = 'P0001';
     END IF;
@@ -2462,10 +2457,6 @@ BEGIN
         FROM moved m;
     END IF;
 
-    SELECT COUNT(*) INTO parent_count
-    FROM unnest(p_b_parent_job_id) AS b(parent_job_id)
-    WHERE b.parent_job_id IS NOT NULL;
-
     IF parent_count > 0 THEN
         SELECT COUNT(*) INTO parent_locked
         FROM (
@@ -2477,38 +2468,40 @@ BEGIN
             ORDER BY j.job_id DESC
             FOR UPDATE
         ) locked_rows;
+
+        SELECT COUNT(*) INTO parent_live
+        FROM unnest(p_b_parent_job_id) AS b(parent_job_id)
+        INNER JOIN acta.jobs pj ON pj.job_id = b.parent_job_id
+        INNER JOIN acta.jobs_state pr ON pr.job_id = pj.job_id
+        WHERE pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
+
+        IF parent_count IS DISTINCT FROM parent_live THEN
+            RAISE EXCEPTION 'ACTA:ENQ_PARENT_UNAVAILABLE:Enqueue rejected: one or more child rows reference a missing or terminal parent job.'
+                USING ERRCODE = 'P0001';
+        END IF;
     END IF;
 
-    SELECT COUNT(*) INTO parent_live
-    FROM unnest(p_b_parent_job_id) AS b(parent_job_id)
-    INNER JOIN acta.jobs pj ON pj.job_id = b.parent_job_id
-    INNER JOIN acta.jobs_state pr ON pr.job_id = pj.job_id
-    WHERE pr.job_status_code NOT IN (100 /* JobStatusCode.Succeeded */, 200 /* JobStatusCode.Failed */, 220 /* JobStatusCode.Cancelled */);
+    IF tenant_count > 0 THEN
+        IF EXISTS (
+            SELECT 1 FROM unnest(p_b_tenant_name) AS b(tenant_name)
+            WHERE
+                b.tenant_name IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM acta.tenants t WHERE t.tenant_name = b.tenant_name)
+        ) THEN
+            RAISE EXCEPTION 'ACTA:ENQ_TENANT_UNKNOWN:Enqueue rejected: one or more rows reference an unknown tenant.'
+                USING ERRCODE = 'P0001';
+        END IF;
 
-    IF parent_count IS DISTINCT FROM parent_live THEN
-        RAISE EXCEPTION 'ACTA:ENQ_PARENT_UNAVAILABLE:Enqueue rejected: one or more child rows reference a missing or terminal parent job.'
-            USING ERRCODE = 'P0001';
-    END IF;
-
-    IF EXISTS (
-        SELECT 1 FROM unnest(p_b_tenant_name) AS b(tenant_name)
-        WHERE
-            b.tenant_name IS NOT NULL
-            AND NOT EXISTS (SELECT 1 FROM acta.tenants t WHERE t.tenant_name = b.tenant_name)
-    ) THEN
-        RAISE EXCEPTION 'ACTA:ENQ_TENANT_UNKNOWN:Enqueue rejected: one or more rows reference an unknown tenant.'
-            USING ERRCODE = 'P0001';
-    END IF;
-
-    IF EXISTS (
-        SELECT 1 FROM unnest(p_b_tenant_name) AS b(tenant_name)
-        JOIN acta.tenants t ON t.tenant_name = b.tenant_name
-        WHERE
-            b.tenant_name IS NOT NULL
-            AND t.tenant_status_code <> 10 /* TenantStatusCode.Active */
-    ) THEN
-        RAISE EXCEPTION 'ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.'
-            USING ERRCODE = 'P0001';
+        IF EXISTS (
+            SELECT 1 FROM unnest(p_b_tenant_name) AS b(tenant_name)
+            JOIN acta.tenants t ON t.tenant_name = b.tenant_name
+            WHERE
+                b.tenant_name IS NOT NULL
+                AND t.tenant_status_code <> 10 /* TenantStatusCode.Active */
+        ) THEN
+            RAISE EXCEPTION 'ACTA:ENQ_TENANT_SUSPENDED:Enqueue rejected: one or more rows reference a suspended tenant.'
+                USING ERRCODE = 'P0001';
+        END IF;
     END IF;
 
     IF EXISTS (
@@ -2527,31 +2520,33 @@ BEGIN
             USING ERRCODE = 'P0001';
     END IF;
 
-    IF EXISTS (
-        SELECT 1
-        FROM unnest(p_b_namespace_name, p_b_job_name, p_b_tenant_name) AS b(namespace_name, job_name, tenant_name)
-        INNER JOIN acta.namespaces ns ON ns.namespace_name = b.namespace_name
-        INNER JOIN acta.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = b.job_name
-        WHERE
-            jd.tenant_requirement_code = 30 /* TenantRequirementCode.Forbidden */
-            AND b.tenant_name IS NOT NULL
-    ) THEN
-        RAISE EXCEPTION 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: one or more rows target a definition that forbids a tenant and name one.'
-            USING ERRCODE = 'P0001';
-    END IF;
+    IF tenant_count > 0 THEN
+        IF EXISTS (
+            SELECT 1
+            FROM unnest(p_b_namespace_name, p_b_job_name, p_b_tenant_name) AS b(namespace_name, job_name, tenant_name)
+            INNER JOIN acta.namespaces ns ON ns.namespace_name = b.namespace_name
+            INNER JOIN acta.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = b.job_name
+            WHERE
+                jd.tenant_requirement_code = 30 /* TenantRequirementCode.Forbidden */
+                AND b.tenant_name IS NOT NULL
+        ) THEN
+            RAISE EXCEPTION 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: one or more rows target a definition that forbids a tenant and name one.'
+                USING ERRCODE = 'P0001';
+        END IF;
 
-    IF EXISTS (
-        SELECT 1
-        FROM unnest(p_b_tenant_name, p_b_parent_job_id, p_b_tenant_override) AS b(tenant_name, parent_job_id, tenant_override)
-        INNER JOIN acta.tenants t ON t.tenant_name = b.tenant_name
-        INNER JOIN acta.jobs pj ON pj.job_id = b.parent_job_id
-        WHERE
-            NOT b.tenant_override
-            AND pj.tenant_id IS NOT NULL
-            AND pj.tenant_id <> t.tenant_id
-    ) THEN
-        RAISE EXCEPTION 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: one or more child rows name a TenantName that differs from the parent tenant without an explicit override.'
-            USING ERRCODE = 'P0001';
+        IF EXISTS (
+            SELECT 1
+            FROM unnest(p_b_tenant_name, p_b_parent_job_id, p_b_tenant_override) AS b(tenant_name, parent_job_id, tenant_override)
+            INNER JOIN acta.tenants t ON t.tenant_name = b.tenant_name
+            INNER JOIN acta.jobs pj ON pj.job_id = b.parent_job_id
+            WHERE
+                NOT b.tenant_override
+                AND pj.tenant_id IS NOT NULL
+                AND pj.tenant_id <> t.tenant_id
+        ) THEN
+            RAISE EXCEPTION 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: one or more child rows name a TenantName that differs from the parent tenant without an explicit override.'
+                USING ERRCODE = 'P0001';
+        END IF;
     END IF;
 
     -- Ids are drawn first and handed out by rank, so job-id order equals ordinal order however the
@@ -4751,10 +4746,10 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261205075332_init', NULL)
+VALUES ('M20261205133938_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261205075332_init =====
+-- ===== END M20261205133938_init =====
 
 COMMIT;
 
