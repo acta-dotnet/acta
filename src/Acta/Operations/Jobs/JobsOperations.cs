@@ -54,7 +54,7 @@ internal sealed class JobsOperations(
     public async Task<JobHandle> EnqueueAsync(EnqueueJobRequest request, CancellationToken ct = default)
     {
         // The handle carries the committed id, so each of its verbs is one round trip.
-        var enqueued = await enqueueJob.HandleAsync(new EnqueueJobCommand(request), ct);
+        var enqueued = await enqueueJob.HandleAsync(new EnqueueJobCommand(request, Batch: enqueueJobs), ct);
         return new JobHandle(this, enqueued.JobId, enqueued.JobRef, enqueued.Action);
     }
 

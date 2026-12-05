@@ -951,6 +951,11 @@
 - **Guarantees:**
   - An idle claim, recovery, retention, alerts, a retire, and the dashboard reads return while an enqueue is open
 
+### Single enqueues that wait for a writer share one batch statement
+- **Contract:** Single enqueues that wait for a writer are stored together by one batch statement, and each caller is answered with the id and ref of its own job.
+- **Guarantees:**
+  - Jobs that wait for a writer are stored by one batch statement, and each caller gets the job that carries its key
+
 ### Batch enqueue lands one job row per input ordinal with no enqueue event
 - **Contract:** A batch enqueue inserts one Ready job per input row with positionally-aligned outcomes, persists tags, and writes no events on enqueue.
 - **Guarantees:**

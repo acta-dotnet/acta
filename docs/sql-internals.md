@@ -47,6 +47,17 @@ A handler's durable calls are each one owned mutation: a fresh step is two, its 
 re-entry answers from its record is one, the start that finds the record; a variable or progress write is one. On
 SQLite each of them is a write transaction on the process's one write lock.
 
+A single enqueue the process owns is one `enqueue_job` call, and a process has sixteen of them in flight to a
+ledger at once. A job that finds all sixteen busy waits, and the first call to finish hands its place to the job
+waiting longest, which writes every job waiting behind it, up to 128 in all, as one `enqueue_jobs` call. A host
+under load so stores many jobs in one commit, and `enqueue_jobs` shows in its statement statistics without a batch
+call of its own. A job with an idempotency key always takes `enqueue_job`, since two jobs with one key answer each
+other only in separate writes, and so does one whose input is over 32 KiB, an enqueue in the caller's transaction,
+and a child its parent's handler starts. A caller that cancels takes a waiting job back unwritten, and a cancel that
+arrives once a batch holds the job is ignored. A batch the database refuses stored nothing, and each of its jobs is
+then enqueued alone, so a refusal reaches only the caller whose job earned it. Any other failure of a batch reaches
+every caller in it, and no job in it is written again, because whether the batch was stored is unknown.
+
 A read whose parts must agree has to be one statement. Under PostgreSQL's read committed, SQL Server's read-committed
 snapshot (without snapshot isolation), and SQLite's WAL, a statement reads one snapshot and the next statement another,
 so a batch of SELECTs can pair rows from before a commit with rows from after it. The explain read returns its header,
