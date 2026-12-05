@@ -11,7 +11,7 @@ dotnet run --project learn/000-fundamentals/001-hello-acta
 - Most how-tos enqueue work and keep their worker running until Ctrl+C.
 - The `800-testing` band runs with `dotnet test`.
 - Before a release, `dotnet run -c Release --project tools/Acta.Verify -- learn` runs every how-to, one at a time, and checks that each prints the lines `runs.json` says show its task.
-- The state is one SQLite file under the temp folder; delete it to start over.
+- The state is SQLite under the temp folder: most how-tos share one file, `acta-local.db`, and a how-to that needs a database of its own keeps files named after itself. Delete them to start over.
 - To run a how-to on PostgreSQL or SQL Server, set `ACTA_LOCAL_PROVIDER` and the connection string as [CONTRIBUTING.md](../CONTRIBUTING.md#postgresql--sql-server-setup) describes.
 - `j.UseLocalDatabase(...)` in a how-to is a helper of this repository (`support/Acta.LocalHost`) that picks the provider from that environment; an application calls `UseSqlite`, `UsePostgres` or `UseSqlServer` itself.
 
