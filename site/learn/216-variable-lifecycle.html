@@ -95,17 +95,17 @@
 Console.WriteLine(<span class="s">$&quot;get-or-set: v1={v1} v2={v2} factory-calls={factoryCalls}&quot;</span>);
 
 <span class="c">// ExistsVariableAsync: the variable is present right after get-or-set.</span>
-<span class="k">var</span> existsBefore = <span class="k">await</span> ctx.ExistsVariableAsync(<span class="s">&quot;counter&quot;</span>);
+<span class="k">var</span> existsBefore = <span class="k">await</span> ctx.ExistsVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;exists before delete: {existsBefore}&quot;</span>);</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Delete a variable, and check whether one is there</h2>
 <p>DeleteVariableAsync removes the variable; Exists is false immediately after.</p>
 <figure class="listing"><figcaption><span class="file">variable-lifecycle.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy variable-lifecycle.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// ExistsVariableAsync: the variable is present right after get-or-set.</span>
-<span class="k">var</span> existsBefore = <span class="k">await</span> ctx.ExistsVariableAsync(<span class="s">&quot;counter&quot;</span>);
+<span class="k">var</span> existsBefore = <span class="k">await</span> ctx.ExistsVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;exists before delete: {existsBefore}&quot;</span>);
 
-<span class="hl"><span class="k">await</span> ctx.DeleteVariableAsync(<span class="s">&quot;counter&quot;</span>);</span>
-<span class="hl"><span class="k">var</span> existsAfter = <span class="k">await</span> ctx.ExistsVariableAsync(<span class="s">&quot;counter&quot;</span>);</span>
+<span class="hl"><span class="k">await</span> ctx.DeleteVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>);</span>
+<span class="hl"><span class="k">var</span> existsAfter = <span class="k">await</span> ctx.ExistsVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>);</span>
 Console.WriteLine(<span class="s">$&quot;exists after delete: {existsAfter}&quot;</span>);
 
 <span class="k">var</span> fallback = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>, <span class="s">&quot;missing&quot;</span>);
@@ -113,8 +113,8 @@ Console.WriteLine(<span class="s">$&quot;default fallback: {fallback}&quot;</spa
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>Read a variable that may not be there</h2>
 <p>GetVariableOrDefaultAsync with a default value: absent variable returns the supplied default.</p>
-<figure class="listing"><figcaption><span class="file">variable-lifecycle.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy variable-lifecycle.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">await</span> ctx.DeleteVariableAsync(<span class="s">&quot;counter&quot;</span>);
-<span class="k">var</span> existsAfter = <span class="k">await</span> ctx.ExistsVariableAsync(<span class="s">&quot;counter&quot;</span>);
+<figure class="listing"><figcaption><span class="file">variable-lifecycle.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy variable-lifecycle.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">await</span> ctx.DeleteVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>);
+<span class="k">var</span> existsAfter = <span class="k">await</span> ctx.ExistsVariableAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;exists after delete: {existsAfter}&quot;</span>);
 
 <span class="hl"><span class="k">var</span> fallback = <span class="k">await</span> ctx.GetVariableOrDefaultAsync(<span class="s ct" data-ct="variable" tabindex="0">&quot;counter&quot;</span>, <span class="s">&quot;missing&quot;</span>);</span>

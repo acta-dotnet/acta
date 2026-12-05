@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Acta.Emit.Features.Learn;
 
@@ -22,19 +24,45 @@ internal static partial class CSharpColour
     );
 
     /// <summary>The named arguments of <c>[Job]</c> and <c>[Schedule]</c> that the page explains.</summary>
-    private static readonly HashSet<string> Settings = new(
+    internal static readonly HashSet<string> Settings = new(
         (
-            "MaxAttempts Backoff ExecutionTimeout Deadline DeadlineBehavior JobRetention EventRecording ConcurrencyLimit RateLimit Format "
-            + "TimeZoneId MisfireStrategy MaxOutstanding FullBehavior Calendar Availability"
+            "MaxAttempts Backoff ExecutionTimeout Deadline DeadlineBehavior JobRetention EventRecording ScheduledDelivery "
+            + "FiringFailurePolicy AlertProfile AlertChannelName RunbookUrl ConcurrencyLimit RateLimit RateName Format TimeZoneId "
+            + "MisfireStrategy MaxOutstanding FullBehavior Calendar Availability"
         ).Split(' '),
         StringComparer.Ordinal
     );
 
     /// <summary>The enqueue options the page explains.</summary>
-    private static readonly HashSet<string> Options = new(
+    internal static readonly HashSet<string> Options = new(
         "IdempotencyKey Lane ConcurrencyKey Priority Delayed NextRunAt Tag TenantName CorrelationKey".Split(' '),
         StringComparer.Ordinal
     );
+
+    /// <summary>
+    /// The attributes and calls whose first argument, a string, is a name a job or a part of one is stored under, each
+    /// with the kind of name it is.
+    /// </summary>
+    internal static readonly Dictionary<string, string> ContractCalls = new(StringComparer.Ordinal)
+    {
+        ["Job"] = "job",
+        ["JobNamespace"] = "namespace",
+        ["OverrideNamespace"] = "namespace",
+        ["RunStepAsync"] = "step",
+        ["RunStepWithCheckAsync"] = "step",
+        ["WaitSignalAsync"] = "signal",
+        ["SleepAsync"] = "timer",
+        ["SleepUntilAsync"] = "timer",
+        ["SetVariableAsync"] = "variable",
+        ["GetOrSetVariableAsync"] = "variable",
+        ["GetVariableAsync"] = "variable",
+        ["GetVariableOrDefaultAsync"] = "variable",
+        ["DeleteVariableAsync"] = "variable",
+        ["ExistsVariableAsync"] = "variable",
+        ["EnqueueChildAsync"] = "child",
+        ["CallChildAsync"] = "child",
+        ["MapAsync"] = "child",
+    };
 
     public static string Esc(string text) =>
         text.Replace("&", "&amp;", StringComparison.Ordinal)
@@ -92,29 +120,10 @@ internal static partial class CSharpColour
                 lineStart = false;
                 continue;
             }
-            if (lineStart && c == '[' && AttributeStart().IsMatch(src.AsSpan(i, Math.Min(40, src.Length - i))))
+            if (lineStart && IsAttribute(src, i))
             {
                 // an attribute: coloured whole, with its strings inside
-                var j = i;
-                var depth = 0;
-                while (j < src.Length)
-                {
-                    if (StartsString(src, j))
-                    {
-                        j = StringEnd(src, j);
-                        continue;
-                    }
-                    if (src[j] == '[')
-                    {
-                        depth++;
-                    }
-                    if (src[j] == ']' && --depth == 0)
-                    {
-                        j++;
-                        break;
-                    }
-                    j++;
-                }
+                var j = AttributeEnd(src, i);
                 var attribute = src[(i + 1)..(j - 1)];
                 var inner = "[" + Colour(attribute, AttributeSettings(attribute)) + "]";
                 html.Append(string.Join('\n', inner.Split('\n').Select(line => $"<span class=\"a\">{line}</span>")));
@@ -201,8 +210,7 @@ internal static partial class CSharpColour
             return null;
         }
         i--;
-        var generic = i >= 0 && src[i] == '>';
-        if (generic)
+        if (i >= 0 && src[i] == '>')
         {
             var depth = 0;
             while (i >= 0)
@@ -224,23 +232,13 @@ internal static partial class CSharpColour
         {
             i--;
         }
-        return src[(i + 1)..end] switch
-        {
-            "Job" => "job",
-            "Run" or "Reference" when generic => "namespace",
-            "RunStepAsync" or "RunStepWithCheckAsync" => "step",
-            "WaitSignalAsync" => "signal",
-            "SleepAsync" or "SleepUntilAsync" => "timer",
-            "SetVariableAsync" or "GetOrSetVariableAsync" or "GetVariableAsync" or "TryGetVariableAsync" or "GetVariableOrDefaultAsync" =>
-                "variable",
-            "EnqueueChildAsync" or "CallChildAsync" or "MapAsync" => "child",
-            _ => null,
-        };
+        return ContractCalls.GetValueOrDefault(src[(i + 1)..end]);
     }
 
     /// <summary>
     /// The settings among the arguments of a <c>Job</c> or <c>Schedule</c> attribute, by where each starts: a named
-    /// argument the page explains, and a schedule's expression. One that runs over several lines is left unmarked.
+    /// argument the page explains, and a schedule's expression. A named argument that runs over several lines is marked
+    /// on its name, and an expression that does is left unmarked, since a span never crosses a line.
     /// </summary>
     private static Dictionary<int, (int End, string Key)> AttributeSettings(string attribute)
     {
@@ -254,18 +252,76 @@ internal static partial class CSharpColour
         for (var n = 0; n < arguments.Count; n++)
         {
             var (start, end) = arguments[n];
-            var text = attribute[start..end];
-            var named = NamedArgument().Match(text);
+            var named = NamedArgument().Match(attribute[start..end]);
+            var name = named.Success ? named.Groups[1].Value : null;
             var key =
-                named.Success ? (Settings.Contains(named.Groups[1].Value) ? Kebab(named.Groups[1].Value) : null)
-                : n == 1 && call.Groups[1].Value == "Schedule" ? "expression"
+                name is not null ? (Settings.Contains(name) ? Kebab(name) : null)
+                : n == 1 && attribute.StartsWith("Schedule", StringComparison.Ordinal) ? "expression"
                 : null;
-            if (key is not null && !text.Contains('\n', StringComparison.Ordinal))
+            if (key is null)
+            {
+                continue;
+            }
+            if (attribute.IndexOf('\n', start, end - start) < 0)
             {
                 settings[start] = (end, key);
             }
+            else if (name is not null)
+            {
+                settings[start] = (start + name.Length, key);
+            }
         }
         return settings;
+    }
+
+    /// <summary>
+    /// The names given to the arguments of every <c>Job</c> and <c>Schedule</c> attribute in <paramref name="src"/>,
+    /// whatever the page explains and however the attribute is written. It is read by the C# parser and not by the
+    /// marking above, which it checks: a comment and the text of a string hold no attribute.
+    /// </summary>
+    internal static IEnumerable<string> SettingNames(string src) =>
+        CSharpSyntaxTree
+            .ParseText(src)
+            .GetRoot()
+            .DescendantNodes()
+            .OfType<AttributeSyntax>()
+            .Where(attribute =>
+                attribute.Name.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().Last().Identifier.ValueText
+                    is "Job"
+                        or "JobAttribute"
+                        or "Schedule"
+                        or "ScheduleAttribute"
+            )
+            .SelectMany(attribute => attribute.ArgumentList?.Arguments ?? [])
+            .Where(argument => argument.NameEquals is not null)
+            .Select(argument => argument.NameEquals!.Name.Identifier.ValueText);
+
+    private static bool IsAttribute(string src, int at) =>
+        at < src.Length && src[at] == '[' && AttributeStart().IsMatch(src.AsSpan(at, Math.Min(40, src.Length - at)));
+
+    /// <summary>The index just past the <c>]</c> that closes the attribute opening at <paramref name="at"/>.</summary>
+    private static int AttributeEnd(string src, int at)
+    {
+        var j = at;
+        var depth = 0;
+        while (j < src.Length)
+        {
+            if (StartsString(src, j))
+            {
+                j = StringEnd(src, j);
+                continue;
+            }
+            if (src[j] == '[')
+            {
+                depth++;
+            }
+            if (src[j] == ']' && --depth == 0)
+            {
+                return j + 1;
+            }
+            j++;
+        }
+        return j;
     }
 
     /// <summary>
@@ -342,7 +398,7 @@ internal static partial class CSharpColour
     }
 
     /// <summary>A setting's name as the page keys its card: <c>ExecutionTimeout</c> is <c>execution-timeout</c>.</summary>
-    private static string Kebab(string name) => WordStart().Replace(name, "-$0").ToLowerInvariant();
+    internal static string Kebab(string name) => WordStart().Replace(name, "-$0").ToLowerInvariant();
 
     private static bool At(string src, int i, string text) => string.CompareOrdinal(src, i, text, 0, text.Length) == 0;
 
@@ -435,7 +491,7 @@ internal static partial class CSharpColour
         return src.Length;
     }
 
-    [GeneratedRegex(@"^\[[A-Z][A-Za-z0-9_]*[(\],]")]
+    [GeneratedRegex(@"^\[(?:assembly: ?)?[A-Z][A-Za-z0-9_.]*[(\],]")]
     private static partial Regex AttributeStart();
 
     [GeneratedRegex(@"\G'(?:\\.|[^'\\\n])'")]

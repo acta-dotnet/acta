@@ -110,10 +110,6 @@ internal sealed partial class LearnPages
     private static string HelperNote(HowTo entry) =>
         $"{string.Join(" and ", entry.Helpers)} {(entry.Helpers.Count > 1 ? "are helpers" : "is a helper")} of the Acta repository, not of the packages: in your own app, register the database with `UseSqlite`, `UsePostgres` or `UseSqlServer`.";
 
-    /// <summary>What a page and its twin say when the how-to's README has no rules of its own.</summary>
-    private const string HandlerContract =
-        $"This page shows the code. The rules it relies on, starting with the handler running again from its first line, are in [the handler contract]({Repository}/blob/main/docs/developer-guide.md#handler-contract).";
-
     private const string LabNote =
         "This program is an Engineering Lab: beside the how-to it prints the rows that show what happened, and its notes weigh the design against the alternatives.";
 
@@ -166,10 +162,6 @@ internal sealed partial class LearnPages
             run += LearnText.Listing(null, "Its output must contain", "text", Esc(string.Join('\n', entry.Prints)), output: true);
         }
         run += $"<p class=\"proof {status.Key}\"><b>{Esc(status.Label)}.</b> {Esc(status.Text)}</p>\n";
-        if (entry.Rules.Count == 0)
-        {
-            run += $"<p class=\"hint\">{_text.Inline(HandlerContract)}</p>\n";
-        }
         list.Add((entry.Prints is not null ? "Run it and check the output" : "Run it", run));
         return list;
     }
@@ -185,14 +177,11 @@ internal sealed partial class LearnPages
                 $"<section class=\"step\" id=\"step-{n + 1}\"><h2><span class=\"step-n\">{n + 1}</span>{Esc(steps[n].Title)}</h2>\n{steps[n].Html}</section>\n"
             );
         }
-        if (entry.Rules.Count > 0)
-        {
-            var rules = string.Concat(entry.Rules.Select(rule => $"<li>{_text.Inline(rule, entry.Dir)}</li>"));
-            html.Append(
-                CultureInfo.InvariantCulture,
-                $"<section class=\"step plain-step\" id=\"remember\"><h2>Remember</h2><ul class=\"rules\">{rules}</ul></section>\n"
-            );
-        }
+        var rules = string.Concat(entry.Rules.Select(rule => $"<li>{_text.Inline(rule, entry.Dir)}</li>"));
+        html.Append(
+            CultureInfo.InvariantCulture,
+            $"<section class=\"step plain-step\" id=\"remember\"><h2>Remember</h2><ul class=\"rules\">{rules}</ul></section>\n"
+        );
         if (entry.Checks.Count > 0)
         {
             html.Append("<section class=\"step plain-step\" id=\"check-yourself\"><h2>Check yourself</h2>");

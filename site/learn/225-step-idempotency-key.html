@@ -127,7 +127,7 @@
 <p>A per-occurrence schedule makes every firing a new job, and the step of a new job has a new key, so each month is charged once, and a retry inside a month charges nothing more.</p>
 <figure class="listing"><figcaption><span class="file">step-idempotency-key.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy step-idempotency-key.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> MonthlyFeeJob(PaymentProvider payments)
 {
-<span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;charge-monthly-fee&quot;</span>, ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence)]</span></span>
+<span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;charge-monthly-fee&quot;</span>, <span class="st" data-st="scheduled-delivery" tabindex="0">ScheduledDelivery = ScheduledDeliveryCode.PerOccurrence</span>)]</span></span>
 <span class="hl">    <span class="a">[Schedule(<span class="s">&quot;monthly&quot;</span>, <span class="st" data-st="expression" tabindex="0">Cron.Monthly</span>)]</span></span>
 <span class="hl">    <span class="k">public</span> Task&lt;Charge&gt; Handle(JobContext ctx, CancellationToken ct) =&gt;</span>
 <span class="hl">        ctx.RunStepAsync(<span class="s ct" data-ct="step" tabindex="0">&quot;charge-fee&quot;</span>, step =&gt;</span>

@@ -40,23 +40,13 @@ internal sealed partial class LearnPages
             run += "Its output must contain:\n\n" + Fence(string.Join('\n', entry.Prints), "text") + "\n";
         }
         run += $"{status.Label}. {status.Text}\n";
-        if (entry.Rules.Count == 0)
-        {
-            run += $"\n{HandlerContract}\n";
-        }
         steps.Add((entry.Prints is not null ? "Run it and check the output" : "Run it", run));
         for (var n = 0; n < steps.Count; n++)
         {
             md.Append(CultureInfo.InvariantCulture, $"## {n + 1}. {steps[n].Title}\n\n{steps[n].Text}\n");
         }
 
-        if (entry.Rules.Count > 0)
-        {
-            md.Append(
-                CultureInfo.InvariantCulture,
-                $"## Remember\n\n{string.Join('\n', entry.Rules.Select(rule => "- " + Linked(rule)))}\n\n"
-            );
-        }
+        md.Append(CultureInfo.InvariantCulture, $"## Remember\n\n{string.Join('\n', entry.Rules.Select(rule => "- " + Linked(rule)))}\n\n");
         if (entry.Checks.Count > 0)
         {
             var questions = entry.Checks.Select(

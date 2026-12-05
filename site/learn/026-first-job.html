@@ -95,7 +95,7 @@
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Register the services, Acta and the dashboard</h2>
 <p>The handlers take <code>Carrier</code> and <code>LabelPrinter</code> in their constructor, so both are registered: a service DI cannot build fails the job on its first attempt. <code>AddWorker&lt;ShippingJobs&gt;()</code> runs every job of the project in the namespace <code>shipping</code> that <code>[assembly: JobNamespace]</code> names, and <code>MapActa</code> serves the dashboard at /acta.</p>
-<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp">[assembly: JobNamespace(<span class="s">&quot;shipping&quot;</span>)]
+<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[assembly: JobNamespace(<span class="s ct" data-ct="namespace" tabindex="0">&quot;shipping&quot;</span>)]</span>
 
 <span class="k">var</span> builder = WebApplication.CreateBuilder(args);
 

@@ -97,7 +97,7 @@
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Register a serializer for each format</h2>
 <p>A custom format is an <code>IJobPayloadSerializer</code> in the application's container.</p>
-<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp">[assembly: JobNamespace(<span class="s">&quot;payload-formats&quot;</span>)]
+<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[assembly: JobNamespace(<span class="s ct" data-ct="namespace" tabindex="0">&quot;payload-formats&quot;</span>)]</span>
 
 <span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddSingleton(<span class="k">new</span> LearnLab(builder.Configuration, args));

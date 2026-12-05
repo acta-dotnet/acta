@@ -91,7 +91,7 @@ configure?.Invoke(j);</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Reach the other database by its API</h2>
 <p><code>us</code> starts first, because <code>eu</code> needs its address. The <code>AddLedger</code> line gives <code>eu</code> the API of the database named <code>us</code>; <code>eu</code> never opens that database.</p>
-<figure class="listing"><figcaption><span class="file">two-databases-one-api.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy two-databases-one-api.cs">Copy</button></figcaption><pre><code class="language-csharp">[assembly: JobNamespace(<span class="s">&quot;two-databases-one-api&quot;</span>)]
+<figure class="listing"><figcaption><span class="file">two-databases-one-api.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy two-databases-one-api.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[assembly: JobNamespace(<span class="s ct" data-ct="namespace" tabindex="0">&quot;two-databases-one-api&quot;</span>)]</span>
 
 <span class="c">// In production each host is an application of its own, beside its own database. One process here so the how-to runs</span>
 <span class="c">// without a second terminal.</span>

@@ -5,8 +5,8 @@ using System.Text.RegularExpressions;
 namespace Acta.Emit.Features.Learn;
 
 /// <summary>
-/// What stops the how-tos from being written: a how-to with no title, no step, no section, or no search words, or a
-/// step left open.
+/// What stops the how-tos from being written: a how-to with no title, no step, no section, no search words, or no
+/// rules to remember, a step left open, or a setting shown with no card.
 /// </summary>
 internal sealed class LearnException(string message) : Exception(message);
 
@@ -315,6 +315,18 @@ internal sealed partial class LearnLibrary
             Checks = readme.Checks,
         };
         entry.Flow = FlowOf(entry);
+        foreach (var step in entry.Flow)
+        {
+            foreach (var name in CSharpColour.SettingNames(string.Join('\n', step.Rows.Select(row => row.Source))))
+            {
+                if (!CSharpColour.Settings.Contains(name))
+                {
+                    throw new LearnException(
+                        $"{dir} shows the setting {name}, which has no card: add its text to the settings in site/assets/learn.js and its name to CSharpColour.Settings"
+                    );
+                }
+            }
+        }
         return entry;
     }
 
@@ -662,13 +674,8 @@ internal sealed partial class LearnLibrary
     private static Readme ReadmeOf(string repoRoot, string dir)
     {
         var file = $"{dir}/README.md";
-        if (!File.Exists(PathOf(repoRoot, file)))
-        {
-            return new Readme(false, null, "", [], []);
-        }
-
-        var raw = Read(repoRoot, file);
-        IReadOnlyList<string> rules = [];
+        var raw = File.Exists(PathOf(repoRoot, file)) ? Read(repoRoot, file) : "";
+        List<string> rules = [];
         IReadOnlyList<CheckQuestion> checks = [];
         var rest = new List<string>();
         foreach (var part in SecondLevelParts(HtmlComment().Replace(raw, "")))
@@ -685,6 +692,12 @@ internal sealed partial class LearnLibrary
             {
                 rest.Add(part);
             }
+        }
+        if (rules.Count == 0)
+        {
+            throw new LearnException(
+                $"{dir}: no \"## Remember\" list in README.md. A how-to needs one: list the rules the task depends on"
+            );
         }
 
         var kept = string.Concat(rest);
@@ -721,7 +734,7 @@ internal sealed partial class LearnLibrary
         var items = new List<string>();
         foreach (var line in part.Split('\n').Skip(1))
         {
-            if (line.StartsWith("- ", StringComparison.Ordinal))
+            if (line.StartsWith("- ", StringComparison.Ordinal) && line.Trim().Length > 1)
             {
                 items.Add(line[2..].Trim());
             }

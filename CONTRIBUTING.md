@@ -357,6 +357,12 @@ program: nothing about a how-to is written anywhere else.
   on. `## Check yourself` holds questions: the question in bold, its options as a list, and a
   `<details><summary>Answer</summary>` block that opens with the right option's own words and a full
   stop, then says why.
+- **Setting cards.** A page marks each `[Job]` or `[Schedule]` setting its code shows, and the mark
+  opens that setting's card from the settings in `site/assets/learn.js`. A setting a how-to shows
+  needs its name in `Settings` in `tools/Acta.Emit/Features/Learn/CSharpColour.cs` and its card in
+  `learn.js`: `Acta.Emit -- check` fails for a how-to that shows a setting `Settings` does not hold,
+  and `HowToCardTests` fails for a name there with no card, or a card whose default is not the
+  product's.
 - **Source link.** A page shows excerpts and never the whole program. It ends with a link to the program's
   file on GitHub, or to its folder when the program has several files, on `main`. The Markdown twin at
   the page's address with `.md` added is written from the same parsed how-to: the same sections in the
@@ -375,8 +381,8 @@ program: nothing about a how-to is written anywhere else.
   `node --test "tests/LearnSearch/*.test.js"` runs them against the generated `site/learn.html`
   with the ranking the page loads, `site/assets/learn-search.js`.
 
-`Acta.Emit -- check` fails for a how-to with no title, no step, no section, or no search words,
-and for a step that is left open.
+`Acta.Emit -- check` fails for a how-to with no title, no step, no section, no search words, or no
+`## Remember` list, for a step that is left open, and for a setting shown with no card.
 
 ## Generated files
 

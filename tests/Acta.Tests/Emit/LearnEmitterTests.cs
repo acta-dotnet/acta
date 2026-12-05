@@ -28,6 +28,8 @@ public sealed class LearnEmitterTests : IDisposable
         """
     );
 
+    private const string Readme = "# How to greet someone\n\n## Remember\n\n- The job is a row before anything runs it.\n";
+
     private const string SearchWords = """{ "001-first": "say hello" }""";
 
     private static readonly string Sections = Normalized(
@@ -46,6 +48,7 @@ public sealed class LearnEmitterTests : IDisposable
     public LearnEmitterTests()
     {
         Write($"{HowTo}/first.cs", Program);
+        Write($"{HowTo}/README.md", Readme);
         Write("learn/runs.json", """{ "001-first": ["enqueued"] }""");
         Write(LearnLibrary.SectionsFile, Sections);
         Write(
@@ -181,7 +184,7 @@ public sealed class LearnEmitterTests : IDisposable
     [Fact]
     public void The_notes_of_the_readme_are_on_the_page_and_in_the_twin_before_the_source_link()
     {
-        Write($"{HowTo}/README.md", "# How to greet someone\n\n## Why a row\n\nThe job is stored first.\n");
+        Write($"{HowTo}/README.md", Readme + "\n## Why a row\n\nThe job is stored first.\n");
 
         var emitted = LearnEmitter.Emit(_root);
 
@@ -281,12 +284,67 @@ public sealed class LearnEmitterTests : IDisposable
     public void A_how_to_in_no_section_stops_the_emit()
     {
         Write("learn/000-basics/002-second/second.cs", Program);
+        Write("learn/000-basics/002-second/README.md", Readme);
         Write("learn/runs.json", """{ "001-first": ["enqueued"], "002-second": ["enqueued"] }""");
 
         var stop = Assert.Throws<LearnException>(() => LearnEmitter.Emit(_root));
 
         Assert.Contains("learn/000-basics/002-second is in no section", stop.Message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("# How to greet someone\n\n## Why a row\n\nThe job is stored first.\n")]
+    public void A_how_to_with_no_remember_list_stops_the_emit(string? readme)
+    {
+        if (readme is null)
+        {
+            File.Delete(LearnLibrary.PathOf(_root, $"{HowTo}/README.md"));
+        }
+        else
+        {
+            Write($"{HowTo}/README.md", readme);
+        }
+
+        var stop = Assert.Throws<LearnException>(() => LearnEmitter.Emit(_root));
+
+        Assert.Contains("learn/000-basics/001-first: no \"## Remember\" list in README.md", stop.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("[Job(\"greet\", MaxAttempts = 3, Mood = \"cheerful\")]")]
+    [InlineData("[Obsolete, Acta.JobAttribute(\"greet\", Mood = \"cheerful\")]")]
+    public void A_setting_a_step_shows_with_no_card_stops_the_emit(string attribute)
+    {
+        Write($"{HowTo}/first.cs", Greeting(attribute));
+
+        var stop = Assert.Throws<LearnException>(() => LearnEmitter.Emit(_root));
+
+        Assert.Contains("learn/000-basics/001-first shows the setting Mood, which has no card", stop.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("// [Job(\"greet\", Mood = \"cheerful\")]\n    [Job(\"greet\")]")]
+    [InlineData("[Route(\"greet\", Mood = \"cheerful\")]\n    [Job(\"greet\")]")]
+    public void A_setting_in_a_comment_or_on_another_attribute_does_not_stop_the_emit(string lines)
+    {
+        Write($"{HowTo}/first.cs", Greeting(lines));
+
+        LearnEmitter.Emit(_root);
+    }
+
+    private static string Greeting(string attribute) =>
+        $$"""
+            // How to greet someone
+            // One line says what the program shows.
+            public sealed class Jobs
+            {
+                // learn: Greet cheerfully
+                {{attribute}}
+                public void Greet(Greet input) => Console.WriteLine("enqueued");
+                // learn: end
+            }
+            """;
 
     [Theory]
     [InlineData("{}")]

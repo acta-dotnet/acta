@@ -117,7 +117,7 @@ aiBuilder.Services.UseActa(j =&gt;
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>Start the job there from a handler</h2>
 <p><code>For</code> takes the name given to <code>AddLedger</code>, not a namespace, and answers <code>IJobs</code> on that database. Its first call checks the database's schema and name. The enqueue wakes no worker of <code>ai</code>: the worker finds the job at its next poll. A retry runs this line again, and the key made from this job's ref answers the job the first attempt started.</p>
-<figure class="listing"><figcaption><span class="file">job-in-another-database.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy job-in-another-database.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[JobNamespace(<span class="s">&quot;orders&quot;</span>)]</span>
+<figure class="listing"><figcaption><span class="file">job-in-another-database.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy job-in-another-database.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[JobNamespace(<span class="s ct" data-ct="namespace" tabindex="0">&quot;orders&quot;</span>)]</span>
 <span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> PublishProductJob(IJobs jobs)
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;publish-product&quot;</span>)]</span>

@@ -81,7 +81,7 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Declare the billing namespace in its own project</h2>
 <p>A project declares one namespace, so the billing jobs live in a class library that the program references. The generator names the library's manifest <code>BillingJobs</code> after its namespace.</p>
-<figure class="listing"><figcaption><span class="file">Billing/BillingJobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Billing/BillingJobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl">[assembly: JobNamespace(<span class="s">&quot;billing&quot;</span>)]</span>
+<figure class="listing"><figcaption><span class="file">Billing/BillingJobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Billing/BillingJobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="a">[assembly: JobNamespace(<span class="s ct" data-ct="namespace" tabindex="0">&quot;billing&quot;</span>)]</span></span>
 <span class="k">namespace</span> Acta.Learn.CrossNamespaceChild.Billing;</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Run a worker for each namespace</h2>

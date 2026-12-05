@@ -89,7 +89,7 @@
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Register Acta and start a worker</h2>
 <p><code>UseSqlite</code> says where the job rows live: one file, no server. Swap it for <code>UsePostgres</code> or <code>UseSqlServer</code>, with that server's connection string, to target a server; later how-tos fold this setup into <code>UseLocalDatabase</code>. <code>AddWorker&lt;HelloActaJobs&gt;()</code> starts a worker for every job of the project, in the namespace <code>hello-acta</code> that <code>[assembly: JobNamespace]</code> names. <code>HelloActaJobs</code> is generated at build time from the <code>[Job]</code> methods.</p>
-<figure class="listing"><figcaption><span class="file">hello-acta.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy hello-acta.cs">Copy</button></figcaption><pre><code class="language-csharp">[assembly: JobNamespace(<span class="s">&quot;hello-acta&quot;</span>)]
+<figure class="listing"><figcaption><span class="file">hello-acta.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy hello-acta.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[assembly: JobNamespace(<span class="s ct" data-ct="namespace" tabindex="0">&quot;hello-acta&quot;</span>)]</span>
 
 <span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
 

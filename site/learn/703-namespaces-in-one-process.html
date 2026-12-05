@@ -81,7 +81,7 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Give a class its namespace</h2>
 <p>A class may declare the namespace its jobs run in. The namespace gets a manifest of its own, named for it: <code>OrdersJobs</code>.</p>
-<figure class="listing"><figcaption><span class="file">namespaces-in-one-process.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy namespaces-in-one-process.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="a">[JobNamespace(<span class="s">&quot;orders&quot;</span>)]</span></span>
+<figure class="listing"><figcaption><span class="file">namespaces-in-one-process.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy namespaces-in-one-process.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="a">[JobNamespace(<span class="s ct" data-ct="namespace" tabindex="0">&quot;orders&quot;</span>)]</span></span>
 <span class="hl"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> ProcessOrderJob</span>
 <span class="hl">{</span>
 <span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;process-order&quot;</span>)]</span></span>
@@ -90,7 +90,7 @@
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Give the next class another</h2>
 <p>The payment jobs run in <code>payments</code>, with a manifest of their own, <code>PaymentsJobs</code>. A job name is unique within its namespace.</p>
-<figure class="listing"><figcaption><span class="file">namespaces-in-one-process.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy namespaces-in-one-process.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="a">[JobNamespace(<span class="s">&quot;payments&quot;</span>)]</span></span>
+<figure class="listing"><figcaption><span class="file">namespaces-in-one-process.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy namespaces-in-one-process.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="a">[JobNamespace(<span class="s ct" data-ct="namespace" tabindex="0">&quot;payments&quot;</span>)]</span></span>
 <span class="hl"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> ChargePaymentJob</span>
 <span class="hl">{</span>
 <span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;charge-payment&quot;</span>)]</span></span>

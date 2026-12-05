@@ -81,7 +81,7 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Create the outbox table in the shop's database</h2>
 <p>The table is the shop's, so Acta never creates it on its own. <code>ApplyOutboxAsync</code>, called from a deploy step or at startup in development, creates it when it is missing; a shop with migrations of its own adds <code>CreateOutboxScript()</code> to them instead.</p>
-<figure class="listing"><figcaption><span class="file">external-outbox.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy external-outbox.cs">Copy</button></figcaption><pre><code class="language-csharp">[assembly: JobNamespace(<span class="s">&quot;external-outbox&quot;</span>)]
+<figure class="listing"><figcaption><span class="file">external-outbox.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy external-outbox.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[assembly: JobNamespace(<span class="s ct" data-ct="namespace" tabindex="0">&quot;external-outbox&quot;</span>)]</span>
 
 <span class="c">// The shop's own database: a SQLite file of its own, beside Acta's.</span>
 <span class="k">var</span> shopDatabase = <span class="s">$&quot;Data Source={Path.Combine(Path.GetTempPath(), &quot;acta-external-outbox-shop.db&quot;)}&quot;</span>;
