@@ -61,7 +61,13 @@
 
   <main id="content">
     <header class="wrap page-head howto-head">
-      <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-schedule">run work on a schedule</a></p>
+      <div class="howto-top">
+        <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-schedule">run work on a schedule</a></p>
+        <form class="howto-find" action="/learn" role="search">
+          <label for="find">How do I</label>
+          <input id="find" name="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="find another how-to" />
+        </form>
+      </div>
       <h1>How to decide what a failed firing does to its schedule</h1>
       <p class="lede">A firing that spends its retry budget returns the permanent job to <code>Idle</code>. <code>FiringFailurePolicy</code> says what happens to its schedules then: <code>Continue</code>, the default, fires the next occurrence as usual, and <code>Pause</code> pauses them, with the reason, until an operator resumes them.</p>
       <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>

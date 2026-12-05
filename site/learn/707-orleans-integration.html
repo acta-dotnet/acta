@@ -61,7 +61,13 @@
 
   <main id="content">
     <header class="wrap page-head howto-head">
-      <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-deploy">deploy and scale</a></p>
+      <div class="howto-top">
+        <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-deploy">deploy and scale</a></p>
+        <form class="howto-find" action="/learn" role="search">
+          <label for="find">How do I</label>
+          <input id="find" name="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="find another how-to" />
+        </form>
+      </div>
       <h1>How to integrate Acta with Orleans</h1>
       <p class="lede">You run an app whose users each have a wallet in EUR. The wallet is a grain: the live object, with an address, its state in memory, answering one call at a time. Topping it up is a job: recorded step by step in the database, retried when it fails, and able to wait for days. The grain enqueues the job and returns, and the job's handler calls the grain back as its last step.</p>
       <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>

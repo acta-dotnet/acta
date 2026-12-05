@@ -61,7 +61,13 @@
 
   <main id="content">
     <header class="wrap page-head howto-head">
-      <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-test">test without sleeps or polling</a></p>
+      <div class="howto-top">
+        <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-test">test without sleeps or polling</a></p>
+        <form class="howto-find" action="/learn" role="search">
+          <label for="find">How do I</label>
+          <input id="find" name="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="find another how-to" />
+        </form>
+      </div>
       <h1>How to run every test class in one schema</h1>
       <p class="lede">One schema is migrated once for the whole run. Each test class gets a namespace of its own, so its jobs never meet another class's.</p>
       <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>

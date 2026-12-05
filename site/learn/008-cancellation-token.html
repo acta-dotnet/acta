@@ -61,7 +61,13 @@
 
   <main id="content">
     <header class="wrap page-head howto-head">
-      <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-failure">decide what happens when work fails</a></p>
+      <div class="howto-top">
+        <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-failure">decide what happens when work fails</a></p>
+        <form class="howto-find" action="/learn" role="search">
+          <label for="find">How do I</label>
+          <input id="find" name="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="find another how-to" />
+        </form>
+      </div>
       <h1>How to stop cleanly when a job is cancelled</h1>
       <p class="lede">A handler takes a <code>CancellationToken</code> and passes it to everything it awaits, so a cancel, a timeout, or a shutdown that outlasts the host's grace period ends it promptly.</p>
       <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>

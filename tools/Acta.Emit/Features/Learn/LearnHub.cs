@@ -34,14 +34,16 @@ internal sealed partial class LearnPages
             })
         );
 
-        // What the question on this page searches: the title, the words a person might type instead, the summary,
-        // the section, and the titles of the steps.
+        // The index the question on this page ranks, an entry per how-to. A result line shows its address (u), title (t),
+        // section (s), summary (d) and Lab mark (m). The ranking, site/assets/learn-search.js, reads the title and the
+        // summary too, with the search words of the sections file (k), the folder's name (f), the API names the code of
+        // its steps uses (a), and the titles of its steps (x).
         var index =
             "["
             + string.Join(
                 ',',
                 _library.Ordered.Select(e =>
-                    $"{{\"u\":{Json(e.Url)},\"t\":{Json(e.ShortTitle)},\"s\":{Json(e.Section.Title)},\"k\":{Json($"{_library.SearchWords.GetValueOrDefault(e.Folder, "")} {e.Name}".Trim())},\"x\":{Json(string.Join(' ', e.Flow.Select(step => step.Title)))},\"d\":{Json(LearnText.Plain(e.Summary))},\"m\":{Json(e.Lab ? "Lab" : "")}}}"
+                    $"{{\"u\":{Json(e.Url)},\"t\":{Json(e.ShortTitle)},\"s\":{Json(e.Section.Title)},\"k\":{Json(_library.SearchWords[e.Folder])},\"f\":{Json(e.Name)},\"a\":{Json(string.Join(' ', e.ApiNames))},\"x\":{Json(string.Join(' ', e.Flow.Select(step => step.Title)))},\"d\":{Json(LearnText.Plain(e.Summary))},\"m\":{Json(e.Lab ? "Lab" : "")}}}"
                 )
             )
             + "]";
@@ -127,7 +129,8 @@ internal sealed partial class LearnPages
             body,
             [
                 $"{{\"@context\":\"https://schema.org\",\"@type\":\"CollectionPage\",\"name\":\"Learn Acta\",\"url\":{Json(Origin + "/learn")},\"inLanguage\":\"en\",\"about\":{{\"@type\":\"SoftwareSourceCode\",\"name\":\"Acta\",\"programmingLanguage\":\"C#\",\"codeRepository\":{Json(Repository)}}}}}",
-            ]
+            ],
+            search: true
         );
     }
 

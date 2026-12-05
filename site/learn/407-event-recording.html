@@ -61,7 +61,13 @@
 
   <main id="content">
     <header class="wrap page-head howto-head">
-      <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-operate">watch and control running work</a></p>
+      <div class="howto-top">
+        <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-operate">watch and control running work</a></p>
+        <form class="howto-find" action="/learn" role="search">
+          <label for="find">How do I</label>
+          <input id="find" name="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="find another how-to" />
+        </form>
+      </div>
       <h1>How to choose how many events a job records</h1>
       <p class="lede"><code>EventRecording</code> on the job decides which events it writes. <code>Audit</code>, the default, records every event. <code>Failures</code> records the failed and orphaned attempts, the success that recovers from a failure, what an enabled alert profile reads, a caller's controls of the job, and a schedule's pauses and manual triggers.</p>
       <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>

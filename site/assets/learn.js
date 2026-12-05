@@ -58,35 +58,17 @@
   // /learn used to be the tutorial: a link to a place this page does not have is sent on to where the tutorial lives now.
   if (location.hash.length > 1 && !document.getElementById(location.hash.slice(1))) { location.replace('/learn/first-project' + location.hash); return; }
   const results = document.getElementById('ask-results');
-  const filler = new Set('a an the to of in on at for with and or how do does i my is it its be can until that this when from by as into acta job jobs some only like process'.split(' '));
-  const stem = word => word.replace(/ies$/, 'y').replace(/(ing|ed|es|s)$/, '') || word;
-  const words = text => text.toLowerCase().split(/[^a-z0-9:]+/).filter(Boolean).map(stem);
-  const index = JSON.parse(indexSource.textContent).map((entry, order) => ({ entry, order, fields: [[words(entry.t), 6], [words(entry.k), 4], [words(entry.d), 2], [words(entry.s), 2], [words(entry.x), 1]] }));
-  const matches = (query, word) => word.startsWith(query) || (word.length >= 4 && query.startsWith(word));
+  const find = learnSearch(JSON.parse(indexSource.textContent));
   const escapeHtml = text => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let active = -1;
 
   function search() {
-    const all = [...new Set(words(ask.value))], meaningful = all.filter(word => !filler.has(word)), query = meaningful.length ? meaningful : all;
     active = -1;
-    if (!query.length) { results.hidden = true; results.innerHTML = ''; return; }
-    // A word that few how-tos carry says more than one that many do.
-    const rarity = query.map(word => Math.log(1 + index.length / (1 + index.filter(item => item.fields.some(([fieldWords]) => fieldWords.some(fieldWord => matches(word, fieldWord)))).length)));
-    const scored = index.map(item => {
-      let hit = 0, score = 0;
-      query.forEach((word, n) => {
-        const weight = item.fields.filter(([fieldWords]) => fieldWords.some(fieldWord => matches(word, fieldWord))).reduce((sum, [, w]) => sum + w, 0);
-        if (weight) { hit++; score += weight * rarity[n]; }
-      });
-      return { ...item, hit, score };
-    });
-    // Most of the words should fit; when no how-to manages that, the closest ones are still worth showing.
-    const need = Math.ceil(query.length / 2);
-    const fits = scored.filter(item => item.hit >= need);
-    const found = (fits.length ? fits : scored.filter(item => item.hit)).sort((a, b) => b.hit - a.hit || b.score - a.score || a.order - b.order).slice(0, 8);
+    if (!ask.value.trim()) { results.hidden = true; results.innerHTML = ''; return; }
+    const found = find(ask.value);
     results.hidden = false;
     results.innerHTML = found.length
-      ? found.map(({ entry }) => `<a href="${entry.u}"><span class="r-title">How to ${escapeHtml(entry.t[0].toLowerCase() + entry.t.slice(1))}</span><span class="r-sec">${escapeHtml(entry.s)}${entry.m ? ' · ' + entry.m : ''}</span><span class="r-note">${escapeHtml(entry.d)}</span></a>`).join('')
+      ? found.map(entry => `<a href="${entry.u}"><span class="r-title">How to ${escapeHtml(entry.t[0].toLowerCase() + entry.t.slice(1))}</span><span class="r-sec">${escapeHtml(entry.s)}${entry.m ? ' · ' + entry.m : ''}</span><span class="r-note">${escapeHtml(entry.d)}</span></a>`).join('')
       : '<p class="ask-none">No how-to answers that yet. <a href="https://github.com/acta-dotnet/acta/issues/new">Tell us what you were trying to do</a>, and it becomes the next one.</p>';
   }
   function move(step) {

@@ -362,12 +362,21 @@ program: nothing about a how-to is written anywhere else.
   the page's address with `.md` added is written from the same parsed how-to: the same sections in the
   same order, ending with the same link.
 - **Sections.** `learn/sections.json` places every how-to in one section, and holds the
-  short tour, the look-alike pairs, and the words a search should also find a how-to by. Its
-  `redirects` map a renamed how-to's old slug to its folder, and the old address keeps a page
-  that sends a browser to the new one.
+  short tour and the look-alike pairs. Its `redirects` map a renamed how-to's old slug to its
+  folder, and the old address keeps a page that sends a browser to the new one.
+- **Search words.** `searchWords` in `learn/sections.json` gives every how-to the words a reader
+  types for its task and its title does not hold. The first word is the one the how-to is the home
+  of, and it counts most. A word goes on a how-to only when its page answers that question: a word
+  that is true of a whole section, or of a task no how-to covers yet, stays out.
+- **Asks.** `learn/asks.json` is what the question on `/learn` must answer: `first` maps a
+  question to the how-to that must come first (one number, or a list when several are right),
+  `nothing` lists questions that must find no how-to, and `gaps` records tasks no how-to answers
+  yet. A new how-to adds its ask, and takes its question out of `gaps`.
+  `node --test "tests/LearnSearch/*.test.js"` runs them against the generated `site/learn.html`
+  with the ranking the page loads, `site/assets/learn-search.js`.
 
-`Acta.Emit -- check` fails for a how-to with no title, no step, or no section, and for a step that is
-left open.
+`Acta.Emit -- check` fails for a how-to with no title, no step, no section, or no search words,
+and for a step that is left open.
 
 ## Generated files
 
@@ -411,6 +420,7 @@ dotnet test tests/Acta.Tests.EntityFrameworkCore -c Release --settings tests/Act
 dotnet test learn/Learn.slnx -c Release --settings tests/Acta.runsettings
 dotnet csharpier check .
 dotnet run --project tools/Acta.Emit -- check
+node --test "tests/LearnSearch/*.test.js"
 ```
 
 When a change touches PostgreSQL SQL, migrations, or storage retries, also run the local CockroachDB and YugabyteDB

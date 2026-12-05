@@ -4,7 +4,10 @@ using System.Text.RegularExpressions;
 
 namespace Acta.Emit.Features.Learn;
 
-/// <summary>What stops the how-tos from being written: a how-to with no title, no step, or no section, or a step left open.</summary>
+/// <summary>
+/// What stops the how-tos from being written: a how-to with no title, no step, no section, or no search words, or a
+/// step left open.
+/// </summary>
 internal sealed class LearnException(string message) : Exception(message);
 
 internal enum RowKind
@@ -78,6 +81,7 @@ internal sealed class HowTo
     public required string? Skip { get; init; }
     public required string Command { get; init; }
     public required IReadOnlyList<string> Helpers { get; init; }
+    public required IReadOnlyList<string> ApiNames { get; init; }
     public required bool Lab { get; init; }
     public required string? Heading { get; init; }
     public required string Notes { get; init; }
@@ -93,7 +97,7 @@ internal sealed class HowTo
 
 /// <summary>
 /// Everything the how-tos are written from, read from the repository: each how-to's program (its <c>// How to</c>
-/// header and its <c>// learn:</c> steps), its README, the sections file, and the run list.
+/// header and its <c>// learn:</c> steps), its README, the sections file, the run list, and the approved public API.
 /// </summary>
 internal sealed partial class LearnLibrary
 {
@@ -137,12 +141,13 @@ internal sealed partial class LearnLibrary
     {
         var library = new LearnLibrary();
         using var runs = JsonDocument.Parse(Read(repoRoot, RunsFile));
+        var declared = LearnApi.Declared(Read(repoRoot, LearnApi.SurfaceFile));
         foreach (var band in Folders(PathOf(repoRoot, Root)).Where(name => BandFolder().IsMatch(name)))
         {
             library.Bands.Add(band);
             foreach (var folder in Folders(PathOf(repoRoot, $"{Root}/{band}")).Where(name => HowToFolder().IsMatch(name)))
             {
-                var entry = ReadHowTo(repoRoot, band, folder, runs.RootElement);
+                var entry = ReadHowTo(repoRoot, band, folder, runs.RootElement, declared);
                 if (library.ById.TryGetValue(entry.Id, out var other))
                 {
                     throw new LearnException($"{entry.Dir} and {other.Dir} share the number {entry.Id}");
@@ -213,6 +218,13 @@ internal sealed partial class LearnLibrary
         {
             SearchWords[Named(words.Name, "searchWords").Folder] = words.Value.GetString()!;
         }
+        foreach (var entry in Ordered)
+        {
+            if (string.IsNullOrWhiteSpace(SearchWords.GetValueOrDefault(entry.Folder)))
+            {
+                throw new LearnException($"{entry.Dir} has no search words: add them under \"searchWords\" in {SectionsFile}");
+            }
+        }
         if (learn.TryGetProperty("redirects", out var redirects))
         {
             foreach (var old in redirects.EnumerateObject())
@@ -227,7 +239,7 @@ internal sealed partial class LearnLibrary
             ? entry
             : throw new LearnException($"{SectionsFile}: {where} names {folder}, which is not a how-to");
 
-    private static HowTo ReadHowTo(string repoRoot, string band, string folder, JsonElement runs)
+    private static HowTo ReadHowTo(string repoRoot, string band, string folder, JsonElement runs, IReadOnlySet<string> declared)
     {
         var dir = $"{Root}/{band}/{folder}";
         var files = SourceFiles(repoRoot, dir);
@@ -269,10 +281,8 @@ internal sealed partial class LearnLibrary
         }
 
         // A helper counts when the program calls it, not when a comment names it.
-        var code = string.Join(
-            '\n',
-            files.SelectMany(file => file.Rows).Where(row => row.Kind == RowKind.Code && !IsComment(row)).Select(row => row.Source)
-        );
+        var code = files.SelectMany(file => file.Rows).Where(row => row.Kind == RowKind.Code && !IsComment(row)).ToList();
+        var calls = string.Join('\n', code.Select(row => row.Source));
         var readme = ReadmeOf(repoRoot, dir);
         var entry = new HowTo
         {
@@ -290,8 +300,13 @@ internal sealed partial class LearnLibrary
             Skip = skip,
             Command = isTest ? $"dotnet test {dir}" : $"dotnet run --project {dir}",
             Helpers = RepositoryHelpers
-                .Where(helper => code.Contains(helper, StringComparison.Ordinal))
+                .Where(helper => calls.Contains(helper, StringComparison.Ordinal))
                 .Select(helper => $"`{helper}`")
+                .ToList(),
+            ApiNames = files
+                .SelectMany(file => LearnApi.UsedBy(file.Text, line => file.Rows[line].Step >= 0, declared))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
                 .ToList(),
             Lab = readme.Lab,
             Heading = readme.Heading,

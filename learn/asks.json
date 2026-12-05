@@ -1,0 +1,183 @@
+{
+  "first": {
+    "run a job at 08:00 Berlin time": "104",
+    "keep a service in sync": "109",
+    "hold a sign-up until it is confirmed": "221",
+    "wait for an approval": "204",
+    "stop retrying after three attempts": "016",
+    "cli": "021",
+    "logs": [
+      "401",
+      "408"
+    ],
+    "timeout": "304",
+    "wait for a job with a timeout": "311",
+    "step": "202",
+    "schedule": "101",
+    "signal": "204",
+    "test a signal": "802",
+    "retry": "016",
+    "retry a failed job": "310",
+    "no retry": "301",
+    "job retried": [
+      "016",
+      "310"
+    ],
+    "run every 5 minutes": [
+      "101",
+      "102"
+    ],
+    "every monday at 9": [
+      "101",
+      "104"
+    ],
+    "daylight saving": "104",
+    "run in parallel": "212",
+    "kill a job": "305",
+    "abort": "305",
+    "cancel a job": [
+      "302",
+      "305"
+    ],
+    "outbox": "708",
+    "don't repeat a step": "202",
+    "how do i gracefully stop a job": "008",
+    "serializer": "501",
+    "rate limit": "209",
+    "RunStepAsync": "202",
+    "run step": "202",
+    "JobRef": [
+      "012",
+      "024",
+      "026"
+    ],
+    "idempotency key": "010",
+    "double click": "010",
+    "send an email later": [
+      "011",
+      "205"
+    ],
+    "cron": "101",
+    "pause a schedule": "105",
+    "missed runs": "106",
+    "holidays": [
+      "114",
+      "112"
+    ],
+    "last business day": "113",
+    "backoff": "312",
+    "deadline": "307",
+    "lock": "207",
+    "one at a time per customer": "223",
+    "fan out": "212",
+    "child job": "211",
+    "compensation": "210",
+    "saga": [
+      "210",
+      "201"
+    ],
+    "charge a card once": [
+      "225",
+      "220",
+      "224"
+    ],
+    "progress": "208",
+    "sleep for three days": "205",
+    "dashboard": "022",
+    "login": "414",
+    "permissions": "413",
+    "tenant": "412",
+    "slack": "405",
+    "alert when a job fails": "406",
+    "restart after a crash": [
+      "706",
+      "705"
+    ],
+    "orleans": "707",
+    "redis": "903",
+    "native aot": "901",
+    "ef core": "030",
+    "transaction": "029",
+    "unit test": "801",
+    "version a job": "502",
+    "large file": "025",
+    "tags": "018",
+    "priority": "017",
+    "many jobs at once": "019",
+    "without input": "004",
+    "without retries": "301",
+    "retry policy": "016",
+    "MaxAttempts": "016",
+    "retry interval": "312",
+    "disable retries": "301",
+    "disable a schedule": "105",
+    "deduplicate jobs": "010",
+    "prioritize jobs": "017",
+    "TimeUntilDeadline": "308",
+    "CancellationToken": "008",
+    "MapActa": "022",
+    "CancelAsync": [
+      "302",
+      "305"
+    ],
+    "IdempotencyKey": "010",
+    "CorrelationKey": "408",
+    "EventRecording": "407",
+    "FailAsync": "301",
+    "WaitSignalAsync": "204",
+    "SleepAsync": "205",
+    "ListJobsQuery": "409",
+    "roll back": [
+      "029",
+      "708"
+    ],
+    "cookies": "414",
+    "without a database": "711",
+    "fail a job": "301",
+    "failed job": [
+      "301",
+      "310"
+    ],
+    "test": "801",
+    "test a job": "801",
+    "pause a job": [
+      "303",
+      "309"
+    ],
+    "resume a job": "309",
+    "recurring job": "101",
+    "multi-tenancy": "412",
+    "asp.net core": "024",
+    "authentication": [
+      "413",
+      "414"
+    ],
+    "pagination": "409",
+    "jitter": "312",
+    "deserialize": "501"
+  },
+  "nothing": [
+    "hangfire",
+    "quartz",
+    "kafka",
+    "pagerduty",
+    "t",
+    "9",
+    "filling",
+    "akka"
+  ],
+  "gaps": [
+    "test a sleep",
+    "trigger a schedule now",
+    "metrics",
+    "opentelemetry",
+    "retention",
+    "backfill",
+    "fix a failed job's input",
+    "webhook that stops on a refusal",
+    "suspend a namespace",
+    "postgres",
+    "connection string",
+    "migrate the database"
+  ]
+}

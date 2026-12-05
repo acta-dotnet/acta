@@ -61,7 +61,13 @@
 
   <main id="content">
     <header class="wrap page-head howto-head">
-      <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-schedule">run work on a schedule</a></p>
+      <div class="howto-top">
+        <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-schedule">run work on a schedule</a></p>
+        <form class="howto-find" action="/learn" role="search">
+          <label for="find">How do I</label>
+          <input id="find" name="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="find another how-to" />
+        </form>
+      </div>
       <h1>How to decide what happens to runs a schedule missed</h1>
       <p class="lede">Missed occurrences are a business decision, and <code>MisfireStrategy</code> on the schedule makes it. Three schedules miss the same stretch while paused: <code>Skip</code>, the default, passes over them and fires only a latest one less than a minute overdue, <code>CatchUpOnce</code> runs one firing that covers them all, and <code>CatchUpAll</code> runs every one in order.</p>
       <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>

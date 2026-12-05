@@ -28,21 +28,40 @@ public sealed class LearnEmitterTests : IDisposable
         """
     );
 
+    private const string SearchWords = """{ "001-first": "say hello" }""";
+
+    private static readonly string Sections = Normalized(
+        $$"""
+        {
+          "sections": [{ "key": "start", "title": "Start jobs", "blurb": "Ways to start work.", "howTos": ["001-first"] }],
+          "tour": ["001-first"],
+          "lookAlikes": [],
+          "searchWords": {{SearchWords}}
+        }
+        """
+    );
+
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"acta-learn-{Guid.NewGuid():N}");
 
     public LearnEmitterTests()
     {
         Write($"{HowTo}/first.cs", Program);
         Write("learn/runs.json", """{ "001-first": ["enqueued"] }""");
+        Write(LearnLibrary.SectionsFile, Sections);
         Write(
-            LearnLibrary.SectionsFile,
+            LearnApi.SurfaceFile,
             """
-            {
-              "sections": [{ "key": "start", "title": "Start jobs", "blurb": "Ways to start work.", "howTos": ["001-first"] }],
-              "tour": ["001-first"],
-              "lookAlikes": [],
-              "searchWords": {}
-            }
+            # A made-up public surface
+            interface Acta.IJobs
+                System.Threading.Tasks.Task<Acta.JobRef> EnqueueAsync(System.Object input)
+                System.Threading.Tasks.Task CancelAsync(Acta.JobRef job)
+            readonly record struct Acta.JobRef
+                System.String Name { get; }
+                System.TimeSpan TimeUntilDeadline { get; }
+            sealed class Acta.Redis.RedisWakeupOptions
+                static readonly System.TimeSpan MaxRemoteWakeJitter
+            static class Acta.JobStatusCodeExtensions
+                static System.Boolean get_IsFinished(Acta.JobStatusCode status)
             """
         );
         Write(
@@ -269,6 +288,61 @@ public sealed class LearnEmitterTests : IDisposable
         Assert.Contains("learn/000-basics/002-second is in no section", stop.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{ "001-first": " " }""")]
+    public void A_how_to_with_no_search_words_or_blank_ones_stops_the_emit(string searchWords)
+    {
+        Write(LearnLibrary.SectionsFile, Sections.Replace(SearchWords, searchWords, StringComparison.Ordinal));
+
+        var stop = Assert.Throws<LearnException>(() => LearnEmitter.Emit(_root));
+
+        Assert.Contains(
+            "learn/000-basics/001-first has no search words: add them under \"searchWords\" in learn/sections.json",
+            stop.Message,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void The_hub_index_carries_the_search_words_the_folder_and_the_api_names_the_steps_use()
+    {
+        Write(
+            $"{HowTo}/first.cs",
+            """"
+            // How to greet someone
+            // One line says what the program shows.
+            using Acta;
+
+            var jobs = host.Services.GetRequiredService<IJobs>();
+
+            // learn: Enqueue the greeting
+            // The call writes the job as a row.
+            var greeting = await jobs.EnqueueAsync(new Greet("Ada")); // not CancelAsync
+            // CancelAsync would take it back.
+            Console.WriteLine(greeting.Name + " is a JobRef");
+            Console.WriteLine($"{greeting.TimeUntilDeadline} of {RedisWakeupOptions.MaxRemoteWakeJitter}"); /* CancelAsync */
+            Console.WriteLine(greeting.Status.IsFinished);
+            var help = """
+                CancelAsync takes it back.
+                """;
+
+            // learn: end
+            Console.WriteLine("enqueued");
+            """"
+        );
+
+        var hub = LearnEmitter.Emit(_root)["site/learn.html"];
+
+        // IJobs stands outside the step, CancelAsync only in comments and in the text of a string, JobRef only in a
+        // string, and Name is one word. TimeUntilDeadline is code inside its string.
+        Assert.Contains(
+            "\"k\":\"say hello\",\"f\":\"first\",\"a\":\"EnqueueAsync IsFinished MaxRemoteWakeJitter RedisWakeupOptions TimeUntilDeadline\"",
+            hub,
+            StringComparison.Ordinal
+        );
+    }
+
     [Fact]
     public void A_step_in_a_long_type_shows_the_member_it_stands_on_and_no_long_neighbour()
     {
@@ -327,7 +401,7 @@ public sealed class LearnEmitterTests : IDisposable
               "sections": [{ "key": "start", "title": "Start jobs", "blurb": "Ways to start work.", "howTos": ["001-first"] }],
               "tour": ["001-first"],
               "lookAlikes": [],
-              "searchWords": {},
+              "searchWords": { "001-first": "say hello" },
               "redirects": { "001-greeting": "001-first" }
             }
             """

@@ -44,9 +44,18 @@ internal sealed partial class LearnPages
 
     // ---- shared page pieces ----
 
-    private string Page(string title, string description, string url, string md, string body, IEnumerable<string> structuredData)
+    private string Page(
+        string title,
+        string description,
+        string url,
+        string md,
+        string body,
+        IEnumerable<string> structuredData,
+        bool search = false
+    )
     {
         var structured = string.Concat(structuredData.Select(json => $"\n  <script type=\"application/ld+json\">{json}</script>"));
+        var ranking = search ? "\n  <script src=\"/assets/learn-search.js\"></script>" : "";
         return $"""
             <!doctype html>
             <html lang="en">
@@ -82,7 +91,7 @@ internal sealed partial class LearnPages
             {body}
             {_footer}
               </main>
-              <p class="sr-only" id="copy-status" aria-live="polite"></p>
+              <p class="sr-only" id="copy-status" aria-live="polite"></p>{ranking}
               <script src="/assets/learn.js"></script>
             </body>
             </html>
@@ -247,7 +256,13 @@ internal sealed partial class LearnPages
         var sectionName = Esc(section.Title.ToLowerInvariant());
         var body = $"""
                 <header class="wrap page-head howto-head">
-                  <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-{section.Key}">{sectionName}</a></p>
+                  <div class="howto-top">
+                    <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-{section.Key}">{sectionName}</a></p>
+                    <form class="howto-find" action="/learn" role="search">
+                      <label for="find">How do I</label>
+                      <input id="find" name="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="find another how-to" />
+                    </form>
+                  </div>
                   <h1>{Esc(entry.Title)}</h1>
                   <p class="lede">{_text.Inline(entry.Summary + ".", entry.Dir)}</p>
                   <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>

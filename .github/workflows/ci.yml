@@ -46,6 +46,12 @@ jobs:
         run: dotnet csharpier check .
       - name: Emit drift-check
         run: dotnet run --project tools/Acta.Emit -- check
+      # The asks run the ranking on the index in site/learn.html, which the drift-check has just held to the programs.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - name: Learn search asks
+        run: node --test "tests/LearnSearch/*.test.js"
 
   dashboard:
     name: Dashboard build (Vite)
