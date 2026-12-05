@@ -55,6 +55,8 @@ namespace Acta.Learn.StepChain
             // learn: end
 
             // learn: 2. Use it in the next step
+            // `fetched` is the value the first step returned. On a retry it comes from that step's record, so this
+            // step reads the same bytes whether `fetch` ran just now or an execution ago.
             var extracted = await ctx.RunStepAsync("extract-text", async step =>
             {
                 await Task.Delay(50, ct);

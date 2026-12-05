@@ -28,7 +28,7 @@ internal static partial class CSharpColour
         (
             "MaxAttempts Backoff ExecutionTimeout Deadline DeadlineBehavior JobRetention EventRecording ScheduledDelivery "
             + "FiringFailurePolicy AlertProfile AlertChannelName RunbookUrl ConcurrencyLimit RateLimit RateName Format TimeZoneId "
-            + "MisfireStrategy MaxOutstanding FullBehavior Calendar Availability"
+            + "MisfireStrategy MaxOutstanding FullBehavior Calendar Availability Environments StartAtUtc EndBeforeUtc"
         ).Split(' '),
         StringComparer.Ordinal
     );

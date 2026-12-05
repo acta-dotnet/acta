@@ -4,7 +4,7 @@ An at-most-once step refuses to run its body a second time after a crash. The ha
 
 ## 1. Mark the step at-most-once
 
-The step's start is recorded before its body runs. When the process dies inside the body, the replay does not call it again: the step throws `StepInterruptedException` instead.
+The step's start is recorded before its body runs. When the process dies inside the body, the replay does not call it again: the step throws `StepInterruptedException` instead. This body kills its process every time it runs, so the app after the crash finishes only if it is never called.
 
 `at-most-once-step.cs` (excerpt):
 
@@ -19,9 +19,9 @@ await ctx.RunStepAsync(
             $"{input.OrderId}:{input.AmountCents}{Environment.NewLine}",
             ct
         );
-        Console.WriteLine("SIDE EFFECT COMMITTED. Terminating before Acta can record the step outcome...");
+        Console.WriteLine("[first run] SIDE EFFECT COMMITTED. The process dies before Acta can record the step's outcome");
         Console.Out.Flush();
-        Environment.FailFast("Intentional at-most-once lab crash after the external side effect.");
+        Process.GetCurrentProcess().Kill();
     },
     atMostOnce: true
 );
@@ -60,9 +60,9 @@ try
                 $"{input.OrderId}:{input.AmountCents}{Environment.NewLine}",
                 ct
             );
-            Console.WriteLine("SIDE EFFECT COMMITTED. Terminating before Acta can record the step outcome...");
+            Console.WriteLine("[first run] SIDE EFFECT COMMITTED. The process dies before Acta can record the step's outcome");
             Console.Out.Flush();
-            Environment.FailFast("Intentional at-most-once lab crash after the external side effect.");
+            Process.GetCurrentProcess().Kill();
         },
         atMostOnce: true
     );
@@ -78,7 +78,7 @@ catch (StepInterruptedException interrupted)
 }
 ```
 
-## 3. Run it
+## 3. Run it and check the output
 
 From a clone of the repository, with the .NET 10 SDK:
 
@@ -86,11 +86,20 @@ From a clone of the repository, with the .NET 10 SDK:
 dotnet run --project learn/200-durable-execution/220-at-most-once-step
 ```
 
-Proven by other suites. The release check does not run this program. Needs two processes in turn, one that dies inside the at-most-once step and one that recovers it; Verify's faults/at-most-once scenario and StepAtMostOnceSpec prove the same behaviour.
+Its output must contain:
+
+```text
+[first run] SIDE EFFECT COMMITTED. The process dies before Acta can record the step's outcome
+charge-card is ambiguous; reconciliation found 1 external charge(s).
+External side-effect records: 1 (the charge body was not invoked again).
+status=Succeeded
+```
+
+Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
 
 ## Remember
 
-- Run it in two processes, in order, against the same database: `dotnet run --project learn/200-durable-execution/220-at-most-once-step -- crash`, which dies inside the step, then the same command with `-- recover`. With no argument the program prints these two commands and exits.
+- The program starts a copy of itself that is killed inside the step, then recovers the job as the app after the crash. The body kills its process every time it runs, so a recovery that finishes shows the body was not called again.
 - A body that cannot tell whether its effect happened, such as a call that timed out after the request left, throws `OutcomeUnknownException`: the step then ends as a crash ends it, and the handler reconciles.
 - `"charge-card"` is the key to the step's record. Rename it and it is a new step: the card is charged again.
 - The name in `[Job("charge-card")]` is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.
@@ -127,17 +136,15 @@ side effect happened. That is why external idempotency plus a readable result is
 
 ### Run the experiment
 
-Use the same configured database for both commands:
-
 ```bash
-dotnet run --project learn/200-durable-execution/220-at-most-once-step -- crash
-dotnet run --project learn/200-durable-execution/220-at-most-once-step -- recover
+dotnet run --project learn/200-durable-execution/220-at-most-once-step
 ```
 
-The first command intentionally exits non-zero after writing a simulated external charge. It creates a
-fresh durable identity and records that ref in a local current-run marker, so the two-command experiment
-can be repeated against the same database. The simulated external side-effect file is named by job ref,
-so evidence from another lab identity cannot be erased or counted as part of this one.
+The program plays the app twice. It first starts a copy of itself, which enqueues the charge and is killed
+inside the step, after writing a simulated external charge. It then reads the rows the killed copy left,
+starts as the app after the crash, and waits for the recovery. Each run takes an order id of its own, so the
+experiment can be repeated against the same database. The simulated external side-effect file is named by
+job ref, so evidence from another run cannot be erased or counted as part of this one.
 
 ### Rows to inspect
 

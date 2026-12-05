@@ -4,35 +4,25 @@
 
 ## 1. Run the work under a named lock
 
-Named lock held for the action; same key serializes both concurrently-running jobs. To exclude the whole job instead, set ConcurrencyKey on enqueue (see 209-concurrency-key).
+Named lock held for the action; same key serializes both concurrently-running jobs. To exclude the whole job instead, set ConcurrencyKey on enqueue (see 209-concurrency-key). `UpdateAsync` is the work that must not overlap.
 
 The lines that matter:
 
 ```csharp
-await ctx.RunWithLockAsync("inventory", async () =>
-{
-    Console.WriteLine($"[{input.Sku}] acquired lock, updating inventory...");
-    await Task.Delay(1000, ct);
-    Console.WriteLine($"[{input.Sku}] done, releasing lock");
-});
+await ctx.RunWithLockAsync("inventory", () => UpdateAsync(input.Sku, ct));
 ```
 
 In `run-with-lock.cs` (excerpt):
 
 ```csharp
-public sealed class UpdateInventoryJob
+[Job("update-inventory")]
+public async Task Handle(UpdateInventory input, JobContext ctx, CancellationToken ct)
 {
-    [Job("update-inventory")]
-    public async Task Handle(UpdateInventory input, JobContext ctx, CancellationToken ct)
-    {
-        await ctx.RunWithLockAsync("inventory", async () =>
-        {
-            Console.WriteLine($"[{input.Sku}] acquired lock, updating inventory...");
-            await Task.Delay(1000, ct);
-            Console.WriteLine($"[{input.Sku}] done, releasing lock");
-        });
-    }
+    await ctx.RunWithLockAsync("inventory", () => UpdateAsync(input.Sku, ct));
 }
+
+private static readonly Lock Gate = new();
+private static int _inside;
 ```
 
 ## 2. Run it and check the output
@@ -48,6 +38,7 @@ Its output must contain:
 ```text
 [sku-A] done, releasing lock
 [sku-B] done, releasing lock
+Most jobs inside the lock at once: 1
 ```
 
 Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
@@ -67,4 +58,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to limit how many jobs run at once for one key](/learn/209-concurrency-key.md)
+- [How to limit how many jobs run at once, and how often they start](/learn/209-concurrency-key.md)

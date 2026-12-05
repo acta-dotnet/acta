@@ -1,8 +1,9 @@
 using Acta;
 
 // learn: 1. Declare the billing namespace in its own project
-// A project declares one namespace, so the billing jobs live in a class library that the program references. The
-// generator names the library's manifest `BillingJobs` after its namespace.
+// The assembly attribute names one namespace for every job in its project, so the billing jobs live in a class
+// library that the program references. The generator names the library's manifest `BillingJobs` after its
+// namespace. Two namespaces in one project take the attribute on a class instead, as 703 shows.
 [assembly: JobNamespace("billing")]
 
 // learn: end

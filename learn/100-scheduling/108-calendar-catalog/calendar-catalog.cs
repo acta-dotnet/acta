@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 [assembly: JobNamespace("calendar-catalog")]
 
 // A family in sys is shared: every namespace binds it by its plain name.
-var officeHours = new CalendarLookup("sys", "office-hours");
+var openingHours = new CalendarLookup("sys", "opening-hours");
 
 // Phase 1: the calendar is published before the job that binds it deploys, as an operator would do it from
 // the dashboard. An enqueue-only host (no AddWorker) still bootstraps the schema, and the operations need no worker.
@@ -22,21 +22,21 @@ var officeHours = new CalendarLookup("sys", "office-hours");
 
     var calendars = seedHost.Services.GetRequiredService<IJobs>().Calendars;
     // learn: 1. Save the calendar as a draft and publish it
-    // A calendar is a JSON definition saved as a draft, then published. `officeHours` names the family
-    // `office-hours` in `sys`, which every namespace binds by its plain name, and `Definitions.OpenAllDay` is a
+    // A calendar is a JSON definition saved as a draft, then published. `openingHours` names the family
+    // `opening-hours` in `sys`, which every namespace binds by its plain name, and `Definitions.OpenAllDay` is a
     // definition open all day, every day.
     // A deploy step names no versions, so it runs again as it is: a definition the latest version already holds saves
     // nothing and answers AlreadyInState with that version, and publishing the current version again changes nothing.
-    var draft = await calendars.SaveDraftAsync(officeHours, CalendarRoleCode.Availability, Definitions.OpenAllDay);
+    var draft = await calendars.SaveDraftAsync(openingHours, CalendarRoleCode.Availability, Definitions.OpenAllDay);
     Console.WriteLine($"Draft saved: {draft.Action}, version {draft.Version}");
-    var published = await calendars.PublishAsync(officeHours, draft.Version!.Value, reasonMessage: "Go live");
+    var published = await calendars.PublishAsync(openingHours, draft.Version!.Value, reasonMessage: "Go live");
     // learn: end
     Console.WriteLine($"Published: {published.Action}, version {published.Version} is current");
 
     await seedHost.StopAsync();
 }
 
-// Phase 2: the development start deploys tick, whose schedule names office-hours. The deploy checks that the family
+// Phase 2: the development start deploys tick, whose schedule names opening-hours. The deploy checks that the family
 // has a published version, and the name resolves to the shared family's current version afresh at every evaluation.
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.UseActa(j =>
@@ -56,15 +56,15 @@ await Task.Delay(TimeSpan.FromSeconds(25));
 // operator's save in between into a VersionConflict rather than a draft built on a stale read. The draft is previewed
 // beside the current version, then published: the bound schedule's cursor moves to the first instant inside the next window.
 var today = DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-var read = (await jobs.Calendars.GetAsync(officeHours))!;
+var read = (await jobs.Calendars.GetAsync(openingHours))!;
 var closed = await jobs.Calendars.SaveDraftAsync(
-    officeHours,
+    openingHours,
     CalendarRoleCode.Availability,
     Definitions.ClosedOn(today),
     expectedLatestVersion: read.LatestVersion,
     reasonMessage: $"Closed on {today}"
 );
-var preview = (await jobs.Calendars.PreviewAsync(officeHours, closed.Version!.Value, count: 3))!;
+var preview = (await jobs.Calendars.PreviewAsync(openingHours, closed.Version!.Value, count: 3))!;
 Console.WriteLine(
     $"Preview of version {closed.Version}: the next window opens {preview.Windows[0].StartUtc:O}; "
         + $"{preview.SchedulesTotal} bound schedule(s), {preview.OverdueTotal} overdue"
@@ -72,14 +72,20 @@ Console.WriteLine(
 
 // learn: 3. Publish a change and let it retime the schedule
 // The publication moves the cursor of every schedule bound to the calendar, in the same transaction. `closed` is the
-// draft saved just above, whose definition has no window today.
-var result = await jobs.Calendars.PublishAsync(officeHours, closed.Version.Value, reasonMessage: $"Closed on {today}");
+// draft saved just above, whose definition has no window today. A publication is refused while a bound schedule has
+// an occurrence that is due and not yet decided; `OverdueDecisionCode.Skip` passes over that occurrence instead, which
+// is what closing today means.
+var result = await jobs.Calendars.PublishAsync(
+    openingHours,
+    closed.Version.Value,
+    overdue: OverdueDecisionCode.Skip,
+    reasonMessage: $"Closed on {today}"
+);
 Console.WriteLine($"Published: {result.Action}; retimed [{string.Join(", ", result.RetimedSchedules)}]");
 
 // learn: end
 
-// The namespace also lists the system jobs' schedules (alerts, retention), so the read names the job.
-var schedule = (await jobs.Schedules.ListAsync(new ListSchedulesQuery(JobNamespace: "calendar-catalog", JobName: "tick"))).Items.Single();
+var schedule = (await jobs.Schedules.GetAsync(new ScheduleLookup("calendar-catalog", "tick", "every-10s-in-hours")))!;
 Console.WriteLine($"Next occurrence {schedule.NextOccurrenceAtUtc:O}.");
 
 Console.WriteLine("Watching 15s for a tick that must not come...");
@@ -88,8 +94,6 @@ await host.StopAsync();
 
 namespace Acta.Learn.CalendarCatalog
 {
-    public readonly record struct Tick;
-
     public static class Definitions
     {
         public const string OpenAllDay = """
@@ -111,9 +115,9 @@ namespace Acta.Learn.CalendarCatalog
         [Job("tick", EventRecording = EventRecordingCode.Failures)]
         // learn: 2. Bind the schedule to the calendar by name
         // `Availability` names the calendar. The schedule fires only inside the windows its current version opens.
-        [Schedule("every-10s-in-hours", "PT10S", Availability = "office-hours")]
+        [Schedule("every-10s-in-hours", "PT10S", Availability = "opening-hours")]
         // learn: end
-        public Task Handle(Tick input, CancellationToken ct)
+        public Task Handle(CancellationToken ct)
         {
             Console.WriteLine($"{DateTime.UtcNow:HH:mm:ss} UTC tick");
             return Task.CompletedTask;

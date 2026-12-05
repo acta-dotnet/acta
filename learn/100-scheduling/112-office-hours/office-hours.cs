@@ -28,7 +28,8 @@ long current;
 
     // learn: 2. Preview the draft, then publish it
     // The preview answers the draft's next windows from any instant, in the zone you name, so the hours can be read
-    // before a schedule follows them. This one starts on the Friday before a public holiday.
+    // before a schedule follows them. This one starts on the Friday before a public holiday. The windows come back
+    // in UTC, and `Local` writes each instant in Ljubljana time, in the format given.
     var draft = await calendars.SaveDraftAsync(officeHours, CalendarRoleCode.Availability, Definitions.OfficeHours);
     var friday = new DateTimeOffset(2027, 10, 29, 0, 0, 0, TimeSpan.Zero);
     var preview = (await calendars.PreviewAsync(officeHours, draft.Version!.Value, friday, count: 5, timeZoneId: "Europe/Ljubljana"))!;
@@ -57,9 +58,9 @@ using var host = builder.Build();
 await host.StartAsync();
 
 // The cron ticks every quarter of an hour, day and night; the schedule's next occurrence is the first tick inside a
-// window. The namespace also lists the system jobs' schedules (alerts, retention), so the read names the job.
+// window.
 var jobs = host.Services.GetRequiredService<IJobs>();
-var schedule = (await jobs.Schedules.ListAsync(new ListSchedulesQuery(JobNamespace: "crm", JobName: "sync-crm"))).Items.Single();
+var schedule = (await jobs.Schedules.GetAsync(new ScheduleLookup("crm", "sync-crm", "quarter-hourly")))!;
 var next = schedule.NextOccurrenceAtUtc!.Value;
 var from = new DateTimeOffset(next, TimeSpan.Zero);
 var open = (await jobs.Calendars.PreviewAsync(officeHours, current, from, count: 1, timeZoneId: "Europe/Ljubljana"))!.Windows[0];
@@ -69,8 +70,6 @@ await host.StopAsync();
 
 namespace Acta.Learn.OfficeHours
 {
-    public readonly record struct SyncCrm;
-
     public static class Definitions
     {
         // learn: 1. Write the hours as a calendar definition
@@ -98,7 +97,7 @@ namespace Acta.Learn.OfficeHours
         // windows is left out; the next one inside them fires.
         [Schedule("quarter-hourly", "*/15 * * * *", Availability = "office-hours", TimeZoneId = "Europe/Ljubljana")]
         // learn: end
-        public Task Handle(SyncCrm input, CancellationToken ct)
+        public Task Handle(CancellationToken ct)
         {
             Console.WriteLine($"{DateTime.UtcNow:HH:mm:ss} UTC synced the CRM");
             return Task.CompletedTask;

@@ -25,14 +25,14 @@ public static class FlakyWorkJob
 
 ## 2. Read how the job ended
 
-The handler always throws; Acta makes up to MaxAttempts attempts, then transitions the job to Failed. The program sleeps long enough for its three instant attempts; an application waits for the end with `await handle.WaitAsync()`.
+The handler always throws; Acta makes up to MaxAttempts attempts, then transitions the job to Failed. `WaitAsync` waits through every attempt and returns once the job has ended.
 
 The lines that matter:
 
 ```csharp
-var outcome = await jobs.EnqueueAsync(new FlakyWork("widget"));
-await Task.Delay(1500);
-var snapshot = await jobs.GetAsync(outcome);
+var handle = await jobs.EnqueueAsync(new FlakyWork("widget"));
+await handle.WaitAsync();
+var snapshot = await jobs.GetAsync(handle);
 Console.WriteLine($"status={snapshot!.Status} failureCount={snapshot.FailureCount}");
 ```
 
@@ -44,9 +44,9 @@ await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-var outcome = await jobs.EnqueueAsync(new FlakyWork("widget"));
-await Task.Delay(1500);
-var snapshot = await jobs.GetAsync(outcome);
+var handle = await jobs.EnqueueAsync(new FlakyWork("widget"));
+await handle.WaitAsync();
+var snapshot = await jobs.GetAsync(handle);
 Console.WriteLine($"status={snapshot!.Status} failureCount={snapshot.FailureCount}");
 
 await host.StopAsync();

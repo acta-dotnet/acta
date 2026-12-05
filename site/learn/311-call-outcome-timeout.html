@@ -17,8 +17,8 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to read the outcome of a wait that can time out","description":"How to read the outcome of a wait that can time out with Acta, durable execution for .NET. CallAsync answers a JobOutcome: whether the wait timed out, whether the job failed, and the value when it succeeded.","url":"https://useacta.net/learn/311-call-outcome-timeout","inLanguage":"en","articleSection":"Wait for people, events, and time","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Wait for people, events, and time","item":"https://useacta.net/learn#s-wait"},{"@type":"ListItem","position":3,"name":"How to read the outcome of a wait that can time out","item":"https://useacta.net/learn/311-call-outcome-timeout"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to read the outcome of a wait that can time out","description":"How to read the outcome of a wait that can time out with Acta, durable execution for .NET. CallAsync answers a JobOutcome: whether the wait timed out, whether the job failed, and the value when it succeeded.","url":"https://useacta.net/learn/311-call-outcome-timeout","inLanguage":"en","articleSection":"Start jobs","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Start jobs","item":"https://useacta.net/learn#s-start"},{"@type":"ListItem","position":3,"name":"How to read the outcome of a wait that can time out","item":"https://useacta.net/learn/311-call-outcome-timeout"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
   <link rel="alternate" type="text/markdown" href="/learn/311-call-outcome-timeout.md" title="This page as Markdown" />
@@ -62,7 +62,7 @@
   <main id="content">
     <header class="wrap page-head howto-head">
       <div class="howto-top">
-        <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-wait">wait for people, events, and time</a></p>
+        <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-start">start jobs</a></p>
         <form class="howto-find" action="/learn" role="search">
           <label for="find">How do I</label>
           <input id="find" name="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="find another how-to" />
@@ -146,18 +146,29 @@ ValueOrThrow: all clear</code></pre></figure>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/300-failure-and-recovery/311-call-outcome-timeout/call-outcome-timeout.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
-<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/211-child-jobs">How to start child jobs and wait for them</a><span>Split work across child jobs</span></li></ul></section>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/019-batch-enqueue">How to enqueue many jobs in one round trip</a><span>Start jobs</span></li></ul></section>
       </article>
       <nav class="howto-rail" aria-label="This section">
-        <p class="rail-head"><a href="/learn#s-wait">Wait for people, events, and time</a></p>
+        <p class="rail-head"><a href="/learn#s-start">Start jobs</a></p>
         <ol>
-            <li><a href="/learn/204-wait-signal" data-id="204"><span class="rail-n">1</span>Wait for an approval without holding a worker</a></li>
-            <li><a href="/learn/221-pending-signup" data-id="221"><span class="rail-n">2</span>Hold a sign-up until the email is confirmed</a></li>
-            <li><a href="/learn/205-durable-sleep" data-id="205"><span class="rail-n">3</span>Wait for time to pass without a running process</a></li>
-            <li aria-current="page"><a href="/learn/311-call-outcome-timeout" data-id="311"><span class="rail-n">4</span>Read the outcome of a wait that can time out</a></li>
+            <li><a href="/learn/023-job-call" data-id="023"><span class="rail-n">1</span>Enqueue by the job's generated call</a></li>
+            <li><a href="/learn/020-raw-enqueue" data-id="020"><span class="rail-n">2</span>Enqueue a job by its name</a></li>
+            <li><a href="/learn/011-delayed-job" data-id="011"><span class="rail-n">3</span>Run a job once, later</a></li>
+            <li><a href="/learn/217-absolute-time-controls" data-id="217"><span class="rail-n">4</span>Schedule, sleep, and reschedule to an exact instant</a></li>
+            <li><a href="/learn/010-idempotency-key" data-id="010"><span class="rail-n">5</span>Keep a repeated request from creating a second job</a></li>
+            <li><a href="/learn/028-one-job-per-period" data-id="028"><span class="rail-n">6</span>Allow one job per hour or per day</a></li>
+            <li><a href="/learn/031-start-work-at-startup" data-id="031"><span class="rail-n">7</span>Start work when the app starts</a></li>
+            <li><a href="/learn/029-enqueue-in-transaction" data-id="029"><span class="rail-n">8</span>Save a record and start its job in one transaction</a></li>
+            <li><a href="/learn/030-enqueue-with-ef-core" data-id="030"><span class="rail-n">9</span>Save an entity and start its job in one EF Core save</a></li>
+            <li><a href="/learn/014-read-by-idempotency-key" data-id="014"><span class="rail-n">10</span>Find a job by its idempotency key</a></li>
+            <li><a href="/learn/015-call-vs-enqueue" data-id="015"><span class="rail-n">11</span>Choose between starting a job and waiting for it</a></li>
+            <li aria-current="page"><a href="/learn/311-call-outcome-timeout" data-id="311"><span class="rail-n">12</span>Read the outcome of a wait that can time out</a></li>
+            <li><a href="/learn/019-batch-enqueue" data-id="019"><span class="rail-n">13</span>Enqueue many jobs in one round trip</a></li>
+            <li><a href="/learn/017-priority" data-id="017"><span class="rail-n">14</span>Run urgent jobs first</a></li>
+            <li><a href="/learn/018-tags" data-id="018"><span class="rail-n">15</span>Label jobs so you can find them</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="311" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/205-durable-sleep" rel="prev" aria-label="Previous: Wait for time to pass without a running process">Previous</a></p>
+        <p class="rail-turn"><a href="/learn/015-call-vs-enqueue" rel="prev" aria-label="Previous: Choose between starting a job and waiting for it">Previous</a><a href="/learn/019-batch-enqueue" rel="next" aria-label="Next: Enqueue many jobs in one round trip">Next</a></p>
       </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">

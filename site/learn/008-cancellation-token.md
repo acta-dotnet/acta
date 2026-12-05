@@ -4,7 +4,7 @@ A handler takes a `CancellationToken` and passes it to everything it awaits, so 
 
 ## 1. Check the token between pieces of work, and pass it to what you await
 
-The token trips on an operator's cancel, at the `ExecutionTimeout`, on a lost lease, and on a shutdown once the host's `ShutdownTimeout` has passed. A handler that ignores it keeps running after the worker has been told to stop.
+The token trips on a cancel from outside, at the `ExecutionTimeout`, on a lost lease, and on a shutdown once the host's `ShutdownTimeout` has passed. A handler that ignores it keeps running after the worker has been told to stop.
 
 The lines that matter:
 
@@ -16,20 +16,10 @@ await Task.Delay(100, ct);
 In `cancellation-token.cs` (excerpt):
 
 ```csharp
-public static class ImportJob
-{
-    // Acta trips the CancellationToken on shutdown or lease loss; the handler must observe it.
-    [Job("slow-import")]
-    public static async Task Handle(SlowImport input, CancellationToken ct)
-    {
-        for (var batch = 1; batch <= input.Batches; batch++)
-        {
-            ct.ThrowIfCancellationRequested();
-            await Task.Delay(100, ct);
-            Console.WriteLine($"Imported batch {batch}/{input.Batches}");
-        }
-    }
-}
+ct.ThrowIfCancellationRequested();
+await Task.Delay(100, ct);
+imported = batch;
+progress.BatchDone();
 ```
 
 ## 2. Run it and check the output
@@ -43,13 +33,19 @@ dotnet run --project learn/000-fundamentals/008-cancellation-token
 Its output must contain:
 
 ```text
-Imported batch 3/3
+its token was cancelled
+The job ended Cancelled
 ```
 
 Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
 
 ## Remember
 
+- The token belongs to one attempt. It is cancelled by a cancel from outside, by the execution timeout, by a worker that is shutting down, and when the worker has lost its lease on the job.
+- What comes next depends on the cause, and Acta decides it: a cancel ends the job as Cancelled, an execution timeout retries the job or fails it as its retry settings say, and a shutdown or a lost lease leaves the job for another attempt.
+- A cancel from outside ends the job at once. The worker that runs it cancels the token at its next heartbeat, 45 seconds apart unless `HeartbeatInterval` says otherwise; this program sets one second so its run is short.
+- Nothing stops a handler that ignores its token: it runs on until it returns. Past its execution timeout it keeps its lease and its locks until then.
+- No call on `ctx` takes a token: each is cancelled with the attempt.
 - The name in `[Job("slow-import")]` and the namespace in `[assembly: JobNamespace("cancellation-token")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `SlowImport` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `slow-import-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 

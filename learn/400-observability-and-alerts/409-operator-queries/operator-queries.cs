@@ -23,17 +23,16 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 
 // Enqueue several jobs so there is data to query against.
 Console.WriteLine("Enqueuing jobs across two definitions...");
-var o1 = await jobs.EnqueueAsync(new GenerateReport("q1"));
+var o1 = await jobs.ScheduleAsync(new GenerateReport("q1"), TimeSpan.FromHours(1));
 var o2 = await jobs.EnqueueAsync(new GenerateReport("q2"));
 var o3 = await jobs.EnqueueAsync(new GenerateReport("q3"));
-await jobs.EnqueueAsync(new SendNotification("n1"));
-await jobs.EnqueueAsync(new SendNotification("n2"));
+var n1 = await jobs.EnqueueAsync(new SendNotification("n1"));
+var n2 = await jobs.EnqueueAsync(new SendNotification("n2"));
 
-// Cancel one job so there is a non-Ready status to filter on.
+// Cancel one job so there is a status to filter on. It is due in an hour, so no worker takes it first.
 await jobs.CancelAsync(o1);
 
-// Allow the worker to process the others.
-await Task.Delay(800);
+await Task.WhenAll(o1.WaitAsync(), o2.WaitAsync(), o3.WaitAsync(), n1.WaitAsync(), n2.WaitAsync());
 
 Console.WriteLine("=== ListAsync (namespace filter, page size 3) ===");
 

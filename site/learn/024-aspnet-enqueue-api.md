@@ -4,84 +4,70 @@ A POST stores the job and answers 202 with its ref; a GET reads the status and, 
 
 ## 1. Enqueue in the POST and answer 202 with the job's ref
 
-The job is a durable row before the response leaves, and the worker runs it after the request has ended. The ref goes into the address the client polls.
+The job is a durable row before the response leaves, and the worker runs it after the request has ended. The ref goes into the address the client polls. A client that repeats the POST starts a second import; an idempotency key is what stops that.
 
 The lines that matter:
 
 ```csharp
-var job = await jobs.EnqueueAsync(
-    new ImportCsv(request.Tenant, request.ImportId, request.FileName),
-    o => o.IdempotencyKey(idempotencyKey).CorrelationKey(correlationKey).Tag("tenant", request.Tenant).Tag("kind", "csv"),
-    ct
-);
-
-var statusUrl = $"/imports/{job.JobRef}";
-
-return Results.Accepted(statusUrl, new StartImportResponse(job.JobRef, job.Action.ToString(), statusUrl, correlationKey));
+app.MapPost("/imports", async (ImportCsv import, IJobs jobs) =>
+{
+    var job = await jobs.EnqueueAsync(import);
+    return Results.Accepted($"/imports/{job.JobRef}", new { job.JobRef });
+});
 ```
 
 In `Program.cs` (excerpt):
 
 ```csharp
-// POST writes a durable job and returns 202; the import runs on the worker after the request ends.
-// IdempotencyKey dedupes a retry with the same tenant/import id onto the same job.
-app.MapPost("/imports", async (StartImportRequest request, HttpContext http, IJobs jobs, CancellationToken ct) =>
+var app = builder.Build();
+
+app.MapPost("/imports", async (ImportCsv import, IJobs jobs) =>
 {
-    var businessKey = $"import:{request.Tenant}:{request.ImportId}";
-    var idempotencyKey = IdempotencyKey.ForDefinition("import-csv", businessKey);
-    var correlationKey = http.TraceIdentifier;
-
-    var job = await jobs.EnqueueAsync(
-        new ImportCsv(request.Tenant, request.ImportId, request.FileName),
-        o => o.IdempotencyKey(idempotencyKey).CorrelationKey(correlationKey).Tag("tenant", request.Tenant).Tag("kind", "csv"),
-        ct
-    );
-
-    var statusUrl = $"/imports/{job.JobRef}";
-
-    return Results.Accepted(statusUrl, new StartImportResponse(job.JobRef, job.Action.ToString(), statusUrl, correlationKey));
+    var job = await jobs.EnqueueAsync(import);
+    return Results.Accepted($"/imports/{job.JobRef}", new { job.JobRef });
 });
 ```
 
 ## 2. Read the status, and the result once the job has finished
 
-`GetAsync` answers null for a ref that names no job. A result exists only once the job has succeeded, so the endpoint reads it only when the status is terminal; neither read waits. `parsed` is the route's text turned into a `JobRef` by `JobRef.TryParse`.
+`JobRef` binds from the route, so text that is no job ref answers 400 before this code runs. `GetAsync` answers null for a ref that names no job. A result exists only once the job has succeeded, so it is read then, and neither read waits.
 
 The lines that matter:
 
 ```csharp
-var snapshot = await jobs.GetAsync(parsed, ct);
-if (snapshot is null)
+app.MapGet("/imports/{jobRef}", async (JobRef jobRef, IJobs jobs) =>
 {
-    return Results.NotFound();
-}
+    if (await jobs.GetAsync(jobRef) is not { } job)
+    {
+        return Results.NotFound();
+    }
 
-ImportResult? result = null;
-if (snapshot.Status.IsFinished)
-{
-    (_, result) = await jobs.TryGetResultAsync<ImportResult>(parsed, ct);
-}
+    var result = job.Status == JobStatusCode.Succeeded ? (await jobs.TryGetResultAsync<ImportResult>(jobRef)).Value : null;
+    return Results.Ok(new ImportStatus(job.Status.ToString(), result));
+});
 ```
 
 In `Program.cs` (excerpt):
 
 ```csharp
-if (!JobRef.TryParse(jobRef, out var parsed))
+app.MapPost("/imports", async (ImportCsv import, IJobs jobs) =>
 {
-    return Results.BadRequest(new { error = "Invalid job ref." });
-}
+    var job = await jobs.EnqueueAsync(import);
+    return Results.Accepted($"/imports/{job.JobRef}", new { job.JobRef });
+});
 
-var snapshot = await jobs.GetAsync(parsed, ct);
-if (snapshot is null)
+app.MapGet("/imports/{jobRef}", async (JobRef jobRef, IJobs jobs) =>
 {
-    return Results.NotFound();
-}
+    if (await jobs.GetAsync(jobRef) is not { } job)
+    {
+        return Results.NotFound();
+    }
 
-ImportResult? result = null;
-if (snapshot.Status.IsFinished)
-{
-    (_, result) = await jobs.TryGetResultAsync<ImportResult>(parsed, ct);
-}
+    var result = job.Status == JobStatusCode.Succeeded ? (await jobs.TryGetResultAsync<ImportResult>(jobRef)).Value : null;
+    return Results.Ok(new ImportStatus(job.Status.ToString(), result));
+});
+
+await app.StartAsync();
 ```
 
 ## 3. The job it acts on
@@ -92,9 +78,9 @@ if (snapshot.Status.IsFinished)
 public static class ImportCsvJob
 {
     [Job("import-csv")]
-    public static async Task<ImportResult> Handle(ImportCsv input, CancellationToken ct)
+    public static async Task<ImportResult> Handle(ImportCsv import, CancellationToken ct)
     {
-        Console.WriteLine($"[{input.Tenant}] importing {input.FileName} ({input.ImportId})");
+        Console.WriteLine($"[{import.Tenant}] importing {import.FileName}");
         await Task.Delay(750, ct);
         return new ImportResult(RowsImported: 42);
     }
@@ -112,13 +98,18 @@ dotnet run --project learn/000-fundamentals/024-aspnet-enqueue-api
 Its output must contain:
 
 ```text
-Then poll GET /imports/{jobRef}
+POST /imports answered 202
+answered Succeeded: 42 rows imported
 ```
 
 Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
 
 ## Remember
 
+- The POST answers as soon as the job is stored, and the work happens after the response. A request that waits for the work instead is a wait with a time limit: [Read the outcome of a wait that can time out](/learn/311-call-outcome-timeout.md).
+- A client that repeats the POST, after a timeout of its own, starts a second job. Give the enqueue a key made from the request: [Keep a repeated request from creating a second job](/learn/010-idempotency-key.md).
+- The ref in the address is the job's public identity. `JobRef` binds from the route, so a malformed ref answers 400 and a ref that names no job answers 404.
+- To find the jobs of one request or one customer later, add a correlation key or tags to the enqueue: [Carry a correlation key from parent to child](/learn/408-correlation-id.md), [Label jobs so you can find them](/learn/018-tags.md).
 - The name in `[Job("import-csv")]` and the namespace in `[assembly: JobNamespace("aspnet-enqueue-api")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `ImportCsv` is stored with each job as its input, and `ImportResult` as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `import-csv-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
@@ -130,4 +121,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to build the first-job guide's app](/learn/026-first-job.md)
+- [How to build a small shipping app, end to end](/learn/026-first-job.md)

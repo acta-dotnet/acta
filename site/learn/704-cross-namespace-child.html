@@ -80,7 +80,7 @@
       <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Declare the billing namespace in its own project</h2>
-<p>A project declares one namespace, so the billing jobs live in a class library that the program references. The generator names the library's manifest <code>BillingJobs</code> after its namespace.</p>
+<p>The assembly attribute names one namespace for every job in its project, so the billing jobs live in a class library that the program references. The generator names the library's manifest <code>BillingJobs</code> after its namespace. Two namespaces in one project take the attribute on a class instead, as 703 shows.</p>
 <figure class="listing"><figcaption><span class="file">Billing/BillingJobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Billing/BillingJobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="a">[assembly: JobNamespace(<span class="s ct" data-ct="namespace" tabindex="0">&quot;billing&quot;</span>)]</span></span>
 <span class="k">namespace</span> Acta.Learn.CrossNamespaceChild.Billing;</code></pre></figure>
 </section>
@@ -122,6 +122,7 @@ builder.Services.UseActa(j =&gt;
 }</code></pre></figure>
 </section>
 <section class="step" id="step-4"><h2><span class="step-n">4</span>Wait for the child and read its result</h2>
+<p>The parent waits without holding a worker. A child that did not succeed ends the parent for good, with a reason an operator can read; otherwise the child's result reads typed.</p>
 <figure class="listing"><figcaption><span class="file">cross-namespace-child.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy cross-namespace-child.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> OrderJobs
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;place-order&quot;</span>)]</span>
@@ -159,15 +160,15 @@ order finished: OrderConfirmation { OrderId = order-7, TransactionId = tx-order-
             <li><a href="/learn/211-child-jobs" data-id="211"><span class="rail-n">1</span>Start child jobs and wait for them</a></li>
             <li><a href="/learn/213-call-child" data-id="213"><span class="rail-n">2</span>Call another job and use its result</a></li>
             <li><a href="/learn/212-fan-out-join" data-id="212"><span class="rail-n">3</span>Fan out over a list and merge the results</a></li>
-            <li><a href="/learn/215-map-wait-children" data-id="215"><span class="rail-n">4</span>Fan out to child jobs with Map or WaitChildren</a></li>
-            <li><a href="/learn/222-find-child-job" data-id="222"><span class="rail-n">5</span>Find the child job that handles one item</a></li>
-            <li><a href="/learn/219-child-failure-outcomes" data-id="219"><span class="rail-n">6</span>Handle child jobs that fail</a></li>
+            <li><a href="/learn/222-find-child-job" data-id="222"><span class="rail-n">4</span>Find the child job that handles one item</a></li>
+            <li><a href="/learn/219-child-failure-outcomes" data-id="219"><span class="rail-n">5</span>Handle child jobs that fail</a></li>
+            <li><a href="/learn/215-map-wait-children" data-id="215"><span class="rail-n">6</span>Fan out to child jobs with Map or WaitChildren</a></li>
             <li aria-current="page"><a href="/learn/704-cross-namespace-child" data-id="704"><span class="rail-n">7</span>Start a child job in another namespace</a></li>
             <li><a href="/learn/601-fan-out" data-id="601"><span class="rail-n">8</span>Enqueue many independent jobs from a handler</a></li>
             <li><a href="/learn/602-chained-jobs" data-id="602"><span class="rail-n">9</span>Chain jobs into a pipeline</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="704" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/219-child-failure-outcomes" rel="prev" aria-label="Previous: Handle child jobs that fail">Previous</a><a href="/learn/601-fan-out" rel="next" aria-label="Next: Enqueue many independent jobs from a handler">Next</a></p>
+        <p class="rail-turn"><a href="/learn/215-map-wait-children" rel="prev" aria-label="Previous: Fan out to child jobs with Map or WaitChildren">Previous</a><a href="/learn/601-fan-out" rel="next" aria-label="Next: Enqueue many independent jobs from a handler">Next</a></p>
       </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">

@@ -1012,6 +1012,7 @@ Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 - `ScheduleAsync` takes a `TimeSpan`, counted on the database clock and rounded up to whole seconds, or a `DateTimeOffset`, and it accepts the same `configure` callback as `EnqueueAsync`; the time wins over one set there. It creates one job; a recurring schedule is `[Schedule]`.
 - `CallAsync` is enqueue then wait in one call; its `JobExecutionOptions` carry the enqueue options plus the wait: `new JobExecutionOptions { IdempotencyKey = "invoice-8", WaitTimeout = TimeSpan.FromMinutes(1) }`. A typed result comes through the job's call, `jobs.CallAsync(BillingJobs.SendInvoice(new SendInvoice(7)))`, which answers `JobOutcome<Receipt>`; with an input alone it answers `JobOutcome`.
 - The raw `EnqueueJobRequest` enqueue answers a `JobHandle` too; the batch, transactional, and child enqueues answer the plain `EnqueueJobResponse`.
+- To start work as the app starts, enqueue from an `IHostedService` registered after `UseActa`. Hosted services start in the order they were registered, and the one `UseActa` registers checks the database first, creating its tables where `MigrateOnStartup` is set; a `jobs` command exits inside it, so the enqueue never runs under one. Every instance and every restart runs that line, so give it an idempotency key: `IdempotencyKey.PerDay("import-catalogue", "startup")` for work wanted once a day.
 
 ## Transactional enqueue and the external outbox
 

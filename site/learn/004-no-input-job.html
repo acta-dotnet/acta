@@ -17,8 +17,8 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to write a job that takes no input","description":"How to write a job that takes no input with Acta, durable execution for .NET. A job with no input: a handler with no parameters, enqueued by its generated call.","url":"https://useacta.net/learn/004-no-input-job","inLanguage":"en","articleSection":"Start jobs","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Start jobs","item":"https://useacta.net/learn#s-start"},{"@type":"ListItem","position":3,"name":"How to write a job that takes no input","item":"https://useacta.net/learn/004-no-input-job"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to write a job that takes no input","description":"How to write a job that takes no input with Acta, durable execution for .NET. A job with no input: a handler with no parameters, enqueued by its generated call.","url":"https://useacta.net/learn/004-no-input-job","inLanguage":"en","articleSection":"Shape a job's input and payload","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Shape a job's input and payload","item":"https://useacta.net/learn#s-input"},{"@type":"ListItem","position":3,"name":"How to write a job that takes no input","item":"https://useacta.net/learn/004-no-input-job"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
   <link rel="alternate" type="text/markdown" href="/learn/004-no-input-job.md" title="This page as Markdown" />
@@ -62,7 +62,7 @@
   <main id="content">
     <header class="wrap page-head howto-head">
       <div class="howto-top">
-        <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-start">start jobs</a></p>
+        <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-input">shape a job's input and payload</a></p>
         <form class="howto-find" action="/learn" role="search">
           <label for="find">How do I</label>
           <input id="find" name="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="find another how-to" />
@@ -110,37 +110,22 @@ Console.WriteLine(<span class="s">&quot;Enqueued. Worker is running - press Ctrl
 <figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">Heartbeat tick (no input needed).</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;heartbeat&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;no-input-job&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A job with no input stores no payload: nothing is serialized. It is the common form for a recurring or scheduled job.</li><li>The name in <code>[Job(&quot;heartbeat&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;no-input-job&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/004-no-input-job/no-input-job.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
-<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/005-scalar-input">How to pass one plain value as the input</a><span>Start jobs</span></li></ul></section>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/005-scalar-input">How to pass one plain value as the input</a><span>Shape a job's input and payload</span></li></ul></section>
       </article>
       <nav class="howto-rail" aria-label="This section">
-        <p class="rail-head"><a href="/learn#s-start">Start jobs</a></p>
+        <p class="rail-head"><a href="/learn#s-input">Shape a job's input and payload</a></p>
         <ol>
-            <li><a href="/learn/009-typed-enqueue" data-id="009"><span class="rail-n">1</span>Enqueue by the input's type</a></li>
-            <li><a href="/learn/023-job-call" data-id="023"><span class="rail-n">2</span>Enqueue by the job's generated call</a></li>
-            <li><a href="/learn/020-raw-enqueue" data-id="020"><span class="rail-n">3</span>Enqueue a job by its name</a></li>
-            <li aria-current="page"><a href="/learn/004-no-input-job" data-id="004"><span class="rail-n">4</span>Write a job that takes no input</a></li>
-            <li><a href="/learn/005-scalar-input" data-id="005"><span class="rail-n">5</span>Pass one plain value as the input</a></li>
-            <li><a href="/learn/006-many-jobs-one-class" data-id="006"><span class="rail-n">6</span>Keep several jobs in one class</a></li>
-            <li><a href="/learn/011-delayed-job" data-id="011"><span class="rail-n">7</span>Run a job once, later</a></li>
-            <li><a href="/learn/217-absolute-time-controls" data-id="217"><span class="rail-n">8</span>Schedule, sleep, and reschedule to an exact instant</a></li>
-            <li><a href="/learn/010-idempotency-key" data-id="010"><span class="rail-n">9</span>Keep a repeated request from creating a second job</a></li>
-            <li><a href="/learn/028-one-job-per-period" data-id="028"><span class="rail-n">10</span>Allow one job per hour or per day</a></li>
-            <li><a href="/learn/029-enqueue-in-transaction" data-id="029"><span class="rail-n">11</span>Save a record and start its job in one transaction</a></li>
-            <li><a href="/learn/030-enqueue-with-ef-core" data-id="030"><span class="rail-n">12</span>Save an entity and start its job in one EF Core save</a></li>
-            <li><a href="/learn/014-read-by-idempotency-key" data-id="014"><span class="rail-n">13</span>Find a job by its idempotency key</a></li>
-            <li><a href="/learn/015-call-vs-enqueue" data-id="015"><span class="rail-n">14</span>Choose between starting a job and waiting for it</a></li>
-            <li><a href="/learn/019-batch-enqueue" data-id="019"><span class="rail-n">15</span>Enqueue many jobs in one round trip</a></li>
-            <li><a href="/learn/017-priority" data-id="017"><span class="rail-n">16</span>Run urgent jobs first</a></li>
-            <li><a href="/learn/018-tags" data-id="018"><span class="rail-n">17</span>Label jobs so you can find them</a></li>
-            <li><a href="/learn/025-large-payload-reference" data-id="025"><span class="rail-n">18</span>Pass a large file by reference</a></li>
-            <li><a href="/learn/501-payload-formats" data-id="501"><span class="rail-n">19</span>Store a job's payload in a custom format</a></li>
+            <li aria-current="page"><a href="/learn/004-no-input-job" data-id="004"><span class="rail-n">1</span>Write a job that takes no input</a></li>
+            <li><a href="/learn/005-scalar-input" data-id="005"><span class="rail-n">2</span>Pass one plain value as the input</a></li>
+            <li><a href="/learn/025-large-payload-reference" data-id="025"><span class="rail-n">3</span>Pass a large file by reference</a></li>
+            <li><a href="/learn/501-payload-formats" data-id="501"><span class="rail-n">4</span>Store a job's payload in a custom format</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="004" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/020-raw-enqueue" rel="prev" aria-label="Previous: Enqueue a job by its name">Previous</a><a href="/learn/005-scalar-input" rel="next" aria-label="Next: Pass one plain value as the input">Next</a></p>
+        <p class="rail-turn"><span></span><a href="/learn/005-scalar-input" rel="next" aria-label="Next: Pass one plain value as the input">Next</a></p>
       </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">

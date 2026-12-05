@@ -61,8 +61,8 @@ Try a mutation while controls are disabled, then opt in and repeat it confirmed,
 flow; a body member the endpoint does not take answers 400.
 The surface is local-only: a request must come from loopback and name the host as `localhost` or an IP
 address, so browse to `localhost`, not the machine name. Binding beyond localhost exposes nothing by
-itself; serving remote callers takes `LocalOnly = false` plus host authorization through
-`ConfigureEndpoints`, so try it only in a deliberately secured test environment.
+itself; serving remote callers takes `LocalOnly = false` plus `RequirePermissions` and the host's policies for
+it: [Put the dashboard behind your sign-in](../../400-observability-and-alerts/414-dashboard-sign-in/).
 
 ## When not to use
 

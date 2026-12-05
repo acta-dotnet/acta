@@ -80,7 +80,7 @@
       <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Make the deadline advisory</h2>
-<p>Advisory makes the deadline informational: unlike Strict (307), the engine never cancels an overdue job. The handler reads ctx.IsOverdue (and ctx.TimeUntilDeadline) and degrades on its own; here it emits a quick summary instead of the expensive full report when it is late. To show an overdue job the program holds the first run past the deadline, as 307 does.</p>
+<p>Advisory makes the deadline informational: unlike Strict (307), the engine never cancels an overdue job. The handler reads ctx.IsOverdue (and ctx.TimeUntilDeadline) and degrades on its own; here it emits a quick summary instead of the expensive full report when it is late. To show an overdue job the program holds the first execution past the deadline, as 307 does.</p>
 <figure class="listing"><figcaption><span class="file">deadline-advisory.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy deadline-advisory.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> GenerateReportJob
 {
 <span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;generate-report&quot;</span>, <span class="st" data-st="deadline" tabindex="0">Deadline = <span class="s">&quot;2s&quot;</span></span>, <span class="st" data-st="deadline-behavior" tabindex="0">DeadlineBehavior = DeadlineBehaviorCode.Advisory</span>)]</span></span>
@@ -88,7 +88,7 @@
     {
         <span class="k">if</span> (ctx.IsOverdue)
         {
-            Console.WriteLine(<span class="s">$&quot;[{ctx.JobRef}] running late by {ctx.TimeUntilDeadline}; emitting a quick {input.Quarter} summary.&quot;</span>);
+            Console.WriteLine(<span class="s">$&quot;[{ctx.JobRef}] {-ctx.TimeUntilDeadline} past the deadline; emitting a quick {input.Quarter} summary.&quot;</span>);
             <span class="k">return</span>;
         }
 
@@ -99,6 +99,7 @@
 }</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Ask whether the job is overdue, and do less when it is</h2>
+<p><code>TimeUntilDeadline</code> is the time left, and negative once the deadline has passed.</p>
 <figure class="listing"><figcaption><span class="file">deadline-advisory.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy deadline-advisory.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> GenerateReportJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;generate-report&quot;</span>, <span class="st" data-st="deadline" tabindex="0">Deadline = <span class="s">&quot;2s&quot;</span></span>, <span class="st" data-st="deadline-behavior" tabindex="0">DeadlineBehavior = DeadlineBehaviorCode.Advisory</span>)]</span>
@@ -106,7 +107,7 @@
     {
 <span class="hl">        <span class="k">if</span> (ctx.IsOverdue)</span>
 <span class="hl">        {</span>
-<span class="hl">            Console.WriteLine(<span class="s">$&quot;[{ctx.JobRef}] running late by {ctx.TimeUntilDeadline}; emitting a quick {input.Quarter} summary.&quot;</span>);</span>
+<span class="hl">            Console.WriteLine(<span class="s">$&quot;[{ctx.JobRef}] {-ctx.TimeUntilDeadline} past the deadline; emitting a quick {input.Quarter} summary.&quot;</span>);</span>
 <span class="hl">            <span class="k">return</span>;</span>
 <span class="hl">        }</span>
 
@@ -135,12 +136,13 @@
             <li><a href="/learn/016-max-attempts" data-id="016"><span class="rail-n">1</span>Limit how many times a job retries</a></li>
             <li><a href="/learn/312-backoff-curve" data-id="312"><span class="rail-n">2</span>Set how long a job waits between retries</a></li>
             <li><a href="/learn/301-fail-job" data-id="301"><span class="rail-n">3</span>Fail a job for good, with no retry</a></li>
-            <li><a href="/learn/302-cancel-job" data-id="302"><span class="rail-n">4</span>Cancel a job from inside its handler</a></li>
-            <li><a href="/learn/303-pause-job" data-id="303"><span class="rail-n">5</span>Pause a job from inside its handler</a></li>
-            <li><a href="/learn/304-execution-timeout" data-id="304"><span class="rail-n">6</span>Cut off an attempt that runs too long</a></li>
-            <li><a href="/learn/008-cancellation-token" data-id="008"><span class="rail-n">7</span>Stop cleanly when a job is cancelled</a></li>
-            <li><a href="/learn/307-deadline-strict" data-id="307"><span class="rail-n">8</span>Drop a job that is past its deadline</a></li>
-            <li aria-current="page"><a href="/learn/308-deadline-advisory" data-id="308"><span class="rail-n">9</span>Run an overdue job in a reduced mode</a></li>
+            <li><a href="/learn/313-webhook-delivery" data-id="313"><span class="rail-n">4</span>Deliver a webhook: retry while the receiver is down, stop when it refuses</a></li>
+            <li><a href="/learn/302-cancel-job" data-id="302"><span class="rail-n">5</span>Cancel a job from inside its handler</a></li>
+            <li><a href="/learn/303-pause-job" data-id="303"><span class="rail-n">6</span>Pause a job from inside its handler</a></li>
+            <li><a href="/learn/304-execution-timeout" data-id="304"><span class="rail-n">7</span>Cut off an attempt that runs too long</a></li>
+            <li><a href="/learn/008-cancellation-token" data-id="008"><span class="rail-n">8</span>Stop cleanly when a job is cancelled</a></li>
+            <li><a href="/learn/307-deadline-strict" data-id="307"><span class="rail-n">9</span>Drop a job that is past its deadline</a></li>
+            <li aria-current="page"><a href="/learn/308-deadline-advisory" data-id="308"><span class="rail-n">10</span>Run an overdue job in a reduced mode</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="308" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/307-deadline-strict" rel="prev" aria-label="Previous: Drop a job that is past its deadline">Previous</a></p>

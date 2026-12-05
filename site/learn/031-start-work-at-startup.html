@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>How to start work when the app starts · Acta, durable execution for .NET</title>
+  <meta name="description" content="How to start work when the app starts with Acta, durable execution for .NET. A hosted service enqueues the job as the app starts. A key for the day makes every later start that day answer the first one's job, so a restart, or ten instances starting together, import the catalogue once." />
+  <link rel="canonical" href="https://useacta.net/learn/031-start-work-at-startup" />
+  <meta name="theme-color" content="#0B0E15" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Acta for .NET" />
+  <meta property="og:title" content="How to start work when the app starts · Acta, durable execution for .NET" />
+  <meta property="og:description" content="How to start work when the app starts with Acta, durable execution for .NET. A hosted service enqueues the job as the app starts. A key for the day makes every later start that day answer the first one's job, so a restart, or ten instances starting together, import the catalogue once." />
+  <meta property="og:url" content="https://useacta.net/learn/031-start-work-at-startup" />
+  <meta property="og:image" content="https://useacta.net/assets/social-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to start work when the app starts","description":"How to start work when the app starts with Acta, durable execution for .NET. A hosted service enqueues the job as the app starts. A key for the day makes every later start that day answer the first one's job, so a restart, or ten instances starting together, import the catalogue once.","url":"https://useacta.net/learn/031-start-work-at-startup","inLanguage":"en","articleSection":"Start jobs","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Start jobs","item":"https://useacta.net/learn#s-start"},{"@type":"ListItem","position":3,"name":"How to start work when the app starts","item":"https://useacta.net/learn/031-start-work-at-startup"}]}</script>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/031-start-work-at-startup.md" title="This page as Markdown" />
+  <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <style>
+    /* Self-hosted latin subsets of the three families, preloaded and served immutable (see _headers),
+       so a reload paints them from cache with no swap and a first visit swaps them in as they land.
+       Fraunces and Plex Sans are variable files. */
+    @font-face { font-family: "Fraunces"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(/assets/fonts/fraunces-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "Fraunces"; font-style: italic; font-weight: 400 500; font-display: swap; src: url(/assets/fonts/fraunces-italic-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(/assets/fonts/ibm-plex-sans-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url(/assets/fonts/ibm-plex-mono-400-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url(/assets/fonts/ibm-plex-mono-500-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  </style>
+  <link rel="stylesheet" href="/assets/site.css" />
+  <link rel="stylesheet" href="/assets/learn.css" />
+  <script src="/assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <div class="chrome">
+    <div class="wrap chrome-inner">
+    <a class="brand site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
+    <span class="meta">Durable execution for .NET</span>
+    <nav aria-label="Primary links">
+      <a href="/start">Start</a>
+      <a href="/capabilities">Capabilities</a>
+      <a href="/benchmark">Benchmark</a>
+      <a href="/learn" aria-current="page">Learn</a>
+      <a href="/hosting">Hosting</a>
+      <a href="/choosing">Choosing</a>
+      <a href="https://github.com/acta-dotnet/acta" class="gh" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
+    </nav>
+    <span class="header-appearance" data-theme-controls></span>
+    </div>
+  </div>
+
+
+  <main id="content">
+    <header class="wrap page-head howto-head">
+      <div class="howto-top">
+        <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-start">start jobs</a></p>
+        <form class="howto-find" action="/learn" role="search">
+          <label for="find">How do I</label>
+          <input id="find" name="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="find another how-to" />
+        </form>
+      </div>
+      <h1>How to start work when the app starts</h1>
+      <p class="lede">A hosted service enqueues the job as the app starts. A key for the day makes every later start that day answer the first one's job, so a restart, or ten instances starting together, import the catalogue once.</p>
+      <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>
+      <div class="howto-meta">
+        <span class="status checked">Checked every release</span>
+        <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/000-fundamentals/031-start-work-at-startup"><code>learn/000-fundamentals/031-start-work-at-startup</code></a>
+      </div>
+    </header>
+    <div class="wrap howto-body">
+      <article class="howto">
+<p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Enqueue from a hosted service, under a key for the day</h2>
+<p><code>PerDay</code> puts the day, in UTC, into the key. The first start of the day makes the job, and every other start that day gets that job back. Tomorrow's first start makes a new one.</p>
+<figure class="listing"><figcaption><span class="file">start-work-at-startup.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy start-work-at-startup.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ImportAtStartup(IJobs jobs) : IHostedService</span>
+<span class="hl">{</span>
+<span class="hl">    <span class="k">public</span> <span class="k">async</span> Task StartAsync(CancellationToken ct)</span>
+<span class="hl">    {</span>
+<span class="hl">        <span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(</span>
+<span class="hl">            StartWorkAtStartupJobs.ImportCatalogue(),</span>
+<span class="hl">            o =&gt; o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(IdempotencyKey.PerDay(<span class="s">&quot;import-catalogue&quot;</span>, <span class="s">&quot;startup&quot;</span>))</span>,</span>
+<span class="hl">            ct</span>
+<span class="hl">        );</span>
+<span class="hl">        Console.WriteLine(<span class="s">$&quot;This start asked for the import: {job.Action}&quot;</span>);</span>
+<span class="hl">    }</span>
+<span class="hl"> </span>
+<span class="hl">    <span class="k">public</span> Task StopAsync(CancellationToken ct) =&gt; Task.CompletedTask;</span>
+<span class="hl">}</span></code></pre></figure>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Register it after Acta</h2>
+<p>Hosted services start in the order they were added. Acta's own come with <code>UseActa</code>, so by the time this one runs, the database has been checked and the job is known.</p>
+<figure class="listing"><figcaption><span class="file">start-work-at-startup.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy start-work-at-startup.cs">Copy</button></figcaption><pre><code class="language-csharp">builder.Services.UseActa(j =&gt;
+{
+    j.UseLocalDatabase(builder.Configuration);
+    j.AddWorker&lt;StartWorkAtStartupJobs&gt;();
+});
+
+<span class="hl">builder.Services.AddHostedService&lt;ImportAtStartup&gt;();</span>
+
+<span class="k">using</span> <span class="k">var</span> host = builder.Build();
+<span class="k">await</span> host.StartAsync();</code></pre></figure>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Run it and check the output</h2>
+<p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/000-fundamentals/031-start-work-at-startup</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">Imported the catalogue
+This start asked for the import: Deduplicated</code></pre></figure>
+<p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>Every instance of the app runs the startup line, and so does every restart. Without a key, each one makes a job of its own.</li><li><code>IdempotencyKey.PerDay</code> puts the day, counted in UTC, into the key: one job a day, however often the app starts. <code>PerHour</code> does the same for an hour. A key with no period in it holds for as long as its job is kept.</li><li>A start that finds the day's job gets that job back, whatever state it is in. A job that failed this morning is not run again by a restart this afternoon; restart the job itself.</li><li>Register the hosted service after <code>UseActa</code>. Hosted services start in the order they were registered, and the one <code>UseActa</code> registers checks the database first, and creates its tables where <code>MigrateOnStartup</code> is set.</li><li>A <code>jobs</code> command, such as <code>jobs migrate</code>, exits before a hosted service registered after <code>UseActa</code> starts, so it enqueues nothing.</li><li>Run this program a second time on the same day and both of its starts answer <code>Deduplicated</code>: the day's job is already there.</li><li>The job takes no input, so the enqueue names it by the call the manifest generates: <code>StartWorkAtStartupJobs.ImportCatalogue()</code>.</li><li>The name in <code>[Job(&quot;import-catalogue&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;start-work-at-startup&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
+<section class="step plain-step" id="check-yourself"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">Ten instances of an app start within the same second, each enqueuing the import under the same <code>PerDay</code> key. How many import jobs are there?</p><ol class="check-options"><li><button type="button">Ten: one for each instance</button></li><li><button type="button">One: every instance after the first gets the first one's job back</button></li><li><button type="button">None: the instances refuse each other</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>One: every instance after the first gets the first one's job back.</b> The key, not the caller, decides which job an enqueue names.</p></details></div></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/031-start-work-at-startup/start-work-at-startup.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/029-enqueue-in-transaction">How to save a record and start its job in one transaction</a><span>Start jobs</span></li></ul></section>
+      </article>
+      <nav class="howto-rail" aria-label="This section">
+        <p class="rail-head"><a href="/learn#s-start">Start jobs</a></p>
+        <ol>
+            <li><a href="/learn/023-job-call" data-id="023"><span class="rail-n">1</span>Enqueue by the job's generated call</a></li>
+            <li><a href="/learn/020-raw-enqueue" data-id="020"><span class="rail-n">2</span>Enqueue a job by its name</a></li>
+            <li><a href="/learn/011-delayed-job" data-id="011"><span class="rail-n">3</span>Run a job once, later</a></li>
+            <li><a href="/learn/217-absolute-time-controls" data-id="217"><span class="rail-n">4</span>Schedule, sleep, and reschedule to an exact instant</a></li>
+            <li><a href="/learn/010-idempotency-key" data-id="010"><span class="rail-n">5</span>Keep a repeated request from creating a second job</a></li>
+            <li><a href="/learn/028-one-job-per-period" data-id="028"><span class="rail-n">6</span>Allow one job per hour or per day</a></li>
+            <li aria-current="page"><a href="/learn/031-start-work-at-startup" data-id="031"><span class="rail-n">7</span>Start work when the app starts</a></li>
+            <li><a href="/learn/029-enqueue-in-transaction" data-id="029"><span class="rail-n">8</span>Save a record and start its job in one transaction</a></li>
+            <li><a href="/learn/030-enqueue-with-ef-core" data-id="030"><span class="rail-n">9</span>Save an entity and start its job in one EF Core save</a></li>
+            <li><a href="/learn/014-read-by-idempotency-key" data-id="014"><span class="rail-n">10</span>Find a job by its idempotency key</a></li>
+            <li><a href="/learn/015-call-vs-enqueue" data-id="015"><span class="rail-n">11</span>Choose between starting a job and waiting for it</a></li>
+            <li><a href="/learn/311-call-outcome-timeout" data-id="311"><span class="rail-n">12</span>Read the outcome of a wait that can time out</a></li>
+            <li><a href="/learn/019-batch-enqueue" data-id="019"><span class="rail-n">13</span>Enqueue many jobs in one round trip</a></li>
+            <li><a href="/learn/017-priority" data-id="017"><span class="rail-n">14</span>Run urgent jobs first</a></li>
+            <li><a href="/learn/018-tags" data-id="018"><span class="rail-n">15</span>Label jobs so you can find them</a></li>
+        </ol>
+        <button class="button done-toggle" type="button" data-done-toggle="031" aria-pressed="false">Mark as done</button>
+        <p class="rail-turn"><a href="/learn/028-one-job-per-period" rel="prev" aria-label="Previous: Allow one job per hour or per day">Previous</a><a href="/learn/029-enqueue-in-transaction" rel="next" aria-label="Next: Save a record and start its job in one transaction">Next</a></p>
+      </nav>
+    </div>
+    <section class="wrap newcomer" aria-labelledby="newcomer-title">
+      <h2 id="newcomer-title">New to Acta?</h2>
+      <p class="lede">Acta is durable execution for .NET: workflows and jobs that survive restarts, as a library inside your application with its durable state in your SQL database.</p>
+      <div class="actions">
+        <a class="button primary" href="/start">Run your first durable job in five minutes</a>
+        <a class="button" href="/learn">See every how-to</a>
+        <a class="button" href="/capabilities">Everything Acta does</a>
+      </div>
+    </section>
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="footer-grid">
+          <div class="footer-about">
+            <a class="site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
+            <p>Durable execution for .NET.</p>
+            <p>A library inside your application.<br />Durable state in your SQL database.</p>
+            <p class="footer-license">Apache-2.0 · built in the open</p>
+          </div>
+          <nav aria-label="Explore">
+            <p class="footer-head">Explore</p>
+            <a href="/how-it-works">How Acta works</a>
+            <a href="/capabilities">Capabilities</a>
+            <a href="/engine">Inside one worker</a>
+            <a href="/fleet">Workers and recovery</a>
+            <a href="/gates">Order and limits</a>
+            <a href="/benchmark">Benchmark and evidence</a>
+            <a href="/choosing">Choosing Acta</a>
+          </nav>
+          <nav aria-label="Build">
+            <p class="footer-head">Build</p>
+            <a href="/start">Get started</a>
+            <a href="/learn">Learn Acta</a>
+            <a href="/hosting">Hosting</a>
+            <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
+            <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
+            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
+            <a href="/llms.txt">llms.txt for coding agents</a>
+          </nav>
+          <div class="footer-release">
+            <p class="footer-head">Release</p>
+            <p class="footer-version"><span class="release-dot" aria-hidden="true"></span><a href="https://github.com/acta-dotnet/acta/releases">1.0.0-rc.15 <span aria-hidden="true">↗</span></a><span>a release candidate</span></p>
+            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
+            <a href="/support">Support Acta</a>
+            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
+            <a href="https://github.com/acta-dotnet/acta">Source on GitHub <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <p>Created and maintained by <a href="https://www.linkedin.com/in/marko-voncina">Marko Vončina</a></p>
+          <span data-theme-controls></span>
+        </div>
+      </div>
+    </footer>
+  </main>
+  <p class="sr-only" id="copy-status" aria-live="polite"></p>
+  <script src="/assets/learn.js"></script>
+</body>
+</html>

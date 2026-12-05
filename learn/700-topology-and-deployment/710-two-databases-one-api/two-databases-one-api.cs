@@ -16,7 +16,8 @@ using Acta.Sqlite;
 
 // learn: 2. Reach the other database by its API
 // `us` starts first, because `eu` needs its address. The `AddLedger` line gives `eu` the API of the database named `us`;
-// `eu` never opens that database.
+// `eu` never opens that database. `StartAsync` is this program's helper that builds and starts one app on its own
+// database.
 var us = await StartAsync("us");
 var eu = await StartAsync("eu", j => j.AddLedger("us", l => l.UseApi($"{us.Urls.First()}/acta/api")));
 

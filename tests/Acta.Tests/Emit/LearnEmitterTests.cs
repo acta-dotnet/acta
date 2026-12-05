@@ -471,6 +471,7 @@ public sealed class LearnEmitterTests : IDisposable
         Assert.Contains("<meta http-equiv=\"refresh\" content=\"0; url=/learn/001-first\" />", redirect, StringComparison.Ordinal);
         Assert.Contains("<link rel=\"canonical\" href=\"https://useacta.net/learn/001-first\" />", redirect, StringComparison.Ordinal);
         Assert.DoesNotContain("<script", redirect, StringComparison.Ordinal);
+        Assert.Contains("(/learn/001-first.md)", emitted["site/learn/001-greeting.md"], StringComparison.Ordinal);
         Assert.DoesNotContain("001-greeting", emitted["site/learn/sitemap.xml"], StringComparison.Ordinal);
     }
 

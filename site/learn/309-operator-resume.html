@@ -98,18 +98,26 @@ Console.WriteLine(<span class="s">$&quot;ResumeAsync -&gt; action={resumeResult.
 Console.WriteLine(<span class="s">$&quot;PauseAsync -&gt; action={pauseResult.Action} status={pauseResult.Status}&quot;</span>);
 
 <span class="hl"><span class="k">var</span> resumeResult = <span class="k">await</span> jobs.ResumeAsync(handle, <span class="s">&quot;review complete&quot;</span>);</span>
-Console.WriteLine(<span class="s">$&quot;ResumeAsync -&gt; action={resumeResult.Action} status={resumeResult.Status}&quot;</span>);</code></pre></figure>
+Console.WriteLine(<span class="s">$&quot;ResumeAsync -&gt; action={resumeResult.Action} status={resumeResult.Status}&quot;</span>);
+
+<span class="k">var</span> outcome = <span class="k">await</span> handle.WaitAsync();
+Console.WriteLine(<span class="s">$&quot;Job finished with status={outcome.Status}&quot;</span>);</code></pre></figure>
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>Read the answer: a finished job refuses</h2>
 <p>A pause of a terminal (Succeeded) job is Rejected, because terminal jobs cannot be paused.</p>
-<figure class="listing"><figcaption><span class="file">operator-resume.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-resume.cs">Copy</button></figcaption><pre><code class="language-csharp">Console.WriteLine(<span class="s">$&quot;Job finished with status={status}&quot;</span>);
+<figure class="listing"><figcaption><span class="file">operator-resume.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-resume.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> resumeResult = <span class="k">await</span> jobs.ResumeAsync(handle, <span class="s">&quot;review complete&quot;</span>);
+Console.WriteLine(<span class="s">$&quot;ResumeAsync -&gt; action={resumeResult.Action} status={resumeResult.Status}&quot;</span>);
+
+<span class="k">var</span> outcome = <span class="k">await</span> handle.WaitAsync();
+Console.WriteLine(<span class="s">$&quot;Job finished with status={outcome.Status}&quot;</span>);
 
 <span class="hl"><span class="k">var</span> rejectedResult = <span class="k">await</span> jobs.PauseAsync(handle, <span class="s">&quot;too late&quot;</span>);</span>
 <span class="hl">Console.WriteLine(<span class="s">$&quot;PauseAsync on terminal -&gt; action={rejectedResult.Action} blocking-status={rejectedResult.Status}&quot;</span>);</span></code></pre></figure>
 </section>
 <section class="step" id="step-4"><h2><span class="step-n">4</span>Read the reasons on the timeline</h2>
 <p>Each control leaves an event that carries the reason it was given.</p>
-<figure class="listing"><figcaption><span class="file">operator-resume.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-resume.cs">Copy</button></figcaption><pre><code class="language-csharp">Console.WriteLine(<span class="s">$&quot;Job finished with status={status}&quot;</span>);
+<figure class="listing"><figcaption><span class="file">operator-resume.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-resume.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> outcome = <span class="k">await</span> handle.WaitAsync();
+Console.WriteLine(<span class="s">$&quot;Job finished with status={outcome.Status}&quot;</span>);
 
 <span class="k">var</span> rejectedResult = <span class="k">await</span> jobs.PauseAsync(handle, <span class="s">&quot;too late&quot;</span>);
 Console.WriteLine(<span class="s">$&quot;PauseAsync on terminal -&gt; action={rejectedResult.Action} blocking-status={rejectedResult.Status}&quot;</span>);
@@ -144,7 +152,7 @@ Job finished with status=Succeeded
 PauseAsync on terminal -&gt; action=Rejected blocking-status=Succeeded</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>An operator can pause, resume or restart a job long after it was enqueued, and the job asks for its handler by name. The name in <code>[Job(&quot;process-report&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;operator-resume&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ProcessReport</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>process-report-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A pause is refused while the job is executing, and a pause of a paused job answers <code>AlreadyInState</code>. A resume takes only a paused job, so resuming anything else is rejected.</li><li>A pause acts on the one job it names and does not reach a child. A resume makes the job ready at the due time it kept, or at once when that has passed.</li><li>An operator can pause, resume or restart a job long after it was enqueued, and the job asks for its handler by name. The name in <code>[Job(&quot;process-report&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;operator-resume&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ProcessReport</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>process-report-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/300-failure-and-recovery/309-operator-resume/operator-resume.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
@@ -161,13 +169,17 @@ PauseAsync on terminal -&gt; action=Rejected blocking-status=Succeeded</code></p
             <li><a href="/learn/305-operator-cancel" data-id="305"><span class="rail-n">6</span>Cancel a running job from outside</a></li>
             <li aria-current="page"><a href="/learn/309-operator-resume" data-id="309"><span class="rail-n">7</span>Pause and resume a job from outside</a></li>
             <li><a href="/learn/310-operator-restart" data-id="310"><span class="rail-n">8</span>Restart a failed job and keep its history</a></li>
-            <li><a href="/learn/410-http-api-controls" data-id="410"><span class="rail-n">9</span>Control jobs over HTTP</a></li>
-            <li><a href="/learn/413-http-api-authorization" data-id="413"><span class="rail-n">10</span>Require permissions on the HTTP API</a></li>
-            <li><a href="/learn/414-dashboard-sign-in" data-id="414"><span class="rail-n">11</span>Put the dashboard behind your sign-in</a></li>
-            <li><a href="/learn/412-tenant-scope" data-id="412"><span class="rail-n">12</span>Record which tenant a job is for</a></li>
-            <li><a href="/learn/408-correlation-id" data-id="408"><span class="rail-n">13</span>Carry a correlation key from parent to child</a></li>
-            <li><a href="/learn/401-pipeline-behavior" data-id="401"><span class="rail-n">14</span>Wrap every handler in your own middleware</a></li>
-            <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">15</span>Choose how many events a job records</a></li>
+            <li><a href="/learn/314-fix-input-and-restart" data-id="314"><span class="rail-n">9</span>Fix a failed job's input and run it again</a></li>
+            <li><a href="/learn/418-override-job-policy" data-id="418"><span class="rail-n">10</span>Change a job's retry settings without a deploy</a></li>
+            <li><a href="/learn/419-suspend-namespace" data-id="419"><span class="rail-n">11</span>Hold new work out of a namespace during an incident</a></li>
+            <li><a href="/learn/410-http-api-controls" data-id="410"><span class="rail-n">12</span>Control jobs over HTTP</a></li>
+            <li><a href="/learn/413-http-api-authorization" data-id="413"><span class="rail-n">13</span>Require permissions on the HTTP API</a></li>
+            <li><a href="/learn/414-dashboard-sign-in" data-id="414"><span class="rail-n">14</span>Put the dashboard behind your sign-in</a></li>
+            <li><a href="/learn/412-tenant-scope" data-id="412"><span class="rail-n">15</span>Record which tenant a job is for</a></li>
+            <li><a href="/learn/408-correlation-id" data-id="408"><span class="rail-n">16</span>Carry a correlation key from parent to child</a></li>
+            <li><a href="/learn/401-pipeline-behavior" data-id="401"><span class="rail-n">17</span>Wrap every handler in your own middleware</a></li>
+            <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">18</span>Choose how many events a job records</a></li>
+            <li><a href="/learn/417-metrics" data-id="417"><span class="rail-n">19</span>Read Acta's metrics</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="309" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/305-operator-cancel" rel="prev" aria-label="Previous: Cancel a running job from outside">Previous</a><a href="/learn/310-operator-restart" rel="next" aria-label="Next: Restart a failed job and keep its history">Next</a></p>

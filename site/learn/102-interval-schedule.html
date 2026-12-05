@@ -94,7 +94,7 @@
 <figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text"> heartbeat</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;heartbeat&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;interval-schedule&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>An interval steps on the grid of its anchor, the deploy that introduced it, and never drifts. A duration's largest unit is the day: write a month or a year as a cron.</li><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;heartbeat&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;interval-schedule&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/102-interval-schedule/interval-schedule.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
@@ -109,13 +109,17 @@
             <li><a href="/learn/103-multiple-schedules" data-id="103"><span class="rail-n">4</span>Give one job several schedules</a></li>
             <li><a href="/learn/106-schedule-misfire" data-id="106"><span class="rail-n">5</span>Decide what happens to runs a schedule missed</a></li>
             <li><a href="/learn/105-schedule-control" data-id="105"><span class="rail-n">6</span>Pause and resume a schedule</a></li>
-            <li><a href="/learn/108-calendar-catalog" data-id="108"><span class="rail-n">7</span>Drive a schedule from a published calendar</a></li>
-            <li><a href="/learn/112-office-hours" data-id="112"><span class="rail-n">8</span>Keep a schedule inside office hours</a></li>
-            <li><a href="/learn/113-business-day-schedule" data-id="113"><span class="rail-n">9</span>Run a job on the last business day of each month</a></li>
-            <li><a href="/learn/114-holiday-calendar" data-id="114"><span class="rail-n">10</span>Skip public holidays on a daily schedule</a></li>
-            <li><a href="/learn/110-per-occurrence-delivery" data-id="110"><span class="rail-n">11</span>Make every occurrence its own job</a></li>
-            <li><a href="/learn/111-firing-failure-policy" data-id="111"><span class="rail-n">12</span>Decide what a failed firing does to its schedule</a></li>
-            <li><a href="/learn/214-reset-state" data-id="214"><span class="rail-n">13</span>Start each firing of a recurring job clean</a></li>
+            <li><a href="/learn/115-run-schedule-now" data-id="115"><span class="rail-n">7</span>Run a scheduled job now, and see when it runs next</a></li>
+            <li><a href="/learn/116-backfill-past-periods" data-id="116"><span class="rail-n">8</span>Run a job for past periods</a></li>
+            <li><a href="/learn/117-schedule-per-environment" data-id="117"><span class="rail-n">9</span>Run a schedule only in production</a></li>
+            <li><a href="/learn/118-schedule-start-and-end" data-id="118"><span class="rail-n">10</span>Give a schedule a first and a last day</a></li>
+            <li><a href="/learn/108-calendar-catalog" data-id="108"><span class="rail-n">11</span>Drive a schedule from a published calendar</a></li>
+            <li><a href="/learn/112-office-hours" data-id="112"><span class="rail-n">12</span>Keep a schedule inside office hours</a></li>
+            <li><a href="/learn/113-business-day-schedule" data-id="113"><span class="rail-n">13</span>Run a job on the last business day of each month</a></li>
+            <li><a href="/learn/114-holiday-calendar" data-id="114"><span class="rail-n">14</span>Skip public holidays on a daily schedule</a></li>
+            <li><a href="/learn/110-per-occurrence-delivery" data-id="110"><span class="rail-n">15</span>Make every occurrence its own job</a></li>
+            <li><a href="/learn/111-firing-failure-policy" data-id="111"><span class="rail-n">16</span>Decide what a failed firing does to its schedule</a></li>
+            <li><a href="/learn/214-reset-state" data-id="214"><span class="rail-n">17</span>Start each firing of a recurring job clean</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="102" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/104-timezone-schedule" rel="prev" aria-label="Previous: Run a job every day at a set hour in your time zone">Previous</a><a href="/learn/103-multiple-schedules" rel="next" aria-label="Next: Give one job several schedules">Next</a></p>

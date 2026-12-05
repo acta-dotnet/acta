@@ -54,23 +54,20 @@ var r3 = await schedules.ResumeAsync(lookup, reasonMessage: "drain complete");
 // learn: end
 Console.WriteLine($"After resume: status={r3.Status} next-run={r3.NextOccurrenceAtUtc?.ToString("O") ?? "(none)"}");
 
-// Confirm via the query surface that the schedule is active again and has a next-run time.
-var page = await schedules.ListAsync(new ListSchedulesQuery(JobNamespace: "schedule-control"));
-var item = page.Items.FirstOrDefault(i => i.ScheduleName == "every-hour");
-Console.WriteLine($"Query confirms: status={item?.Status} next-run={item?.NextOccurrenceAtUtc?.ToString("O") ?? "(none)"}");
+// The stored schedule confirms the resume: active again, with a next occurrence.
+var schedule = await schedules.GetAsync(lookup);
+Console.WriteLine($"Query confirms: status={schedule?.Status} next-run={schedule?.NextOccurrenceAtUtc?.ToString("O") ?? "(none)"}");
 
 await host.StopAsync();
 
 namespace Acta.Learn.ScheduleControl
 {
-    public readonly record struct GenerateHourlyReport;
-
     public sealed class HourlyReportJob
     {
         // 1h interval: will not fire during the short demo run, so only schedule-control is exercised.
         [Job("hourly-report", EventRecording = EventRecordingCode.Failures)]
         [Schedule("every-hour", "1h")]
-        public async Task Handle(GenerateHourlyReport input, CancellationToken ct)
+        public async Task Handle(CancellationToken ct)
         {
             await Task.Delay(100, ct);
             Console.WriteLine("hourly report generated");

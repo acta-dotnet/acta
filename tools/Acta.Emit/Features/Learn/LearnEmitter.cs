@@ -38,6 +38,7 @@ internal static partial class LearnEmitter
         foreach (var (slug, entry) in library.Redirects)
         {
             emitted[$"{Pages}/{slug}.html"] = LearnPages.Redirect(entry);
+            emitted[$"{Pages}/{slug}.md"] = LearnPages.RedirectMarkdown(entry);
         }
         emitted["site/learn.html"] = pages.Hub();
         emitted[$"{Pages}/index.md"] = pages.IndexMarkdown();

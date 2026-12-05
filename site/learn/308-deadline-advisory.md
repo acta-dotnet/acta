@@ -4,7 +4,7 @@ With `DeadlineBehavior = Advisory` an overdue job still runs. The handler reads 
 
 ## 1. Make the deadline advisory
 
-Advisory makes the deadline informational: unlike Strict (307), the engine never cancels an overdue job. The handler reads ctx.IsOverdue (and ctx.TimeUntilDeadline) and degrades on its own; here it emits a quick summary instead of the expensive full report when it is late. To show an overdue job the program holds the first run past the deadline, as 307 does.
+Advisory makes the deadline informational: unlike Strict (307), the engine never cancels an overdue job. The handler reads ctx.IsOverdue (and ctx.TimeUntilDeadline) and degrades on its own; here it emits a quick summary instead of the expensive full report when it is late. To show an overdue job the program holds the first execution past the deadline, as 307 does.
 
 The lines that matter:
 
@@ -22,7 +22,7 @@ public static class GenerateReportJob
     {
         if (ctx.IsOverdue)
         {
-            Console.WriteLine($"[{ctx.JobRef}] running late by {ctx.TimeUntilDeadline}; emitting a quick {input.Quarter} summary.");
+            Console.WriteLine($"[{ctx.JobRef}] {-ctx.TimeUntilDeadline} past the deadline; emitting a quick {input.Quarter} summary.");
             return;
         }
 
@@ -35,12 +35,14 @@ public static class GenerateReportJob
 
 ## 2. Ask whether the job is overdue, and do less when it is
 
+`TimeUntilDeadline` is the time left, and negative once the deadline has passed.
+
 The lines that matter:
 
 ```csharp
 if (ctx.IsOverdue)
 {
-    Console.WriteLine($"[{ctx.JobRef}] running late by {ctx.TimeUntilDeadline}; emitting a quick {input.Quarter} summary.");
+    Console.WriteLine($"[{ctx.JobRef}] {-ctx.TimeUntilDeadline} past the deadline; emitting a quick {input.Quarter} summary.");
     return;
 }
 ```
@@ -55,7 +57,7 @@ public static class GenerateReportJob
     {
         if (ctx.IsOverdue)
         {
-            Console.WriteLine($"[{ctx.JobRef}] running late by {ctx.TimeUntilDeadline}; emitting a quick {input.Quarter} summary.");
+            Console.WriteLine($"[{ctx.JobRef}] {-ctx.TimeUntilDeadline} past the deadline; emitting a quick {input.Quarter} summary.");
             return;
         }
 

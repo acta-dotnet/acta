@@ -80,52 +80,43 @@
       <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Enqueue in the POST and answer 202 with the job's ref</h2>
-<p>The job is a durable row before the response leaves, and the worker runs it after the request has ended. The ref goes into the address the client polls.</p>
-<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// POST writes a durable job and returns 202; the import runs on the worker after the request ends.</span>
-<span class="c">// IdempotencyKey dedupes a retry with the same tenant/import id onto the same job.</span>
-app.MapPost(<span class="s">&quot;/imports&quot;</span>, <span class="k">async</span> (StartImportRequest request, HttpContext http, IJobs jobs, CancellationToken ct) =&gt;
-{
-    <span class="k">var</span> businessKey = <span class="s">$&quot;import:{request.Tenant}:{request.ImportId}&quot;</span>;
-    <span class="k">var</span> idempotencyKey = IdempotencyKey.ForDefinition(<span class="s">&quot;import-csv&quot;</span>, businessKey);
-    <span class="k">var</span> correlationKey = http.TraceIdentifier;
+<p>The job is a durable row before the response leaves, and the worker runs it after the request has ended. The ref goes into the address the client polls. A client that repeats the POST starts a second import; an idempotency key is what stops that.</p>
+<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> app = builder.Build();
 
-<span class="hl">    <span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(</span>
-<span class="hl">        <span class="k">new</span> ImportCsv(request.Tenant, request.ImportId, request.FileName),</span>
-<span class="hl">        o =&gt; o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(idempotencyKey)</span>.<span class="st" data-st="correlation-key" tabindex="0">CorrelationKey(correlationKey)</span>.<span class="st" data-st="tag" tabindex="0">Tag(<span class="s">&quot;tenant&quot;</span>, request.Tenant)</span>.<span class="st" data-st="tag" tabindex="0">Tag(<span class="s">&quot;kind&quot;</span>, <span class="s">&quot;csv&quot;</span>)</span>,</span>
-<span class="hl">        ct</span>
-<span class="hl">    );</span>
-<span class="hl"> </span>
-<span class="hl">    <span class="k">var</span> statusUrl = <span class="s">$&quot;/imports/{job.JobRef}&quot;</span>;</span>
-<span class="hl"> </span>
-<span class="hl">    <span class="k">return</span> Results.Accepted(statusUrl, <span class="k">new</span> StartImportResponse(job.JobRef, job.Action.ToString(), statusUrl, correlationKey));</span>
-});</code></pre></figure>
+<span class="hl">app.MapPost(<span class="s">&quot;/imports&quot;</span>, <span class="k">async</span> (ImportCsv import, IJobs jobs) =&gt;</span>
+<span class="hl">{</span>
+<span class="hl">    <span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(import);</span>
+<span class="hl">    <span class="k">return</span> Results.Accepted(<span class="s">$&quot;/imports/{job.JobRef}&quot;</span>, <span class="k">new</span> { job.JobRef });</span>
+<span class="hl">});</span></code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Read the status, and the result once the job has finished</h2>
-<p><code>GetAsync</code> answers null for a ref that names no job. A result exists only once the job has succeeded, so the endpoint reads it only when the status is terminal; neither read waits. <code>parsed</code> is the route's text turned into a <code>JobRef</code> by <code>JobRef.TryParse</code>.</p>
-<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">if</span> (!JobRef.TryParse(jobRef, <span class="k">out</span> <span class="k">var</span> parsed))
+<p><code>JobRef</code> binds from the route, so text that is no job ref answers 400 before this code runs. <code>GetAsync</code> answers null for a ref that names no job. A result exists only once the job has succeeded, so it is read then, and neither read waits.</p>
+<figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp">app.MapPost(<span class="s">&quot;/imports&quot;</span>, <span class="k">async</span> (ImportCsv import, IJobs jobs) =&gt;
 {
-    <span class="k">return</span> Results.BadRequest(<span class="k">new</span> { error = <span class="s">&quot;Invalid job ref.&quot;</span> });
-}
+    <span class="k">var</span> job = <span class="k">await</span> jobs.EnqueueAsync(import);
+    <span class="k">return</span> Results.Accepted(<span class="s">$&quot;/imports/{job.JobRef}&quot;</span>, <span class="k">new</span> { job.JobRef });
+});
 
-<span class="hl"><span class="k">var</span> snapshot = <span class="k">await</span> jobs.GetAsync(parsed, ct);</span>
-<span class="hl"><span class="k">if</span> (snapshot <span class="k">is</span> <span class="k">null</span>)</span>
+<span class="hl">app.MapGet(<span class="s">&quot;/imports/{jobRef}&quot;</span>, <span class="k">async</span> (JobRef jobRef, IJobs jobs) =&gt;</span>
 <span class="hl">{</span>
-<span class="hl">    <span class="k">return</span> Results.NotFound();</span>
-<span class="hl">}</span>
+<span class="hl">    <span class="k">if</span> (<span class="k">await</span> jobs.GetAsync(jobRef) <span class="k">is</span> <span class="k">not</span> { } job)</span>
+<span class="hl">    {</span>
+<span class="hl">        <span class="k">return</span> Results.NotFound();</span>
+<span class="hl">    }</span>
 <span class="hl"> </span>
-<span class="hl">ImportResult? result = <span class="k">null</span>;</span>
-<span class="hl"><span class="k">if</span> (snapshot.Status.IsFinished)</span>
-<span class="hl">{</span>
-<span class="hl">    (_, result) = <span class="k">await</span> jobs.TryGetResultAsync&lt;ImportResult&gt;(parsed, ct);</span>
-<span class="hl">}</span></code></pre></figure>
+<span class="hl">    <span class="k">var</span> result = job.Status == JobStatusCode.Succeeded ? (<span class="k">await</span> jobs.TryGetResultAsync&lt;ImportResult&gt;(jobRef)).Value : <span class="k">null</span>;</span>
+<span class="hl">    <span class="k">return</span> Results.Ok(<span class="k">new</span> ImportStatus(job.Status.ToString(), result));</span>
+<span class="hl">});</span>
+
+<span class="k">await</span> app.StartAsync();</code></pre></figure>
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>The job it acts on</h2>
 <figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> ImportCsvJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;import-csv&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task&lt;ImportResult&gt; Handle(ImportCsv input, CancellationToken ct)
+    <span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task&lt;ImportResult&gt; Handle(ImportCsv import, CancellationToken ct)
     {
-        Console.WriteLine(<span class="s">$&quot;[{input.Tenant}] importing {input.FileName} ({input.ImportId})&quot;</span>);
+        Console.WriteLine(<span class="s">$&quot;[{import.Tenant}] importing {import.FileName}&quot;</span>);
         <span class="k">await</span> Task.Delay(750, ct);
         <span class="k">return</span> <span class="k">new</span> ImportResult(RowsImported: 42);
     }
@@ -134,14 +125,15 @@ app.MapPost(<span class="s">&quot;/imports&quot;</span>, <span class="k">async</
 <section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/000-fundamentals/024-aspnet-enqueue-api</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">Then poll GET /imports/{jobRef}</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">POST /imports answered 202
+answered Succeeded: 42 rows imported</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;import-csv&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;aspnet-enqueue-api&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ImportCsv</code> is stored with each job as its input, and <code>ImportResult</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>import-csv-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The POST answers as soon as the job is stored, and the work happens after the response. A request that waits for the work instead is a wait with a time limit: <a href="/learn/311-call-outcome-timeout">Read the outcome of a wait that can time out</a>.</li><li>A client that repeats the POST, after a timeout of its own, starts a second job. Give the enqueue a key made from the request: <a href="/learn/010-idempotency-key">Keep a repeated request from creating a second job</a>.</li><li>The ref in the address is the job's public identity. <code>JobRef</code> binds from the route, so a malformed ref answers 400 and a ref that names no job answers 404.</li><li>To find the jobs of one request or one customer later, add a correlation key or tags to the enqueue: <a href="/learn/408-correlation-id">Carry a correlation key from parent to child</a>, <a href="/learn/018-tags">Label jobs so you can find them</a>.</li><li>The name in <code>[Job(&quot;import-csv&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;aspnet-enqueue-api&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ImportCsv</code> is stored with each job as its input, and <code>ImportResult</code> as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>import-csv-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/024-aspnet-enqueue-api/Program.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
-<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/026-first-job">How to build the first-job guide's app</a><span>Take the first steps</span></li></ul></section>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/026-first-job">How to build a small shipping app, end to end</a><span>Take the first steps</span></li></ul></section>
       </article>
       <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-first-steps">Take the first steps</a></p>
@@ -150,13 +142,14 @@ app.MapPost(<span class="s">&quot;/imports&quot;</span>, <span class="k">async</
             <li><a href="/learn/002-job-input" data-id="002"><span class="rail-n">2</span>Pass typed input to a job</a></li>
             <li><a href="/learn/003-job-result" data-id="003"><span class="rail-n">3</span>Return a result and wait for it</a></li>
             <li><a href="/learn/007-dependency-injection" data-id="007"><span class="rail-n">4</span>Use your own services in a handler</a></li>
-            <li><a href="/learn/012-read-status" data-id="012"><span class="rail-n">5</span>Read a job's status</a></li>
-            <li><a href="/learn/013-read-result" data-id="013"><span class="rail-n">6</span>Read a job's result</a></li>
-            <li aria-current="page"><a href="/learn/024-aspnet-enqueue-api" data-id="024"><span class="rail-n">7</span>Start a job from an HTTP endpoint and poll it</a></li>
-            <li><a href="/learn/026-first-job" data-id="026"><span class="rail-n">8</span>Build the first-job guide's app</a></li>
+            <li><a href="/learn/006-many-jobs-one-class" data-id="006"><span class="rail-n">5</span>Keep several jobs in one class</a></li>
+            <li><a href="/learn/012-read-status" data-id="012"><span class="rail-n">6</span>Read a job's status</a></li>
+            <li><a href="/learn/013-read-result" data-id="013"><span class="rail-n">7</span>Read a job's result</a></li>
+            <li aria-current="page"><a href="/learn/024-aspnet-enqueue-api" data-id="024"><span class="rail-n">8</span>Start a job from an HTTP endpoint and poll it</a></li>
+            <li><a href="/learn/026-first-job" data-id="026"><span class="rail-n">9</span>Build a small shipping app, end to end</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="024" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/013-read-result" rel="prev" aria-label="Previous: Read a job's result">Previous</a><a href="/learn/026-first-job" rel="next" aria-label="Next: Build the first-job guide's app">Next</a></p>
+        <p class="rail-turn"><a href="/learn/013-read-result" rel="prev" aria-label="Previous: Read a job's result">Previous</a><a href="/learn/026-first-job" rel="next" aria-label="Next: Build a small shipping app, end to end">Next</a></p>
       </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">

@@ -72,7 +72,7 @@
       <p class="lede">An at-most-once step refuses to run its body a second time after a crash. The handler is told that the outcome is unknown, and reconciles.</p>
       <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>
       <div class="howto-meta">
-        <span class="status proven">Proven by other suites</span><span class="mark">Lab</span>
+        <span class="status checked">Checked every release</span><span class="mark">Lab</span>
         <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/200-durable-execution/220-at-most-once-step"><code>learn/200-durable-execution/220-at-most-once-step</code></a>
       </div>
     </header>
@@ -80,7 +80,7 @@
       <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Mark the step at-most-once</h2>
-<p>The step's start is recorded before its body runs. When the process dies inside the body, the replay does not call it again: the step throws <code>StepInterruptedException</code> instead.</p>
+<p>The step's start is recorded before its body runs. When the process dies inside the body, the replay does not call it again: the step throws <code>StepInterruptedException</code> instead. This body kills its process every time it runs, so the app after the crash finishes only if it is never called.</p>
 <figure class="listing"><figcaption><span class="file">at-most-once-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy at-most-once-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">await</span> ctx.RunStepAsync(</span>
 <span class="hl">    <span class="s ct" data-ct="step" tabindex="0">&quot;charge-card&quot;</span>,</span>
 <span class="hl">    <span class="k">async</span> step =&gt;</span>
@@ -91,9 +91,9 @@
 <span class="hl">            <span class="s">$&quot;{input.OrderId}:{input.AmountCents}{Environment.NewLine}&quot;</span>,</span>
 <span class="hl">            ct</span>
 <span class="hl">        );</span>
-<span class="hl">        Console.WriteLine(<span class="s">&quot;SIDE EFFECT COMMITTED. Terminating before Acta can record the step outcome...&quot;</span>);</span>
+<span class="hl">        Console.WriteLine(<span class="s">&quot;[first run] SIDE EFFECT COMMITTED. The process dies before Acta can record the step's outcome&quot;</span>);</span>
 <span class="hl">        Console.Out.Flush();</span>
-<span class="hl">        Environment.FailFast(<span class="s">&quot;Intentional at-most-once lab crash after the external side effect.&quot;</span>);</span>
+<span class="hl">        Process.GetCurrentProcess().Kill();</span>
 <span class="hl">    },</span>
 <span class="hl">    atMostOnce: <span class="k">true</span></span>
 <span class="hl">);</span></code></pre></figure>
@@ -112,9 +112,9 @@
                 <span class="s">$&quot;{input.OrderId}:{input.AmountCents}{Environment.NewLine}&quot;</span>,
                 ct
             );
-            Console.WriteLine(<span class="s">&quot;SIDE EFFECT COMMITTED. Terminating before Acta can record the step outcome...&quot;</span>);
+            Console.WriteLine(<span class="s">&quot;[first run] SIDE EFFECT COMMITTED. The process dies before Acta can record the step's outcome&quot;</span>);
             Console.Out.Flush();
-            Environment.FailFast(<span class="s">&quot;Intentional at-most-once lab crash after the external side effect.&quot;</span>);
+            Process.GetCurrentProcess().Kill();
         },
         atMostOnce: <span class="k">true</span>
     );
@@ -129,12 +129,16 @@
 <span class="hl">    Console.WriteLine(<span class="s">&quot;The handler owns this policy: compensate, confirm, alert, or continue.&quot;</span>);</span>
 <span class="hl">}</span></code></pre></figure>
 </section>
-<section class="step" id="step-3"><h2><span class="step-n">3</span>Run it</h2>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/200-durable-execution/220-at-most-once-step</code></pre></figure>
-<p class="proof proven"><b>Proven by other suites.</b> The release check does not run this program. Needs two processes in turn, one that dies inside the at-most-once step and one that recovers it; Verify's faults/at-most-once scenario and StepAtMostOnceSpec prove the same behaviour.</p>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">[first run] SIDE EFFECT COMMITTED. The process dies before Acta can record the step's outcome
+charge-card is ambiguous; reconciliation found 1 external charge(s).
+External side-effect records: 1 (the charge body was not invoked again).
+status=Succeeded</code></pre></figure>
+<p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>Run it in two processes, in order, against the same database: <code>dotnet run --project learn/200-durable-execution/220-at-most-once-step -- crash</code>, which dies inside the step, then the same command with <code>-- recover</code>. With no argument the program prints these two commands and exits.</li><li>A body that cannot tell whether its effect happened, such as a call that timed out after the request left, throws <code>OutcomeUnknownException</code>: the step then ends as a crash ends it, and the handler reconciles.</li><li><code>&quot;charge-card&quot;</code> is the key to the step's record. Rename it and it is a new step: the card is charged again.</li><li>The name in <code>[Job(&quot;charge-card&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ChargeCard</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>charge-card-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The program starts a copy of itself that is killed inside the step, then recovers the job as the app after the crash. The body kills its process every time it runs, so a recovery that finishes shows the body was not called again.</li><li>A body that cannot tell whether its effect happened, such as a call that timed out after the request left, throws <code>OutcomeUnknownException</code>: the step then ends as a crash ends it, and the handler reconciles.</li><li><code>&quot;charge-card&quot;</code> is the key to the step's record. Rename it and it is a new step: the card is charged again.</li><li>The name in <code>[Job(&quot;charge-card&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ChargeCard</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>charge-card-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <details class="step lab-notes" id="notes"><summary>The lab behind it: at most once means ambiguity, not certainty</summary>
 <p>This program is an Engineering Lab: beside the how-to it prints the rows that show what happened, and its notes weigh the design against the alternatives.</p>
 <h3>The problem</h3>
@@ -146,10 +150,8 @@
 <h3>Trade-offs</h3>
 <p>At-most-once exchanges possible duplication for possible omission/ambiguity. It does not prove that the side effect happened. That is why external idempotency plus a readable result is usually safer.</p>
 <h3>Run the experiment</h3>
-<p>Use the same configured database for both commands:</p>
-<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/200-durable-execution/220-at-most-once-step -- crash
-dotnet run --project learn/200-durable-execution/220-at-most-once-step -- recover</code></pre></figure>
-<p>The first command intentionally exits non-zero after writing a simulated external charge. It creates a fresh durable identity and records that ref in a local current-run marker, so the two-command experiment can be repeated against the same database. The simulated external side-effect file is named by job ref, so evidence from another lab identity cannot be erased or counted as part of this one.</p>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/200-durable-execution/220-at-most-once-step</code></pre></figure>
+<p>The program plays the app twice. It first starts a copy of itself, which enqueues the charge and is killed inside the step, after writing a simulated external charge. It then reads the rows the killed copy left, starts as the app after the crash, and waits for the recovery. Each run takes an order id of its own, so the experiment can be repeated against the same database. The simulated external side-effect file is named by job ref, so evidence from another run cannot be erased or counted as part of this one.</p>
 <h3>Rows to inspect</h3>
 <p>Run with <code>--all-columns</code> to execute the visible <code>SELECT *</code> Explore query first. The default Notice queries select the fields that prove the lesson, and the text below explains their meaning.</p>
 <p>Before recovery, <code>jobs_view</code> is executing with a lapsed owner and <code>steps_view</code> is pending. After crash recovery re-arms it, the step becomes <code>interrupted</code>, and its <code>failure_message</code> says why; <code>events_view</code> preserves the loss and replay. On SQLite the restarted host releases the crashed process's job at once; on a server database the lab's short lease timings make the wait quick.</p>
@@ -169,14 +171,15 @@ dotnet run --project learn/200-durable-execution/220-at-most-once-step -- recove
         <p class="rail-head"><a href="/learn#s-survive">Make work survive a crash</a></p>
         <ol>
             <li><a href="/learn/202-durable-step" data-id="202"><span class="rail-n">1</span>Keep finished work from repeating on a retry</a></li>
-            <li><a href="/learn/206-step-chain" data-id="206"><span class="rail-n">2</span>Feed one step's result into the next</a></li>
-            <li><a href="/learn/216-variable-lifecycle" data-id="216"><span class="rail-n">3</span>Check, delete, and default a job's variables</a></li>
-            <li><a href="/learn/210-step-retry" data-id="210"><span class="rail-n">4</span>Compensate when the last attempt fails</a></li>
-            <li aria-current="page"><a href="/learn/220-at-most-once-step" data-id="220"><span class="rail-n">5</span>Refuse to repeat a side effect after a crash</a></li>
-            <li><a href="/learn/224-check-step" data-id="224"><span class="rail-n">6</span>Ask the provider before repeating a step after a crash</a></li>
-            <li><a href="/learn/225-step-idempotency-key" data-id="225"><span class="rail-n">7</span>Charge a card once with the step's idempotency key</a></li>
-            <li><a href="/learn/201-durable-checkout" data-id="201"><span class="rail-n">8</span>Build a checkout that waits for a review and a timer</a></li>
-            <li><a href="/learn/208-progress" data-id="208"><span class="rail-n">9</span>Report how far along a job is</a></li>
+            <li><a href="/learn/203-durable-variable" data-id="203"><span class="rail-n">2</span>Keep a value across retries</a></li>
+            <li><a href="/learn/206-step-chain" data-id="206"><span class="rail-n">3</span>Feed one step's result into the next</a></li>
+            <li><a href="/learn/216-variable-lifecycle" data-id="216"><span class="rail-n">4</span>Check, delete, and default a job's variables</a></li>
+            <li><a href="/learn/210-step-retry" data-id="210"><span class="rail-n">5</span>Compensate when the last attempt fails</a></li>
+            <li aria-current="page"><a href="/learn/220-at-most-once-step" data-id="220"><span class="rail-n">6</span>Refuse to repeat a side effect after a crash</a></li>
+            <li><a href="/learn/224-check-step" data-id="224"><span class="rail-n">7</span>Ask the provider before repeating a step after a crash</a></li>
+            <li><a href="/learn/225-step-idempotency-key" data-id="225"><span class="rail-n">8</span>Charge a card once with the step's idempotency key</a></li>
+            <li><a href="/learn/201-durable-checkout" data-id="201"><span class="rail-n">9</span>Build a checkout that waits for a review and a timer</a></li>
+            <li><a href="/learn/208-progress" data-id="208"><span class="rail-n">10</span>Report how far along a job is</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="220" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/210-step-retry" rel="prev" aria-label="Previous: Compensate when the last attempt fails">Previous</a><a href="/learn/224-check-step" rel="next" aria-label="Next: Ask the provider before repeating a step after a crash">Next</a></p>

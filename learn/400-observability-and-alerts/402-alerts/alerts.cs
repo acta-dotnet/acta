@@ -22,8 +22,8 @@ await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 
 // Handler raises an operator alert; read it back through the read-only operator query surface.
-await jobs.EnqueueAsync(new VerifyBackup("photos", Healthy: false));
-await Task.Delay(800);
+var backup = await jobs.EnqueueAsync(new VerifyBackup("photos", Healthy: false));
+await backup.WaitAsync();
 
 // learn: 2. Read the alerts back
 // An alert is a row: the list answers its severity, its channel, and whether it was delivered.

@@ -24,10 +24,10 @@ await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-var outcome = await jobs.EnqueueAsync(new ProcessUpload("photo.jpg", Corrupt: true));
-await Task.Delay(500);
+var handle = await jobs.EnqueueAsync(new ProcessUpload("photo.jpg", Corrupt: true));
+await handle.WaitAsync();
 
-var snapshot = await jobs.GetAsync(outcome);
+var snapshot = await jobs.GetAsync(handle);
 Console.WriteLine($"status={snapshot!.Status}, failureCount={snapshot.FailureCount}");
 
 await host.StopAsync();

@@ -4,6 +4,10 @@ using System.Text.Json;
 
 namespace Acta.Learn.PayloadFormats;
 
+// learn: 2. Write the serializer for a format
+// A serializer says which format it is, and turns a value into the bytes Acta stores and those bytes back into the
+// value. The attribute declares the format's id and name to the build, which checks that no two serializers claim
+// the same. This one writes JSON and compresses it.
 [JobPayloadFormatDeclaration(130, "json-gzip")]
 public sealed class JsonGzipSerializer : IJobPayloadSerializer
 {
@@ -51,3 +55,4 @@ public sealed class JsonGzipSerializer : IJobPayloadSerializer
         return JsonSerializer.Deserialize<T>(gzip, _json) ?? throw new JsonException($"Could not deserialize {typeof(T).FullName}.");
     }
 }
+// learn: end

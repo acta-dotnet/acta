@@ -33,17 +33,15 @@ side effect happened. That is why external idempotency plus a readable result is
 
 ## Run the experiment
 
-Use the same configured database for both commands:
-
 ```bash
-dotnet run --project learn/200-durable-execution/220-at-most-once-step -- crash
-dotnet run --project learn/200-durable-execution/220-at-most-once-step -- recover
+dotnet run --project learn/200-durable-execution/220-at-most-once-step
 ```
 
-The first command intentionally exits non-zero after writing a simulated external charge. It creates a
-fresh durable identity and records that ref in a local current-run marker, so the two-command experiment
-can be repeated against the same database. The simulated external side-effect file is named by job ref,
-so evidence from another lab identity cannot be erased or counted as part of this one.
+The program plays the app twice. It first starts a copy of itself, which enqueues the charge and is killed
+inside the step, after writing a simulated external charge. It then reads the rows the killed copy left,
+starts as the app after the crash, and waits for the recovery. Each run takes an order id of its own, so the
+experiment can be repeated against the same database. The simulated external side-effect file is named by
+job ref, so evidence from another run cannot be erased or counted as part of this one.
 
 ## Rows to inspect
 
@@ -75,7 +73,7 @@ worse than missing/ambiguous work and a reconciliation path exists.
 
 ## Remember
 
-- Run it in two processes, in order, against the same database: `dotnet run --project learn/200-durable-execution/220-at-most-once-step -- crash`, which dies inside the step, then the same command with `-- recover`. With no argument the program prints these two commands and exits.
+- The program starts a copy of itself that is killed inside the step, then recovers the job as the app after the crash. The body kills its process every time it runs, so a recovery that finishes shows the body was not called again.
 - A body that cannot tell whether its effect happened, such as a call that timed out after the request left, throws `OutcomeUnknownException`: the step then ends as a crash ends it, and the handler reconciles.
 - `"charge-card"` is the key to the step's record. Rename it and it is a new step: the card is charged again.
 - The name in `[Job("charge-card")]` is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.

@@ -106,7 +106,7 @@
 [api.example.com/report] ready - processed</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>Between two attempts a job waits in the database under its name. The name in <code>[Job(&quot;poll-resource&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;reschedule&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>PollResource</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>poll-resource-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li><code>RescheduleAsync</code> ends the attempt by throwing, so a broad <code>catch</code> around it swallows the reschedule. Catch narrower, or rethrow <code>JobControlException</code>; the build flags the broad catch as <code>ACTA0151</code>.</li><li>Between two attempts a job waits in the database under its name. The name in <code>[Job(&quot;poll-resource&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;reschedule&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>PollResource</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>poll-resource-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/300-failure-and-recovery/306-reschedule/reschedule.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
@@ -116,11 +116,10 @@
         <p class="rail-head"><a href="/learn#s-sync">Keep another system in sync</a></p>
         <ol>
             <li><a href="/learn/109-continuous-synchronization" data-id="109"><span class="rail-n">1</span>Keep another system in sync with a permanent job</a></li>
-            <li><a href="/learn/203-durable-variable" data-id="203"><span class="rail-n">2</span>Keep a value across retries</a></li>
-            <li aria-current="page"><a href="/learn/306-reschedule" data-id="306"><span class="rail-n">3</span>Check again later without spending a retry</a></li>
+            <li aria-current="page"><a href="/learn/306-reschedule" data-id="306"><span class="rail-n">2</span>Check again later without spending a retry</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="306" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/203-durable-variable" rel="prev" aria-label="Previous: Keep a value across retries">Previous</a></p>
+        <p class="rail-turn"><a href="/learn/109-continuous-synchronization" rel="prev" aria-label="Previous: Keep another system in sync with a permanent job">Previous</a></p>
       </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">

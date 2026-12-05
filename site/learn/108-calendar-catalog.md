@@ -4,14 +4,14 @@ A calendar is data that an operator publishes through `jobs.Calendars`. A schedu
 
 ## 1. Save the calendar as a draft and publish it
 
-A calendar is a JSON definition saved as a draft, then published. `officeHours` names the family `office-hours` in `sys`, which every namespace binds by its plain name, and `Definitions.OpenAllDay` is a definition open all day, every day. A deploy step names no versions, so it runs again as it is: a definition the latest version already holds saves nothing and answers AlreadyInState with that version, and publishing the current version again changes nothing.
+A calendar is a JSON definition saved as a draft, then published. `openingHours` names the family `opening-hours` in `sys`, which every namespace binds by its plain name, and `Definitions.OpenAllDay` is a definition open all day, every day. A deploy step names no versions, so it runs again as it is: a definition the latest version already holds saves nothing and answers AlreadyInState with that version, and publishing the current version again changes nothing.
 
 The lines that matter:
 
 ```csharp
-var draft = await calendars.SaveDraftAsync(officeHours, CalendarRoleCode.Availability, Definitions.OpenAllDay);
+var draft = await calendars.SaveDraftAsync(openingHours, CalendarRoleCode.Availability, Definitions.OpenAllDay);
 Console.WriteLine($"Draft saved: {draft.Action}, version {draft.Version}");
-var published = await calendars.PublishAsync(officeHours, draft.Version!.Value, reasonMessage: "Go live");
+var published = await calendars.PublishAsync(openingHours, draft.Version!.Value, reasonMessage: "Go live");
 ```
 
 In `calendar-catalog.cs` (excerpt):
@@ -26,9 +26,9 @@ In `calendar-catalog.cs` (excerpt):
     await seedHost.StartAsync();
 
     var calendars = seedHost.Services.GetRequiredService<IJobs>().Calendars;
-    var draft = await calendars.SaveDraftAsync(officeHours, CalendarRoleCode.Availability, Definitions.OpenAllDay);
+    var draft = await calendars.SaveDraftAsync(openingHours, CalendarRoleCode.Availability, Definitions.OpenAllDay);
     Console.WriteLine($"Draft saved: {draft.Action}, version {draft.Version}");
-    var published = await calendars.PublishAsync(officeHours, draft.Version!.Value, reasonMessage: "Go live");
+    var published = await calendars.PublishAsync(openingHours, draft.Version!.Value, reasonMessage: "Go live");
     Console.WriteLine($"Published: {published.Action}, version {published.Version} is current");
 
     await seedHost.StopAsync();
@@ -42,7 +42,7 @@ In `calendar-catalog.cs` (excerpt):
 The lines that matter:
 
 ```csharp
-[Schedule("every-10s-in-hours", "PT10S", Availability = "office-hours")]
+[Schedule("every-10s-in-hours", "PT10S", Availability = "opening-hours")]
 ```
 
 In `calendar-catalog.cs` (excerpt):
@@ -51,8 +51,8 @@ In `calendar-catalog.cs` (excerpt):
 public sealed class TickJob
 {
     [Job("tick", EventRecording = EventRecordingCode.Failures)]
-    [Schedule("every-10s-in-hours", "PT10S", Availability = "office-hours")]
-    public Task Handle(Tick input, CancellationToken ct)
+    [Schedule("every-10s-in-hours", "PT10S", Availability = "opening-hours")]
+    public Task Handle(CancellationToken ct)
     {
         Console.WriteLine($"{DateTime.UtcNow:HH:mm:ss} UTC tick");
         return Task.CompletedTask;
@@ -62,23 +62,32 @@ public sealed class TickJob
 
 ## 3. Publish a change and let it retime the schedule
 
-The publication moves the cursor of every schedule bound to the calendar, in the same transaction. `closed` is the draft saved just above, whose definition has no window today.
+The publication moves the cursor of every schedule bound to the calendar, in the same transaction. `closed` is the draft saved just above, whose definition has no window today. A publication is refused while a bound schedule has an occurrence that is due and not yet decided; `OverdueDecisionCode.Skip` passes over that occurrence instead, which is what closing today means.
 
 The lines that matter:
 
 ```csharp
-var result = await jobs.Calendars.PublishAsync(officeHours, closed.Version.Value, reasonMessage: $"Closed on {today}");
+var result = await jobs.Calendars.PublishAsync(
+    openingHours,
+    closed.Version.Value,
+    overdue: OverdueDecisionCode.Skip,
+    reasonMessage: $"Closed on {today}"
+);
 Console.WriteLine($"Published: {result.Action}; retimed [{string.Join(", ", result.RetimedSchedules)}]");
 ```
 
 In `calendar-catalog.cs` (excerpt):
 
 ```csharp
-var result = await jobs.Calendars.PublishAsync(officeHours, closed.Version.Value, reasonMessage: $"Closed on {today}");
+var result = await jobs.Calendars.PublishAsync(
+    openingHours,
+    closed.Version.Value,
+    overdue: OverdueDecisionCode.Skip,
+    reasonMessage: $"Closed on {today}"
+);
 Console.WriteLine($"Published: {result.Action}; retimed [{string.Join(", ", result.RetimedSchedules)}]");
 
-// The namespace also lists the system jobs' schedules (alerts, retention), so the read names the job.
-var schedule = (await jobs.Schedules.ListAsync(new ListSchedulesQuery(JobNamespace: "calendar-catalog", JobName: "tick"))).Items.Single();
+var schedule = (await jobs.Schedules.GetAsync(new ScheduleLookup("calendar-catalog", "tick", "every-10s-in-hours")))!;
 Console.WriteLine($"Next occurrence {schedule.NextOccurrenceAtUtc:O}.");
 ```
 
@@ -103,6 +112,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
+- Workers never publish a calendar. A deploy step saves the draft, previews it and publishes it before the deploy of the jobs that name it, and a deploy that finds a calendar unpublished fails and writes nothing. Saving a definition the latest version already holds writes nothing, so the step runs again as it is.
 - A job on a schedule runs across every deploy, for as long as the application lives. The name in `[Job("tick")]` and the namespace in `[assembly: JobNamespace("calendar-catalog")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/108-calendar-catalog/calendar-catalog.cs)

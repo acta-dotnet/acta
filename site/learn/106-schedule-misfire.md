@@ -105,6 +105,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
+- `Skip`, the default, passes over missed occurrences, except the latest when it is less than a minute late. `CatchUpOnce` and `CatchUpLatest` make one firing of them, and `CatchUpAll` fires each in order.
 - A job on a schedule runs across every deploy, for as long as the application lives. The names in `[Job("skip-report")]`, `[Job("catch-up-once-report")]` and `[Job("catch-up-all-report")]` are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 
 ## The lab behind it: a missed schedule is a business decision

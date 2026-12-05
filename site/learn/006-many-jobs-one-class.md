@@ -83,6 +83,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
+- `[Job]` goes on a method, and the method owns the job's identity. The class is there for organization and for the services its constructor takes.
 - The names in `[Job("shout")]`, `[Job("double-it")]` and `[Job("halve")]`, and the namespace in `[assembly: JobNamespace("many-jobs-one-class")]`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/006-many-jobs-one-class/many-jobs-one-class.cs)
@@ -93,4 +94,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to run a job once, later](/learn/011-delayed-job.md)
+- [How to read a job's status](/learn/012-read-status.md)

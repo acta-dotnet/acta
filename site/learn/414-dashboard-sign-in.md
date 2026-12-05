@@ -2,7 +2,43 @@
 
 The dashboard and its API sit behind the host's own sign-in. The host maps its roles to Acta's four permissions; with no session a page goes to the sign-in, and an API call answers 401.
 
-## 1. Map your roles to the four permissions
+## 1. Use the host's own sign-in
+
+Acta ships no sign-in: the host owns it. This is ASP.NET Core's cookie handler with no Identity behind it, and `LoginPath` is the page a dashboard reader with no session is sent to. The ticket is short and never renewed, so a session ends while the dashboard is open; a real host chooses its own lifetime.
+
+The lines that matter:
+
+```csharp
+builder
+    .Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(cookie =>
+    {
+        cookie.LoginPath = "/sign-in";
+        cookie.ExpireTimeSpan = TimeSpan.FromMinutes(2);
+        cookie.SlidingExpiration = false;
+    });
+```
+
+In `dashboard-sign-in.cs` (excerpt):
+
+```csharp
+builder.Services.UseActa(j =>
+{
+    j.UseLocalDatabase(builder.Configuration);
+    j.AddWorker<DashboardSignInJobs>();
+});
+
+builder
+    .Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(cookie =>
+    {
+        cookie.LoginPath = "/sign-in";
+        cookie.ExpireTimeSpan = TimeSpan.FromMinutes(2);
+        cookie.SlidingExpiration = false;
+    });
+```
+
+## 2. Map your roles to the four permissions
 
 The roles are the host's own. Acta asks for one policy per permission, and mapping throws when one of the four is missing.
 
@@ -36,7 +72,7 @@ app.UseAuthorization();
 app.UseAntiforgery();
 ```
 
-## 2. Require the permissions on the dashboard
+## 3. Require the permissions on the dashboard
 
 RequirePermissions has Acta check every route, the dashboard's pages included, against the policy named for its permission. With no session a page is sent to the host's own sign-in, and an API call answers 401 with no redirect, which the dashboard shows as an ended session. LocalOnly and the control confirmation stay on.
 
@@ -61,7 +97,7 @@ app.MapActa("/acta", options =>
 await app.StartAsync();
 ```
 
-## 3. The job it acts on
+## 4. The job it acts on
 
 `dashboard-sign-in.cs` (excerpt):
 
@@ -73,7 +109,7 @@ public static class SampleTaskJob
 }
 ```
 
-## 4. Run it and check the output
+## 5. Run it and check the output
 
 From a clone of the repository, with the .NET 10 SDK:
 
@@ -107,6 +143,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
+- A call with no session is challenged by the host's scheme: an API route answers 401 and never a redirect, and a dashboard page answers as the scheme does, so a cookie scheme sends a browser to sign in.
 - The name in `[Job("sample-task")]` is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `SampleTask` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `sample-task-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 

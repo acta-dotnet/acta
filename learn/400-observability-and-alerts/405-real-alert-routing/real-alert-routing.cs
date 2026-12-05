@@ -41,16 +41,20 @@ await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 
 // The shared deduplicationKey collapses both reports onto a single alert row (OccurrenceCount = 2).
-await jobs.EnqueueAsync(new QueueDepthCheck("orders", Depth: 12_000));
-await jobs.EnqueueAsync(new QueueDepthCheck("orders", Depth: 13_500));
-await Task.Delay(1000);
+var first = await jobs.EnqueueAsync(new QueueDepthCheck("orders", Depth: 12_000));
+var second = await jobs.EnqueueAsync(new QueueDepthCheck("orders", Depth: 13_500));
+await first.WaitAsync();
+await second.WaitAsync();
 
-var alerts = await jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "real-alert-routing"));
+var alerts = await jobs.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: "real-alert-routing", UnresolvedOnly: true));
 foreach (var alert in alerts.Items)
 {
     Console.WriteLine(
         $"alert [{alert.Severity}] {alert.Title} -> '{alert.ChannelName}' x{alert.OccurrenceCount}, delivery {alert.DeliveryStatus}"
     );
+
+    // The incident is over for this run, so a later run opens an alert of its own and counts from one again.
+    await jobs.Alerts.ResolveAsync(alert.AlertRef);
 }
 
 await host.StopAsync();

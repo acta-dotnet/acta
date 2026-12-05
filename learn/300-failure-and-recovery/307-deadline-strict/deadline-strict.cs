@@ -25,22 +25,18 @@ await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-// The deadline is 2s after creation, but Delayed holds the first run for 4s, so by the time the
+// The deadline is 2s after creation, but ScheduleAsync holds the first execution for 4s, so by the time the
 // worker can claim it the job is already overdue. A Strict deadline cancels it at admission and the
-// handler never runs. Delayed() and the deadline both resolve on the database clock.
+// handler never runs. The 4s delay and the deadline both count on the database clock.
 var handle = await jobs.ScheduleAsync(new GenerateReport("q3"), TimeSpan.FromSeconds(4));
-Console.WriteLine($"[{DateTime.UtcNow:HH:mm:ss}] enqueued; 2s deadline, but the first run is held 4s.");
+Console.WriteLine($"[{DateTime.UtcNow:HH:mm:ss}] enqueued; 2s deadline, but the first execution is held 4s.");
 
-GetJobResponse? snapshot;
-do
-{
-    await Task.Delay(500);
-    snapshot = await jobs.GetAsync(handle);
-} while (snapshot is null or { Status: not (JobStatusCode.Succeeded or JobStatusCode.Failed or JobStatusCode.Cancelled) });
+await handle.WaitAsync();
+var snapshot = await jobs.GetAsync(handle);
 
 // Cancelled (the finishing event reason is JobDeadlineExceeded). FailureCount stays 0: a deadline
 // cancel does not consume the retry budget.
-Console.WriteLine($"[{DateTime.UtcNow:HH:mm:ss}] status={snapshot.Status} failureCount={snapshot.FailureCount}");
+Console.WriteLine($"[{DateTime.UtcNow:HH:mm:ss}] status={snapshot!.Status} failureCount={snapshot.FailureCount}");
 
 await host.StopAsync();
 
@@ -54,7 +50,7 @@ namespace Acta.Learn.DeadlineStrict
         // Deadline is the whole-job budget measured from creation, stable across retries (unlike 304's
         // ExecutionTimeout, which caps a single attempt). Strict is the default: an overdue job is
         // cancelled at admission, and a retry that would land past the deadline is refused re-arm. To show an
-        // overdue job the program holds the first run past the deadline:
+        // overdue job the program holds the first execution past the deadline:
         // `jobs.ScheduleAsync(new GenerateReport("q3"), TimeSpan.FromSeconds(4))`.
         [Job("generate-report", Deadline = "2s")]
         // learn: end

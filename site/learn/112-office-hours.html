@@ -96,7 +96,7 @@
 }</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Preview the draft, then publish it</h2>
-<p>The preview answers the draft's next windows from any instant, in the zone you name, so the hours can be read before a schedule follows them. This one starts on the Friday before a public holiday.</p>
+<p>The preview answers the draft's next windows from any instant, in the zone you name, so the hours can be read before a schedule follows them. This one starts on the Friday before a public holiday. The windows come back in UTC, and <code>Local</code> writes each instant in Ljubljana time, in the format given.</p>
 <figure class="listing"><figcaption><span class="file">office-hours.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy office-hours.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> calendars = seedHost.Services.GetRequiredService&lt;IJobs&gt;().Calendars;
 
 <span class="hl"><span class="k">var</span> draft = <span class="k">await</span> calendars.SaveDraftAsync(officeHours, CalendarRoleCode.Availability, Definitions.OfficeHours);</span>
@@ -118,7 +118,7 @@ current = draft.Version.Value;
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sync-crm&quot;</span>)]</span>
 <span class="hl">    <span class="a">[Schedule(<span class="s">&quot;quarter-hourly&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;*/15 * * * *&quot;</span></span>, <span class="st" data-st="availability" tabindex="0">Availability = <span class="s">&quot;office-hours&quot;</span></span>, <span class="st" data-st="time-zone-id" tabindex="0">TimeZoneId = <span class="s">&quot;Europe/Ljubljana&quot;</span></span>)]</span></span>
-    <span class="k">public</span> Task Handle(SyncCrm input, CancellationToken ct)
+    <span class="k">public</span> Task Handle(CancellationToken ct)
     {
         Console.WriteLine(<span class="s">$&quot;{DateTime.UtcNow:HH:mm:ss} UTC synced the CRM&quot;</span>);
         <span class="k">return</span> Task.CompletedTask;
@@ -134,7 +134,7 @@ open Tue 2027-11-02 13:00 to 17:00
 inside office hours: True</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;sync-crm&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;crm&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>An occurrence outside every window is omitted, never moved to the next opening. A window includes its start and not its end, so a firing exactly at the opening counts and one exactly at the close does not.</li><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;sync-crm&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;crm&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/112-office-hours/office-hours.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
@@ -149,13 +149,17 @@ inside office hours: True</code></pre></figure>
             <li><a href="/learn/103-multiple-schedules" data-id="103"><span class="rail-n">4</span>Give one job several schedules</a></li>
             <li><a href="/learn/106-schedule-misfire" data-id="106"><span class="rail-n">5</span>Decide what happens to runs a schedule missed</a></li>
             <li><a href="/learn/105-schedule-control" data-id="105"><span class="rail-n">6</span>Pause and resume a schedule</a></li>
-            <li><a href="/learn/108-calendar-catalog" data-id="108"><span class="rail-n">7</span>Drive a schedule from a published calendar</a></li>
-            <li aria-current="page"><a href="/learn/112-office-hours" data-id="112"><span class="rail-n">8</span>Keep a schedule inside office hours</a></li>
-            <li><a href="/learn/113-business-day-schedule" data-id="113"><span class="rail-n">9</span>Run a job on the last business day of each month</a></li>
-            <li><a href="/learn/114-holiday-calendar" data-id="114"><span class="rail-n">10</span>Skip public holidays on a daily schedule</a></li>
-            <li><a href="/learn/110-per-occurrence-delivery" data-id="110"><span class="rail-n">11</span>Make every occurrence its own job</a></li>
-            <li><a href="/learn/111-firing-failure-policy" data-id="111"><span class="rail-n">12</span>Decide what a failed firing does to its schedule</a></li>
-            <li><a href="/learn/214-reset-state" data-id="214"><span class="rail-n">13</span>Start each firing of a recurring job clean</a></li>
+            <li><a href="/learn/115-run-schedule-now" data-id="115"><span class="rail-n">7</span>Run a scheduled job now, and see when it runs next</a></li>
+            <li><a href="/learn/116-backfill-past-periods" data-id="116"><span class="rail-n">8</span>Run a job for past periods</a></li>
+            <li><a href="/learn/117-schedule-per-environment" data-id="117"><span class="rail-n">9</span>Run a schedule only in production</a></li>
+            <li><a href="/learn/118-schedule-start-and-end" data-id="118"><span class="rail-n">10</span>Give a schedule a first and a last day</a></li>
+            <li><a href="/learn/108-calendar-catalog" data-id="108"><span class="rail-n">11</span>Drive a schedule from a published calendar</a></li>
+            <li aria-current="page"><a href="/learn/112-office-hours" data-id="112"><span class="rail-n">12</span>Keep a schedule inside office hours</a></li>
+            <li><a href="/learn/113-business-day-schedule" data-id="113"><span class="rail-n">13</span>Run a job on the last business day of each month</a></li>
+            <li><a href="/learn/114-holiday-calendar" data-id="114"><span class="rail-n">14</span>Skip public holidays on a daily schedule</a></li>
+            <li><a href="/learn/110-per-occurrence-delivery" data-id="110"><span class="rail-n">15</span>Make every occurrence its own job</a></li>
+            <li><a href="/learn/111-firing-failure-policy" data-id="111"><span class="rail-n">16</span>Decide what a failed firing does to its schedule</a></li>
+            <li><a href="/learn/214-reset-state" data-id="214"><span class="rail-n">17</span>Start each firing of a recurring job clean</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="112" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/108-calendar-catalog" rel="prev" aria-label="Previous: Drive a schedule from a published calendar">Previous</a><a href="/learn/113-business-day-schedule" rel="next" aria-label="Next: Run a job on the last business day of each month">Next</a></p>

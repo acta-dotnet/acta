@@ -4,7 +4,7 @@
 
 ## 1. Put a schedule on the job
 
-`[Schedule]` takes a name and a cron, here one of the `Cron` constants, read in UTC unless `TimeZoneId` says otherwise. One permanent job fires on the cadence, and the count each firing returns replaces the result the last one stored. `EventRecording = Failures` keeps a frequent schedule from writing an event for every firing that succeeds, and the build warns when a schedule faster than once a minute leaves it out. Nothing enqueues a scheduled job, so its input is an empty record.
+`[Schedule]` takes a name and a cron, here one of the `Cron` constants, read in UTC unless `TimeZoneId` says otherwise. One permanent job fires on the cadence, and the count each firing returns replaces the result the last one stored. `EventRecording = Failures` keeps a frequent schedule from writing an event for every firing that succeeds, and the build warns when a schedule faster than once a minute leaves it out. Nothing enqueues a scheduled job, so the handler takes no input.
 
 The lines that matter:
 
@@ -20,7 +20,7 @@ public sealed class PurgeStaleSessionsJob
 {
     [Job("purge-stale-sessions", EventRecording = EventRecordingCode.Failures)]
     [Schedule("every-15-seconds", Cron.Every15Seconds)]
-    public async Task<int> Handle(PurgeStaleSessions input, JobContext ctx, CancellationToken ct)
+    public async Task<int> Handle(JobContext ctx, CancellationToken ct)
     {
         await Task.Delay(100, ct);
         var purged = Random.Shared.Next(0, 25);

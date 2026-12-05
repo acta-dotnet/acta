@@ -1,6 +1,6 @@
-# How to build the first-job guide's app
+# How to build a small shipping app, end to end
 
-The first-job guide's app verbatim: typed result, a failure that is final and one that retries, explanation, cancel, and a wait that times out without stopping the job.
+The app the first-job guide builds, verbatim: typed result, a failure that is final and one that retries, explanation, cancel, and a wait that times out without stopping the job.
 
 ## 1. Write the jobs: one that retries and returns a result, one that fails for good
 
@@ -283,4 +283,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to enqueue by the input's type](/learn/009-typed-enqueue.md)
+- [How to enqueue by the job's generated call](/learn/023-job-call.md)

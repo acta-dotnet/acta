@@ -129,7 +129,7 @@ builder.Services.UseActa(j =&gt;
 ] FinalFailure x</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;unstable-report&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;alert-escalation&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>UnstableReport</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>unstable-report-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>An automatic alert is an incident: one open alert for a job, a kind and a reason. A repeat folds into it and raises its occurrence count, the job's next success resolves it, and a later failure opens a new one.</li><li>The name in <code>[Job(&quot;unstable-report&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;alert-escalation&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>UnstableReport</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>unstable-report-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/400-observability-and-alerts/411-alert-escalation/alert-escalation.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
@@ -140,9 +140,10 @@ builder.Services.UseActa(j =&gt;
         <ol>
             <li><a href="/learn/406-automatic-failure-alerts" data-id="406"><span class="rail-n">1</span>Get an alert when a job fails</a></li>
             <li><a href="/learn/402-alerts" data-id="402"><span class="rail-n">2</span>Raise an alert from a handler</a></li>
-            <li><a href="/learn/403-alert-channel" data-id="403"><span class="rail-n">3</span>Send alerts to your own channel</a></li>
-            <li><a href="/learn/405-real-alert-routing" data-id="405"><span class="rail-n">4</span>Route alerts to Slack from configuration</a></li>
-            <li aria-current="page"><a href="/learn/411-alert-escalation" data-id="411"><span class="rail-n">5</span>Escalate an alert as failures add up</a></li>
+            <li><a href="/learn/416-page-on-call" data-id="416"><span class="rail-n">3</span>Page the on-call from a job, and stand the page down</a></li>
+            <li><a href="/learn/403-alert-channel" data-id="403"><span class="rail-n">4</span>Deliver alerts with a transport of your own</a></li>
+            <li><a href="/learn/405-real-alert-routing" data-id="405"><span class="rail-n">5</span>Route alerts to Slack from configuration</a></li>
+            <li aria-current="page"><a href="/learn/411-alert-escalation" data-id="411"><span class="rail-n">6</span>Escalate an alert as failures add up</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="411" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/405-real-alert-routing" rel="prev" aria-label="Previous: Route alerts to Slack from configuration">Previous</a></p>

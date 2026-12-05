@@ -80,7 +80,7 @@ artifacts. Prefer the dashboard for broad visual triage and automation APIs for 
 
 ## Remember
 
-- The command runs against the app's own database and exits without starting a worker. Code before `app.Run` still runs, so guard host-only startup work with `if (!args.Contains("jobs"))`.
+- The command runs against the app's own database and exits without starting a worker. Code before the host starts still runs under a command, so keep startup work in an `IHostedService` registered after `UseActa`, which a command exits before.
 - Start with `explain` for anything stuck, waiting, or failed.
 - `"legal-approval"` names the signal a review waits on, and the command line raises it by that name. A renamed signal is a different signal, so let the waiting jobs finish before you rename it.
 - A job that waits for a signal or a timer can stay stored for days. The name in `[Job("review-document")]` and the namespace in `[assembly: JobNamespace("jobs-cli")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.

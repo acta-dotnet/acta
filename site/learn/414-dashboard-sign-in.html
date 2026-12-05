@@ -79,7 +79,24 @@
     <div class="wrap howto-body">
       <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<section class="step" id="step-1"><h2><span class="step-n">1</span>Map your roles to the four permissions</h2>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Use the host's own sign-in</h2>
+<p>Acta ships no sign-in: the host owns it. This is ASP.NET Core's cookie handler with no Identity behind it, and <code>LoginPath</code> is the page a dashboard reader with no session is sent to. The ticket is short and never renewed, so a session ends while the dashboard is open; a real host chooses its own lifetime.</p>
+<figure class="listing"><figcaption><span class="file">dashboard-sign-in.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy dashboard-sign-in.cs">Copy</button></figcaption><pre><code class="language-csharp">builder.Services.UseActa(j =&gt;
+{
+    j.UseLocalDatabase(builder.Configuration);
+    j.AddWorker&lt;DashboardSignInJobs&gt;();
+});
+
+<span class="hl">builder</span>
+<span class="hl">    .Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)</span>
+<span class="hl">    .AddCookie(cookie =&gt;</span>
+<span class="hl">    {</span>
+<span class="hl">        cookie.LoginPath = <span class="s">&quot;/sign-in&quot;</span>;</span>
+<span class="hl">        cookie.ExpireTimeSpan = TimeSpan.FromMinutes(2);</span>
+<span class="hl">        cookie.SlidingExpiration = <span class="k">false</span>;</span>
+<span class="hl">    });</span></code></pre></figure>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Map your roles to the four permissions</h2>
 <p>The roles are the host's own. Acta asks for one policy per permission, and mapping throws when one of the four is missing.</p>
 <figure class="listing"><figcaption><span class="file">dashboard-sign-in.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy dashboard-sign-in.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl">builder.Services.AddAuthorization(options =&gt;</span>
 <span class="hl">{</span>
@@ -95,7 +112,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();</code></pre></figure>
 </section>
-<section class="step" id="step-2"><h2><span class="step-n">2</span>Require the permissions on the dashboard</h2>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Require the permissions on the dashboard</h2>
 <p>RequirePermissions has Acta check every route, the dashboard's pages included, against the policy named for its permission. With no session a page is sent to the host's own sign-in, and an API call answers 401 with no redirect, which the dashboard shows as an ended session. LocalOnly and the control confirmation stay on.</p>
 <figure class="listing"><figcaption><span class="file">dashboard-sign-in.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy dashboard-sign-in.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl">app.MapActa(<span class="s">&quot;/acta&quot;</span>, options =&gt;</span>
 <span class="hl">{</span>
@@ -105,14 +122,14 @@ app.UseAntiforgery();</code></pre></figure>
 
 <span class="k">await</span> app.StartAsync();</code></pre></figure>
 </section>
-<section class="step" id="step-3"><h2><span class="step-n">3</span>The job it acts on</h2>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>The job it acts on</h2>
 <figure class="listing"><figcaption><span class="file">dashboard-sign-in.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy dashboard-sign-in.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> SampleTaskJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;sample-task&quot;</span>)]</span>
     <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(SampleTask input) { }
 }</code></pre></figure>
 </section>
-<section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
+<section class="step" id="step-5"><h2><span class="step-n">5</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/400-observability-and-alerts/414-dashboard-sign-in</code></pre></figure>
 <figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">GET /acta/ -&gt; 302 http://
@@ -134,7 +151,7 @@ POST /sign-out -&gt; 302 /sign-in
 GET /acta/api/v1/capabilities -&gt; 401</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;sample-task&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SampleTask</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>sample-task-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A call with no session is challenged by the host's scheme: an API route answers 401 and never a redirect, and a dashboard page answers as the scheme does, so a cookie scheme sends a browser to sign in.</li><li>The name in <code>[Job(&quot;sample-task&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SampleTask</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>sample-task-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <details class="step lab-notes" id="notes"><summary>Notes on the program</summary>
 <p>The dashboard and the API behind the host's own sign-in. Acta ships no authentication: the host signs people in its own way and tells Acta what each may do through four policies, <code>acta.read</code>, <code>acta.enqueue</code>, <code>acta.control</code> and <code>acta.admin</code>, the constants of <code>ActaPermissions</code>. Here the host uses ASP.NET Core's cookie handler with no Identity behind it and three development-only users, and its roles sit behind the policies:</p>
 <div class="table-scroll"><table class="data-table compare"><thead><tr><th>Role</th><th><code>acta.read</code></th><th><code>acta.enqueue</code></th><th><code>acta.control</code></th><th><code>acta.admin</code></th></tr></thead><tbody><tr><th>Reader</th><td>yes</td><td></td><td></td><td></td></tr><tr><th>Operator</th><td>yes</td><td>yes</td><td>yes</td><td></td></tr><tr><th>Admin</th><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr></tbody></table></div>
@@ -170,13 +187,17 @@ GET /acta/api/v1/capabilities -&gt; 401</code></pre></figure>
             <li><a href="/learn/305-operator-cancel" data-id="305"><span class="rail-n">6</span>Cancel a running job from outside</a></li>
             <li><a href="/learn/309-operator-resume" data-id="309"><span class="rail-n">7</span>Pause and resume a job from outside</a></li>
             <li><a href="/learn/310-operator-restart" data-id="310"><span class="rail-n">8</span>Restart a failed job and keep its history</a></li>
-            <li><a href="/learn/410-http-api-controls" data-id="410"><span class="rail-n">9</span>Control jobs over HTTP</a></li>
-            <li><a href="/learn/413-http-api-authorization" data-id="413"><span class="rail-n">10</span>Require permissions on the HTTP API</a></li>
-            <li aria-current="page"><a href="/learn/414-dashboard-sign-in" data-id="414"><span class="rail-n">11</span>Put the dashboard behind your sign-in</a></li>
-            <li><a href="/learn/412-tenant-scope" data-id="412"><span class="rail-n">12</span>Record which tenant a job is for</a></li>
-            <li><a href="/learn/408-correlation-id" data-id="408"><span class="rail-n">13</span>Carry a correlation key from parent to child</a></li>
-            <li><a href="/learn/401-pipeline-behavior" data-id="401"><span class="rail-n">14</span>Wrap every handler in your own middleware</a></li>
-            <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">15</span>Choose how many events a job records</a></li>
+            <li><a href="/learn/314-fix-input-and-restart" data-id="314"><span class="rail-n">9</span>Fix a failed job's input and run it again</a></li>
+            <li><a href="/learn/418-override-job-policy" data-id="418"><span class="rail-n">10</span>Change a job's retry settings without a deploy</a></li>
+            <li><a href="/learn/419-suspend-namespace" data-id="419"><span class="rail-n">11</span>Hold new work out of a namespace during an incident</a></li>
+            <li><a href="/learn/410-http-api-controls" data-id="410"><span class="rail-n">12</span>Control jobs over HTTP</a></li>
+            <li><a href="/learn/413-http-api-authorization" data-id="413"><span class="rail-n">13</span>Require permissions on the HTTP API</a></li>
+            <li aria-current="page"><a href="/learn/414-dashboard-sign-in" data-id="414"><span class="rail-n">14</span>Put the dashboard behind your sign-in</a></li>
+            <li><a href="/learn/412-tenant-scope" data-id="412"><span class="rail-n">15</span>Record which tenant a job is for</a></li>
+            <li><a href="/learn/408-correlation-id" data-id="408"><span class="rail-n">16</span>Carry a correlation key from parent to child</a></li>
+            <li><a href="/learn/401-pipeline-behavior" data-id="401"><span class="rail-n">17</span>Wrap every handler in your own middleware</a></li>
+            <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">18</span>Choose how many events a job records</a></li>
+            <li><a href="/learn/417-metrics" data-id="417"><span class="rail-n">19</span>Read Acta's metrics</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="414" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/413-http-api-authorization" rel="prev" aria-label="Previous: Require permissions on the HTTP API">Previous</a><a href="/learn/412-tenant-scope" rel="next" aria-label="Next: Record which tenant a job is for">Next</a></p>

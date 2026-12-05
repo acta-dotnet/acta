@@ -1,4 +1,4 @@
-# How to build the first-job guide's app
+# How to build a small shipping app, end to end
 
 ## Remember
 

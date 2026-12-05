@@ -6,8 +6,7 @@
   "005-scalar-input": ["DURABLE JOBS ARE SIMPLE"],
   "006-many-jobs-one-class": ["ACTA", "42"],
   "007-dependency-injection": ["[email] to=sam@example.com subject=\"Welcome, Sam!\""],
-  "008-cancellation-token": ["Imported batch 3/3"],
-  "009-typed-enqueue": ["(Inserted)", "Hi, Sam!"],
+  "008-cancellation-token": ["its token was cancelled", "The job ended Cancelled"],
   "010-idempotency-key": ["Same job - deduplicated.", "Sent welcome email to Sam <sam@example.com>"],
   "011-delayed-job": ["Reminder fired for Sam at"],
   "012-read-status": ["status=Succeeded"],
@@ -16,7 +15,7 @@
   "015-call-vs-enqueue": ["EnqueueAsync returned right away", "CallAsync waited and returned", ", result 4"],
   "016-max-attempts": ["status=Failed failureCount=3"],
   "017-priority": ["running URGENT"],
-  "018-tags": ["with tags campaign=spring, channel=email.", "Sent welcome email to Sam <sam@example.com>"],
+  "018-tags": ["with tags campaign=spring, channel=email.", "Found by campaign=spring: True", "Sent welcome email to Sam <sam@example.com>"],
   "019-batch-enqueue": ["Enqueued 500 jobs in one round-trip"],
   "020-raw-enqueue": ["by name.", "Sent welcome email to Sam <sam@example.com>"],
   "021-jobs-cli": ["[contract-42] indexed; waiting for legal approval", "| suspended"],
@@ -26,13 +25,14 @@
     "Dashboard: http://127.0.0.1:"
   ],
   "023-job-call": ["Hello, World!", "Greetings, Ada!"],
-  "024-aspnet-enqueue-api": ["Then poll GET /imports/{jobRef}"],
+  "024-aspnet-enqueue-api": ["POST /imports answered 202", "answered Succeeded: 42 rows imported"],
   "025-large-payload-reference": ["enqueued with a reference to a 21-byte file (not the bytes).", ": 2 rows, 21 bytes (text/csv)"],
   "026-first-job": ["Acta worker started in namespace (shipping)", "Now listening on: http://127.0.0.1:"],
   "028-one-job-per-period": [
-    "Deduplicated - same bucket, same job.",
-    "Inserted - new bucket, new job.",
-    "Two distinct jobs across buckets - done."
+    "Same hour: Deduplicated, the first job again: True",
+    "Next hour: Inserted",
+    "Same day: Deduplicated, the first job again: True",
+    "Next day: Inserted"
   ],
   "029-enqueue-in-transaction": [
     "[kept] order fulfilled",
@@ -40,10 +40,11 @@
     "rolled back: order row no, job none"
   ],
   "030-enqueue-with-ef-core": ["saved order #", "fulfilled order #", "duplicate refused: its job written no", "the order's job: succeeded"],
+  "031-start-work-at-startup": ["Imported the catalogue", "This start asked for the import: Deduplicated"],
   "101-recurring-job": ["[every-15-seconds] purged"],
   "102-interval-schedule": [" heartbeat"],
   "103-multiple-schedules": ["fired by [faster]", "fired by [fast, faster]"],
-  "104-timezone-schedule": ["fired by [demo-tick]"],
+  "104-timezone-schedule": ["morning-berlin is stored with the time zone Europe/Berlin", "fired by [demo-tick]"],
   "105-schedule-control": [
     "After indefinite pause: status=Paused",
     "After timed pause: status=Paused paused-until=",
@@ -91,6 +92,10 @@
     "reports Wed 2027-11-03 08:00",
     "the calendar's next instant: True"
   ],
+  "115-run-schedule-now": ["Triggered: Applied. The books were closed 1 time", "Still due when it was before the trigger: True"],
+  "116-backfill-past-periods": ["First request made 7 jobs","Second request made 0 jobs","Reconciled 7 days, each once: True","Jobs found by the first request's correlation key: 7"],
+  "117-schedule-per-environment": ["Staging registers: every-minute","Production registers: every-morning"],
+  "118-schedule-start-and-end": ["anniversary-2099 fires 3 times: 2099-06-01 09:00, 2099-06-02 09:00, 2099-06-03 09:00","summer-sale-2020 has no next occurrence: True"],
   "201-durable-checkout": [
     "fraud-review raised: approved",
     "approval observed by handler; reviewer=alice",
@@ -109,9 +114,9 @@
     "follow-up is due; delivery still needs its own idempotency policy"
   ],
   "206-step-chain": ["[guide.pdf] done -> 4096 bytes, 600 words, summary \"600-word digest\""],
-  "207-run-with-lock": ["[sku-A] done, releasing lock", "[sku-B] done, releasing lock"],
+  "207-run-with-lock": ["[sku-A] done, releasing lock", "[sku-B] done, releasing lock", "Most jobs inside the lock at once: 1"],
   "208-progress": ["[customers.csv] [##########] 100%", "[customers.csv] import complete"],
-  "209-concurrency-key": ["[acme] rebuild #2 finished", "shard 2 finished", "shard 3 finished"],
+  "209-concurrency-key": ["[acme] rebuild #2 finished", "shard 2 finished", "shard 3 finished", "Most shards running at once: 2, under a limit of 2"],
   "210-step-retry": ["[Ljubljana] forecast stored", "[Atlantis] report slot released; the job fails for good"],
   "211-child-jobs": [
     "[Frosty] stacked 60 + 40 + 20 = 120cm tall",
@@ -139,9 +144,12 @@
     "parent: Succeeded, report: 2/3 items succeeded",
     "parent: Failed (expected Failed)"
   ],
-  "220-at-most-once-step": {
-    "skip": "Needs two processes in turn, one that dies inside the at-most-once step and one that recovers it; Verify's faults/at-most-once scenario and StepAtMostOnceSpec prove the same behaviour."
-  },
+  "220-at-most-once-step": [
+    "[first run] SIDE EFFECT COMMITTED. The process dies before Acta can record the step's outcome",
+    "charge-card is ambiguous; reconciliation found 1 external charge(s).",
+    "External side-effect records: 1 (the charge body was not invoked again).",
+    "status=Succeeded"
+  ],
   "221-pending-signup": [
     "ada's click: Applied",
     "[ada@example.com] user created",
@@ -158,8 +166,11 @@
   ],
   "223-lane-per-customer": ["customer a applied: 1, 2, 3", "customer b applied: 1, 2, 3", "customers side by side: yes"],
   "224-check-step": [
-    "dotnet run --project learn/200-durable-execution/224-check-step -- crash",
-    "dotnet run --project learn/200-durable-execution/224-check-step -- recover"
+    "[first run] CARD CHARGED. The process dies before Acta can record the step",
+    "charges at the bank before recovery: 1",
+    "the same job, taken back: the bank was asked 1 time and charged 0 times by this run",
+    "charges at the bank after recovery: 1",
+    "status=Succeeded"
   ],
   "225-step-idempotency-key": [
     "[first run] the provider took the charge; the process dies before Acta records the step",
@@ -168,13 +179,14 @@
     ": 1 charge at the provider, 1 payment row",
     "monthly fee: 2 firings, 2 charges under 2 keys"
   ],
+  "226-partner-api-quota": ["Twenty calls were spread over more than three seconds: True"],
   "301-fail-job": ["status=Failed, failureCount=0"],
   "302-cancel-job": ["status=Cancelled"],
   "303-pause-job": ["status=Paused", "[v042] migration applied", "status=Succeeded"],
   "304-execution-timeout": ["[q3] generating report (this runs too long)...", "status=Failed"],
   "305-operator-cancel": ["[export-1] export started", "cancel result: Applied", "final status: Cancelled"],
   "306-reschedule": ["[api.example.com/report] not ready, rescheduling...", "[api.example.com/report] ready - processed"],
-  "307-deadline-strict": ["enqueued; 2s deadline, but the first run is held 4s.", "] status=Cancelled failureCount=0"],
+  "307-deadline-strict": ["enqueued; 2s deadline, but the first execution is held 4s.", "] status=Cancelled failureCount=0"],
   "308-deadline-advisory": ["emitting a quick q3 summary.", "] status=Succeeded"],
   "309-operator-resume": [
     "PauseAsync -> action=Applied status=Paused",
@@ -197,12 +209,14 @@
     "ValueOrThrow: all clear"
   ],
   "312-backoff-curve": ["failure #3: next retry at", "job ended: status=Failed failureCount=4"],
+  "313-webhook-delivery": ["shop.example: Succeeded on execution 3", "old-shop.example: Failed on execution 1, never retried"],
+  "314-fix-input-and-restart": ["First run: Failed, the PDF was rendered 1 time","Second run: Succeeded on execution 2 of the same job: True","The PDF was rendered 1 time in all"],
   "401-pipeline-behavior": ["-> greet-user #", "  Hi, Sam!", "<- greet-user #"],
   "402-alerts": ["[photos] backup is bad - alert raised", "alert [Error] Backup verification failed: photos -> channel 'default'"],
-  "403-alert-channel": ["[db-server] low disk - alerted ops (4% free)", "alert [Error] Low disk space on db-server -> channel 'ops'"],
+  "403-alert-channel": ["The pager got: pager://on-call [Error] Low disk space on db-server"],
   "404-read-event-timeline": ["parent finished with status: Failed", "(data collection failed for q4-2024)", "(data origin unavailable)"],
   "405-real-alert-routing": ["alert [Error] Queue backlog: orders -> 'ops-slack' x2"],
-  "406-automatic-failure-alerts": ["Cancelling job to stay in the FirstFailure stage...", "alert kind=FirstFailure severity=Warning occurrences=2 channel='default'"],
+  "406-automatic-failure-alerts": ["Cancelling job to stay in the FirstFailure stage...", "alert kind=FirstFailure severity=Warning occurrences=2 channel='default'", "refresh-cache ended Failed and raised 0 alerts"],
   "407-event-recording": ["Audit level  -> event count: 1", "Failures level -> event count: 0"],
   "408-correlation-id": [
     "same ActaCorrelationKey in Scopes",
@@ -257,6 +271,10 @@
     "GET /acta/api/v1/capabilities -> 401"
   ],
   "415-own-status-page": ["retrying  | stage: charging", "waiting   | stage: packing", "succeeded | stage: shipped"],
+  "416-page-on-call": ["Two long backlogs, 1 page open, seen 2 times, severity Critical", "Acknowledged: True, resolved: False", "Backlog drained, resolved: True"],
+  "417-metrics": ["acta.executions: failed 1, succeeded 4", "acta.executions.duration: 5 measurements"],
+  "418-override-job-policy": ["Before: Failed after 2 executions","MaxAttempts 2 in the code, 5 in effect (Applied)","After: Succeeded on execution 4","Cleared: MaxAttempts 2 in effect"],
+  "419-suspend-namespace": ["Enqueued before the suspend, Ready when it began, run during it: Succeeded","Refused: NamespaceSuspended","Enqueued after the resume: Succeeded"],
   "501-payload-formats": ["echo-json      [250/250]", "echo-scalar    [250/250]", "echo-gzip      [250/250]"],
   "502-job-versions": ["sent INV-1 in EUR", "sent INV-2 in EUR (note: thanks)", "sent INV-3 in USD"],
   "601-fan-out": [
@@ -326,6 +344,7 @@
   ],
   "712-server-database": ["Database: sqlite", "Counted 3 orders for 2026-12"],
   "713-migrate-on-deploy": ["applied ", "added    send-receipt", "jobs migrate exited with 0", "send-receipt is Succeeded."],
+  "714-job-retention": ["Kept when nothing is set: 90 days","send-newsletter is kept 30 days, the app's setting","charge-card is kept 365 days, its own"],
   "901-native-aot-json": ["Processed order ORD-001 x3", "Status: Succeeded"],
   "903-redis-wakeup": {
     "skip": "Needs a Redis server and a second process that enqueues while this one waits; RedisWakeupTests and Verify's throughput-redis rate ladder prove the same behaviour."

@@ -1,32 +1,28 @@
 // How to refuse to repeat a side effect after a crash
 // An at-most-once step refuses to run its body a second time after a crash. The handler is told that the outcome is
 // unknown, and reconciles.
+using System.Diagnostics;
 using Acta;
 using Acta.Labs;
 using Acta.Learn.AtMostOnceStep;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 [assembly: JobNamespace("at-most-once-step")]
 
-var currentJobFile = Path.Combine(Path.GetTempPath(), "acta-at-most-once-current-job.txt");
+const string jobNamespace = "at-most-once-step";
 
-var mode = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal))?.ToLowerInvariant();
-if (mode is not ("crash" or "recover"))
-{
-    Console.WriteLine("Run this two-process experiment in order:");
-    Console.WriteLine("  dotnet run --project learn/200-durable-execution/220-at-most-once-step -- crash");
-    Console.WriteLine("  dotnet run --project learn/200-durable-execution/220-at-most-once-step -- recover");
-    return;
-}
+// The program plays the app twice. Started plainly it is the app after the crash; before that it starts a copy of
+// itself, "first-run", which enqueues the charge and is killed inside the at-most-once step. Each run takes an order
+// id of its own, so the experiment repeats on the same database.
+var firstRun = args is ["first-run", _, ..];
+var orderId = firstRun ? args[1] : $"order-{Guid.NewGuid().ToString("N")[..8]}";
+var appArgs = firstRun ? args[2..] : args;
 
-// Keep provider/configuration switches, but do not pass the bare mode to .NET's configuration parser.
-var hostArgs = args.Where(a =>
-        !string.Equals(a, mode, StringComparison.OrdinalIgnoreCase) && a is not "--brief" and not "--pause" and not "--all-columns"
-    )
-    .ToArray();
-var builder = Host.CreateApplicationBuilder(hostArgs);
-var lab = new LearnLab(builder.Configuration, args);
+// Keep provider and configuration switches, but do not pass the lab's own to .NET's configuration parser.
+var builder = Host.CreateApplicationBuilder(appArgs.Where(a => a is not "--brief" and not "--pause" and not "--all-columns").ToArray());
+var lab = new LearnLab(builder.Configuration, appArgs);
 
 builder.Services.UseActa(j =>
 {
@@ -41,81 +37,75 @@ builder.Services.UseActa(j =>
     });
 });
 
+// The lost attempt is reported as a warning when it is taken back; the program prints what matters itself.
+builder.Logging.AddFilter("Acta", LogLevel.Error);
+
+if (!firstRun)
+{
+    var app = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+    if (Path.GetFileNameWithoutExtension(app.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+    {
+        app.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
+    }
+
+    foreach (var argument in (string[])["first-run", orderId, .. args])
+    {
+        app.ArgumentList.Add(argument);
+    }
+
+    using var first = Process.Start(app)!;
+    await first.WaitForExitAsync();
+
+    // The first run is dead and this app's host has not started, so these rows are what the crash left.
+    await lab.ShowAllAsync(
+        "Explore the complete job record left by the killed process",
+        """
+        SELECT *
+        FROM jobs_view
+        WHERE idempotency_key = @orderId
+        """,
+        new { orderId }
+    );
+    await lab.ShowAsync(
+        "After the process loss: execution ownership remains, and the step outcome is pending",
+        """
+        SELECT job_ref, job_status, execution_number, leased_by_worker_id, lease_expires_at_utc
+        FROM jobs_view
+        WHERE idempotency_key = @orderId
+        """,
+        new { orderId }
+    );
+    await lab.ShowAsync(
+        "The durable start exists, but no completion was recorded",
+        """
+        SELECT s.step_name, s.step_status, s.failure_message
+        FROM steps_view s
+        JOIN jobs_view j ON j.job_id = s.job_id
+        WHERE j.idempotency_key = @orderId
+        """,
+        new { orderId }
+    );
+}
+
 using var host = builder.Build();
 await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-if (mode == "crash")
+if (firstRun)
 {
-    var runId = Guid.CreateVersion7().ToString("N");
-    var enqueued = await jobs.EnqueueAsync(new ChargeCard($"order-{runId}", 125_00), o =>
-        o.IdempotencyKey(IdempotencyKey.ForDefinition("charge-card", $"charge-card-lab-{runId}")).Delayed(TimeSpan.FromSeconds(2))
-    );
-    File.WriteAllText(currentJobFile, enqueued.JobRef.Bare.ToString());
-    Console.WriteLine($"Enqueued {enqueued.JobRef}. The process will terminate inside the at-most-once step.");
-    Console.WriteLine("A non-zero exit is expected. Then run the recover command against the same database.");
+    await jobs.EnqueueAsync(new ChargeCard(orderId, 125_00), o => o.IdempotencyKey(orderId));
     await host.WaitForShutdownAsync();
     return;
 }
 
-if (!File.Exists(currentJobFile) || !JobRef.TryParse(File.ReadAllText(currentJobFile).Trim(), out var currentJobRef))
-{
-    Console.WriteLine("No current crashed-job marker exists. Run the crash command first.");
-    await host.StopAsync();
-    return;
-}
-var crashed = await jobs.GetAsync(currentJobRef);
-if (crashed is null)
-{
-    Console.WriteLine(
-        $"The marker names {currentJobRef}, but that job is not in this database. Run crash and recover with the same provider."
-    );
-    await host.StopAsync();
-    return;
-}
-
-await lab.ShowAllAsync(
-    "Explore the complete job record left by the crashed process",
-    """
-    SELECT *
-    FROM jobs_view
-    WHERE job_id = @jobId
-    """,
-    new { jobId = crashed.JobId }
-);
-await lab.ShowAsync(
-    "After the process loss: execution ownership remains, and the step outcome is pending",
-    """
-    SELECT job_ref, job_status, execution_number, leased_by_worker_id, lease_expires_at_utc
-    FROM jobs_view
-    WHERE job_id = @jobId
-    """,
-    new { jobId = crashed.JobId }
-);
-await lab.ShowAsync(
-    "The durable start exists, but no completion was recorded",
-    """
-    SELECT step_name, step_status, failure_message
-    FROM steps_view
-    WHERE job_id = @jobId
-    """,
-    new { jobId = crashed.JobId }
-);
-
 Console.WriteLine(
-    "Waiting for recovery: on SQLite this host's start releases the crashed process's job at once; on a server database the heartbeat takes the pass once the short lab lease lapses..."
+    "Waiting for recovery: on SQLite this host's start releases the killed process's job at once; on a server database the heartbeat takes the pass once the short lab lease lapses..."
 );
 
-using var recoveryTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-while (true)
-{
-    var snapshot = await jobs.GetAsync(crashed.JobRef, recoveryTimeout.Token);
-    if (snapshot?.Status.IsFinished == true)
-    {
-        break;
-    }
-    await Task.Delay(100, recoveryTimeout.Token);
-}
+var charge = JobLookup.ByIdempotencyKey(jobNamespace, orderId);
+using var recoveryTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+var outcome = await jobs.WaitAsync(charge, ct: recoveryTimeout.Token);
+var recovered = await jobs.GetAsync(charge);
 
 await lab.ShowAsync(
     "On replay Acta refuses a second body invocation",
@@ -124,7 +114,7 @@ await lab.ShowAsync(
     FROM steps_view
     WHERE job_id = @jobId
     """,
-    new { jobId = crashed.JobId }
+    new { jobId = recovered!.JobId }
 );
 await lab.ShowAsync(
     "Recovery and reconciliation remain in the event history",
@@ -134,12 +124,13 @@ await lab.ShowAsync(
     WHERE entity = 'job' AND entity_id = @jobId
     ORDER BY event_id
     """,
-    new { jobId = crashed.JobId }
+    new { jobId = recovered.JobId }
 );
 
-var sideEffectFile = ChargeCardJob.SideEffectFile(crashed.JobRef);
+var sideEffectFile = ChargeCardJob.SideEffectFile(recovered.JobRef);
 var sideEffects = File.Exists(sideEffectFile) ? File.ReadAllLines(sideEffectFile).Length : 0;
 Console.WriteLine($"External side-effect records: {sideEffects} (the charge body was not invoked again).");
+Console.WriteLine($"status={outcome.Status}");
 await host.StopAsync();
 
 namespace Acta.Learn.AtMostOnceStep
@@ -158,7 +149,9 @@ namespace Acta.Learn.AtMostOnceStep
             {
                 // learn: 1. Mark the step at-most-once
                 // The step's start is recorded before its body runs. When the process dies inside the body, the
-                // replay does not call it again: the step throws `StepInterruptedException` instead.
+                // replay does not call it again: the step throws `StepInterruptedException` instead. This body
+                // kills its process every time it runs, so the app after the crash finishes only if it is never
+                // called.
                 await ctx.RunStepAsync(
                     "charge-card",
                     async step =>
@@ -169,9 +162,9 @@ namespace Acta.Learn.AtMostOnceStep
                             $"{input.OrderId}:{input.AmountCents}{Environment.NewLine}",
                             ct
                         );
-                        Console.WriteLine("SIDE EFFECT COMMITTED. Terminating before Acta can record the step outcome...");
+                        Console.WriteLine("[first run] SIDE EFFECT COMMITTED. The process dies before Acta can record the step's outcome");
                         Console.Out.Flush();
-                        Environment.FailFast("Intentional at-most-once lab crash after the external side effect.");
+                        Process.GetCurrentProcess().Kill();
                     },
                     atMostOnce: true
                 );

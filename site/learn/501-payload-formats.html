@@ -17,8 +17,8 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to store a job's payload in a custom format","description":"How to store a job's payload in a custom format with Acta, durable execution for .NET. A job names the format its payload is stored in: JSON by default, or a format of your own. This program adds two custom formats, scalar-v1 and json-gzip, and runs the same echo job through each.","url":"https://useacta.net/learn/501-payload-formats","inLanguage":"en","articleSection":"Start jobs","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Start jobs","item":"https://useacta.net/learn#s-start"},{"@type":"ListItem","position":3,"name":"How to store a job's payload in a custom format","item":"https://useacta.net/learn/501-payload-formats"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to store a job's payload in a custom format","description":"How to store a job's payload in a custom format with Acta, durable execution for .NET. A job names the format its payload is stored in: JSON by default, or a format of your own. This program adds two custom formats, scalar-v1 and json-gzip, and runs the same echo job through each.","url":"https://useacta.net/learn/501-payload-formats","inLanguage":"en","articleSection":"Shape a job's input and payload","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Shape a job's input and payload","item":"https://useacta.net/learn#s-input"},{"@type":"ListItem","position":3,"name":"How to store a job's payload in a custom format","item":"https://useacta.net/learn/501-payload-formats"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
   <link rel="alternate" type="text/markdown" href="/learn/501-payload-formats.md" title="This page as Markdown" />
@@ -62,7 +62,7 @@
   <main id="content">
     <header class="wrap page-head howto-head">
       <div class="howto-top">
-        <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-start">start jobs</a></p>
+        <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-input">shape a job's input and payload</a></p>
         <form class="howto-find" action="/learn" role="search">
           <label for="find">How do I</label>
           <input id="find" name="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="find another how-to" />
@@ -95,26 +95,76 @@
 <span class="hl">    <span class="k">public</span> <span class="k">static</span> <span class="k">readonly</span> JobPayloadFormat JsonGzipFormat = JobPayloadFormat.Custom(130, JsonGzip);</span>
 }</code></pre></figure>
 </section>
-<section class="step" id="step-2"><h2><span class="step-n">2</span>Register a serializer for each format</h2>
-<p>A custom format is an <code>IJobPayloadSerializer</code> in the application's container.</p>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Write the serializer for a format</h2>
+<p>A serializer says which format it is, and turns a value into the bytes Acta stores and those bytes back into the value. The attribute declares the format's id and name to the build, which checks that no two serializers claim the same. This one writes JSON and compresses it.</p>
+<figure class="listing"><figcaption><span class="file">Serializers/JsonGzipSerializer.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Serializers/JsonGzipSerializer.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="a">[JobPayloadFormatDeclaration(130, <span class="s">&quot;json-gzip&quot;</span>)]</span></span>
+<span class="hl"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> JsonGzipSerializer : IJobPayloadSerializer</span>
+<span class="hl">{</span>
+<span class="hl">    <span class="k">private</span> <span class="k">static</span> <span class="k">readonly</span> JsonSerializerOptions DefaultJson = <span class="k">new</span>(JsonSerializerDefaults.Web);</span>
+<span class="hl"> </span>
+<span class="hl">    <span class="k">private</span> <span class="k">readonly</span> JsonSerializerOptions _json;</span>
+<span class="hl"> </span>
+<span class="hl">    <span class="k">public</span> JsonGzipSerializer()</span>
+<span class="hl">        : <span class="k">this</span>(DefaultJson) { }</span>
+<span class="hl"> </span>
+<span class="hl">    <span class="k">public</span> JsonGzipSerializer(JsonSerializerOptions json)</span>
+<span class="hl">    {</span>
+<span class="hl">        _json = json;</span>
+<span class="hl">    }</span>
+<span class="hl"> </span>
+<span class="hl">    <span class="k">public</span> JobPayloadFormat Format =&gt; PayloadFormats.JsonGzipFormat;</span>
+<span class="hl"> </span>
+<span class="hl">    <span class="k">public</span> JobPayload Serialize&lt;T&gt;(T value)</span>
+<span class="hl">    {</span>
+<span class="hl">        <span class="k">var</span> jsonBytes = JsonSerializer.SerializeToUtf8Bytes(value, _json);</span>
+<span class="hl"> </span>
+<span class="hl">        <span class="k">using</span> <span class="k">var</span> output = <span class="k">new</span> MemoryStream();</span>
+<span class="hl">        <span class="k">using</span> (<span class="k">var</span> gzip = <span class="k">new</span> GZipStream(output, CompressionLevel.Fastest, leaveOpen: <span class="k">true</span>))</span>
+<span class="hl">        {</span>
+<span class="hl">            gzip.Write(jsonBytes);</span>
+<span class="hl">        }</span>
+<span class="hl">        <span class="k">return</span> JobPayload.FromBytes(Format, output.ToArray());</span>
+<span class="hl">    }</span>
+<span class="hl"> </span>
+<span class="hl">    <span class="k">public</span> T Deserialize&lt;T&gt;(JobPayload payload)</span>
+<span class="hl">    {</span>
+<span class="hl">        <span class="k">if</span> (payload.Format.Id != Format.Id)</span>
+<span class="hl">        {</span>
+<span class="hl">            <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">$&quot;Expected payload format {Format}, got {payload.Format}.&quot;</span>);</span>
+<span class="hl">        }</span>
+<span class="hl"> </span>
+<span class="hl">        <span class="k">if</span> (!MemoryMarshal.TryGetArray(payload.Data, <span class="k">out</span> <span class="k">var</span> segment) || segment.Array <span class="k">is</span> <span class="k">null</span>)</span>
+<span class="hl">        {</span>
+<span class="hl">            <span class="k">throw</span> <span class="k">new</span> InvalidOperationException(<span class="s">&quot;json-gzip expects array-backed payload memory.&quot;</span>);</span>
+<span class="hl">        }</span>
+<span class="hl"> </span>
+<span class="hl">        <span class="k">using</span> <span class="k">var</span> input = <span class="k">new</span> MemoryStream(segment.Array, segment.Offset, segment.Count, writable: <span class="k">false</span>, publiclyVisible: <span class="k">false</span>);</span>
+<span class="hl">        <span class="k">using</span> <span class="k">var</span> gzip = <span class="k">new</span> GZipStream(input, CompressionMode.Decompress);</span>
+<span class="hl"> </span>
+<span class="hl">        <span class="k">return</span> JsonSerializer.Deserialize&lt;T&gt;(gzip, _json) ?? <span class="k">throw</span> <span class="k">new</span> JsonException(<span class="s">$&quot;Could not deserialize {typeof(T).FullName}.&quot;</span>);</span>
+<span class="hl">    }</span>
+<span class="hl">}</span></code></pre></figure>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Register a serializer for each format</h2>
+<p>A custom format is an <code>IJobPayloadSerializer</code> the app adds beside Acta's own.</p>
 <figure class="listing"><figcaption><span class="file">Program.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy Program.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[assembly: JobNamespace(<span class="s ct" data-ct="namespace" tabindex="0">&quot;payload-formats&quot;</span>)]</span>
 
 <span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddSingleton(<span class="k">new</span> LearnLab(builder.Configuration, args));
 
-<span class="hl">builder.Services.AddSingleton&lt;IJobPayloadSerializer, ScalarV1Serializer&gt;();</span>
-<span class="hl">builder.Services.AddSingleton&lt;IJobPayloadSerializer, JsonGzipSerializer&gt;();</span>
-
 builder.Services.UseActa(j =&gt;
 {
     j.UseLocalDatabase(builder.Configuration);
+
+<span class="hl">    j.AddPayloadSerializer&lt;ScalarV1Serializer&gt;();</span>
+<span class="hl">    j.AddPayloadSerializer&lt;JsonGzipSerializer&gt;();</span>
     j.AddWorker&lt;PayloadFormatsJobs&gt;();
 });
 builder.Services.AddHostedService&lt;Primer&gt;();
 
 <span class="k">await</span> builder.Build().RunAsync();</code></pre></figure>
 </section>
-<section class="step" id="step-3"><h2><span class="step-n">3</span>Name the format on the job</h2>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Name the format on the job</h2>
 <figure class="listing"><figcaption><span class="file">EchoGzip.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy EchoGzip.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> EchoGzipHandler
 {
     <span class="k">public</span> <span class="k">const</span> <span class="k">int</span> TargetCount = 250;
@@ -132,7 +182,7 @@ builder.Services.AddHostedService&lt;Primer&gt;();
     }
 }</code></pre></figure>
 </section>
-<section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
+<section class="step" id="step-5"><h2><span class="step-n">5</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/500-payloads/501-payload-formats</code></pre></figure>
 <figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">echo-json      [250/250]
@@ -171,27 +221,12 @@ echo-gzip      [250/250]</code></pre></figure>
 <section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/101-recurring-job">How to run a job on a repeating schedule</a><span>Run work on a schedule</span></li></ul></section>
       </article>
       <nav class="howto-rail" aria-label="This section">
-        <p class="rail-head"><a href="/learn#s-start">Start jobs</a></p>
+        <p class="rail-head"><a href="/learn#s-input">Shape a job's input and payload</a></p>
         <ol>
-            <li><a href="/learn/009-typed-enqueue" data-id="009"><span class="rail-n">1</span>Enqueue by the input's type</a></li>
-            <li><a href="/learn/023-job-call" data-id="023"><span class="rail-n">2</span>Enqueue by the job's generated call</a></li>
-            <li><a href="/learn/020-raw-enqueue" data-id="020"><span class="rail-n">3</span>Enqueue a job by its name</a></li>
-            <li><a href="/learn/004-no-input-job" data-id="004"><span class="rail-n">4</span>Write a job that takes no input</a></li>
-            <li><a href="/learn/005-scalar-input" data-id="005"><span class="rail-n">5</span>Pass one plain value as the input</a></li>
-            <li><a href="/learn/006-many-jobs-one-class" data-id="006"><span class="rail-n">6</span>Keep several jobs in one class</a></li>
-            <li><a href="/learn/011-delayed-job" data-id="011"><span class="rail-n">7</span>Run a job once, later</a></li>
-            <li><a href="/learn/217-absolute-time-controls" data-id="217"><span class="rail-n">8</span>Schedule, sleep, and reschedule to an exact instant</a></li>
-            <li><a href="/learn/010-idempotency-key" data-id="010"><span class="rail-n">9</span>Keep a repeated request from creating a second job</a></li>
-            <li><a href="/learn/028-one-job-per-period" data-id="028"><span class="rail-n">10</span>Allow one job per hour or per day</a></li>
-            <li><a href="/learn/029-enqueue-in-transaction" data-id="029"><span class="rail-n">11</span>Save a record and start its job in one transaction</a></li>
-            <li><a href="/learn/030-enqueue-with-ef-core" data-id="030"><span class="rail-n">12</span>Save an entity and start its job in one EF Core save</a></li>
-            <li><a href="/learn/014-read-by-idempotency-key" data-id="014"><span class="rail-n">13</span>Find a job by its idempotency key</a></li>
-            <li><a href="/learn/015-call-vs-enqueue" data-id="015"><span class="rail-n">14</span>Choose between starting a job and waiting for it</a></li>
-            <li><a href="/learn/019-batch-enqueue" data-id="019"><span class="rail-n">15</span>Enqueue many jobs in one round trip</a></li>
-            <li><a href="/learn/017-priority" data-id="017"><span class="rail-n">16</span>Run urgent jobs first</a></li>
-            <li><a href="/learn/018-tags" data-id="018"><span class="rail-n">17</span>Label jobs so you can find them</a></li>
-            <li><a href="/learn/025-large-payload-reference" data-id="025"><span class="rail-n">18</span>Pass a large file by reference</a></li>
-            <li aria-current="page"><a href="/learn/501-payload-formats" data-id="501"><span class="rail-n">19</span>Store a job's payload in a custom format</a></li>
+            <li><a href="/learn/004-no-input-job" data-id="004"><span class="rail-n">1</span>Write a job that takes no input</a></li>
+            <li><a href="/learn/005-scalar-input" data-id="005"><span class="rail-n">2</span>Pass one plain value as the input</a></li>
+            <li><a href="/learn/025-large-payload-reference" data-id="025"><span class="rail-n">3</span>Pass a large file by reference</a></li>
+            <li aria-current="page"><a href="/learn/501-payload-formats" data-id="501"><span class="rail-n">4</span>Store a job's payload in a custom format</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="501" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/025-large-payload-reference" rel="prev" aria-label="Previous: Pass a large file by reference">Previous</a></p>

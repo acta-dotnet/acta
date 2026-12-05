@@ -121,7 +121,7 @@
 <figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">alert [Error] Queue backlog: orders -&gt; 'ops-slack' x2</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;queue-depth-check&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>QueueDepthCheck</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>queue-depth-check-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>Endpoints and credentials stay in configuration and are never stored in the database. A channel a namespace does not configure fails delivery, and <code>AlertChannelValidationMode</code> checks at startup the channel each job definition names in <code>AlertChannelName</code>.</li><li>The name in <code>[Job(&quot;queue-depth-check&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>QueueDepthCheck</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>queue-depth-check-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/400-observability-and-alerts/405-real-alert-routing/real-alert-routing.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
@@ -132,12 +132,13 @@
         <ol>
             <li><a href="/learn/406-automatic-failure-alerts" data-id="406"><span class="rail-n">1</span>Get an alert when a job fails</a></li>
             <li><a href="/learn/402-alerts" data-id="402"><span class="rail-n">2</span>Raise an alert from a handler</a></li>
-            <li><a href="/learn/403-alert-channel" data-id="403"><span class="rail-n">3</span>Send alerts to your own channel</a></li>
-            <li aria-current="page"><a href="/learn/405-real-alert-routing" data-id="405"><span class="rail-n">4</span>Route alerts to Slack from configuration</a></li>
-            <li><a href="/learn/411-alert-escalation" data-id="411"><span class="rail-n">5</span>Escalate an alert as failures add up</a></li>
+            <li><a href="/learn/416-page-on-call" data-id="416"><span class="rail-n">3</span>Page the on-call from a job, and stand the page down</a></li>
+            <li><a href="/learn/403-alert-channel" data-id="403"><span class="rail-n">4</span>Deliver alerts with a transport of your own</a></li>
+            <li aria-current="page"><a href="/learn/405-real-alert-routing" data-id="405"><span class="rail-n">5</span>Route alerts to Slack from configuration</a></li>
+            <li><a href="/learn/411-alert-escalation" data-id="411"><span class="rail-n">6</span>Escalate an alert as failures add up</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="405" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/403-alert-channel" rel="prev" aria-label="Previous: Send alerts to your own channel">Previous</a><a href="/learn/411-alert-escalation" rel="next" aria-label="Next: Escalate an alert as failures add up">Next</a></p>
+        <p class="rail-turn"><a href="/learn/403-alert-channel" rel="prev" aria-label="Previous: Deliver alerts with a transport of your own">Previous</a><a href="/learn/411-alert-escalation" rel="next" aria-label="Next: Escalate an alert as failures add up">Next</a></p>
       </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">

@@ -264,7 +264,8 @@ intent, resuming something that was never paused does not.
 Rules the table cannot show:
 
 - **`cancel` on an Executing job** marks the row Cancelled and cancels the running attempt's token;
-  the handler still has to return. The row is terminal before the process notices.
+  the handler still has to return. The row is terminal before the process notices: the worker that runs
+  the attempt cancels the token at its next heartbeat, within `HeartbeatInterval`.
 - **`signal` on a Paused job** records the signal and leaves the job Paused. The signal is not lost;
   it is waiting for a `resume`.
 - **`input` on a terminal job is allowed**, which looks odd until you want it: update the input of a

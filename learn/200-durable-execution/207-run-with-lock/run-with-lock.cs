@@ -21,11 +21,12 @@ await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 
 // Both jobs share a lock key, so they take turns.
-await jobs.EnqueueAsync(new UpdateInventory("sku-A"));
-await jobs.EnqueueAsync(new UpdateInventory("sku-B"));
-Console.WriteLine("Enqueued 2 jobs. Worker is running - press Ctrl+C to stop.");
+var first = await jobs.EnqueueAsync(new UpdateInventory("sku-A"));
+var second = await jobs.EnqueueAsync(new UpdateInventory("sku-B"));
+await first.WaitAsync();
+await second.WaitAsync();
+Console.WriteLine($"Both jobs finished. Most jobs inside the lock at once: {UpdateInventoryJob.MostInside}");
 
-await host.WaitForShutdownAsync();
 await host.StopAsync();
 
 namespace Acta.Learn.RunWithLock
@@ -39,13 +40,37 @@ namespace Acta.Learn.RunWithLock
         {
             // learn: Run the work under a named lock
             // Named lock held for the action; same key serializes both concurrently-running jobs. To exclude the whole job instead, set ConcurrencyKey on enqueue (see 209-concurrency-key).
-            await ctx.RunWithLockAsync("inventory", async () =>
-            {
-                Console.WriteLine($"[{input.Sku}] acquired lock, updating inventory...");
-                await Task.Delay(1000, ct);
-                Console.WriteLine($"[{input.Sku}] done, releasing lock");
-            });
+            // `UpdateAsync` is the work that must not overlap.
+            await ctx.RunWithLockAsync("inventory", () => UpdateAsync(input.Sku, ct));
             // learn: end
+        }
+
+        private static readonly Lock Gate = new();
+        private static int _inside;
+
+        /// <summary>The most jobs this process saw inside the lock at the same moment.</summary>
+        public static int MostInside { get; private set; }
+
+        private static async Task UpdateAsync(string sku, CancellationToken ct)
+        {
+            lock (Gate)
+            {
+                MostInside = Math.Max(MostInside, ++_inside);
+            }
+
+            try
+            {
+                Console.WriteLine($"[{sku}] acquired lock, updating inventory...");
+                await Task.Delay(1000, ct);
+                Console.WriteLine($"[{sku}] done, releasing lock");
+            }
+            finally
+            {
+                lock (Gate)
+                {
+                    _inside--;
+                }
+            }
         }
     }
 }

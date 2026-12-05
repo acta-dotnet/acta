@@ -29,9 +29,10 @@ long current;
     var calendars = seedHost.Services.GetRequiredService<IJobs>().Calendars;
 
     // learn: 2. Preview the draft, then publish it
-    // The preview answers the draft's next occurrences from any instant, in the zone you name. This one starts on the
-    // Friday before a Monday holiday. When the list changes, save the new definition and publish it again: every
-    // schedule that names the calendar follows the new version.
+    // The preview answers the draft's next occurrences from any instant, in the zone you name. They come back in UTC,
+    // and `Local` writes each in Ljubljana time. This one starts on the Friday before a Monday holiday. When the list
+    // changes, save the new definition and publish it again: every schedule that names the calendar follows the new
+    // version.
     var draft = await calendars.SaveDraftAsync(workingDays, CalendarRoleCode.Occurrence, Definitions.WorkingDays);
     var friday = new DateTimeOffset(2027, 10, 29, 0, 0, 0, TimeSpan.Zero);
     var preview = (await calendars.PreviewAsync(workingDays, draft.Version!.Value, friday, count: 3, timeZoneId: "Europe/Ljubljana"))!;
@@ -59,10 +60,9 @@ builder.Services.UseActa(j =>
 using var host = builder.Build();
 await host.StartAsync();
 
-// The schedule has no expression of its own: its next occurrence is the calendar's next instant. The namespace also
-// lists the system jobs' schedules (alerts, retention), so the read names the job.
+// The schedule has no expression of its own: its next occurrence is the calendar's next instant.
 var jobs = host.Services.GetRequiredService<IJobs>();
-var schedule = (await jobs.Schedules.ListAsync(new ListSchedulesQuery(JobNamespace: "reports", JobName: "daily-report"))).Items.Single();
+var schedule = (await jobs.Schedules.GetAsync(new ScheduleLookup("reports", "daily-report", "working-days-at-eight")))!;
 var next = (await jobs.Calendars.PreviewAsync(workingDays, current, count: 1, timeZoneId: "Europe/Ljubljana"))!.OccurrencesUtc[0];
 Console.WriteLine(
     $"Next report {Local(schedule.NextOccurrenceAtUtc!.Value)}; the calendar's next instant: {schedule.NextOccurrenceAtUtc == next}"
@@ -72,8 +72,6 @@ await host.StopAsync();
 
 namespace Acta.Learn.HolidayCalendar
 {
-    public readonly record struct DailyReport;
-
     public static class Definitions
     {
         // learn: 1. List the holidays in a calendar definition
@@ -98,7 +96,7 @@ namespace Acta.Learn.HolidayCalendar
         // are read in.
         [Schedule("working-days-at-eight", Calendar = "working-days", TimeZoneId = "Europe/Ljubljana")]
         // learn: end
-        public Task Handle(DailyReport input, CancellationToken ct)
+        public Task Handle(CancellationToken ct)
         {
             Console.WriteLine($"{DateTime.UtcNow:yyyy-MM-dd} sent the daily report");
             return Task.CompletedTask;

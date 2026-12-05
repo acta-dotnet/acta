@@ -86,7 +86,7 @@
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;report&quot;</span>, <span class="st" data-st="event-recording" tabindex="0">EventRecording = EventRecordingCode.Audit</span>)]</span>
 <span class="hl">    <span class="a">[Schedule(<span class="s">&quot;fast&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;PT10S&quot;</span></span>)]</span></span>
 <span class="hl">    <span class="a">[Schedule(<span class="s">&quot;faster&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;PT5S&quot;</span></span>)]</span></span>
-    <span class="k">public</span> Task Handle(Report input, JobContext ctx)
+    <span class="k">public</span> Task Handle(JobContext ctx)
     {
         Console.WriteLine(
             <span class="s">$&quot;{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(&quot;, &quot;, ctx.TriggeringSchedules.Select(s =&gt; s.ScheduleName))}]&quot;</span>
@@ -96,12 +96,13 @@
 }</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Read which schedules fired this execution</h2>
+<p><code>ctx.TriggeringSchedules</code> lists the schedules this firing answers: one when a single schedule fell due, several when they fell due together.</p>
 <figure class="listing"><figcaption><span class="file">multiple-schedules.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy multiple-schedules.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ReportJob
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;report&quot;</span>, <span class="st" data-st="event-recording" tabindex="0">EventRecording = EventRecordingCode.Audit</span>)]</span>
     <span class="a">[Schedule(<span class="s">&quot;fast&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;PT10S&quot;</span></span>)]</span>
     <span class="a">[Schedule(<span class="s">&quot;faster&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;PT5S&quot;</span></span>)]</span>
-    <span class="k">public</span> Task Handle(Report input, JobContext ctx)
+    <span class="k">public</span> Task Handle(JobContext ctx)
     {
 <span class="hl">        Console.WriteLine(</span>
 <span class="hl">            <span class="s">$&quot;{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(&quot;, &quot;, ctx.TriggeringSchedules.Select(s =&gt; s.ScheduleName))}]&quot;</span></span>
@@ -117,7 +118,7 @@
 fired by [fast, faster]</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;report&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;multiple-schedules&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>Schedules of one permanent job that fall due together coalesce into one firing, and <code>ctx.TriggeringSchedules</code> names each of them with its occurrence.</li><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;report&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;multiple-schedules&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
 <details class="step lab-notes" id="notes"><summary>The lab behind it: one permanent job, moving cursors</summary>
 <p>This program is an Engineering Lab: beside the how-to it prints the rows that show what happened, and its notes weigh the design against the alternatives.</p>
 <h3>The problem</h3>
@@ -155,13 +156,17 @@ fired by [fast, faster]</code></pre></figure>
             <li aria-current="page"><a href="/learn/103-multiple-schedules" data-id="103"><span class="rail-n">4</span>Give one job several schedules</a></li>
             <li><a href="/learn/106-schedule-misfire" data-id="106"><span class="rail-n">5</span>Decide what happens to runs a schedule missed</a></li>
             <li><a href="/learn/105-schedule-control" data-id="105"><span class="rail-n">6</span>Pause and resume a schedule</a></li>
-            <li><a href="/learn/108-calendar-catalog" data-id="108"><span class="rail-n">7</span>Drive a schedule from a published calendar</a></li>
-            <li><a href="/learn/112-office-hours" data-id="112"><span class="rail-n">8</span>Keep a schedule inside office hours</a></li>
-            <li><a href="/learn/113-business-day-schedule" data-id="113"><span class="rail-n">9</span>Run a job on the last business day of each month</a></li>
-            <li><a href="/learn/114-holiday-calendar" data-id="114"><span class="rail-n">10</span>Skip public holidays on a daily schedule</a></li>
-            <li><a href="/learn/110-per-occurrence-delivery" data-id="110"><span class="rail-n">11</span>Make every occurrence its own job</a></li>
-            <li><a href="/learn/111-firing-failure-policy" data-id="111"><span class="rail-n">12</span>Decide what a failed firing does to its schedule</a></li>
-            <li><a href="/learn/214-reset-state" data-id="214"><span class="rail-n">13</span>Start each firing of a recurring job clean</a></li>
+            <li><a href="/learn/115-run-schedule-now" data-id="115"><span class="rail-n">7</span>Run a scheduled job now, and see when it runs next</a></li>
+            <li><a href="/learn/116-backfill-past-periods" data-id="116"><span class="rail-n">8</span>Run a job for past periods</a></li>
+            <li><a href="/learn/117-schedule-per-environment" data-id="117"><span class="rail-n">9</span>Run a schedule only in production</a></li>
+            <li><a href="/learn/118-schedule-start-and-end" data-id="118"><span class="rail-n">10</span>Give a schedule a first and a last day</a></li>
+            <li><a href="/learn/108-calendar-catalog" data-id="108"><span class="rail-n">11</span>Drive a schedule from a published calendar</a></li>
+            <li><a href="/learn/112-office-hours" data-id="112"><span class="rail-n">12</span>Keep a schedule inside office hours</a></li>
+            <li><a href="/learn/113-business-day-schedule" data-id="113"><span class="rail-n">13</span>Run a job on the last business day of each month</a></li>
+            <li><a href="/learn/114-holiday-calendar" data-id="114"><span class="rail-n">14</span>Skip public holidays on a daily schedule</a></li>
+            <li><a href="/learn/110-per-occurrence-delivery" data-id="110"><span class="rail-n">15</span>Make every occurrence its own job</a></li>
+            <li><a href="/learn/111-firing-failure-policy" data-id="111"><span class="rail-n">16</span>Decide what a failed firing does to its schedule</a></li>
+            <li><a href="/learn/214-reset-state" data-id="214"><span class="rail-n">17</span>Start each firing of a recurring job clean</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="103" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/102-interval-schedule" rel="prev" aria-label="Previous: Replace a timer loop with an interval schedule">Previous</a><a href="/learn/106-schedule-misfire" rel="next" aria-label="Next: Decide what happens to runs a schedule missed">Next</a></p>

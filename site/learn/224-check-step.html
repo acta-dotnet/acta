@@ -81,7 +81,7 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Give the step a check</h2>
 <p>After a crash between the charge and its record, the check finds the charge by the order's key and the body does not run.</p>
-<figure class="listing"><figcaption><span class="file">check-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy check-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ShipOrderJob(Bank bank, Carrier carrier)
+<figure class="listing"><figcaption><span class="file">check-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy check-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ShipOrderJob(FakeBank bank, FakeCarrier carrier)
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;ship-order&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;0s&quot;</span></span>)]</span>
     <span class="k">public</span> <span class="k">async</span> Task&lt;<span class="k">string</span>&gt; Handle(ShipOrder order, JobContext ctx, CancellationToken ct)
@@ -102,7 +102,7 @@
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Keep the wait between steps</h2>
 <p>A wait inside a check step's body is refused: after it the check would find the charge and skip the rest of the body.</p>
-<figure class="listing"><figcaption><span class="file">check-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy check-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ShipOrderJob(Bank bank, Carrier carrier)
+<figure class="listing"><figcaption><span class="file">check-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy check-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ShipOrderJob(FakeBank bank, FakeCarrier carrier)
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;ship-order&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;0s&quot;</span></span>)]</span>
     <span class="k">public</span> <span class="k">async</span> Task&lt;<span class="k">string</span>&gt; Handle(ShipOrder order, JobContext ctx, CancellationToken ct)
@@ -122,7 +122,8 @@
 }</code></pre></figure>
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>Give each outside effect a step of its own</h2>
-<figure class="listing"><figcaption><span class="file">check-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy check-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ShipOrderJob(Bank bank, Carrier carrier)
+<p>The booking is recorded apart from the charge, so a retry after it skips both, and a failure in it repeats the booking alone.</p>
+<figure class="listing"><figcaption><span class="file">check-step.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy check-step.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ShipOrderJob(FakeBank bank, FakeCarrier carrier)
 {
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;ship-order&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 3</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;0s&quot;</span></span>)]</span>
     <span class="k">public</span> <span class="k">async</span> Task&lt;<span class="k">string</span>&gt; Handle(ShipOrder order, JobContext ctx, CancellationToken ct)
@@ -144,8 +145,11 @@
 <section class="step" id="step-4"><h2><span class="step-n">4</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/200-durable-execution/224-check-step</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">dotnet run --project learn/200-durable-execution/224-check-step -- crash
-dotnet run --project learn/200-durable-execution/224-check-step -- recover</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">[first run] CARD CHARGED. The process dies before Acta can record the step
+charges at the bank before recovery: 1
+the same job, taken back: the bank was asked 1 time and charged 0 times by this run
+charges at the bank after recovery: 1
+status=Succeeded</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
 <section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The check is asked only when the step was started and never recorded, in the same attempt or a later one. On a first run it is not asked.</li><li>Look the effect up by a key taken from this job's input, and answer only for this step's own effect. A wrong &quot;found&quot; skips the body and stores that value for good; a miss only runs the body again.</li><li>One outside effect per step, and no wait inside its body: a wait there fails the job at once. Put the wait between steps.</li><li>The check must change nothing: it can be asked more than once.</li><li>This narrows the window in which a step repeats. It is not exactly-once: an attempt whose lease expired can still be mid-call when the next one asks, and a provider can answer late. An idempotency key at the provider is the stronger guard (<a href="/learn/225-step-idempotency-key">Charge a card once with the step's idempotency key</a>), and an at-most-once step is the one for an effect that can be neither asked about nor repeated: <a href="/learn/220-at-most-once-step">Refuse to repeat a side effect after a crash</a>.</li><li><code>&quot;charge-card&quot;</code> and <code>&quot;book-carrier&quot;</code> are the keys to each step's stored result, and <code>&quot;packed&quot;</code> names the signal the job waits on. Rename <code>&quot;charge-card&quot;</code> and the step is a new one: its check is not asked and the card is charged again.</li><li>The name in <code>[Job(&quot;ship-order&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;check-step&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ShipOrder</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>ship-order-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
@@ -159,14 +163,15 @@ dotnet run --project learn/200-durable-execution/224-check-step -- recover</code
         <p class="rail-head"><a href="/learn#s-survive">Make work survive a crash</a></p>
         <ol>
             <li><a href="/learn/202-durable-step" data-id="202"><span class="rail-n">1</span>Keep finished work from repeating on a retry</a></li>
-            <li><a href="/learn/206-step-chain" data-id="206"><span class="rail-n">2</span>Feed one step's result into the next</a></li>
-            <li><a href="/learn/216-variable-lifecycle" data-id="216"><span class="rail-n">3</span>Check, delete, and default a job's variables</a></li>
-            <li><a href="/learn/210-step-retry" data-id="210"><span class="rail-n">4</span>Compensate when the last attempt fails</a></li>
-            <li><a href="/learn/220-at-most-once-step" data-id="220"><span class="rail-n">5</span>Refuse to repeat a side effect after a crash</a></li>
-            <li aria-current="page"><a href="/learn/224-check-step" data-id="224"><span class="rail-n">6</span>Ask the provider before repeating a step after a crash</a></li>
-            <li><a href="/learn/225-step-idempotency-key" data-id="225"><span class="rail-n">7</span>Charge a card once with the step's idempotency key</a></li>
-            <li><a href="/learn/201-durable-checkout" data-id="201"><span class="rail-n">8</span>Build a checkout that waits for a review and a timer</a></li>
-            <li><a href="/learn/208-progress" data-id="208"><span class="rail-n">9</span>Report how far along a job is</a></li>
+            <li><a href="/learn/203-durable-variable" data-id="203"><span class="rail-n">2</span>Keep a value across retries</a></li>
+            <li><a href="/learn/206-step-chain" data-id="206"><span class="rail-n">3</span>Feed one step's result into the next</a></li>
+            <li><a href="/learn/216-variable-lifecycle" data-id="216"><span class="rail-n">4</span>Check, delete, and default a job's variables</a></li>
+            <li><a href="/learn/210-step-retry" data-id="210"><span class="rail-n">5</span>Compensate when the last attempt fails</a></li>
+            <li><a href="/learn/220-at-most-once-step" data-id="220"><span class="rail-n">6</span>Refuse to repeat a side effect after a crash</a></li>
+            <li aria-current="page"><a href="/learn/224-check-step" data-id="224"><span class="rail-n">7</span>Ask the provider before repeating a step after a crash</a></li>
+            <li><a href="/learn/225-step-idempotency-key" data-id="225"><span class="rail-n">8</span>Charge a card once with the step's idempotency key</a></li>
+            <li><a href="/learn/201-durable-checkout" data-id="201"><span class="rail-n">9</span>Build a checkout that waits for a review and a timer</a></li>
+            <li><a href="/learn/208-progress" data-id="208"><span class="rail-n">10</span>Report how far along a job is</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="224" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/220-at-most-once-step" rel="prev" aria-label="Previous: Refuse to repeat a side effect after a crash">Previous</a><a href="/learn/225-step-idempotency-key" rel="next" aria-label="Next: Charge a card once with the step's idempotency key">Next</a></p>

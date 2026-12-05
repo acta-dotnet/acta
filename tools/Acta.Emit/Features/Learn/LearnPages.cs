@@ -316,6 +316,9 @@ internal sealed partial class LearnPages
 
             """;
 
+    /// <summary>The Markdown at a renamed how-to's old address with <c>.md</c> added: one line that names the new one.</summary>
+    public static string RedirectMarkdown(HowTo entry) => $"This how-to is now at [{entry.Title}]({entry.Url}.md).\n";
+
     /// <summary>A string as a JSON value that is safe inside a script element: no <c>&lt;</c> can close the element early.</summary>
     private static string Json(string value)
     {

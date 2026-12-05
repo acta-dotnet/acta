@@ -22,18 +22,18 @@ await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-// Audit: emits an attempt event (job.execution-succeeded, -failed, ...) for every run.
-var auditOutcome = await jobs.EnqueueAsync(new AuditWork("report-a"));
-await Task.Delay(500);
-var auditEvents = await jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: auditOutcome));
+// Audit: emits an attempt event (job.execution-succeeded, -failed, ...) for every execution.
+var auditJob = await jobs.EnqueueAsync(new AuditWork("report-a"));
+await auditJob.WaitAsync();
+var auditEvents = await jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: auditJob));
 Console.WriteLine($"Audit level  -> event count: {auditEvents.Items.Count}");
 
-// Failures: suppresses job.execution-succeeded for successful runs that follow no failure; failures emit.
-var failuresOutcome = await jobs.EnqueueAsync(new FailuresWork("report-b"));
-await Task.Delay(500);
-var failuresEvents = await jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: failuresOutcome));
+// Failures: suppresses job.execution-succeeded for successful executions that follow no failure; failures emit.
+var failuresJob = await jobs.EnqueueAsync(new FailuresWork("report-b"));
+await failuresJob.WaitAsync();
+var failuresEvents = await jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: failuresJob));
 Console.WriteLine(
-    $"Failures level -> event count: {failuresEvents.Items.Count} (expected 0: a successful run emits nothing at Failures level)"
+    $"Failures level -> event count: {failuresEvents.Items.Count} (expected 0: a successful execution emits nothing at Failures level)"
 );
 
 await host.StopAsync();
@@ -54,7 +54,7 @@ namespace Acta.Learn.EventRecording
     public static class FailuresWorkJob
     {
         // learn: Record only failures for a job that runs often
-        // Failures: a failure writes an event, and so does the success that answers one; a run that
+        // Failures: a failure writes an event, and so does the success that answers one; an execution that
         // succeeds after no failure leaves none. Use it for high-frequency definitions to keep events lean.
         // The program also runs `audit-work` at the default level and counts the events of both.
         [Job("failures-work", EventRecording = EventRecordingCode.Failures)]

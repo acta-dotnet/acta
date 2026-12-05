@@ -4,7 +4,7 @@
 
 ## 1. Insert the record and enqueue its job on one transaction
 
-`connection` is a `SqliteConnection` the program opens on Acta's own connection string, so the orders table and Acta's tables are in one database. The transaction is yours: Acta writes the job through it and never commits it, rolls it back, or retries it. No worker sees the job before the commit.
+`connection` is a `SqliteConnection` the program opens on Acta's own connection string, so the orders table and Acta's tables are in one database. The transaction is yours: Acta writes the job through it and never commits it, rolls it back, or retries it. No worker sees the job before the commit. `ExecuteAsync` is the program's own helper that runs one SQL command on the transaction, and `kept` is the order's id.
 
 The lines that matter:
 

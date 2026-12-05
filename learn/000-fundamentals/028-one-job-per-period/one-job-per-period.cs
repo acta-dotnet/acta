@@ -1,6 +1,6 @@
 // How to allow one job per hour or per day
-// An idempotency key built from a time bucket lets one job in per bucket: `IdempotencyKey.PerTimeBucket` here,
-// with `PerHour` and `PerDay` as its fixed sizes.
+// An idempotency key that carries the hour or the day lets one job in for that period: `IdempotencyKey.PerHour` and
+// `IdempotencyKey.PerDay`. A second enqueue inside the period answers the first one's job.
 using Acta;
 using Acta.Learn.OneJobPerPeriod;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,60 +21,68 @@ await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-// Fixed instants keep the buckets deterministic; a per-run account keeps a second run against the same
-// local database from deduplicating onto the first run's jobs.
+// An account for each run keeps a second run on the same local database from meeting the first run's jobs.
 var account = $"acme-{DateTime.UtcNow:yyyyMMddHHmmssfff}";
-var bucketSize = TimeSpan.FromMinutes(30);
-var instantA = new DateTimeOffset(2025, 6, 1, 10, 00, 00, TimeSpan.Zero); // bucket 10:00-10:30
-var instantB = new DateTimeOffset(2025, 6, 1, 10, 45, 00, TimeSpan.Zero); // bucket 10:30-11:00
 
-// --- Within the same bucket: two enqueues collapse to one job ---
-Console.WriteLine("Enqueueing twice in the same 30-minute bucket...");
-
-// learn: 1. Build the key from the time bucket
-// The key carries the bucket its instant falls in, so every enqueue inside the same half hour composes the same key.
-// `bucketSize` is thirty minutes and `instantA` a fixed instant, so the run repeats. `PerHour(job, businessKey)` and
-// `PerDay(job, businessKey)` are the fixed sizes, and every bucket is counted in UTC.
-var keyA1 = IdempotencyKey.PerTimeBucket("nightly-summary", account, instantA, bucketSize);
-var first = await jobs.EnqueueAsync(new NightlySummary("acme"), o => o.IdempotencyKey(keyA1));
-
-// learn: end
-Console.WriteLine($"  enqueue 1: job {first.JobRef} action={first.Action}");
-
-// learn: 2. Enqueue again inside the bucket and get the first job back
-var keyA2 = IdempotencyKey.PerTimeBucket("nightly-summary", account, instantA, bucketSize);
-var second = await jobs.EnqueueAsync(new NightlySummary("acme"), o => o.IdempotencyKey(keyA2));
-
-// learn: end
-Console.WriteLine($"  enqueue 2: job {second.JobRef} action={second.Action}");
-
-Console.WriteLine(
-    second.Action == EnqueueJobAction.Deduplicated ? "Deduplicated - same bucket, same job." : "ERROR: expected Deduplicated"
+// learn: 1. Make the key from the hour
+// `PerHour` puts the hour its instant falls in, counted in UTC, into the key, so every enqueue for the same
+// `account` inside that hour composes the same key. The everyday call leaves the instant out and reads the clock:
+// `IdempotencyKey.PerHour("send-summary", account)`. This program names its instants, so it prints the same on any
+// day: the first is ten to eleven.
+var tenTo = new DateTimeOffset(2025, 6, 1, 10, 50, 0, TimeSpan.Zero);
+var first = await jobs.EnqueueAsync(new SendSummary(account), o =>
+    o.IdempotencyKey(IdempotencyKey.PerHour("send-summary", account, tenTo))
 );
 
-// --- Across buckets: a third enqueue in a new bucket inserts a fresh job ---
-Console.WriteLine("Enqueueing in the next bucket...");
+// learn: end
 
-// learn: 3. Enqueue in the next bucket and get a new job
-var keyB = IdempotencyKey.PerTimeBucket("nightly-summary", account, instantB, bucketSize);
-var third = await jobs.EnqueueAsync(new NightlySummary("acme"), o => o.IdempotencyKey(keyB));
+// learn: 2. Enqueue again inside the hour and get the first job back
+// Five minutes later is the same hour and the same key. Nothing new is stored, and the answer is the first job.
+var fiveTo = tenTo.AddMinutes(5);
+var sameHour = await jobs.EnqueueAsync(new SendSummary(account), o =>
+    o.IdempotencyKey(IdempotencyKey.PerHour("send-summary", account, fiveTo))
+);
 
 // learn: end
-Console.WriteLine($"  enqueue 3: job {third.JobRef} action={third.Action}");
+Console.WriteLine($"Same hour: {sameHour.Action}, the first job again: {sameHour.JobRef == first.JobRef}");
 
-Console.WriteLine(third.Action == EnqueueJobAction.Inserted ? "Inserted - new bucket, new job." : "ERROR: expected Inserted");
+// learn: 3. Enqueue in the next hour and get a new job
+// Ten past eleven is fifteen minutes on and another hour, so the key differs and a new job is made.
+var tenPast = tenTo.AddMinutes(20);
+var nextHour = await jobs.EnqueueAsync(new SendSummary(account), o =>
+    o.IdempotencyKey(IdempotencyKey.PerHour("send-summary", account, tenPast))
+);
 
-Console.WriteLine(first.JobRef != third.JobRef ? "Two distinct jobs across buckets - done." : "ERROR: expected distinct jobs");
+// learn: end
+Console.WriteLine($"Next hour: {nextHour.Action}");
+
+// learn: 4. Make the key from the day
+// `PerDay` does the same with the day, and reads today's date in UTC when the day is left out. For any other size,
+// `PerTimeBucket` takes the size itself.
+var sunday = new DateOnly(2025, 6, 1);
+var daily = await jobs.EnqueueAsync(new SendSummary(account), o =>
+    o.IdempotencyKey(IdempotencyKey.PerDay("send-summary", account, sunday))
+);
+var sameDay = await jobs.EnqueueAsync(new SendSummary(account), o =>
+    o.IdempotencyKey(IdempotencyKey.PerDay("send-summary", account, sunday))
+);
+var nextDay = await jobs.EnqueueAsync(new SendSummary(account), o =>
+    o.IdempotencyKey(IdempotencyKey.PerDay("send-summary", account, sunday.AddDays(1)))
+);
+
+// learn: end
+Console.WriteLine($"Same day: {sameDay.Action}, the first job again: {sameDay.JobRef == daily.JobRef}");
+Console.WriteLine($"Next day: {nextDay.Action}");
 
 await host.StopAsync();
 
 namespace Acta.Learn.OneJobPerPeriod
 {
-    public sealed record NightlySummary(string Tenant);
+    public sealed record SendSummary(string Account);
 
-    public static class NightlySummaryJob
+    public static class SendSummaryJob
     {
-        [Job("nightly-summary")]
-        public static void Handle(NightlySummary input) => Console.WriteLine($"[{input.Tenant}] summary ran");
+        [Job("send-summary")]
+        public static void Handle(SendSummary summary) { }
     }
 }

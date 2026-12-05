@@ -4,20 +4,20 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>How to allow one job per hour or per day · Acta, durable execution for .NET</title>
-  <meta name="description" content="How to allow one job per hour or per day with Acta, durable execution for .NET. An idempotency key built from a time bucket lets one job in per bucket: IdempotencyKey.PerTimeBucket here, with PerHour and PerDay as its fixed sizes." />
+  <meta name="description" content="How to allow one job per hour or per day with Acta, durable execution for .NET. An idempotency key that carries the hour or the day lets one job in for that period: IdempotencyKey.PerHour and IdempotencyKey.PerDay. A second enqueue inside the period answers the first one's job." />
   <link rel="canonical" href="https://useacta.net/learn/028-one-job-per-period" />
   <meta name="theme-color" content="#0B0E15" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Acta for .NET" />
   <meta property="og:title" content="How to allow one job per hour or per day · Acta, durable execution for .NET" />
-  <meta property="og:description" content="How to allow one job per hour or per day with Acta, durable execution for .NET. An idempotency key built from a time bucket lets one job in per bucket: IdempotencyKey.PerTimeBucket here, with PerHour and PerDay as its fixed sizes." />
+  <meta property="og:description" content="How to allow one job per hour or per day with Acta, durable execution for .NET. An idempotency key that carries the hour or the day lets one job in for that period: IdempotencyKey.PerHour and IdempotencyKey.PerDay. A second enqueue inside the period answers the first one's job." />
   <meta property="og:url" content="https://useacta.net/learn/028-one-job-per-period" />
   <meta property="og:image" content="https://useacta.net/assets/social-card.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to allow one job per hour or per day","description":"How to allow one job per hour or per day with Acta, durable execution for .NET. An idempotency key built from a time bucket lets one job in per bucket: IdempotencyKey.PerTimeBucket here, with PerHour and PerDay as its fixed sizes.","url":"https://useacta.net/learn/028-one-job-per-period","inLanguage":"en","articleSection":"Start jobs","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to allow one job per hour or per day","description":"How to allow one job per hour or per day with Acta, durable execution for .NET. An idempotency key that carries the hour or the day lets one job in for that period: IdempotencyKey.PerHour and IdempotencyKey.PerDay. A second enqueue inside the period answers the first one's job.","url":"https://useacta.net/learn/028-one-job-per-period","inLanguage":"en","articleSection":"Start jobs","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Start jobs","item":"https://useacta.net/learn#s-start"},{"@type":"ListItem","position":3,"name":"How to allow one job per hour or per day","item":"https://useacta.net/learn/028-one-job-per-period"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
@@ -69,7 +69,7 @@
         </form>
       </div>
       <h1>How to allow one job per hour or per day</h1>
-      <p class="lede">An idempotency key built from a time bucket lets one job in per bucket: <code>IdempotencyKey.PerTimeBucket</code> here, with <code>PerHour</code> and <code>PerDay</code> as its fixed sizes.</p>
+      <p class="lede">An idempotency key that carries the hour or the day lets one job in for that period: <code>IdempotencyKey.PerHour</code> and <code>IdempotencyKey.PerDay</code>. A second enqueue inside the period answers the first one's job.</p>
       <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
@@ -79,90 +79,118 @@
     <div class="wrap howto-body">
       <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<section class="step" id="step-1"><h2><span class="step-n">1</span>Build the key from the time bucket</h2>
-<p>The key carries the bucket its instant falls in, so every enqueue inside the same half hour composes the same key. <code>bucketSize</code> is thirty minutes and <code>instantA</code> a fixed instant, so the run repeats. <code>PerHour(job, businessKey)</code> and <code>PerDay(job, businessKey)</code> are the fixed sizes, and every bucket is counted in UTC.</p>
-<figure class="listing"><figcaption><span class="file">one-job-per-period.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy one-job-per-period.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// --- Within the same bucket: two enqueues collapse to one job ---</span>
-Console.WriteLine(<span class="s">&quot;Enqueueing twice in the same 30-minute bucket...&quot;</span>);
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Make the key from the hour</h2>
+<p><code>PerHour</code> puts the hour its instant falls in, counted in UTC, into the key, so every enqueue for the same <code>account</code> inside that hour composes the same key. The everyday call leaves the instant out and reads the clock: <code>IdempotencyKey.PerHour(&quot;send-summary&quot;, account)</code>. This program names its instants, so it prints the same on any day: the first is ten to eleven.</p>
+<figure class="listing"><figcaption><span class="file">one-job-per-period.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy one-job-per-period.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
 
-<span class="hl"><span class="k">var</span> keyA1 = IdempotencyKey.PerTimeBucket(<span class="s">&quot;nightly-summary&quot;</span>, account, instantA, bucketSize);</span>
-<span class="hl"><span class="k">var</span> first = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> NightlySummary(<span class="s">&quot;acme&quot;</span>), o =&gt; o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(keyA1)</span>);</span>
-Console.WriteLine(<span class="s">$&quot;  enqueue 1: job {first.JobRef} action={first.Action}&quot;</span>);
+<span class="c">// An account for each run keeps a second run on the same local database from meeting the first run's jobs.</span>
+<span class="k">var</span> account = <span class="s">$&quot;acme-{DateTime.UtcNow:yyyyMMddHHmmssfff}&quot;</span>;
 
-<span class="k">var</span> keyA2 = IdempotencyKey.PerTimeBucket(<span class="s">&quot;nightly-summary&quot;</span>, account, instantA, bucketSize);
-<span class="k">var</span> second = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> NightlySummary(<span class="s">&quot;acme&quot;</span>), o =&gt; o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(keyA2)</span>);
-Console.WriteLine(<span class="s">$&quot;  enqueue 2: job {second.JobRef} action={second.Action}&quot;</span>);</code></pre></figure>
+<span class="hl"><span class="k">var</span> tenTo = <span class="k">new</span> DateTimeOffset(2025, 6, 1, 10, 50, 0, TimeSpan.Zero);</span>
+<span class="hl"><span class="k">var</span> first = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> SendSummary(account), o =&gt;</span>
+<span class="hl">    o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(IdempotencyKey.PerHour(<span class="s">&quot;send-summary&quot;</span>, account, tenTo))</span></span>
+<span class="hl">);</span>
+
+<span class="k">var</span> fiveTo = tenTo.AddMinutes(5);
+<span class="k">var</span> sameHour = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> SendSummary(account), o =&gt;
+    o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(IdempotencyKey.PerHour(<span class="s">&quot;send-summary&quot;</span>, account, fiveTo))</span>
+);
+Console.WriteLine(<span class="s">$&quot;Same hour: {sameHour.Action}, the first job again: {sameHour.JobRef == first.JobRef}&quot;</span>);</code></pre></figure>
 </section>
-<section class="step" id="step-2"><h2><span class="step-n">2</span>Enqueue again inside the bucket and get the first job back</h2>
-<figure class="listing"><figcaption><span class="file">one-job-per-period.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy one-job-per-period.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> keyA1 = IdempotencyKey.PerTimeBucket(<span class="s">&quot;nightly-summary&quot;</span>, account, instantA, bucketSize);
-<span class="k">var</span> first = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> NightlySummary(<span class="s">&quot;acme&quot;</span>), o =&gt; o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(keyA1)</span>);
-Console.WriteLine(<span class="s">$&quot;  enqueue 1: job {first.JobRef} action={first.Action}&quot;</span>);
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Enqueue again inside the hour and get the first job back</h2>
+<p>Five minutes later is the same hour and the same key. Nothing new is stored, and the answer is the first job.</p>
+<figure class="listing"><figcaption><span class="file">one-job-per-period.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy one-job-per-period.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> tenTo = <span class="k">new</span> DateTimeOffset(2025, 6, 1, 10, 50, 0, TimeSpan.Zero);
+<span class="k">var</span> first = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> SendSummary(account), o =&gt;
+    o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(IdempotencyKey.PerHour(<span class="s">&quot;send-summary&quot;</span>, account, tenTo))</span>
+);
 
-<span class="hl"><span class="k">var</span> keyA2 = IdempotencyKey.PerTimeBucket(<span class="s">&quot;nightly-summary&quot;</span>, account, instantA, bucketSize);</span>
-<span class="hl"><span class="k">var</span> second = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> NightlySummary(<span class="s">&quot;acme&quot;</span>), o =&gt; o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(keyA2)</span>);</span>
-Console.WriteLine(<span class="s">$&quot;  enqueue 2: job {second.JobRef} action={second.Action}&quot;</span>);
-
-Console.WriteLine(
-    second.Action == EnqueueJobAction.Deduplicated ? <span class="s">&quot;Deduplicated - same bucket, same job.&quot;</span> : <span class="s">&quot;ERROR: expected Deduplicated&quot;</span>
-);</code></pre></figure>
+<span class="hl"><span class="k">var</span> fiveTo = tenTo.AddMinutes(5);</span>
+<span class="hl"><span class="k">var</span> sameHour = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> SendSummary(account), o =&gt;</span>
+<span class="hl">    o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(IdempotencyKey.PerHour(<span class="s">&quot;send-summary&quot;</span>, account, fiveTo))</span></span>
+<span class="hl">);</span>
+Console.WriteLine(<span class="s">$&quot;Same hour: {sameHour.Action}, the first job again: {sameHour.JobRef == first.JobRef}&quot;</span>);</code></pre></figure>
 </section>
-<section class="step" id="step-3"><h2><span class="step-n">3</span>Enqueue in the next bucket and get a new job</h2>
-<figure class="listing"><figcaption><span class="file">one-job-per-period.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy one-job-per-period.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// --- Across buckets: a third enqueue in a new bucket inserts a fresh job ---</span>
-Console.WriteLine(<span class="s">&quot;Enqueueing in the next bucket...&quot;</span>);
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Enqueue in the next hour and get a new job</h2>
+<p>Ten past eleven is fifteen minutes on and another hour, so the key differs and a new job is made.</p>
+<figure class="listing"><figcaption><span class="file">one-job-per-period.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy one-job-per-period.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> fiveTo = tenTo.AddMinutes(5);
+<span class="k">var</span> sameHour = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> SendSummary(account), o =&gt;
+    o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(IdempotencyKey.PerHour(<span class="s">&quot;send-summary&quot;</span>, account, fiveTo))</span>
+);
+Console.WriteLine(<span class="s">$&quot;Same hour: {sameHour.Action}, the first job again: {sameHour.JobRef == first.JobRef}&quot;</span>);
 
-<span class="hl"><span class="k">var</span> keyB = IdempotencyKey.PerTimeBucket(<span class="s">&quot;nightly-summary&quot;</span>, account, instantB, bucketSize);</span>
-<span class="hl"><span class="k">var</span> third = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> NightlySummary(<span class="s">&quot;acme&quot;</span>), o =&gt; o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(keyB)</span>);</span>
-Console.WriteLine(<span class="s">$&quot;  enqueue 3: job {third.JobRef} action={third.Action}&quot;</span>);
-
-Console.WriteLine(third.Action == EnqueueJobAction.Inserted ? <span class="s">&quot;Inserted - new bucket, new job.&quot;</span> : <span class="s">&quot;ERROR: expected Inserted&quot;</span>);
-
-Console.WriteLine(first.JobRef != third.JobRef ? <span class="s">&quot;Two distinct jobs across buckets - done.&quot;</span> : <span class="s">&quot;ERROR: expected distinct jobs&quot;</span>);</code></pre></figure>
+<span class="hl"><span class="k">var</span> tenPast = tenTo.AddMinutes(20);</span>
+<span class="hl"><span class="k">var</span> nextHour = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> SendSummary(account), o =&gt;</span>
+<span class="hl">    o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(IdempotencyKey.PerHour(<span class="s">&quot;send-summary&quot;</span>, account, tenPast))</span></span>
+<span class="hl">);</span>
+Console.WriteLine(<span class="s">$&quot;Next hour: {nextHour.Action}&quot;</span>);</code></pre></figure>
 </section>
-<section class="step" id="step-4"><h2><span class="step-n">4</span>The job it acts on</h2>
-<figure class="listing"><figcaption><span class="file">one-job-per-period.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy one-job-per-period.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> NightlySummaryJob
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Make the key from the day</h2>
+<p><code>PerDay</code> does the same with the day, and reads today's date in UTC when the day is left out. For any other size, <code>PerTimeBucket</code> takes the size itself.</p>
+<figure class="listing"><figcaption><span class="file">one-job-per-period.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy one-job-per-period.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> tenPast = tenTo.AddMinutes(20);
+<span class="k">var</span> nextHour = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> SendSummary(account), o =&gt;
+    o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(IdempotencyKey.PerHour(<span class="s">&quot;send-summary&quot;</span>, account, tenPast))</span>
+);
+Console.WriteLine(<span class="s">$&quot;Next hour: {nextHour.Action}&quot;</span>);
+
+<span class="hl"><span class="k">var</span> sunday = <span class="k">new</span> DateOnly(2025, 6, 1);</span>
+<span class="hl"><span class="k">var</span> daily = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> SendSummary(account), o =&gt;</span>
+<span class="hl">    o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(IdempotencyKey.PerDay(<span class="s">&quot;send-summary&quot;</span>, account, sunday))</span></span>
+<span class="hl">);</span>
+<span class="hl"><span class="k">var</span> sameDay = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> SendSummary(account), o =&gt;</span>
+<span class="hl">    o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(IdempotencyKey.PerDay(<span class="s">&quot;send-summary&quot;</span>, account, sunday))</span></span>
+<span class="hl">);</span>
+<span class="hl"><span class="k">var</span> nextDay = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> SendSummary(account), o =&gt;</span>
+<span class="hl">    o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(IdempotencyKey.PerDay(<span class="s">&quot;send-summary&quot;</span>, account, sunday.AddDays(1)))</span></span>
+<span class="hl">);</span>
+Console.WriteLine(<span class="s">$&quot;Same day: {sameDay.Action}, the first job again: {sameDay.JobRef == daily.JobRef}&quot;</span>);
+Console.WriteLine(<span class="s">$&quot;Next day: {nextDay.Action}&quot;</span>);
+
+<span class="k">await</span> host.StopAsync();</code></pre></figure>
+</section>
+<section class="step" id="step-5"><h2><span class="step-n">5</span>The job it acts on</h2>
+<figure class="listing"><figcaption><span class="file">one-job-per-period.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy one-job-per-period.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> SendSummaryJob
 {
-    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;nightly-summary&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(NightlySummary input) =&gt; Console.WriteLine(<span class="s">$&quot;[{input.Tenant}] summary ran&quot;</span>);
+    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;send-summary&quot;</span>)]</span>
+    <span class="k">public</span> <span class="k">static</span> <span class="k">void</span> Handle(SendSummary summary) { }
 }</code></pre></figure>
 </section>
-<section class="step" id="step-5"><h2><span class="step-n">5</span>Run it and check the output</h2>
+<section class="step" id="step-6"><h2><span class="step-n">6</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/000-fundamentals/028-one-job-per-period</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">Deduplicated - same bucket, same job.
-Inserted - new bucket, new job.
-Two distinct jobs across buckets - done.</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">Same hour: Deduplicated, the first job again: True
+Next hour: Inserted
+Same day: Deduplicated, the first job again: True
+Next day: Inserted</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A delayed job can sit in the database for days before it runs. The name in <code>[Job(&quot;nightly-summary&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;one-job-per-period&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>NightlySummary</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>nightly-summary-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The period is part of the key, so it is counted the same way by every caller: in UTC. A day that should end at local midnight takes the <code>PerDay</code> overload with a <code>DateOnly</code> you work out yourself.</li><li>The key lets one job in per period. It does not spread jobs out: a job at 10:59 and another at 11:00 are both let in. To pace work, see <a href="/learn/226-partner-api-quota">Keep calls to a partner API under its quota</a>.</li><li>The second enqueue of a period answers the first job, whatever became of it. A job that failed is not run again by another enqueue in the same period.</li><li>The key carries the job's name, so two jobs can use the same business key for the same hour without meeting.</li><li>A key holds for as long as its job is kept. Retention deletes the job and frees the key.</li><li>The name in <code>[Job(&quot;send-summary&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;one-job-per-period&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SendSummary</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>send-summary-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="check-yourself"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">A job is enqueued at 10:59 UTC and again at 11:01 UTC, both under <code>IdempotencyKey.PerHour</code>. How many jobs are there?</p><ol class="check-options"><li><button type="button">One: the two are two minutes apart</button></li><li><button type="button">Two: they fall in different hours</button></li><li><button type="button">None: the second cancels the first</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>Two: they fall in different hours.</b> The key carries the hour, not the time since the last job.</p></details></div></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/028-one-job-per-period/one-job-per-period.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
-<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/029-enqueue-in-transaction">How to save a record and start its job in one transaction</a><span>Start jobs</span></li></ul></section>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/031-start-work-at-startup">How to start work when the app starts</a><span>Start jobs</span></li></ul></section>
       </article>
       <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-start">Start jobs</a></p>
         <ol>
-            <li><a href="/learn/009-typed-enqueue" data-id="009"><span class="rail-n">1</span>Enqueue by the input's type</a></li>
-            <li><a href="/learn/023-job-call" data-id="023"><span class="rail-n">2</span>Enqueue by the job's generated call</a></li>
-            <li><a href="/learn/020-raw-enqueue" data-id="020"><span class="rail-n">3</span>Enqueue a job by its name</a></li>
-            <li><a href="/learn/004-no-input-job" data-id="004"><span class="rail-n">4</span>Write a job that takes no input</a></li>
-            <li><a href="/learn/005-scalar-input" data-id="005"><span class="rail-n">5</span>Pass one plain value as the input</a></li>
-            <li><a href="/learn/006-many-jobs-one-class" data-id="006"><span class="rail-n">6</span>Keep several jobs in one class</a></li>
-            <li><a href="/learn/011-delayed-job" data-id="011"><span class="rail-n">7</span>Run a job once, later</a></li>
-            <li><a href="/learn/217-absolute-time-controls" data-id="217"><span class="rail-n">8</span>Schedule, sleep, and reschedule to an exact instant</a></li>
-            <li><a href="/learn/010-idempotency-key" data-id="010"><span class="rail-n">9</span>Keep a repeated request from creating a second job</a></li>
-            <li aria-current="page"><a href="/learn/028-one-job-per-period" data-id="028"><span class="rail-n">10</span>Allow one job per hour or per day</a></li>
-            <li><a href="/learn/029-enqueue-in-transaction" data-id="029"><span class="rail-n">11</span>Save a record and start its job in one transaction</a></li>
-            <li><a href="/learn/030-enqueue-with-ef-core" data-id="030"><span class="rail-n">12</span>Save an entity and start its job in one EF Core save</a></li>
-            <li><a href="/learn/014-read-by-idempotency-key" data-id="014"><span class="rail-n">13</span>Find a job by its idempotency key</a></li>
-            <li><a href="/learn/015-call-vs-enqueue" data-id="015"><span class="rail-n">14</span>Choose between starting a job and waiting for it</a></li>
-            <li><a href="/learn/019-batch-enqueue" data-id="019"><span class="rail-n">15</span>Enqueue many jobs in one round trip</a></li>
-            <li><a href="/learn/017-priority" data-id="017"><span class="rail-n">16</span>Run urgent jobs first</a></li>
-            <li><a href="/learn/018-tags" data-id="018"><span class="rail-n">17</span>Label jobs so you can find them</a></li>
-            <li><a href="/learn/025-large-payload-reference" data-id="025"><span class="rail-n">18</span>Pass a large file by reference</a></li>
-            <li><a href="/learn/501-payload-formats" data-id="501"><span class="rail-n">19</span>Store a job's payload in a custom format</a></li>
+            <li><a href="/learn/023-job-call" data-id="023"><span class="rail-n">1</span>Enqueue by the job's generated call</a></li>
+            <li><a href="/learn/020-raw-enqueue" data-id="020"><span class="rail-n">2</span>Enqueue a job by its name</a></li>
+            <li><a href="/learn/011-delayed-job" data-id="011"><span class="rail-n">3</span>Run a job once, later</a></li>
+            <li><a href="/learn/217-absolute-time-controls" data-id="217"><span class="rail-n">4</span>Schedule, sleep, and reschedule to an exact instant</a></li>
+            <li><a href="/learn/010-idempotency-key" data-id="010"><span class="rail-n">5</span>Keep a repeated request from creating a second job</a></li>
+            <li aria-current="page"><a href="/learn/028-one-job-per-period" data-id="028"><span class="rail-n">6</span>Allow one job per hour or per day</a></li>
+            <li><a href="/learn/031-start-work-at-startup" data-id="031"><span class="rail-n">7</span>Start work when the app starts</a></li>
+            <li><a href="/learn/029-enqueue-in-transaction" data-id="029"><span class="rail-n">8</span>Save a record and start its job in one transaction</a></li>
+            <li><a href="/learn/030-enqueue-with-ef-core" data-id="030"><span class="rail-n">9</span>Save an entity and start its job in one EF Core save</a></li>
+            <li><a href="/learn/014-read-by-idempotency-key" data-id="014"><span class="rail-n">10</span>Find a job by its idempotency key</a></li>
+            <li><a href="/learn/015-call-vs-enqueue" data-id="015"><span class="rail-n">11</span>Choose between starting a job and waiting for it</a></li>
+            <li><a href="/learn/311-call-outcome-timeout" data-id="311"><span class="rail-n">12</span>Read the outcome of a wait that can time out</a></li>
+            <li><a href="/learn/019-batch-enqueue" data-id="019"><span class="rail-n">13</span>Enqueue many jobs in one round trip</a></li>
+            <li><a href="/learn/017-priority" data-id="017"><span class="rail-n">14</span>Run urgent jobs first</a></li>
+            <li><a href="/learn/018-tags" data-id="018"><span class="rail-n">15</span>Label jobs so you can find them</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="028" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/010-idempotency-key" rel="prev" aria-label="Previous: Keep a repeated request from creating a second job">Previous</a><a href="/learn/029-enqueue-in-transaction" rel="next" aria-label="Next: Save a record and start its job in one transaction">Next</a></p>
+        <p class="rail-turn"><a href="/learn/010-idempotency-key" rel="prev" aria-label="Previous: Keep a repeated request from creating a second job">Previous</a><a href="/learn/031-start-work-at-startup" rel="next" aria-label="Next: Start work when the app starts">Next</a></p>
       </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">

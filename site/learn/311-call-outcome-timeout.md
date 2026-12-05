@@ -143,4 +143,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to start child jobs and wait for them](/learn/211-child-jobs.md)
+- [How to enqueue many jobs in one round trip](/learn/019-batch-enqueue.md)

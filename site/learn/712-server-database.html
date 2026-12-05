@@ -85,7 +85,7 @@
 
 <span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
 
-<span class="hl"><span class="k">var</span> database = builder.Configuration[<span class="s">&quot;Database&quot;</span>] ?? <span class="s">&quot;sqlite&quot;</span>;</span>
+<span class="hl"><span class="k">var</span> database = (builder.Configuration[<span class="s">&quot;Database&quot;</span>] ?? <span class="s">&quot;sqlite&quot;</span>).ToLowerInvariant();</span>
 <span class="hl"><span class="k">var</span> acta = builder.Configuration.GetConnectionString(<span class="s">&quot;acta&quot;</span>);</span>
 <span class="hl"><span class="k">var</span> file = Path.Combine(Path.GetTempPath(), <span class="s">&quot;acta-server-database.db&quot;</span>);</span>
 <span class="hl"> </span>
@@ -99,9 +99,11 @@
 <span class="hl">        <span class="k">case</span> <span class="s">&quot;sqlserver&quot;</span>:</span>
 <span class="hl">            j.UseSqlServer(acta!, db =&gt; db.MigrateOnStartup = <span class="k">true</span>);</span>
 <span class="hl">            <span class="k">break</span>;</span>
-<span class="hl">        <span class="k">default</span>:</span>
+<span class="hl">        <span class="k">case</span> <span class="s">&quot;sqlite&quot;</span>:</span>
 <span class="hl">            j.UseSqlite(<span class="s">$&quot;Data Source={file}&quot;</span>, db =&gt; db.MigrateOnStartup = <span class="k">true</span>);</span>
 <span class="hl">            <span class="k">break</span>;</span>
+<span class="hl">        <span class="k">default</span>:</span>
+<span class="hl">            <span class="k">throw</span> <span class="k">new</span> ArgumentException(<span class="s">$&quot;Database is postgres, sqlserver or sqlite, not {database}.&quot;</span>);</span>
 <span class="hl">    }</span>
 <span class="hl">    j.AddWorker&lt;ServerDatabaseJobs&gt;();</span>
 <span class="hl">});</span>
@@ -127,7 +129,7 @@
 Counted 3 orders for 2026-12</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;count-orders&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;server-database&quot;)]</code> are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li>Each database has its own package: <code>Acta.Postgres</code> with <code>UsePostgres</code>, <code>Acta.SqlServer</code> with <code>UseSqlServer</code>, <code>Acta.Sqlite</code> with <code>UseSqlite</code>. An application installs the one it runs on. <code>Acta.Postgres</code> also runs on CockroachDB and YugabyteDB, with no other registration.</li><li>Use PostgreSQL or SQL Server when more than one process will claim work from the same namespace. SQLite is an embedded store for one machine.</li><li>A server database must exist before Acta starts; Acta creates its own schema and tables in it, not the database. SQLite creates the file.</li><li><code>MigrateOnStartup = true</code> is for your own machine. In production a deploy step runs <code>jobs migrate</code> before the workers start.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;count-orders&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;server-database&quot;)]</code> are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li>Each database has its own package: <code>Acta.Postgres</code> with <code>UsePostgres</code>, <code>Acta.SqlServer</code> with <code>UseSqlServer</code>, <code>Acta.Sqlite</code> with <code>UseSqlite</code>. An application installs the one it runs on. <code>Acta.Postgres</code> also runs on CockroachDB and YugabyteDB, with no other registration; each needs settings of its own first, such as <code>READ COMMITTED</code> on CockroachDB: <a href="https://github.com/acta-dotnet/acta/blob/main/docs/operator-guide.md#provider-choice">Provider choice in the operator guide</a>.</li><li>Use PostgreSQL or SQL Server when more than one process will claim work from the same namespace. SQLite is an embedded store for one machine.</li><li><code>MigrateOnStartup = true</code> is for your own machine: a start creates a PostgreSQL or SQL Server database that is missing, then Acta's schema and tables in it. SQLite creates the file.</li><li>In production a deploy step runs <code>jobs migrate</code> before the workers start. The database must exist by then: <code>jobs migrate</code> creates Acta's schema and tables, never the database.</li></ul></section>
 <section class="step plain-step" id="check-yourself"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">The application moves from SQLite to PostgreSQL. Which lines change?</p><ol class="check-options"><li><button type="button">The handlers, because each database stores a job differently</button></li><li><button type="button">The <code>Use...</code> line and the package behind it</button></li><li><button type="button">Every <code>EnqueueAsync</code> call, which now needs a connection</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>The <code>Use...</code> line and the package behind it.</b> Handlers, enqueues and reads go through <code>IJobs</code> and <code>JobContext</code>, which are the same on every database.</p></details></div></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/712-server-database/server-database.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p></div>
@@ -138,19 +140,20 @@ Counted 3 orders for 2026-12</code></pre></figure>
         <ol>
             <li aria-current="page"><a href="/learn/712-server-database" data-id="712"><span class="rail-n">1</span>Run Acta on PostgreSQL or SQL Server</a></li>
             <li><a href="/learn/713-migrate-on-deploy" data-id="713"><span class="rail-n">2</span>Create Acta's tables from a deploy step</a></li>
-            <li><a href="/learn/701-enqueue-only" data-id="701"><span class="rail-n">3</span>Enqueue from a process that runs no worker</a></li>
-            <li><a href="/learn/703-namespaces-in-one-process" data-id="703"><span class="rail-n">4</span>Run two namespaces in one process</a></li>
-            <li><a href="/learn/706-sqlite-restart" data-id="706"><span class="rail-n">5</span>Restart a crashed app on SQLite and get its work back</a></li>
-            <li><a href="/learn/705-worker-crash-recovery" data-id="705"><span class="rail-n">6</span>Recover the work of a killed worker</a></li>
-            <li><a href="/learn/707-orleans-integration" data-id="707"><span class="rail-n">7</span>Integrate Acta with Orleans</a></li>
-            <li><a href="/learn/708-external-outbox" data-id="708"><span class="rail-n">8</span>Start a job from a transaction in another database</a></li>
-            <li><a href="/learn/709-job-in-another-database" data-id="709"><span class="rail-n">9</span>Start a job in another Acta database</a></li>
-            <li><a href="/learn/710-two-databases-one-api" data-id="710"><span class="rail-n">10</span>Reach two Acta databases through one API</a></li>
-            <li><a href="/learn/711-dashboard-without-database" data-id="711"><span class="rail-n">11</span>Run a dashboard with no database of its own</a></li>
-            <li><a href="/learn/502-job-versions" data-id="502"><span class="rail-n">12</span>Change a job's input without breaking the jobs already stored</a></li>
-            <li><a href="/learn/901-native-aot-json" data-id="901"><span class="rail-n">13</span>Give Acta a JSON context for Native AOT</a></li>
-            <li><a href="/learn/903-redis-wakeup" data-id="903"><span class="rail-n">14</span>Wake workers across processes with Redis</a></li>
-            <li><a href="/learn/904-worker-tuning" data-id="904"><span class="rail-n">15</span>Set how many jobs a worker runs at once</a></li>
+            <li><a href="/learn/714-job-retention" data-id="714"><span class="rail-n">3</span>Keep finished jobs for a set time</a></li>
+            <li><a href="/learn/701-enqueue-only" data-id="701"><span class="rail-n">4</span>Enqueue from a process that runs no worker</a></li>
+            <li><a href="/learn/703-namespaces-in-one-process" data-id="703"><span class="rail-n">5</span>Run two namespaces in one process</a></li>
+            <li><a href="/learn/706-sqlite-restart" data-id="706"><span class="rail-n">6</span>Restart a crashed app on SQLite and get its work back</a></li>
+            <li><a href="/learn/705-worker-crash-recovery" data-id="705"><span class="rail-n">7</span>Recover the work of a killed worker</a></li>
+            <li><a href="/learn/707-orleans-integration" data-id="707"><span class="rail-n">8</span>Integrate Acta with Orleans</a></li>
+            <li><a href="/learn/708-external-outbox" data-id="708"><span class="rail-n">9</span>Start a job from a transaction in another database</a></li>
+            <li><a href="/learn/709-job-in-another-database" data-id="709"><span class="rail-n">10</span>Start a job in another Acta database</a></li>
+            <li><a href="/learn/710-two-databases-one-api" data-id="710"><span class="rail-n">11</span>Reach two Acta databases through one API</a></li>
+            <li><a href="/learn/711-dashboard-without-database" data-id="711"><span class="rail-n">12</span>Run a dashboard with no database of its own</a></li>
+            <li><a href="/learn/502-job-versions" data-id="502"><span class="rail-n">13</span>Change a job's input without breaking the jobs already stored</a></li>
+            <li><a href="/learn/901-native-aot-json" data-id="901"><span class="rail-n">14</span>Give Acta a JSON context for Native AOT</a></li>
+            <li><a href="/learn/903-redis-wakeup" data-id="903"><span class="rail-n">15</span>Wake workers across processes with Redis</a></li>
+            <li><a href="/learn/904-worker-tuning" data-id="904"><span class="rail-n">16</span>Set how many jobs a worker runs at once</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="712" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><span></span><a href="/learn/713-migrate-on-deploy" rel="next" aria-label="Next: Create Acta's tables from a deploy step">Next</a></p>

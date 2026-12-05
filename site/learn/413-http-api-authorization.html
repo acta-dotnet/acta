@@ -134,7 +134,7 @@ POST /acta/api/v1/jobs -&gt; 201 Created
 /resume -&gt; 200 OK</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;sample-task&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;http-api-authorization&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SampleTask</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>sample-task-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>Each route carries its permission, and the OpenAPI document names it in <code>x-acta-permission</code>. Reads need <code>acta.read</code> once <code>RequirePermissions</code> is on.</li><li>The name in <code>[Job(&quot;sample-task&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;http-api-authorization&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>SampleTask</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>sample-task-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <details class="step lab-notes" id="notes"><summary>Notes on the program</summary>
 <p><code>RequirePermissions = true</code> makes Acta authorize every route of its HTTP API, reads included, against the host's policy named for the route's permission: <code>acta.read</code>, <code>acta.enqueue</code>, <code>acta.control</code>, or <code>acta.admin</code>, the constants of <code>ActaPermissions</code>. The host defines the four policies with <code>AddAuthorization</code>, each requiring a claim here. The host also owns authentication, and Acta ships none, so the program defines a header scheme of its own that believes the permission a caller names, which only a demo may do.</p>
 <p>The run calls the API in-process as callers holding one permission each and prints what the server answered:</p>
@@ -164,13 +164,17 @@ POST /acta/api/v1/jobs -&gt; 201 Created
             <li><a href="/learn/305-operator-cancel" data-id="305"><span class="rail-n">6</span>Cancel a running job from outside</a></li>
             <li><a href="/learn/309-operator-resume" data-id="309"><span class="rail-n">7</span>Pause and resume a job from outside</a></li>
             <li><a href="/learn/310-operator-restart" data-id="310"><span class="rail-n">8</span>Restart a failed job and keep its history</a></li>
-            <li><a href="/learn/410-http-api-controls" data-id="410"><span class="rail-n">9</span>Control jobs over HTTP</a></li>
-            <li aria-current="page"><a href="/learn/413-http-api-authorization" data-id="413"><span class="rail-n">10</span>Require permissions on the HTTP API</a></li>
-            <li><a href="/learn/414-dashboard-sign-in" data-id="414"><span class="rail-n">11</span>Put the dashboard behind your sign-in</a></li>
-            <li><a href="/learn/412-tenant-scope" data-id="412"><span class="rail-n">12</span>Record which tenant a job is for</a></li>
-            <li><a href="/learn/408-correlation-id" data-id="408"><span class="rail-n">13</span>Carry a correlation key from parent to child</a></li>
-            <li><a href="/learn/401-pipeline-behavior" data-id="401"><span class="rail-n">14</span>Wrap every handler in your own middleware</a></li>
-            <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">15</span>Choose how many events a job records</a></li>
+            <li><a href="/learn/314-fix-input-and-restart" data-id="314"><span class="rail-n">9</span>Fix a failed job's input and run it again</a></li>
+            <li><a href="/learn/418-override-job-policy" data-id="418"><span class="rail-n">10</span>Change a job's retry settings without a deploy</a></li>
+            <li><a href="/learn/419-suspend-namespace" data-id="419"><span class="rail-n">11</span>Hold new work out of a namespace during an incident</a></li>
+            <li><a href="/learn/410-http-api-controls" data-id="410"><span class="rail-n">12</span>Control jobs over HTTP</a></li>
+            <li aria-current="page"><a href="/learn/413-http-api-authorization" data-id="413"><span class="rail-n">13</span>Require permissions on the HTTP API</a></li>
+            <li><a href="/learn/414-dashboard-sign-in" data-id="414"><span class="rail-n">14</span>Put the dashboard behind your sign-in</a></li>
+            <li><a href="/learn/412-tenant-scope" data-id="412"><span class="rail-n">15</span>Record which tenant a job is for</a></li>
+            <li><a href="/learn/408-correlation-id" data-id="408"><span class="rail-n">16</span>Carry a correlation key from parent to child</a></li>
+            <li><a href="/learn/401-pipeline-behavior" data-id="401"><span class="rail-n">17</span>Wrap every handler in your own middleware</a></li>
+            <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">18</span>Choose how many events a job records</a></li>
+            <li><a href="/learn/417-metrics" data-id="417"><span class="rail-n">19</span>Read Acta's metrics</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="413" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/410-http-api-controls" rel="prev" aria-label="Previous: Control jobs over HTTP">Previous</a><a href="/learn/414-dashboard-sign-in" rel="next" aria-label="Next: Put the dashboard behind your sign-in">Next</a></p>

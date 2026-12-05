@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>How to deliver a webhook: retry while the receiver is down, stop when it refuses · Acta, durable execution for .NET</title>
+  <meta name="description" content="How to deliver a webhook: retry while the receiver is down, stop when it refuses with Acta, durable execution for .NET. A thrown exception is retried. DoNotRetry&lt;T&gt; names the exception that can never succeed, so a refusal ends the job at once and an outage keeps its retries." />
+  <link rel="canonical" href="https://useacta.net/learn/313-webhook-delivery" />
+  <meta name="theme-color" content="#0B0E15" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Acta for .NET" />
+  <meta property="og:title" content="How to deliver a webhook: retry while the receiver is down, stop when it refuses · Acta, durable execution for .NET" />
+  <meta property="og:description" content="How to deliver a webhook: retry while the receiver is down, stop when it refuses with Acta, durable execution for .NET. A thrown exception is retried. DoNotRetry&lt;T&gt; names the exception that can never succeed, so a refusal ends the job at once and an outage keeps its retries." />
+  <meta property="og:url" content="https://useacta.net/learn/313-webhook-delivery" />
+  <meta property="og:image" content="https://useacta.net/assets/social-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to deliver a webhook: retry while the receiver is down, stop when it refuses","description":"How to deliver a webhook: retry while the receiver is down, stop when it refuses with Acta, durable execution for .NET. A thrown exception is retried. DoNotRetry\u003cT> names the exception that can never succeed, so a refusal ends the job at once and an outage keeps its retries.","url":"https://useacta.net/learn/313-webhook-delivery","inLanguage":"en","articleSection":"Decide what happens when work fails","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Decide what happens when work fails","item":"https://useacta.net/learn#s-failure"},{"@type":"ListItem","position":3,"name":"How to deliver a webhook: retry while the receiver is down, stop when it refuses","item":"https://useacta.net/learn/313-webhook-delivery"}]}</script>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/313-webhook-delivery.md" title="This page as Markdown" />
+  <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <style>
+    /* Self-hosted latin subsets of the three families, preloaded and served immutable (see _headers),
+       so a reload paints them from cache with no swap and a first visit swaps them in as they land.
+       Fraunces and Plex Sans are variable files. */
+    @font-face { font-family: "Fraunces"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(/assets/fonts/fraunces-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "Fraunces"; font-style: italic; font-weight: 400 500; font-display: swap; src: url(/assets/fonts/fraunces-italic-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(/assets/fonts/ibm-plex-sans-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url(/assets/fonts/ibm-plex-mono-400-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url(/assets/fonts/ibm-plex-mono-500-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  </style>
+  <link rel="stylesheet" href="/assets/site.css" />
+  <link rel="stylesheet" href="/assets/learn.css" />
+  <script src="/assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <div class="chrome">
+    <div class="wrap chrome-inner">
+    <a class="brand site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
+    <span class="meta">Durable execution for .NET</span>
+    <nav aria-label="Primary links">
+      <a href="/start">Start</a>
+      <a href="/capabilities">Capabilities</a>
+      <a href="/benchmark">Benchmark</a>
+      <a href="/learn" aria-current="page">Learn</a>
+      <a href="/hosting">Hosting</a>
+      <a href="/choosing">Choosing</a>
+      <a href="https://github.com/acta-dotnet/acta" class="gh" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
+    </nav>
+    <span class="header-appearance" data-theme-controls></span>
+    </div>
+  </div>
+
+
+  <main id="content">
+    <header class="wrap page-head howto-head">
+      <div class="howto-top">
+        <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-failure">decide what happens when work fails</a></p>
+        <form class="howto-find" action="/learn" role="search">
+          <label for="find">How do I</label>
+          <input id="find" name="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="find another how-to" />
+        </form>
+      </div>
+      <h1>How to deliver a webhook: retry while the receiver is down, stop when it refuses</h1>
+      <p class="lede">A thrown exception is retried. <code>DoNotRetry&lt;T&gt;</code> names the exception that can never succeed, so a refusal ends the job at once and an outage keeps its retries.</p>
+      <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>
+      <div class="howto-meta">
+        <span class="status checked">Checked every release</span>
+        <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/300-failure-and-recovery/313-webhook-delivery"><code>learn/300-failure-and-recovery/313-webhook-delivery</code></a>
+      </div>
+    </header>
+    <div class="wrap howto-body">
+      <article class="howto">
+<p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Throw one exception for a refusal and another for an outage</h2>
+<p>A receiver that answers 4xx has read the request and said no: sending it again changes nothing. 408 and 429 are the two that ask for another try. Everything else, a 5xx or no answer at all, leaves as the <code>HttpRequestException</code> that <code>EnsureSuccessStatusCode</code> and <code>PostAsync</code> throw, and the job's five attempts cover it.</p>
+<figure class="listing"><figcaption><span class="file">webhook-delivery.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy webhook-delivery.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> DeliverWebhookJob(HttpClient http)
+{
+<span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;deliver-webhook&quot;</span>, <span class="st" data-st="max-attempts" tabindex="0">MaxAttempts = 5</span>, <span class="st" data-st="backoff" tabindex="0">Backoff = <span class="s">&quot;1s&quot;</span></span>)]</span></span>
+<span class="hl">    <span class="k">public</span> <span class="k">async</span> Task Handle(DeliverWebhook hook, CancellationToken ct)</span>
+<span class="hl">    {</span>
+<span class="hl">        <span class="k">using</span> <span class="k">var</span> response = <span class="k">await</span> http.PostAsync(hook.Url, <span class="k">new</span> StringContent(hook.Body), ct);</span>
+<span class="hl">        <span class="k">if</span> ((<span class="k">int</span>)response.StatusCode <span class="k">is</span> &gt;= 400 and &lt; 500 and <span class="k">not</span> 408 and <span class="k">not</span> 429)</span>
+<span class="hl">        {</span>
+<span class="hl">            <span class="k">throw</span> <span class="k">new</span> WebhookRefused(<span class="s">$&quot;{hook.Url} answered {(int)response.StatusCode}&quot;</span>);</span>
+<span class="hl">        }</span>
+<span class="hl">        response.EnsureSuccessStatusCode();</span>
+<span class="hl">        Console.WriteLine(<span class="s">$&quot;Delivered to {hook.Url}&quot;</span>);</span>
+<span class="hl">    }</span>
+}</code></pre></figure>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Name the exception that is never retried</h2>
+<p>Acta retries every exception it has no reason to call final: only the application knows that a type can never succeed. This line says it once, for every job in the app, and a type derived from <code>WebhookRefused</code> counts too.</p>
+<figure class="listing"><figcaption><span class="file">webhook-delivery.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy webhook-delivery.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
+
+builder.Services.UseActa(j =&gt;
+{
+    j.UseLocalDatabase(builder.Configuration);
+<span class="hl">    j.DoNotRetry&lt;WebhookRefused&gt;();</span>
+    j.AddWorker&lt;WebhookDeliveryJobs&gt;();
+});
+builder.Services.AddSingleton(<span class="k">new</span> HttpClient(<span class="k">new</span> FakeReceiver()));
+
+<span class="c">// Quiet the framework's failure logging; both jobs fail on purpose.</span>
+builder.Logging.AddFilter(<span class="s">&quot;Acta&quot;</span>, LogLevel.Error);</code></pre></figure>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Run it and check the output</h2>
+<p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/300-failure-and-recovery/313-webhook-delivery</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">shop.example: Succeeded on execution 3
+old-shop.example: Failed on execution 1, never retried</code></pre></figure>
+<p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;deliver-webhook&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;webhook-delivery&quot;)]</code> are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li>Every exception Acta has no reason to call final is retried, your own validation error included. <code>DoNotRetry&lt;T&gt;()</code> declares a type that is final, once, where the app is wired.</li><li>A declared type, and every type derived from it, ends the job as Failed on the attempt that threw it. Only the thrown exception is matched, never one it wraps.</li><li>Two cases are left to the retries all the same. An attempt whose token was already cancelled, by its timeout or a lost lease, can surface as any exception, so it is retried. And a scheduled job on <code>Permanent</code> delivery fails that one firing and goes back to <code>Idle</code>.</li><li><code>ctx.FailAsync</code> is the way to end one job from inside its handler for a reason no exception type carries.</li><li>The exception's message is stored as the failure message and shown on the dashboard and in alerts, so keep secrets and personal data out of it.</li></ul></section>
+<section class="step plain-step" id="check-yourself"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">The handler catches the refusal and throws <code>new InvalidOperationException(&quot;delivery failed&quot;, refused)</code>. <code>DoNotRetry&lt;WebhookRefused&gt;()</code> is still declared. What does the job do?</p><ol class="check-options"><li><button type="button">It fails at once: the refusal is inside the exception</button></li><li><button type="button">It is retried until its attempts run out</button></li><li><button type="button">It succeeds, because the refusal was caught</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>It is retried until its attempts run out.</b> Only the thrown exception is matched, never one it wraps, and <code>InvalidOperationException</code> is not declared.</p></details></div></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/300-failure-and-recovery/313-webhook-delivery/webhook-delivery.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p>
+<p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/302-cancel-job">How to cancel a job from inside its handler</a><span>Decide what happens when work fails</span></li></ul></section>
+      </article>
+      <nav class="howto-rail" aria-label="This section">
+        <p class="rail-head"><a href="/learn#s-failure">Decide what happens when work fails</a></p>
+        <ol>
+            <li><a href="/learn/016-max-attempts" data-id="016"><span class="rail-n">1</span>Limit how many times a job retries</a></li>
+            <li><a href="/learn/312-backoff-curve" data-id="312"><span class="rail-n">2</span>Set how long a job waits between retries</a></li>
+            <li><a href="/learn/301-fail-job" data-id="301"><span class="rail-n">3</span>Fail a job for good, with no retry</a></li>
+            <li aria-current="page"><a href="/learn/313-webhook-delivery" data-id="313"><span class="rail-n">4</span>Deliver a webhook: retry while the receiver is down, stop when it refuses</a></li>
+            <li><a href="/learn/302-cancel-job" data-id="302"><span class="rail-n">5</span>Cancel a job from inside its handler</a></li>
+            <li><a href="/learn/303-pause-job" data-id="303"><span class="rail-n">6</span>Pause a job from inside its handler</a></li>
+            <li><a href="/learn/304-execution-timeout" data-id="304"><span class="rail-n">7</span>Cut off an attempt that runs too long</a></li>
+            <li><a href="/learn/008-cancellation-token" data-id="008"><span class="rail-n">8</span>Stop cleanly when a job is cancelled</a></li>
+            <li><a href="/learn/307-deadline-strict" data-id="307"><span class="rail-n">9</span>Drop a job that is past its deadline</a></li>
+            <li><a href="/learn/308-deadline-advisory" data-id="308"><span class="rail-n">10</span>Run an overdue job in a reduced mode</a></li>
+        </ol>
+        <button class="button done-toggle" type="button" data-done-toggle="313" aria-pressed="false">Mark as done</button>
+        <p class="rail-turn"><a href="/learn/301-fail-job" rel="prev" aria-label="Previous: Fail a job for good, with no retry">Previous</a><a href="/learn/302-cancel-job" rel="next" aria-label="Next: Cancel a job from inside its handler">Next</a></p>
+      </nav>
+    </div>
+    <section class="wrap newcomer" aria-labelledby="newcomer-title">
+      <h2 id="newcomer-title">New to Acta?</h2>
+      <p class="lede">Acta is durable execution for .NET: workflows and jobs that survive restarts, as a library inside your application with its durable state in your SQL database.</p>
+      <div class="actions">
+        <a class="button primary" href="/start">Run your first durable job in five minutes</a>
+        <a class="button" href="/learn">See every how-to</a>
+        <a class="button" href="/capabilities">Everything Acta does</a>
+      </div>
+    </section>
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="footer-grid">
+          <div class="footer-about">
+            <a class="site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
+            <p>Durable execution for .NET.</p>
+            <p>A library inside your application.<br />Durable state in your SQL database.</p>
+            <p class="footer-license">Apache-2.0 · built in the open</p>
+          </div>
+          <nav aria-label="Explore">
+            <p class="footer-head">Explore</p>
+            <a href="/how-it-works">How Acta works</a>
+            <a href="/capabilities">Capabilities</a>
+            <a href="/engine">Inside one worker</a>
+            <a href="/fleet">Workers and recovery</a>
+            <a href="/gates">Order and limits</a>
+            <a href="/benchmark">Benchmark and evidence</a>
+            <a href="/choosing">Choosing Acta</a>
+          </nav>
+          <nav aria-label="Build">
+            <p class="footer-head">Build</p>
+            <a href="/start">Get started</a>
+            <a href="/learn">Learn Acta</a>
+            <a href="/hosting">Hosting</a>
+            <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
+            <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
+            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
+            <a href="/llms.txt">llms.txt for coding agents</a>
+          </nav>
+          <div class="footer-release">
+            <p class="footer-head">Release</p>
+            <p class="footer-version"><span class="release-dot" aria-hidden="true"></span><a href="https://github.com/acta-dotnet/acta/releases">1.0.0-rc.15 <span aria-hidden="true">↗</span></a><span>a release candidate</span></p>
+            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
+            <a href="/support">Support Acta</a>
+            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
+            <a href="https://github.com/acta-dotnet/acta">Source on GitHub <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <p>Created and maintained by <a href="https://www.linkedin.com/in/marko-voncina">Marko Vončina</a></p>
+          <span data-theme-controls></span>
+        </div>
+      </div>
+    </footer>
+  </main>
+  <p class="sr-only" id="copy-status" aria-live="polite"></p>
+  <script src="/assets/learn.js"></script>
+</body>
+</html>

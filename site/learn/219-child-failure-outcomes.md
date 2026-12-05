@@ -102,7 +102,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 - A failed child carries the message it failed with in `FailureMessage`.
 - `ThrowIfAnyFailed()` fails the parent at once, with no retry: a retry would find the same failed child. To recover, restart the child, then the parent.
 - `"process"`, `"alpha"` and `"beta"` are how each parent finds the children it already started. A renamed child is new work.
-- A parent and its children are each stored under their own job name. The name in each `[Job(...)]`, such as `[Job("run-map-soft")]`,, and the namespace in `[assembly: JobNamespace("child-failure-outcomes")]`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
+- A parent and its children are each stored under their own job name. The name in each `[Job(...)]`, such as `[Job("run-map-soft")]`, and the namespace in `[assembly: JobNamespace("child-failure-outcomes")]`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `MapReport` is stored with each job as its result. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `run-map-soft-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/219-child-failure-outcomes/child-failure-outcomes.cs)
@@ -113,4 +113,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to start a child job in another namespace](/learn/704-cross-namespace-child.md)
+- [How to fan out to child jobs with Map or WaitChildren](/learn/215-map-wait-children.md)

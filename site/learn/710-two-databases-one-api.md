@@ -30,7 +30,7 @@ configure?.Invoke(j);
 
 ## 2. Reach the other database by its API
 
-`us` starts first, because `eu` needs its address. The `AddLedger` line gives `eu` the API of the database named `us`; `eu` never opens that database.
+`us` starts first, because `eu` needs its address. The `AddLedger` line gives `eu` the API of the database named `us`; `eu` never opens that database. `StartAsync` is this program's helper that builds and starts one app on its own database.
 
 The lines that matter:
 

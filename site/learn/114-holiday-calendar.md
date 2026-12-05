@@ -37,7 +37,7 @@ public static class Definitions
 
 ## 2. Preview the draft, then publish it
 
-The preview answers the draft's next occurrences from any instant, in the zone you name. This one starts on the Friday before a Monday holiday. When the list changes, save the new definition and publish it again: every schedule that names the calendar follows the new version.
+The preview answers the draft's next occurrences from any instant, in the zone you name. They come back in UTC, and `Local` writes each in Ljubljana time. This one starts on the Friday before a Monday holiday. When the list changes, save the new definition and publish it again: every schedule that names the calendar follows the new version.
 
 The lines that matter:
 
@@ -89,7 +89,7 @@ public sealed class DailyReportJob
 {
     [Job("daily-report")]
     [Schedule("working-days-at-eight", Calendar = "working-days", TimeZoneId = "Europe/Ljubljana")]
-    public Task Handle(DailyReport input, CancellationToken ct)
+    public Task Handle(CancellationToken ct)
     {
         Console.WriteLine($"{DateTime.UtcNow:yyyy-MM-dd} sent the daily report");
         return Task.CompletedTask;
@@ -118,6 +118,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
+- A `daily-local-time` calendar fires at its `times` on its `days`, every day when none are given, minus its `excludedDates`.
 - A job on a schedule runs across every deploy, for as long as the application lives. The name in `[Job("daily-report")]` and the namespace in `[assembly: JobNamespace("reports")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/114-holiday-calendar/holiday-calendar.cs)

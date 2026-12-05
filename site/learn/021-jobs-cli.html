@@ -111,7 +111,7 @@
 | suspended</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The command runs against the app's own database and exits without starting a worker. Code before <code>app.Run</code> still runs, so guard host-only startup work with <code>if (!args.Contains(&quot;jobs&quot;))</code>.</li><li>Start with <code>explain</code> for anything stuck, waiting, or failed.</li><li><code>&quot;legal-approval&quot;</code> names the signal a review waits on, and the command line raises it by that name. A renamed signal is a different signal, so let the waiting jobs finish before you rename it.</li><li>A job that waits for a signal or a timer can stay stored for days. The name in <code>[Job(&quot;review-document&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;jobs-cli&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ReviewDocument</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>review-document-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The command runs against the app's own database and exits without starting a worker. Code before the host starts still runs under a command, so keep startup work in an <code>IHostedService</code> registered after <code>UseActa</code>, which a command exits before.</li><li>Start with <code>explain</code> for anything stuck, waiting, or failed.</li><li><code>&quot;legal-approval&quot;</code> names the signal a review waits on, and the command line raises it by that name. A renamed signal is a different signal, so let the waiting jobs finish before you rename it.</li><li>A job that waits for a signal or a timer can stay stored for days. The name in <code>[Job(&quot;review-document&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;jobs-cli&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ReviewDocument</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>review-document-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <details class="step lab-notes" id="notes"><summary>The lab behind it: the worker binary is its own admin tool</summary>
 <p>This program is an Engineering Lab: beside the how-to it prints the rows that show what happened, and its notes weigh the design against the alternatives.</p>
 <h3>The problem</h3>
@@ -156,13 +156,17 @@ dotnet run --project learn/000-fundamentals/021-jobs-cli -- jobs debug &lt;job-r
             <li><a href="/learn/305-operator-cancel" data-id="305"><span class="rail-n">6</span>Cancel a running job from outside</a></li>
             <li><a href="/learn/309-operator-resume" data-id="309"><span class="rail-n">7</span>Pause and resume a job from outside</a></li>
             <li><a href="/learn/310-operator-restart" data-id="310"><span class="rail-n">8</span>Restart a failed job and keep its history</a></li>
-            <li><a href="/learn/410-http-api-controls" data-id="410"><span class="rail-n">9</span>Control jobs over HTTP</a></li>
-            <li><a href="/learn/413-http-api-authorization" data-id="413"><span class="rail-n">10</span>Require permissions on the HTTP API</a></li>
-            <li><a href="/learn/414-dashboard-sign-in" data-id="414"><span class="rail-n">11</span>Put the dashboard behind your sign-in</a></li>
-            <li><a href="/learn/412-tenant-scope" data-id="412"><span class="rail-n">12</span>Record which tenant a job is for</a></li>
-            <li><a href="/learn/408-correlation-id" data-id="408"><span class="rail-n">13</span>Carry a correlation key from parent to child</a></li>
-            <li><a href="/learn/401-pipeline-behavior" data-id="401"><span class="rail-n">14</span>Wrap every handler in your own middleware</a></li>
-            <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">15</span>Choose how many events a job records</a></li>
+            <li><a href="/learn/314-fix-input-and-restart" data-id="314"><span class="rail-n">9</span>Fix a failed job's input and run it again</a></li>
+            <li><a href="/learn/418-override-job-policy" data-id="418"><span class="rail-n">10</span>Change a job's retry settings without a deploy</a></li>
+            <li><a href="/learn/419-suspend-namespace" data-id="419"><span class="rail-n">11</span>Hold new work out of a namespace during an incident</a></li>
+            <li><a href="/learn/410-http-api-controls" data-id="410"><span class="rail-n">12</span>Control jobs over HTTP</a></li>
+            <li><a href="/learn/413-http-api-authorization" data-id="413"><span class="rail-n">13</span>Require permissions on the HTTP API</a></li>
+            <li><a href="/learn/414-dashboard-sign-in" data-id="414"><span class="rail-n">14</span>Put the dashboard behind your sign-in</a></li>
+            <li><a href="/learn/412-tenant-scope" data-id="412"><span class="rail-n">15</span>Record which tenant a job is for</a></li>
+            <li><a href="/learn/408-correlation-id" data-id="408"><span class="rail-n">16</span>Carry a correlation key from parent to child</a></li>
+            <li><a href="/learn/401-pipeline-behavior" data-id="401"><span class="rail-n">17</span>Wrap every handler in your own middleware</a></li>
+            <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">18</span>Choose how many events a job records</a></li>
+            <li><a href="/learn/417-metrics" data-id="417"><span class="rail-n">19</span>Read Acta's metrics</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="021" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><span></span><a href="/learn/022-dashboard" rel="next" aria-label="Next: See your jobs in the dashboard">Next</a></p>

@@ -143,10 +143,8 @@ await host.StopAsync();
 
 static async Task<JobRef> SlotRefAsync(ISchedules schedules)
 {
-    var schedule = (await schedules.ListAsync(new ListSchedulesQuery(JobNamespace: jobNamespace, JobName: jobName))).Items.Single(s =>
-        s.ScheduleName == scheduleName
-    );
-    return schedule.JobRef!.Value;
+    var schedule = await schedules.GetAsync(new ScheduleLookup(jobNamespace, jobName, scheduleName));
+    return schedule!.JobRef!.Value;
 }
 
 static async Task<long> SlotIdAsync(IJobs jobs, ISchedules schedules) => (await jobs.GetIdAsync(await SlotRefAsync(schedules)))!.JobId;

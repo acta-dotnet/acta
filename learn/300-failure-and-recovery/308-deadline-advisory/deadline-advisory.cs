@@ -21,20 +21,15 @@ await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-// Same timing as 307 (2s deadline, first run held 4s), so the job is overdue when the handler starts.
+// Same timing as 307 (2s deadline, first execution held 4s), so the job is overdue when the handler starts.
 // An Advisory deadline never auto-terminates: the handler runs anyway and decides what to do.
 var handle = await jobs.ScheduleAsync(new GenerateReport("q3"), TimeSpan.FromSeconds(4));
-Console.WriteLine($"[{DateTime.UtcNow:HH:mm:ss}] enqueued; 2s deadline, but the first run is held 4s.");
+Console.WriteLine($"[{DateTime.UtcNow:HH:mm:ss}] enqueued; 2s deadline, but the first execution is held 4s.");
 
-GetJobResponse? snapshot;
-do
-{
-    await Task.Delay(500);
-    snapshot = await jobs.GetAsync(handle);
-} while (snapshot is null or { Status: not (JobStatusCode.Succeeded or JobStatusCode.Failed or JobStatusCode.Cancelled) });
+var outcome = await handle.WaitAsync();
 
 // Done: the handler ran past the deadline and chose the reduced path itself.
-Console.WriteLine($"[{DateTime.UtcNow:HH:mm:ss}] status={snapshot.Status}");
+Console.WriteLine($"[{DateTime.UtcNow:HH:mm:ss}] status={outcome.Status}");
 
 await host.StopAsync();
 
@@ -48,15 +43,16 @@ namespace Acta.Learn.DeadlineAdvisory
         // Advisory makes the deadline informational: unlike Strict (307), the engine never cancels an
         // overdue job. The handler reads ctx.IsOverdue (and ctx.TimeUntilDeadline) and degrades on its
         // own; here it emits a quick summary instead of the expensive full report when it is late. To show an
-        // overdue job the program holds the first run past the deadline, as 307 does.
+        // overdue job the program holds the first execution past the deadline, as 307 does.
         [Job("generate-report", Deadline = "2s", DeadlineBehavior = DeadlineBehaviorCode.Advisory)]
         // learn: end
         public static async Task Handle(GenerateReport input, JobContext ctx, CancellationToken ct)
         {
             // learn: 2. Ask whether the job is overdue, and do less when it is
+            // `TimeUntilDeadline` is the time left, and negative once the deadline has passed.
             if (ctx.IsOverdue)
             {
-                Console.WriteLine($"[{ctx.JobRef}] running late by {ctx.TimeUntilDeadline}; emitting a quick {input.Quarter} summary.");
+                Console.WriteLine($"[{ctx.JobRef}] {-ctx.TimeUntilDeadline} past the deadline; emitting a quick {input.Quarter} summary.");
                 return;
             }
             // learn: end

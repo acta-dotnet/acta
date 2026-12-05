@@ -81,10 +81,7 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Leave MigrateOnStartup off</h2>
 <p>Without the option a start changes nothing in the database: it checks that Acta's tables and this build's jobs are there, and refuses to start when they are not. The login the workers run under then needs no right to create or alter a table.</p>
-<figure class="listing"><figcaption><span class="file">migrate-on-deploy.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy migrate-on-deploy.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
-<span class="k">var</span> file = Path.Combine(Path.GetTempPath(), <span class="s">&quot;acta-migrate-on-deploy.db&quot;</span>);
-
-builder.Services.UseActa(j =&gt;
+<figure class="listing"><figcaption><span class="file">migrate-on-deploy.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy migrate-on-deploy.cs">Copy</button></figcaption><pre><code class="language-csharp">builder.Services.UseActa(j =&gt;
 {
 <span class="hl">    j.UseSqlite(<span class="s">$&quot;Data Source={file}&quot;</span>);</span>
     j.AddWorker&lt;MigrateOnDeployJobs&gt;();
@@ -93,19 +90,21 @@ builder.Services.UseActa(j =&gt;
 <span class="k">using</span> <span class="k">var</span> host = builder.Build();</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Run the app's own binary with jobs migrate</h2>
-<p><code>jobs migrate</code> runs the app with its own <code>Use...</code> line, so it reaches the database the workers use. It applies Acta's migrations, deploys the app's jobs, and exits before any worker starts: exit code 0 says the database is ready for this build. A pipeline runs it as its own step, before the new build starts and with the login that may create tables. This program plays the pipeline and runs itself.</p>
+<p><code>jobs migrate</code> runs the app with its own <code>Use...</code> line, so it reaches the database the workers use. It applies Acta's migrations, deploys the app's jobs, and exits before any worker starts: exit code 0 says the database is ready for this build. A pipeline runs it as its own step, before the new build starts and with the login that may create tables. This program plays the pipeline: <code>StartSelf</code> starts this same binary with those arguments.</p>
 <figure class="listing"><figcaption><span class="file">migrate-on-deploy.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy migrate-on-deploy.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">using</span> <span class="k">var</span> host = builder.Build();
 
 <span class="k">if</span> (args.Length == 0)
 {
-<span class="hl">    <span class="k">using</span> <span class="k">var</span> migrate = Process.Start(Environment.ProcessPath!, [<span class="s">&quot;jobs&quot;</span>, <span class="s">&quot;migrate&quot;</span>]);</span>
+<span class="hl">    <span class="k">using</span> <span class="k">var</span> migrate = StartSelf(<span class="s">&quot;jobs&quot;</span>, <span class="s">&quot;migrate&quot;</span>);</span>
 <span class="hl">    <span class="k">await</span> migrate.WaitForExitAsync();</span>
 <span class="hl">    Console.WriteLine(<span class="s">$&quot;jobs migrate exited with {migrate.ExitCode}&quot;</span>);</span>
-}
 
-<span class="k">await</span> host.StartAsync();
-
-<span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();</code></pre></figure>
+    <span class="c">// A pipeline stops at a step that fails, and so does this program.</span>
+    <span class="k">if</span> (migrate.ExitCode != 0)
+    {
+        <span class="k">return</span>;
+    }
+}</code></pre></figure>
 </section>
 <section class="step" id="step-3"><h2><span class="step-n">3</span>The job it acts on</h2>
 <figure class="listing"><figcaption><span class="file">migrate-on-deploy.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy migrate-on-deploy.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> SendReceiptJob
@@ -127,29 +126,30 @@ send-receipt is Succeeded.</code></pre></figure>
 <section class="step plain-step" id="check-yourself"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">A deploy pipeline calls <code>PostgresMigrations.ApplyAsync</code> from its own tool and then starts the new build. What happens?</p><ol class="check-options"><li><button type="button">The workers start and run jobs: the tables are all a worker needs</button></li><li><button type="button">The workers refuse to start, and the message names <code>jobs deploy</code></button></li><li><button type="button">The workers start and deploy their jobs themselves</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>The workers refuse to start, and the message names <code>jobs deploy</code>.</b> <code>ApplyAsync</code> creates Acta's tables and nothing else. A worker start writes no job definition; <code>jobs migrate</code> or <code>jobs deploy</code> does, and <code>jobs migrate</code> does both halves in one step.</p></details></div></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/713-migrate-on-deploy/migrate-on-deploy.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p></div>
-<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/701-enqueue-only">How to enqueue from a process that runs no worker</a><span>Deploy and scale</span></li></ul></section>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/714-job-retention">How to keep finished jobs for a set time</a><span>Deploy and scale</span></li></ul></section>
       </article>
       <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-deploy">Deploy and scale</a></p>
         <ol>
             <li><a href="/learn/712-server-database" data-id="712"><span class="rail-n">1</span>Run Acta on PostgreSQL or SQL Server</a></li>
             <li aria-current="page"><a href="/learn/713-migrate-on-deploy" data-id="713"><span class="rail-n">2</span>Create Acta's tables from a deploy step</a></li>
-            <li><a href="/learn/701-enqueue-only" data-id="701"><span class="rail-n">3</span>Enqueue from a process that runs no worker</a></li>
-            <li><a href="/learn/703-namespaces-in-one-process" data-id="703"><span class="rail-n">4</span>Run two namespaces in one process</a></li>
-            <li><a href="/learn/706-sqlite-restart" data-id="706"><span class="rail-n">5</span>Restart a crashed app on SQLite and get its work back</a></li>
-            <li><a href="/learn/705-worker-crash-recovery" data-id="705"><span class="rail-n">6</span>Recover the work of a killed worker</a></li>
-            <li><a href="/learn/707-orleans-integration" data-id="707"><span class="rail-n">7</span>Integrate Acta with Orleans</a></li>
-            <li><a href="/learn/708-external-outbox" data-id="708"><span class="rail-n">8</span>Start a job from a transaction in another database</a></li>
-            <li><a href="/learn/709-job-in-another-database" data-id="709"><span class="rail-n">9</span>Start a job in another Acta database</a></li>
-            <li><a href="/learn/710-two-databases-one-api" data-id="710"><span class="rail-n">10</span>Reach two Acta databases through one API</a></li>
-            <li><a href="/learn/711-dashboard-without-database" data-id="711"><span class="rail-n">11</span>Run a dashboard with no database of its own</a></li>
-            <li><a href="/learn/502-job-versions" data-id="502"><span class="rail-n">12</span>Change a job's input without breaking the jobs already stored</a></li>
-            <li><a href="/learn/901-native-aot-json" data-id="901"><span class="rail-n">13</span>Give Acta a JSON context for Native AOT</a></li>
-            <li><a href="/learn/903-redis-wakeup" data-id="903"><span class="rail-n">14</span>Wake workers across processes with Redis</a></li>
-            <li><a href="/learn/904-worker-tuning" data-id="904"><span class="rail-n">15</span>Set how many jobs a worker runs at once</a></li>
+            <li><a href="/learn/714-job-retention" data-id="714"><span class="rail-n">3</span>Keep finished jobs for a set time</a></li>
+            <li><a href="/learn/701-enqueue-only" data-id="701"><span class="rail-n">4</span>Enqueue from a process that runs no worker</a></li>
+            <li><a href="/learn/703-namespaces-in-one-process" data-id="703"><span class="rail-n">5</span>Run two namespaces in one process</a></li>
+            <li><a href="/learn/706-sqlite-restart" data-id="706"><span class="rail-n">6</span>Restart a crashed app on SQLite and get its work back</a></li>
+            <li><a href="/learn/705-worker-crash-recovery" data-id="705"><span class="rail-n">7</span>Recover the work of a killed worker</a></li>
+            <li><a href="/learn/707-orleans-integration" data-id="707"><span class="rail-n">8</span>Integrate Acta with Orleans</a></li>
+            <li><a href="/learn/708-external-outbox" data-id="708"><span class="rail-n">9</span>Start a job from a transaction in another database</a></li>
+            <li><a href="/learn/709-job-in-another-database" data-id="709"><span class="rail-n">10</span>Start a job in another Acta database</a></li>
+            <li><a href="/learn/710-two-databases-one-api" data-id="710"><span class="rail-n">11</span>Reach two Acta databases through one API</a></li>
+            <li><a href="/learn/711-dashboard-without-database" data-id="711"><span class="rail-n">12</span>Run a dashboard with no database of its own</a></li>
+            <li><a href="/learn/502-job-versions" data-id="502"><span class="rail-n">13</span>Change a job's input without breaking the jobs already stored</a></li>
+            <li><a href="/learn/901-native-aot-json" data-id="901"><span class="rail-n">14</span>Give Acta a JSON context for Native AOT</a></li>
+            <li><a href="/learn/903-redis-wakeup" data-id="903"><span class="rail-n">15</span>Wake workers across processes with Redis</a></li>
+            <li><a href="/learn/904-worker-tuning" data-id="904"><span class="rail-n">16</span>Set how many jobs a worker runs at once</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="713" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/712-server-database" rel="prev" aria-label="Previous: Run Acta on PostgreSQL or SQL Server">Previous</a><a href="/learn/701-enqueue-only" rel="next" aria-label="Next: Enqueue from a process that runs no worker">Next</a></p>
+        <p class="rail-turn"><a href="/learn/712-server-database" rel="prev" aria-label="Previous: Run Acta on PostgreSQL or SQL Server">Previous</a><a href="/learn/714-job-retention" rel="next" aria-label="Next: Keep finished jobs for a set time">Next</a></p>
       </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">

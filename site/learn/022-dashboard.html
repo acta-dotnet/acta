@@ -130,7 +130,7 @@ Dashboard: http://127.0.0.1:</code></pre></figure>
 <p>Run with <code>--all-columns</code> to execute the visible <code>SELECT *</code> Explore query first. The default Notice queries select the fields that prove the lesson, and the text below explains their meaning.</p>
 <p>The startup query shows the same <code>jobs_view</code> states rendered by the UI. Explore events, schedules, workers, alerts, lineage, and explanations in the dashboard. These curated surfaces are for operations; the internal storage tables are not a public compatibility contract.</p>
 <h3>Break it</h3>
-<p>Try a mutation while controls are disabled, then opt in and repeat it confirmed, with the header <code>X-Acta-Control: true</code>, a JSON content type, or a Bearer authorization header, or through the UI flow; a body member the endpoint does not take answers 400. The surface is local-only: a request must come from loopback and name the host as <code>localhost</code> or an IP address, so browse to <code>localhost</code>, not the machine name. Binding beyond localhost exposes nothing by itself; serving remote callers takes <code>LocalOnly = false</code> plus host authorization through <code>ConfigureEndpoints</code>, so try it only in a deliberately secured test environment.</p>
+<p>Try a mutation while controls are disabled, then opt in and repeat it confirmed, with the header <code>X-Acta-Control: true</code>, a JSON content type, or a Bearer authorization header, or through the UI flow; a body member the endpoint does not take answers 400. The surface is local-only: a request must come from loopback and name the host as <code>localhost</code> or an IP address, so browse to <code>localhost</code>, not the machine name. Binding beyond localhost exposes nothing by itself; serving remote callers takes <code>LocalOnly = false</code> plus <code>RequirePermissions</code> and the host's policies for it: <a href="/learn/414-dashboard-sign-in">Put the dashboard behind your sign-in</a>.</p>
 <h3>When not to use</h3>
 <p>Use a centralized operations product when one UI must span many deployments, databases, or trust zones. Build a custom UI when operators need domain-specific workflows rather than generic job controls.</p>
 <h3>Source trail</h3>
@@ -152,13 +152,17 @@ Dashboard: http://127.0.0.1:</code></pre></figure>
             <li><a href="/learn/305-operator-cancel" data-id="305"><span class="rail-n">6</span>Cancel a running job from outside</a></li>
             <li><a href="/learn/309-operator-resume" data-id="309"><span class="rail-n">7</span>Pause and resume a job from outside</a></li>
             <li><a href="/learn/310-operator-restart" data-id="310"><span class="rail-n">8</span>Restart a failed job and keep its history</a></li>
-            <li><a href="/learn/410-http-api-controls" data-id="410"><span class="rail-n">9</span>Control jobs over HTTP</a></li>
-            <li><a href="/learn/413-http-api-authorization" data-id="413"><span class="rail-n">10</span>Require permissions on the HTTP API</a></li>
-            <li><a href="/learn/414-dashboard-sign-in" data-id="414"><span class="rail-n">11</span>Put the dashboard behind your sign-in</a></li>
-            <li><a href="/learn/412-tenant-scope" data-id="412"><span class="rail-n">12</span>Record which tenant a job is for</a></li>
-            <li><a href="/learn/408-correlation-id" data-id="408"><span class="rail-n">13</span>Carry a correlation key from parent to child</a></li>
-            <li><a href="/learn/401-pipeline-behavior" data-id="401"><span class="rail-n">14</span>Wrap every handler in your own middleware</a></li>
-            <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">15</span>Choose how many events a job records</a></li>
+            <li><a href="/learn/314-fix-input-and-restart" data-id="314"><span class="rail-n">9</span>Fix a failed job's input and run it again</a></li>
+            <li><a href="/learn/418-override-job-policy" data-id="418"><span class="rail-n">10</span>Change a job's retry settings without a deploy</a></li>
+            <li><a href="/learn/419-suspend-namespace" data-id="419"><span class="rail-n">11</span>Hold new work out of a namespace during an incident</a></li>
+            <li><a href="/learn/410-http-api-controls" data-id="410"><span class="rail-n">12</span>Control jobs over HTTP</a></li>
+            <li><a href="/learn/413-http-api-authorization" data-id="413"><span class="rail-n">13</span>Require permissions on the HTTP API</a></li>
+            <li><a href="/learn/414-dashboard-sign-in" data-id="414"><span class="rail-n">14</span>Put the dashboard behind your sign-in</a></li>
+            <li><a href="/learn/412-tenant-scope" data-id="412"><span class="rail-n">15</span>Record which tenant a job is for</a></li>
+            <li><a href="/learn/408-correlation-id" data-id="408"><span class="rail-n">16</span>Carry a correlation key from parent to child</a></li>
+            <li><a href="/learn/401-pipeline-behavior" data-id="401"><span class="rail-n">17</span>Wrap every handler in your own middleware</a></li>
+            <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">18</span>Choose how many events a job records</a></li>
+            <li><a href="/learn/417-metrics" data-id="417"><span class="rail-n">19</span>Read Acta's metrics</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="022" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/021-jobs-cli" rel="prev" aria-label="Previous: Inspect a job from the command line">Previous</a><a href="/learn/415-own-status-page" rel="next" aria-label="Next: Show where each job is on your own page">Next</a></p>

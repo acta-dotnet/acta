@@ -27,19 +27,9 @@ await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-var order = await jobs.EnqueueAsync(StorefrontJobs.PlaceOrder(new PlaceOrder("order-7", 99.90m)));
+var order = await jobs.CallAsync(StorefrontJobs.PlaceOrder(new PlaceOrder("order-7", 99.90m)));
 
-while (true)
-{
-    var status = (await jobs.GetStatusAsync(order))?.Status;
-    if (status is { } s && s.IsFinished)
-    {
-        break;
-    }
-    await Task.Delay(100);
-}
-
-Console.WriteLine($"order finished: {await jobs.GetResultAsync<OrderConfirmation>(order)}");
+Console.WriteLine($"order finished: {order.ValueOrThrow()}");
 
 await host.StopAsync();
 
@@ -62,6 +52,8 @@ namespace Acta.Learn.CrossNamespaceChild
             // learn: end
 
             // learn: 4. Wait for the child and read its result
+            // The parent waits without holding a worker. A child that did not succeed ends the parent for good, with
+            // a reason an operator can read; otherwise the child's result reads typed.
             var outcome = await ctx.WaitChildAsync(charge);
             if (!outcome.Succeeded)
             {

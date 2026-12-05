@@ -39,7 +39,9 @@ builder.Logging.AddFilter("Acta", LogLevel.Error);
 if (!firstRun)
 {
     var app = Environment.ProcessPath!;
-    var arguments = Path.GetFileNameWithoutExtension(app) == "dotnet" ? $"\"{Environment.GetCommandLineArgs()[0]}\" " : "";
+    var arguments = Path.GetFileNameWithoutExtension(app).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+        ? $"\"{Environment.GetCommandLineArgs()[0]}\" "
+        : "";
     using var first = Process.Start(new ProcessStartInfo(app, $"{arguments}first-run {runId}") { UseShellExecute = false })!;
     await first.WaitForExitAsync();
     Console.WriteLine("[first run] the process is gone, in the middle of the export");

@@ -10,16 +10,15 @@ using Acta.Learn.PayloadFormats;
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddSingleton(new LearnLab(builder.Configuration, args));
 
-// learn: 2. Register a serializer for each format
-// A custom format is an `IJobPayloadSerializer` in the application's container.
-builder.Services.AddSingleton<IJobPayloadSerializer, ScalarV1Serializer>();
-builder.Services.AddSingleton<IJobPayloadSerializer, JsonGzipSerializer>();
-
-// learn: end
-
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
+
+    // learn: 3. Register a serializer for each format
+    // A custom format is an `IJobPayloadSerializer` the app adds beside Acta's own.
+    j.AddPayloadSerializer<ScalarV1Serializer>();
+    j.AddPayloadSerializer<JsonGzipSerializer>();
+    // learn: end
     j.AddWorker<PayloadFormatsJobs>();
 });
 builder.Services.AddHostedService<Primer>();

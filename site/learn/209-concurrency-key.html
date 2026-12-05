@@ -3,22 +3,22 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>How to limit how many jobs run at once for one key · Acta, durable execution for .NET</title>
-  <meta name="description" content="How to limit how many jobs run at once for one key with Acta, durable execution for .NET. A ConcurrencyKey on the enqueue lets one job at a time run for that key. ConcurrencyLimit on the job gives a key several slots, and RateLimit meters how often attempts are admitted." />
+  <title>How to limit how many jobs run at once, and how often they start · Acta, durable execution for .NET</title>
+  <meta name="description" content="How to limit how many jobs run at once, and how often they start with Acta, durable execution for .NET. A ConcurrencyKey on the enqueue lets one job at a time run for that key. ConcurrencyLimit on the job gives a key several slots, and RateLimit meters how often attempts are admitted." />
   <link rel="canonical" href="https://useacta.net/learn/209-concurrency-key" />
   <meta name="theme-color" content="#0B0E15" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Acta for .NET" />
-  <meta property="og:title" content="How to limit how many jobs run at once for one key · Acta, durable execution for .NET" />
-  <meta property="og:description" content="How to limit how many jobs run at once for one key with Acta, durable execution for .NET. A ConcurrencyKey on the enqueue lets one job at a time run for that key. ConcurrencyLimit on the job gives a key several slots, and RateLimit meters how often attempts are admitted." />
+  <meta property="og:title" content="How to limit how many jobs run at once, and how often they start · Acta, durable execution for .NET" />
+  <meta property="og:description" content="How to limit how many jobs run at once, and how often they start with Acta, durable execution for .NET. A ConcurrencyKey on the enqueue lets one job at a time run for that key. ConcurrencyLimit on the job gives a key several slots, and RateLimit meters how often attempts are admitted." />
   <meta property="og:url" content="https://useacta.net/learn/209-concurrency-key" />
   <meta property="og:image" content="https://useacta.net/assets/social-card.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to limit how many jobs run at once for one key","description":"How to limit how many jobs run at once for one key with Acta, durable execution for .NET. A ConcurrencyKey on the enqueue lets one job at a time run for that key. ConcurrencyLimit on the job gives a key several slots, and RateLimit meters how often attempts are admitted.","url":"https://useacta.net/learn/209-concurrency-key","inLanguage":"en","articleSection":"Control order and load","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Control order and load","item":"https://useacta.net/learn#s-limits"},{"@type":"ListItem","position":3,"name":"How to limit how many jobs run at once for one key","item":"https://useacta.net/learn/209-concurrency-key"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to limit how many jobs run at once, and how often they start","description":"How to limit how many jobs run at once, and how often they start with Acta, durable execution for .NET. A ConcurrencyKey on the enqueue lets one job at a time run for that key. ConcurrencyLimit on the job gives a key several slots, and RateLimit meters how often attempts are admitted.","url":"https://useacta.net/learn/209-concurrency-key","inLanguage":"en","articleSection":"Control order and load","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Control order and load","item":"https://useacta.net/learn#s-limits"},{"@type":"ListItem","position":3,"name":"How to limit how many jobs run at once, and how often they start","item":"https://useacta.net/learn/209-concurrency-key"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
   <link rel="alternate" type="text/markdown" href="/learn/209-concurrency-key.md" title="This page as Markdown" />
@@ -68,7 +68,7 @@
           <input id="find" name="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="find another how-to" />
         </form>
       </div>
-      <h1>How to limit how many jobs run at once for one key</h1>
+      <h1>How to limit how many jobs run at once, and how often they start</h1>
       <p class="lede">A <code>ConcurrencyKey</code> on the enqueue lets one job at a time run for that key. <code>ConcurrencyLimit</code> on the job gives a key several slots, and <code>RateLimit</code> meters how often attempts are admitted.</p>
       <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>
       <div class="howto-meta">
@@ -92,14 +92,24 @@ Console.WriteLine(<span class="s">&quot;Enqueued two jobs with the same concurre
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Let several run at once, up to a limit</h2>
 <p>ConcurrencyLimit is a per-definition policy value, so an operator can raise or lower it on the definitions row without a deploy. Two at a time, whatever the fleet size.</p>
-<figure class="listing"><figcaption><span class="file">concurrency-key.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy concurrency-key.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> ReindexShardJob
+<figure class="listing"><figcaption><span class="file">concurrency-key.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy concurrency-key.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;reindex-shard&quot;</span>, <span class="st" data-st="concurrency-limit" tabindex="0">ConcurrencyLimit = 2</span>)]</span></span>
+<span class="k">public</span> <span class="k">async</span> Task Handle(ReindexShard input, CancellationToken ct)
 {
-<span class="hl">    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;reindex-shard&quot;</span>, <span class="st" data-st="concurrency-limit" tabindex="0">ConcurrencyLimit = 2</span>)]</span></span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(ReindexShard input, CancellationToken ct)
+    <span class="k">var</span> running = Interlocked.Increment(<span class="k">ref</span> _running);
+    <span class="k">lock</span> (Gate)
+    {
+        MostAtOnce = Math.Max(MostAtOnce, running);
+    }
+
+    <span class="k">try</span>
     {
         Console.WriteLine(<span class="s">$&quot;shard {input.Shard} started&quot;</span>);
         <span class="k">await</span> Task.Delay(1000, ct);
         Console.WriteLine(<span class="s">$&quot;shard {input.Shard} finished&quot;</span>);
+    }
+    <span class="k">finally</span>
+    {
+        Interlocked.Decrement(<span class="k">ref</span> _running);
     }
 }</code></pre></figure>
 </section>
@@ -120,7 +130,8 @@ Console.WriteLine(<span class="s">&quot;Enqueued two jobs with the same concurre
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/200-durable-execution/209-concurrency-key</code></pre></figure>
 <figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">[acme] rebuild #2 finished
 shard 2 finished
-shard 3 finished</code></pre></figure>
+shard 3 finished
+Most shards running at once: 2, under a limit of 2</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
 <section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A key is mutual exclusion, never ordering: an older job can be overtaken while the key stays busy. For one at a time in order, use a lane.</li><li>A job that finds its key full is handed back and re-armed a couple of seconds out. Each such bounce is an execution of its own and adds rows to the timeline.</li><li>A slot is held while an attempt runs, not while the job sleeps or waits. A slot held by a worker that died frees when that worker's lease lapses; recovery reclaims the job after that.</li><li>The names in <code>[Job(&quot;ping-endpoint&quot;)]</code>, <code>[Job(&quot;reindex-shard&quot;)]</code> and <code>[Job(&quot;rebuild-index&quot;)]</code>, and the namespace in <code>[assembly: JobNamespace(&quot;concurrency-key&quot;)]</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>PingEndpoint</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>ping-endpoint-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
@@ -156,17 +167,18 @@ shard 3 finished</code></pre></figure>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/209-concurrency-key/concurrency-key.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> and <code>LearnLab</code> are helpers of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
-<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/223-lane-per-customer">How to apply each customer's commands in order while other customers keep moving</a><span>Control order and load</span></li></ul></section>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/226-partner-api-quota">How to keep calls to a partner API under its quota</a><span>Control order and load</span></li></ul></section>
       </article>
       <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-limits">Control order and load</a></p>
         <ol>
             <li><a href="/learn/207-run-with-lock" data-id="207"><span class="rail-n">1</span>Let one job at a time touch a resource</a></li>
-            <li aria-current="page"><a href="/learn/209-concurrency-key" data-id="209"><span class="rail-n">2</span>Limit how many jobs run at once for one key</a></li>
-            <li><a href="/learn/223-lane-per-customer" data-id="223"><span class="rail-n">3</span>Apply each customer's commands in order while other customers keep moving</a></li>
+            <li aria-current="page"><a href="/learn/209-concurrency-key" data-id="209"><span class="rail-n">2</span>Limit how many jobs run at once, and how often they start</a></li>
+            <li><a href="/learn/226-partner-api-quota" data-id="226"><span class="rail-n">3</span>Keep calls to a partner API under its quota</a></li>
+            <li><a href="/learn/223-lane-per-customer" data-id="223"><span class="rail-n">4</span>Apply each customer's commands in order while other customers keep moving</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="209" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/207-run-with-lock" rel="prev" aria-label="Previous: Let one job at a time touch a resource">Previous</a><a href="/learn/223-lane-per-customer" rel="next" aria-label="Next: Apply each customer's commands in order while other customers keep moving">Next</a></p>
+        <p class="rail-turn"><a href="/learn/207-run-with-lock" rel="prev" aria-label="Previous: Let one job at a time touch a resource">Previous</a><a href="/learn/226-partner-api-quota" rel="next" aria-label="Next: Keep calls to a partner API under its quota">Next</a></p>
       </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">

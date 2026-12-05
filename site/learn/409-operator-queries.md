@@ -15,8 +15,7 @@ var page1 = await jobs.ListAsync(new ListJobsQuery(JobNamespace: "operator-queri
 In `operator-queries.cs` (excerpt):
 
 ```csharp
-// Allow the worker to process the others.
-await Task.Delay(800);
+await Task.WhenAll(o1.WaitAsync(), o2.WaitAsync(), o3.WaitAsync(), n1.WaitAsync(), n2.WaitAsync());
 
 Console.WriteLine("=== ListAsync (namespace filter, page size 3) ===");
 
@@ -111,6 +110,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
+- Lists page by cursor: pass a page's `NextCursor` back until `HasMore` is false. A cursor belongs to its query, and a stale one is rejected.
 - The names in `[Job("generate-report")]` and `[Job("send-notification")]`, and the namespace in `[assembly: JobNamespace("operator-queries")]`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `GenerateReport` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `generate-report-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 

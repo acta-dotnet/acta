@@ -111,7 +111,7 @@ public sealed class TopUpWalletJob(IGrainFactory grains)
 
 ## 4. Wait for the payment and call the grain back
 
-The wait is a row in the database, not a call held open, so it can last days. Once a step is recorded, a later run reuses it. When the receipt fails and the job runs again, the payment is not requested again, the job does not wait again, and the grain is not told again.
+The wait is a row in the database, not a call held open, so it can last days. Once a step is recorded, a later execution reuses it. When the receipt fails and the job runs again, the payment is not requested again, the job does not wait again, and the grain is not told again.
 
 The lines that matter:
 
@@ -208,7 +208,7 @@ public sealed class WalletGrain([PersistentState("wallet")] IPersistentState<Wal
 
 ## 7. Read what the job recorded with a plain query
 
-The grain holds the balance in memory. What the job did is rows in the database the application already has: one job for the top-up, though it was asked for twice, each step recorded once, and each attempt with its error.
+The grain holds the balance in memory. What the job did is rows in the database the application already has: one job for the top-up, though it was asked for twice, each step recorded once, and each attempt with its error. `lab.ShowAsync` is this program's helper that runs a query and prints its rows.
 
 The lines that matter:
 

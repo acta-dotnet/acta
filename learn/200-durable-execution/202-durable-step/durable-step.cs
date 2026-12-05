@@ -27,13 +27,7 @@ await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 var enqueued = await jobs.EnqueueAsync(new FreezeBox("box-1"));
 
-GetJobResponse? snapshot;
-using var completionTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-do
-{
-    await Task.Delay(100, completionTimeout.Token);
-    snapshot = await jobs.GetAsync(enqueued, completionTimeout.Token);
-} while (snapshot is null or { Status.IsFinished: false });
+await enqueued.WaitAsync();
 
 await lab.ShowAllAsync(
     "Explore the complete replayed job record",
@@ -88,7 +82,7 @@ namespace Acta.Learn.DurableStep
         public async Task Handle(FreezeBox box, JobContext ctx, CancellationToken ct)
         {
             // learn: 1. Put the work in a named step
-            // `RunStepAsync` gives the work a name and records its outcome under that name. On a later run of the
+            // `RunStepAsync` gives the work a name and records its outcome under that name. On a later execution of the
             // handler, a step with a recorded outcome returns it instead of running its body.
             // In this controlled path the later failure happens after step success is durable, so execution two reuses that outcome.
             // A process crash after the external request but before Acta records success could invoke a normal step body again.
@@ -100,7 +94,8 @@ namespace Acta.Learn.DurableStep
             // learn: end
 
             // learn: 2. Fail once after the step, and watch the retry skip it
-            // Fail the first attempt; the retry skips the already-started freeze cycle.
+            // The first attempt fails here, after the step. The retry runs the handler from the top, and the step
+            // answers from its record without running its body.
             if (Interlocked.Increment(ref _attempts) == 1)
             {
                 Console.WriteLine($"[{box.BoxId}] thermostat hiccup - retrying...");

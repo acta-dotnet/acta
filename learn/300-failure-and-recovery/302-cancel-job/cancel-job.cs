@@ -20,11 +20,9 @@ await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-var outcome = await jobs.EnqueueAsync(new ImportFeed("feed.example.com", SourceGone: true));
-await Task.Delay(500);
-
-var snapshot = await jobs.GetAsync(outcome);
-Console.WriteLine($"status={snapshot!.Status}");
+var handle = await jobs.EnqueueAsync(new ImportFeed("feed.example.com", SourceGone: true));
+var outcome = await handle.WaitAsync();
+Console.WriteLine($"status={outcome.Status}");
 
 await host.StopAsync();
 

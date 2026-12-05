@@ -105,10 +105,9 @@ Console.WriteLine("Resuming schedule...");
 var r3 = await schedules.ResumeAsync(lookup, reasonMessage: "drain complete");
 Console.WriteLine($"After resume: status={r3.Status} next-run={r3.NextOccurrenceAtUtc?.ToString("O") ?? "(none)"}");
 
-// Confirm via the query surface that the schedule is active again and has a next-run time.
-var page = await schedules.ListAsync(new ListSchedulesQuery(JobNamespace: "schedule-control"));
-var item = page.Items.FirstOrDefault(i => i.ScheduleName == "every-hour");
-Console.WriteLine($"Query confirms: status={item?.Status} next-run={item?.NextOccurrenceAtUtc?.ToString("O") ?? "(none)"}");
+// The stored schedule confirms the resume: active again, with a next occurrence.
+var schedule = await schedules.GetAsync(lookup);
+Console.WriteLine($"Query confirms: status={schedule?.Status} next-run={schedule?.NextOccurrenceAtUtc?.ToString("O") ?? "(none)"}");
 ```
 
 ## 5. The job it acts on
@@ -121,7 +120,7 @@ public sealed class HourlyReportJob
     // 1h interval: will not fire during the short demo run, so only schedule-control is exercised.
     [Job("hourly-report", EventRecording = EventRecordingCode.Failures)]
     [Schedule("every-hour", "1h")]
-    public async Task Handle(GenerateHourlyReport input, CancellationToken ct)
+    public async Task Handle(CancellationToken ct)
     {
         await Task.Delay(100, ct);
         Console.WriteLine("hourly report generated");
@@ -150,6 +149,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
+- When a paused schedule resumes, its `MisfireStrategy` decides what becomes of the occurrences that passed meanwhile, as it does after downtime.
 - A job on a schedule runs across every deploy, for as long as the application lives. The name in `[Job("hourly-report")]` and the namespace in `[assembly: JobNamespace("schedule-control")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/105-schedule-control/schedule-control.cs)
@@ -160,4 +160,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to drive a schedule from a published calendar](/learn/108-calendar-catalog.md)
+- [How to run a scheduled job now, and see when it runs next](/learn/115-run-schedule-now.md)

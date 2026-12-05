@@ -28,10 +28,10 @@ var app = builder.Build();
 // EnableControls: every mutating route is off by default; the host opts in.
 // LocalOnly: a request must come from loopback and name the host as localhost or an IP address, or it
 // gets 403; the in-process TestServer client names localhost, so it is treated as local.
-// ConfigureEndpoints: the hook to add RequireAuthorization for remote deployments.
+// RequirePermissions: what a remote deployment turns on, so every route checks the caller's permission (413).
 Console.WriteLine("knob: EnableControls = true  (controls are off by default; host opts in)");
 Console.WriteLine("knob: LocalOnly = true        (default: non-loopback or non-localhost requests get 403)");
-Console.WriteLine("knob: ConfigureEndpoints      (hook for RequireAuthorization in production)");
+Console.WriteLine("knob: RequirePermissions      (off here; a remote deployment turns it on, see how-to 413)");
 Console.WriteLine();
 
 app.MapActaApi("/acta/api", options =>
@@ -41,13 +41,9 @@ app.MapActaApi("/acta/api", options =>
     options.EnableControls = true;
     // learn: end
 
-    // LocalOnly stays true (the default). The TestServer client is treated as local.
-    // To expose the API remotely: set LocalOnly = false and add auth through ConfigureEndpoints.
-    options.ConfigureEndpoints = group =>
-    {
-        // Production callers should require an operator authorization policy here. This demo stays
-        // open so the in-process driver can reach the controls without auth middleware.
-    };
+    // LocalOnly stays true (the default). The TestServer client is treated as local. To serve remote callers, set
+    // LocalOnly = false together with RequirePermissions and the policies it names, as 413 does. A bare
+    // RequireAuthorization would let every signed-in user do everything.
 });
 
 await app.StartAsync();
@@ -92,7 +88,7 @@ Console.WriteLine($"  job status after pause: {snapshot!.Status}");
 
 Console.WriteLine();
 Console.WriteLine("LocalOnly guard: requests from non-loopback IPs, or naming another host, get 403 unless LocalOnly = false.");
-Console.WriteLine("ConfigureEndpoints: call group.RequireAuthorization(...) there to secure remote access.");
+Console.WriteLine("RequirePermissions: set it, with the host's policies, before LocalOnly = false (how-to 413).");
 
 await app.StopAsync();
 

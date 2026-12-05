@@ -88,15 +88,15 @@
 }</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Read how the job ended</h2>
-<p>The handler always throws; Acta makes up to MaxAttempts attempts, then transitions the job to Failed. The program sleeps long enough for its three instant attempts; an application waits for the end with <code>await handle.WaitAsync()</code>.</p>
+<p>The handler always throws; Acta makes up to MaxAttempts attempts, then transitions the job to Failed. <code>WaitAsync</code> waits through every attempt and returns once the job has ended.</p>
 <figure class="listing"><figcaption><span class="file">max-attempts.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy max-attempts.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">using</span> <span class="k">var</span> host = builder.Build();
 <span class="k">await</span> host.StartAsync();
 
 <span class="k">var</span> jobs = host.Services.GetRequiredService&lt;IJobs&gt;();
 
-<span class="hl"><span class="k">var</span> outcome = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> FlakyWork(<span class="s">&quot;widget&quot;</span>));</span>
-<span class="hl"><span class="k">await</span> Task.Delay(1500);</span>
-<span class="hl"><span class="k">var</span> snapshot = <span class="k">await</span> jobs.GetAsync(outcome);</span>
+<span class="hl"><span class="k">var</span> handle = <span class="k">await</span> jobs.EnqueueAsync(<span class="k">new</span> FlakyWork(<span class="s">&quot;widget&quot;</span>));</span>
+<span class="hl"><span class="k">await</span> handle.WaitAsync();</span>
+<span class="hl"><span class="k">var</span> snapshot = <span class="k">await</span> jobs.GetAsync(handle);</span>
 <span class="hl">Console.WriteLine(<span class="s">$&quot;status={snapshot!.Status} failureCount={snapshot.FailureCount}&quot;</span>);</span>
 
 <span class="k">await</span> host.StopAsync();</code></pre></figure>
@@ -119,12 +119,13 @@
             <li aria-current="page"><a href="/learn/016-max-attempts" data-id="016"><span class="rail-n">1</span>Limit how many times a job retries</a></li>
             <li><a href="/learn/312-backoff-curve" data-id="312"><span class="rail-n">2</span>Set how long a job waits between retries</a></li>
             <li><a href="/learn/301-fail-job" data-id="301"><span class="rail-n">3</span>Fail a job for good, with no retry</a></li>
-            <li><a href="/learn/302-cancel-job" data-id="302"><span class="rail-n">4</span>Cancel a job from inside its handler</a></li>
-            <li><a href="/learn/303-pause-job" data-id="303"><span class="rail-n">5</span>Pause a job from inside its handler</a></li>
-            <li><a href="/learn/304-execution-timeout" data-id="304"><span class="rail-n">6</span>Cut off an attempt that runs too long</a></li>
-            <li><a href="/learn/008-cancellation-token" data-id="008"><span class="rail-n">7</span>Stop cleanly when a job is cancelled</a></li>
-            <li><a href="/learn/307-deadline-strict" data-id="307"><span class="rail-n">8</span>Drop a job that is past its deadline</a></li>
-            <li><a href="/learn/308-deadline-advisory" data-id="308"><span class="rail-n">9</span>Run an overdue job in a reduced mode</a></li>
+            <li><a href="/learn/313-webhook-delivery" data-id="313"><span class="rail-n">4</span>Deliver a webhook: retry while the receiver is down, stop when it refuses</a></li>
+            <li><a href="/learn/302-cancel-job" data-id="302"><span class="rail-n">5</span>Cancel a job from inside its handler</a></li>
+            <li><a href="/learn/303-pause-job" data-id="303"><span class="rail-n">6</span>Pause a job from inside its handler</a></li>
+            <li><a href="/learn/304-execution-timeout" data-id="304"><span class="rail-n">7</span>Cut off an attempt that runs too long</a></li>
+            <li><a href="/learn/008-cancellation-token" data-id="008"><span class="rail-n">8</span>Stop cleanly when a job is cancelled</a></li>
+            <li><a href="/learn/307-deadline-strict" data-id="307"><span class="rail-n">9</span>Drop a job that is past its deadline</a></li>
+            <li><a href="/learn/308-deadline-advisory" data-id="308"><span class="rail-n">10</span>Run an overdue job in a reduced mode</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="016" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><span></span><a href="/learn/312-backoff-curve" rel="next" aria-label="Next: Set how long a job waits between retries">Next</a></p>

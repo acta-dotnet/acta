@@ -4,7 +4,7 @@ A `Deadline` is the whole job's budget, measured from its creation. Under the de
 
 ## 1. Give the job a deadline
 
-Deadline is the whole-job budget measured from creation, stable across retries (unlike 304's ExecutionTimeout, which caps a single attempt). Strict is the default: an overdue job is cancelled at admission, and a retry that would land past the deadline is refused re-arm. To show an overdue job the program holds the first run past the deadline: `jobs.ScheduleAsync(new GenerateReport("q3"), TimeSpan.FromSeconds(4))`.
+Deadline is the whole-job budget measured from creation, stable across retries (unlike 304's ExecutionTimeout, which caps a single attempt). Strict is the default: an overdue job is cancelled at admission, and a retry that would land past the deadline is refused re-arm. To show an overdue job the program holds the first execution past the deadline: `jobs.ScheduleAsync(new GenerateReport("q3"), TimeSpan.FromSeconds(4))`.
 
 The lines that matter:
 
@@ -34,7 +34,7 @@ dotnet run --project learn/300-failure-and-recovery/307-deadline-strict
 Its output must contain:
 
 ```text
-enqueued; 2s deadline, but the first run is held 4s.
+enqueued; 2s deadline, but the first execution is held 4s.
 ] status=Cancelled failureCount=0
 ```
 
@@ -42,6 +42,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
+- Under a strict deadline a failure whose retry would land past the deadline ends the job. `ctx.IsLastAttempt` answers for the moment it is read, and the completion reads the time left again when it lands, so close to the deadline the answer can change in between.
 - The name in `[Job("generate-report")]` and the namespace in `[assembly: JobNamespace("deadline-strict")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `GenerateReport` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `generate-report-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 

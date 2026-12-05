@@ -118,7 +118,7 @@ Console.WriteLine(<span class="s">$&quot;status={(await jobs.GetAsync(outcome))!
 status=Succeeded</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>An operator can pause, resume or restart a job long after it was enqueued, and the job asks for its handler by name. The name in <code>[Job(&quot;apply-migration&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;pause-job&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ApplyMigration</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>apply-migration-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li><code>ctx.PauseAsync</code> ends the attempt by throwing, as a wait or a sleep does. A <code>catch</code> around it catches narrower or rethrows <code>JobControlException</code>; the build flags one that does neither as <code>ACTA0151</code>.</li><li>An operator can pause, resume or restart a job long after it was enqueued, and the job asks for its handler by name. The name in <code>[Job(&quot;apply-migration&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;pause-job&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>ApplyMigration</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>apply-migration-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/300-failure-and-recovery/303-pause-job/pause-job.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
@@ -130,12 +130,13 @@ status=Succeeded</code></pre></figure>
             <li><a href="/learn/016-max-attempts" data-id="016"><span class="rail-n">1</span>Limit how many times a job retries</a></li>
             <li><a href="/learn/312-backoff-curve" data-id="312"><span class="rail-n">2</span>Set how long a job waits between retries</a></li>
             <li><a href="/learn/301-fail-job" data-id="301"><span class="rail-n">3</span>Fail a job for good, with no retry</a></li>
-            <li><a href="/learn/302-cancel-job" data-id="302"><span class="rail-n">4</span>Cancel a job from inside its handler</a></li>
-            <li aria-current="page"><a href="/learn/303-pause-job" data-id="303"><span class="rail-n">5</span>Pause a job from inside its handler</a></li>
-            <li><a href="/learn/304-execution-timeout" data-id="304"><span class="rail-n">6</span>Cut off an attempt that runs too long</a></li>
-            <li><a href="/learn/008-cancellation-token" data-id="008"><span class="rail-n">7</span>Stop cleanly when a job is cancelled</a></li>
-            <li><a href="/learn/307-deadline-strict" data-id="307"><span class="rail-n">8</span>Drop a job that is past its deadline</a></li>
-            <li><a href="/learn/308-deadline-advisory" data-id="308"><span class="rail-n">9</span>Run an overdue job in a reduced mode</a></li>
+            <li><a href="/learn/313-webhook-delivery" data-id="313"><span class="rail-n">4</span>Deliver a webhook: retry while the receiver is down, stop when it refuses</a></li>
+            <li><a href="/learn/302-cancel-job" data-id="302"><span class="rail-n">5</span>Cancel a job from inside its handler</a></li>
+            <li aria-current="page"><a href="/learn/303-pause-job" data-id="303"><span class="rail-n">6</span>Pause a job from inside its handler</a></li>
+            <li><a href="/learn/304-execution-timeout" data-id="304"><span class="rail-n">7</span>Cut off an attempt that runs too long</a></li>
+            <li><a href="/learn/008-cancellation-token" data-id="008"><span class="rail-n">8</span>Stop cleanly when a job is cancelled</a></li>
+            <li><a href="/learn/307-deadline-strict" data-id="307"><span class="rail-n">9</span>Drop a job that is past its deadline</a></li>
+            <li><a href="/learn/308-deadline-advisory" data-id="308"><span class="rail-n">10</span>Run an overdue job in a reduced mode</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="303" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/302-cancel-job" rel="prev" aria-label="Previous: Cancel a job from inside its handler">Previous</a><a href="/learn/304-execution-timeout" rel="next" aria-label="Next: Cut off an attempt that runs too long">Next</a></p>

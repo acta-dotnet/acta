@@ -3,10 +3,10 @@
 ## Remember
 
 - The name in `[Job("count-orders")]` and the namespace in `[assembly: JobNamespace("server-database")]` are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
-- Each database has its own package: `Acta.Postgres` with `UsePostgres`, `Acta.SqlServer` with `UseSqlServer`, `Acta.Sqlite` with `UseSqlite`. An application installs the one it runs on. `Acta.Postgres` also runs on CockroachDB and YugabyteDB, with no other registration.
+- Each database has its own package: `Acta.Postgres` with `UsePostgres`, `Acta.SqlServer` with `UseSqlServer`, `Acta.Sqlite` with `UseSqlite`. An application installs the one it runs on. `Acta.Postgres` also runs on CockroachDB and YugabyteDB, with no other registration; each needs settings of its own first, such as `READ COMMITTED` on CockroachDB: [Provider choice in the operator guide](../../../docs/operator-guide.md#provider-choice).
 - Use PostgreSQL or SQL Server when more than one process will claim work from the same namespace. SQLite is an embedded store for one machine.
-- A server database must exist before Acta starts; Acta creates its own schema and tables in it, not the database. SQLite creates the file.
-- `MigrateOnStartup = true` is for your own machine. In production a deploy step runs `jobs migrate` before the workers start.
+- `MigrateOnStartup = true` is for your own machine: a start creates a PostgreSQL or SQL Server database that is missing, then Acta's schema and tables in it. SQLite creates the file.
+- In production a deploy step runs `jobs migrate` before the workers start. The database must exist by then: `jobs migrate` creates Acta's schema and tables, never the database.
 
 ## Check yourself
 

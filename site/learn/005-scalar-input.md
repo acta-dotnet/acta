@@ -4,6 +4,8 @@ The input can be one plain value, such as a string or a number, with no record a
 
 ## 1. Take the plain value as the handler's parameter
 
+The handler's parameter is the job's input. A string, a number or a date needs no record around it.
+
 The lines that matter:
 
 ```csharp
@@ -64,6 +66,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
+- A scalar is stored as its JSON value: `"hello"`, `42`, `true`. JSON has no NaN or Infinity, so an enqueue of either throws.
 - The name in `[Job("shout")]` and the namespace in `[assembly: JobNamespace("scalar-input")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/000-fundamentals/005-scalar-input/scalar-input.cs)
@@ -74,4 +77,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to keep several jobs in one class](/learn/006-many-jobs-one-class.md)
+- [How to pass a large file by reference](/learn/025-large-payload-reference.md)

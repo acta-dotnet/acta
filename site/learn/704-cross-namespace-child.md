@@ -4,7 +4,7 @@ A parent starts a child in another worker's namespace and waits across the bound
 
 ## 1. Declare the billing namespace in its own project
 
-A project declares one namespace, so the billing jobs live in a class library that the program references. The generator names the library's manifest `BillingJobs` after its namespace.
+The assembly attribute names one namespace for every job in its project, so the billing jobs live in a class library that the program references. The generator names the library's manifest `BillingJobs` after its namespace. Two namespaces in one project take the attribute on a class instead, as 703 shows.
 
 The lines that matter:
 
@@ -82,6 +82,8 @@ public sealed class OrderJobs
 ```
 
 ## 4. Wait for the child and read its result
+
+The parent waits without holding a worker. A child that did not succeed ends the parent for good, with a reason an operator can read; otherwise the child's result reads typed.
 
 The lines that matter:
 

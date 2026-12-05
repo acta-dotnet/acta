@@ -369,7 +369,8 @@ program: nothing about a how-to is written anywhere else.
   same order, ending with the same link.
 - **Sections.** `learn/sections.json` places every how-to in one section, and holds the
   short tour and the look-alike pairs. Its `redirects` map a renamed how-to's old slug to its
-  folder, and the old address keeps a page that sends a browser to the new one.
+  folder, and the old address keeps a page that sends a browser to the new one, and a Markdown line
+  at the old `.md` address that names it.
 - **Search words.** `searchWords` in `learn/sections.json` gives every how-to the words a reader
   types for its task and its title does not hold. The first word is the one the how-to is the home
   of, and it counts most. A word goes on a how-to only when its page answers that question: a word

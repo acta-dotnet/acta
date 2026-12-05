@@ -4,7 +4,7 @@ Tags are name and value labels set on the enqueue, for filtering and grouping jo
 
 ## 1. Tag the job when you enqueue it
 
-Tags are labels for filtering and grouping jobs in queries or a dashboard. Find them with `jobs.ListAsync(new ListJobsQuery(Tags: [new TagFilter("campaign", "spring")]))`.
+A tag is a name and a value stored with the job, for filtering and grouping jobs in queries and on the dashboard.
 
 The lines that matter:
 
@@ -26,13 +26,39 @@ var outcome = await jobs.EnqueueAsync(new SendWelcomeEmail("sam@example.com", "S
     o.Tag("campaign", "spring").Tag("channel", "email")
 );
 Console.WriteLine($"Enqueued job {outcome.JobRef} with tags campaign=spring, channel=email.");
+
+var spring = await jobs.ListAsync(new ListJobsQuery(Tags: [new TagFilter("campaign", "spring")]));
+Console.WriteLine($"Found by campaign=spring: {spring.Items.Any(job => job.JobRef == outcome.JobRef)}");
+Console.WriteLine("Worker is running - press Ctrl+C to stop.");
+```
+
+## 2. Find the jobs that carry a tag
+
+A filter names the tag and the value to match. Several filters in one query must all match.
+
+The lines that matter:
+
+```csharp
+var spring = await jobs.ListAsync(new ListJobsQuery(Tags: [new TagFilter("campaign", "spring")]));
+```
+
+In `tags.cs` (excerpt):
+
+```csharp
+var outcome = await jobs.EnqueueAsync(new SendWelcomeEmail("sam@example.com", "Sam"), o =>
+    o.Tag("campaign", "spring").Tag("channel", "email")
+);
+Console.WriteLine($"Enqueued job {outcome.JobRef} with tags campaign=spring, channel=email.");
+
+var spring = await jobs.ListAsync(new ListJobsQuery(Tags: [new TagFilter("campaign", "spring")]));
+Console.WriteLine($"Found by campaign=spring: {spring.Items.Any(job => job.JobRef == outcome.JobRef)}");
 Console.WriteLine("Worker is running - press Ctrl+C to stop.");
 
 await host.WaitForShutdownAsync();
 await host.StopAsync();
 ```
 
-## 2. The job it acts on
+## 3. The job it acts on
 
 `tags.cs` (excerpt):
 
@@ -44,7 +70,7 @@ public static class WelcomeJob
 }
 ```
 
-## 3. Run it and check the output
+## 4. Run it and check the output
 
 From a clone of the repository, with the .NET 10 SDK:
 
@@ -56,6 +82,7 @@ Its output must contain:
 
 ```text
 with tags campaign=spring, channel=email.
+Found by campaign=spring: True
 Sent welcome email to Sam <sam@example.com>
 ```
 
@@ -74,4 +101,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to pass a large file by reference](/learn/025-large-payload-reference.md)
+- [How to write a job that takes no input](/learn/004-no-input-job.md)

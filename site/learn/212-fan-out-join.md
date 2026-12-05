@@ -110,4 +110,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to fan out to child jobs with Map or WaitChildren](/learn/215-map-wait-children.md)
+- [How to find the child job that handles one item](/learn/222-find-child-job.md)

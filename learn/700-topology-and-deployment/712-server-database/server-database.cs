@@ -20,7 +20,7 @@ var builder = Host.CreateApplicationBuilder(args);
 // already has: on a server Acta keeps its tables beside yours, in a schema of their own, `acta` unless you name
 // another. With nothing set the program runs on a SQLite file; start it with `--Database postgres` or
 // `--Database sqlserver`, and `--ConnectionStrings:acta` followed by your connection string, to run it on a server.
-var database = builder.Configuration["Database"] ?? "sqlite";
+var database = (builder.Configuration["Database"] ?? "sqlite").ToLowerInvariant();
 var acta = builder.Configuration.GetConnectionString("acta");
 var file = Path.Combine(Path.GetTempPath(), "acta-server-database.db");
 
@@ -34,9 +34,11 @@ builder.Services.UseActa(j =>
         case "sqlserver":
             j.UseSqlServer(acta!, db => db.MigrateOnStartup = true);
             break;
-        default:
+        case "sqlite":
             j.UseSqlite($"Data Source={file}", db => db.MigrateOnStartup = true);
             break;
+        default:
+            throw new ArgumentException($"Database is postgres, sqlserver or sqlite, not {database}.");
     }
     j.AddWorker<ServerDatabaseJobs>();
 });
@@ -48,12 +50,11 @@ await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-var handle = await jobs.EnqueueAsync(new CountOrders("2026-12"));
-var counted = (await handle.WaitAsync<int>()).ValueOrThrow();
-var stored = await jobs.GetAsync(handle);
+var counted = await jobs.CallAsync(ServerDatabaseJobs.CountOrders(new CountOrders("2026-12")));
+var stored = await jobs.GetAsync(counted.JobRef);
 
 Console.WriteLine($"Database: {database}");
-Console.WriteLine($"Counted {counted} orders for 2026-12; {stored!.JobRef} is {stored.Status} in {stored.JobNamespace}.");
+Console.WriteLine($"Counted {counted.ValueOrThrow()} orders for 2026-12; {stored!.JobRef} is {stored.Status} in {stored.JobNamespace}.");
 
 await host.StopAsync();
 

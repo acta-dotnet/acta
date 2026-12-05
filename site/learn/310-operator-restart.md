@@ -154,4 +154,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to control jobs over HTTP](/learn/410-http-api-controls.md)
+- [How to fix a failed job's input and run it again](/learn/314-fix-input-and-restart.md)

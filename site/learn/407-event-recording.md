@@ -4,7 +4,7 @@
 
 ## 1. Record only failures for a job that runs often
 
-Failures: a failure writes an event, and so does the success that answers one; a run that succeeds after no failure leaves none. Use it for high-frequency definitions to keep events lean. The program also runs `audit-work` at the default level and counts the events of both.
+Failures: a failure writes an event, and so does the success that answers one; an execution that succeeds after no failure leaves none. Use it for high-frequency definitions to keep events lean. The program also runs `audit-work` at the default level and counts the events of both.
 
 The lines that matter:
 
@@ -41,6 +41,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
+- Automatic alerts do not depend on the recording level: `Failures` records the failed, orphaned and recovery transitions as `Audit` does, so every alert profile fires the same at both.
 - The names in `[Job("audit-work")]` and `[Job("failures-work")]`, and the namespace in `[assembly: JobNamespace("event-recording")]`, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 - `AuditWork` is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as `audit-work-v2`, and the old handler stays registered until its jobs have finished: [Change a job's input without breaking the jobs already stored](/learn/502-job-versions.md).
 
@@ -52,4 +53,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to get an alert when a job fails](/learn/406-automatic-failure-alerts.md)
+- [How to read Acta's metrics](/learn/417-metrics.md)

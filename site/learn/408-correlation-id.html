@@ -80,16 +80,13 @@
       <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Set the correlation key when you enqueue</h2>
-<p>JobExecutionOptions extends JobEnqueueOptions, so CorrelationKey is an enqueue-time option here.</p>
+<p><code>CallAsync</code> is an enqueue and a wait in one call, and its options carry the enqueue's own, the correlation key among them. A plain <code>EnqueueAsync</code> sets it with <code>o =&gt; o.CorrelationKey(correlationKey)</code>.</p>
 <figure class="listing"><figcaption><span class="file">correlation-id.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy correlation-id.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// The caller supplies a correlation id - a W3C trace id or any opaque string up to 64 chars.</span>
 <span class="c">// A child started with no explicit correlation id inherits the parent's automatically.</span>
 <span class="k">var</span> correlationKey = <span class="s">$&quot;trace-{Guid.NewGuid():N}&quot;</span>;
 Console.WriteLine(<span class="s">$&quot;enqueueing parent with CorrelationKey={correlationKey}&quot;</span>);
 
-<span class="hl"><span class="k">var</span> outcome = <span class="k">await</span> jobs.CallAsync&lt;RunPipeline&gt;(</span>
-<span class="hl">    <span class="k">new</span> RunPipeline(<span class="s">&quot;demo&quot;</span>),</span>
-<span class="hl">    <span class="k">new</span> JobExecutionOptions { CorrelationKey = correlationKey, PollInterval = TimeSpan.FromMilliseconds(200) }</span>
-<span class="hl">);</span>
+<span class="hl"><span class="k">var</span> outcome = <span class="k">await</span> jobs.CallAsync(<span class="k">new</span> RunPipeline(<span class="s">&quot;demo&quot;</span>), <span class="k">new</span> JobExecutionOptions { CorrelationKey = correlationKey });</span>
 outcome.ThrowIfFailed();
 Console.WriteLine(<span class="s">&quot;pipeline done&quot;</span>);</code></pre></figure>
 </section>
@@ -115,11 +112,11 @@ Console.WriteLine(<span class="s">$&quot;operator read: ListJobs filtered by Cor
 
     <span class="k">public</span> PipelineHandler(ILogger&lt;PipelineHandler&gt; log) =&gt; _log = log;
 
-    <span class="c">// The framework opens a log scope with the job identity before calling this handler;</span>
-    <span class="c">// ActaCorrelationKey is one of the scope properties. Every log line below inherits it automatically.</span>
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;run-pipeline&quot;</span>)]</span>
     <span class="k">public</span> <span class="k">async</span> Task Handle(RunPipeline input, JobContext ctx)
     {
+        <span class="c">// The framework opens a log scope with the job identity before calling this handler;</span>
+        <span class="c">// ActaCorrelationKey is one of the scope properties. Every log line below inherits it automatically.</span>
         _log.LogInformation(<span class="s">&quot;parent handler: RunId={RunId}; look for ActaCorrelationKey in Scopes&quot;</span>, input.RunId);
 
         <span class="k">await</span> ctx.CallChildAsync(<span class="s ct" data-ct="child" tabindex="0">&quot;step-1&quot;</span>, <span class="k">new</span> ProcessStep(input.RunId, 1));
@@ -155,13 +152,17 @@ job=run-pipeline correlation_key=trace-</code></pre></figure>
             <li><a href="/learn/305-operator-cancel" data-id="305"><span class="rail-n">6</span>Cancel a running job from outside</a></li>
             <li><a href="/learn/309-operator-resume" data-id="309"><span class="rail-n">7</span>Pause and resume a job from outside</a></li>
             <li><a href="/learn/310-operator-restart" data-id="310"><span class="rail-n">8</span>Restart a failed job and keep its history</a></li>
-            <li><a href="/learn/410-http-api-controls" data-id="410"><span class="rail-n">9</span>Control jobs over HTTP</a></li>
-            <li><a href="/learn/413-http-api-authorization" data-id="413"><span class="rail-n">10</span>Require permissions on the HTTP API</a></li>
-            <li><a href="/learn/414-dashboard-sign-in" data-id="414"><span class="rail-n">11</span>Put the dashboard behind your sign-in</a></li>
-            <li><a href="/learn/412-tenant-scope" data-id="412"><span class="rail-n">12</span>Record which tenant a job is for</a></li>
-            <li aria-current="page"><a href="/learn/408-correlation-id" data-id="408"><span class="rail-n">13</span>Carry a correlation key from parent to child</a></li>
-            <li><a href="/learn/401-pipeline-behavior" data-id="401"><span class="rail-n">14</span>Wrap every handler in your own middleware</a></li>
-            <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">15</span>Choose how many events a job records</a></li>
+            <li><a href="/learn/314-fix-input-and-restart" data-id="314"><span class="rail-n">9</span>Fix a failed job's input and run it again</a></li>
+            <li><a href="/learn/418-override-job-policy" data-id="418"><span class="rail-n">10</span>Change a job's retry settings without a deploy</a></li>
+            <li><a href="/learn/419-suspend-namespace" data-id="419"><span class="rail-n">11</span>Hold new work out of a namespace during an incident</a></li>
+            <li><a href="/learn/410-http-api-controls" data-id="410"><span class="rail-n">12</span>Control jobs over HTTP</a></li>
+            <li><a href="/learn/413-http-api-authorization" data-id="413"><span class="rail-n">13</span>Require permissions on the HTTP API</a></li>
+            <li><a href="/learn/414-dashboard-sign-in" data-id="414"><span class="rail-n">14</span>Put the dashboard behind your sign-in</a></li>
+            <li><a href="/learn/412-tenant-scope" data-id="412"><span class="rail-n">15</span>Record which tenant a job is for</a></li>
+            <li aria-current="page"><a href="/learn/408-correlation-id" data-id="408"><span class="rail-n">16</span>Carry a correlation key from parent to child</a></li>
+            <li><a href="/learn/401-pipeline-behavior" data-id="401"><span class="rail-n">17</span>Wrap every handler in your own middleware</a></li>
+            <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">18</span>Choose how many events a job records</a></li>
+            <li><a href="/learn/417-metrics" data-id="417"><span class="rail-n">19</span>Read Acta's metrics</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="408" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/412-tenant-scope" rel="prev" aria-label="Previous: Record which tenant a job is for">Previous</a><a href="/learn/401-pipeline-behavior" rel="next" aria-label="Next: Wrap every handler in your own middleware">Next</a></p>

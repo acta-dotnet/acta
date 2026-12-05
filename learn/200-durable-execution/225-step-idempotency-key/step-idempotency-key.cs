@@ -45,7 +45,9 @@ builder.Logging.AddFilter("Acta", LogLevel.Error);
 if (!firstRun)
 {
     var app = Environment.ProcessPath!;
-    var arguments = Path.GetFileNameWithoutExtension(app) == "dotnet" ? $"\"{Environment.GetCommandLineArgs()[0]}\" " : "";
+    var arguments = Path.GetFileNameWithoutExtension(app).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+        ? $"\"{Environment.GetCommandLineArgs()[0]}\" "
+        : "";
     using var first = Process.Start(new ProcessStartInfo(app, $"{arguments}first-run {orderId}") { UseShellExecute = false })!;
     await first.WaitForExitAsync();
 }
@@ -67,6 +69,7 @@ var shop = host.Services.GetRequiredService<Shop>();
 // learn: 4. Read the key back and count the charges
 // On SQLite the restarted app takes the killed run's job back at once, and the job's retry sends the key the first
 // run sent. `ListStepsAsync` reads each step's key back, the one to look the charge up by at the provider.
+// `payments` is the program's fake provider and `shop` its own payments table; both are read here to count.
 var order = JobLookup.ByIdempotencyKey(jobNamespace, orderId);
 await jobs.WaitAsync(order);
 var steps = (await jobs.ListStepsAsync(new ListJobStepsQuery(order))).Items;

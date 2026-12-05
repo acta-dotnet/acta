@@ -37,11 +37,9 @@ var correlationKey = $"trace-{Guid.NewGuid():N}";
 Console.WriteLine($"enqueueing parent with CorrelationKey={correlationKey}");
 
 // learn: 1. Set the correlation key when you enqueue
-// JobExecutionOptions extends JobEnqueueOptions, so CorrelationKey is an enqueue-time option here.
-var outcome = await jobs.CallAsync<RunPipeline>(
-    new RunPipeline("demo"),
-    new JobExecutionOptions { CorrelationKey = correlationKey, PollInterval = TimeSpan.FromMilliseconds(200) }
-);
+// `CallAsync` is an enqueue and a wait in one call, and its options carry the enqueue's own, the correlation key
+// among them. A plain `EnqueueAsync` sets it with `o => o.CorrelationKey(correlationKey)`.
+var outcome = await jobs.CallAsync(new RunPipeline("demo"), new JobExecutionOptions { CorrelationKey = correlationKey });
 
 // learn: end
 outcome.ThrowIfFailed();
@@ -77,11 +75,11 @@ namespace Acta.Learn.CorrelationKey
 
         public PipelineHandler(ILogger<PipelineHandler> log) => _log = log;
 
-        // The framework opens a log scope with the job identity before calling this handler;
-        // ActaCorrelationKey is one of the scope properties. Every log line below inherits it automatically.
         [Job("run-pipeline")]
         public async Task Handle(RunPipeline input, JobContext ctx)
         {
+            // The framework opens a log scope with the job identity before calling this handler;
+            // ActaCorrelationKey is one of the scope properties. Every log line below inherits it automatically.
             _log.LogInformation("parent handler: RunId={RunId}; look for ActaCorrelationKey in Scopes", input.RunId);
 
             await ctx.CallChildAsync("step-1", new ProcessStep(input.RunId, 1));
@@ -96,11 +94,11 @@ namespace Acta.Learn.CorrelationKey
 
         public StepHandler(ILogger<StepHandler> log) => _log = log;
 
-        // The child inherits the parent's correlation id at enqueue (stored on its own job row).
-        // The framework opens the same ActaCorrelationKey scope for the child's attempt.
         [Job("process-step")]
         public void Handle(ProcessStep input)
         {
+            // The child inherits the parent's correlation id at enqueue (stored on its own job row).
+            // The framework opens the same ActaCorrelationKey scope for the child's attempt.
             _log.LogInformation(
                 "child handler: RunId={RunId} Step={StepNumber}; same ActaCorrelationKey in Scopes",
                 input.RunId,

@@ -21,7 +21,7 @@ public sealed class ReportJob
     [Job("report", EventRecording = EventRecordingCode.Audit)]
     [Schedule("fast", "PT10S")]
     [Schedule("faster", "PT5S")]
-    public Task Handle(Report input, JobContext ctx)
+    public Task Handle(JobContext ctx)
     {
         Console.WriteLine(
             $"{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(", ", ctx.TriggeringSchedules.Select(s => s.ScheduleName))}]"
@@ -32,6 +32,8 @@ public sealed class ReportJob
 ```
 
 ## 2. Read which schedules fired this execution
+
+`ctx.TriggeringSchedules` lists the schedules this firing answers: one when a single schedule fell due, several when they fell due together.
 
 The lines that matter:
 
@@ -49,7 +51,7 @@ public sealed class ReportJob
     [Job("report", EventRecording = EventRecordingCode.Audit)]
     [Schedule("fast", "PT10S")]
     [Schedule("faster", "PT5S")]
-    public Task Handle(Report input, JobContext ctx)
+    public Task Handle(JobContext ctx)
     {
         Console.WriteLine(
             $"{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(", ", ctx.TriggeringSchedules.Select(s => s.ScheduleName))}]"
@@ -78,6 +80,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
+- Schedules of one permanent job that fall due together coalesce into one firing, and `ctx.TriggeringSchedules` names each of them with its occurrence.
 - A job on a schedule runs across every deploy, for as long as the application lives. The name in `[Job("report")]` and the namespace in `[assembly: JobNamespace("multiple-schedules")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 
 ## The lab behind it: one permanent job, moving cursors

@@ -1,4 +1,4 @@
-// How to limit how many jobs run at once for one key
+// How to limit how many jobs run at once, and how often they start
 // A `ConcurrencyKey` on the enqueue lets one job at a time run for that key. `ConcurrencyLimit` on the job gives a
 // key several slots, and `RateLimit` meters how often attempts are admitted.
 using Acta;
@@ -90,7 +90,7 @@ await lab.ShowAsync(
 
 // The same gate with a size: [Job(ConcurrencyLimit = 2)] gives the key two concurrency slots, so two of these
 // four run together and the rest bounce. No enqueue key here, so the definition name is the key.
-var shards = new List<EnqueueJobResponse>();
+var shards = new List<JobHandle>();
 for (var i = 0; i < 4; i++)
 {
     shards.Add(await jobs.EnqueueAsync(new ReindexShard(i)));
@@ -113,14 +113,8 @@ await lab.ShowAsync(
     """
 );
 
-using var completionTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-while (
-    (await jobs.GetAsync(first, completionTimeout.Token))?.Status.IsFinished != true
-    || (await jobs.GetAsync(second, completionTimeout.Token))?.Status.IsFinished != true
-)
-{
-    await Task.Delay(100, completionTimeout.Token);
-}
+await first.WaitAsync();
+await second.WaitAsync();
 await lab.ShowAsync(
     "The event history explains the budget-neutral admission bounce",
     """
@@ -132,14 +126,11 @@ await lab.ShowAsync(
     new { firstJobId = first.JobId, secondJobId = second.JobId }
 );
 
-using var shardTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 foreach (var shard in shards)
 {
-    while ((await jobs.GetAsync(shard, shardTimeout.Token))?.Status.IsFinished != true)
-    {
-        await Task.Delay(100, shardTimeout.Token);
-    }
+    await shard.WaitAsync();
 }
+Console.WriteLine($"Most shards running at once: {ReindexShardJob.MostAtOnce}, under a limit of 2");
 await lab.ShowAsync(
     "All four shards finish, two at a time",
     """
@@ -152,20 +143,16 @@ await lab.ShowAsync(
 
 // The third gate: how OFTEN, not how many. [Job(RateLimit = "5/s")] meters starts against the
 // database clock, and a job that arrives early is booked the next free instant rather than retried.
-var pings = new List<EnqueueJobResponse>();
+var pings = new List<JobHandle>();
 for (var i = 0; i < 12; i++)
 {
     pings.Add(await jobs.EnqueueAsync(new PingEndpoint(i)));
 }
 Console.WriteLine("Enqueued twelve jobs against a definition limited to five a second.");
 
-using var pingTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 foreach (var ping in pings)
 {
-    while ((await jobs.GetAsync(ping, pingTimeout.Token))?.Status.IsFinished != true)
-    {
-        await Task.Delay(100, pingTimeout.Token);
-    }
+    await ping.WaitAsync();
 }
 
 // The meter is two row shapes in `locks`, never a counter table: one meter row holding the next free
@@ -191,7 +178,7 @@ await lab.ShowAsync(
 );
 await host.StopAsync();
 
-static async Task<int> ExecutingShardCountAsync(IJobs jobs, List<EnqueueJobResponse> shards, CancellationToken ct)
+static async Task<int> ExecutingShardCountAsync(IJobs jobs, List<JobHandle> shards, CancellationToken ct)
 {
     var executing = 0;
     foreach (var shard in shards)
@@ -236,10 +223,29 @@ namespace Acta.Learn.ConcurrencyKey
         // learn: end
         public async Task Handle(ReindexShard input, CancellationToken ct)
         {
-            Console.WriteLine($"shard {input.Shard} started");
-            await Task.Delay(1000, ct);
-            Console.WriteLine($"shard {input.Shard} finished");
+            var running = Interlocked.Increment(ref _running);
+            lock (Gate)
+            {
+                MostAtOnce = Math.Max(MostAtOnce, running);
+            }
+
+            try
+            {
+                Console.WriteLine($"shard {input.Shard} started");
+                await Task.Delay(1000, ct);
+                Console.WriteLine($"shard {input.Shard} finished");
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _running);
+            }
         }
+
+        private static readonly Lock Gate = new();
+        private static int _running;
+
+        /// <summary>The most shards this process saw running at the same moment.</summary>
+        public static int MostAtOnce { get; private set; }
     }
 
     public sealed class RebuildIndexJob

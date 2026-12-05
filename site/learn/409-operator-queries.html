@@ -81,8 +81,7 @@
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>List jobs with a filter</h2>
 <p>ListAsync with a namespace filter: all jobs in this namespace, three to a page, with the total.</p>
-<figure class="listing"><figcaption><span class="file">operator-queries.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-queries.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// Allow the worker to process the others.</span>
-<span class="k">await</span> Task.Delay(800);
+<figure class="listing"><figcaption><span class="file">operator-queries.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy operator-queries.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">await</span> Task.WhenAll(o1.WaitAsync(), o2.WaitAsync(), o3.WaitAsync(), n1.WaitAsync(), n2.WaitAsync());
 
 Console.WriteLine(<span class="s">&quot;=== ListAsync (namespace filter, page size 3) ===&quot;</span>);
 
@@ -135,7 +134,7 @@ Page 2: 3 items, hasMore=True
 TotalCount across namespace: 7</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The names in <code>[Job(&quot;generate-report&quot;)]</code> and <code>[Job(&quot;send-notification&quot;)]</code>, and the namespace in <code>[assembly: JobNamespace(&quot;operator-queries&quot;)]</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>GenerateReport</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>generate-report-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>Lists page by cursor: pass a page's <code>NextCursor</code> back until <code>HasMore</code> is false. A cursor belongs to its query, and a stale one is rejected.</li><li>The names in <code>[Job(&quot;generate-report&quot;)]</code> and <code>[Job(&quot;send-notification&quot;)]</code>, and the namespace in <code>[assembly: JobNamespace(&quot;operator-queries&quot;)]</code>, are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>GenerateReport</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>generate-report-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/400-observability-and-alerts/409-operator-queries/operator-queries.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
@@ -152,13 +151,17 @@ TotalCount across namespace: 7</code></pre></figure>
             <li><a href="/learn/305-operator-cancel" data-id="305"><span class="rail-n">6</span>Cancel a running job from outside</a></li>
             <li><a href="/learn/309-operator-resume" data-id="309"><span class="rail-n">7</span>Pause and resume a job from outside</a></li>
             <li><a href="/learn/310-operator-restart" data-id="310"><span class="rail-n">8</span>Restart a failed job and keep its history</a></li>
-            <li><a href="/learn/410-http-api-controls" data-id="410"><span class="rail-n">9</span>Control jobs over HTTP</a></li>
-            <li><a href="/learn/413-http-api-authorization" data-id="413"><span class="rail-n">10</span>Require permissions on the HTTP API</a></li>
-            <li><a href="/learn/414-dashboard-sign-in" data-id="414"><span class="rail-n">11</span>Put the dashboard behind your sign-in</a></li>
-            <li><a href="/learn/412-tenant-scope" data-id="412"><span class="rail-n">12</span>Record which tenant a job is for</a></li>
-            <li><a href="/learn/408-correlation-id" data-id="408"><span class="rail-n">13</span>Carry a correlation key from parent to child</a></li>
-            <li><a href="/learn/401-pipeline-behavior" data-id="401"><span class="rail-n">14</span>Wrap every handler in your own middleware</a></li>
-            <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">15</span>Choose how many events a job records</a></li>
+            <li><a href="/learn/314-fix-input-and-restart" data-id="314"><span class="rail-n">9</span>Fix a failed job's input and run it again</a></li>
+            <li><a href="/learn/418-override-job-policy" data-id="418"><span class="rail-n">10</span>Change a job's retry settings without a deploy</a></li>
+            <li><a href="/learn/419-suspend-namespace" data-id="419"><span class="rail-n">11</span>Hold new work out of a namespace during an incident</a></li>
+            <li><a href="/learn/410-http-api-controls" data-id="410"><span class="rail-n">12</span>Control jobs over HTTP</a></li>
+            <li><a href="/learn/413-http-api-authorization" data-id="413"><span class="rail-n">13</span>Require permissions on the HTTP API</a></li>
+            <li><a href="/learn/414-dashboard-sign-in" data-id="414"><span class="rail-n">14</span>Put the dashboard behind your sign-in</a></li>
+            <li><a href="/learn/412-tenant-scope" data-id="412"><span class="rail-n">15</span>Record which tenant a job is for</a></li>
+            <li><a href="/learn/408-correlation-id" data-id="408"><span class="rail-n">16</span>Carry a correlation key from parent to child</a></li>
+            <li><a href="/learn/401-pipeline-behavior" data-id="401"><span class="rail-n">17</span>Wrap every handler in your own middleware</a></li>
+            <li><a href="/learn/407-event-recording" data-id="407"><span class="rail-n">18</span>Choose how many events a job records</a></li>
+            <li><a href="/learn/417-metrics" data-id="417"><span class="rail-n">19</span>Read Acta's metrics</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="409" aria-pressed="false">Mark as done</button>
         <p class="rail-turn"><a href="/learn/404-read-event-timeline" rel="prev" aria-label="Previous: Read why a job did what it did">Previous</a><a href="/learn/305-operator-cancel" rel="next" aria-label="Next: Cancel a running job from outside">Next</a></p>

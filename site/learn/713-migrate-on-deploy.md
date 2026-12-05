@@ -15,9 +15,6 @@ j.UseSqlite($"Data Source={file}");
 In `migrate-on-deploy.cs` (excerpt):
 
 ```csharp
-var builder = Host.CreateApplicationBuilder(args);
-var file = Path.Combine(Path.GetTempPath(), "acta-migrate-on-deploy.db");
-
 builder.Services.UseActa(j =>
 {
     j.UseSqlite($"Data Source={file}");
@@ -29,12 +26,12 @@ using var host = builder.Build();
 
 ## 2. Run the app's own binary with jobs migrate
 
-`jobs migrate` runs the app with its own `Use...` line, so it reaches the database the workers use. It applies Acta's migrations, deploys the app's jobs, and exits before any worker starts: exit code 0 says the database is ready for this build. A pipeline runs it as its own step, before the new build starts and with the login that may create tables. This program plays the pipeline and runs itself.
+`jobs migrate` runs the app with its own `Use...` line, so it reaches the database the workers use. It applies Acta's migrations, deploys the app's jobs, and exits before any worker starts: exit code 0 says the database is ready for this build. A pipeline runs it as its own step, before the new build starts and with the login that may create tables. This program plays the pipeline: `StartSelf` starts this same binary with those arguments.
 
 The lines that matter:
 
 ```csharp
-using var migrate = Process.Start(Environment.ProcessPath!, ["jobs", "migrate"]);
+using var migrate = StartSelf("jobs", "migrate");
 await migrate.WaitForExitAsync();
 Console.WriteLine($"jobs migrate exited with {migrate.ExitCode}");
 ```
@@ -46,14 +43,16 @@ using var host = builder.Build();
 
 if (args.Length == 0)
 {
-    using var migrate = Process.Start(Environment.ProcessPath!, ["jobs", "migrate"]);
+    using var migrate = StartSelf("jobs", "migrate");
     await migrate.WaitForExitAsync();
     Console.WriteLine($"jobs migrate exited with {migrate.ExitCode}");
+
+    // A pipeline stops at a step that fails, and so does this program.
+    if (migrate.ExitCode != 0)
+    {
+        return;
+    }
 }
-
-await host.StartAsync();
-
-var jobs = host.Services.GetRequiredService<IJobs>();
 ```
 
 ## 3. The job it acts on
@@ -110,4 +109,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to enqueue from a process that runs no worker](/learn/701-enqueue-only.md)
+- [How to keep finished jobs for a set time](/learn/714-job-retention.md)

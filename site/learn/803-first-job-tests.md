@@ -1,6 +1,6 @@
-# How to test the first-job guide's app
+# How to test the shipping app
 
-The test of the first-job app ([026-first-job](/learn/026-first-job.md)), as the first-job guide shows it: the real runtime on a throwaway SQLite file, driven one tick at a time, with a retry made due at once.
+The test of the shipping app ([026-first-job](/learn/026-first-job.md)), as the first-job guide shows it: the real runtime on a throwaway SQLite file, driven one tick at a time, with a retry made due at once.
 
 ## 1. Start the real runtime on a throwaway database
 

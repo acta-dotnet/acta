@@ -166,7 +166,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 - Never loop forever inside the handler and never poll from it. A firing that finds nothing to do returns, and the next firing comes on schedule.
 - The watermark is a durable variable on the job. Acta carries it across firings, retries, and workers, so no table of your own has to remember how far the sync got.
 - The service has to hand out changes in a fixed order and keep them. For a source that fires once or forgets, capture it into a durable feed of your own first.
-- Firings that came due while no worker ran are skipped, not queued. The next firing reads the watermark and catches up by itself.
+- Firings that came due while no worker ran are skipped, not queued, except the latest when it is less than a minute late. The next firing reads the watermark and catches up by itself.
 - With the default heartbeat, a killed worker's firing comes back three to about seven minutes after its last heartbeat; on SQLite a restart brings it back at once. The lab shortens the heartbeat so you can watch.
 - A sync that writes back to the other system needs that system's idempotency key, so a repeated batch does not act twice there.
 - `"watermark"` is the key to how far `sync-orders` has read. A renamed variable reads as absent, as if the job had never synchronized.
@@ -405,9 +405,10 @@ feed head: change 180; local orders: 40 (newest change 180)
 `job.execution-orphaned` is the reclaim: attempt 7 lost its worker and the job went back to `Ready`
 (`"to":"ready"`). No admission sits between the reclaim and execution 8, so execution 8 ran the
 firing execution 7 lost, not a new one; the envelope that was `pending` under execution 7 settled
-under execution 8. `schedule.skipped` is the misfire policy at work: the occurrences that fell due
-while no worker ran were skipped, not queued, which is the default and the right one for a
-controller that catches up by itself. Event 22 admits the next firing, with an id of its own.
+under execution 8. `schedule.skipped` is the misfire policy at work: the default, `Skip`, skips the
+occurrences that fell due while no worker ran, except the latest, which fires when it is less than a
+minute late. That suits a controller that catches up by itself. Event 22 admits the next firing,
+with an id of its own.
 Nothing was applied twice: the destination holds forty orders at change 180, one row per order,
 and the watermark equals the feed's head.
 
@@ -450,4 +451,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to keep a value across retries](/learn/203-durable-variable.md)
+- [How to check again later without spending a retry](/learn/306-reschedule.md)

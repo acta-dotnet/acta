@@ -1,7 +1,7 @@
 // File: Program.cs
-// How to build the first-job guide's app
-// The first-job guide's app verbatim: typed result, a failure that is final and one that retries, explanation, cancel,
-// and a wait that times out without stopping the job.
+// How to build a small shipping app, end to end
+// The app the first-job guide builds, verbatim: typed result, a failure that is final and one that retries,
+// explanation, cancel, and a wait that times out without stopping the job.
 using Acta;
 using Acta.Dashboard;
 using Acta.Sqlite;

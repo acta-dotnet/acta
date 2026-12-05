@@ -66,8 +66,6 @@ await host.StopAsync();
 
 namespace Acta.Learn.MultipleSchedules
 {
-    public readonly record struct Report;
-
     public sealed class ReportJob
     {
         [Job("report", EventRecording = EventRecordingCode.Audit)]
@@ -77,9 +75,11 @@ namespace Acta.Learn.MultipleSchedules
         [Schedule("fast", "PT10S")]
         [Schedule("faster", "PT5S")]
         // learn: end
-        public Task Handle(Report input, JobContext ctx)
+        public Task Handle(JobContext ctx)
         {
             // learn: 2. Read which schedules fired this execution
+            // `ctx.TriggeringSchedules` lists the schedules this firing answers: one when a single schedule fell due,
+            // several when they fell due together.
             Console.WriteLine(
                 $"{DateTime.UtcNow:HH:mm:ss} UTC fired by [{string.Join(", ", ctx.TriggeringSchedules.Select(s => s.ScheduleName))}]"
             );

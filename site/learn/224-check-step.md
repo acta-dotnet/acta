@@ -19,7 +19,7 @@ var chargeId = await ctx.RunStepWithCheckAsync(
 In `check-step.cs` (excerpt):
 
 ```csharp
-public sealed class ShipOrderJob(Bank bank, Carrier carrier)
+public sealed class ShipOrderJob(FakeBank bank, FakeCarrier carrier)
 {
     [Job("ship-order", MaxAttempts = 3, Backoff = "0s")]
     public async Task<string> Handle(ShipOrder order, JobContext ctx, CancellationToken ct)
@@ -52,7 +52,7 @@ await ctx.WaitSignalAsync("packed");
 In `check-step.cs` (excerpt):
 
 ```csharp
-public sealed class ShipOrderJob(Bank bank, Carrier carrier)
+public sealed class ShipOrderJob(FakeBank bank, FakeCarrier carrier)
 {
     [Job("ship-order", MaxAttempts = 3, Backoff = "0s")]
     public async Task<string> Handle(ShipOrder order, JobContext ctx, CancellationToken ct)
@@ -74,6 +74,8 @@ public sealed class ShipOrderJob(Bank bank, Carrier carrier)
 
 ## 3. Give each outside effect a step of its own
 
+The booking is recorded apart from the charge, so a retry after it skips both, and a failure in it repeats the booking alone.
+
 The lines that matter:
 
 ```csharp
@@ -83,7 +85,7 @@ await ctx.RunStepAsync("book-carrier", step => carrier.BookAsync(order, ct));
 In `check-step.cs` (excerpt):
 
 ```csharp
-public sealed class ShipOrderJob(Bank bank, Carrier carrier)
+public sealed class ShipOrderJob(FakeBank bank, FakeCarrier carrier)
 {
     [Job("ship-order", MaxAttempts = 3, Backoff = "0s")]
     public async Task<string> Handle(ShipOrder order, JobContext ctx, CancellationToken ct)
@@ -114,8 +116,11 @@ dotnet run --project learn/200-durable-execution/224-check-step
 Its output must contain:
 
 ```text
-dotnet run --project learn/200-durable-execution/224-check-step -- crash
-dotnet run --project learn/200-durable-execution/224-check-step -- recover
+[first run] CARD CHARGED. The process dies before Acta can record the step
+charges at the bank before recovery: 1
+the same job, taken back: the bank was asked 1 time and charged 0 times by this run
+charges at the bank after recovery: 1
+status=Succeeded
 ```
 
 Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.

@@ -9,6 +9,7 @@
         "002-job-input",
         "003-job-result",
         "007-dependency-injection",
+        "006-many-jobs-one-class",
         "012-read-status",
         "013-read-result",
         "024-aspnet-enqueue-api",
@@ -18,25 +19,32 @@
     {
       "key": "start",
       "title": "Start jobs",
-      "blurb": "Every way to start work: now, later, once only, by name, or many at a time.",
+      "blurb": "Every way to start work and wait for its outcome: now, later, once only, in a transaction, by name, or many at a time.",
       "howTos": [
-        "009-typed-enqueue",
         "023-job-call",
         "020-raw-enqueue",
-        "004-no-input-job",
-        "005-scalar-input",
-        "006-many-jobs-one-class",
         "011-delayed-job",
         "217-absolute-time-controls",
         "010-idempotency-key",
         "028-one-job-per-period",
+        "031-start-work-at-startup",
         "029-enqueue-in-transaction",
         "030-enqueue-with-ef-core",
         "014-read-by-idempotency-key",
         "015-call-vs-enqueue",
+        "311-call-outcome-timeout",
         "019-batch-enqueue",
         "017-priority",
-        "018-tags",
+        "018-tags"
+      ]
+    },
+    {
+      "key": "input",
+      "title": "Shape a job's input and payload",
+      "blurb": "What a job takes as its input, and how its payloads are stored.",
+      "howTos": [
+        "004-no-input-job",
+        "005-scalar-input",
         "025-large-payload-reference",
         "501-payload-formats"
       ]
@@ -52,6 +60,10 @@
         "103-multiple-schedules",
         "106-schedule-misfire",
         "105-schedule-control",
+        "115-run-schedule-now",
+        "116-backfill-past-periods",
+        "117-schedule-per-environment",
+        "118-schedule-start-and-end",
         "108-calendar-catalog",
         "112-office-hours",
         "113-business-day-schedule",
@@ -67,7 +79,6 @@
       "blurb": "One job that keeps calling a service and remembers how far it got.",
       "howTos": [
         "109-continuous-synchronization",
-        "203-durable-variable",
         "306-reschedule"
       ]
     },
@@ -77,6 +88,7 @@
       "blurb": "Steps and variables record what a handler finished, so a retry or a restart carries on instead of starting over.",
       "howTos": [
         "202-durable-step",
+        "203-durable-variable",
         "206-step-chain",
         "216-variable-lifecycle",
         "210-step-retry",
@@ -94,8 +106,7 @@
       "howTos": [
         "204-wait-signal",
         "221-pending-signup",
-        "205-durable-sleep",
-        "311-call-outcome-timeout"
+        "205-durable-sleep"
       ]
     },
     {
@@ -106,9 +117,9 @@
         "211-child-jobs",
         "213-call-child",
         "212-fan-out-join",
-        "215-map-wait-children",
         "222-find-child-job",
         "219-child-failure-outcomes",
+        "215-map-wait-children",
         "704-cross-namespace-child",
         "601-fan-out",
         "602-chained-jobs"
@@ -122,6 +133,7 @@
         "016-max-attempts",
         "312-backoff-curve",
         "301-fail-job",
+        "313-webhook-delivery",
         "302-cancel-job",
         "303-pause-job",
         "304-execution-timeout",
@@ -137,6 +149,7 @@
       "howTos": [
         "207-run-with-lock",
         "209-concurrency-key",
+        "226-partner-api-quota",
         "223-lane-per-customer"
       ],
       "more": { "href": "/gates", "text": "See order, limits, and pacing move in the interactive explainer" }
@@ -154,13 +167,17 @@
         "305-operator-cancel",
         "309-operator-resume",
         "310-operator-restart",
+        "314-fix-input-and-restart",
+        "418-override-job-policy",
+        "419-suspend-namespace",
         "410-http-api-controls",
         "413-http-api-authorization",
         "414-dashboard-sign-in",
         "412-tenant-scope",
         "408-correlation-id",
         "401-pipeline-behavior",
-        "407-event-recording"
+        "407-event-recording",
+        "417-metrics"
       ]
     },
     {
@@ -170,6 +187,7 @@
       "howTos": [
         "406-automatic-failure-alerts",
         "402-alerts",
+        "416-page-on-call",
         "403-alert-channel",
         "405-real-alert-routing",
         "411-alert-escalation"
@@ -182,6 +200,7 @@
       "howTos": [
         "801-testing-jobs",
         "802-testing-durable-jobs",
+        "806-testing-sleeps-and-timeouts",
         "803-first-job-tests",
         "804-continuous-synchronization-tests",
         "805-tests-in-one-schema"
@@ -194,6 +213,7 @@
       "howTos": [
         "712-server-database",
         "713-migrate-on-deploy",
+        "714-job-retention",
         "701-enqueue-only",
         "703-namespaces-in-one-process",
         "706-sqlite-restart",
@@ -261,8 +281,41 @@
       "pick": [
         { "howTo": "212-fan-out-join", "when": "children from a list, their results joined" },
         { "howTo": "211-child-jobs", "when": "a few different children whose results the parent reads" },
-        { "howTo": "215-map-wait-children", "when": "enqueue now and wait later" },
+        { "howTo": "215-map-wait-children", "when": "both forms side by side in one pipeline" },
         { "howTo": "601-fan-out", "when": "independent jobs with nothing to join" }
+      ]
+    },
+    {
+      "ask": "Jobs must not all run at once",
+      "pick": [
+        { "howTo": "223-lane-per-customer", "when": "the jobs of one customer run one after another, in order" },
+        { "howTo": "209-concurrency-key", "when": "at most so many of a job run at a time" },
+        { "howTo": "207-run-with-lock", "when": "one stretch of a handler runs alone, whichever job it is in" },
+        { "howTo": "226-partner-api-quota", "when": "at most so many start in a period, as a partner's quota asks" }
+      ]
+    },
+    {
+      "ask": "Save data and start a job together",
+      "pick": [
+        { "howTo": "029-enqueue-in-transaction", "when": "your own transaction, on the database Acta's tables are in" },
+        { "howTo": "030-enqueue-with-ef-core", "when": "the same, with EF Core's SaveChangesAsync" },
+        { "howTo": "708-external-outbox", "when": "your data lives in another database than Acta's" }
+      ]
+    },
+    {
+      "ask": "One piece of work or several",
+      "pick": [
+        { "howTo": "206-step-chain", "when": "stages of one job, each result recorded" },
+        { "howTo": "213-call-child", "when": "a stage that is a job of its own, and the parent waits for it" },
+        { "howTo": "602-chained-jobs", "when": "independent jobs, each handing over to the next" }
+      ]
+    },
+    {
+      "ask": "More than one Acta database",
+      "pick": [
+        { "howTo": "709-job-in-another-database", "when": "one app starts a job in the database of another" },
+        { "howTo": "710-two-databases-one-api", "when": "a caller reaches two databases through the HTTP API of one app" },
+        { "howTo": "711-dashboard-without-database", "when": "a dashboard over the databases of other apps, with none of its own" }
       ]
     }
   ],
@@ -344,13 +397,13 @@
     "022-dashboard": "dashboard ui screen browser mapacta",
     "024-aspnet-enqueue-api": "http api endpoint post 202 poll rest web asp aspnet minimal",
     "025-large-payload-reference": "blob file upload big payload s3 storage",
-    "028-one-job-per-period": "throttle once per hour per day bucket period hourly daily",
+    "028-one-job-per-period": "once per hour per day bucket period hourly daily throttle",
     "029-enqueue-in-transaction": "transaction transactional atomic commit rollback same transaction order row record database consistent checkout",
     "030-enqueue-with-ef-core": "ef core entity framework efcore dbcontext savechanges save changes orm entity transaction atomic commit rollback",
     "002-job-input": "input parameter argument record pass data typed",
     "012-read-status": "status state check done finished succeeded get job",
     "013-read-result": "result output read value finished return",
-    "026-first-job": "first job guide shipping app end to end walkthrough",
+    "026-first-job": "first job guide shipping app walkthrough",
     "023-job-call": "generated call typed handle result type manifest",
     "004-no-input-job": "no input parameterless empty nothing to pass",
     "005-scalar-input": "scalar string int number single value primitive",
@@ -370,22 +423,36 @@
     "302-cancel-job": "cancel from handler stop itself abandon",
     "303-pause-job": "pause job from handler hold approval update input edit payload",
     "308-deadline-advisory": "deadline overdue late advisory reduced mode degraded",
-    "404-read-event-timeline": "events timeline history why what happened audit explain",
-    "305-operator-cancel": "kill cancel abort stop terminate running from outside operator",
+    "404-read-event-timeline": "history events timeline why what happened audit explain",
+    "305-operator-cancel": "kill cancel abort stop end terminate running from outside operator",
     "309-operator-resume": "resume pause job hold from outside operator unpause",
     "410-http-api-controls": "http api rest controls remote cancel pause over http endpoint",
     "408-correlation-id": "correlation key correlation id trace request id logs logging related",
     "407-event-recording": "events recording audit failures only fewer events volume",
-    "403-alert-channel": "alert channel own channel custom route",
+    "403-alert-channel": "transport custom alert channel own pager sms email deliver notification provider",
     "411-alert-escalation": "escalate escalation alert threshold repeated failures severity",
     "803-first-job-tests": "test first job guide app tests xunit",
     "804-continuous-synchronization-tests": "test synchronization schedule sync job firing",
     "703-namespaces-in-one-process": "two namespaces several namespaces one process one app multiple",
-    "009-typed-enqueue": "typed enqueue by type input picks the job",
-    "712-server-database": "database postgres postgresql sql server mssql sqlserver connection string provider npgsql cockroachdb yugabytedb production server",
-    "713-migrate-on-deploy": "migrate migration migrations database schema tables create deploy pipeline ddl dba production release"
+    "712-server-database": "database postgres postgresql sql server mssql sqlserver connection string provider npgsql cockroachdb yugabytedb server switch move",
+    "713-migrate-on-deploy": "migrate migration migrations database schema tables create deploy pipeline ddl production release ci container login permissions",
+    "313-webhook-delivery": "webhook deliver delivery http receiver refuse refusal refused donotretry 4xx 5xx permanent retryable outage",
+    "226-partner-api-quota": "throttle quota rate limit ratelimit ratename partner api pacing per second meter burst shared",
+    "806-testing-sleeps-and-timeouts": "test sleep sleeps timer timeout wait time limit forcetimerdue forcewaittimeoutdue fast clock days skip advance",
+    "115-run-schedule-now": "trigger run now schedule manually immediately preview next occurrence fire adhoc demand force upcoming",
+    "416-page-on-call": "page oncall acknowledge ack resolve stand down clear incident deduplication dedupe key critical alert pager",
+    "417-metrics": "metrics meter opentelemetry otel monitoring counters histogram instruments telemetry measure observability duration latency addmeter meterlistener",
+    "314-fix-input-and-restart": "fix input repair bad data correct update edit modify payload restart poison wrong typo",
+    "418-override-job-policy": "override change settings policy without deploy hotfix runtime live attempts operator revert reset",
+    "419-suspend-namespace": "suspend namespace incident maintenance hold freeze resume refuse reject block stop",
+    "116-backfill-past-periods": "backfill past periods historical rerun missed days months reprocess",
+    "117-schedule-per-environment": "environment production staging development dev prod qa per disable local",
+    "118-schedule-start-and-end": "bounds start end date first last day campaign finite temporary expire exhausted stop after",
+    "714-job-retention": "retention keep delete old cleanup clean up purge prune ttl expire days finished",
+    "031-start-work-at-startup": "startup start app boot launch hosted service initialize bootstrap seed once"
   },
   "redirects": {
+    "009-typed-enqueue": "001-hello-acta",
     "028-deduplication-time-buckets": "028-one-job-per-period",
     "701-enqueue-only-reference": "701-enqueue-only"
   }

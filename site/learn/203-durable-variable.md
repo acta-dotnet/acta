@@ -68,4 +68,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to check again later without spending a retry](/learn/306-reschedule.md)
+- [How to feed one step's result into the next](/learn/206-step-chain.md)

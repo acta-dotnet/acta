@@ -35,6 +35,7 @@ namespace Acta.Learn.ScalarInput
     public static class ShoutJob
     {
         // learn: 1. Take the plain value as the handler's parameter
+        // The handler's parameter is the job's input. A string, a number or a date needs no record around it.
         [Job("shout")]
         public static void Handle(string message) => Console.WriteLine(message.ToUpperInvariant());
         // learn: end

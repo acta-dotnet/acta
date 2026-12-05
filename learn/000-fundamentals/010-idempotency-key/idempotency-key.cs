@@ -38,8 +38,9 @@ var first = await jobs.EnqueueAsync(request, CancellationToken.None);
 
 // learn: 2. Repeat the enqueue and get the same job back
 // A typed enqueue stores its key exactly as given, so to meet the first job it passes the same composed key. Two
-// typed enqueues need only pass the same string to `IdempotencyKey(...)`. This second enqueue answers the first
-// job, deduplicated.
+// typed enqueues need only pass the same string to `IdempotencyKey(...)`. `finalKey` is that composed key,
+// `IdempotencyKey.ForDefinition("send-welcome-email", businessKey)`, so this second enqueue answers the first job,
+// deduplicated.
 var second = await jobs.EnqueueAsync(new SendWelcomeEmail("sam@example.com", "Sam"), o => o.IdempotencyKey(finalKey));
 
 // learn: end

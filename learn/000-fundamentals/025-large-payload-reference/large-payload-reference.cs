@@ -66,7 +66,8 @@ namespace Acta.Learn.LargePayloadReference
             var sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
             if (bytes.LongLength != input.SizeBytes || sha256 != input.Sha256)
             {
-                // A plain throw is retried under the job's budget; `ctx.FailAsync` fails a mismatch for good.
+                // A plain throw is retried under the job's budget. To fail a mismatch for good, take a `JobContext` and
+                // call `ctx.FailAsync`.
                 throw new InvalidOperationException($"Reference {input.BlobUri} failed size/checksum verification.");
             }
             // learn: end

@@ -1,4 +1,4 @@
-# How to test the first-job guide's app
+# How to test the shipping app
 
 ## Remember
 

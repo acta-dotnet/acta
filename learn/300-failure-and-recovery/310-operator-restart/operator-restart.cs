@@ -32,16 +32,8 @@ Console.WriteLine("enqueueing flaky job (MaxAttempts=3, no backoff)...");
 FlakyReportJob.DataSourceFixed = false;
 var outcome = await jobs.EnqueueAsync(new FlakyReport("report-1"));
 
-using var failureTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-GetJobResponse? snapshot;
-while ((snapshot = await jobs.GetAsync(outcome, failureTimeout.Token))?.Status != JobStatusCode.Failed)
-{
-    if (snapshot?.Status.IsFinished == true)
-    {
-        throw new InvalidOperationException($"Expected the fixture to fail, but it ended {snapshot.Status}.");
-    }
-    await Task.Delay(50, failureTimeout.Token);
-}
+await outcome.WaitAsync();
+var snapshot = await jobs.GetAsync(outcome);
 Console.WriteLine($"terminal: status={snapshot!.Status} failureCount={snapshot.FailureCount} executionNumber={snapshot.ExecutionNumber}");
 await ShowRestartStateAsync(lab, "Before restart: one stable identity exhausted its failure budget", outcome.JobId);
 
@@ -58,15 +50,8 @@ Console.WriteLine($"restart result: {result.Action} status={result.Status}");
 snapshot = await jobs.GetAsync(outcome);
 Console.WriteLine($"immediately observed after restart: failureCount={snapshot!.FailureCount} status={snapshot.Status}");
 
-using var completionTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-while ((snapshot = await jobs.GetAsync(outcome, completionTimeout.Token))?.Status != JobStatusCode.Succeeded)
-{
-    if (snapshot?.Status.IsFinished == true)
-    {
-        throw new InvalidOperationException($"Restarted job ended {snapshot.Status}; inspect its events for the reason.");
-    }
-    await Task.Delay(50, completionTimeout.Token);
-}
+await outcome.WaitAsync();
+snapshot = await jobs.GetAsync(outcome);
 Console.WriteLine($"re-run complete: status={snapshot!.Status} executionNumber={snapshot.ExecutionNumber}");
 await ShowRestartStateAsync(lab, "After restart: same identity, reset budget, retained completed step", outcome.JobId);
 

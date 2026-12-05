@@ -1,4 +1,4 @@
-# How to limit how many jobs run at once for one key
+# How to limit how many jobs run at once, and how often they start
 
 A `ConcurrencyKey` on the enqueue lets one job at a time run for that key. `ConcurrencyLimit` on the job gives a key several slots, and `RateLimit` meters how often attempts are admitted.
 
@@ -39,14 +39,24 @@ The lines that matter:
 In `concurrency-key.cs` (excerpt):
 
 ```csharp
-public sealed class ReindexShardJob
+[Job("reindex-shard", ConcurrencyLimit = 2)]
+public async Task Handle(ReindexShard input, CancellationToken ct)
 {
-    [Job("reindex-shard", ConcurrencyLimit = 2)]
-    public async Task Handle(ReindexShard input, CancellationToken ct)
+    var running = Interlocked.Increment(ref _running);
+    lock (Gate)
+    {
+        MostAtOnce = Math.Max(MostAtOnce, running);
+    }
+
+    try
     {
         Console.WriteLine($"shard {input.Shard} started");
         await Task.Delay(1000, ct);
         Console.WriteLine($"shard {input.Shard} finished");
+    }
+    finally
+    {
+        Interlocked.Decrement(ref _running);
     }
 }
 ```
@@ -89,6 +99,7 @@ Its output must contain:
 [acme] rebuild #2 finished
 shard 2 finished
 shard 3 finished
+Most shards running at once: 2, under a limit of 2
 ```
 
 Checked every release. Before each release, Acta Verify runs this program and checks that its output contains these lines.
@@ -220,4 +231,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to apply each customer's commands in order while other customers keep moving](/learn/223-lane-per-customer.md)
+- [How to keep calls to a partner API under its quota](/learn/226-partner-api-quota.md)

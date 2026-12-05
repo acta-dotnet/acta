@@ -63,4 +63,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to cancel a job from inside its handler](/learn/302-cancel-job.md)
+- [How to deliver a webhook: retry while the receiver is down, stop when it refuses](/learn/313-webhook-delivery.md)

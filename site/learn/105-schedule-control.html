@@ -133,10 +133,9 @@ Console.WriteLine(<span class="s">$&quot;After resume: status={r3.Status} next-r
 <span class="hl"><span class="k">var</span> r3 = <span class="k">await</span> schedules.ResumeAsync(lookup, reasonMessage: <span class="s">&quot;drain complete&quot;</span>);</span>
 Console.WriteLine(<span class="s">$&quot;After resume: status={r3.Status} next-run={r3.NextOccurrenceAtUtc?.ToString(&quot;O&quot;) ?? &quot;(none)&quot;}&quot;</span>);
 
-<span class="c">// Confirm via the query surface that the schedule is active again and has a next-run time.</span>
-<span class="k">var</span> page = <span class="k">await</span> schedules.ListAsync(<span class="k">new</span> ListSchedulesQuery(JobNamespace: <span class="s">&quot;schedule-control&quot;</span>));
-<span class="k">var</span> item = page.Items.FirstOrDefault(i =&gt; i.ScheduleName == <span class="s">&quot;every-hour&quot;</span>);
-Console.WriteLine(<span class="s">$&quot;Query confirms: status={item?.Status} next-run={item?.NextOccurrenceAtUtc?.ToString(&quot;O&quot;) ?? &quot;(none)&quot;}&quot;</span>);</code></pre></figure>
+<span class="c">// The stored schedule confirms the resume: active again, with a next occurrence.</span>
+<span class="k">var</span> schedule = <span class="k">await</span> schedules.GetAsync(lookup);
+Console.WriteLine(<span class="s">$&quot;Query confirms: status={schedule?.Status} next-run={schedule?.NextOccurrenceAtUtc?.ToString(&quot;O&quot;) ?? &quot;(none)&quot;}&quot;</span>);</code></pre></figure>
 </section>
 <section class="step" id="step-5"><h2><span class="step-n">5</span>The job it acts on</h2>
 <figure class="listing"><figcaption><span class="file">schedule-control.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy schedule-control.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> HourlyReportJob
@@ -144,7 +143,7 @@ Console.WriteLine(<span class="s">$&quot;Query confirms: status={item?.Status} n
     <span class="c">// 1h interval: will not fire during the short demo run, so only schedule-control is exercised.</span>
     <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;hourly-report&quot;</span>, <span class="st" data-st="event-recording" tabindex="0">EventRecording = EventRecordingCode.Failures</span>)]</span>
     <span class="a">[Schedule(<span class="s">&quot;every-hour&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;1h&quot;</span></span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(GenerateHourlyReport input, CancellationToken ct)
+    <span class="k">public</span> <span class="k">async</span> Task Handle(CancellationToken ct)
     {
         <span class="k">await</span> Task.Delay(100, ct);
         Console.WriteLine(<span class="s">&quot;hourly report generated&quot;</span>);
@@ -160,11 +159,11 @@ After resume: status=Active
 Query confirms: status=Active</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;hourly-report&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;schedule-control&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>When a paused schedule resumes, its <code>MisfireStrategy</code> decides what becomes of the occurrences that passed meanwhile, as it does after downtime.</li><li>A job on a schedule runs across every deploy, for as long as the application lives. The name in <code>[Job(&quot;hourly-report&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;schedule-control&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/105-schedule-control/schedule-control.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
-<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/108-calendar-catalog">How to drive a schedule from a published calendar</a><span>Run work on a schedule</span></li></ul></section>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/115-run-schedule-now">How to run a scheduled job now, and see when it runs next</a><span>Run work on a schedule</span></li></ul></section>
       </article>
       <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-schedule">Run work on a schedule</a></p>
@@ -175,16 +174,20 @@ Query confirms: status=Active</code></pre></figure>
             <li><a href="/learn/103-multiple-schedules" data-id="103"><span class="rail-n">4</span>Give one job several schedules</a></li>
             <li><a href="/learn/106-schedule-misfire" data-id="106"><span class="rail-n">5</span>Decide what happens to runs a schedule missed</a></li>
             <li aria-current="page"><a href="/learn/105-schedule-control" data-id="105"><span class="rail-n">6</span>Pause and resume a schedule</a></li>
-            <li><a href="/learn/108-calendar-catalog" data-id="108"><span class="rail-n">7</span>Drive a schedule from a published calendar</a></li>
-            <li><a href="/learn/112-office-hours" data-id="112"><span class="rail-n">8</span>Keep a schedule inside office hours</a></li>
-            <li><a href="/learn/113-business-day-schedule" data-id="113"><span class="rail-n">9</span>Run a job on the last business day of each month</a></li>
-            <li><a href="/learn/114-holiday-calendar" data-id="114"><span class="rail-n">10</span>Skip public holidays on a daily schedule</a></li>
-            <li><a href="/learn/110-per-occurrence-delivery" data-id="110"><span class="rail-n">11</span>Make every occurrence its own job</a></li>
-            <li><a href="/learn/111-firing-failure-policy" data-id="111"><span class="rail-n">12</span>Decide what a failed firing does to its schedule</a></li>
-            <li><a href="/learn/214-reset-state" data-id="214"><span class="rail-n">13</span>Start each firing of a recurring job clean</a></li>
+            <li><a href="/learn/115-run-schedule-now" data-id="115"><span class="rail-n">7</span>Run a scheduled job now, and see when it runs next</a></li>
+            <li><a href="/learn/116-backfill-past-periods" data-id="116"><span class="rail-n">8</span>Run a job for past periods</a></li>
+            <li><a href="/learn/117-schedule-per-environment" data-id="117"><span class="rail-n">9</span>Run a schedule only in production</a></li>
+            <li><a href="/learn/118-schedule-start-and-end" data-id="118"><span class="rail-n">10</span>Give a schedule a first and a last day</a></li>
+            <li><a href="/learn/108-calendar-catalog" data-id="108"><span class="rail-n">11</span>Drive a schedule from a published calendar</a></li>
+            <li><a href="/learn/112-office-hours" data-id="112"><span class="rail-n">12</span>Keep a schedule inside office hours</a></li>
+            <li><a href="/learn/113-business-day-schedule" data-id="113"><span class="rail-n">13</span>Run a job on the last business day of each month</a></li>
+            <li><a href="/learn/114-holiday-calendar" data-id="114"><span class="rail-n">14</span>Skip public holidays on a daily schedule</a></li>
+            <li><a href="/learn/110-per-occurrence-delivery" data-id="110"><span class="rail-n">15</span>Make every occurrence its own job</a></li>
+            <li><a href="/learn/111-firing-failure-policy" data-id="111"><span class="rail-n">16</span>Decide what a failed firing does to its schedule</a></li>
+            <li><a href="/learn/214-reset-state" data-id="214"><span class="rail-n">17</span>Start each firing of a recurring job clean</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="105" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/106-schedule-misfire" rel="prev" aria-label="Previous: Decide what happens to runs a schedule missed">Previous</a><a href="/learn/108-calendar-catalog" rel="next" aria-label="Next: Drive a schedule from a published calendar">Next</a></p>
+        <p class="rail-turn"><a href="/learn/106-schedule-misfire" rel="prev" aria-label="Previous: Decide what happens to runs a schedule missed">Previous</a><a href="/learn/115-run-schedule-now" rel="next" aria-label="Next: Run a scheduled job now, and see when it runs next">Next</a></p>
       </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">

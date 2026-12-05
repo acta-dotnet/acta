@@ -39,7 +39,7 @@ public static class Definitions
 
 ## 2. Preview the draft, then publish it
 
-The preview answers the draft's next occurrences from any instant, in the zone you name. December 2027 ends on a Friday the definition lists as a holiday, so that month settles a day earlier.
+The preview answers the draft's next occurrences from any instant, in the zone you name. They come back in UTC, and `Local` writes each in Ljubljana time. December 2027 ends on a Friday the definition lists as a holiday, so that month settles a day earlier.
 
 The lines that matter:
 
@@ -91,7 +91,7 @@ public sealed class SettleJob
 {
     [Job("settle")]
     [Schedule("month-end", Calendar = "settlement-days", TimeZoneId = "Europe/Ljubljana")]
-    public Task Handle(Settle input, CancellationToken ct)
+    public Task Handle(CancellationToken ct)
     {
         Console.WriteLine($"{DateTime.UtcNow:yyyy-MM-dd} settled the month");
         return Task.CompletedTask;
@@ -120,6 +120,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
+- Business days are Monday to Friday unless the definition's `businessDays` says otherwise, minus its `holidays`. A local time in a daylight-saving gap resolves to the instant time resumes, and an ambiguous one to its earlier instant.
 - A job on a schedule runs across every deploy, for as long as the application lives. The name in `[Job("settle")]` and the namespace in `[assembly: JobNamespace("settlement")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/113-business-day-schedule/business-day-schedule.cs)

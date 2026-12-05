@@ -80,43 +80,40 @@
       <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
 <section class="step" id="step-1"><h2><span class="step-n">1</span>Run the work under a named lock</h2>
-<p>Named lock held for the action; same key serializes both concurrently-running jobs. To exclude the whole job instead, set ConcurrencyKey on enqueue (see 209-concurrency-key).</p>
-<figure class="listing"><figcaption><span class="file">run-with-lock.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy run-with-lock.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> UpdateInventoryJob
+<p>Named lock held for the action; same key serializes both concurrently-running jobs. To exclude the whole job instead, set ConcurrencyKey on enqueue (see 209-concurrency-key). <code>UpdateAsync</code> is the work that must not overlap.</p>
+<figure class="listing"><figcaption><span class="file">run-with-lock.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy run-with-lock.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;update-inventory&quot;</span>)]</span>
+<span class="k">public</span> <span class="k">async</span> Task Handle(UpdateInventory input, JobContext ctx, CancellationToken ct)
 {
-    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;update-inventory&quot;</span>)]</span>
-    <span class="k">public</span> <span class="k">async</span> Task Handle(UpdateInventory input, JobContext ctx, CancellationToken ct)
-    {
-<span class="hl">        <span class="k">await</span> ctx.RunWithLockAsync(<span class="s">&quot;inventory&quot;</span>, <span class="k">async</span> () =&gt;</span>
-<span class="hl">        {</span>
-<span class="hl">            Console.WriteLine(<span class="s">$&quot;[{input.Sku}] acquired lock, updating inventory...&quot;</span>);</span>
-<span class="hl">            <span class="k">await</span> Task.Delay(1000, ct);</span>
-<span class="hl">            Console.WriteLine(<span class="s">$&quot;[{input.Sku}] done, releasing lock&quot;</span>);</span>
-<span class="hl">        });</span>
-    }
-}</code></pre></figure>
+<span class="hl">    <span class="k">await</span> ctx.RunWithLockAsync(<span class="s">&quot;inventory&quot;</span>, () =&gt; UpdateAsync(input.Sku, ct));</span>
+}
+
+<span class="k">private</span> <span class="k">static</span> <span class="k">readonly</span> Lock Gate = <span class="k">new</span>();
+<span class="k">private</span> <span class="k">static</span> <span class="k">int</span> _inside;</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/200-durable-execution/207-run-with-lock</code></pre></figure>
 <figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">[sku-A] done, releasing lock
-[sku-B] done, releasing lock</code></pre></figure>
+[sku-B] done, releasing lock
+Most jobs inside the lock at once: 1</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
 <section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>Acquiring the lock waits about 30 seconds, the <code>timeout:</code> argument, before it throws <code>LockAcquisitionTimeoutException</code>.</li><li>The hold renews with the holder's heartbeat, so a dead holder keeps the lock for up to one lease.</li><li>The name in <code>[Job(&quot;update-inventory&quot;)]</code> and the namespace in <code>[assembly: JobNamespace(&quot;run-with-lock&quot;)]</code> are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>UpdateInventory</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>update-inventory-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/200-durable-execution/207-run-with-lock/run-with-lock.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
-<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/209-concurrency-key">How to limit how many jobs run at once for one key</a><span>Control order and load</span></li></ul></section>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/209-concurrency-key">How to limit how many jobs run at once, and how often they start</a><span>Control order and load</span></li></ul></section>
       </article>
       <nav class="howto-rail" aria-label="This section">
         <p class="rail-head"><a href="/learn#s-limits">Control order and load</a></p>
         <ol>
             <li aria-current="page"><a href="/learn/207-run-with-lock" data-id="207"><span class="rail-n">1</span>Let one job at a time touch a resource</a></li>
-            <li><a href="/learn/209-concurrency-key" data-id="209"><span class="rail-n">2</span>Limit how many jobs run at once for one key</a></li>
-            <li><a href="/learn/223-lane-per-customer" data-id="223"><span class="rail-n">3</span>Apply each customer's commands in order while other customers keep moving</a></li>
+            <li><a href="/learn/209-concurrency-key" data-id="209"><span class="rail-n">2</span>Limit how many jobs run at once, and how often they start</a></li>
+            <li><a href="/learn/226-partner-api-quota" data-id="226"><span class="rail-n">3</span>Keep calls to a partner API under its quota</a></li>
+            <li><a href="/learn/223-lane-per-customer" data-id="223"><span class="rail-n">4</span>Apply each customer's commands in order while other customers keep moving</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="207" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><span></span><a href="/learn/209-concurrency-key" rel="next" aria-label="Next: Limit how many jobs run at once for one key">Next</a></p>
+        <p class="rail-turn"><span></span><a href="/learn/209-concurrency-key" rel="next" aria-label="Next: Limit how many jobs run at once, and how often they start">Next</a></p>
       </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">

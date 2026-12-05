@@ -2,36 +2,34 @@
 // A step with a check asks the outside world whether its effect already happened before it runs its body again. The
 // first run dies right after the bank charges the card, before Acta records the step; the next run asks the bank, finds
 // the charge, and does not charge again.
+using System.Diagnostics;
+using System.Globalization;
 using Acta;
 using Acta.Labs;
 using Acta.Learn.CheckStep;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 [assembly: JobNamespace("check-step")]
 
-var currentOrderFile = Path.Combine(Path.GetTempPath(), "acta-check-step-current-order.txt");
+const string jobNamespace = "check-step";
 
-var mode = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal))?.ToLowerInvariant();
-if (mode is not ("crash" or "recover"))
-{
-    Console.WriteLine("Run this two-process experiment in order:");
-    Console.WriteLine("  dotnet run --project learn/200-durable-execution/224-check-step -- crash");
-    Console.WriteLine("  dotnet run --project learn/200-durable-execution/224-check-step -- recover");
-    return;
-}
+// The program plays the app twice. Started plainly it is the app after the crash; before that it starts a copy of
+// itself, "first-run", which enqueues the order and is killed right after the bank charges the card. Each run takes an
+// order key of its own, so the experiment repeats on the same database and the same bank.
+var firstRun = args is ["first-run", _, ..];
+var orderKey = firstRun ? args[1] : $"order-{Guid.NewGuid().ToString("N")[..8]}";
+var appArgs = firstRun ? args[2..] : args;
 
-// Keep provider/configuration switches, but do not pass the bare mode to .NET's configuration parser.
-var hostArgs = args.Where(a =>
-        !string.Equals(a, mode, StringComparison.OrdinalIgnoreCase) && a is not "--brief" and not "--pause" and not "--all-columns"
-    )
-    .ToArray();
-var builder = Host.CreateApplicationBuilder(hostArgs);
-var lab = new LearnLab(builder.Configuration, args);
+// Keep provider and configuration switches, but do not pass the lab's own to .NET's configuration parser.
+var builder = Host.CreateApplicationBuilder(appArgs.Where(a => a is not "--brief" and not "--pause" and not "--all-columns").ToArray());
+var lab = new LearnLab(builder.Configuration, appArgs);
 
-// The crash run's bank stops the process right after it charges, before Acta can record the step.
-builder.Services.AddSingleton(new Bank(crashAfterCharge: mode == "crash"));
-builder.Services.AddSingleton<Carrier>();
+// The first run's bank kills the process right after it charges, before Acta can record the step.
+var bank = new FakeBank(dieAfterCharge: firstRun);
+builder.Services.AddSingleton(bank);
+builder.Services.AddSingleton<FakeCarrier>();
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
@@ -45,60 +43,63 @@ builder.Services.UseActa(j =>
     });
 });
 
+// The lost attempt is reported as a warning when it is taken back; the program prints what matters itself.
+builder.Logging.AddFilter("Acta", LogLevel.Error);
+
+if (!firstRun)
+{
+    var app = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+    if (Path.GetFileNameWithoutExtension(app.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+    {
+        app.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
+    }
+
+    foreach (var argument in (string[])["first-run", orderKey, .. args])
+    {
+        app.ArgumentList.Add(argument);
+    }
+
+    using var first = Process.Start(app)!;
+    await first.WaitForExitAsync();
+
+    // The first run is dead and this app's host has not started, so this is what the crash left at the bank.
+    Console.WriteLine($"charges at the bank before recovery: {bank.Charges(orderKey)}");
+}
+
 using var host = builder.Build();
 await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-if (mode == "crash")
+if (firstRun)
 {
-    // A fresh order key per run, so the experiment can be repeated against the same database and the same bank.
-    var order = new ShipOrder($"order-{Guid.NewGuid().ToString("N")[..8]}", 125_00);
-    var enqueued = await jobs.EnqueueAsync(order, o => o.Delayed(TimeSpan.FromSeconds(2)));
-    File.WriteAllLines(currentOrderFile, [enqueued.JobRef.Bare.ToString(), order.Key]);
-    Console.WriteLine("Enqueued the order. The process will stop right after the bank charges the card.");
-    Console.WriteLine("A non-zero exit is expected. Then run the recover command against the same database.");
+    await jobs.EnqueueAsync(new ShipOrder(orderKey, 125.00m), o => o.IdempotencyKey(orderKey));
     await host.WaitForShutdownAsync();
     return;
 }
 
-var marker = File.Exists(currentOrderFile) ? File.ReadAllLines(currentOrderFile) : [];
-if (marker.Length != 2 || !JobRef.TryParse(marker[0], out var jobRef))
-{
-    Console.WriteLine("No crashed order is recorded. Run the crash command first.");
-    await host.StopAsync();
-    return;
-}
-var orderKey = marker[1];
-var crashed = await jobs.GetAsync(jobRef);
-if (crashed is null)
-{
-    Console.WriteLine($"The marker names {jobRef}, but that job is not in this database. Run crash and recover with the same provider.");
-    await host.StopAsync();
-    return;
-}
-
-var bank = host.Services.GetRequiredService<Bank>();
-Console.WriteLine($"charges at the bank before recovery: {bank.Charges(orderKey)}");
+var order = JobLookup.ByIdempotencyKey(jobNamespace, orderKey);
 Console.WriteLine(
-    "Waiting for recovery: on SQLite this host's start releases the crashed process's job at once; on a server database the heartbeat takes the pass once the short lab lease lapses..."
+    "Waiting for recovery: on SQLite this host's start releases the killed process's job at once; on a server database the heartbeat takes the pass once the short lab lease lapses..."
 );
-using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-var status = (await jobs.GetAsync(jobRef, timeout.Token))?.Status;
-while (status != JobStatusCode.Suspended && status?.IsFinished != true)
+
+// The recovered job asks the bank, skips the charge, and suspends on its wait. Only then is the signal raised.
+using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+var left = await jobs.GetAsync(order, timeout.Token)
+    ?? throw new InvalidOperationException("The first run ended before it enqueued the order.");
+var status = left.Status;
+while (status != JobStatusCode.Suspended && !status.IsFinished)
 {
     await Task.Delay(100, timeout.Token);
-    status = (await jobs.GetAsync(jobRef, timeout.Token))?.Status;
+    status = (await jobs.GetAsync(order, timeout.Token))!.Status;
 }
 
-// A repeated recover finds the order already shipped.
 if (status == JobStatusCode.Suspended)
 {
-    await jobs.RaiseSignalAsync(jobRef, "packed", timeout.Token);
+    await jobs.RaiseSignalAsync(order, "packed", timeout.Token);
 }
-while ((await jobs.GetAsync(jobRef, timeout.Token))?.Status.IsFinished != true)
-{
-    await Task.Delay(100, timeout.Token);
-}
+
+var outcome = await jobs.WaitAsync(order, ct: timeout.Token);
+var shipped = await jobs.GetAsync(order);
 
 await lab.ShowAsync(
     "After recovery: the check answered the charge step, and the carrier step ran",
@@ -108,43 +109,59 @@ await lab.ShowAsync(
     WHERE job_id = @jobId
     ORDER BY step_name
     """,
-    new { jobId = crashed.JobId }
+    new { jobId = shipped!.JobId }
 );
 
+Console.WriteLine($"the same job, taken back: the bank was asked {bank.Asked} time and charged {bank.ChargedHere} times by this run");
 Console.WriteLine($"charges at the bank after recovery: {bank.Charges(orderKey)}");
-Console.WriteLine($"status={(await jobs.GetAsync(jobRef))?.Status}");
+Console.WriteLine($"status={outcome.Status}");
 await host.StopAsync();
 
 namespace Acta.Learn.CheckStep
 {
-    public sealed record ShipOrder(string Key, int Amount);
+    public sealed record ShipOrder(string Key, decimal Amount);
 
-    // A stand-in for the card provider. Its charges outlive the process in a file per order key, as a real provider's
-    // do, so the run after the crash can look them up.
-    public sealed class Bank(bool crashAfterCharge)
+    /// <summary>
+    /// Stands in for the card provider. Its charges outlive the process in a file per order key, as a real provider's
+    /// do, so the run after the crash can look them up.
+    /// </summary>
+    public sealed class FakeBank(bool dieAfterCharge)
     {
-        private static string Ledger(string key) => Path.Combine(Path.GetTempPath(), $"acta-check-step-bank-{key}.log");
+        private int _asked;
+        private int _chargedHere;
 
-        public Task<string> ChargeAsync(string key, int amount, CancellationToken ct)
+        /// <summary>How often this process asked the bank for a charge it might already hold.</summary>
+        public int Asked => _asked;
+
+        /// <summary>How often this process charged a card.</summary>
+        public int ChargedHere => _chargedHere;
+
+        private static string Charged(string key) => Path.Combine(Path.GetTempPath(), $"acta-check-step-bank-{key}.log");
+
+        public Task<string> ChargeAsync(string key, decimal amount, CancellationToken ct)
         {
             var chargeId = $"ch-{key}";
-            File.AppendAllText(Ledger(key), $"{chargeId}:{amount}{Environment.NewLine}");
-            if (crashAfterCharge)
+            File.AppendAllText(Charged(key), $"{chargeId}:{amount.ToString(CultureInfo.InvariantCulture)}{Environment.NewLine}");
+            Interlocked.Increment(ref _chargedHere);
+            if (dieAfterCharge)
             {
-                Console.WriteLine("CARD CHARGED. Stopping before Acta can record the step...");
+                Console.WriteLine("[first run] CARD CHARGED. The process dies before Acta can record the step");
                 Console.Out.Flush();
-                Environment.FailFast("Intentional check-step lab crash after the charge.");
+                Process.GetCurrentProcess().Kill();
             }
             return Task.FromResult(chargeId);
         }
 
-        public Task<string?> FindChargeAsync(string key, CancellationToken ct) =>
-            Task.FromResult(File.Exists(Ledger(key)) ? File.ReadLines(Ledger(key)).First().Split(':')[0] : null);
+        public Task<string?> FindChargeAsync(string key, CancellationToken ct)
+        {
+            Interlocked.Increment(ref _asked);
+            return Task.FromResult(File.Exists(Charged(key)) ? File.ReadLines(Charged(key)).First().Split(':')[0] : null);
+        }
 
-        public int Charges(string key) => File.Exists(Ledger(key)) ? File.ReadLines(Ledger(key)).Count() : 0;
+        public int Charges(string key) => File.Exists(Charged(key)) ? File.ReadLines(Charged(key)).Count() : 0;
     }
 
-    public sealed class Carrier
+    public sealed class FakeCarrier
     {
         public Task BookAsync(ShipOrder order, CancellationToken ct)
         {
@@ -153,7 +170,7 @@ namespace Acta.Learn.CheckStep
         }
     }
 
-    public sealed class ShipOrderJob(Bank bank, Carrier carrier)
+    public sealed class ShipOrderJob(FakeBank bank, FakeCarrier carrier)
     {
         [Job("ship-order", MaxAttempts = 3, Backoff = "0s")]
         public async Task<string> Handle(ShipOrder order, JobContext ctx, CancellationToken ct)
@@ -174,6 +191,8 @@ namespace Acta.Learn.CheckStep
             // learn: end
 
             // learn: 3. Give each outside effect a step of its own
+            // The booking is recorded apart from the charge, so a retry after it skips both, and a failure in it
+            // repeats the booking alone.
             await ctx.RunStepAsync("book-carrier", step => carrier.BookAsync(order, ct));
             // learn: end
 

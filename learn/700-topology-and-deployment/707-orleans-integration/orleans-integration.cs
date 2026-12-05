@@ -65,6 +65,7 @@ Console.WriteLine($"balance after the payment was confirmed: {await wallet.GetBa
 // learn: 7. Read what the job recorded with a plain query
 // The grain holds the balance in memory. What the job did is rows in the database the application already has:
 // one job for the top-up, though it was asked for twice, each step recorded once, and each attempt with its error.
+// `lab.ShowAsync` is this program's helper that runs a query and prints its rows.
 await lab.ShowAsync(
     "One job for the top-up, though it was asked for twice",
     """
@@ -162,7 +163,7 @@ namespace Acta.Learn.Wallets
         {
             // learn: 4. Wait for the payment and call the grain back
             // The wait is a row in the database, not a call held open, so it can last days. Once a step is
-            // recorded, a later run reuses it. When the receipt fails and the job runs again, the payment is not
+            // recorded, a later execution reuses it. When the receipt fails and the job runs again, the payment is not
             // requested again, the job does not wait again, and the grain is not told again.
             await ctx.RunStepAsync("request-payment", step => PaymentProvider.RequestAsync(input.Amount));
             await ctx.WaitSignalAsync("payment-confirmed");
@@ -173,7 +174,7 @@ namespace Acta.Learn.Wallets
         }
     }
 
-    // Stands in for the payment provider.
+    /// <summary>Stands in for the payment provider.</summary>
     public static class PaymentProvider
     {
         public static Task RequestAsync(decimal amount)
@@ -183,7 +184,7 @@ namespace Acta.Learn.Wallets
         }
     }
 
-    // Stands in for the mail server, which is down the first time a receipt is sent.
+    /// <summary>Stands in for the mail server, which is down the first time a receipt is sent.</summary>
     public static class Receipts
     {
         public static Task SendAsync(decimal amount, long attempt)

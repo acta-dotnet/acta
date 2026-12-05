@@ -107,7 +107,7 @@ public sealed class MonthlyFeeJob(PaymentProvider payments)
 
 ## 4. Read the key back and count the charges
 
-On SQLite the restarted app takes the killed run's job back at once, and the job's retry sends the key the first run sent. `ListStepsAsync` reads each step's key back, the one to look the charge up by at the provider.
+On SQLite the restarted app takes the killed run's job back at once, and the job's retry sends the key the first run sent. `ListStepsAsync` reads each step's key back, the one to look the charge up by at the provider. `payments` is the program's fake provider and `shop` its own payments table; both are read here to count.
 
 The lines that matter:
 

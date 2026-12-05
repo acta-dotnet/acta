@@ -41,7 +41,7 @@ public static class Definitions
 
 ## 2. Preview the draft, then publish it
 
-The preview answers the draft's next windows from any instant, in the zone you name, so the hours can be read before a schedule follows them. This one starts on the Friday before a public holiday.
+The preview answers the draft's next windows from any instant, in the zone you name, so the hours can be read before a schedule follows them. This one starts on the Friday before a public holiday. The windows come back in UTC, and `Local` writes each instant in Ljubljana time, in the format given.
 
 The lines that matter:
 
@@ -93,7 +93,7 @@ public sealed class SyncCrmJob
 {
     [Job("sync-crm")]
     [Schedule("quarter-hourly", "*/15 * * * *", Availability = "office-hours", TimeZoneId = "Europe/Ljubljana")]
-    public Task Handle(SyncCrm input, CancellationToken ct)
+    public Task Handle(CancellationToken ct)
     {
         Console.WriteLine($"{DateTime.UtcNow:HH:mm:ss} UTC synced the CRM");
         return Task.CompletedTask;
@@ -122,6 +122,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
+- An occurrence outside every window is omitted, never moved to the next opening. A window includes its start and not its end, so a firing exactly at the opening counts and one exactly at the close does not.
 - A job on a schedule runs across every deploy, for as long as the application lives. The name in `[Job("sync-crm")]` and the namespace in `[assembly: JobNamespace("crm")]` are stored with every job. Treat both as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/112-office-hours/office-hours.cs)

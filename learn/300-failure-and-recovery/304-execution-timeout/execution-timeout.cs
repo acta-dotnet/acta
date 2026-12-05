@@ -25,11 +25,9 @@ await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-var outcome = await jobs.EnqueueAsync(new SlowReport("q3"));
-await Task.Delay(4000); // longer than the 2s execution timeout
-
-var snapshot = await jobs.GetAsync(outcome);
-Console.WriteLine($"status={snapshot!.Status}");
+var handle = await jobs.EnqueueAsync(new SlowReport("q3"));
+var outcome = await handle.WaitAsync();
+Console.WriteLine($"status={outcome.Status}");
 
 await host.StopAsync();
 

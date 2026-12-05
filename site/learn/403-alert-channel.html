@@ -3,22 +3,22 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>How to send alerts to your own channel · Acta, durable execution for .NET</title>
-  <meta name="description" content="How to send alerts to your own channel with Acta, durable execution for .NET. AddAlertChannel declares where alerts go, under a name of your choice, and an alert names the channel it is for." />
+  <title>How to deliver alerts with a transport of your own · Acta, durable execution for .NET</title>
+  <meta name="description" content="How to deliver alerts with a transport of your own with Acta, durable execution for .NET. A transport is the code that carries an alert out: to a pager, a chat room, an SMS gateway. Register an IAlertTransport, and a channel names it by its kind." />
   <link rel="canonical" href="https://useacta.net/learn/403-alert-channel" />
   <meta name="theme-color" content="#0B0E15" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Acta for .NET" />
-  <meta property="og:title" content="How to send alerts to your own channel · Acta, durable execution for .NET" />
-  <meta property="og:description" content="How to send alerts to your own channel with Acta, durable execution for .NET. AddAlertChannel declares where alerts go, under a name of your choice, and an alert names the channel it is for." />
+  <meta property="og:title" content="How to deliver alerts with a transport of your own · Acta, durable execution for .NET" />
+  <meta property="og:description" content="How to deliver alerts with a transport of your own with Acta, durable execution for .NET. A transport is the code that carries an alert out: to a pager, a chat room, an SMS gateway. Register an IAlertTransport, and a channel names it by its kind." />
   <meta property="og:url" content="https://useacta.net/learn/403-alert-channel" />
   <meta property="og:image" content="https://useacta.net/assets/social-card.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to send alerts to your own channel","description":"How to send alerts to your own channel with Acta, durable execution for .NET. AddAlertChannel declares where alerts go, under a name of your choice, and an alert names the channel it is for.","url":"https://useacta.net/learn/403-alert-channel","inLanguage":"en","articleSection":"Get told when something breaks","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Get told when something breaks","item":"https://useacta.net/learn#s-alerts"},{"@type":"ListItem","position":3,"name":"How to send alerts to your own channel","item":"https://useacta.net/learn/403-alert-channel"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to deliver alerts with a transport of your own","description":"How to deliver alerts with a transport of your own with Acta, durable execution for .NET. A transport is the code that carries an alert out: to a pager, a chat room, an SMS gateway. Register an IAlertTransport, and a channel names it by its kind.","url":"https://useacta.net/learn/403-alert-channel","inLanguage":"en","articleSection":"Get told when something breaks","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Get told when something breaks","item":"https://useacta.net/learn#s-alerts"},{"@type":"ListItem","position":3,"name":"How to deliver alerts with a transport of your own","item":"https://useacta.net/learn/403-alert-channel"}]}</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
   <link rel="alternate" type="text/markdown" href="/learn/403-alert-channel.md" title="This page as Markdown" />
@@ -68,8 +68,8 @@
           <input id="find" name="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="find another how-to" />
         </form>
       </div>
-      <h1>How to send alerts to your own channel</h1>
-      <p class="lede"><code>AddAlertChannel</code> declares where alerts go, under a name of your choice, and an alert names the channel it is for.</p>
+      <h1>How to deliver alerts with a transport of your own</h1>
+      <p class="lede">A transport is the code that carries an alert out: to a pager, a chat room, an SMS gateway. Register an <code>IAlertTransport</code>, and a channel names it by its kind.</p>
       <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>
       <div class="howto-meta">
         <span class="status checked">Checked every release</span>
@@ -79,49 +79,70 @@
     <div class="wrap howto-body">
       <article class="howto">
 <p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
-<section class="step" id="step-1"><h2><span class="step-n">1</span>Declare the channel on the worker</h2>
-<p><code>w</code> is the worker builder of <code>j.AddWorker&lt;AlertChannelJobs&gt;(w =&gt; { ... })</code>. Alert channels declare process-local delivery configuration. Alert rows persist only the selected channel name; endpoints and secrets stay in app configuration. MinSeverity = Warning suppresses lower-severity alerts at delivery.</p>
-<figure class="listing"><figcaption><span class="file">alert-channel.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy alert-channel.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl">w.AddAlertChannel(</span>
-<span class="hl">    <span class="s">&quot;ops&quot;</span>,</span>
-<span class="hl">    AlertTransportKinds.Log,</span>
-<span class="hl">    endpoint: <span class="s">&quot;ops&quot;</span>, <span class="c">// the log transport ignores the endpoint; a Slack channel passes its URL here</span></span>
-<span class="hl">    o =&gt;</span>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Write the transport</h2>
+<p><code>SendAsync</code> gets the alert and the channel it is for, and answers how the send went instead of throwing: <code>Delivered</code>, <code>Retryable</code> for a send to try again after a backoff, or <code>Permanent</code> for one to give up on. A send has ten seconds, so pass the token on.</p>
+<figure class="listing"><figcaption><span class="file">alert-channel.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy alert-channel.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="hl"><span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> PagerTransport(FakePager pager) : IAlertTransport</span>
+<span class="hl">{</span>
+<span class="hl">    <span class="k">public</span> <span class="k">string</span> TransportKind =&gt; <span class="s">&quot;pager&quot;</span>;</span>
+<span class="hl"> </span>
+<span class="hl">    <span class="k">public</span> <span class="k">async</span> Task&lt;AlertSendStatus&gt; SendAsync(AlertNotification alert, AlertTarget target, CancellationToken ct)</span>
 <span class="hl">    {</span>
-<span class="hl">        o.MinSeverity = AlertSeverityCode.Warning;</span>
+<span class="hl">        <span class="k">var</span> accepted = <span class="k">await</span> pager.PageAsync(target.Endpoint, <span class="s">$&quot;[{alert.Severity}] {alert.Title}&quot;</span>, ct);</span>
+<span class="hl">        <span class="k">return</span> accepted ? AlertSendStatus.Delivered : AlertSendStatus.Retryable;</span>
 <span class="hl">    }</span>
-<span class="hl">);</span></code></pre></figure>
+<span class="hl">}</span></code></pre></figure>
 </section>
-<section class="step" id="step-2"><h2><span class="step-n">2</span>Name the channel when you raise the alert</h2>
-<p>Route to the &quot;ops&quot; channel instead of the default.</p>
-<figure class="listing"><figcaption><span class="file">alert-channel.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy alert-channel.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;check-disk-space&quot;</span>)]</span>
-<span class="k">public</span> <span class="k">async</span> Task Handle(CheckDiskSpace input, JobContext ctx, CancellationToken ct)
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Register it</h2>
+<p>Acta finds every <code>IAlertTransport</code> the app registers, beside its built-in <code>log</code> and <code>slack-webhook</code>.</p>
+<figure class="listing"><figcaption><span class="file">alert-channel.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy alert-channel.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[assembly: JobNamespace(<span class="s ct" data-ct="namespace" tabindex="0">&quot;alert-channel&quot;</span>)]</span>
+
+<span class="k">var</span> builder = Host.CreateApplicationBuilder(args);
+
+builder.Services.AddSingleton&lt;FakePager&gt;();
+
+<span class="hl">builder.Services.AddSingleton&lt;IAlertTransport, PagerTransport&gt;();</span></code></pre></figure>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Declare a channel that names its kind</h2>
+<p>The second argument is the transport's <code>TransportKind</code>. The endpoint is handed to the transport with every send, and stays in the app's configuration: the database stores the channel's name alone.</p>
+<figure class="listing"><figcaption><span class="file">alert-channel.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy alert-channel.cs">Copy</button></figcaption><pre><code class="language-csharp">builder.Services.UseActa(j =&gt;
 {
-    <span class="k">await</span> Task.Delay(50, ct);
-
-    <span class="k">if</span> (input.FreePercent &lt; 10)
+    j.UseLocalDatabase(builder.Configuration);
+    j.AddWorker&lt;AlertChannelJobs&gt;(w =&gt;
     {
-<span class="hl">        <span class="k">await</span> ctx.AlertAsync(</span>
-<span class="hl">            title: <span class="s">$&quot;Low disk space on {input.Server}&quot;</span>,</span>
-<span class="hl">            message: <span class="s">$&quot;Only {input.FreePercent}% free on {input.Server}.&quot;</span>,</span>
-<span class="hl">            severityCode: AlertSeverityCode.Error,</span>
-<span class="hl">            channelName: <span class="s">&quot;ops&quot;</span>,</span>
-<span class="hl">            deduplicationKey: <span class="s">$&quot;disk:{input.Server}&quot;</span></span>
-<span class="hl">        );</span>
-        Console.WriteLine(<span class="s">$&quot;[{input.Server}] low disk - alerted ops ({input.FreePercent}% free)&quot;</span>);
-        <span class="k">return</span>;
-    }
+<span class="hl">        w.AddAlertChannel(<span class="s">&quot;on-call&quot;</span>, <span class="s">&quot;pager&quot;</span>, endpoint: <span class="s">&quot;pager://on-call&quot;</span>);</span>
+    });
+});
 
-    Console.WriteLine(<span class="s">$&quot;[{input.Server}] disk OK ({input.FreePercent}% free)&quot;</span>);
+<span class="k">using</span> <span class="k">var</span> host = builder.Build();
+<span class="k">await</span> host.StartAsync();</code></pre></figure>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Name the channel when you raise the alert</h2>
+<p>Without a channel name the alert goes to the namespace's <code>default</code> channel, which logs.</p>
+<figure class="listing"><figcaption><span class="file">alert-channel.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy alert-channel.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">public</span> <span class="k">static</span> <span class="k">class</span> CheckDiskSpaceJob
+{
+    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;check-disk-space&quot;</span>)]</span>
+    <span class="k">public</span> <span class="k">static</span> <span class="k">async</span> Task Handle(CheckDiskSpace input, JobContext ctx)
+    {
+        <span class="k">if</span> (input.FreePercent &lt; 10)
+        {
+<span class="hl">            <span class="k">await</span> ctx.AlertAsync(</span>
+<span class="hl">                title: <span class="s">$&quot;Low disk space on {input.Server}&quot;</span>,</span>
+<span class="hl">                message: <span class="s">$&quot;Only {input.FreePercent}% free on {input.Server}.&quot;</span>,</span>
+<span class="hl">                severityCode: AlertSeverityCode.Error,</span>
+<span class="hl">                channelName: <span class="s">&quot;on-call&quot;</span></span>
+<span class="hl">            );</span>
+        }
+    }
 }</code></pre></figure>
 </section>
-<section class="step" id="step-3"><h2><span class="step-n">3</span>Run it and check the output</h2>
+<section class="step" id="step-5"><h2><span class="step-n">5</span>Run it and check the output</h2>
 <p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
 <figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/400-observability-and-alerts/403-alert-channel</code></pre></figure>
-<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">[db-server] low disk - alerted ops (4% free)
-alert [Error] Low disk space on db-server -&gt; channel 'ops'</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">The pager got: pager://on-call [Error] Low disk space on db-server</code></pre></figure>
 <p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
 </section>
-<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The name in <code>[Job(&quot;check-disk-space&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>CheckDiskSpace</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>check-disk-space-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>The built-in transports are <code>log</code> and <code>slack-webhook</code>. One of your own is an <code>IAlertTransport</code> registered in DI, and a channel names it by its <code>TransportKind</code>.</li><li><code>SendAsync</code> answers <code>Delivered</code>, <code>Retryable</code> or <code>Permanent</code> rather than throwing. A retryable send is tried again for a few minutes and then settles <code>Failed</code>; a permanent one settles <code>Failed</code> at once.</li><li>A send has ten seconds. One that has not answered by then is cancelled and retried, so honor the token and never block the caller.</li><li>Delivery is at least once: a transport can be handed an alert it already sent, after a send whose answer was lost.</li><li>Alerts are delivered by a pass that runs about once a minute, not at the moment the handler raises them.</li><li>Endpoints and credentials stay in configuration. The database stores the channel's name, never where it leads.</li><li>A channel's <code>MinSeverity</code>, or <code>Enabled = false</code>, suppresses delivery before the transport is asked. To send to Slack, no transport of your own is needed: <a href="/learn/405-real-alert-routing">Route alerts to Slack from configuration</a>.</li><li>The name in <code>[Job(&quot;check-disk-space&quot;)]</code> is stored with every job. Treat it as permanent once jobs exist under it: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>CheckDiskSpace</code> is stored with each job as its input. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>check-disk-space-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="check-yourself"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q">The paging service answers 503 for a moment. What should <code>SendAsync</code> do?</p><ol class="check-options"><li><button type="button">Throw, so the alert pass sees the failure</button></li><li><button type="button">Answer <code>Retryable</code>, so the send is tried again after a backoff</button></li><li><button type="button">Answer <code>Permanent</code>, so the alert is not sent twice</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>Answer <code>Retryable</code>, so the send is tried again after a backoff.</b> A transport reports an expected failure in its answer; <code>Permanent</code> is for a send that can never work, such as a bad endpoint.</p></details></div></section>
 <div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/400-observability-and-alerts/403-alert-channel/alert-channel.cs">View complete source on GitHub</a></p>
 <p>Verified with every Acta release</p>
 <p class="hint"><code>UseLocalDatabase</code> is a helper of the Acta repository, not of the packages: in your own app, register the database with <code>UseSqlite</code>, <code>UsePostgres</code> or <code>UseSqlServer</code>.</p></div>
@@ -132,12 +153,13 @@ alert [Error] Low disk space on db-server -&gt; channel 'ops'</code></pre></figu
         <ol>
             <li><a href="/learn/406-automatic-failure-alerts" data-id="406"><span class="rail-n">1</span>Get an alert when a job fails</a></li>
             <li><a href="/learn/402-alerts" data-id="402"><span class="rail-n">2</span>Raise an alert from a handler</a></li>
-            <li aria-current="page"><a href="/learn/403-alert-channel" data-id="403"><span class="rail-n">3</span>Send alerts to your own channel</a></li>
-            <li><a href="/learn/405-real-alert-routing" data-id="405"><span class="rail-n">4</span>Route alerts to Slack from configuration</a></li>
-            <li><a href="/learn/411-alert-escalation" data-id="411"><span class="rail-n">5</span>Escalate an alert as failures add up</a></li>
+            <li><a href="/learn/416-page-on-call" data-id="416"><span class="rail-n">3</span>Page the on-call from a job, and stand the page down</a></li>
+            <li aria-current="page"><a href="/learn/403-alert-channel" data-id="403"><span class="rail-n">4</span>Deliver alerts with a transport of your own</a></li>
+            <li><a href="/learn/405-real-alert-routing" data-id="405"><span class="rail-n">5</span>Route alerts to Slack from configuration</a></li>
+            <li><a href="/learn/411-alert-escalation" data-id="411"><span class="rail-n">6</span>Escalate an alert as failures add up</a></li>
         </ol>
         <button class="button done-toggle" type="button" data-done-toggle="403" aria-pressed="false">Mark as done</button>
-        <p class="rail-turn"><a href="/learn/402-alerts" rel="prev" aria-label="Previous: Raise an alert from a handler">Previous</a><a href="/learn/405-real-alert-routing" rel="next" aria-label="Next: Route alerts to Slack from configuration">Next</a></p>
+        <p class="rail-turn"><a href="/learn/416-page-on-call" rel="prev" aria-label="Previous: Page the on-call from a job, and stand the page down">Previous</a><a href="/learn/405-real-alert-routing" rel="next" aria-label="Next: Route alerts to Slack from configuration">Next</a></p>
       </nav>
     </div>
     <section class="wrap newcomer" aria-labelledby="newcomer-title">

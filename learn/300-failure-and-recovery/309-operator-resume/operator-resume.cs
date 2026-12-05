@@ -41,15 +41,8 @@ var resumeResult = await jobs.ResumeAsync(handle, "review complete");
 // learn: end
 Console.WriteLine($"ResumeAsync -> action={resumeResult.Action} status={resumeResult.Status}");
 
-// Poll until the worker finishes the job (terminal status).
-JobStatusCode? status;
-do
-{
-    await Task.Delay(300);
-    status = (await jobs.GetStatusAsync(handle))?.Status;
-} while (status is not null && !status.Value.IsFinished);
-
-Console.WriteLine($"Job finished with status={status}");
+var outcome = await handle.WaitAsync();
+Console.WriteLine($"Job finished with status={outcome.Status}");
 
 // learn: 3. Read the answer: a finished job refuses
 // A pause of a terminal (Succeeded) job is Rejected, because terminal jobs cannot be paused.

@@ -30,8 +30,10 @@ builder.Services.UseActa(j =>
     j.AddWorker<DashboardSignInJobs>();
 });
 
-// The host owns sign-in: Acta ships none. This is ASP.NET Core's cookie handler with no Identity behind it. The ticket is
-// short and never renewed, so a session ends while the dashboard is open; a real host chooses its own lifetime.
+// learn: 1. Use the host's own sign-in
+// Acta ships no sign-in: the host owns it. This is ASP.NET Core's cookie handler with no Identity behind it, and
+// `LoginPath` is the page a dashboard reader with no session is sent to. The ticket is short and never renewed, so a
+// session ends while the dashboard is open; a real host chooses its own lifetime.
 builder
     .Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(cookie =>
@@ -41,7 +43,9 @@ builder
         cookie.SlidingExpiration = false;
     });
 
-// learn: 1. Map your roles to the four permissions
+// learn: end
+
+// learn: 2. Map your roles to the four permissions
 // The roles are the host's own. Acta asks for one policy per permission, and mapping throws when one of the four is missing.
 builder.Services.AddAuthorization(options =>
 {
@@ -123,7 +127,7 @@ app.MapPost("/sign-out", async (HttpContext http, IAntiforgery antiforgery) =>
     return Results.Redirect("/sign-in");
 });
 
-// learn: 2. Require the permissions on the dashboard
+// learn: 3. Require the permissions on the dashboard
 // RequirePermissions has Acta check every route, the dashboard's pages included, against the policy named for its
 // permission. With no session a page is sent to the host's own sign-in, and an API call answers 401 with no redirect,
 // which the dashboard shows as an ended session. LocalOnly and the control confirmation stay on.

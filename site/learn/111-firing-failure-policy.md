@@ -61,6 +61,7 @@ Checked every release. Before each release, Acta Verify runs this program and ch
 
 ## Remember
 
+- `Continue`, the default, leaves the job's schedules as they are, so the next occurrence fires. `Pause` pauses every active schedule of the job, and each is resumed on its own.
 - A job on a schedule runs across every deploy, for as long as the application lives. The names in `[Job("sync-prices-pausing")]` and `[Job("sync-prices-continuing")]` are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.
 
 [View complete source on GitHub](https://github.com/acta-dotnet/acta/blob/main/learn/100-scheduling/111-firing-failure-policy/firing-failure-policy.cs)
