@@ -38,8 +38,7 @@
     { key: 'status', header: 'Status' },
     { key: 'description', header: 'Description', class: 'mobile-hide' },
     { key: 'createdAtUtc', header: 'Created', class: 'mobile-hide' },
-    { key: 'modifiedAtUtc', header: 'Modified' },
-    { key: 'actions', header: '', class: 'col-open' }
+    { key: 'modifiedAtUtc', header: 'Modified' }
   ];
 
   function detailHref(tenant: { tenantName: string }): string {
@@ -71,13 +70,6 @@
     {#snippet statusCell(tenant: TenantListItem)}<StatusBadge status={tenant.status} />{/snippet}
     {#snippet createdCell(tenant: TenantListItem)}<RelativeTime value={tenant.createdAtUtc} />{/snippet}
     {#snippet modifiedCell(tenant: TenantListItem)}<RelativeTime value={tenant.modifiedAtUtc} />{/snippet}
-    {#snippet actionsCell(tenant: TenantListItem)}
-      <a
-        class="icon-action"
-        href={detailHref(tenant)}
-        title={'Open tenant ' + tenant.tenantName}
-        aria-label={'Open tenant ' + tenant.tenantName}><Icon name="chevron-right" /></a>
-    {/snippet}
 
     <ActaGrid
       rowKey={(tenant: TenantListItem) => tenant.tenantName}
@@ -88,6 +80,6 @@
       includeTotal={true}
       loadingText="Loading tenants..."
       emptyText="No tenants match the filters."
-      cells={{ tenantName: tenantCell, status: statusCell, createdAtUtc: createdCell, modifiedAtUtc: modifiedCell, actions: actionsCell }} />
+      cells={{ tenantName: tenantCell, status: statusCell, createdAtUtc: createdCell, modifiedAtUtc: modifiedCell }} />
   </div>
 </Page>

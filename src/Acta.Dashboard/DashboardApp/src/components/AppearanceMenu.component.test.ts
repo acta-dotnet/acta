@@ -38,12 +38,12 @@ describe('AppearanceMenu', () => {
     const dialog = screen.getByRole('dialog', { name: 'Appearance' });
     expect(dialog.getAttribute('aria-modal')).toBe('false');
     // Nothing here states an OS preference, so the page is on the first built-in theme.
-    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Črna prst' }));
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Black Peak' }));
 
-    await user.click(screen.getByRole('radio', { name: 'Kras' }));
+    await user.click(screen.getByRole('radio', { name: 'Karst Stone' }));
     await user.keyboard('{Escape}');
     await user.click(trigger);
-    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Kras' }));
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Karst Stone' }));
   });
 
   it('lists the dark themes and then the light ones, a group\'s custom themes after its built-in ones and by name', async () => {
@@ -54,8 +54,8 @@ describe('AppearanceMenu', () => {
     await openMenu();
 
     expect(radioNames('Theme')).toEqual([
-      'Črna prst', 'Jadran', 'Korita', 'Nord 2', 'nord 10',
-      'Triglav', 'Kras', 'Soča', 'Čaj', 'Zora',
+      'Black Peak', 'Adriatic Sea', 'Wild Lake', 'Nord 2', 'nord 10',
+      'Triglav Snow', 'Karst Stone', 'Soča River', 'Čaj', 'Zora',
     ]);
     // No theme is offered that follows the OS.
     expect(screen.queryByRole('switch')).toBeNull();
@@ -65,7 +65,7 @@ describe('AppearanceMenu', () => {
     const user = await openMenu();
     const root = document.documentElement;
 
-    await user.click(screen.getByRole('radio', { name: 'Kras' }));
+    await user.click(screen.getByRole('radio', { name: 'Karst Stone' }));
     expect(root.dataset).toMatchObject({ theme: 'kras', scheme: 'light', font: 'serif' });
     expect(root.style.colorScheme).toBe('light');
     expect(root.style.getPropertyValue('--t-base')).toBe('#f4eee2');
@@ -75,7 +75,7 @@ describe('AppearanceMenu', () => {
     expect(root.style.getPropertyValue('--t-held')).toBe('#52356f');
     expect(root.style.getPropertyValue('--t-cta')).toBe('');
 
-    await user.click(screen.getByRole('radio', { name: 'Korita' }));
+    await user.click(screen.getByRole('radio', { name: 'Wild Lake' }));
     await user.click(screen.getByRole('radio', { name: 'Steel' }));
     expect(root.dataset).toMatchObject({ theme: 'korita', scheme: 'dark', font: 'sans' });
     expect(root.style.getPropertyValue('--t-ok')).toBe('#3ad4be');
@@ -95,17 +95,17 @@ describe('AppearanceMenu', () => {
     const user = await openMenu();
     const heading = () => screen.getByRole('radiogroup', { name: 'Accent' }).querySelector('.group-head')!.textContent!.trim();
 
-    expect(radioNames('Accent')).toEqual(['Steel', 'Cobalt', 'Indigo', 'Violet', 'Amber']);
+    expect(radioNames('Accent')).toEqual(['Steel', 'Cobalt', 'Indigo', 'Violet', 'Copper']);
     expect(heading()).toBe('Accent Steel');
     await user.click(screen.getByRole('radio', { name: 'Violet' }));
     expect(heading()).toBe('Accent Violet');
 
-    await user.click(screen.getByRole('radio', { name: 'Soča' }));
+    await user.click(screen.getByRole('radio', { name: 'Soča River' }));
     expect(radioNames('Accent')).toEqual(['Turquoise', 'Emerald', 'Charcoal']);
     expect((screen.getByRole('radio', { name: 'Turquoise' }) as HTMLInputElement).checked).toBe(true);
     await user.click(screen.getByRole('radio', { name: 'Emerald' }));
 
-    await user.click(screen.getByRole('radio', { name: 'Črna prst' }));
+    await user.click(screen.getByRole('radio', { name: 'Black Peak' }));
     expect((screen.getByRole('radio', { name: 'Violet' }) as HTMLInputElement).checked).toBe(true);
     expect(get(appearance).accentByTheme).toEqual({ 'crna-prst': 3, soca: 1 });
   });
@@ -125,7 +125,7 @@ describe('AppearanceMenu', () => {
     await openMenu();
 
     expect(document.documentElement.dataset.theme).toBe('crna-prst');
-    expect((screen.getByRole('radio', { name: 'Črna prst' }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('radio', { name: 'Black Peak' }) as HTMLInputElement).checked).toBe(true);
     // An accent the theme does not have shows its first.
     expect((screen.getByRole('radio', { name: 'Steel' }) as HTMLInputElement).checked).toBe(true);
   });
@@ -134,7 +134,7 @@ describe('AppearanceMenu', () => {
     saveCustomTheme(custom({ name: 'Nord', base: '#1c212b', accent: '#88c0d0' }));
     const user = await openMenu();
 
-    await user.click(screen.getByRole('radio', { name: 'Kras' }));
+    await user.click(screen.getByRole('radio', { name: 'Karst Stone' }));
     await user.click(screen.getByRole('radio', { name: 'Plum' }));
     await user.click(screen.getByRole('radio', { name: 'Large' }));
     await user.click(screen.getByRole('radio', { name: 'Compact' }));
@@ -191,7 +191,7 @@ describe('AppearanceMenu', () => {
   });
   it('writes a new theme from the one on screen, and Save lists it and shows it', async () => {
     const user = await openMenu();
-    await user.click(screen.getByRole('radio', { name: 'Korita' }));
+    await user.click(screen.getByRole('radio', { name: 'Wild Lake' }));
     await user.click(screen.getByRole('button', { name: 'New theme' }));
 
     // The editor stands where the list stood, under the group's name.
@@ -201,7 +201,7 @@ describe('AppearanceMenu', () => {
     expect(document.activeElement).toBe(text);
     // Selected whole, so a paste replaces it.
     expect([text.selectionStart, text.selectionEnd]).toEqual([0, text.value.length]);
-    expect(JSON.parse(text.value)).toMatchObject({ name: 'Korita 2', base: '#031113' });
+    expect(JSON.parse(text.value)).toMatchObject({ name: 'Wild Lake 2', base: '#031113' });
 
     await user.paste('{"name":"Nord","base":"#1c212b","accents":["#88c0d0","#bf616a"]}');
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -229,7 +229,7 @@ describe('AppearanceMenu', () => {
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog', { name: 'Appearance' })).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Črna prst' }));
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Black Peak' }));
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Appearance' })).toBeNull();
   });
@@ -238,9 +238,9 @@ describe('AppearanceMenu', () => {
     saveCustomTheme(custom({ name: 'Nord', base: '#1c212b', accents: ['#88c0d0', '#bf616a'] }));
     const user = await openMenu();
     // A built-in theme has neither button. A custom theme's two are in the Tab order while it is the one on screen.
-    expect(screen.queryByRole('button', { name: 'Edit Korita' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit Wild Lake' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Edit Nord' }).tabIndex).toBe(0);
-    await user.click(screen.getByRole('radio', { name: 'Korita' }));
+    await user.click(screen.getByRole('radio', { name: 'Wild Lake' }));
     expect(screen.getByRole('button', { name: 'Edit Nord' }).tabIndex).toBe(-1);
     expect(screen.getByRole('button', { name: 'Remove Nord' }).tabIndex).toBe(-1);
 
@@ -257,15 +257,15 @@ describe('AppearanceMenu', () => {
     await user.click(screen.getByRole('button', { name: 'Remove Nordic' }));
     expect(get(appearance).customThemes).toEqual([]);
     expect(document.documentElement.dataset.theme).toBe('crna-prst');
-    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Črna prst' }));
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Black Peak' }));
   });
 
   it('copies the theme on screen as JSON', async () => {
     const user = await openMenu();
-    await user.click(screen.getByRole('radio', { name: 'Kras' }));
+    await user.click(screen.getByRole('radio', { name: 'Karst Stone' }));
     await user.click(screen.getByRole('button', { name: 'Copy theme' }));
 
-    expect(JSON.parse(await navigator.clipboard.readText())).toMatchObject({ name: 'Kras', font: 'serif', radius: 6, base: '#f4eee2' });
+    expect(JSON.parse(await navigator.clipboard.readText())).toMatchObject({ name: 'Karst Stone', font: 'serif', radius: 6, base: '#f4eee2' });
     expect(screen.getByRole('button', { name: 'Copied theme' }).textContent).toBe('Copied');
   });
 
@@ -295,7 +295,7 @@ describe('AppearanceMenu', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.getByRole('radiogroup', { name: 'Theme' })).toBeTruthy();
     // The keyboard was in the editor, so it goes to the theme on screen.
-    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Črna prst' }));
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Black Peak' }));
   });
 
   it('says so when a file cannot be read, and drops one still being read when its editor closes', async () => {

@@ -54,61 +54,61 @@ export const SCHEME_DEFAULTS = {
 /** Three dark themes, then three light ones in the same order. The first is what a page with no usable choice shows. */
 export const BUILTIN_THEMES = [
   {
-    id: 'crna-prst', name: 'Črna prst', scheme: 'dark', radius: 8,
+    id: 'crna-prst', name: 'Black Peak', scheme: 'dark', radius: 8,
     base: '#0d0e11', surface: '#15161a', sidebar: '#101114', ink: '#e5e7ec',
     accents: [
       { name: 'Steel', color: '#cfd4de', cta: '#cfd4de', ctaInk: '#0d0e11' },
       { name: 'Cobalt', color: '#5eb4f6' },
       { name: 'Indigo', color: '#8f9cf7' },
       { name: 'Violet', color: '#be92ea' },
-      { name: 'Amber', color: '#e5b152' },
+      { name: 'Copper', color: '#eea05d' },
     ],
   },
   {
-    id: 'jadran', name: 'Jadran', scheme: 'dark', radius: 8,
+    id: 'jadran', name: 'Adriatic Sea', scheme: 'dark', radius: 8,
     base: '#090e18', surface: '#0f1624', sidebar: '#0b111d', ink: '#e4ecf7',
     accents: [
       { name: 'Cobalt', color: '#5eb8f8' },
       { name: 'Indigo', color: '#8e9ef8' },
       { name: 'Steel', color: '#cfd8e8', cta: '#cfd8e8', ctaInk: '#090e18' },
       { name: 'Violet', color: '#be98ee' },
-      { name: 'Amber', color: '#e6b662' },
+      { name: 'Copper', color: '#eea064' },
     ],
   },
   {
-    id: 'korita', name: 'Korita', scheme: 'dark', radius: 8,
+    id: 'korita', name: 'Wild Lake', scheme: 'dark', radius: 8,
     base: '#031113', surface: '#031a1d', sidebar: '#041416', ink: '#e0eeec',
     ok: '#3ad4be',
     accents: [
       { name: 'Turquoise', color: '#3ad4be' },
-      { name: 'Emerald', color: '#6fda75' },
+      { name: 'Emerald', color: '#89d386' },
       { name: 'Steel', color: '#cdd8d7', cta: '#cdd8d7', ctaInk: '#031113' },
     ],
   },
   {
-    id: 'triglav', name: 'Triglav', scheme: 'light', radius: 8,
+    id: 'triglav', name: 'Triglav Snow', scheme: 'light', radius: 8,
     base: '#ffffff', surface: '#ffffff', sidebar: '#f4f6f9', ink: '#172031',
     accents: [
       { name: 'Charcoal', color: '#1c2432' },
-      { name: 'Cobalt', color: '#0d63a8' },
+      { name: 'Cobalt', color: '#0554af' },
       { name: 'Indigo', color: '#3f49a6' },
       { name: 'Violet', color: '#733e99' },
-      { name: 'Amber', color: '#8a5207' },
+      { name: 'Copper', color: '#90451a' },
     ],
   },
   {
-    id: 'kras', name: 'Kras', scheme: 'light', font: 'serif', radius: 6,
+    id: 'kras', name: 'Karst Stone', scheme: 'light', font: 'serif', radius: 6,
     base: '#f4eee2', surface: '#f8f3e9', sidebar: '#e7dfd0', ink: '#2c241c',
     ok: '#2c5b43', warn: '#825d00', bad: '#751b1c', badBg: '#ecd6d2', run: '#27668e', held: '#52356f',
     accents: [
       { name: 'Umber', color: '#3b332b' },
-      { name: 'Ochre', color: '#7e500e' },
+      { name: 'Ruj', color: '#9d3106' },
       { name: 'Petrol', color: '#2b5570' },
       { name: 'Plum', color: '#674675' },
     ],
   },
   {
-    id: 'soca', name: 'Soča', scheme: 'light', radius: 8,
+    id: 'soca', name: 'Soča River', scheme: 'light', radius: 8,
     base: '#e7f6f2', surface: '#f5fcfa', sidebar: '#d6ece6', ink: '#142626',
     ok: '#007067',
     accents: [

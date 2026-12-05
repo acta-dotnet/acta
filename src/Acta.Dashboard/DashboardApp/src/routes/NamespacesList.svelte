@@ -1,6 +1,5 @@
 <script lang="ts">
   import { get } from 'svelte/store';
-  import Icon from '../components/Icon.svelte';
   import Page from '../components/Page.svelte';
   import ActaGrid from '../components/grid/ActaGrid.svelte';
   import StatusBadge from '../components/StatusBadge.svelte';
@@ -30,8 +29,7 @@
     { key: 'jobNamespace', header: 'Name', class: 'mono' },
     { key: 'status', header: 'Status' },
     { key: 'ownerTeam', header: 'Owner team' },
-    { key: 'description', header: 'Description', class: 'mobile-hide' },
-    { key: 'actions', header: '', class: 'col-open' }
+    { key: 'description', header: 'Description', class: 'mobile-hide' }
   ];
 
   function detailHref(namespace: { jobNamespace: string }): string {
@@ -57,13 +55,6 @@
 
     {#snippet nameCell(namespace: NamespaceListItem)}<a href={detailHref(namespace)}>{namespace.jobNamespace}</a>{/snippet}
     {#snippet statusCell(namespace: NamespaceListItem)}<StatusBadge status={namespace.status} />{/snippet}
-    {#snippet actionsCell(namespace: NamespaceListItem)}
-      <a
-        class="icon-action"
-        href={detailHref(namespace)}
-        title={'Open namespace ' + namespace.jobNamespace}
-        aria-label={'Open namespace ' + namespace.jobNamespace}><Icon name="chevron-right" /></a>
-    {/snippet}
 
     <ActaGrid
       rowKey={(namespace: NamespaceListItem) => namespace.jobNamespace}
@@ -74,6 +65,6 @@
       includeTotal={true}
       loadingText="Loading namespaces..."
       emptyText="No namespaces match the filters."
-      cells={{ jobNamespace: nameCell, status: statusCell, actions: actionsCell }} />
+      cells={{ jobNamespace: nameCell, status: statusCell }} />
   </div>
 </Page>

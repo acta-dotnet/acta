@@ -21,7 +21,7 @@ export interface AppearanceSettings {
 }
 
 /**
- * The settings of a browser that stored none: the first built-in theme, or Triglav where the OS asks for light.
+ * The settings of a browser that stored none: the first built-in theme, or Triglav Snow where the OS asks for light.
  * Restoring them keeps the custom themes, which are the user's files and not a setting.
  */
 export function defaultAppearance(customThemes: readonly Theme[] = []): AppearanceSettings {

@@ -181,7 +181,7 @@
 </section>
 
 <style>
-  /* Buttoned twin of the a.icon-action drill-in chevron the list pages use. */
+  /* The chevron button that opens an execution's details under its row. */
   .row-open {
     display: inline-flex; align-items: center; justify-content: center;
     padding: 5px 7px; border: 1px solid transparent; border-radius: var(--radius-control);

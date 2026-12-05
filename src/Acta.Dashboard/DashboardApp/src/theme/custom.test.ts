@@ -153,18 +153,17 @@ test('names, accents and the radius are held to their limits', () => {
 });
 
 test('a built-in theme\'s name takes a number, in whatever case it is written', () => {
-  assert.equal(read({ ...NORD, name: 'Korita' }).name, 'Korita 2');
-  assert.equal(read({ ...NORD, name: 'korita' }).name, 'korita 2');
-  assert.equal(read({ ...NORD, name: 'ČRNA PRST' }).name, 'ČRNA PRST 2');
+  assert.equal(read({ ...NORD, name: 'Wild Lake' }).name, 'Wild Lake 2');
+  assert.equal(read({ ...NORD, name: 'wild lake' }).name, 'wild lake 2');
+  assert.equal(read({ ...NORD, name: 'SOČA RIVER' }).name, 'SOČA RIVER 2');
 
-  const second = read({ ...NORD, name: 'Korita' });
-  assert.equal(read({ ...NORD, name: 'Korita' }, [second]).name, 'Korita 3');
+  const second = read({ ...NORD, name: 'Wild Lake' });
+  assert.equal(read({ ...NORD, name: 'Wild Lake' }, [second]).name, 'Wild Lake 3');
 });
 
 test('a name that differs from a built-in one by a letter is its own name', () => {
-  // č is a letter of its own, so Soca is not Soča.
-  assert.equal(read({ ...NORD, name: 'Soca' }).name, 'Soca');
-  assert.equal(read({ ...NORD, name: 'Crna prst' }).name, 'Crna prst');
+  // č is a letter of its own, so Soca River is not Soča River.
+  assert.equal(read({ ...NORD, name: 'Soca River' }).name, 'Soca River');
 });
 
 test('a theme imported under a custom theme\'s name takes that theme\'s place', () => {
@@ -187,8 +186,8 @@ test('an edited theme keeps its id under a new name, and takes the place of a th
   assert.deepEqual(withTheme(themes, onto), [onto]);
 
   // Its own name is free to it: a theme edited under a built-in's name keeps the number it had.
-  const numbered = read({ ...NORD, name: 'Korita' }, []);
-  assert.equal(read({ ...NORD, name: 'Korita' }, [numbered], numbered.id).name, 'Korita 2');
+  const numbered = read({ ...NORD, name: 'Wild Lake' }, []);
+  assert.equal(read({ ...NORD, name: 'Wild Lake' }, [numbered], numbered.id).name, 'Wild Lake 2');
 });
 
 test('an import takes the first free custom id, and never the id a file carries', () => {
@@ -238,12 +237,12 @@ test('an exported theme is read back as the same theme', () => {
 
 test('a new theme starts from the theme on screen, under a name no theme has', () => {
   const [, , korita] = BUILTIN_THEMES;
-  assert.equal(JSON.parse(draftTheme(korita, [])).name, 'Korita 2');
+  assert.equal(JSON.parse(draftTheme(korita, [])).name, 'Wild Lake 2');
 
   const second = importTheme(draftTheme(korita, []), []);
-  assert.equal(second.name, 'Korita 2');
-  assert.equal(JSON.parse(draftTheme(korita, [second])).name, 'Korita 3');
-  assert.equal(JSON.parse(draftTheme(second, [second])).name, 'Korita 3');
+  assert.equal(second.name, 'Wild Lake 2');
+  assert.equal(JSON.parse(draftTheme(korita, [second])).name, 'Wild Lake 3');
+  assert.equal(JSON.parse(draftTheme(second, [second])).name, 'Wild Lake 3');
   // The draft is the source theme in everything but its name.
   assert.deepEqual({ ...second, name: korita.name, id: korita.id, custom: undefined }, { ...korita, custom: undefined });
 });
@@ -256,7 +255,7 @@ test('a numbered name stays within the limit, so a draft is never read back as t
   assert.notEqual(draft.id, long.id);
 
   // A built-in name padded with characters a reader does not see is still that name.
-  const padded = importTheme(JSON.stringify({ ...NORD, name: `Korita${'\u200b'.repeat(26)}` }), []);
+  const padded = importTheme(JSON.stringify({ ...NORD, name: `Wild Lake${'\u200b'.repeat(26)}` }), []);
   assert.ok([...padded.name].length <= 32);
   assert.ok(padded.name.endsWith(' 2'));
 });

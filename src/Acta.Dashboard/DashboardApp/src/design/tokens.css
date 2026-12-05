@@ -16,7 +16,7 @@
   --side-w: 248px;
   font-family: var(--font-ui);
 
-  /* Črna prst's, so the page has its colours before appearance.ts runs. */
+  /* Black Peak's, so the page has its colours before appearance.ts runs. */
   --t-base: #0d0e11;
   --t-accent: #cfd4de;
 

@@ -335,6 +335,10 @@ async function mockDashboard(
     ledgers?: { ledgerName: string; isHome: boolean }[];
     // What a listed ledger answers in place of its data, by name.
     ledgerFaults?: Record<string, 'unreachable' | 'unauthorized' | 'mismatch'>;
+    // The display name a ledger answers with, by its name; one not listed has none.
+    ledgerDisplayNames?: Record<string, string>;
+    // The description a ledger answers with, by its name; one not listed has none.
+    ledgerDescriptions?: Record<string, string>;
     // Counts a listed ledger's overview answers over the mock's own, by name.
     overviews?: Record<string, Record<string, number>>;
     // Sees the ledger each call names, or null, with its path.
@@ -411,7 +415,7 @@ async function mockDashboard(
         provider: 'mock',
         confirmationHeader: 'X-Acta-Control',
         permissions: options.permissions ?? ['acta.read', 'acta.enqueue', 'acta.control', 'acta.admin'],
-        ledger: { ledgerName: asked ?? ledger, displayName: null, description: null }
+        ledger: { ledgerName: asked ?? ledger, displayName: options.ledgerDisplayNames?.[asked ?? ledger ?? ''] ?? null, description: options.ledgerDescriptions?.[asked ?? ledger ?? ''] ?? null }
       });
     }
     const namespaceRow = (jobNamespace: string) => ({ jobNamespace, status: 'active', ownerTeam: null, description: null, deploymentVersion: '1.6.2+5c0ffee', version: 1 });
@@ -2149,11 +2153,7 @@ test('a stacked list row gives every cell the whole width of its card on a phone
     await expect(row).toBeVisible();
     const card = await row.evaluate((card) => {
       const shown = [...card.children].filter((cell) => getComputedStyle(cell).display !== 'none');
-      const chevron = shown.find((cell) => cell.classList.contains('col-open'));
-      const first = shown[0].getBoundingClientRect();
-      // The drill-in chevron is the one cell that docks beside another: the card's first.
-      const whole = shown.filter((cell) => cell !== chevron && !(chevron && cell === shown[0]));
-      const labelled = shown.filter((cell) => cell !== chevron && !cell.classList.contains('col-actions'));
+      const labelled = shown.filter((cell) => !cell.classList.contains('col-actions'));
       const valueBox = (cell: Element) => {
         const value = document.createRange();
         value.selectNodeContents(cell);
@@ -2161,14 +2161,10 @@ test('a stacked list row gives every cell the whole width of its card on a phone
       };
       return {
         // Each cell's share of its card, in percent.
-        narrowest: Math.min(...whole.map((cell) => Math.round((cell.getBoundingClientRect().width / card.clientWidth) * 100))),
+        narrowest: Math.min(...shown.map((cell) => Math.round((cell.getBoundingClientRect().width / card.clientWidth) * 100))),
         // A cell is as tall as what it holds, however many lines that is: stacked at a table row's height each, the
         // cells of one card would fill the screen.
         loosest: Math.max(...labelled.map((cell) => Math.round(cell.getBoundingClientRect().height - valueBox(cell).height))),
-        // It is as wide as its mark, at the card's trailing edge.
-        chevronBesideFirst: chevron
-          ? chevron.getBoundingClientRect().left >= first.right && Math.abs(chevron.getBoundingClientRect().top - first.top) < first.height && chevron.getBoundingClientRect().width < 48
-          : null,
         // Row actions share their line in equal parts, each on one line of text.
         actionWidths: new Set([...card.querySelectorAll('td.col-actions button')].map((button) => Math.round(button.getBoundingClientRect().width))).size,
         // Every value starts where the others do, a number among them.
@@ -2177,7 +2173,6 @@ test('a stacked list row gives every cell the whole width of its card on a phone
     });
     expect(card.narrowest, list).toBeGreaterThan(80);
     expect(card.loosest, list).toBeLessThan(10);
-    expect(card.chevronBesideFirst, list).toBe(list === 'schedules' ? true : null);
     expect(card.valueEdges, list).toBe(1);
     expect(card.actionWidths, list).toBe(list === 'alerts' ? 1 : 0);
   }
@@ -2297,7 +2292,7 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
 
   const trigger = page.getByRole('button', { name: /^Appearance$/ });
   await trigger.click();
-  await expect(page.getByRole('radio', { name: 'Črna prst' })).toBeFocused();
+  await expect(page.getByRole('radio', { name: 'Black Peak' })).toBeFocused();
   // The popover is its settings and nothing over them: no heading, and no switch that follows the OS.
   await expect(page.getByRole('switch')).toHaveCount(0);
   await expect(page.locator('.appearance-menu .popover > :first-child')).toHaveText(/^\s*Theme/);
@@ -2323,7 +2318,7 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
     navigationHasHorizontalOverflow: false,
   });
 
-  await page.getByRole('radio', { name: 'Triglav' }).check();
+  await page.getByRole('radio', { name: 'Triglav Snow' }).check();
   await page.getByRole('radio', { name: 'Violet' }).check();
   await page.getByRole('radio', { name: 'Large' }).check();
 
@@ -2349,11 +2344,11 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
   expect(await painted(page, ['--bg', '--panel', '--accent'])).toEqual(['#ffffff', '#ffffff', '#733e99']);
 
   // An accent changes no neutral.
-  await page.getByRole('radio', { name: 'Amber' }).check();
-  expect(await painted(page, ['--bg', '--panel', '--accent'])).toEqual(['#ffffff', '#ffffff', '#8a5207']);
+  await page.getByRole('radio', { name: 'Copper' }).check();
+  expect(await painted(page, ['--bg', '--panel', '--accent'])).toEqual(['#ffffff', '#ffffff', '#90451a']);
 
-  // Each theme keeps the accent chosen for it: Kras opens on its first, and Triglav is still on Amber.
-  await page.getByRole('radio', { name: 'Kras' }).check();
+  // Each theme keeps the accent chosen for it: Karst Stone opens on its first, and Triglav Snow is still on Copper.
+  await page.getByRole('radio', { name: 'Karst Stone' }).check();
   await expect(page.getByRole('radio', { name: 'Umber' })).toBeChecked();
   await page.getByRole('radio', { name: 'Petrol' }).check();
   await page.getByRole('radio', { name: 'Small' }).check();
@@ -2374,7 +2369,7 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
       ruledBackground: getComputedStyle(document.body, '::before').backgroundImage,
     };
   });
-  // Kras is its data: a warm base, a serif face with lining figures, and a tighter corner.
+  // Karst Stone is its data: a warm base, a serif face with lining figures, and a tighter corner.
   expect(kras).toEqual({
     font: 'serif',
     colorScheme: 'light',
@@ -2387,9 +2382,9 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
   expect(await painted(page, ['--bg', '--panel', '--sidebar', '--accent', '--bad', '--badge-bad-bg'])).toEqual([
     '#f4eee2', '#f8f3e9', '#e7dfd0', '#2b5570', '#751b1c', '#ecd6d2',
   ]);
-  await page.getByRole('radio', { name: 'Triglav' }).check();
-  await expect(page.getByRole('radio', { name: 'Amber' })).toBeChecked();
-  // Triglav names no status colour, so Kras's are taken back and the stylesheet's own show.
+  await page.getByRole('radio', { name: 'Triglav Snow' }).check();
+  await expect(page.getByRole('radio', { name: 'Copper' })).toBeChecked();
+  // Triglav Snow names no status colour, so Karst Stone's are taken back and the stylesheet's own show.
   expect(await painted(page, ['--bad'])).toEqual(['#921a1f']);
 
   await page.getByRole('radio', { name: 'Compact' }).check();
@@ -2397,7 +2392,7 @@ test('appearance defaults, themes, accents, text sizing, persistence, and reset 
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--grid-row-height').trim())).toBe('32px');
 
   await page.getByRole('button', { name: 'Restore defaults' }).click();
-  await expect(page.getByRole('radio', { name: 'Črna prst' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Black Peak' })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Steel' })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Default', exact: true })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Comfortable' })).toBeChecked();
@@ -2420,11 +2415,11 @@ test('a first visit takes the scheme the OS asks for, once, and the theme then s
   await expect(root).toHaveAttribute('data-theme', 'triglav');
 
   await page.getByRole('button', { name: 'Appearance', exact: true }).click();
-  await expect(page.getByRole('radio', { name: 'Triglav' })).toBeFocused();
+  await expect(page.getByRole('radio', { name: 'Triglav Snow' })).toBeFocused();
   // The arrow keys choose as a click does, from the light themes into the dark ones.
   await page.keyboard.press('ArrowUp');
   await expect(root).toHaveAttribute('data-theme', 'korita');
-  await expect(page.getByRole('radio', { name: 'Korita' })).toBeFocused();
+  await expect(page.getByRole('radio', { name: 'Wild Lake' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await expect(root).toHaveAttribute('data-theme', 'kras');
@@ -2458,7 +2453,7 @@ test('stored appearance that cannot be read shows the first built-in theme, and 
     await expect(page.getByRole('heading', { level: 1, name: 'Jobs' }), stored).toBeVisible();
     expect(await painted(page, ['--bg', '--accent']), stored).toEqual(['#0d0e11', '#cfd4de']);
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
-    await expect(page.getByRole('radio', { name: 'Črna prst' }), stored).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Black Peak' }), stored).toBeChecked();
     await expect(page.getByRole('radio', { name: 'Steel' }), stored).toBeChecked();
     // What could not be read is not listed.
     await expect(page.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio'), stored).toHaveCount(THEMES.length);
@@ -2481,7 +2476,7 @@ test('a custom theme is written as JSON in the list\'s place, shown, kept, edite
   // The editor takes the list's room, so nothing in the popover moves.
   expect(await frame()).toEqual(listed);
   // The draft is selected whole: what is typed or pasted next replaces it.
-  expect(JSON.parse(await editor.inputValue())).toMatchObject({ name: 'Črna prst 2', base: '#0d0e11' });
+  expect(JSON.parse(await editor.inputValue())).toMatchObject({ name: 'Black Peak 2', base: '#0d0e11' });
   const nordJson = '{ "name": "Nord", "base": "#1c212b", "accents": ["#88c0d0", { "name": "Aurora", "color": "#bf616a" }], "radius": 3 }';
   await page.keyboard.insertText(nordJson);
   await expect(editor).toHaveValue(nordJson);
@@ -2493,7 +2488,7 @@ test('a custom theme is written as JSON in the list\'s place, shown, kept, edite
   expect(await frame()).toEqual(listed);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Appearance' })).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'Črna prst' })).toBeFocused();
+  await expect(page.getByRole('radio', { name: 'Black Peak' })).toBeFocused();
 
   // A file is read into the editor.
   await page.getByRole('button', { name: 'New theme' }).click();
@@ -2533,7 +2528,7 @@ test('a custom theme is written as JSON in the list\'s place, shown, kept, edite
   // Removed while on screen, it leaves the first built-in theme, and nothing of it in storage.
   await page.getByRole('button', { name: 'Remove Nordic' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'crna-prst');
-  await expect(page.getByRole('radio', { name: 'Črna prst' })).toBeFocused();
+  await expect(page.getByRole('radio', { name: 'Black Peak' })).toBeFocused();
   await expect(page.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio')).toHaveCount(THEMES.length);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('acta-appearance-v2')!))).toMatchObject({ themeId: 'crna-prst', customThemes: [], accentByTheme: {} });
 });
@@ -2553,7 +2548,7 @@ test('the theme on screen is in view when the popover opens and after a save, ho
   // The last of the light themes is under the list's fold.
   await expect(page.getByRole('radio', { name: 'Light 8', exact: true })).toBeFocused();
   expect(await inView('Light 8')).toBe(true);
-  expect(await inView('Črna prst')).toBe(false);
+  expect(await inView('Black Peak')).toBe(false);
 
   await page.getByRole('button', { name: 'New theme' }).click();
   await page.getByRole('textbox', { name: 'New theme' }).fill('{ "name": "Zarja", "base": "#f6f4ef", "accent": "#0b5a8f" }');
@@ -2784,7 +2779,7 @@ test('a list row stands at the height its text size and density name, whatever i
     ['Events', '/#/events?ns=billing']
   ];
   const off: string[] = [];
-  // Kras sets a serif face, whose line is its own.
+  // Karst Stone sets a serif face, whose line is its own.
   for (const theme of ['crna-prst', 'kras']) {
     for (const textSize of ['small', 'default', 'large']) {
       for (const tableDensity of ['comfortable', 'compact']) {
@@ -3233,7 +3228,7 @@ const listChoices: Array<[string, string, string, string, string, string]> = [
 ];
 for (const [list, group, choice, read, parameter, value] of listChoices) {
   test(`the ${list} list filters on the server by a segment of its toolbar, which stays one row at a 1280px window`, async ({ page }) => {
-    // Kras sets the widest words.
+    // Karst Stone sets the widest words.
     await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: 'kras' })));
     await mockDashboard(page, { controls: true });
     await page.goto(`/#/${list}`);
@@ -3363,7 +3358,7 @@ test.describe('the jobs toolbar', () => {
     expect(heights[0]).toBe(heights[1]);
   });
 
-  // Kras sets the widest words, and Large text the largest.
+  // Karst Stone sets the widest words, and Large text the largest.
   for (const [theme, textSize] of [['crna-prst', 'default'], ['kras', 'default'], ['kras', 'large']]) {
     test(`shows each field's whole hint in the ${theme} theme at ${textSize} text`, async ({ page }) => {
       await page.addInitScript(([theme, textSize]) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: theme, textSize })), [theme, textSize]);
@@ -4789,11 +4784,11 @@ test('a host that lists several ledgers opens on Global overview, trouble first 
   await expect(table.locator(`a[href="#/jobs/${jobRef}?ledger=eu"]`)).toBeVisible();
   await expect(table.getByRole('link', { name: 'All 1 failed jobs in eu' })).toHaveAttribute('href', '#/jobs?ledger=eu&status=failed');
 
-  const fold = table.getByRole('button', { name: /1 ledger with no immediate issues/ });
+  const fold = table.getByRole('button', { name: /1 quiet ledger/ });
   await expect(fold).toHaveAttribute('aria-expanded', 'false');
   await fold.click();
   const quiet = table.getByRole('row', { name: /^apac/ });
-  await expect(quiet).toContainText('No immediate issues detected');
+  await expect(quiet).toContainText('Quiet');
   await expect(quiet.getByRole('link', { name: '40' })).toHaveAttribute('href', '#/jobs?ledger=apac&status=ready');
 });
 
@@ -4903,7 +4898,7 @@ test('the ledger list opens with all ledgers, then the one in trouble, and asks 
 test('opening a ledger loads the page on it, and every call after names it', async ({ page }) => {
   const calls: string[] = [];
   await openFleet(page, { onLedger: (asked, path) => calls.push(`${asked ?? '-'} ${path}`) });
-  await page.getByRole('table').getByRole('button', { name: /no immediate issues/ }).click();
+  await page.getByRole('table').getByRole('button', { name: /quiet ledger/ }).click();
   // The calls counted are the new page's: the count starts over when its document is asked for.
   page.on('request', (request) => {
     if (request.isNavigationRequest()) calls.length = 0;
@@ -4937,6 +4932,40 @@ test('opening a ledger loads the page on it, and every call after names it', asy
   await page.getByRole('option', { name: /^eu/ }).click();
   await expect(page).toHaveURL(/#\/jobs\?ledger=eu$/);
   await expect(page.locator(`a[href^="#/jobs/${jobRef}?ledger=eu"]`).first()).toBeVisible();
+});
+
+test('Global overview writes the description of a ledger on one line under its row, whole on a phone', async ({ page }) => {
+  const told = 'Orders and billing for EU customers. Frankfurt. '.repeat(8).trim();
+  await page.setViewportSize({ width: 900, height: 800 });
+  await openFleet(page, { ledgerDescriptions: { eu: told, apac: 'Singapore.' } });
+  const table = page.getByRole('table');
+  const line = table.locator('.fleet-description');
+  // eu's stands over its reasons; apac's is under its row inside the fold; us and sa, which did not answer, have none.
+  await expect(line).toHaveCount(1);
+  await expect(line).toHaveText(told);
+  await expect(line).toHaveAttribute('title', told);
+  expect(await table.getByRole('row', { name: /^eu/ }).evaluate((row) => row.nextElementSibling!.querySelector('.fleet-description + .fleet-reasons') !== null)).toBe(true);
+  // A long one is cut, on one line, and widens neither the table nor the page.
+  const cut = await line.evaluate((p) => ({ cut: p.scrollWidth > p.clientWidth, lines: Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight)) }));
+  expect(cut).toEqual({ cut: true, lines: 1 });
+  expect(await page.locator('main').evaluate((main) => main.scrollWidth - main.clientWidth)).toBe(0);
+  // The header cell names the ledger and nothing more: a reader of the row's cells does not hear the description with each.
+  await expect(table.getByRole('rowheader', { name: /^eu/ })).not.toContainText('Orders');
+  await table.getByRole('button', { name: /1 quiet ledger/ }).click();
+  await expect(line).toHaveText([told, 'Singapore.']);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await line.first().evaluate((p) => p.scrollWidth <= p.clientWidth && p.getBoundingClientRect().height > 2 * parseFloat(getComputedStyle(p).lineHeight))).toBe(true);
+  expect(await page.locator('main').evaluate((main) => main.scrollWidth - main.clientWidth)).toBe(0);
+});
+
+test('a ledger with a display name shows it beside its name, in the selector and in the context row', async ({ page }) => {
+  await openFleet(page, { ledgerDisplayNames: { apac: 'Asia Pacific' } }, '/#/jobs?ledger=apac');
+  const selector = page.locator('.ledger-selector');
+  await expect(selector.locator('.face-name')).toHaveText('Asia Pacific');
+  await expect(selector.locator('.face-sub')).toHaveText('apac');
+  // The two are two words: read aloud or copied, the row is not 'Asia Pacificapac'.
+  await expect(page.getByRole('navigation', { name: 'Ledger' }).locator('.ctx-ledger-name')).toHaveText('Asia Pacific apac', { useInnerText: true });
 });
 
 test('a page loaded on another ledger draws its sidebar before the host has listed its ledgers again', async ({ page }) => {

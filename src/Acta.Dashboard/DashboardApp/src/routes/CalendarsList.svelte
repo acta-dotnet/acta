@@ -76,8 +76,7 @@
     { key: 'latestVersion', header: 'Latest' },
     { key: 'dependentCount', header: 'Schedules', align: 'right' },
     { key: 'publishedAtUtc', header: 'Published', class: 'mobile-hide' },
-    { key: 'modifiedAtUtc', header: 'Modified', class: 'mobile-hide' },
-    { key: 'actions', header: '', class: 'col-open' }
+    { key: 'modifiedAtUtc', header: 'Modified', class: 'mobile-hide' }
   ];
 
   const detailHref = (calendar: CalendarListItem) => routes.calendar(calendar.jobNamespace, calendar.calendarName, { namespace: $scope });
@@ -162,9 +161,6 @@
     {/snippet}
     {#snippet publishedCell(calendar: CalendarListItem)}<RelativeTime value={calendar.publishedAtUtc} />{/snippet}
     {#snippet modifiedCell(calendar: CalendarListItem)}<RelativeTime value={calendar.modifiedAtUtc} />{/snippet}
-    {#snippet actionsCell(calendar: CalendarListItem)}
-      <a class="icon-action" href={detailHref(calendar)} title={'Open calendar ' + calendar.calendarName} aria-label={'Open calendar ' + calendar.calendarName}><Icon name="chevron-right" /></a>
-    {/snippet}
 
     <ActaGrid
       rowKey={(calendar: CalendarListItem) => `${calendar.jobNamespace}/${calendar.calendarName}`}
@@ -179,7 +175,7 @@
       emptyText={filtered
         ? 'No calendar matches these filters. Clear a filter to see more.'
         : 'No catalog calendars yet. Save a draft to start one; a schedule binds it by name once a version is published.'}
-      cells={{ calendarName: nameCell, jobNamespace: scopeCell, currentVersion: currentCell, latestVersion: latestCell, publishedAtUtc: publishedCell, modifiedAtUtc: modifiedCell, actions: actionsCell }}
+      cells={{ calendarName: nameCell, jobNamespace: scopeCell, currentVersion: currentCell, latestVersion: latestCell, publishedAtUtc: publishedCell, modifiedAtUtc: modifiedCell }}
       rowClass={(calendar: CalendarListItem) => calendarRowState(calendar).tone}
       rowHint={(calendar: CalendarListItem) => calendarRowState(calendar).hint} />
   </div>

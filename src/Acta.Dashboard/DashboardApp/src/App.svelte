@@ -318,7 +318,7 @@
                 <a class="ctx-root" href={routes.global()} aria-label="All ledgers" title="All ledgers"><Icon name="globe" /></a>
                 <span aria-hidden="true">/</span>
               {/if}
-              <span class="ctx-ledger-name">{#if ledgerDisplayName}{ledgerDisplayName} {/if}<span class="mono">{pageLedger()}</span></span>
+              <span class="ctx-ledger-name">{#if ledgerDisplayName}{ledgerDisplayName}{' '}{/if}<span class="mono">{pageLedger()}</span></span>
             {/if}
           </nav>
         {/if}

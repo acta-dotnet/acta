@@ -1,7 +1,6 @@
 <script lang="ts">
   import { createQuery } from '@tanstack/svelte-query';
   import { capabilitiesQuery, namespaceNamesQuery, onlyNamespace } from '../query.ts';
-  import Icon from '../components/Icon.svelte';
   import { hashParams, updateHashParams } from '../router';
   import { scope, setScope } from '../scope';
   import Page from '../components/Page.svelte';
@@ -75,8 +74,7 @@
     { key: 'expression', header: 'Source' },
     { key: 'timeZoneId', header: 'Time zone', class: 'mobile-hide' },
     { key: 'misfireStrategy', header: 'Misfire', class: 'mobile-hide' },
-    { key: 'nextOccurrenceAtUtc', header: 'Next occurrence' },
-    { key: 'actions', header: '', class: 'col-open' }
+    { key: 'nextOccurrenceAtUtc', header: 'Next occurrence' }
   ];
 
   function isDueSoon(schedule: ScheduleRow, nowMs: number): boolean {
@@ -147,13 +145,6 @@
         {/if}
       {/if}
     {/snippet}
-    {#snippet actionsCell(schedule: ScheduleRow)}
-      <a
-        class="icon-action"
-        href={detailHref(schedule)}
-        title={'Open schedule ' + schedule.scheduleName}
-        aria-label={'Open schedule ' + schedule.scheduleName}><Icon name="chevron-right" /></a>
-    {/snippet}
 
     {#if jobNameWaits}
       <StateView
@@ -174,7 +165,7 @@
         onPageSizeChange={(size) => updateHashParams({ pageSize: String(size) })}
         loadingText="Loading schedules..."
         emptyText="No schedules yet. Declare one with a [Schedule] attribute on a [Job] handler; it appears here after the next deploy: jobs deploy, jobs migrate, or a MigrateOnStartup start in a namespace neither has deployed."
-        cells={{ scheduleName: scheduleCell, status: statusCell, job: jobCell, expression: sourceCell, nextOccurrenceAtUtc: nextOccurrenceCell, actions: actionsCell }}
+        cells={{ scheduleName: scheduleCell, status: statusCell, job: jobCell, expression: sourceCell, nextOccurrenceAtUtc: nextOccurrenceCell }}
         rowClass={(schedule: ScheduleRow) =>
           schedule.status === 'paused'
             ? 'held'

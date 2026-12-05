@@ -154,7 +154,7 @@ test('an accent a theme does not have shows its first, and a stored place that i
   records.set(KEY, JSON.stringify({ themeId: 'korita', accentByTheme: { korita: 3, kras: -1, soca: 1.5, jadran: '2', triglav: 4 } }));
   const settings = loadAppearance();
   assert.deepEqual(settings.accentByTheme, { korita: 3, triglav: 4 });
-  // Korita has three accents.
+  // Wild Lake has three accents.
   assert.equal(accentIndex(settings, activeTheme(settings)), 0);
   assert.equal(accentIndex(settings, BUILTIN_THEMES[3]), 4);
 });

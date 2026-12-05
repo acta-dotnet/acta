@@ -70,6 +70,8 @@
 </script>
 
 {#snippet ledgerRow(row: (typeof rows)[number])}
+  {@const description = row.data?.capabilities.ledger?.description}
+  {@const reasons = row.data && row.verdict ? row.verdict.reasons : []}
   <tr class:trouble={row.state === 'bad' || row.state === 'mismatch' || row.state === 'error'} class:stale={row.state === 'warn' || row.state === 'unreachable'}>
     <th scope="row">
       <a class="fleet-ledger" href={row.to(routes.overview())}>
@@ -84,7 +86,7 @@
     {:else if row.data && row.verdict}
       {@const counts = row.data.counts}
       <td data-label="State">
-        <span class="fleet-state {row.verdict.tone}">{row.verdict.label}</span>
+        <span class="fleet-state {row.verdict.tone}">{row.verdict.tone === 'ok' ? 'Quiet' : row.verdict.label}</span>
       </td>
       <td class="dim" data-label="Provider">{row.data.capabilities.provider ?? ''}</td>
       <td class="col-num num" data-label="Executing"><a href={row.to(routes.jobs({ status: 'executing' }))}>{number(counts.executingCount)}</a></td>
@@ -95,13 +97,16 @@
       <td colspan="6" class="dim">Asking…</td>
     {/if}
   </tr>
-  {#if row.data && row.verdict && row.verdict.reasons.length > 0}
+  {#if description || reasons.length > 0}
     <tr class="fleet-attention">
       <td colspan="7">
-        <p class="fleet-reasons">
-          {#each row.verdict.reasons as reason, index (reason.text)}{index > 0 ? ', ' : ''}{#if reason.href}<a href={row.to(reason.href)}>{reason.text}</a>{:else}{reason.text}{/if}{/each}
-        </p>
-        {#if row.data.counts.failedCount > 0 || row.data.counts.unresolvedCriticalAlertCount > 0}
+        {#if description}<p class="fleet-description" title={description}>{description}</p>{/if}
+        {#if reasons.length > 0}
+          <p class="fleet-reasons">
+            {#each reasons as reason, index (reason.text)}{index > 0 ? ', ' : ''}{#if reason.href}<a href={row.to(reason.href)}>{reason.text}</a>{:else}{reason.text}{/if}{/each}
+          </p>
+        {/if}
+        {#if row.data && (row.data.counts.failedCount > 0 || row.data.counts.unresolvedCriticalAlertCount > 0)}
           <LedgerAttention ledger={row.name} failedCount={row.data.counts.failedCount} criticalCount={row.data.counts.unresolvedCriticalAlertCount} />
         {/if}
       </td>
@@ -166,7 +171,7 @@
             <td colspan="7">
               <button class="fleet-fold-toggle" aria-expanded={quietOpen} onclick={() => (quietOpen = !quietOpen)}>
                 <Icon name="chevron-right" />
-                {quiet.length === 1 ? '1 ledger' : number(quiet.length) + ' ledgers'} with no immediate issues
+                {quiet.length === 1 ? '1 quiet ledger' : number(quiet.length) + ' quiet ledgers'}
                 <span class="dim">{quiet.map((row) => row.name).join(', ')}</span>
               </button>
             </td>
