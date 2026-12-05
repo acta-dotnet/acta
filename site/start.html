@@ -48,7 +48,7 @@
     <a class="brand site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
     <span class="meta">Durable execution for .NET</span>
     <nav aria-label="Primary links">
-      <a href="/start">Start</a>
+      <a href="/start" aria-current="page">Start</a>
       <a href="/capabilities">Capabilities</a>
       <a href="/benchmark">Benchmark</a>
       <a href="/learn">Learn</a>
@@ -160,7 +160,7 @@ public static class ShippingHandlers
       </div>
       <p class="lede">The endpoint answers <code>202 Accepted</code> with the job's ref once the row is stored. Open <code>/acta</code> on the same port: the Jobs screen lists <code>ship-order</code> as succeeded. Ctrl+C stops the app.</p>
       <p class="hint">Run a job later with <code>ScheduleAsync(input, TimeSpan.FromMinutes(10))</code>, and follow one with <code>await job.WaitAsync()</code>: its timeout, 30 seconds by default, stops the wait, never the job. A recurring schedule is <code>[Schedule]</code>.</p>
-      <p class="hint"><code>ShippingJobs</code> is generated: the last segment of your project's root namespace plus <code>Jobs</code>. Name the project <code>Orders</code> and it is <code>OrdersJobs</code>.</p>
+      <p class="hint"><code>ShippingJobs</code> is generated from the namespace the project declares, in Pascal case, plus <code>Jobs</code>. Declare <code>"orders"</code> and it is <code>OrdersJobs</code>.</p>
       <p class="hint"><code>"shipping"</code> is the namespace, and it is permanent: every job row, the dashboard and the CLI carry it, and there is no rename. Choose it once, for the work the app owns, such as <code>billing</code>, not for an environment or a version.</p>
       <p class="hint">The job was a row in <code>acta-local.db</code> before it was a method call. Swap the package and the <code>using</code> for <code>Acta.Postgres</code> or <code>Acta.SqlServer</code> and <code>UseSqlite</code> for <code>UsePostgres</code> or <code>UseSqlServer</code>, point the connection string at your server, and nothing else changes.</p>
     </section>

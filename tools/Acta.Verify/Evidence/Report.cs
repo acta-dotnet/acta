@@ -864,7 +864,11 @@ public static partial class Report
                 .Split('\n')
                 .Select(line => line.StartsWith(cut, StringComparison.Ordinal) ? line[cut.Length..] : line)
         );
-        return (text[chromeStart..(chromeEnd + chromeClose.Length - 1)], footer + "\n");
+        // The frame page marks its own header link as the page the reader is on; here that link is Benchmark's.
+        var chrome = text[chromeStart..(chromeEnd + chromeClose.Length - 1)]
+            .Replace(" aria-current=\"page\"", "", StringComparison.Ordinal)
+            .Replace("<a href=\"/benchmark\">", "<a href=\"/benchmark\" aria-current=\"page\">", StringComparison.Ordinal);
+        return (chrome, footer + "\n");
     }
 
     private const string SiteHead = """

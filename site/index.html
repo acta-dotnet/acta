@@ -115,6 +115,7 @@
       </div>
 
       <div class="example" id="ex-job" role="tabpanel" aria-labelledby="tab-job">
+        <h3 class="example-name">A · Background job</h3>
         <p class="lede">The smallest job is a method: an attribute, its input, and a cancellation token. One line enqueues it, or schedules its first run for later, and from that line on the job is a row you can read.</p>
         <div class="flow">
           <div class="panel solo">
@@ -150,6 +151,7 @@
       </div>
 
       <div class="example" id="ex-workflow" role="tabpanel" aria-labelledby="tab-workflow">
+        <h3 class="example-name">B · Order &amp; receipt</h3>
         <p class="lede">Book a shipment, confirm payment, issue the invoice, then send its receipt. Each operation waits for the one it depends on. An unconfirmed booking stops the job before charging or invoicing.</p>
         <div class="flow">
           <div class="panel solo">
@@ -193,6 +195,7 @@
       </div>
 
       <div class="example" id="ex-sync" role="tabpanel" aria-labelledby="tab-sync">
+        <h3 class="example-name">C · Recurring sync</h3>
         <p class="lede">One job keeps a local copy of a web shop's orders current: each firing reads where the last one stopped, applies the next batch, and writes the new position back.</p>
         <div class="flow">
           <div class="panel solo">
@@ -220,6 +223,7 @@
         </div>
       </div>
       <div class="example" id="ex-proof" role="tabpanel" aria-labelledby="tab-proof">
+        <h3 class="example-name">D · PDF approvals</h3>
         <p class="lede">Build a manuscript's proof PDF and check its references in parallel child jobs. Request review, wait for author and editor approvals of that exact proof, then publish it.</p>
         <div class="flow">
           <div class="panel solo">
@@ -448,6 +452,7 @@ Next actions:
       </div>
 
       <div class="example" id="host-one" role="tabpanel" aria-labelledby="tab-host-one">
+        <h3 class="example-name">A · One process</h3>
         <p class="lede">The whole of it in the app you already have: the HTTP API, the worker and the dashboard in one process, on one file. A job enqueued before a restart runs after it.</p>
         <div class="flow host">
           <div class="panel solo">
@@ -465,6 +470,7 @@ app.MapActa(<span class="s">"/acta"</span>);  <span class="c">// the dashboard a
       </div>
 
       <div class="example" id="host-shared" role="tabpanel" aria-labelledby="tab-host-shared">
+        <h3 class="example-name">B · Services on one database</h3>
         <p class="lede">An API that only enqueues, and a service for each kind of work. They share one database: each service runs its own jobs, any of them can enqueue for another, and the dashboard shows all of it.</p>
         <div class="flow host">
           <div class="panel solo">
@@ -485,6 +491,7 @@ builder.Services.UseActa(j =&gt;
       </div>
 
       <div class="example" id="host-regions" role="tabpanel" aria-labelledby="tab-host-regions">
+        <h3 class="example-name">C · A database per region</h3>
         <p class="lede">Each region runs its own jobs on its own database, gives it a short name, and names the others by their address. Acta calls a named database a ledger. Ask any region about another and it sends the request on, after its own permission check; that region checks again.</p>
         <div class="flow host">
           <div class="panel solo">
@@ -508,6 +515,7 @@ app.MapActa(<span class="s">"/acta"</span>, o =&gt; o.RequirePermissions = <span
       </div>
 
       <div class="example" id="host-hub" role="tabpanel" aria-labelledby="tab-host-hub">
+        <h3 class="example-name">D · A dashboard, no database</h3>
         <p class="lede">A host that names other databases and has none of its own. It runs no job; it serves one dashboard and one HTTP API over every region.</p>
         <div class="flow host">
           <div class="panel solo">

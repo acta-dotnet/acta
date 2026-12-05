@@ -134,6 +134,10 @@ h2 { font-family: var(--sans); font-weight: 500; font-size: clamp(30px, 3.4vw, 4
 .example > .lede { margin-top: 24px; max-width: 80ch; font-size: 14px; }
 .example + .example { margin-top: 40px; }
 .tabs:not([hidden]) ~ .example { margin-top: 0; }
+/* A panel is named by its tab; with no script there are no tabs, and each panel carries its own name. */
+.example-name { margin: 0; }
+.tabs[hidden] + .example { margin-top: 30px; }
+.tabs:not([hidden]) ~ .example > .example-name { display: none; }
 .flow { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(260px, 1fr); gap: 32px; align-items: start; margin-top: 24px; }
 .flow > .panel.solo { margin: 0; min-width: 0; }
 .panel pre + .panel-tab { border-top: 1px solid var(--hair); }
