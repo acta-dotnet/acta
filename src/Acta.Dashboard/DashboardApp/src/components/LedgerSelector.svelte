@@ -109,8 +109,8 @@
             <span class="face-sub">{ledgers().length} ledgers</span>
           {:else}
             <span class="face-name" class:mono={!current?.displayName}>{current?.displayName ?? pageLedger()}</span>
-            <span class="face-sub {current?.fault?.tone ?? ''}">
-              {#if current?.fault}{current.fault.word}{:else if current?.displayName}<span class="mono">{current.name}</span>{:else if current?.isHome}This host{:else}{current?.provider ?? ''}{/if}
+            <span class="face-sub {current?.fault?.tone ?? ''}" class:asking={current?.state === 'unknown'}>
+              {#if current?.fault}{current.fault.word}{:else if current?.state === 'unknown'}Asking…{:else if current?.displayName}<span class="mono">{current.name}</span>{:else if current?.isHome}This host{:else}{current?.provider ?? ''}{/if}
             </span>
           {/if}
         </span>
@@ -150,6 +150,9 @@
   .face-name, .face-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .face-name { color: var(--ink); font-weight: 500; }
   .face-sub { min-height: 1lh; color: var(--muted); font-size: var(--text-xs); }
+  /* A ledger that answers at once never shows the word: it stands only once the wait is long enough to read. */
+  .face-sub.asking { animation: face-asking 0s 400ms both; }
+  @keyframes face-asking { from { visibility: hidden; } }
   .mono { font-family: var(--mono); }
 
   /* What a ledger last said: it answered, it needs a look, it does not take this sign-in, or it has not been asked. */

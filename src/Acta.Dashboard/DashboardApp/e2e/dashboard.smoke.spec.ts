@@ -4959,6 +4959,27 @@ test('Global overview writes the description of a ledger on one line under its r
   expect(await page.locator('main').evaluate((main) => main.scrollWidth - main.clientWidth)).toBe(0);
 });
 
+test('the selector says it is asking while the ledger of the page has not answered', async ({ page }) => {
+  await openFleet(page, {}, '/#/jobs?ledger=eu');
+  // From here apac answers who it is only when it is let go.
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route('**/api/v1/capabilities*', async (route) => {
+    if (route.request().headers()['x-acta-ledger'] === 'apac') await held;
+    await route.fallback();
+  });
+
+  await page.getByRole('button', { name: 'Ledger: eu' }).click();
+  await page.getByRole('option', { name: /^apac/ }).click();
+  const second = page.locator('.ledger-selector .face-sub');
+  await expect(second).toHaveText('Asking…');
+  // The word waits a moment before it shows, and then it shows.
+  await expect(second).toBeVisible();
+  letGo();
+  await expect(second).toHaveText('mock');
+  await expect(second).not.toHaveClass(/asking/);
+});
+
 test('a ledger with a display name shows it beside its name, in the selector and in the context row', async ({ page }) => {
   await openFleet(page, { ledgerDisplayNames: { apac: 'Asia Pacific' } }, '/#/jobs?ledger=apac');
   const selector = page.locator('.ledger-selector');
