@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>How to start a job in another Acta database · Acta, durable execution for .NET</title>
+  <meta name="description" content="How to start a job in another Acta database with Acta, durable execution for .NET. orders runs its everyday jobs on its own database and sends heavy work to the database of ai, another application, which deploys its job there and runs its worker. orders names that database by its connection with AddLedger, and its handler starts the job there with jobs.For(&quot;ai&quot;). Both applications run in this one process." />
+  <link rel="canonical" href="https://useacta.net/learn/709-job-in-another-database" />
+  <meta name="theme-color" content="#0B0E15" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Acta for .NET" />
+  <meta property="og:title" content="How to start a job in another Acta database · Acta, durable execution for .NET" />
+  <meta property="og:description" content="How to start a job in another Acta database with Acta, durable execution for .NET. orders runs its everyday jobs on its own database and sends heavy work to the database of ai, another application, which deploys its job there and runs its worker. orders names that database by its connection with AddLedger, and its handler starts the job there with jobs.For(&quot;ai&quot;). Both applications run in this one process." />
+  <meta property="og:url" content="https://useacta.net/learn/709-job-in-another-database" />
+  <meta property="og:image" content="https://useacta.net/assets/social-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"How to start a job in another Acta database","description":"How to start a job in another Acta database with Acta, durable execution for .NET. orders runs its everyday jobs on its own database and sends heavy work to the database of ai, another application, which deploys its job there and runs its worker. orders names that database by its connection with AddLedger, and its handler starts the job there with jobs.For(\"ai\"). Both applications run in this one process.","url":"https://useacta.net/learn/709-job-in-another-database","inLanguage":"en","articleSection":"Deploy and scale","isPartOf":{"@type":"CollectionPage","name":"Learn Acta","url":"https://useacta.net/learn"},"about":{"@type":"SoftwareSourceCode","name":"Acta","programmingLanguage":"C#","codeRepository":"https://github.com/acta-dotnet/acta"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Learn Acta","item":"https://useacta.net/learn"},{"@type":"ListItem","position":2,"name":"Deploy and scale","item":"https://useacta.net/learn#s-deploy"},{"@type":"ListItem","position":3,"name":"How to start a job in another Acta database","item":"https://useacta.net/learn/709-job-in-another-database"}]}</script>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
+  <link rel="alternate" type="text/markdown" href="/learn/709-job-in-another-database.md" title="This page as Markdown" />
+  <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <style>
+    /* Self-hosted latin subsets of the three families, preloaded and served immutable (see _headers),
+       so a reload paints them from cache with no swap and a first visit swaps them in as they land.
+       Fraunces and Plex Sans are variable files. */
+    @font-face { font-family: "Fraunces"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(/assets/fonts/fraunces-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "Fraunces"; font-style: italic; font-weight: 400 500; font-display: swap; src: url(/assets/fonts/fraunces-italic-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400 600; font-display: swap; src: url(/assets/fonts/ibm-plex-sans-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url(/assets/fonts/ibm-plex-mono-400-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url(/assets/fonts/ibm-plex-mono-500-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  </style>
+  <link rel="stylesheet" href="/assets/site.css" />
+  <link rel="stylesheet" href="/assets/learn.css" />
+  <script src="/assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <div class="chrome">
+    <div class="wrap chrome-inner">
+    <a class="brand site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
+    <span class="meta">Durable execution for .NET</span>
+    <nav aria-label="Primary links">
+      <a href="/start">Start</a>
+      <a href="/capabilities">Capabilities</a>
+      <a href="/benchmark">Benchmark</a>
+      <a href="/learn" aria-current="page">Learn</a>
+      <a href="/hosting">Hosting</a>
+      <a href="/choosing">Choosing</a>
+      <a href="https://github.com/acta-dotnet/acta" class="gh" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
+    </nav>
+    <span class="header-appearance" data-theme-controls></span>
+    </div>
+  </div>
+
+
+  <main id="content">
+    <header class="wrap page-head howto-head">
+      <p class="record"><a href="/learn">learn acta</a><span aria-hidden="true">/</span><a href="/learn#s-deploy">deploy and scale</a></p>
+      <h1>How to start a job in another Acta database</h1>
+      <p class="lede"><code>orders</code> runs its everyday jobs on its own database and sends heavy work to the database of <code>ai</code>, another application, which deploys its job there and runs its worker. <code>orders</code> names that database by its connection with <code>AddLedger</code>, and its handler starts the job there with <code>jobs.For(&quot;ai&quot;)</code>. Both applications run in this one process.</p>
+      <p class="howto-context">A how-to for Acta, durable execution for .NET. <a href="/start">New to Acta? Run your first durable job in five minutes.</a></p>
+      <div class="howto-meta">
+        <span class="status checked">Checked every release</span>
+        <a class="program" href="https://github.com/acta-dotnet/acta/tree/main/learn/700-topology-and-deployment/709-job-in-another-database"><code>learn/700-topology-and-deployment/709-job-in-another-database</code></a>
+      </div>
+    </header>
+    <div class="wrap howto-body">
+      <article class="howto">
+<p class="ct-legend">Point at anything with a dotted underline, or tap it, to see what it means.</p>
+<section class="step" id="step-1"><h2><span class="step-n">1</span>Run the other application on its own database</h2>
+<p><code>ai</code> names its database <code>ai</code>, deploys its job there and runs the worker. A named Acta database is a ledger, and its name is permanent. <code>ai</code> starts first: <code>orders</code> can reach the database when it has the name and the job.</p>
+<figure class="listing"><figcaption><span class="file">job-in-another-database.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy job-in-another-database.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="c">// Each host logs warnings only, so the program's own lines stand out. A first run warns as each database is named.</span>
+<span class="k">var</span> aiBuilder = Host.CreateApplicationBuilder(args);
+aiBuilder.Logging.SetMinimumLevel(LogLevel.Warning);
+aiBuilder.Services.UseActa(j =&gt;
+{
+<span class="hl">    j.UseSqlite(aiDatabase, o =&gt;</span>
+<span class="hl">    {</span>
+<span class="hl">        o.LedgerName = <span class="s">&quot;ai&quot;</span>;</span>
+<span class="hl">        o.MigrateOnStartup = <span class="k">true</span>;</span>
+<span class="hl">    });</span>
+<span class="hl">    j.AddWorker&lt;AiJobs&gt;();</span>
+});
+<span class="k">using</span> <span class="k">var</span> aiHost = aiBuilder.Build();
+<span class="k">await</span> aiHost.StartAsync();</code></pre></figure>
+</section>
+<section class="step" id="step-2"><h2><span class="step-n">2</span>Name the other database beside your own</h2>
+<p><code>AddLedger</code> registers the <code>ai</code> database by its connection, under the name it carries. It belongs to <code>ai</code>: <code>orders</code> never migrates it, deploys nothing to it and runs no worker on it. Nothing connects at startup.</p>
+<figure class="listing"><figcaption><span class="file">job-in-another-database.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy job-in-another-database.cs">Copy</button></figcaption><pre><code class="language-csharp">ordersBuilder.Services.UseActa(j =&gt;
+{
+    j.UseSqlite(ordersDatabase, o =&gt;
+    {
+        o.LedgerName = <span class="s">&quot;orders&quot;</span>;
+        o.MigrateOnStartup = <span class="k">true</span>;
+    });
+    j.AddWorker&lt;OrdersJobs&gt;();
+
+<span class="hl">    j.AddLedger(<span class="s">&quot;ai&quot;</span>, l =&gt; l.UseSqlite(aiDatabase));</span>
+});
+<span class="k">using</span> <span class="k">var</span> ordersHost = ordersBuilder.Build();
+<span class="k">await</span> ordersHost.StartAsync();
+
+<span class="k">var</span> jobs = ordersHost.Services.GetRequiredService&lt;IJobs&gt;();
+<span class="k">var</span> publish = <span class="k">await</span> jobs.CallAsync(OrdersJobs.PublishProduct(<span class="k">new</span> PublishProduct(<span class="s">&quot;LAMP-1&quot;</span>)));</code></pre></figure>
+</section>
+<section class="step" id="step-3"><h2><span class="step-n">3</span>Start the job there from a handler</h2>
+<p><code>For</code> takes the name given to <code>AddLedger</code>, not a namespace, and answers <code>IJobs</code> on that database. Its first call checks the database's schema and name. The enqueue wakes no worker of <code>ai</code>: the worker finds the job at its next poll. A retry runs this line again, and the key made from this job's ref answers the job the first attempt started.</p>
+<figure class="listing"><figcaption><span class="file">job-in-another-database.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy job-in-another-database.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="a">[JobNamespace(<span class="s">&quot;orders&quot;</span>)]</span>
+<span class="k">public</span> <span class="k">sealed</span> <span class="k">class</span> PublishProductJob(IJobs jobs)
+{
+    <span class="a">[Job(<span class="s ct" data-ct="job" tabindex="0">&quot;publish-product&quot;</span>)]</span>
+    <span class="k">public</span> <span class="k">async</span> Task&lt;<span class="k">string</span>&gt; Handle(PublishProduct product, JobContext ctx)
+    {
+<span class="hl">        <span class="k">var</span> description = <span class="k">await</span> jobs.For(<span class="s">&quot;ai&quot;</span>)</span>
+<span class="hl">            .EnqueueAsync(AiJobs.WriteDescription(<span class="k">new</span> WriteDescription(product.Sku)), o =&gt;</span>
+<span class="hl">                o.<span class="st" data-st="idempotency-key" tabindex="0">IdempotencyKey(<span class="s">$&quot;describe-{ctx.JobRef.Bare}&quot;</span>)</span></span>
+<span class="hl">            );</span>
+
+        <span class="c">// As text the address keeps `@ai`; a ref in a job's result reads back bare.</span>
+        <span class="k">return</span> description.JobRef.ToString();
+    }
+}</code></pre></figure>
+</section>
+<section class="step" id="step-4"><h2><span class="step-n">4</span>Follow the job in the database that holds it</h2>
+<p>The ref is addressed to <code>ai</code>, so <code>For(&quot;ai&quot;)</code> follows it, and <code>orders</code>' own database refuses it.</p>
+<figure class="listing"><figcaption><span class="file">job-in-another-database.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy job-in-another-database.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> jobs = ordersHost.Services.GetRequiredService&lt;IJobs&gt;();
+<span class="k">var</span> publish = <span class="k">await</span> jobs.CallAsync(OrdersJobs.PublishProduct(<span class="k">new</span> PublishProduct(<span class="s">&quot;LAMP-1&quot;</span>)));
+
+<span class="hl"><span class="k">var</span> description = JobRef.Parse(publish.ValueOrThrow());</span>
+<span class="hl">Console.WriteLine(<span class="s">$&quot;orders started {description}&quot;</span>);</span>
+<span class="hl"><span class="k">await</span> jobs.For(<span class="s">&quot;ai&quot;</span>).WaitAsync(description);</span>
+<span class="hl"><span class="k">try</span></span>
+<span class="hl">{</span>
+<span class="hl">    <span class="k">await</span> jobs.GetAsync(description);</span>
+<span class="hl">}</span>
+<span class="hl"><span class="k">catch</span> (LedgerMismatchException refused)</span>
+<span class="hl">{</span>
+<span class="hl">    Console.WriteLine(<span class="s">$&quot;orders' own database refuses it: {refused.Message}&quot;</span>);</span>
+<span class="hl">}</span>
+
+<span class="k">await</span> ordersHost.StopAsync();
+<span class="k">await</span> aiHost.StopAsync();</code></pre></figure>
+</section>
+<section class="step" id="step-5"><h2><span class="step-n">5</span>Run it and check the output</h2>
+<p>From a clone of <a href="https://github.com/acta-dotnet/acta">the Acta repository</a>, with the .NET 10 SDK:</p>
+<figure class="listing"><figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy Terminal">Copy</button></figcaption><pre><code class="language-bash">dotnet run --project learn/700-topology-and-deployment/709-job-in-another-database</code></pre></figure>
+<figure class="listing output"><figcaption><span class="note">Its output must contain</span><button class="copy" type="button" aria-label="Copy Its output must contain">Copy</button></figcaption><pre><code class="language-text">@ai
+[ai] wrote the description of LAMP-1
+is addressed to ledger 'ai', and this database is ledger 'orders'.</code></pre></figure>
+<p class="proof checked"><b>Checked every release.</b> Before each release, Acta Verify runs this program and checks that its output contains these lines.</p>
+</section>
+<section class="step plain-step" id="remember"><h2>Remember</h2><ul class="rules"><li>A database <code>orders</code> reaches through <code>AddLedger</code> belongs to the application that deploys to it. <code>orders</code> never migrates it, deploys nothing to it and runs no worker on it: a job enqueued through <code>For</code> is one that application deployed, and its workers run it.</li><li><code>For</code> takes a name given to <code>AddLedger</code> on a line with a provider, here <code>l.UseSqlite(...)</code>. A name not given to <code>AddLedger</code>, the name of the host's own database included, throws <code>ArgumentException</code>.</li><li>Nothing connects at startup. The first call that connects checks that this build reads the other database's schema and that the database answers to the name. When either check fails, the call throws <code>InvalidOperationException</code>, and the next call checks again, so a database deployed or named meanwhile is reached with no restart.</li><li>The enqueue wakes none of the other application's workers. They find the job at their next poll, which an idle worker makes at least every <code>SafetyPollInterval</code>, 1 second by default.</li><li>A ref the other database hands out is addressed to it (<code>job_...@ai</code>), and the host's own database refuses it with <code>LedgerMismatchException</code>. A ref in a job's result is stored bare and reads back bare, so the handler returns the address as text.</li><li>A host's <code>LedgerName</code> names its database at the host's deploy, a start under <code>MigrateOnStartup</code> included, and the database keeps the first name it is given: every ref it hands out carries it, there is no rename, and a host configured with another name is refused. This program's databases are <code>acta-job-in-another-database-orders.db</code> and <code>acta-job-in-another-database-ai.db</code> in the temp folder; delete them to start over.</li><li>A retry runs the handler again, and its enqueue with it. The idempotency key, built from the handler's own <code>ctx.JobRef.Bare</code>, answers the job the first attempt started.</li><li>The names in <code>[Job(&quot;publish-product&quot;)]</code> and <code>[Job(&quot;write-description&quot;)]</code> and the namespaces <code>&quot;orders&quot;</code> and <code>&quot;ai&quot;</code> are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.</li><li><code>WriteDescription</code> is stored with each job as its input: <code>orders</code> writes it and <code>ai</code> reads it. Add a field as optional or with a default. A renamed, removed or retyped field needs a new job name such as <code>write-description-v2</code>, and the old handler stays registered until its jobs have finished: <a href="/learn/502-job-versions">Change a job's input without breaking the jobs already stored</a>.</li></ul></section>
+<section class="step plain-step" id="check-yourself"><h2>Check yourself</h2><div class="check" data-answer="1"><p class="check-q"><code>ai</code> is stopped when the handler of <code>orders</code> enqueues its job. What happens?</p><ol class="check-options"><li><button type="button">The enqueue throws, since nothing of <code>ai</code> answers</button></li><li><button type="button">The job is stored in the <code>ai</code> database and runs once a worker of <code>ai</code> starts</button></li><li><button type="button">A worker of <code>orders</code> runs the job instead</button></li></ol><details class="check-why"><summary>Show the answer</summary><p><b>The job is stored in the <code>ai</code> database and runs once a worker of <code>ai</code> starts.</b> The enqueue writes a row in that database and calls no process of <code>ai</code>, so it succeeds while the database answers. <code>orders</code> runs no worker on a database it reaches through <code>AddLedger</code>, so the job waits for a worker of <code>ai</code>, which finds it at its first poll.</p></details></div></section>
+<div class="step source-link"><p><a href="https://github.com/acta-dotnet/acta/blob/main/learn/700-topology-and-deployment/709-job-in-another-database/job-in-another-database.cs">View complete source on GitHub</a></p>
+<p>Verified with every Acta release</p></div>
+<section class="step plain-step" id="next"><h2>Where to go next</h2><ul class="next-links"><li><a href="/learn/710-two-databases-one-api">How to reach two Acta databases through one API</a><span>Deploy and scale</span></li></ul></section>
+      </article>
+      <nav class="howto-rail" aria-label="This section">
+        <p class="rail-head"><a href="/learn#s-deploy">Deploy and scale</a></p>
+        <ol>
+            <li><a href="/learn/701-enqueue-only" data-id="701"><span class="rail-n">1</span>Enqueue from a process that runs no worker</a></li>
+            <li><a href="/learn/703-namespaces-in-one-process" data-id="703"><span class="rail-n">2</span>Run two namespaces in one process</a></li>
+            <li><a href="/learn/706-sqlite-restart" data-id="706"><span class="rail-n">3</span>Restart a crashed app on SQLite and get its work back</a></li>
+            <li><a href="/learn/705-worker-crash-recovery" data-id="705"><span class="rail-n">4</span>Recover the work of a killed worker</a></li>
+            <li><a href="/learn/707-orleans-integration" data-id="707"><span class="rail-n">5</span>Integrate Acta with Orleans</a></li>
+            <li><a href="/learn/708-external-outbox" data-id="708"><span class="rail-n">6</span>Start a job from a transaction in another database</a></li>
+            <li aria-current="page"><a href="/learn/709-job-in-another-database" data-id="709"><span class="rail-n">7</span>Start a job in another Acta database</a></li>
+            <li><a href="/learn/710-two-databases-one-api" data-id="710"><span class="rail-n">8</span>Reach two Acta databases through one API</a></li>
+            <li><a href="/learn/711-dashboard-without-database" data-id="711"><span class="rail-n">9</span>Run a dashboard with no database of its own</a></li>
+            <li><a href="/learn/502-job-versions" data-id="502"><span class="rail-n">10</span>Change a job's input without breaking the jobs already stored</a></li>
+            <li><a href="/learn/901-native-aot-json" data-id="901"><span class="rail-n">11</span>Give Acta a JSON context for Native AOT</a></li>
+            <li><a href="/learn/903-redis-wakeup" data-id="903"><span class="rail-n">12</span>Wake workers across processes with Redis</a></li>
+            <li><a href="/learn/904-worker-tuning" data-id="904"><span class="rail-n">13</span>Set how many jobs a worker runs at once</a></li>
+        </ol>
+        <button class="button done-toggle" type="button" data-done-toggle="709" aria-pressed="false">Mark as done</button>
+        <p class="rail-turn"><a href="/learn/708-external-outbox" rel="prev" aria-label="Previous: Start a job from a transaction in another database">Previous</a><a href="/learn/710-two-databases-one-api" rel="next" aria-label="Next: Reach two Acta databases through one API">Next</a></p>
+      </nav>
+    </div>
+    <section class="wrap newcomer" aria-labelledby="newcomer-title">
+      <h2 id="newcomer-title">New to Acta?</h2>
+      <p class="lede">Acta is durable execution for .NET: workflows and jobs that survive restarts, as a library inside your application with its durable state in your SQL database.</p>
+      <div class="actions">
+        <a class="button primary" href="/start">Run your first durable job in five minutes</a>
+        <a class="button" href="/learn">See every how-to</a>
+        <a class="button" href="/capabilities">Everything Acta does</a>
+      </div>
+    </section>
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="footer-grid">
+          <div class="footer-about">
+            <a class="site-brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle cx="19" cy="27" r="3" fill="currentColor" stroke="none" /></svg><span class="brand-word">Acta<span>.</span></span></a>
+            <p>Durable execution for .NET.</p>
+            <p>A library inside your application.<br />Durable state in your SQL database.</p>
+            <p class="footer-license">Apache-2.0 · built in the open</p>
+          </div>
+          <nav aria-label="Explore">
+            <p class="footer-head">Explore</p>
+            <a href="/how-it-works">How Acta works</a>
+            <a href="/capabilities">Capabilities</a>
+            <a href="/engine">Inside one worker</a>
+            <a href="/fleet">Workers and recovery</a>
+            <a href="/gates">Order and limits</a>
+            <a href="/benchmark">Benchmark and evidence</a>
+            <a href="/choosing">Choosing Acta</a>
+          </nav>
+          <nav aria-label="Build">
+            <p class="footer-head">Build</p>
+            <a href="/start">Get started</a>
+            <a href="/learn">Learn Acta</a>
+            <a href="/hosting">Hosting</a>
+            <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
+            <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
+            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
+            <a href="/llms.txt">llms.txt for coding agents</a>
+          </nav>
+          <div class="footer-release">
+            <p class="footer-head">Release</p>
+            <p class="footer-version"><span class="release-dot" aria-hidden="true"></span><a href="https://github.com/acta-dotnet/acta/releases">1.0.0-rc.15 <span aria-hidden="true">↗</span></a><span>a release candidate</span></p>
+            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
+            <a href="/support">Support Acta</a>
+            <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
+            <a href="https://github.com/acta-dotnet/acta">Source on GitHub <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <p>Created and maintained by <a href="https://www.linkedin.com/in/marko-voncina">Marko Vončina</a></p>
+          <span data-theme-controls></span>
+        </div>
+      </div>
+    </footer>
+  </main>
+  <p class="sr-only" id="copy-status" aria-live="polite"></p>
+  <script src="/assets/learn.js"></script>
+</body>
+</html>

@@ -118,6 +118,10 @@
     <Project Path="700-topology-and-deployment/705-worker-crash-recovery/705-worker-crash-recovery.csproj" />
     <Project Path="700-topology-and-deployment/706-sqlite-restart/706-sqlite-restart.csproj" />
     <Project Path="700-topology-and-deployment/707-orleans-integration/707-orleans-integration.csproj" />
+    <Project Path="700-topology-and-deployment/708-external-outbox/708-external-outbox.csproj" />
+    <Project Path="700-topology-and-deployment/709-job-in-another-database/709-job-in-another-database.csproj" />
+    <Project Path="700-topology-and-deployment/710-two-databases-one-api/710-two-databases-one-api.csproj" />
+    <Project Path="700-topology-and-deployment/711-dashboard-without-database/711-dashboard-without-database.csproj" />
   </Folder>
   <Folder Name="/800-testing/">
     <Project Path="800-testing/801-testing-jobs/801-testing-jobs.csproj" />

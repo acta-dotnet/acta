@@ -340,4 +340,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to change a job's input without breaking the jobs already stored](/learn/502-job-versions.md)
+- [How to start a job from a transaction in another database](/learn/708-external-outbox.md)

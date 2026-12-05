@@ -297,6 +297,33 @@
     "balance after the payment was confirmed: 100 EUR",
     "top-up-wallet"
   ],
+  "708-external-outbox": [
+    "-kept, committed",
+    "-dropped, rolled back",
+    "[worker] fulfilled order-",
+    "committed:   job succeeded",
+    "rolled back: job none"
+  ],
+  "709-job-in-another-database": [
+    "@ai",
+    "[ai] wrote the description of LAMP-1",
+    "is addressed to ledger 'ai', and this database is ledger 'orders'."
+  ],
+  "710-two-databases-one-api": [
+    "eu lists the ledgers: eu, us",
+    "say-hello ran on us",
+    "POST /v1/jobs for us -> 201, the answer's X-Acta-Ledger: us",
+    "say-hello ran on eu",
+    "POST /v1/jobs for eu -> 201, the answer's X-Acta-Ledger: none",
+    "GET /v1/jobs for no ledger -> 400 ledger-required"
+  ],
+  "711-dashboard-without-database": [
+    "[worker] notified the customer of INV-1001",
+    "GET /v1/ledgers -> billing, shipping",
+    "with X-Acta-Ledger: billing -> 200 succeeded, from billing",
+    "GET /v1/jobs with no X-Acta-Ledger -> 400 ledger-required",
+    "Dashboard: http://127.0.0.1:"
+  ],
   "901-native-aot-json": ["Processed order ORD-001 x3", "Status: Succeeded"],
   "903-redis-wakeup": {
     "skip": "Needs a Redis server and a second process that enqueues while this one waits; RedisWakeupTests and Verify's throughput-redis rate ladder prove the same behaviour."

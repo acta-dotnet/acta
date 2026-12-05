@@ -187,6 +187,7 @@ builder.Services.UseActa(j =&gt;
             <h3>Jobs started from another database</h3>
             <p class="lede">A shop keeps its orders in a PostgreSQL database of its own, with no Acta host. It saves an order and its job's request in one transaction of that database, and a relay on the Jobs host carries each committed request to Acta's database. No distributed transaction is involved.</p>
             <dl class="who"><div><dt>Shop</dt><dd>saves the order and the job's request together, in its own database</dd></div><div><dt>Jobs</dt><dd>runs the relay, the job that reserves stock, and the dashboard</dd></div></dl>
+            <p class="shape-link">How-to: <a href="/learn/708-external-outbox">Start a job from a transaction in another database</a></p>
             <div class="shape-code"><div class="panel"><div class="panel-tab">C# · the shop, and the Jobs host</div><pre><code><span class="c"><span class="c">// Shop: no UseActa, one line on its own transaction</span></span>
 <span class="k">var</span> jobRef = <span class="k">await</span> transaction.AddToActaOutboxAsync(<span class="k">new</span> EnqueueJobRequest(
     <span class="s">"fulfilment"</span>, <span class="s">"reserve-stock"</span>, JobPayload.Json(order)));
@@ -234,6 +235,7 @@ app.MapActa(<span class="s">"/acta"</span>);</code></pre></div></div>
             <h3>Heavy work in its own database</h3>
             <p class="lede">A shop's everyday jobs and its heavy jobs live in two PostgreSQL databases. A product is listed in one, and the description a text model writes for it is made in the other, on a worker with a few executors. A burst of descriptions fills its own database and the shop's queue runs as before.</p>
             <dl class="who"><div><dt>Orders</dt><dd>lists products, enqueues each description in <code>ai</code>, serves the dashboard over both</dd></div><div><dt>Ai</dt><dd>writes the descriptions, a few at a time</dd></div></dl>
+            <p class="shape-link">How-to: <a href="/learn/709-job-in-another-database">Start a job in another Acta database</a></p>
             <div class="shape-code"><div class="panel"><div class="panel-tab">C# · Orders</div><pre><code>builder.Services.UseActa(j =&gt;
 {
     j.UsePostgres(database, pg =&gt; pg.LedgerName = <span class="s">"orders"</span>);
@@ -257,6 +259,7 @@ app.MapActa(<span class="s">"/acta"</span>);</code></pre></div></div>
             <h3>A database per region</h3>
             <p class="lede">Each region runs its own jobs on its own PostgreSQL database and names the others by their address. Ask any region about another and it sends the request on, after its own permission check; that region checks again. A token can hold a permission on every region or on one.</p>
             <dl class="who"><div><dt>Region</dt><dd>one program, started once each as <code>eu</code>, <code>us</code> and <code>apac</code>: its orders, its jobs, the dashboard over all three</dd></div></dl>
+            <p class="shape-link">How-to: <a href="/learn/710-two-databases-one-api">Reach two Acta databases through one API</a></p>
             <div class="shape-code"><div class="panel"><div class="panel-tab">C# · one region</div><pre><code>builder.Services.UseActa(j =&gt;
 {
     j.UsePostgres(database, pg =&gt; pg.LedgerName = region);
@@ -333,6 +336,7 @@ builder.Services.UseActa(j =&gt;
             <h3>A dashboard with no database</h3>
             <p class="lede">Two services each run their jobs on a PostgreSQL database of their own. A third host has no database, no worker and no job: it names each service's address and serves one dashboard and one HTTP API over both. The host that faces operators holds no database credential.</p>
             <dl class="who"><div><dt>Hub</dt><dd>the dashboard and the HTTP API over both services</dd></div><div><dt>Service</dt><dd>one program, started once each as <code>billing</code> and <code>shipping</code></dd></div></dl>
+            <p class="shape-link">How-to: <a href="/learn/711-dashboard-without-database">Run a dashboard with no database of its own</a></p>
             <div class="shape-code"><div class="panel"><div class="panel-tab">C# · the hub</div><pre><code><span class="c"><span class="c">// No provider: this host has no database of its own</span></span>
 builder.Services.UseActa(j =&gt;
 {
