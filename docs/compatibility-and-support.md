@@ -55,8 +55,9 @@ separate reference. Repository tooling (`Acta.Verify`, `Acta.Emit`) is not publi
 From 1.0.0 the data model is frozen: the schema, the persisted codes, the stored names, and the stored
 serialized contracts. Freezing preserves compatibility and does not prohibit evolution. A 1.x release changes
 the data model by an additive migration that keeps a rolling deploy working, so an older build runs against the
-migrated database, and never by a re-cut baseline. The .NET and HTTP surfaces are not frozen with it, and a
-change to either is kept minimal ([naming conventions](../CONTRIBUTING.md#naming-conventions)).
+migrated database, and never by a re-cut baseline. The HTTP API under `/v1` only grows: a release adds routes,
+fields, query parameters and codes, and neither removes one nor changes what one means. The .NET surface is not
+frozen, and a change to it is kept minimal ([naming conventions](../CONTRIBUTING.md#naming-conventions)).
 
 | Change | After 1.0 |
 | --- | --- |

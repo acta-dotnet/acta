@@ -388,8 +388,9 @@ hand-written page goes in `docs/`. A stale contract test names its own regenerat
 
 `dotnet run --project tools/Acta.Emit -- check` verifies the Emit-owned files. A regenerated baseline
 looks like a deliberate one once committed, so read each moved baseline and confirm the move was
-intended. From 1.0 the data model is frozen and the .NET and HTTP surfaces are not: a diff that
-removes or renames a member is a breaking change, kept minimal or not made.
+intended. From 1.0 the data model is frozen, the HTTP API under `/v1` only grows, and the .NET surface
+is not frozen: a diff that removes or renames a .NET member is a breaking change, kept minimal or not
+made, and one that removes a route, a field or a code under `/v1`, or changes what one means, is not made.
 
 ## Before opening a PR
 
@@ -532,8 +533,9 @@ markers (TODO, "not yet", "placeholder"). Run that test class after any comment 
 
 The naming rules the public surface is held to, across every contract tier: the .NET surface,
 the HTTP surface, the SQL schema with its persisted codes, and the telemetry an operator queries.
-From 1.0.0 the schema and its persisted codes are frozen. A name on the .NET or HTTP surface can still
-change, and since a rename there breaks a caller, such a change is minimal or not made.
+From 1.0.0 the schema and its persisted codes are frozen, and a name under `/v1` stays as it is. A name
+on the .NET surface can still change, and since a rename there breaks a caller, such a change is minimal
+or not made.
 
 A SQL name fits in 63 bytes, because PostgreSQL truncates a longer one without an error
 (`ProviderMigrationOwnershipTests`). A constraint or index name is used once in the schema, because SQL

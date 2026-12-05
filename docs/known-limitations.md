@@ -12,8 +12,8 @@ again, and a SQLite file is deleted: no migration translates one baseline into a
 schema and the persisted codes, and the migration history with it: schema changes ship only
 as additive migrations and the baseline is never re-cut, so a database provisioned by a 1.x build
 upgrades by migration alone. The [freeze policy](./compatibility-and-support.md#freeze-policy) says what a 1.x
-release may and may not change. The public API is not frozen with it; changes to it after 1.0.0 are kept
-minimal.
+release may and may not change. The HTTP API under `/v1` only grows. The .NET API is not frozen; changes
+to it after 1.0.0 are kept minimal.
 
 Every baseline statement is existence-guarded, so a later build's re-cut baseline applied over a pre-1.0
 database would change nothing and keep, for example, an rc.9 database's 32-bit
