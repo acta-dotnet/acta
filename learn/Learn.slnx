@@ -122,6 +122,8 @@
     <Project Path="700-topology-and-deployment/709-job-in-another-database/709-job-in-another-database.csproj" />
     <Project Path="700-topology-and-deployment/710-two-databases-one-api/710-two-databases-one-api.csproj" />
     <Project Path="700-topology-and-deployment/711-dashboard-without-database/711-dashboard-without-database.csproj" />
+    <Project Path="700-topology-and-deployment/712-server-database/712-server-database.csproj" />
+    <Project Path="700-topology-and-deployment/713-migrate-on-deploy/713-migrate-on-deploy.csproj" />
   </Folder>
   <Folder Name="/800-testing/">
     <Project Path="800-testing/801-testing-jobs/801-testing-jobs.csproj" />

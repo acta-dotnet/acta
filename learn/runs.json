@@ -237,7 +237,6 @@
     "/suspend -> 200 OK",
     "/resume -> 200 OK"
   ],
-  "415-own-status-page": ["retrying  | stage: charging", "waiting   | stage: packing", "succeeded | stage: shipped"],
   "414-dashboard-sign-in": [
     "GET /acta/ -> 302 http://",
     "/sign-in?ReturnUrl=%2Facta%2F",
@@ -257,7 +256,9 @@
     "POST /sign-out -> 302 /sign-in",
     "GET /acta/api/v1/capabilities -> 401"
   ],
+  "415-own-status-page": ["retrying  | stage: charging", "waiting   | stage: packing", "succeeded | stage: shipped"],
   "501-payload-formats": ["echo-json      [250/250]", "echo-scalar    [250/250]", "echo-gzip      [250/250]"],
+  "502-job-versions": ["sent INV-1 in EUR", "sent INV-2 in EUR (note: thanks)", "sent INV-3 in USD"],
   "601-fan-out": [
     "fanning out 5 thumbnail jobs",
     "made thumbnail for photo #1",
@@ -283,7 +284,6 @@
   "705-worker-crash-recovery": {
     "skip": "Needs PostgreSQL or SQL Server and two worker processes, one killed mid-job while the other reclaims its work; Verify's chaos scenario and WorkerCrashRecoveryChaosSpec prove the same behaviour."
   },
-  "502-job-versions": ["sent INV-1 in EUR", "sent INV-2 in EUR (note: thanks)", "sent INV-3 in USD"],
   "706-sqlite-restart": [
     "[first run] export of orders started, execution 1",
     "[restarted] export of orders started, execution 2",
@@ -324,6 +324,8 @@
     "GET /v1/jobs with no X-Acta-Ledger -> 400 ledger-required",
     "Dashboard: http://127.0.0.1:"
   ],
+  "712-server-database": ["Database: sqlite", "Counted 3 orders for 2026-12"],
+  "713-migrate-on-deploy": ["applied ", "added    send-receipt", "jobs migrate exited with 0", "send-receipt is Succeeded."],
   "901-native-aot-json": ["Processed order ORD-001 x3", "Status: Succeeded"],
   "903-redis-wakeup": {
     "skip": "Needs a Redis server and a second process that enqueues while this one waits; RedisWakeupTests and Verify's throughput-redis rate ladder prove the same behaviour."

@@ -126,4 +126,4 @@ Verified with every Acta release
 
 ## Next
 
-- [How to enqueue from a process that runs no worker](/learn/701-enqueue-only.md)
+- [How to run Acta on PostgreSQL or SQL Server](/learn/712-server-database.md)

@@ -154,7 +154,17 @@
     ],
     "pagination": "409",
     "jitter": "312",
-    "deserialize": "501"
+    "deserialize": "501",
+    "postgres": "712",
+    "postgresql": "712",
+    "sql server": "712",
+    "mssql": "712",
+    "connection string": "712",
+    "which database": "712",
+    "migrate the database": "713",
+    "migration": "713",
+    "create the tables": "713",
+    "jobs migrate": "713"
   },
   "nothing": [
     "hangfire",
@@ -175,9 +185,6 @@
     "backfill",
     "fix a failed job's input",
     "webhook that stops on a refusal",
-    "suspend a namespace",
-    "postgres",
-    "connection string",
-    "migrate the database"
+    "suspend a namespace"
   ]
 }

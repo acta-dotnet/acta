@@ -192,6 +192,8 @@
       "title": "Deploy and scale",
       "blurb": "Split the API from the worker, add workers, and tune them.",
       "howTos": [
+        "712-server-database",
+        "713-migrate-on-deploy",
         "701-enqueue-only",
         "703-namespaces-in-one-process",
         "706-sqlite-restart",
@@ -379,7 +381,9 @@
     "803-first-job-tests": "test first job guide app tests xunit",
     "804-continuous-synchronization-tests": "test synchronization schedule sync job firing",
     "703-namespaces-in-one-process": "two namespaces several namespaces one process one app multiple",
-    "009-typed-enqueue": "typed enqueue by type input picks the job"
+    "009-typed-enqueue": "typed enqueue by type input picks the job",
+    "712-server-database": "database postgres postgresql sql server mssql sqlserver connection string provider npgsql cockroachdb yugabytedb production server",
+    "713-migrate-on-deploy": "migrate migration migrations database schema tables create deploy pipeline ddl dba production release"
   },
   "redirects": {
     "028-deduplication-time-buckets": "028-one-job-per-period",

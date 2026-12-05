@@ -205,6 +205,8 @@ The real runtime on a throwaway database, driven one tick at a time.
 
 Split the API from the worker, add workers, and tune them.
 
+- [How to run Acta on PostgreSQL or SQL Server](/learn/712-server-database.md): One line of `UseActa` says which database holds the jobs. The handler, the enqueue and the worker are the same lines on PostgreSQL, SQL Server and SQLite
+- [How to create Acta's tables from a deploy step](/learn/713-migrate-on-deploy.md): With `MigrateOnStartup` left off, a start creates nothing. A deploy step runs the app's own binary with `jobs migrate`, and the workers start after it
 - [How to enqueue from a process that runs no worker](/learn/701-enqueue-only.md): A process that only enqueues registers nothing: a job's generated call carries its namespace and job name. `AddWorker<TManifest>()` is the process that executes them
 - [How to run two namespaces in one process](/learn/703-namespaces-in-one-process.md): Each `AddWorker` starts a worker for one namespace. Two of them in one process share the process and the database, and never each other's jobs
 - [How to restart a crashed app on SQLite and get its work back](/learn/706-sqlite-restart.md): On SQLite a starting worker releases the work of processes on the same machine that have ended, so a restarted app takes a lost job back at once. Nothing has to be written for it; the crash spends one attempt
