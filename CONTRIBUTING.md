@@ -798,6 +798,7 @@ Every field Acta logs is a mapped field in an operator's index for as long as th
 | `ActaExecutionNumber` | long | tells one attempt from another |
 | `ActaWorkerId` | long | everything the worker that ran an attempt did |
 | `ActaCorrelationKey` | string | the caller's business key, joining handler lines to the request that enqueued the job |
+| `ActaLedger` | string | everything one ledger did or was asked: every line of an attempt on a named ledger, and a request another ledger could not be sent |
 | `ActaAlertRef` | string | one alert's delivery story |
 | `ActaAlertKind` | string | what fired, in its wire code (`first-failure`), on the `Acta alert` log-transport line, so log-based alert rules can route |
 | `ActaJobRef` | string | the job a line is about, as the dashboard and the API show it: every line of an attempt, and an alert's job |
@@ -805,7 +806,7 @@ Every field Acta logs is a mapped field in an operator's index for as long as th
 | `ActaDetail` | string | the line's human-read value; one shared name, so a one-off value never becomes a new index field |
 
 - src logs only through `ActaLog` (in Acta, also used by Acta.Redis and Acta.EntityFrameworkCore) and `ActaAspNetCoreLog`, as `[LoggerMessage]` methods: a disabled level costs one check and no formatting. `LogVocabularyTests` holds the list above, each method's parameter names and types against it, and bans a log call anywhere else in src.
-- `ActaLog.BeginJobScope` stamps `ActaJobId`, `ActaJobRef`, `ActaJobName`, `ActaNamespace`, `ActaExecutionNumber`, `ActaWorkerId`, and `ActaCorrelationKey` on every line of an attempt, the handler's own lines included; `JobLogScopeTests` pins them.
+- `ActaLog.BeginJobScope` stamps `ActaJobId`, `ActaJobRef`, `ActaJobName`, `ActaNamespace`, `ActaExecutionNumber`, `ActaWorkerId`, and `ActaCorrelationKey` on every line of an attempt, the handler's own lines included, and `ActaLedger` beside them on a ledger with a name; `JobLogScopeTests` pins them.
 - The success path logs nothing per job. Failures, misconfigurations and rare events log, even where the ledger also records them. Acta's only Debug line is a retried attempt's exception with its stack: the attempt's Warning names the exception's type and message, so an outage downstream warns one short line per attempt.
 - A value an operator would not filter or chart by goes into the message text or `ActaDetail`. A new field needs the one thing an operator does with it, written in the table.
 - A call site that computes an argument (an interpolation, a `ToString`) computes it into a local inside an `IsEnabled` guard; CA1873 fails the build otherwise.
