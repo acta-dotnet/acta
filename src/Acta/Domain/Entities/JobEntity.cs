@@ -31,6 +31,13 @@ namespace Acta;
     Descending = ["created_at_utc", "job_id"],
     Usage = "dashboard_grid"
 )]
+[DbIndex(
+    Name = "ix_jobs_correlation_key",
+    Columns = ["correlation_key", "created_at_utc", "job_id"],
+    Descending = ["created_at_utc", "job_id"],
+    Filter = "correlation_key IS NOT NULL",
+    Usage = "read_api"
+)]
 [DbCheck(Name = "ck_jobs_input_pair", Sql = "(input_format_id = 0 AND input IS NULL) OR (input_format_id <> 0 AND input IS NOT NULL)")]
 internal sealed class JobEntity : IEntity<long>
 {

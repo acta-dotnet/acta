@@ -224,6 +224,7 @@ CREATE TABLE {{schema}}.jobs (
 ALTER TABLE {{schema}}.jobs SET (LOCK_ESCALATION = DISABLE);
 CREATE INDEX ix_jobs_parent ON {{schema}}.jobs (parent_job_id) WHERE parent_job_id IS NOT NULL WITH (ALLOW_PAGE_LOCKS = OFF);
 CREATE INDEX ix_jobs_namespace_created ON {{schema}}.jobs (namespace_id, created_at_utc DESC, job_id DESC) WITH (ALLOW_PAGE_LOCKS = OFF);
+CREATE INDEX ix_jobs_correlation_key ON {{schema}}.jobs (correlation_key, created_at_utc DESC, job_id DESC) WHERE correlation_key IS NOT NULL WITH (ALLOW_PAGE_LOCKS = OFF);
 CREATE UNIQUE INDEX ux_jobs_ref ON {{schema}}.jobs (job_ref) WITH (ALLOW_PAGE_LOCKS = OFF);
 CREATE UNIQUE INDEX ux_jobs_idempotency_key_root ON {{schema}}.jobs (namespace_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NULL WITH (ALLOW_PAGE_LOCKS = OFF);
 CREATE UNIQUE INDEX ux_jobs_idempotency_key_child ON {{schema}}.jobs (parent_job_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL WITH (ALLOW_PAGE_LOCKS = OFF);
@@ -5115,7 +5116,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261205133938_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261205181651_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261205133938_init', {{content_hash}});
+VALUES ('M20261205181651_init', {{content_hash}});
 GO

@@ -19,7 +19,7 @@
 -- before changing anything, in a client that halts on an error (sqlite3 -bail). A later 1.x
 -- release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261205133938_init has no upgrade path: provision a new one.
+-- init migration other than M20261205181651_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlite3 -bail. A client that runs on past a failed statement would reach the history
@@ -73,11 +73,11 @@ CREATE TEMP TABLE release_guard (
 INSERT INTO release_guard
 SELECT EXISTS (
     SELECT 1 FROM main.acta_migrations
-    WHERE name NOT IN ('M20261205133938_init')
+    WHERE name NOT IN ('M20261205181651_init')
 );
 DROP TABLE release_guard;
 
--- ===== BEGIN M20261205133938_init =====
+-- ===== BEGIN M20261205181651_init =====
 CREATE TABLE IF NOT EXISTS main.acta_alerts (
     alert_id integer PRIMARY KEY AUTOINCREMENT,
     alert_ref text NOT NULL,
@@ -275,6 +275,7 @@ CREATE TABLE IF NOT EXISTS main.acta_jobs (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_parent ON acta_jobs (parent_job_id) WHERE parent_job_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_namespace_created ON acta_jobs (namespace_id, created_at_utc DESC, job_id DESC);
+CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_correlation_key ON acta_jobs (correlation_key, created_at_utc DESC, job_id DESC) WHERE correlation_key IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_jobs_ref ON acta_jobs (job_ref);
 CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_jobs_idempotency_key_root ON acta_jobs (namespace_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_jobs_idempotency_key_child ON acta_jobs (parent_job_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL;
@@ -886,10 +887,10 @@ JOIN main.acta_namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO main.acta_migrations (name, content_hash)
-VALUES ('M20261205133938_init', NULL)
+VALUES ('M20261205181651_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261205133938_init =====
+-- ===== END M20261205181651_init =====
 
 COMMIT;
 

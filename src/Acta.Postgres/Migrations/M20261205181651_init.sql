@@ -202,6 +202,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.jobs (
 );
 CREATE INDEX IF NOT EXISTS ix_jobs_parent ON {{schema}}.jobs (parent_job_id) WHERE parent_job_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_jobs_namespace_created ON {{schema}}.jobs (namespace_id, created_at_utc DESC, job_id DESC);
+CREATE INDEX IF NOT EXISTS ix_jobs_correlation_key ON {{schema}}.jobs (correlation_key, created_at_utc DESC, job_id DESC) WHERE correlation_key IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_jobs_ref ON {{schema}}.jobs (job_ref);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_jobs_idempotency_key_root ON {{schema}}.jobs (namespace_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_jobs_idempotency_key_child ON {{schema}}.jobs (parent_job_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL;
@@ -4680,5 +4681,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261205133938_init', {{content_hash}})
+VALUES ('M20261205181651_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

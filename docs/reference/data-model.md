@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **18 entities**, **265 columns**, **41 indexes**, **41 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **18 entities**, **265 columns**, **42 indexes**, **41 check constraints**, **4 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -359,6 +359,7 @@ One row in `acta.jobs`, Acta's only work unit: the append-mostly identity/input 
 |---|---|---|---|---|
 | `ix_jobs_parent` | `parent_job_id` | not unique | `parent_job_id IS NOT NULL` | `child_fanout` |
 | `ix_jobs_namespace_created` | `namespace_id`, `created_at_utc` DESC, `job_id` DESC | not unique | none | `dashboard_grid` |
+| `ix_jobs_correlation_key` | `correlation_key`, `created_at_utc` DESC, `job_id` DESC | not unique | `correlation_key IS NOT NULL` | `read_api` |
 | `ux_jobs_ref` | `job_ref` | unique | none | `uniqueness` |
 | `ux_jobs_idempotency_key_root` | `namespace_id`, `idempotency_key` | unique | `idempotency_key IS NOT NULL AND parent_job_id IS NULL` | `uniqueness` |
 | `ux_jobs_idempotency_key_child` | `parent_job_id`, `idempotency_key` | unique | `idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL` | `uniqueness` |

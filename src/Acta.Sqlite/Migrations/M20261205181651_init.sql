@@ -198,6 +198,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.jobs (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_parent ON {{schema}}_jobs (parent_job_id) WHERE parent_job_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_namespace_created ON {{schema}}_jobs (namespace_id, created_at_utc DESC, job_id DESC);
+CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_correlation_key ON {{schema}}_jobs (correlation_key, created_at_utc DESC, job_id DESC) WHERE correlation_key IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_jobs_ref ON {{schema}}_jobs (job_ref);
 CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_jobs_idempotency_key_root ON {{schema}}_jobs (namespace_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_jobs_idempotency_key_child ON {{schema}}_jobs (parent_job_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL;
@@ -809,5 +810,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261205133938_init', {{content_hash}})
+VALUES ('M20261205181651_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

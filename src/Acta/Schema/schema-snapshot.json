@@ -792,6 +792,10 @@
       ],
       "Indexes": [
         {
+          "Name": "ix_jobs_correlation_key",
+          "Signature": "I|cols=correlation_key,created_at_utc,job_id|inc=|desc=created_at_utc,job_id|filter=correlation_key IS NOT NULL|seq=False"
+        },
+        {
           "Name": "ix_jobs_namespace_created",
           "Signature": "I|cols=namespace_id,created_at_utc,job_id|inc=|desc=created_at_utc,job_id|filter=|seq=False"
         },
