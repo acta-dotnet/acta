@@ -4701,6 +4701,8 @@ test('a host that lists several ledgers opens on Global overview, trouble first 
   // No ledger is the picked one here, and a namespace belongs to one ledger.
   await expect(page.getByRole('button', { name: 'Ledger: All ledgers' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Namespace:/ })).toHaveCount(0);
+  // Nor does the sidebar link to a ledger's screens: a row or the selector opens them, and names the ledger.
+  await expect(page.locator('nav.side .side-scroll a')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Acta: go to Global overview' })).toHaveAttribute('href', '#/global');
   const table = page.getByRole('table');
   // us did not answer; eu has a failed job; sa refused; apac is quiet and folded under the rest.
@@ -4730,17 +4732,19 @@ test('opening a ledger loads the page on it, and every call after names it', asy
   const calls: string[] = [];
   await openFleet(page, { onLedger: (asked, path) => calls.push(`${asked ?? '-'} ${path}`) });
   await page.getByRole('table').getByRole('button', { name: /no immediate issues/ }).click();
-  calls.length = 0;
+  // The calls counted are the new page's: the count starts over when its document is asked for.
+  page.on('request', (request) => {
+    if (request.isNavigationRequest()) calls.length = 0;
+  });
 
-  // The page is loaded again: nothing the last one held, a cached answer or a form, comes along.
+  // The page is loaded again: nothing the last one held, a cached answer or a form, comes along. The list of ledgers
+  // alone does, for the new page's first frame, and that page reads it again.
   await Promise.all([page.waitForEvent('load'), page.getByRole('table').getByRole('link', { name: 'apac' }).click()]);
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
   await expect(page).toHaveURL(/#\/\?ledger=apac$/);
-  // The new page's first call is the list. From there on, the list and the host's own capabilities name no ledger
-  // and everything else names apac.
-  const since = calls.slice(calls.indexOf('- ledgers'));
-  expect([...new Set(since.map((call) => call.split(' ')[0]))].sort()).toEqual(['-', 'apac']);
-  expect([...new Set(since.filter((call) => call.startsWith('- ')))].sort()).toEqual(['- capabilities', '- ledgers']);
+  // The list and the host's own capabilities name no ledger, and everything else names apac.
+  await expect.poll(() => [...new Set(calls.filter((call) => call.startsWith('- ')))].sort()).toEqual(['- capabilities', '- ledgers']);
+  expect([...new Set(calls.map((call) => call.split(' ')[0]))].sort()).toEqual(['-', 'apac']);
   // The context row says where the page is, and every link of the shell stays on that ledger.
   await expect(page.getByRole('navigation', { name: 'Ledger' })).toContainText('apac');
   await expect(page.getByRole('link', { name: 'All ledgers' })).toHaveAttribute('href', '#/global');
@@ -4761,6 +4765,46 @@ test('opening a ledger loads the page on it, and every call after names it', asy
   await page.getByRole('option', { name: /^eu/ }).click();
   await expect(page).toHaveURL(/#\/jobs\?ledger=eu$/);
   await expect(page.locator(`a[href^="#/jobs/${jobRef}?ledger=eu"]`).first()).toBeVisible();
+});
+
+test('a page loaded on another ledger draws its sidebar before the host has listed its ledgers again', async ({ page }) => {
+  await openFleet(page, {}, '/#/jobs?ledger=eu');
+  // From here the host's list of ledgers answers only when it is let go.
+  let letGo = () => {};
+  let held = new Promise<void>((resolve) => (letGo = resolve));
+  let asked = 0;
+  await page.route('**/api/v1/ledgers?*', async (route) => {
+    asked++;
+    await held;
+    await route.fallback();
+  });
+
+  await page.getByRole('button', { name: 'Ledger: eu' }).click();
+  await page.getByRole('option', { name: /^apac/ }).click();
+  // The new page starts from the list the one before it held: its sidebar and its rows are there while it waits.
+  await expect(page.getByRole('button', { name: 'Ledger: apac' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Jobs', exact: true })).toHaveAttribute('href', '#/jobs?ledger=apac');
+  await expect(page.locator(`a[href^="#/jobs/${jobRef}?ledger=apac"]`).first()).toBeVisible();
+  // It reads the list again all the same.
+  expect(asked).toBe(1);
+  // The list arriving while the page shows Global overview leaves the page on apac: its Jobs open with no new load.
+  await page.getByRole('link', { name: 'Acta: go to Global overview' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Global overview' })).toBeVisible();
+  const answered = page.waitForResponse((response) => response.url().includes('/api/v1/ledgers'));
+  letGo();
+  await answered;
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await page.goto('/#/jobs?ledger=apac');
+  await expect(page.locator(`a[href^="#/jobs/${jobRef}?ledger=apac"]`).first()).toBeVisible();
+  expect(asked).toBe(1);
+
+  // A plain reload keeps nothing: that page waits for the host's list.
+  held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.reload();
+  await expect(page.locator('nav.side .brand')).toBeVisible();
+  await expect(page.locator('nav.side .side-scroll a')).toHaveCount(0);
+  letGo();
+  await expect(page.getByRole('button', { name: 'Ledger: apac' })).toBeVisible();
 });
 
 test("a ledger that refuses the sign-in, or does not answer, says so on its own screens and ends no session", async ({ page }) => {
@@ -4786,6 +4830,13 @@ test('an address that names no ledger of the host opens Global overview, and one
   // A ref addressed to another ledger of the list opens on that ledger from wherever it is typed.
   await page.goto(`/#/jobs/${jobRef}@apac?ledger=apac`);
   await expect(page.getByRole('region', { name: 'Job status' })).toBeVisible();
+  // A link written outside the dashboard carries the ledger in its ref alone, and opens on that ledger too.
+  await page.goto('/#/jobs?ledger=eu');
+  await page.goto(`/#/jobs/${jobRef}@apac`);
+  await expect(page).toHaveURL(new RegExp(`#/jobs/${jobRef}@apac[?]ledger=apac$`));
+  await expect(page.getByRole('region', { name: 'Job status' })).toBeVisible();
+  await page.goto(`/#/jobs/${jobRef}@zz`);
+  await expect(page).toHaveURL(/#\/global$/);
   await page.unrouteAll();
 
   // One ledger: no list of ledgers, no crumb, no name in any address, and the brand opens its Overview.

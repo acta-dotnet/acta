@@ -20,6 +20,40 @@ export function openLedgers(items: LedgerItem[], named: string | null): void {
 
 export const ledgers = (): LedgerItem[] => listed;
 
+// The list a page leaves for the one loaded in its place on another ledger. That page draws its sidebar from it in its
+// first frame, where it would draw none until the host had listed its ledgers, and it reads the list again as every
+// page does. It is this tab's alone, is read once, and is too old to use seconds later: a load that never came, since
+// the reader went elsewhere first, leaves nothing for a later page.
+const KEPT_KEY = 'acta-ledgers-v1';
+const KEPT_FOR_MS = 10_000;
+
+/** Keeps the host's list for the page about to load in this one's place. */
+export function keepLedgers(): void {
+  try {
+    sessionStorage.setItem(KEPT_KEY, JSON.stringify({ at: Date.now(), items: listed }));
+  } catch {
+    // A browser that refuses the storage costs the next page its first frame, nothing else.
+  }
+}
+
+/** The list the page before this one kept, or null where it kept none. Gone once read. */
+export function takeKeptLedgers(): LedgerItem[] | null {
+  try {
+    const text = sessionStorage.getItem(KEPT_KEY);
+    sessionStorage.removeItem(KEPT_KEY);
+    const kept = text === null ? null : (JSON.parse(text) as { at?: unknown; items?: unknown } | null);
+    if (typeof kept?.at !== 'number' || Math.abs(Date.now() - kept.at) > KEPT_FOR_MS) return null;
+    const items = kept.items;
+    const isItem = (item: unknown) =>
+      typeof item === 'object' && item !== null
+      && ((item as LedgerItem).ledgerName === null || typeof (item as LedgerItem).ledgerName === 'string')
+      && typeof (item as LedgerItem).isHome === 'boolean';
+    return Array.isArray(items) && items.every(isItem) ? (items as LedgerItem[]) : null;
+  } catch {
+    return null;
+  }
+}
+
 export const isListed = (name: string | null): boolean => name !== null && listed.some((item) => item.ledgerName === name);
 
 /** The ledger this page's requests name. Null where the host's one ledger has no name: such a request names none. */

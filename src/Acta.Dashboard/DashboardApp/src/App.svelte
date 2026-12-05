@@ -3,8 +3,9 @@
   import { hashParams, hashPath, parseRouteHash, route, updateHashParams } from './router';
   import { scope } from './scope';
   import { api, online, permissionRefused, sessionExpired, type Paged } from './api';
-  import { isFleet, isListed, ledgers, openLedgers, pageLedger, type LedgerItem } from './ledger.ts';
+  import { isFleet, isListed, keepLedgers, ledgers, openLedgers, pageLedger, takeKeptLedgers, type LedgerItem } from './ledger.ts';
   import { readAllPages } from './lib/pagedWalk.ts';
+  import { parseRef } from './lib/refs.ts';
   import ScopeSelector from './components/ScopeSelector.svelte';
   import LedgerSelector from './components/LedgerSelector.svelte';
   import StateView from './components/StateView.svelte';
@@ -34,7 +35,7 @@
   import TenantsList from './routes/TenantsList.svelte';
   import TenantDetail from './routes/TenantDetail.svelte';
   import NotFound from './routes/NotFound.svelte';
-  import { navigationGroups, navigationHref, routeMetadata, routes } from './routes.ts';
+  import { navigationGroups, navigationHref, onLedger, routeMetadata, routes } from './routes.ts';
   import { QueryClientProvider, createQuery } from '@tanstack/svelte-query';
   import { createAppQueryClient, capabilitiesQuery, canWriteAny, ENABLE_CONTROLS_HINT, keys } from './query';
 
@@ -42,6 +43,12 @@
   // queries take the client explicitly, the instance the provider gets, so each shares the cache key every child
   // later reads from context: one fetch, not two.
   const queryClient = createAppQueryClient();
+  // A page loaded in another's place, on another ledger, starts from the list that page held, so its sidebar is there
+  // in its first frame. It reads the list again all the same, once mounted, and until the host has confirmed the list
+  // it keeps none for a page after it.
+  const kept = takeKeptLedgers();
+  if (kept) openLedgers(kept, hashParams().get('ledger'));
+  let confirmed = kept === null;
   // The page's first read: the ledgers this host lists. It puts the page on one of them, and no screen is drawn and
   // nothing is asked of a ledger before it has.
   const opened = createQuery(
@@ -49,18 +56,42 @@
       queryKey: ['ledgers'],
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         const items = await readAllPages((cursor) => api<Paged<LedgerItem>>('ledgers', { pageSize: 100, cursor }, { signal, ledger: null }));
+        if (kept) {
+          // The page is on its ledger already, and stays there. Where the host no longer lists what the page started
+          // from, it loads again, and that page waits for the host.
+          if (JSON.stringify(kept) === JSON.stringify(items)) confirmed = true;
+          else location.reload();
+          return kept;
+        }
         openLedgers(items, hashParams().get('ledger'));
         followLedger();
         return items;
       },
+      initialData: kept ?? undefined,
       staleTime: Infinity
     }),
     () => queryClient
   );
+  onMount(() => {
+    if (!kept) return;
+    followLedger();
+    void opened.refetch();
+  });
   // On a host that lists several ledgers an address names its ledger. An address that names another ledger loads the
-  // page again on that one; an address that names none, or one the host does not list, opens Global overview.
+  // page again on that one; an address that names none, or one the host does not list, opens Global overview. An
+  // address written outside the dashboard names its ledger in its ref alone (#/jobs/job_...@eu), and gains the name.
   // Whether the address is Global overview's, as the router reads it.
   const atGlobal = () => parseRouteHash(location.hash).name === 'global';
+  // The ledger a ref in the address's path is addressed to, or null where the path holds none.
+  function addressedLedger(): string | null {
+    for (const part of hashPath().split('/')) {
+      let text = part;
+      try { text = decodeURIComponent(part); } catch { /* A part that is no encoding is read as it stands. */ }
+      const ledger = parseRef(text)?.ledger;
+      if (ledger) return ledger;
+    }
+    return null;
+  }
   function followLedger() {
     const global = atGlobal();
     const named = hashParams().get('ledger');
@@ -71,8 +102,13 @@
       return;
     }
     if (global) return;
-    if (!isListed(named)) location.replace(routes.global());
-    else if (named !== pageLedger()) location.reload();
+    const addressed = named === null ? addressedLedger() : null;
+    if (addressed !== null && isListed(addressed)) location.replace(onLedger(location.hash, addressed));
+    else if (!isListed(named)) location.replace(routes.global());
+    else if (named !== pageLedger()) {
+      if (confirmed) keepLedgers();
+      location.reload();
+    }
   }
   // The ledger the address names where this page is on another, or on none of that name. Read from the address at
   // each change of route, before anything is drawn for it: the screens of one ledger are never drawn, and nothing is
@@ -222,9 +258,10 @@
       {#if !onGlobal}<ScopeSelector />{/if}
     </div>
     {/if}
-    <!-- Keep the navigation groups together in one independently scrollable column. -->
+    <!-- Keep the navigation groups together in one independently scrollable column. Global overview has none: a
+         ledger's screens open from its row there or from the selector, and each names the ledger. -->
     <div class="side-scroll">
-      {#each ready ? navigationGroups : [] as group}
+      {#each ready && !onGlobal ? navigationGroups : [] as group}
         <section class="nav-group" aria-labelledby={'nav-' + group.label.toLowerCase()}>
           <h2 class="nav-group-label" id={'nav-' + group.label.toLowerCase()}>{group.label}</h2>
           {#each group.routes as item}

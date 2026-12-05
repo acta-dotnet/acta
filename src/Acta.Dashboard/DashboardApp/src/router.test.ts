@@ -96,6 +96,7 @@ test('on a host that lists several ledgers every address names one, and an addre
     assert.equal(routes.worker('wrk_0195c3e8a4f17d2e9b6a51c072c9e1a4@zz'), '#/workers/wrk_0195c3e8a4f17d2e9b6a51c072c9e1a4@zz?ledger=eu');
     assert.equal(onLedger(routes.jobs({ status: 'failed' }), 'us'), '#/jobs?ledger=us&status=failed');
     assert.equal(onLedger('#/jobs', 'us'), '#/jobs?ledger=us');
+    assert.equal(onLedger('#/jobs?note=a?b&ns=shop', 'us'), '#/jobs?ledger=us&note=a%3Fb&ns=shop');
     assert.deepEqual(parseRouteHash('#/global'), { name: 'global' });
     assert.deepEqual(parseRouteHash('#/jobs?ledger=us'), { name: 'jobs' });
   } finally {

@@ -106,8 +106,10 @@ const refSegment = (ref: string) => encodeURIComponent(ref).replaceAll('%40', '@
 
 /** The same address on another ledger of the host's list. */
 export function onLedger(address: string, ledger: string): string {
-  const [path, query = ''] = address.split('?');
-  const params = new URLSearchParams(query);
+  // The query starts at the first `?`, as the router reads it: an address written by hand may hold another.
+  const at = address.indexOf('?');
+  const path = at < 0 ? address : address.slice(0, at);
+  const params = new URLSearchParams(at < 0 ? '' : address.slice(at + 1));
   params.delete('ledger');
   const rest = params.toString();
   return path + '?ledger=' + encodeURIComponent(ledger) + (rest ? '&' + rest : '');
