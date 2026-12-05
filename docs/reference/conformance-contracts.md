@@ -358,6 +358,7 @@
   - A worker that starts after the retire lands the reclaimed job Cancelled on its first claim, before any heartbeat
   - A worker that bounced a definition before its retire still claims the job recovery reclaims, and lands it Cancelled
   - A Suspended parent waiting on a child of the retired definition is released without a recovery pass
+  - A replaying parent reads the child it started before the retire, and one that starts a new child is refused
   - Enqueue against a retired definition is rejected with DefinitionRetired
   - An unknown name is NotFound and a stale version is VersionConflict with the current version, and neither writes
   - Retiring an already retired definition is applied and writes no further events

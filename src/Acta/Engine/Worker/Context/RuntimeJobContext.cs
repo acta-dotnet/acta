@@ -372,7 +372,21 @@ internal sealed partial class RuntimeJobContext(
 
     private async Task<EnqueueJobResponse> RememberChildAsync(Task<EnqueueJobResponse> enqueue, string? name)
     {
-        var child = await enqueue;
+        EnqueueJobResponse child;
+        try
+        {
+            child = await enqueue;
+        }
+        // A retired definition refuses the start before it looks for the child already there, and a replay starts its
+        // children again: the child this job started before the retire is answered as it was then.
+        catch (EnqueueRejectedException ex) when (ex.Reason == EnqueueRejectionReason.DefinitionRetired && name is not null)
+        {
+            if ((await ListChildJobsByNameCoreAsync([name], CancellationToken))?.GetValueOrDefault(name) is not { } found)
+            {
+                throw;
+            }
+            return found;
+        }
         if (name is not null)
         {
             _childNames[RaiseChildLatch.Name(child.JobRef.Value)] = name;

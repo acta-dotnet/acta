@@ -21,7 +21,16 @@ namespace Acta.Tests.Conformance.Operations.Definitions;
     Area = "Catalog",
     Contract = "Retiring a definition cancels its parked jobs with reason definition-retired, refuses enqueue, and lets a running attempt finish but never re-arms its job."
 )]
-[Deploys("add-numbers", "chaos-counting", "chaos-holding", "job-child-echo", "job-parent-one", "job-wait-signal")]
+[Deploys(
+    "add-numbers",
+    "chaos-counting",
+    "chaos-holding",
+    "job-child-echo",
+    "job-child-fail",
+    "job-parent-of-failing-child",
+    "job-parent-one",
+    "job-wait-signal"
+)]
 public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<RetireDefinitionSpec>>
 {
     private const string Actor = "spec-operator";
@@ -250,6 +259,30 @@ public sealed class RetireDefinitionSpec : ActaRuntimeTestBase<ConformanceFixtur
         var latch = Assert.Single(await ReadSignalsAsync(parent.JobId, ct));
         Assert.Equal(RaiseChildLatch.Name(child.JobRef), latch.CheckpointName);
         Assert.Equal(CheckpointStatusCode.Set, latch.Status);
+    }
+
+    [Fact(DisplayName = "A replaying parent reads the child it started before the retire, and one that starts a new child is refused")]
+    public async Task A_replayed_child_is_answered_and_a_new_one_is_refused()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-of-failing-child", JobPayload.None), ct);
+        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
+
+        Assert.Equal(ControlAction.Applied, (await RetireAsync("job-child-fail", ct)).Action);
+
+        // The replay starts the child under the same name: the retired definition refuses a new job, and the one
+        // already this parent's child is answered as it was before the retire.
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        var outcome = await Jobs.GetResultAsync<ChildOutcomeEntry>(parent, ct);
+        Assert.Equal(child.Id, outcome.ChildJobId);
+        Assert.Equal(JobStatusCode.Cancelled, outcome.Status);
+        Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
+
+        var late = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-of-failing-child", JobPayload.None), ct);
+        Assert.NotEqual(RunOnceStatus.Completed, await Runtime.RunOnceAsync(late, ct));
+        Assert.Empty(await Db.From<JobEntity>().Where(j => j.ParentJobId == late.JobId).ToListAsync(ct));
     }
 
     [Fact(DisplayName = "Enqueue against a retired definition is rejected with DefinitionRetired")]
