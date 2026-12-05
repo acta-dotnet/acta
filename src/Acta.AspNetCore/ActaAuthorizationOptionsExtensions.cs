@@ -24,10 +24,11 @@ public static class ActaAuthorizationOptionsExtensions
     /// <summary>
     /// Defines the four policies of <see cref="ActaPermissions"/> from the scope, scp and roles claims of an authenticated
     /// identity: <c>acta.read</c> holds read on every ledger, <c>acta.eu.read</c> on ledger <c>eu</c> alone. Admin covers
-    /// control, enqueue and read; control and enqueue each cover read. Acta asks them only when RequirePermissions is on;
-    /// <c>RequireAuthorization("acta.read")</c> on the mount applies that one policy to every route. The ledger asked about is
-    /// the one <c>X-Acta-Ledger</c> names, else the host's own. With no header, on a host whose ledger has a name or a hub,
-    /// a scope for any ledger admits the dashboard's pages, <c>GET /ledgers</c> and <c>GET /capabilities</c>.
+    /// control, enqueue and read; control and enqueue each cover read. The ledger asked about is the one
+    /// <c>X-Acta-Ledger</c> names, else the host's own. Acta asks them only when RequirePermissions is on, and then, with
+    /// no header on a hub or a host whose ledger has a name, a scope for any ledger admits the dashboard's pages,
+    /// <c>GET /ledgers</c> and <c>GET /capabilities</c>. <c>RequireAuthorization("acta.read")</c> on the mount asks that
+    /// one policy of every route, and admits no such caller.
     /// </summary>
     public static void AddActaScopePolicies(this AuthorizationOptions options)
     {
