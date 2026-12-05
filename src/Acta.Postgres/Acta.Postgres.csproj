@@ -10,7 +10,8 @@
     <!-- Ship the XML doc file, so IntelliSense shows the summaries; not every public member needs one. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
-    <Description>PostgreSQL provider for Acta: store, dialect, parameter binding, and migrations.</Description>
+    <Description>Acta on PostgreSQL: durable workflows and jobs for .NET, stored as rows in the PostgreSQL database your application already uses, with no broker and no separate server. Reference this package and call UsePostgres; it brings the Acta engine with it. Also runs on CockroachDB and YugabyteDB, each with settings and a support tier of its own: see compatibility and support in the repository.</Description>
+    <PackageTags>$(PackageTags);job-queue;job-scheduler;scheduler;cron;outbox;sql;postgres;postgresql;cockroachdb;yugabytedb;aot</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

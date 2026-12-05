@@ -11,7 +11,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
     <Description>Acta.EntityFrameworkCore stages an Acta job on a DbContext, and the context's SaveChangesAsync enqueues it in the same transaction as the entity changes.</Description>
-    <PackageTags>jobs;background-jobs;durable-work-ledger;durable-execution;entity-framework-core;efcore;transactional-enqueue;dotnet</PackageTags>
+    <PackageTags>$(PackageTags);entity-framework-core;efcore;transactional-enqueue;outbox</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

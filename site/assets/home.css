@@ -54,6 +54,7 @@ body { font-size: 16px; line-height: 1.65; }
 .hero-title > span { color: var(--verdi); }
 .subhead { font-size: 18px; font-weight: 500; color: var(--text); margin: 24px 0 10px; letter-spacing: -.015em; }
 .hero .lede { max-width: 48ch; font-size: 16px; line-height: 1.75; }
+.hero .hero-for { margin-top: 10px; }
 .actions { gap: 12px; margin-top: 28px; }
 .button { min-height: 44px; padding: 10px 19px; border-radius: 8px; font-family: var(--sans); font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; gap: 24px; justify-content: center; background: var(--panel); }
 .button.primary { background: var(--verdi); }

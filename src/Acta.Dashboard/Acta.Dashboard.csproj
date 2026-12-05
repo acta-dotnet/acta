@@ -11,7 +11,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
     <Description>Acta.Dashboard is the embedded web dashboard for Acta, a Svelte app the host serves beside the HTTP API of Acta.AspNetCore. The host owns authentication and authorization.</Description>
-    <PackageTags>jobs;background-jobs;durable-work-ledger;durable-execution;dashboard;operations;aspnetcore;dotnet</PackageTags>
+    <PackageTags>$(PackageTags);dashboard;aspnetcore;operations</PackageTags>
     <DashboardAppDir>$(MSBuildProjectDirectory)\DashboardApp</DashboardAppDir>
   </PropertyGroup>
 

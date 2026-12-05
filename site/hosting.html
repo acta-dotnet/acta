@@ -6,6 +6,7 @@
   <title>Hosting · from one process to a database on every device · Acta</title>
   <meta name="description" content="Every way to host Acta: one process on SQLite, modules in one process, services on one database, an outbox from another database, one database across regions, heavy work in its own database, a database per region, per customer and per device, and a dashboard with no database. Each with a drawing and the C# that sets its hosts up." />
   <link rel="canonical" href="https://useacta.net/hosting" />
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
   <meta name="theme-color" content="#0B0E15" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Acta for .NET" />
@@ -138,7 +139,7 @@ app.MapActa(<span class="s">"/acta"</span>);</code></pre></div></div>
         <div class="shape-top">
           <div class="shape-say">
             <h3>Modules in one process</h3>
-            <p class="lede">One process runs two modules on one PostgreSQL database. Each module is a project that owns a job namespace and runs it with a worker of its own, so the host's startup reads as the list of its modules. Orders places an order and starts its confirmation in Notifications.</p>
+            <p class="lede">One process runs two modules on one PostgreSQL database. Each module is a project that owns a job namespace and runs it with a worker of its own, so the host's startup reads as the list of its modules. Orders places an order and starts its confirmation in Notifications. A module can move out to a service of its own later: its jobs and their namespace stay as they are, and only the hosts' lines change.</p>
             <dl class="who"><div><dt>App</dt><dd>the process: both modules and the dashboard</dd></div><div><dt>Orders</dt><dd><code>POST /orders</code> and the jobs of <code>orders</code></dd></div><div><dt>Notifications</dt><dd>the jobs of <code>notifications</code></dd></div></dl>
             <p class="shape-link">How-to: <a href="/learn/703-namespaces-in-one-process">Run two namespaces in one process</a><span class="sep">·</span><a href="/learn/704-cross-namespace-child">Start a child job in another namespace</a></p>
             <div class="shape-code"><div class="panel"><div class="panel-tab">C# · the app, and one module</div><pre><code><span class="c"><span class="c">// App: the list of its modules</span></span>
@@ -227,7 +228,7 @@ app.MapActa(<span class="s">"/acta"</span>);</code></pre></div></div>
       </article>
 
       <h2 class="ref-group" id="several-databases">Several databases</h2>
-      <p class="group-say">When a host reaches more than one Acta database, each database gets a short, permanent name. Acta calls a named database a <b>ledger</b>. A host names its own, adds a line for each other one it reaches, and a request says which ledger it is for in the <code>X-Acta-Ledger</code> header. The dashboard lists them and opens on an overview of all of them. One database is one boundary: a transaction, a lane, a limit and a parent's wait for its children hold across every host on it. Each ledger is a boundary of its own, and none of those spans two.</p>
+      <p class="group-say">When a host reaches more than one Acta database, each database gets a short, permanent name. Acta calls a named database a <b>ledger</b>. A host names its own, adds a line for each other one it reaches, and a request says which ledger it is for in the <code>X-Acta-Ledger</code> header. The dashboard lists them and opens on an overview of all of them. One database is one boundary: a transaction, a lane, a limit and a parent's wait for its children hold across every host on it. Each ledger is a boundary of its own, and none of those spans two. No ledger is the master: each runs its own jobs, they need not be the same database engine, and none depends on another or on a coordinator.</p>
 
       <article class="shape" id="workload-isolation">
         <div class="shape-top">
@@ -257,7 +258,7 @@ app.MapActa(<span class="s">"/acta"</span>);</code></pre></div></div>
         <div class="shape-top">
           <div class="shape-say">
             <h3>A database per region</h3>
-            <p class="lede">Each region runs its own jobs on its own PostgreSQL database and names the others by their address. Ask any region about another and it sends the request on, after its own permission check; that region checks again. A token can hold a permission on every region or on one.</p>
+            <p class="lede">Each region runs its own jobs on its own PostgreSQL database and names the others by their address. Ask any region about another and it sends the request on, after its own permission check; that region checks again. A token can hold a permission on every region or on one. Stop one region and the others keep working, and the dashboard shows it as unreachable.</p>
             <dl class="who"><div><dt>Region</dt><dd>one program, started once each as <code>eu</code>, <code>us</code> and <code>apac</code>: its orders, its jobs, the dashboard over all three</dd></div></dl>
             <p class="shape-link">How-to: <a href="/learn/710-two-databases-one-api">Reach two Acta databases through one API</a></p>
             <div class="shape-code"><div class="panel"><div class="panel-tab">C# · one region</div><pre><code>builder.Services.UseActa(j =&gt;
@@ -308,7 +309,7 @@ builder.Services.AddAuthorization(options =&gt; options.AddActaScopePolicies());
         <div class="shape-top">
           <div class="shape-say">
             <h3>A database on every device</h3>
-            <p class="lede">Each store has a device of its own that runs the store's jobs on a SQLite file and keeps working with no network. Headquarters runs one dashboard over its own database and every device it can reach. A device that is cut off retries its report until headquarters is back.</p>
+            <p class="lede">Each store has a device of its own that runs the store's jobs on a SQLite file and keeps working with no network. Headquarters runs one dashboard over its own PostgreSQL database and every device it can reach. A device that is cut off retries its report until headquarters is back.</p>
             <dl class="who"><div><dt>Hq</dt><dd>the dashboard over headquarters and every device</dd></div><div><dt>Device</dt><dd>one program, started once per store: closes the day and reports it</dd></div></dl>
             <div class="shape-code"><div class="panel"><div class="panel-tab">C# · headquarters, and a device</div><pre><code><span class="c"><span class="c">// Hq: its own database, and every device from configuration</span></span>
 builder.Services.UseActa(j =&gt;

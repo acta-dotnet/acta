@@ -11,6 +11,8 @@
 
 Acta is for background work that has to survive a crash and be explained afterwards. Jobs, retries, schedules, durable steps, long waits, child jobs, and operator controls are rows in the PostgreSQL, SQL Server, or SQLite database your application already uses, with no broker, sidecar, or separate server to run. `Acta.Postgres` also runs on CockroachDB and YugabyteDB (conformance on one node and 3-node failover verified locally; release validation and the published benchmark stay on PostgreSQL, SQL Server, and SQLite; see [compatibility and support](./docs/compatibility-and-support.md)). A finished step is recorded and never runs again. Put each outside effect in a step of its own; a line outside a step runs on every entry. As in every durable execution engine, work that was not yet recorded can run again after a crash, so an outside effect takes an idempotency key or a step that checks first.
 
+Acta is free and open source under Apache-2.0: no paid edition, no feature limits, no license fee. A coding agent builds from [useacta.net/llms.txt](https://useacta.net/llms.txt), which says when Acta fits a project and how to add it correctly.
+
 ## Run a job
 
 From an empty folder, with the [.NET 10](https://dotnet.microsoft.com/download/dotnet/10.0) or [.NET 11](https://dotnet.microsoft.com/download/dotnet/11.0) SDK and nothing else. It runs on embedded SQLite.

@@ -175,7 +175,7 @@
     <Authors>Marko Voncina</Authors>
     <Company>useacta</Company>
     <Product>Acta</Product>
-    <PackageTags>jobs;background-jobs;durable-execution;workflow;sql;postgres;sqlserver;sqlite;dotnet;aot</PackageTags>
+    <PackageTags>durable-execution;workflow;workflows;workflow-engine;durable-workflows;jobs;background-jobs;dotnet</PackageTags>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageProjectUrl>https://useacta.net</PackageProjectUrl>
     <RepositoryUrl>https://github.com/acta-dotnet/acta</RepositoryUrl>

@@ -11,7 +11,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
     <Description>Acta.AspNetCore maps the Acta HTTP API: query endpoints over IJobs, optional job-control endpoints over IJobs, and optional permission checks against the host's authorization policies. The host owns authentication.</Description>
-    <PackageTags>jobs;background-jobs;durable-work-ledger;durable-execution;operations;aspnetcore;dotnet</PackageTags>
+    <PackageTags>$(PackageTags);aspnetcore;http-api;operations</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

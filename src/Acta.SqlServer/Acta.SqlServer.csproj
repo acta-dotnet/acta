@@ -10,7 +10,8 @@
     <!-- Ship the XML doc file, so IntelliSense shows the summaries; not every public member needs one. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
-    <Description>SQL Server provider for Acta: store, dialect, parameter binding, and migrations.</Description>
+    <Description>Acta on SQL Server: durable workflows and jobs for .NET, stored as rows in the SQL Server database your application already uses, with no broker and no separate server. Reference this package and call UseSqlServer; it brings the Acta engine with it.</Description>
+    <PackageTags>$(PackageTags);job-queue;job-scheduler;scheduler;cron;outbox;sql;sqlserver;sql-server</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

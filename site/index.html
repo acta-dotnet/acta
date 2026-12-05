@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Acta · Durable execution for .NET: workflows and jobs that survive restarts</title>
-  <meta name="description" content="Acta is durable execution for .NET: workflows and jobs that survive restarts. Steps and variables that survive a crash, child jobs with fan-out and joins, signals and long waits, lanes for strict per-entity order, and concurrency and rate limits across every worker, all as rows in the Postgres, SQL Server, or SQLite you already run." />
+  <meta name="description" content="Acta is free, open-source durable execution for .NET: workflows and jobs that survive restarts. Steps and variables that survive a crash, child jobs with fan-out and joins, signals and long waits, lanes for strict per-entity order, and concurrency and rate limits across every worker, all as rows in the Postgres, SQL Server, or SQLite you already run, with no broker and no separate server." />
   <link rel="canonical" href="https://useacta.net/" />
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
   <meta name="theme-color" content="#0E1625" />
@@ -39,7 +39,7 @@
   </style>
   <link rel="stylesheet" href="assets/home.css" />
   <script type="application/ld+json">
-    {"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"Acta","description":"SQL-native durable execution for .NET: steps, variables, child jobs, signals, lanes, and fleet-wide limits as rows in your own database.","url":"https://useacta.net/","codeRepository":"https://github.com/acta-dotnet/acta","license":"https://www.apache.org/licenses/LICENSE-2.0","programmingLanguage":"C#","runtimePlatform":".NET 10","author":{"@type":"Person","name":"Marko Vončina","url":"https://www.linkedin.com/in/marko-voncina"}}
+    {"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"Acta","description":"Free, open-source durable execution for .NET: workflows and jobs with steps, variables, child jobs, signals, lanes, and fleet-wide limits, as rows in your own PostgreSQL, SQL Server, or SQLite database. No broker and no separate server.","url":"https://useacta.net/","codeRepository":"https://github.com/acta-dotnet/acta","license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"keywords":"durable execution, workflow engine, durable workflows, background jobs, job scheduler, job queue, outbox, .NET, C#, PostgreSQL, SQL Server, SQLite","programmingLanguage":"C#","runtimePlatform":".NET 10","sameAs":["https://github.com/acta-dotnet/acta","https://www.nuget.org/packages/Acta"],"subjectOf":{"@type":"DigitalDocument","name":"Acta for coding agents","url":"https://useacta.net/llms.txt","encodingFormat":"text/plain"},"author":{"@type":"Person","name":"Marko Vončina","url":"https://www.linkedin.com/in/marko-voncina"}}
   </script>
 </head>
 <body class="homepage">
@@ -69,11 +69,12 @@
           <h1 class="hero-title">Workflows and jobs<br class="desktop-break" /> that <span>survive restarts.</span></h1>
           <p class="subhead">Everything is a job, and every job is a row.</p>
           <p class="lede">Write workflows and jobs as plain C# handlers, and Acta keeps them as rows in the Postgres, SQL Server, or SQLite database you already run.</p>
+          <p class="lede hero-for">Made for developers who want to read every job in SQL, and for the <a href="/llms.txt">AI agents</a> that build with them.</p>
           <div class="actions">
             <a class="button primary" href="/start">Get started <span aria-hidden="true">→</span></a>
             <a class="button" href="/how-it-works">How Acta works <span aria-hidden="true">↗</span></a>
           </div>
-          <p class="hero-footnote">Apache-2.0 <span>·</span> .NET 10 <span>·</span> In your own database</p>
+          <p class="hero-footnote">Free, Apache-2.0 <span>·</span> .NET 10 <span>·</span> In your own database</p>
         </div>
         <figure class="workflow-preview" aria-labelledby="workflow-caption">
           <div class="preview-heading"><span class="preview-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4v16m0-8h6m0 0V5h8m-8 7v7h8"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/></svg></span><div><span class="preview-kicker">An ordinary C# handler</span><strong>One workflow. A durable record.</strong></div><span class="code-tag">C#</span></div>
@@ -315,10 +316,12 @@
             <li><a href="/capabilities#retries">Retries with a backoff you declare</a></li>
             <li><a href="/capabilities#timeouts">Execution timeouts and deadlines</a></li>
             <li><a href="/capabilities#leases">Leases and heartbeats</a></li>
+            <li><a href="/capabilities#fenced-writes">A stale attempt cannot overwrite a new one</a></li>
             <li><a href="/capabilities#scale-out">Distributed, leaderless workers</a></li>
             <li><a href="/capabilities#crash-recovery">Crash recovery with no leader</a></li>
             <li><a href="/capabilities#backpressure">A slow database never grows memory</a></li>
             <li><a href="/capabilities#rolling-deploys">Rolling deploys and rollbacks</a></li>
+            <li><a href="/capabilities#evolution">Contract drift reported at deploy</a></li>
             <li><a href="/capabilities#restart">Restart with the stored input</a></li>
             <li><a href="/capabilities#explain">Explain a stuck or failed job</a></li>
             <li><a href="/capabilities#failure-alerts">A full alerting system for jobs</a></li>
@@ -335,6 +338,7 @@
             <li><a href="/capabilities#identities">Three ways to address a job</a></li>
             <li><a href="/capabilities#idempotency-keys">Idempotency keys</a></li>
             <li><a href="/capabilities#transactional">Enqueue in your own transaction</a></li>
+            <li><a href="/capabilities#ef-core">Saved with your entities, by EF Core</a></li>
             <li><a href="/capabilities#outbox">An outbox across databases</a></li>
             <li><a href="/capabilities#enqueue-from-sql">Enqueue from SQL</a></li>
             <li><a href="/capabilities#namespaces">Namespaces and tenants</a></li>
@@ -360,6 +364,7 @@
             <li><a href="/capabilities#metrics">Built-in metrics</a></li>
             <li><a href="/capabilities#dashboard">The embedded dashboard</a></li>
             <li><a href="/capabilities#http-api">An HTTP API with OpenAPI</a></li>
+            <li><a href="/capabilities#several-databases">One dashboard over several databases</a></li>
             <li><a href="/capabilities#verbs">Cancel, pause, restart, signal</a></li>
             <li><a href="/capabilities#cli">A control CLI in every host</a></li>
             <li><a href="/capabilities#authorization">A permission for every operation</a></li>
@@ -453,7 +458,7 @@ Next actions:
 
       <div class="example" id="host-one" role="tabpanel" aria-labelledby="tab-host-one">
         <h3 class="example-name">A · One process</h3>
-        <p class="lede">The whole of it in the app you already have: the HTTP API, the worker and the dashboard in one process, on one file. A job enqueued before a restart runs after it.</p>
+        <p class="lede">The whole of it in the app you already have: the HTTP API, the worker and the dashboard in one process, on one file. A job enqueued before a restart runs after it. B to D add hosts and databases when you need them.</p>
         <div class="flow host">
           <div class="panel solo">
             <div class="panel-tab">C# · the app</div>
@@ -471,7 +476,7 @@ app.MapActa(<span class="s">"/acta"</span>);  <span class="c">// the dashboard a
 
       <div class="example" id="host-shared" role="tabpanel" aria-labelledby="tab-host-shared">
         <h3 class="example-name">B · Services on one database</h3>
-        <p class="lede">An API that only enqueues, and a service for each kind of work. They share one database: each service runs its own jobs, any of them can enqueue for another, and the dashboard shows all of it.</p>
+        <p class="lede">An API that only enqueues, and a service for each kind of work. They share one database, with no message broker between them: each service runs its own jobs, any of them can enqueue for another, and the dashboard shows all of it. Stop a service and its jobs wait; start it and they run.</p>
         <div class="flow host">
           <div class="panel solo">
             <div class="panel-tab">C# · three services, one connection string</div>
@@ -492,7 +497,7 @@ builder.Services.UseActa(j =&gt;
 
       <div class="example" id="host-regions" role="tabpanel" aria-labelledby="tab-host-regions">
         <h3 class="example-name">C · A database per region</h3>
-        <p class="lede">Each region runs its own jobs on its own database, gives it a short name, and names the others by their address. Acta calls a named database a ledger. Ask any region about another and it sends the request on, after its own permission check; that region checks again.</p>
+        <p class="lede">Each region runs its own jobs on its own database, gives it a short name, and names the others by their address. Acta calls a named database a ledger. Ask any region about another and it sends the request on, after its own permission check; that region checks again. Stop one region and the others keep working.</p>
         <div class="flow host">
           <div class="panel solo">
             <div class="panel-tab">C# · one region</div>
@@ -516,7 +521,7 @@ app.MapActa(<span class="s">"/acta"</span>, o =&gt; o.RequirePermissions = <span
 
       <div class="example" id="host-hub" role="tabpanel" aria-labelledby="tab-host-hub">
         <h3 class="example-name">D · A dashboard, no database</h3>
-        <p class="lede">A host that names other databases and has none of its own. It runs no job; it serves one dashboard and one HTTP API over every region.</p>
+        <p class="lede">A host that names other databases and has none of its own. It runs no job and holds no database credential; it serves one dashboard and one HTTP API over every region.</p>
         <div class="flow host">
           <div class="panel solo">
             <div class="panel-tab">C# · the hub</div>

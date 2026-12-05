@@ -15,7 +15,8 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- Suppress "missing XML comment" warnings: not every public member needs one. -->
     <NoWarn>$(NoWarn);1591</NoWarn>
-    <Description>Acta: the [Job]/[Schedule] attributes, IJobs, JobContext, and code families, with the engine, its operations, database access, the schema, and hosting. Ships the source generator and ACTA analyzers; the provider packages bring the SQL dialect.</Description>
+    <Description>Durable execution for .NET: workflows and jobs as plain C# handlers, with recorded steps, retries, schedules, signals and timers, child jobs, ordered lanes, and concurrency and rate limits across every worker. Everything is a row in your own PostgreSQL, SQL Server, or SQLite database, with no broker and no separate server. This package is the public API and the engine, with the source generator and the ACTA analyzers. Reference a provider package (Acta.Postgres, Acta.SqlServer, or Acta.Sqlite), which brings this one with it.</Description>
+    <PackageTags>$(PackageTags);job-queue;job-scheduler;scheduler;cron;outbox;sql;aot</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
