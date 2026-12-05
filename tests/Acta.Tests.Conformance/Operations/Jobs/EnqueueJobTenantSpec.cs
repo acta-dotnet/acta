@@ -18,7 +18,7 @@ namespace Acta.Tests.Conformance.Operations.Jobs;
     Area = "Enqueue",
     Contract = "Enqueue resolves TenantName to tenant_id, inherits it to children, rejects bad keys atomically, and gates cross-tenant children on an explicit override."
 )]
-[Deploys("add-numbers")]
+[Deploys("add-numbers", "job-child-fail", "job-parent-of-tenant-named-child")]
 public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<EnqueueJobTenantSpec>>
 {
     protected override bool RunAsWorker => true;
@@ -252,5 +252,35 @@ public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixtur
         // A different (non-existent) tenant id excludes the row.
         var other = (await Jobs.ListAsync(new ListJobsQuery(TestNamespace, TenantId: tenantId + 100_000, PageSize: 100), ct)).Items;
         Assert.DoesNotContain(other, r => r.JobId == jobId);
+    }
+
+    [Fact(
+        DisplayName = "A replaying parent reads the child it started before the child's tenant was suspended, and one that starts a new child is refused"
+    )]
+    public async Task A_replayed_child_of_a_suspended_tenant_is_answered_and_a_new_one_is_refused()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tenant = Unique("child-tenant");
+        await Jobs.Tenants.RegisterAsync(tenant, null, null, ct);
+        EnqueueJobRequest request = new(TestNamespace, "job-parent-of-tenant-named-child", JobPayload.None, TenantName: tenant);
+
+        var parent = await Jobs.EnqueueAsync(request, ct);
+        var late = await Jobs.EnqueueAsync(request, ct);
+        Assert.Equal(RunOnceStatus.Rearmed, await Runtime.RunOnceAsync(parent, ct));
+        var child = Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
+        Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(child.Id, ct));
+
+        Assert.Equal(ControlAction.Applied, (await Jobs.As("op").Tenants.SuspendAsync(tenant, null, ct)).Action);
+
+        // The replay starts the child under the same name and names its tenant: the suspended tenant refuses a new job,
+        // and the one already this parent's child is answered.
+        Assert.Equal(RunOnceStatus.Completed, await Runtime.RunOnceAsync(parent, ct));
+        var outcome = await Jobs.GetResultAsync<ChildOutcomeEntry>(parent, ct);
+        Assert.Equal(child.Id, outcome.ChildJobId);
+        Assert.Equal(JobStatusCode.Failed, outcome.Status);
+        Assert.Single(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
+
+        Assert.NotEqual(RunOnceStatus.Completed, await Runtime.RunOnceAsync(late, ct));
+        Assert.Empty(await Db.From<JobEntity>().Where(j => j.ParentJobId == late.JobId).ToListAsync(ct));
     }
 }

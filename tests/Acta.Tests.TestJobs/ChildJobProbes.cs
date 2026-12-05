@@ -96,6 +96,16 @@ public static class ChildJobProbes
         return ChildOutcomeEntry.Of(await ctx.WaitChildAsync(child));
     }
 
+    /// <summary>Starts a failing child that names this job's tenant itself, so the tenant's guard reads the child's start.</summary>
+    [Job("job-parent-of-tenant-named-child")]
+    public static async Task<ChildOutcomeEntry> ParentOfTenantNamedChild(JobContext ctx, CancellationToken ct)
+    {
+        var child = await ctx.EnqueueChildAsync("doomed", ctx.JobNamespace, "job-child-fail", JobPayload.None, o =>
+            o.TenantName(ctx.TenantName!)
+        );
+        return ChildOutcomeEntry.Of(await ctx.WaitChildAsync(child));
+    }
+
     [Job("job-parent-many")]
     public static async Task<ChildEchoResult> ParentMany(JobContext ctx, CancellationToken ct)
     {

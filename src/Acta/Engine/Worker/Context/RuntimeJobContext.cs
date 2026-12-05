@@ -377,9 +377,11 @@ internal sealed partial class RuntimeJobContext(
         {
             child = await enqueue;
         }
-        // A retired definition refuses the start before it looks for the child already there, and a replay starts its
-        // children again: the child this job started before the retire is answered as it was then.
-        catch (EnqueueRejectedException ex) when (ex.Reason == EnqueueRejectionReason.DefinitionRetired && name is not null)
+        // A retired definition, and a suspended tenant the child names, refuse the start before it looks for the child
+        // already there, and a replay starts its children again: the child this job started before the refusal began is
+        // answered as it was then.
+        catch (EnqueueRejectedException ex)
+            when (name is not null && ex.Reason is EnqueueRejectionReason.DefinitionRetired or EnqueueRejectionReason.TenantSuspended)
         {
             if ((await ListChildJobsByNameCoreAsync([name], CancellationToken))?.GetValueOrDefault(name) is not { } found)
             {

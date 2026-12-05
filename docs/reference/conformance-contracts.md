@@ -1016,6 +1016,7 @@
   - A child naming its tenant-less parent's namespace tenant explicitly lands without the override
   - An idempotency key another tenant's job holds is refused, one row or a batch, while a side with no tenant still matches
   - ListJobs filters by tenant id
+  - A replaying parent reads the child it started before the child's tenant was suspended, and one that starts a new child is refused
 
 ### Transactional enqueue commits or rolls back with the business write
 - **Contract:** A caller-transaction enqueue joins the supplied DbTransaction, so a business write and the enqueue persist together on commit and vanish together on rollback.
