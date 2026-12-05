@@ -698,6 +698,15 @@ table.data tr.fleet-attention > td { padding-top: 0; border-top: 0; }
 @media (max-width: 1080px) {
   .fleet-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* On a phone a ledger is one card: its name heads it, each figure sits beside its column's name, and what is
+   said under its row closes the card. */
+@media (max-width: 800px) {
+  .fleet-table table.data.mobile-cards tbody th { grid-column: 1 / -1; padding: 0 0 4px; border: 0; background: none; }
+  .fleet-table table.data.mobile-cards td:not([data-label]) { display: block; }
+  .fleet-table table.data.mobile-cards td:not([data-label])::before { content: none; }
+  .fleet-table table.data.mobile-cards tr:has(+ tr.fleet-attention) { margin-bottom: 0; padding-bottom: 6px; border-bottom: 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
+  .fleet-table table.data.mobile-cards tr.fleet-attention { padding-top: 8px; border-top: 0; border-radius: 0 0 var(--radius-panel) var(--radius-panel); }
+}
 
 .overview-attention { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .overview-attention > .panel { min-width: 0; }

@@ -79,18 +79,18 @@
       {#if row.isHome}<span class="fleet-home">This host</span>{/if}
     </th>
     {#if row.fault}
-      <td><span class="fleet-state {row.fault.tone}">{row.fault.word}</span></td>
+      <td data-label="State"><span class="fleet-state {row.fault.tone}">{row.fault.word}</span></td>
       <td colspan="5" class="dim">{row.fault.reason}</td>
     {:else if row.data && row.verdict}
       {@const counts = row.data.counts}
-      <td>
+      <td data-label="State">
         <span class="fleet-state {row.verdict.tone}">{row.verdict.label}</span>
       </td>
-      <td class="dim">{row.data.capabilities.provider ?? ''}</td>
-      <td class="col-num num"><a href={row.to(routes.jobs({ status: 'executing' }))}>{number(counts.executingCount)}</a></td>
-      <td class="col-num num"><a href={row.to(routes.jobs({ status: 'ready' }))}>{number(counts.readyCount)}</a></td>
-      <td class="col-num num"><a class:bad={counts.failedCount > 0} href={row.to(routes.jobs({ status: 'failed' }))}>{number(counts.failedCount)}</a></td>
-      <td class="col-num num"><a class:bad={counts.unresolvedCriticalAlertCount > 0} href={row.to(routes.alerts())}>{number(counts.unresolvedAlertCount)}</a></td>
+      <td class="dim" data-label="Provider">{row.data.capabilities.provider ?? ''}</td>
+      <td class="col-num num" data-label="Executing"><a href={row.to(routes.jobs({ status: 'executing' }))}>{number(counts.executingCount)}</a></td>
+      <td class="col-num num" data-label="Ready"><a href={row.to(routes.jobs({ status: 'ready' }))}>{number(counts.readyCount)}</a></td>
+      <td class="col-num num" data-label="Failed"><a class:bad={counts.failedCount > 0} href={row.to(routes.jobs({ status: 'failed' }))}>{number(counts.failedCount)}</a></td>
+      <td class="col-num num" data-label="Alerts"><a class:bad={counts.unresolvedCriticalAlertCount > 0} href={row.to(routes.alerts())}>{number(counts.unresolvedAlertCount)}</a></td>
     {:else}
       <td colspan="6" class="dim">Asking…</td>
     {/if}
@@ -142,9 +142,9 @@
     </p>
   {/if}
 
-  <div class="panel">
+  <div class="panel fleet-table">
     <h2>Ledgers</h2>
-    <DataTable>
+    <DataTable mobileCards>
       <caption class="sr-only">The ledgers this host reaches, trouble first</caption>
       <thead>
         <tr>

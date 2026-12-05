@@ -4797,6 +4797,19 @@ test('a host that lists several ledgers opens on Global overview, trouble first 
   await expect(quiet.getByRole('link', { name: '40' })).toHaveAttribute('href', '#/jobs?ledger=apac&status=ready');
 });
 
+test('on a phone each ledger of Global overview is a card that names its figures, and nothing scrolls sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openFleet(page);
+  const table = page.getByRole('table');
+  expect(await table.evaluate((table) => table.parentElement!.scrollWidth <= table.parentElement!.clientWidth)).toBe(true);
+  // The column headings are off the screen, so each figure carries its column's name, and the fault's sentence is whole.
+  const failed = table.getByRole('row', { name: /^eu/ }).locator('td[data-label="Failed"]');
+  expect(await failed.evaluate((cell) => getComputedStyle(cell, '::before').content)).toBe('"Failed"');
+  const sentence = table.getByRole('row', { name: /^us/ }).getByText('It did not answer.');
+  const box = (await sentence.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+});
+
 test("a ledger's name heads its row as a cell of it: it scrolls with the row and takes the row's tint", async ({ page }) => {
   await openFleet(page);
   const table = page.getByRole('table');
