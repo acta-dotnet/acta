@@ -421,7 +421,7 @@ jobs:
           restore-keys: |
             nuget-${{ runner.os }}-
       # Pack the shippable libraries by explicit list, not the whole solution: packing Acta.slnx
-      # also walks the Web SDK app projects (anvil/Anvil, demos) and emits pack warnings for them.
+      # also walks the Web SDK app project (anvil/Anvil) and emits pack warnings for it.
       - name: Pack NuGet packages
         shell: pwsh
         run: |
@@ -510,7 +510,7 @@ jobs:
   publish-nuget:
     name: Publish to nuget.org
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [quality, build-test, sqlserver-majors, pack-smoke, aot-publish]
+    needs: [quality, build-test, sqlserver-majors, postgres-majors, net11, pack-smoke, aot-publish]
     runs-on: ubuntu-latest
     environment: release
     permissions:
