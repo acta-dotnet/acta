@@ -853,7 +853,7 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
         Assert.DoesNotContain("s3cret", line, StringComparison.Ordinal);
     }
 
-    // The one line Acta.AspNetCore wrote since the fact counted the lines.
+    /// <summary>The one line Acta.AspNetCore wrote since the fact counted the lines.</summary>
     private (string Category, LogLevel Level, string Message) LoggedOnce(int before) =>
         Assert.Single(hosts.Log.Entries.Skip(before), entry => entry.Category == "Acta.AspNetCore");
 

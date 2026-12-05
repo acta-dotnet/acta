@@ -57,11 +57,15 @@ internal sealed class GetLedgerHandler(IDbSession session, LedgerRegistry regist
         return LedgerRegistry.AnswersTo(row, name) ? row : null;
     }
 
-    // The copy when it has a name: a ledger's name is written once, from null, so a named copy is the row as it is.
+    /// <summary>
+    /// The copy when it has a name: a ledger's name is written once, from null, so a named copy answers for the row.
+    /// </summary>
     private static GetLedgerResponse? NamedCopy(LedgerRegistry.Loaded? seen) =>
         seen?.Ledger is { LedgerName: not null } named ? named : null;
 
-    // Answers the row this call read, which is what its caller judges by: another reader's older row may have won the swap.
+    /// <summary>
+    /// Answers the row this call read, which is what its caller judges by: another reader's older row may have won the swap.
+    /// </summary>
     private async Task<GetLedgerResponse?> ReloadAsync(LedgerRegistry.Loaded? seen, CancellationToken ct)
     {
         var row = await session.QuerySingleAsync("GetLedger", static _ => { }, Read, ct);

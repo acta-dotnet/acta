@@ -144,7 +144,7 @@ public sealed class LedgerRegistryTests
         Assert.Equal("eu", registry.Current?.Ledger?.LedgerName);
     }
 
-    // Answers every read with one ledgers row of the given name, and counts the reads.
+    /// <summary>Answers every read with one ledgers row of the given name, and counts the reads.</summary>
     private sealed class LedgerRowSession(string name) : DbSessionStub
     {
         public int Reads { get; private set; }

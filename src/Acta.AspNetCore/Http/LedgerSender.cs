@@ -308,7 +308,9 @@ internal static class LedgerSender
         }
     }
 
-    // The 502 for a ledger this host has no answer from to relay, logged with the cause the caller is not shown.
+    /// <summary>
+    /// The 502 for a ledger this host has no answer from to relay, logged with the cause the caller is not shown.
+    /// </summary>
     private static IResult Unreachable(HttpContext http, string name, string detail, Exception? exception)
     {
         LogFailure(http, name, detail, exception);
