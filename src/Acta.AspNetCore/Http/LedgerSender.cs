@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
 
 namespace Acta.AspNetCore;
@@ -219,7 +220,16 @@ internal static class LedgerSender
         message.Headers.TryAddWithoutValidation(ForwardedHeader, "1");
         if (options.ConfigureLedgerRequest is { } configure)
         {
-            await configure(http, message);
+            // Whatever the host's hook throws is this ledger's failure, never the database's 503: only the caller's own
+            // abort goes on to the error backstop.
+            try
+            {
+                await configure(http, message);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                return Unreachable(http, name, $"The request for ledger '{name}' could not be prepared.", ex);
+            }
         }
 
         HttpResponseMessage answer;
@@ -240,7 +250,7 @@ internal static class LedgerSender
                     ExceptionDispatchInfo.Throw(malformed);
                 }
 
-                return Unreachable($"Ledger '{name}' did not answer.");
+                return Unreachable(http, name, $"Ledger '{name}' did not answer.", ex);
             }
         }
 
@@ -249,7 +259,12 @@ internal static class LedgerSender
             var status = (int)answer.StatusCode;
             if (status is 301 or 302 or 303 or 307 or 308)
             {
-                return Unreachable($"Ledger '{name}' answered with a redirect ({status}), which is not followed.");
+                return Unreachable(
+                    http,
+                    name,
+                    $"Ledger '{name}' answered with a redirect ({status}), which is not followed.",
+                    exception: null
+                );
             }
 
             // Of the ledger's headers these cross, and no other: not its challenge, its cookies or its own relay mark.
@@ -279,7 +294,13 @@ internal static class LedgerSender
             catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException)
             {
                 // The status has gone, so the caller learns of the ledger's failure as a cut connection and reads no short
-                // body as whole. A caller who left gets the same and misses nothing.
+                // body as whole. A caller who left gets the same and misses nothing, and its leaving is not the ledger's
+                // failure, so it is not logged.
+                if (!ct.IsCancellationRequested)
+                {
+                    LogFailure(http, name, "its answer broke off after the status was sent, so the caller's connection was cut", ex);
+                }
+
                 http.Abort();
             }
 
@@ -287,8 +308,20 @@ internal static class LedgerSender
         }
     }
 
-    private static IResult Unreachable(string detail) =>
-        Problem(StatusCodes.Status502BadGateway, "Ledger unreachable.", detail, RouteTable.LedgerUnreachableReasonCode);
+    // The 502 for a ledger this host has no answer from to relay, logged with the cause the caller is not shown.
+    private static IResult Unreachable(HttpContext http, string name, string detail, Exception? exception)
+    {
+        LogFailure(http, name, detail, exception);
+        return Problem(StatusCodes.Status502BadGateway, "Ledger unreachable.", detail, RouteTable.LedgerUnreachableReasonCode);
+    }
+
+    private static void LogFailure(HttpContext http, string name, string detail, Exception? exception)
+    {
+        if (http.RequestServices.GetService<ILoggerFactory>() is { } logging)
+        {
+            ActaAspNetCoreLog.LedgerRequestFailed(logging.CreateLogger("Acta.AspNetCore"), exception, name, detail);
+        }
+    }
 
     private static IResult Refuse(string detail, string? reasonCode) =>
         Problem(StatusCodes.Status400BadRequest, "Invalid request.", detail, reasonCode);

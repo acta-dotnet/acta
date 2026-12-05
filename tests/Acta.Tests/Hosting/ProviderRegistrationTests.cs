@@ -62,6 +62,21 @@ public sealed class ProviderRegistrationTests
         Assert.Contains("Postgres, Sqlite", exception.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_second_UseActa_on_one_collection_throws_before_its_callback_runs()
+    {
+        var services = new ServiceCollection();
+        services.UseActa(static builder => builder.UseSqlite(static _ => { }));
+        var registered = services.Count;
+        var called = false;
+
+        var exception = Assert.Throws<InvalidOperationException>(() => services.UseActa(_ => called = true));
+
+        Assert.Contains("Configure everything in one UseActa call", exception.Message, StringComparison.Ordinal);
+        Assert.False(called);
+        Assert.Equal(registered, services.Count);
+    }
+
     [Theory]
     [InlineData(DbProvider.Postgres)]
     [InlineData(DbProvider.SqlServer)]

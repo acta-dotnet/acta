@@ -3,8 +3,8 @@ namespace Acta;
 /// <summary>
 /// <see cref="ILedger.ListAsync"/>: the host's own ledger, then its <c>AddLedger</c> lines by name; on a hub, its lines
 /// alone. It runs no SQL of its own, and the list is the host's whichever ledger it is asked through. A name that neither the host's copy nor a
-/// line answers to makes the host read its row again once, so a host that loaded before its ledger was named learns the
-/// name here.
+/// line answers to makes a host whose copy has no name read its row again once, so a host that loaded before its ledger
+/// was named learns the name here.
 /// </summary>
 internal sealed class ListLedgersHandler(PeerLedgers peers)
 {

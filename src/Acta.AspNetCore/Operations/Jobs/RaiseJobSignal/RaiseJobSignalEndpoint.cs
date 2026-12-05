@@ -66,8 +66,9 @@ internal static class RaiseJobSignalEndpoint
                         return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid signal value.", ex.Message);
                     }
 
-                    var result = await jobs.AsOperator(http).RaiseSignalAsync(JobLookup.ByRef(parsed), signalName, payload, ct);
-                    return RouteTable.Control(result);
+                    return await jobs.ControlAsOperatorAsync(http, "Invalid request.", acting =>
+                        acting.RaiseSignalAsync(JobLookup.ByRef(parsed), signalName, payload, ct)
+                    );
                 }
             )
             .WithMetadata(new ActaOperationAttribute("raiseJobSignal", ActaPermissions.Control))

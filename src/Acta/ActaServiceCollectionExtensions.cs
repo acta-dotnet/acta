@@ -30,6 +30,13 @@ public static class ActaServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configure);
+        // PeerLedgers is the mark of a finished call: every UseActa that returns registers it, a hub's included.
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(PeerLedgers)))
+        {
+            throw new InvalidOperationException(
+                "UseActa was already called on this service collection. Configure everything in one UseActa call."
+            );
+        }
 
         AddRuntimeDefaults(services);
         AddOperations(services);
@@ -48,7 +55,8 @@ public static class ActaServiceCollectionExtensions
         if (providerRegistrations.Count == 0 && !hub)
         {
             throw new InvalidOperationException(
-                "UseActa requires a durable provider. Call j.UseSqlServer(...), j.UsePostgres(...), or j.UseSqlite(...) inside the configure callback."
+                "UseActa requires a durable provider. Call j.UseSqlServer(...), j.UsePostgres(...), or j.UseSqlite(...) inside the configure callback. "
+                    + "A host with no database of its own adds its ledgers with j.AddLedger(name, l => l.UseApi(url)) instead."
             );
         }
         if (providerRegistrations.Count > 1)

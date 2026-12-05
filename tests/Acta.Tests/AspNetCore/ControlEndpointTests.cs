@@ -135,7 +135,7 @@ public sealed class ControlEndpointTests
     [Fact]
     public async Task The_signal_and_input_routes_record_the_authenticated_principal_as_actor()
     {
-        // These three name the operator themselves, outside the helper every other control route shares.
+        // These three read their own request, outside the helper every other control route shares.
         var fakes = JobWithInput(JobPayload.FromBytes(JobPayloadFormat.Json, Encoding.UTF8.GetBytes("{\"a\":1}")));
         var (app, client) = await TestDashboardHost.StartAuthenticatedAsync(
             "test-operator",
@@ -156,6 +156,27 @@ public sealed class ControlEndpointTests
         Assert.Equal("test-operator", Assert.Single(fakes.Jobs.SignalCalls).Actor);
         Assert.Equal("test-operator", Assert.Single(fakes.Jobs.ClearSignalCalls).Actor);
         Assert.Equal("test-operator", Assert.Single(fakes.Jobs.InputUpdateActors));
+    }
+
+    /// <summary>A principal whose name holds a control character is the caller's 400 on these three, as on every other control.</summary>
+    [Fact]
+    public async Task The_signal_and_input_routes_refuse_a_principal_name_with_a_control_character()
+    {
+        var fakes = JobWithInput(JobPayload.FromBytes(JobPayloadFormat.Json, Encoding.UTF8.GetBytes("{\"a\":1}")));
+        var (app, client) = await TestDashboardHost.StartAuthenticatedAsync("al\u0001ice", options => options.EnableControls = true, fakes);
+        await using var _ = app;
+        var ct = TestContext.Current.CancellationToken;
+        var signal = $"/acta/api/v1/jobs/{Found}/signals/approval";
+
+        var raised = await client.SendAsync(Confirmed(new HttpRequestMessage(HttpMethod.Post, signal), confirm: true), ct);
+        var cleared = await client.SendAsync(Confirmed(new HttpRequestMessage(HttpMethod.Delete, signal), confirm: true), ct);
+        var replaced = await client.SendAsync(UpdateInput(new { input = new { json = new { b = 2 } } }), ct);
+        var cancelled = await client.SendAsync(Post($"/acta/api/v1/jobs/{Found}/cancel"), ct);
+
+        Assert.All([raised, cleared, replaced, cancelled], response => Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode));
+        Assert.Empty(fakes.Jobs.SignalCalls);
+        Assert.Empty(fakes.Jobs.ClearSignalCalls);
+        Assert.Empty(fakes.Jobs.InputUpdateActors);
     }
 
     [Fact]

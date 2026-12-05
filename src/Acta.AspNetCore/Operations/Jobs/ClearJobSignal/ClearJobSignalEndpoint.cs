@@ -35,8 +35,9 @@ internal static class ClearJobSignalEndpoint
                         return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, "Invalid signal name.", ex.Message);
                     }
 
-                    var result = await jobs.AsOperator(http).ClearSignalAsync(JobLookup.ByRef(parsed), signalName, ct);
-                    return RouteTable.Control(result);
+                    return await jobs.ControlAsOperatorAsync(http, "Invalid request.", acting =>
+                        acting.ClearSignalAsync(JobLookup.ByRef(parsed), signalName, ct)
+                    );
                 }
             )
             .WithMetadata(new ActaOperationAttribute("clearJobSignal", ActaPermissions.Control))

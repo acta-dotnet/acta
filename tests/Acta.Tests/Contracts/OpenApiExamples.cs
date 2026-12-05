@@ -183,7 +183,8 @@ internal static partial class OpenApiExamples
         string url,
         string? body,
         string contentType = "application/json",
-        bool confirm = true
+        bool confirm = true,
+        string? ledger = null
     )
     {
         using var request = new HttpRequestMessage(new HttpMethod(method), url)
@@ -193,6 +194,10 @@ internal static partial class OpenApiExamples
         if (confirm)
         {
             request.Headers.Add("X-Acta-Control", "true");
+        }
+        if (ledger is not null)
+        {
+            request.Headers.Add(LedgerSender.LedgerHeader, ledger);
         }
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
         return (

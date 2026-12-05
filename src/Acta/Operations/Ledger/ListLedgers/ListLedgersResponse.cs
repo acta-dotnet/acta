@@ -5,7 +5,8 @@ namespace Acta;
 /// <param name="HasMore">Whether more ledgers exist beyond this page.</param>
 /// <param name="PageSize">The effective page size after defaulting and clamping.</param>
 /// <param name="Items">The page's items, at most pageSize of them.</param>
-/// <param name="TotalCount">The number of ledgers the filter matches; null unless the request set includeTotal.</param>
+/// <param name="TotalCount">The number of ledgers the filter matches when the caller asks for the count, else null. The
+/// HTTP route never counts them, so over HTTP it is always null.</param>
 public sealed record ListLedgersResponse(
     IReadOnlyList<ListLedgersItem> Items,
     string? NextCursor,

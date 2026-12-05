@@ -10,4 +10,7 @@ internal static partial class ActaAspNetCoreLog
 {
     [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled Acta API exception.")]
     public static partial void UnhandledApiException(ILogger log, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A request sent on to ledger ({ActaLedger}) failed ({ActaDetail}).")]
+    public static partial void LedgerRequestFailed(ILogger log, Exception? exception, string actaLedger, string actaDetail);
 }

@@ -376,12 +376,16 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
         }
     }
 
-    /// <summary>us cuts its connection after half a payload: the client sees a failed read, never a short body that looks whole.</summary>
+    /// <summary>
+    /// us cuts its connection after half a payload: the client sees a failed read, never a short body that looks whole, and
+    /// Home logs the cut before it passes it on.
+    /// </summary>
     [Fact]
     public async Task A_ledger_that_fails_mid_body_cuts_the_relayed_response()
     {
         var text = new string('q', 256 * 1024);
         var job = await EnqueueOnUsAsync($$""","input":{"json":"{{text}}"}""");
+        var logged = hosts.Log.Entries.Count;
         hosts.UsCutAfterHalf = true;
         try
         {
@@ -403,6 +407,7 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.True(failure is HttpRequestException or IOException, failure?.ToString());
             Assert.True(received < text.Length + 2);
+            Assert.StartsWith("A request sent on to ledger (us) failed", LoggedOnce(logged).Message, StringComparison.Ordinal);
         }
         finally
         {
@@ -742,6 +747,28 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
         );
     }
 
+    /// <summary>
+    /// A hook that throws is the 502 of the ledger the request is for, whatever it throws: a timeout there is not the
+    /// database's 503. Home logs it once, and the ledger receives nothing.
+    /// </summary>
+    [Theory]
+    [InlineData(nameof(TimeoutException))]
+    [InlineData(nameof(InvalidOperationException))]
+    public async Task A_hook_that_throws_is_the_502_and_sends_nothing(string thrown)
+    {
+        var before = hosts.Us.Seen.Count;
+        var logged = hosts.Log.Entries.Count;
+
+        using var response = await SendAsync(hosts.HomeDash, HttpMethod.Get, "jobs", null, (Ledger, "us"), (Hosts.HookHeader, thrown));
+
+        var body = await ProblemAsync(response);
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Equal(RouteTable.LedgerUnreachableReasonCode, body["reasonCode"]!.GetValue<string>());
+        Assert.Equal("The request for ledger 'us' could not be prepared.", body["detail"]!.GetValue<string>());
+        Assert.Equal(before, hosts.Us.Seen.Count);
+        Assert.Equal(LogLevel.Warning, LoggedOnce(logged).Level);
+    }
+
     /// <summary>The header names one ledger: sent twice, or with no value, the request is refused as malformed, with no reason code.</summary>
     [Theory]
     [InlineData("home", "home")]
@@ -787,9 +814,12 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
         Assert.Equal(before + 1, hosts.Us.Seen.Count);
     }
 
+    /// <summary>The connection the ledger drops is the 502, and Home logs it once as a warning, naming the ledger.</summary>
     [Fact]
     public async Task A_ledger_that_does_not_answer_is_the_502_of_its_own_reason()
     {
+        var logged = hosts.Log.Entries.Count;
+
         using var response = await SendAsync(hosts.Home, HttpMethod.Get, "jobs", null, (Ledger, "down"));
 
         var body = await ProblemAsync(response);
@@ -798,6 +828,9 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
         Assert.Equal("Ledger unreachable.", body["title"]!.GetValue<string>());
         Assert.Equal("no-store", response.Headers.CacheControl!.ToString());
         Assert.False(response.Headers.Contains(Ledger));
+        var line = LoggedOnce(logged);
+        Assert.Equal(LogLevel.Warning, line.Level);
+        Assert.StartsWith("A request sent on to ledger (down) failed", line.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -805,6 +838,7 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
     {
         var beforeRedirector = hosts.Redirector.Seen.Count;
         var beforeThird = hosts.Third.Seen.Count;
+        var logged = hosts.Log.Entries.Count;
 
         using var response = await SendAsync(hosts.Home, HttpMethod.Get, "jobs", null, (Ledger, "rd"), ("Authorization", "Bearer s3cret"));
 
@@ -813,7 +847,15 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
         Assert.Null(response.Headers.Location);
         Assert.Equal("Bearer s3cret", Assert.Single(hosts.Redirector.Seen.Skip(beforeRedirector)).Header("Authorization"));
         Assert.Equal(beforeThird, hosts.Third.Seen.Count);
+        var line = LoggedOnce(logged).Message;
+        Assert.Contains("(rd)", line, StringComparison.Ordinal);
+        Assert.Contains("(307)", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("s3cret", line, StringComparison.Ordinal);
     }
+
+    // The one line Acta.AspNetCore wrote since the fact counted the lines.
+    private (string Category, LogLevel Level, string Message) LoggedOnce(int before) =>
+        Assert.Single(hosts.Log.Entries.Skip(before), entry => entry.Category == "Acta.AspNetCore");
 
     // A job on us that stays ready, by its bare ref.
     private async Task<string> EnqueueOnUsAsync(string extra = "")
@@ -935,7 +977,9 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
         /// <summary>The path <see cref="Home"/> rewrites the request to before it routes it.</summary>
         public const string RewriteHeader = "X-Test-Rewrite";
 
-        /// <summary>Asks <see cref="HomeDash"/>'s hook to replace the credential.</summary>
+        /// <summary>
+        /// Asks <see cref="HomeDash"/>'s hook to replace the credential, or, holding an exception's type name, to throw it.
+        /// </summary>
         public const string HookHeader = "X-Test-Hook";
 
         public Listener Us { get; private set; } = null!;
@@ -953,6 +997,10 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
         public Listener Third { get; private set; } = null!;
         public HttpClient Client { get; } = new();
         public HttpClient UsClient { get; private set; } = null!;
+
+        /// <summary>The lines <see cref="Home"/> and <see cref="HomeDash"/> write.</summary>
+        internal RecordingLoggerProvider Log { get; } = new();
+
         private readonly DroppingListener _down = new();
 
         // Set by one fact at a time.
@@ -987,6 +1035,7 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
                 "home",
                 Lines,
                 jobs: o => o.MaxInlinePayloadBytes = 1024,
+                services: builder => builder.Logging.AddProvider(Log),
                 pipeline: (app, _) =>
                 {
                     app.Use(
@@ -1010,13 +1059,22 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
                 o =>
                     o.ConfigureLedgerRequest = (http, request) =>
                     {
-                        if (http.Request.Headers.ContainsKey(HookHeader))
+                        switch (http.Request.Headers[HookHeader].ToString())
                         {
-                            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "service");
+                            case "":
+                                break;
+                            case nameof(TimeoutException):
+                                throw new TimeoutException("The token service did not answer.");
+                            case nameof(InvalidOperationException):
+                                throw new InvalidOperationException("No token for this ledger.");
+                            default:
+                                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "service");
+                                break;
                         }
 
                         return Task.CompletedTask;
                     },
+                services: builder => builder.Logging.AddProvider(Log),
                 dashboardUnderPathBase: true
             );
             Hub = await StartActaAsync(null, Lines, dashboardUnderPathBase: true);

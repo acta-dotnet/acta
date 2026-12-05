@@ -28,9 +28,9 @@ internal sealed class GetLedgerHandler(IDbSession session, LedgerRegistry regist
 
     /// <summary>
     /// Refuses <paramref name="given"/> when it is addressed to another ledger, before its identity is used. A bare ref
-    /// passes with no read, and so does one addressed to the loaded ledger's name. Any other address reads the row once,
-    /// replacing the host's copy, and is judged by the row as it now is: a host that loaded before the ledger was named
-    /// learns it here, and an address the row does not answer to throws <see cref="LedgerMismatchException"/>.
+    /// passes with no read, and so does one addressed to the loaded ledger's name. Any other address is judged by the
+    /// host's copy when it has a name, else by the row read once into the copy: a host that loaded before the ledger was
+    /// named learns it here. An address the ledger does not answer to throws <see cref="LedgerMismatchException"/>.
     /// </summary>
     public ValueTask CheckAsync<TRef>(TRef given, CancellationToken ct)
         where TRef : struct, IEntityRef
@@ -47,20 +47,19 @@ internal sealed class GetLedgerHandler(IDbSession session, LedgerRegistry regist
     }
 
     /// <summary>
-    /// The host's ledger when it answers to <paramref name="name"/>, else null. A copy that does not answer is read
-    /// again once, as <see cref="CheckAsync"/> does for an address.
+    /// The host's ledger when it answers to <paramref name="name"/>, else null, judged as <see cref="CheckAsync"/> judges
+    /// an address: a copy with no name is read again once.
     /// </summary>
     public async Task<GetLedgerResponse?> FindAsync(string name, CancellationToken ct)
     {
         var seen = registry.Current;
-        if (seen is not null && LedgerRegistry.AnswersTo(seen.Ledger, name))
-        {
-            return seen.Ledger;
-        }
-
-        var row = await ReloadAsync(seen, ct);
+        var row = NamedCopy(seen) ?? await ReloadAsync(seen, ct);
         return LedgerRegistry.AnswersTo(row, name) ? row : null;
     }
+
+    // The copy when it has a name: a ledger's name is written once, from null, so a named copy is the row as it is.
+    private static GetLedgerResponse? NamedCopy(LedgerRegistry.Loaded? seen) =>
+        seen?.Ledger is { LedgerName: not null } named ? named : null;
 
     // Answers the row this call read, which is what its caller judges by: another reader's older row may have won the swap.
     private async Task<GetLedgerResponse?> ReloadAsync(LedgerRegistry.Loaded? seen, CancellationToken ct)
@@ -73,7 +72,7 @@ internal sealed class GetLedgerHandler(IDbSession session, LedgerRegistry regist
     private async ValueTask RefuseAsync<TRef>(TRef given, string ledger, LedgerRegistry.Loaded? seen, CancellationToken ct)
         where TRef : struct, IEntityRef
     {
-        var row = await ReloadAsync(seen, ct);
+        var row = NamedCopy(seen) ?? await ReloadAsync(seen, ct);
         if (LedgerRegistry.AnswersTo(row, ledger))
         {
             return;

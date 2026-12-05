@@ -688,50 +688,6 @@ public sealed class DashboardApiEndpointTests
         Assert.Contains(provider.Entries, e => e.Category == "Acta.AspNetCore" && e.Level == LogLevel.Error);
     }
 
-    private sealed class RecordingLoggerProvider : ILoggerProvider
-    {
-        private readonly List<(string Category, LogLevel Level, string Message)> _entries = [];
-
-        public IReadOnlyList<(string Category, LogLevel Level, string Message)> Entries
-        {
-            get
-            {
-                lock (_entries)
-                {
-                    return [.. _entries];
-                }
-            }
-        }
-
-        public ILogger CreateLogger(string categoryName) => new RecordingLogger(categoryName, this);
-
-        public void Dispose() { }
-
-        private void Record(string category, LogLevel level, string message)
-        {
-            lock (_entries)
-            {
-                _entries.Add((category, level, message));
-            }
-        }
-
-        private sealed class RecordingLogger(string category, RecordingLoggerProvider owner) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state)
-                where TState : notnull => null;
-
-            public bool IsEnabled(LogLevel logLevel) => true;
-
-            public void Log<TState>(
-                LogLevel logLevel,
-                EventId eventId,
-                TState state,
-                Exception? exception,
-                Func<TState, Exception?, string> formatter
-            ) => owner.Record(category, logLevel, formatter(state, exception));
-        }
-    }
-
     [Fact]
     /// <summary>
     /// One namespace representation, not two. The route used to answer with bare names and a second

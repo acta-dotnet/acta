@@ -1,10 +1,17 @@
+using System.Data;
+using System.Data.Common;
 using Xunit;
 
 namespace Acta.Tests.Runtime;
 
-/// <summary>The host's copy of its ledger: its three states, the compare-and-swap that keeps a newer copy, and the name rule.</summary>
+/// <summary>
+/// The host's copy of its ledger: its three states, the compare-and-swap that keeps a newer copy, the name rule, and when
+/// a name the copy does not answer to reads the row again.
+/// </summary>
 public sealed class LedgerRegistryTests
 {
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     private static LedgerRegistry Registry(string? configured = null) => new(new SqlProviderOptions { LedgerName = configured });
 
     private static GetLedgerResponse Ledger(string? name) => new(name, DisplayName: null, Description: null);
@@ -106,5 +113,57 @@ public sealed class LedgerRegistryTests
         Assert.Contains("'alpha'", thrown.Message, StringComparison.Ordinal);
         Assert.Contains("Point the host at its own database", thrown.Message, StringComparison.Ordinal);
         Assert.Contains("LedgerName", thrown.Message, StringComparison.Ordinal);
+    }
+
+    // A ledger's name never changes once written, so a named copy answers for the row; the stub throws on any read.
+    [Fact]
+    public async Task A_named_copy_refuses_another_name_and_address_without_a_read()
+    {
+        var registry = Registry();
+        registry.Replace(null, Ledger("eu"));
+        var handler = new GetLedgerHandler(new DbSessionStub(), registry);
+
+        Assert.Null(await handler.FindAsync("us", Ct));
+        await Assert.ThrowsAsync<LedgerMismatchException>(() => handler.CheckAsync(new JobRef(JobRef.New().Value, "us"), Ct).AsTask());
+    }
+
+    [Fact]
+    public async Task A_copy_with_no_name_reads_the_row_once_and_then_holds_its_name()
+    {
+        var registry = Registry();
+        registry.Replace(null, Ledger(null));
+        var session = new LedgerRowSession("eu");
+        var handler = new GetLedgerHandler(session, registry);
+
+        var found = await handler.FindAsync("eu", Ct);
+        var other = await handler.FindAsync("us", Ct);
+
+        Assert.Equal("eu", found?.LedgerName);
+        Assert.Null(other);
+        Assert.Equal(1, session.Reads);
+        Assert.Equal("eu", registry.Current?.Ledger?.LedgerName);
+    }
+
+    // Answers every read with one ledgers row of the given name, and counts the reads.
+    private sealed class LedgerRowSession(string name) : DbSessionStub
+    {
+        public int Reads { get; private set; }
+
+        public override async Task<T> QueryAsync<T>(
+            string stem,
+            Action<DbCommand> bind,
+            Func<DbDataReader, CancellationToken, Task<T>> read,
+            CancellationToken ct
+        )
+        {
+            Reads++;
+            using var table = new DataTable();
+            table.Columns.Add("ledger_name");
+            table.Columns.Add("display_name");
+            table.Columns.Add("description");
+            table.Rows.Add(name, null, null);
+            using var reader = table.CreateDataReader();
+            return await read(reader, ct);
+        }
     }
 }

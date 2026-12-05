@@ -8,8 +8,9 @@ namespace Acta.AspNetCore;
 
 /// <summary>
 /// GET /capabilities: answers <see cref="GetCapabilitiesResponse"/> from this host's options, its provider and the ledger
-/// it holds. It reads no database, so it answers no 503. It is the one read a named ledger and a hub answer with no
-/// <c>X-Acta-Ledger</c> header, since a caller asks it to learn the name.
+/// it holds. It reads no database itself, but judging an <c>X-Acta-Ledger</c> name can read the ledger row first, which
+/// is its 503. It is the one read a named ledger and a hub answer with no <c>X-Acta-Ledger</c> header, since a caller
+/// asks it to learn the name.
 /// </summary>
 internal static class GetCapabilitiesEndpoint
 {
@@ -45,7 +46,8 @@ internal static class GetCapabilitiesEndpoint
             .WithMetadata(new ActaOperationAttribute(OperationId, ActaPermissions.Read))
             .WithSummary("Read this host's API capabilities")
             .Produces<GetCapabilitiesResponse>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status400BadRequest);
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
     /// <summary>The provider's code on the wire: the dialect token its SQL files carry.</summary>
     internal static string ProviderCode(DbProvider provider) =>

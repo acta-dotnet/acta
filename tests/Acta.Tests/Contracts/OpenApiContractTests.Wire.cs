@@ -98,13 +98,14 @@ public sealed partial class OpenApiContractTests
     }
 
     // One operation keyed METHOD /path, its route values and required query filled from OpenApiExamples.RouteValues, with the
-    // confirmation header unless confirm is false.
+    // confirmation header unless confirm is false, and for the ledger named, if any.
     private static async Task<HttpResponseMessage> SendOperationAsync(
         HttpClient client,
         string key,
         JsonNode operation,
         HttpContent? content = null,
-        bool confirm = true
+        bool confirm = true,
+        string? ledger = null
     )
     {
         var space = key.IndexOf(' ', StringComparison.Ordinal);
@@ -115,6 +116,10 @@ public sealed partial class OpenApiContractTests
         if (confirm)
         {
             request.Headers.Add("X-Acta-Control", "true");
+        }
+        if (ledger is not null)
+        {
+            request.Headers.Add(LedgerSender.LedgerHeader, ledger);
         }
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
@@ -235,7 +240,8 @@ public sealed partial class OpenApiContractTests
 
     /// <summary>
     /// A read declares 503 exactly where it reads the database: over facades whose every asynchronous call times out, each
-    /// such read answers 503, and a read that touches no database answers as it would with one.
+    /// such read answers 503. Capabilities reads only the ledger row, to judge a ledger the request names, so it is asked
+    /// for one.
     /// </summary>
     [Fact]
     public async Task A_read_declares_503_where_it_reads_the_database()
@@ -247,7 +253,8 @@ public sealed partial class OpenApiContractTests
         var reads = operations.Where(operation => operation.Key.StartsWith("GET ", StringComparison.Ordinal)).ToList();
         foreach (var (key, operation) in reads)
         {
-            using var response = await SendOperationAsync(client, key, operation);
+            var capabilities = operation["operationId"]?.GetValue<string>() == GetCapabilitiesEndpoint.OperationId;
+            using var response = await SendOperationAsync(client, key, operation, ledger: capabilities ? "elsewhere" : null);
             if (Declares(operation, HttpStatusCode.ServiceUnavailable) != (response.StatusCode == HttpStatusCode.ServiceUnavailable))
             {
                 wrong.Add(

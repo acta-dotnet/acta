@@ -261,12 +261,32 @@ internal static class RouteTable
 
         try
         {
-            var call = request with { Jobs = request.Jobs.AsOperator(http), Body = body, ReasonMessage = reason };
-            return Control(await apply(call, target));
+            return await request.Jobs.ControlAsOperatorAsync(http, invalidTitle, acting =>
+                apply(request with { Jobs = acting, Body = body, ReasonMessage = reason }, target)
+            );
         }
         catch (InvalidControlException ex)
         {
             return ControlEndpointValidation.Problem(StatusCodes.Status400BadRequest, ex.Title, ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// A control verb called on the jobs facade as the request's operator (<see cref="AsOperator"/>), answered at its
+    /// outcome's status (<see cref="Control"/>). An argument the facade refuses, the operator's name among them, is caller
+    /// input, a 400 under <paramref name="invalidTitle"/>.
+    /// </summary>
+    public static async Task<IResult> ControlAsOperatorAsync<TResponse>(
+        this IJobs jobs,
+        HttpContext http,
+        string invalidTitle,
+        Func<IJobs, Task<TResponse>> verb
+    )
+        where TResponse : IControlResponse
+    {
+        try
+        {
+            return Control(await verb(jobs.AsOperator(http)));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidQueryException)
         {

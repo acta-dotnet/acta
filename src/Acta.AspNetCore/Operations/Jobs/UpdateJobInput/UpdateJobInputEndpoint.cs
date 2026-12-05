@@ -80,9 +80,9 @@ internal static class UpdateJobInputEndpoint
                     payload = JobPayload.CopyBytes(stored.Format, payload.Data.Span);
                 }
 
-                var result = await jobs.AsOperator(http)
-                    .UpdateInputAsync(JobLookup.ByRef(parsed), payload, reason, body.ExpectedVersion, ct);
-                return RouteTable.Control(result);
+                return await jobs.ControlAsOperatorAsync(http, "Invalid request.", acting =>
+                    acting.UpdateInputAsync(JobLookup.ByRef(parsed), payload, reason, body.ExpectedVersion, ct)
+                );
             })
             .WithMetadata(new ActaOperationAttribute("updateJobInput", ActaPermissions.Control))
             .WithSummary("Replace the stored input of a job that is not executing")

@@ -74,7 +74,7 @@ internal static partial class OpenApiExamples
                     (HttpStatusCode Status, string MediaType, string Text) answer;
                     try
                     {
-                        answer = await SendAsync(client, method, url, body, attempt.ContentType, attempt.Confirm);
+                        answer = await SendAsync(client, method, url, body, attempt.ContentType, attempt.Confirm, attempt.Ledger);
                     }
                     finally
                     {
@@ -102,7 +102,7 @@ internal static partial class OpenApiExamples
 
     /// <summary>
     /// One request to try for an error: route keys and query values set over the example's, the example's body changed
-    /// or replaced, on another mount, without the confirmation, or with the facades failing.
+    /// or replaced, on another mount, without the confirmation, with the facades failing, or for a named ledger.
     /// </summary>
     private sealed record Attempt(string Label)
     {
@@ -121,11 +121,14 @@ internal static partial class OpenApiExamples
         public string? Root { get; init; }
 
         public FacadeFault Fault { get; init; }
+
+        public string? Ledger { get; init; }
     }
 
     // The ways to each status, in the order tried. A malformed route key, an empty body, a malformed or missing query value,
     // a call without its confirmation, then a query parameter the route does not declare are the 400; a target the staged fakes know as missing, by route key or filter,
-    // the 404; one they know as rejected, a stale expected version, or a rejected namespace in the body the 409.
+    // the 404; one they know as rejected, a stale expected version, or a rejected namespace in the body the 409. An unreachable
+    // database is the 503, then the same with a ledger named, whose row a route that reads nothing else reads to judge the name.
     private static IEnumerable<Attempt> Attempts(int status, RouteEndpoint endpoint, int cap)
     {
         var keys = endpoint.RoutePattern.Parameters.Select(parameter => parameter.Name).ToList();
@@ -214,6 +217,7 @@ internal static partial class OpenApiExamples
                 break;
             case 503:
                 yield return new("an unreachable database") { Fault = FacadeFault.Database };
+                yield return new("an unreachable database, for a named ledger") { Fault = FacadeFault.Database, Ledger = "elsewhere" };
                 break;
         }
     }

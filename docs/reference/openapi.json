@@ -15842,6 +15842,26 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "The database could not be reached or refused the call; retry later.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "getCapabilities": {
+                    "value": {
+                      "type": "https://tools.ietf.org/html/rfc9110#section-15.6.4",
+                      "title": "Service unavailable.",
+                      "status": 503,
+                      "detail": "The Acta API is temporarily unavailable: the database is unreachable or rejected the request."
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "x-acta-permission": "acta.read"
@@ -20509,7 +20529,7 @@
           },
           "isHome": {
             "type": "boolean",
-            "description": "Whether it is the host's own ledger, the one its top-level Use{Provider} selects."
+            "description": "Whether it is the host's own ledger, the one in the database this host runs on."
           }
         },
         "description": "One ledger a host reaches."
@@ -20552,7 +20572,7 @@
               "null",
               "integer"
             ],
-            "description": "The number of ledgers the filter matches; null unless the request set includeTotal.",
+            "description": "The number of ledgers the filter matches when the caller asks for the count, else null. The HTTP route never counts them, so over HTTP it is always null.",
             "format": "int64"
           }
         },

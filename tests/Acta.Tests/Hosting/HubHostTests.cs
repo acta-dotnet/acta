@@ -139,6 +139,11 @@ public sealed class HubHostTests
         );
 
         Assert.StartsWith("UseActa requires a durable provider.", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "A host with no database of its own adds its ledgers with j.AddLedger(name, l => l.UseApi(url))",
+            refused.Message,
+            StringComparison.Ordinal
+        );
     }
 
     [Theory]
@@ -158,6 +163,23 @@ public sealed class HubHostTests
         Assert.Equal(1, exit);
         Assert.Empty(output.ToString());
         Assert.Equal(NoLedgerSession.Message + Environment.NewLine, error.ToString());
+    }
+
+    [Fact]
+    public async Task Help_on_a_hub_prints_the_usage_and_exits_0()
+    {
+        await using var provider = Declare(Lines, cliArgs: ["help"]).BuildServiceProvider();
+        var host = Assert.IsType<CliCommandHost>(Assert.Single(provider.GetServices<IHostedService>()));
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var usage = new StringWriter();
+        CliOutput.WriteUsage(usage, []);
+
+        var exit = await host.RunAsync(output, error, Ct);
+
+        Assert.Equal(0, exit);
+        Assert.Empty(error.ToString());
+        Assert.Equal(usage.ToString(), output.ToString());
     }
 
     [Fact]
