@@ -1031,7 +1031,7 @@ learn/      the how-tos: one small runnable program per task, built by their own
 demos/      larger multi-project apps (production shapes); consume the published Acta packages,
             so they are not in Acta.slnx and build independently of src/
 anvil/      Acta Anvil (interactive proof/dashboard harness)
-support/    local-hosting helpers shared by how-tos, demos, and Anvil (not shipped)
+support/    local-hosting helpers shared by how-tos and Anvil (not shipped)
 tools/      Acta.Verify (headless evidence suite), Acta.Emit (generated references)
 ```
 

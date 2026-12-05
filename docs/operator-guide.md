@@ -44,8 +44,8 @@ There are exactly two ways a worker process ends, and the terminal status names 
 
 | Status | What happened | Event |
 |---|---|---|
-| `Stopped = 100` | Exited cleanly through SIGTERM / `IHostedService.StopAsync` | `worker.stopped` (121) |
-| `Dead = 200` | Heartbeat went stale past the liveness window, or on SQLite its process had ended when a worker of the same namespace started on the same machine; crash recovery flipped it | `worker.died` (122) |
+| `Stopped = 100` | Exited cleanly through SIGTERM / `IHostedService.StopAsync` | `worker.stopped` (48) |
+| `Dead = 200` | Heartbeat went stale past the liveness window, or on SQLite its process had ended when a worker of the same namespace started on the same machine; crash recovery flipped it | `worker.died` (46) |
 
 A clean stop drains. The worker stops claiming, is stamped `Draining`, and lets its running handlers
 finish; when the last one lands it is stamped `Stopped`. The host bounds that wait with
@@ -323,8 +323,9 @@ Tenant metadata is `displayName` + `description`; namespace metadata is `ownerTe
 (namespaces have no display name). Null clears a field. A namespace value the build declares
 (`w.OwnerTeam`, `w.Description`) is the build's, and every deploy rewrites it; one the build does not
 declare is the operator's and survives every deploy. The seeded `sys` namespace cannot be suspended or
-edited. Every applied transition is audited on the events timeline in the admin band
-(`tenant.suspended` 10 through `namespace.updated` 22); tenant events land on the seeded
+edited. Every applied transition is audited on the events timeline
+(`namespace.resumed`, `namespace.suspended` and `namespace.updated`, 29 to 31; `tenant.resumed`,
+`tenant.suspended` and `tenant.updated`, 43 to 45); tenant events land on the seeded
 `sys` namespace, namespace events on the namespace itself.
 
 A tenant is registered with `ITenants.RegisterAsync(tenantName, displayName, description)` or
@@ -1778,7 +1779,7 @@ UPDATE acta_outbox
 
 ```sql
 UPDATE acta_outbox
-   SET outbox_status_code = 10, failure_count = 0, next_attempt_at_utc = datetime('now'),
+   SET outbox_status_code = 10, failure_count = 0, next_attempt_at_utc = strftime('%Y-%m-%d %H:%M:%f', 'now'),
        claim_token = NULL, claim_until_utc = NULL, failure_message = NULL
  WHERE outbox_status_code = 90
    AND job_ref = :job_ref;
