@@ -1,4 +1,5 @@
 using Acta.Sqlite;
+using Acta.Tests.Conformance.Sql;
 using Xunit;
 
 namespace Acta.Tests.Storage;
@@ -13,7 +14,7 @@ public sealed class SqliteEnqueueChildOnlyTests
     [Fact]
     public void An_unparented_enqueue_loses_exactly_the_parent_checks()
     {
-        var sql = new SqlResourceCatalog("sqlite", "acta").Load("EnqueueJob");
+        var sql = ProviderSqlResources.Catalog("sqlite", "acta").Load("EnqueueJob");
         Assert.Equal(3, sql.Split("-- begin child-only").Length);
         Assert.Contains("ACTA:EXECUTION_FENCED", sql, StringComparison.Ordinal);
         Assert.Contains("ACTA:ENQ_ANCESTOR_LANE", sql, StringComparison.Ordinal);

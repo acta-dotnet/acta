@@ -28,9 +28,12 @@
     <PackageReference Include="Npgsql" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The ordered migrations; every other SQL file lives beside its operation in Acta. -->
-    <EmbeddedResource Include="Migrations/**/*.sql" Exclude="$(DefaultItemExcludes)">
+    <!-- This dialect's SQL: its migrations, and the inline SQL beside each operation in Acta. -->
+    <DeflatedResource Include="Migrations/**/*.sql" Exclude="$(DefaultItemExcludes)">
       <LogicalName>$(AssemblyName).$([MSBuild]::ValueOrDefault('%(RelativeDir)', '').Replace('\', '.').Replace('/', '.'))%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
+    </DeflatedResource>
+    <DeflatedResource Include="../Acta/Operations/**/*.pg.sql" Exclude="../Acta/Operations/**/*.routine.*.sql">
+      <LogicalName>$(AssemblyName).Operations.$([MSBuild]::ValueOrDefault('%(RecursiveDir)', '').Replace('\', '.').Replace('/', '.'))%(Filename)%(Extension)</LogicalName>
+    </DeflatedResource>
   </ItemGroup>
 </Project>

@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Acta.SqlServer;
+using Acta.Tests.Conformance.Sql;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Data.SqlClient;
 
@@ -101,7 +102,7 @@ public sealed partial class SqlServerConformanceFixture
             {
                 await using var conn = new SqlConnection(connectionString);
                 await conn.OpenAsync();
-                await new DropSchemaHandler(conn, new SqlResourceCatalog("mssql", schema), commandTimeoutSeconds: 30).HandleAsync(
+                await new DropSchemaHandler(conn, ProviderSqlResources.Catalog("mssql", schema), commandTimeoutSeconds: 30).HandleAsync(
                     CancellationToken.None
                 );
                 return true;

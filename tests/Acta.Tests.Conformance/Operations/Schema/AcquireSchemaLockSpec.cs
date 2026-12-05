@@ -1,5 +1,6 @@
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Schema;
+using Acta.Tests.Conformance.Sql;
 using Acta.Tests.Conformance.Testing;
 using Xunit;
 
@@ -25,7 +26,7 @@ public sealed class AcquireSchemaLockSpec : IntegrationSpec<ConformanceFixture>
     {
         var ct = TestContext.Current.CancellationToken;
         await using var probe = await Fixture.CreateHistoryProbeAsync(history: null);
-        var sql = new SqlResourceCatalog(Fixture.DialectToken, probe.SchemaName);
+        var sql = ProviderSqlResources.Catalog(Fixture.DialectToken, probe.SchemaName);
         await using var first = await Fixture.OpenConnectionAsync(probe.ConnectionString, ct);
         await using var second = await Fixture.OpenConnectionAsync(probe.ConnectionString, ct);
 

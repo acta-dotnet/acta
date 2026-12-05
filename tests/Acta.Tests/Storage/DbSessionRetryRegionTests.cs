@@ -2,6 +2,7 @@ using System.Collections;
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
+using Acta.Tests.Conformance.Sql;
 using Acta.Tests.Runtime;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -34,7 +35,7 @@ public class DbSessionRetryRegionTests
                 DeadlockRetryAttempts = retryAttempts,
             },
             dialect,
-            new SqlResourceCatalog("pg", "acta"),
+            ProviderSqlResources.Catalog("pg", "acta"),
             log
         );
 

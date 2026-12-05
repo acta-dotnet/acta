@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Schema;
+using Acta.Tests.Conformance.Sql;
 using Acta.Tests.Conformance.Testing;
 using Xunit;
 
@@ -27,7 +28,7 @@ public sealed class DropSchemaSpec : IntegrationSpec<ConformanceFixture>
         var ct = TestContext.Current.CancellationToken;
         await using var probe = await Fixture.CreateHistoryProbeAsync(history: null);
         await Fixture.ApplyMigrationsAsync(probe.ConnectionString, probe.SchemaName, ct);
-        var sql = new SqlResourceCatalog(Fixture.DialectToken, probe.SchemaName);
+        var sql = ProviderSqlResources.Catalog(Fixture.DialectToken, probe.SchemaName);
         string[] objects = ["migrations", .. ActaSchema.Entities.Select(e => e.TableName)];
         await using var connection = await Fixture.OpenConnectionAsync(probe.ConnectionString, ct);
         var drop = new DropSchemaHandler(connection, sql, TimeoutSeconds);

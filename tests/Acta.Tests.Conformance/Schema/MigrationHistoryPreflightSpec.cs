@@ -1,4 +1,3 @@
-using System.Reflection;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Sql;
 using Acta.Tests.Conformance.Testing;
@@ -88,9 +87,5 @@ public sealed class MigrationHistoryPreflightSpec : IntegrationSpec<ConformanceF
     /// migration, in apply order, recorded under its file stem.
     /// </summary>
     private IReadOnlyList<string> ShippedHistory() =>
-        [
-            .. SchemaMigrations
-                .Discover(Assembly.Load(ProviderSqlResources.ProviderAssemblyName(Fixture.DialectToken)))
-                .Select(migration => migration.Name),
-        ];
+        [.. SchemaMigrations.Discover(ProviderSqlResources.ProviderAssembly(Fixture.DialectToken)).Select(migration => migration.Name)];
 }

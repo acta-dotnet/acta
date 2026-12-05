@@ -1,3 +1,4 @@
+using Acta.Tests.Conformance.Sql;
 using Xunit;
 
 namespace Acta.Tests.Storage;
@@ -29,28 +30,24 @@ public class SqlStatementSplitterTests
     }
 
     [Fact]
-    public void Splits_every_embedded_inline_postgres_sql_resource_into_non_empty_statements()
+    public void Splits_every_inline_postgres_sql_file_into_non_empty_statements()
     {
-        var assembly = typeof(DbSession).Assembly;
-        var resources = assembly
-            .GetManifestResourceNames()
-            .Where(name => name.EndsWith(".pg.sql", StringComparison.Ordinal) && !name.Contains(".routine.", StringComparison.Ordinal))
+        var files = ProviderSqlResources
+            .Enumerate("pg")
+            .Where(file => !file.LogicalPath.Contains(".routine.", StringComparison.Ordinal))
             .ToList();
 
-        Assert.NotEmpty(resources);
+        Assert.NotEmpty(files);
 
-        foreach (var name in resources)
+        foreach (var (_, sql) in files)
         {
-            using var stream = assembly.GetManifestResourceStream(name);
-            Assert.NotNull(stream);
-            using var reader = new StreamReader(stream!);
-            var statements = SqlStatementSplitter.Split(reader.ReadToEnd());
+            var statements = SqlStatementSplitter.Split(sql);
             Assert.NotEmpty(statements);
             Assert.All(statements, s => Assert.False(string.IsNullOrWhiteSpace(s)));
         }
 
         // Known multi-statement and single-statement operations split as expected.
-        var catalog = new SqlResourceCatalog("pg", "acta");
+        var catalog = ProviderSqlResources.Catalog("pg", "acta");
         Assert.Equal(6, SqlStatementSplitter.Split(catalog.Load("CancelDefinitionJobs")).Count);
         Assert.Equal(2, SqlStatementSplitter.Split(catalog.Load("ClaimOutbox")).Count);
         Assert.Single(SqlStatementSplitter.Split(catalog.Load("MarkDeadWorkers")));

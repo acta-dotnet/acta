@@ -70,14 +70,6 @@
     <InternalsVisibleTo Include="Acta.Tests.EntityFrameworkCore" />
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- Every dialect's inline SQL beside its operation; the catalog selects one dialect by the X.<token>.sql
-         suffix. Routine and operator-view bodies reach a database only inside a migration, so none is embedded. -->
-    <EmbeddedResource Include="Operations/**/*.sql" Exclude="$(DefaultItemExcludes);Operations/**/*.routine.*.sql">
-      <LogicalName>$(AssemblyName).$([MSBuild]::ValueOrDefault('%(RelativeDir)', '').Replace('\', '.').Replace('/', '.'))%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
-  </ItemGroup>
-
   <!-- Packing without the generator assembly would ship a package whose [Job] source generation
        and ACTA analyzers silently never run; a build may proceed, a package must not. -->
   <Target Name="RequireGeneratorForPack" BeforeTargets="GenerateNuspec;Pack">

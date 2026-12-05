@@ -1,5 +1,6 @@
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Schema;
+using Acta.Tests.Conformance.Sql;
 using Acta.Tests.Conformance.Testing;
 using Xunit;
 
@@ -54,7 +55,7 @@ public sealed class GetOutboxTableSpec : IntegrationSpec<ConformanceFixture>
         {
             await using var connection = await Fixture.OpenConnectionAsync(probe.ConnectionString, ct);
             await using var tx = await connection.BeginTransactionAsync(ct);
-            var sql = new SqlResourceCatalog(Fixture.DialectToken, OutboxSchema(probe), Table);
+            var sql = ProviderSqlResources.Catalog(Fixture.DialectToken, OutboxSchema(probe), Table);
             return await new GetOutboxTableHandler(connection, sql, TimeoutSeconds).HandleAsync(new GetOutboxTableQuery(tx), ct);
         });
 

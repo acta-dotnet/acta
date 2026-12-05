@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Acta.Sqlite;
+using Acta.Tests.Conformance.Sql;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
@@ -102,7 +103,7 @@ public sealed class SqliteNullCatchAllTests
     {
         const string namespaceFilter =
             "e.namespace_id = (SELECT n.namespace_id FROM main.acta_namespaces n WHERE n.namespace_name = @p_namespace_name)";
-        var sql = new SqlResourceCatalog("sqlite", "acta").Load("ListEvents");
+        var sql = ProviderSqlResources.Catalog("sqlite", "acta").Load("ListEvents");
 
         // The handler binds every filter, null when unset; only the namespace carries a value here.
         var unset = Regex.Matches(sql, @"@p_\w+").Select(m => m.Value).Distinct().Where(n => n != "@p_namespace_name");

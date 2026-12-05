@@ -1,5 +1,6 @@
 using Acta.Postgres;
 using Acta.Tests.Conformance.Postgres.Testing;
+using Acta.Tests.Conformance.Sql;
 using Acta.Tests.Conformance.Testing;
 using Npgsql;
 using Xunit;
@@ -48,7 +49,7 @@ public sealed class PgCockroachIsolationPreflightSpec : IntegrationSpec<PgConfor
         var badSession = new DbSession(
             new SqlProviderOptions { ConnectionString = serializable, Schema = Schema.SchemaName },
             dialect,
-            new SqlResourceCatalog(dialect.DialectToken, Schema.SchemaName)
+            ProviderSqlResources.Catalog(dialect.DialectToken, Schema.SchemaName)
         );
         var openError = await Assert.ThrowsAsync<InvalidOperationException>(() => badSession.OpenConnectionAsync(ct));
         Assert.Contains("transaction_isolation", openError.Message, StringComparison.Ordinal);
@@ -58,7 +59,7 @@ public sealed class PgCockroachIsolationPreflightSpec : IntegrationSpec<PgConfor
         var outboxSession = new DbSession(
             new SqlProviderOptions { ConnectionString = serializable, Schema = Schema.SchemaName },
             outboxDialect,
-            new SqlResourceCatalog(outboxDialect.DialectToken, Schema.SchemaName)
+            ProviderSqlResources.Catalog(outboxDialect.DialectToken, Schema.SchemaName)
         );
         await using (await outboxSession.OpenConnectionAsync(ct)) { }
 
@@ -67,7 +68,7 @@ public sealed class PgCockroachIsolationPreflightSpec : IntegrationSpec<PgConfor
         var goodSession = new DbSession(
             new SqlProviderOptions { ConnectionString = Schema.ConnectionString, Schema = Schema.SchemaName },
             dialect,
-            new SqlResourceCatalog(dialect.DialectToken, Schema.SchemaName)
+            ProviderSqlResources.Catalog(dialect.DialectToken, Schema.SchemaName)
         );
         await using (await goodSession.OpenConnectionAsync(ct)) { }
         await using (await goodSession.OpenConnectionAsync(ct)) { }

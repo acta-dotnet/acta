@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Reflection;
 
 namespace Acta;
 
@@ -15,6 +16,8 @@ internal class OutboxSourceDialect(ISqlDialect inner) : ISqlDialect
     public DbProvider Provider => inner.Provider;
 
     public string DialectToken => inner.DialectToken;
+
+    public Assembly ProviderAssembly => inner.ProviderAssembly;
 
     public bool ResultSetIsLast => true;
 

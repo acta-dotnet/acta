@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using Acta.Tests.Conformance.Contracts;
@@ -28,7 +27,7 @@ public sealed class MigrationContentHashSpec : IntegrationSpec<ConformanceFixtur
         var provider = ProviderSqlResources.ProviderAssemblyName(Fixture.DialectToken);
         var migrations = Path.Combine(IntegrationConfig.FindRepoRoot(), "src", provider, "Migrations");
         var expected = SchemaMigrations
-            .Discover(Assembly.Load(provider))
+            .Discover(ProviderSqlResources.ProviderAssembly(Fixture.DialectToken))
             .Select(m => (m.Name, HashOfFile(Path.Combine(migrations, m.Name + ".sql"))));
 
         await using var connection = await Fixture.OpenConnectionAsync(Schema.ConnectionString, ct);

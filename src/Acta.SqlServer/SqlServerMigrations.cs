@@ -37,6 +37,7 @@ public static class SqlServerMigrations
         return await SchemaMigrations.ApplyOutboxAsync(
             connection,
             SqlServerSchemaMigrator.DialectToken,
+            SqlServerSchemaMigrator.ProviderAssembly,
             table,
             schema,
             script,

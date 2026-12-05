@@ -35,7 +35,7 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
 
     private const int OpenAttempts = 60;
 
-    private static readonly Assembly ProviderAssembly = typeof(SqlServerSchemaMigrator).Assembly;
+    internal static readonly Assembly ProviderAssembly = typeof(SqlServerSchemaMigrator).Assembly;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(500);
 
     protected override Assembly DriverAssembly => typeof(SqlConnection).Assembly;

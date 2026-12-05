@@ -1,5 +1,6 @@
 using Acta.Postgres;
 using Acta.SqlServer;
+using Acta.Tests.Conformance.Sql;
 using Xunit;
 
 namespace Acta.Tests.Outbox;
@@ -14,9 +15,9 @@ namespace Acta.Tests.Outbox;
 /// </summary>
 public sealed class OutboxSchemaQualificationTests
 {
-    private static SqlResourceCatalog Pg(string? schema) => new("pg", schema, "acta_outbox");
+    private static SqlResourceCatalog Pg(string? schema) => ProviderSqlResources.Catalog("pg", schema, "acta_outbox");
 
-    private static SqlResourceCatalog Mssql(string? schema) => new("mssql", schema, "acta_outbox");
+    private static SqlResourceCatalog Mssql(string? schema) => ProviderSqlResources.Catalog("mssql", schema, "acta_outbox");
 
     private static string Claim(SqlResourceCatalog catalog) => catalog.Load("ClaimOutbox");
 

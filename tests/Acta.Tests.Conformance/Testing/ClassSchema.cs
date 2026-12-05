@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
-using System.Reflection;
 using Acta.Tests.Conformance.Sql;
 
 namespace Acta.Tests.Conformance.Testing;
@@ -23,7 +22,7 @@ internal sealed class ClassSchema(string schemaName, string connectionString) : 
 
     /// <summary>The datetime stamp of the provider's baseline migration: the digits between the <c>M</c> and the underscore of its name.</summary>
     private static string BaselineStamp(string dialectToken) =>
-        SchemaMigrations.Discover(Assembly.Load(ProviderSqlResources.ProviderAssemblyName(dialectToken)))[0].Name[1..15];
+        SchemaMigrations.Discover(ProviderSqlResources.ProviderAssembly(dialectToken))[0].Name[1..15];
 
     /// <summary>
     /// The schema of <paramref name="spec"/>, beside <paramref name="shared"/>, with its ledger registered. On SQLite it is

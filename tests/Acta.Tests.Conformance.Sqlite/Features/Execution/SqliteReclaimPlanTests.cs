@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Acta.Tests.Conformance.Operations.Execution;
+using Acta.Tests.Conformance.Sql;
 using Acta.Tests.Conformance.Sqlite.Testing;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Data.Sqlite;
@@ -97,7 +98,7 @@ public sealed class SqliteReclaimPlanTests : ClaimSkewTestBase
 
     private static IEnumerable<string> Statements()
     {
-        var sql = new SqlResourceCatalog("sqlite", IntegrationConfig.TestSchemaName).Load("ReclaimStuckJobs");
+        var sql = ProviderSqlResources.Catalog("sqlite", IntegrationConfig.TestSchemaName).Load("ReclaimStuckJobs");
 
         // A statement ends at a semicolon that ends its line; a comment may carry one mid-line.
         return Regex.Split(sql, @";[ \t]*\r?\n").Select(StripLeadingComments).Where(s => s.Length > 0);

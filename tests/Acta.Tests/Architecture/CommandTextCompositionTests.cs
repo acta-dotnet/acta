@@ -32,7 +32,7 @@ public sealed class CommandTextCompositionTests
 {
     /// <summary>
     /// Methods that return embedded SQL. <c>SqlResourceCatalog.Load</c> reads a <c>.sql</c> file compiled
-    /// into <c>Acta</c>, so its result is authored text with no runtime component beyond the
+    /// into a provider assembly, so its result is authored text with no runtime component beyond the
     /// substitution tokens the catalog renders - and those are the validated identifiers pinned by the
     /// second test below.
     /// </summary>

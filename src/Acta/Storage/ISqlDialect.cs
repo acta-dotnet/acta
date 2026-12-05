@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Reflection;
 
 namespace Acta;
 
@@ -12,6 +13,9 @@ internal interface ISqlDialect
 
     /// <summary>Filename dialect token for SQL resource resolution (e.g. <c>mssql</c>, <c>pg</c>).</summary>
     string DialectToken { get; }
+
+    /// <summary>The assembly that embeds this dialect's SQL: the dialect's own, unless it wraps another's.</summary>
+    Assembly ProviderAssembly => GetType().Assembly;
 
     /// <summary>
     /// Whether an inline command's result rows come from the LAST result set. SQLite and external

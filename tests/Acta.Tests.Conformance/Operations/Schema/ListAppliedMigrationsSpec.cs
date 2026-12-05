@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Schema;
+using Acta.Tests.Conformance.Sql;
 using Acta.Tests.Conformance.Testing;
 using Xunit;
 
@@ -27,7 +28,7 @@ public sealed class ListAppliedMigrationsSpec : IntegrationSpec<ConformanceFixtu
         var ct = TestContext.Current.CancellationToken;
         List<string> recorded = ["M20260101000000_init", "M20260102000000_add_widgets"];
         await using var probe = await Fixture.CreateHistoryProbeAsync(recorded);
-        var sql = new SqlResourceCatalog(Fixture.DialectToken, probe.SchemaName);
+        var sql = ProviderSqlResources.Catalog(Fixture.DialectToken, probe.SchemaName);
         await using var connection = await Fixture.OpenConnectionAsync(probe.ConnectionString, ct);
 
         var history = await new ListAppliedMigrationsHandler(connection, sql, TimeoutSeconds).HandleAsync(
@@ -43,7 +44,7 @@ public sealed class ListAppliedMigrationsSpec : IntegrationSpec<ConformanceFixtu
     {
         var ct = TestContext.Current.CancellationToken;
         await using var probe = await Fixture.CreateHistoryProbeAsync(history: null);
-        var sql = new SqlResourceCatalog(Fixture.DialectToken, probe.SchemaName);
+        var sql = ProviderSqlResources.Catalog(Fixture.DialectToken, probe.SchemaName);
 
         await Fixture.RunInMigrationTransactionAsync(
             probe.ConnectionString,
@@ -68,7 +69,7 @@ public sealed class ListAppliedMigrationsSpec : IntegrationSpec<ConformanceFixtu
     {
         var ct = TestContext.Current.CancellationToken;
         await using var probe = await Fixture.CreateHistoryProbeAsync(history: null);
-        var sql = new SqlResourceCatalog(Fixture.DialectToken, probe.SchemaName);
+        var sql = ProviderSqlResources.Catalog(Fixture.DialectToken, probe.SchemaName);
         await using var connection = await Fixture.OpenConnectionAsync(probe.ConnectionString, ct);
 
         await Assert.ThrowsAnyAsync<DbException>(() =>

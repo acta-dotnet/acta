@@ -74,7 +74,7 @@ internal static class CockroachSchemaLock
     {
         var outbox = new SchemaOperations(
             conn,
-            new SqlResourceCatalog(PostgresSchemaMigrator.DialectToken, schema, table),
+            PostgresSchemaMigrator.CreateCatalog(schema, table),
             SchemaMigrations.CommandTimeoutSeconds
         );
         var state = await outbox.GetOutboxTableAsync(transaction: null, ct);
@@ -225,7 +225,7 @@ internal static class CockroachSchemaLock
             applied = (
                 await new SchemaOperations(
                     conn,
-                    new SqlResourceCatalog(PostgresSchemaMigrator.DialectToken, schema),
+                    PostgresSchemaMigrator.CreateCatalog(schema),
                     SchemaMigrations.CommandTimeoutSeconds
                 ).ListAppliedMigrationsAsync(transaction: null, ct)
             ).Names;

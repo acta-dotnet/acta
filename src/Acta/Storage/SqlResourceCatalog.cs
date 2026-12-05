@@ -1,14 +1,15 @@
 using System.Collections.Concurrent;
+using System.IO.Compression;
 using System.Reflection;
 
 namespace Acta;
 
 /// <summary>
-/// Catalog of one dialect's inline SQL, embedded in <c>Acta</c> as <c>X.{dialect}.sql</c> beside its operation and addressed
-/// by file stem, unique per dialect, so a caller names <c>GetOverview</c> and never its folder. Ordered DDL migrations are not
-/// catalog resources and stay in the provider under <c>Migrations/</c>; routine and operator-view sources are not either,
-/// because their bodies reach a database only inside a migration. Lookups never fall back across dialects; loading a stem with
-/// no file throws. Rendered text substitutes <c>{{schema}}</c> and its lock keys (<see cref="SchemaQualifier"/>) and
+/// Catalog of one dialect's inline SQL: the <c>X.{dialect}.sql</c> files beside their operations in <c>Acta</c>, which the
+/// dialect's provider assembly embeds. A file is addressed by its stem, unique per dialect, so a caller names
+/// <c>GetOverview</c> and never its folder. Migrations are not catalog resources; routine and view sources are not embedded,
+/// because their bodies reach a database only inside a migration. Lookups never fall back across dialects; loading a stem
+/// with no file throws. Rendered text substitutes <c>{{schema}}</c> and its lock keys (<see cref="SchemaQualifier"/>) and
 /// <c>{{now}}</c> (SQLite's epoch-milliseconds instant), cached per resource for the process lifetime.
 /// </summary>
 internal sealed class SqlResourceCatalog
@@ -20,11 +21,7 @@ internal sealed class SqlResourceCatalog
     private readonly Dictionary<string, string> _resources = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _rendered = new(StringComparer.Ordinal);
 
-    public SqlResourceCatalog(string dialect, string? schema, string? table = null)
-        : this(typeof(SqlResourceCatalog).Assembly, dialect, schema, table) { }
-
-    /// <summary>A catalog over another assembly's <c>X.{dialect}.sql</c> resources, for test fixtures.</summary>
-    internal SqlResourceCatalog(Assembly assembly, string dialect, string? schema, string? table = null)
+    public SqlResourceCatalog(Assembly assembly, string dialect, string? schema, string? table = null)
     {
         _assembly = assembly;
         _dialect = dialect;
@@ -62,7 +59,7 @@ internal sealed class SqlResourceCatalog
         }
 
         using var stream = _assembly.GetManifestResourceStream(resource)!;
-        using var reader = new StreamReader(stream);
+        using var reader = new StreamReader(new DeflateStream(stream, CompressionMode.Decompress));
         // {{table}} and {{table_ref}} are substituted only for an outbox catalog, the relay source's or the
         // outbox install's, whose commands target a producer-owned table whose name is configurable; ledger
         // resources never use them. {{table_ref}} is the DML table reference: schema-qualified when a schema override is

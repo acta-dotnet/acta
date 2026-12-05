@@ -81,6 +81,7 @@ public static class PostgresMigrations
                     SchemaMigrations.ApplyOutboxAsync(
                         connection,
                         PostgresSchemaMigrator.DialectToken,
+                        PostgresSchemaMigrator.ProviderAssembly,
                         table,
                         effectiveSchema,
                         effectiveScript,
@@ -136,7 +137,7 @@ public static class PostgresMigrations
         if (server == PostgresServer.YugabyteDb && hosts.Length > 1)
         {
             var tableRef = OutboxIdentifier.Qualify(table, convergeSchema);
-            var catalog = new SqlResourceCatalog(PostgresSchemaMigrator.DialectToken, convergeSchema, table);
+            var catalog = PostgresSchemaMigrator.CreateCatalog(convergeSchema, table);
             await YugabyteCatalogConvergence.WaitForClusterAsync(
                 connectionString,
                 hosts,
@@ -178,7 +179,7 @@ public static class PostgresMigrations
             // An already-complete outbox in a custom search_path schema needs no DDL; only refuse when repair would run.
             var probe = new SchemaOperations(
                 conn,
-                new SqlResourceCatalog(PostgresSchemaMigrator.DialectToken, schema: null, table),
+                PostgresSchemaMigrator.CreateCatalog(schema: null, table),
                 SchemaMigrations.CommandTimeoutSeconds
             );
             if ((await probe.GetOutboxTableAsync(transaction: null, ct)).IsComplete)

@@ -33,8 +33,8 @@ public sealed class SqlCommandCatalogTests
     [InlineData("mssql")]
     public void Server_ledgers_install_their_routines_and_sqlite_runs_the_same_commands_inline(string dialect)
     {
-        var catalog = new SqlResourceCatalog(dialect, "acta");
-        var sqlite = new SqlResourceCatalog("sqlite", "acta");
+        var catalog = ProviderSqlResources.Catalog(dialect, "acta");
+        var sqlite = ProviderSqlResources.Catalog("sqlite", "acta");
         var routines = ProviderSqlResources
             .Enumerate(dialect)
             .Where(r => r.LogicalPath.Contains(".routine.", StringComparison.Ordinal))
@@ -60,7 +60,7 @@ public sealed class SqlCommandCatalogTests
     [Fact]
     public void A_missing_command_fails_without_a_fallback()
     {
-        var catalog = new SqlResourceCatalog("sqlite", "acta");
+        var catalog = ProviderSqlResources.Catalog("sqlite", "acta");
         var error = Assert.Throws<InvalidOperationException>(() => catalog.Load("Missing"));
         Assert.Contains("has no file for 'Missing'", error.Message);
     }

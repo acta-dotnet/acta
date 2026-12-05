@@ -53,6 +53,49 @@
     </ItemGroup>
   </Target>
 
+  <!-- A DeflatedResource item is embedded deflated under its LogicalName, and its reader inflates it.
+       AssignTargetPaths is the first target to read EmbeddedResource. -->
+  <PropertyGroup>
+    <_DeflatedDir>$([MSBuild]::NormalizeDirectory('$(ProjectDir)', '$(IntermediateOutputPath)', 'deflated'))</_DeflatedDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <UpToDateCheckInput Include="@(DeflatedResource)" />
+  </ItemGroup>
+  <UsingTask TaskName="DeflateFiles" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <DestinationFolder ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO.Compression" />
+      <Code Type="Fragment" Language="cs">
+        <![CDATA[
+        Directory.CreateDirectory(DestinationFolder);
+        foreach (var file in Files)
+        {
+            var destination = Path.Combine(DestinationFolder, file.GetMetadata("LogicalName") + ".deflate");
+            using (var input = File.OpenRead(file.GetMetadata("FullPath")))
+            using (var deflate = new DeflateStream(File.Create(destination), CompressionLevel.Optimal))
+                input.CopyTo(deflate);
+        }
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+  <Target
+    Name="DeflateResources"
+    BeforeTargets="AssignTargetPaths"
+    Condition="'@(DeflatedResource)' != ''"
+    Inputs="@(DeflatedResource);$(MSBuildThisFileFullPath)"
+    Outputs="@(DeflatedResource->'$(_DeflatedDir)%(LogicalName).deflate')"
+  >
+    <DeflateFiles Files="@(DeflatedResource)" DestinationFolder="$(_DeflatedDir)" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(_DeflatedDir)%(DeflatedResource.LogicalName).deflate" LogicalName="%(DeflatedResource.LogicalName)" />
+      <FileWrites Include="$(_DeflatedDir)%(DeflatedResource.LogicalName).deflate" />
+    </ItemGroup>
+  </Target>
+
   <!-- A package's XML documentation describes only what its consumer can call: the public and
        protected members of its public types. An agent reading the packed file would otherwise learn
        internal APIs it cannot reach. The build output keeps every member, for the project references

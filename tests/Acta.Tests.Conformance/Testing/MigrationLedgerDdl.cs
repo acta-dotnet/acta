@@ -15,5 +15,5 @@ internal static class MigrationLedgerDdl
     /// for <paramref name="schemaName"/> under the provider selected by <paramref name="dialectToken"/>.
     /// </summary>
     public static string For(string dialectToken, string schemaName) =>
-        new SqlResourceCatalog(dialectToken, schemaName).Load("EnsureMigrations");
+        ProviderSqlResources.Catalog(dialectToken, schemaName).Load("EnsureMigrations");
 }

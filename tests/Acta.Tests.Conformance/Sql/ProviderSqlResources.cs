@@ -1,3 +1,4 @@
+using System.Reflection;
 using Acta.Tests.Conformance.Testing;
 
 namespace Acta.Tests.Conformance.Sql;
@@ -45,6 +46,12 @@ internal static class ProviderSqlResources
             "mssql" => "Acta.SqlServer",
             _ => throw new InvalidOperationException($"No provider package known for dialect token '{dialectToken}'."),
         };
+
+    public static Assembly ProviderAssembly(string dialectToken) => Assembly.Load(ProviderAssemblyName(dialectToken));
+
+    /// <summary>The dialect's catalog as its provider builds it.</summary>
+    public static SqlResourceCatalog Catalog(string dialectToken, string? schema, string? table = null) =>
+        new(ProviderAssembly(dialectToken), dialectToken, schema, table);
 
     // In ordinal path order, so a failure list reads the same on every machine.
     private static IEnumerable<(string Path, string Logical)> Files(string project, string folder, string pattern) =>

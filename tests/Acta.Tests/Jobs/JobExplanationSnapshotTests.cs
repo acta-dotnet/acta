@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Acta.Tests.Conformance.Sql;
 using Xunit;
 
 namespace Acta.Tests.Jobs;
@@ -16,7 +17,7 @@ public sealed partial class JobExplanationSnapshotTests
     [InlineData("mssql")]
     public void The_explain_read_is_one_statement(string dialect)
     {
-        var sql = new SqlResourceCatalog(dialect, "acta").Load("ExplainJob");
+        var sql = ProviderSqlResources.Catalog(dialect, "acta").Load("ExplainJob");
 
         var code = LineComment().Replace(BlockComment().Replace(sql, ""), "");
 

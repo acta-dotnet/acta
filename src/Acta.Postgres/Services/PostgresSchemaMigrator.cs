@@ -21,7 +21,10 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
     internal const int CertifiedDriverMajor = 10;
 
     internal const string DialectToken = "pg";
-    private static readonly Assembly ProviderAssembly = typeof(PostgresSchemaMigrator).Assembly;
+    internal static readonly Assembly ProviderAssembly = typeof(PostgresSchemaMigrator).Assembly;
+
+    internal static SqlResourceCatalog CreateCatalog(string? schema, string? table = null) =>
+        new(ProviderAssembly, DialectToken, schema, table);
 
     private readonly int _retryAttempts = options.DeadlockRetryAttempts;
 
@@ -105,7 +108,8 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
 
         if (server == PostgresServer.YugabyteDb && hosts.Length > 1)
         {
-            var expectedMigration = applied.Count > 0 ? applied[^1] : SchemaMigrations.Discover(ProviderAssembly)[^1].Name;
+            var expectedMigration = applied.Count > 0 ? applied[^1] : shipped[^1].Name;
+            var catalog = CreateCatalog(schema);
             await YugabyteCatalogConvergence.WaitForClusterAsync(
                 connectionString,
                 hosts,
@@ -121,11 +125,10 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
                     }
 
                     var names = (
-                        await new SchemaOperations(
-                            peerConn,
-                            new SqlResourceCatalog(DialectToken, schema),
-                            commandTimeoutSeconds
-                        ).ListAppliedMigrationsAsync(transaction: null, token)
+                        await new SchemaOperations(peerConn, catalog, commandTimeoutSeconds).ListAppliedMigrationsAsync(
+                            transaction: null,
+                            token
+                        )
                     ).Names;
                     return names.Contains(expectedMigration);
                 },

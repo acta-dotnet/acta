@@ -89,6 +89,7 @@ internal static class ActaProviderRegistration
         services.AddSingleton<TDialect>();
         services.AddSingleton<ISqlDialect>(static sp => sp.GetRequiredService<TDialect>());
         services.AddSingleton(static sp => new SqlResourceCatalog(
+            sp.GetRequiredService<ISqlDialect>().ProviderAssembly,
             sp.GetRequiredService<ISqlDialect>().DialectToken,
             sp.GetRequiredService<SqlProviderOptions>().Schema
         ));

@@ -35,6 +35,7 @@ public static class SqliteMigrations
         return await SchemaMigrations.ApplyOutboxAsync(
             connection,
             SqliteSchemaMigrator.DialectToken,
+            SqliteSchemaMigrator.ProviderAssembly,
             table,
             schema: null,
             script,

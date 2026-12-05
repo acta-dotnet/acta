@@ -103,7 +103,7 @@ public static class ActaServiceCollectionExtensions
 
         services.AddSingleton<IDbSession, NoLedgerSession>();
         services.AddSingleton(new SqlProviderOptions());
-        services.AddSingleton(new SqlResourceCatalog("none", schema: null));
+        services.AddSingleton(new SqlResourceCatalog(typeof(SqlResourceCatalog).Assembly, "none", schema: null));
     }
 
     /// <summary>Options and their validation, the wake transport, recovery, and the payload serializers.</summary>

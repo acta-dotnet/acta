@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.IO.Compression;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -32,7 +33,7 @@ internal static partial class SchemaMigrations
     )
     {
         var migrations = Discover(providerAssembly);
-        var schema = Operations(conn, schemaName, dialectToken);
+        var schema = Operations(conn, schemaName, dialectToken, providerAssembly);
 
         // Disposing the uncommitted transaction rolls it back. SqlClient skips one the server already ended, a deadlock
         // victim's or a killed session's, where an explicit rollback would throw over the error that ended it.
@@ -84,7 +85,9 @@ internal static partial class SchemaMigrations
         IReadOnlySet<string> applied;
         try
         {
-            applied = (await Operations(conn, schemaName, dialectToken).ListAppliedMigrationsAsync(transaction: null, ct)).Names;
+            applied = (
+                await Operations(conn, schemaName, dialectToken, providerAssembly).ListAppliedMigrationsAsync(transaction: null, ct)
+            ).Names;
         }
         catch (DbException ex)
         {
@@ -106,7 +109,7 @@ internal static partial class SchemaMigrations
         CancellationToken ct
     )
     {
-        await Operations(conn, schemaName, dialectToken).DropSchemaAsync(ct);
+        await Operations(conn, schemaName, dialectToken, providerAssembly).DropSchemaAsync(ct);
         await ApplyAsync(conn, schemaName, dialectToken, providerAssembly, install, ct);
     }
 
@@ -118,6 +121,7 @@ internal static partial class SchemaMigrations
     public static async Task<bool> ApplyOutboxAsync(
         DbConnection conn,
         string dialectToken,
+        Assembly providerAssembly,
         string table,
         string? schema,
         string script,
@@ -126,7 +130,11 @@ internal static partial class SchemaMigrations
         Func<Exception, bool>? isTransientPostCommitRead = null
     )
     {
-        var outbox = new SchemaOperations(conn, new SqlResourceCatalog(dialectToken, schema, table), CommandTimeoutSeconds);
+        var outbox = new SchemaOperations(
+            conn,
+            new SqlResourceCatalog(providerAssembly, dialectToken, schema, table),
+            CommandTimeoutSeconds
+        );
         var tx = await BeginInstallAsync(conn, install, ct);
         try
         {
@@ -295,7 +303,7 @@ internal static partial class SchemaMigrations
             }
 
             using var stream = assembly.GetManifestResourceStream(resource)!;
-            using var reader = new StreamReader(stream);
+            using var reader = new StreamReader(new DeflateStream(stream, CompressionMode.Decompress));
             found.Add(new SchemaMigration(resource[prefix.Length..^".sql".Length], reader.ReadToEnd()));
         }
 
@@ -325,8 +333,8 @@ internal static partial class SchemaMigrations
             );
     }
 
-    private static SchemaOperations Operations(DbConnection conn, string schemaName, string dialectToken) =>
-        new(conn, new SqlResourceCatalog(dialectToken, schemaName), CommandTimeoutSeconds);
+    private static SchemaOperations Operations(DbConnection conn, string schemaName, string dialectToken, Assembly providerAssembly) =>
+        new(conn, new SqlResourceCatalog(providerAssembly, dialectToken, schemaName), CommandTimeoutSeconds);
 
     /// <summary>The three ways to apply, as every refusal names them.</summary>
     internal static string HowToApply(string dialectToken) =>

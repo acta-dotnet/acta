@@ -14,6 +14,10 @@ internal sealed class OutboxSourceFactory(string connectionString, ISqlDialect d
         // schema qualifies the table and stays null when no override is given, so the SQL resolves the table through
         // the connection's default (search_path, the login's default schema, main).
         var options = new SqlProviderOptions { ConnectionString = connectionString, Schema = schema ?? defaultSchema };
-        return new DbSession(options, dialect, new SqlResourceCatalog(dialect.DialectToken, schema, table ?? "acta_outbox"));
+        return new DbSession(
+            options,
+            dialect,
+            new SqlResourceCatalog(dialect.ProviderAssembly, dialect.DialectToken, schema, table ?? "acta_outbox")
+        );
     }
 }

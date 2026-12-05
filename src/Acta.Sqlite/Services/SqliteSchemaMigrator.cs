@@ -45,7 +45,7 @@ internal sealed class SqliteSchemaMigrator(SqlProviderOptions options, ILogger<S
             AND NOT EXISTS (SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = '{{schema}}_migrations')
         """;
 
-    private static readonly Assembly ProviderAssembly = typeof(SqliteSchemaMigrator).Assembly;
+    internal static readonly Assembly ProviderAssembly = typeof(SqliteSchemaMigrator).Assembly;
 
     protected override Assembly DriverAssembly => typeof(SqliteConnection).Assembly;
 

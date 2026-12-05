@@ -34,7 +34,7 @@
     <ProjectReference Include="..\..\src\Acta.Redis\Acta.Redis.csproj" />
     <!-- The gates over every shipped assembly load this one too, so EF Core reaches this project and no other but its own tests. -->
     <ProjectReference Include="..\..\src\Acta.EntityFrameworkCore\Acta.EntityFrameworkCore.csproj" />
-    <!-- All three SQL providers: the provider-resource parity gate compares their embedded inventories. -->
+    <!-- All three SQL providers: the dialect gates read each one's SQL, on disk and as the provider embeds it. -->
     <ProjectReference Include="..\..\src\Acta.Postgres\Acta.Postgres.csproj" />
     <ProjectReference Include="..\..\src\Acta.SqlServer\Acta.SqlServer.csproj" />
     <ProjectReference Include="..\..\src\Acta.Sqlite\Acta.Sqlite.csproj" />
@@ -45,20 +45,25 @@
   <ItemGroup>
     <!-- Fabricated two-migration chain: logical names mimic a provider assembly's layout so
          SchemaMigrations.Discover resolves this test assembly as a provider (the real providers ship
-         only a baseline, so the multi-migration path is untestable there). -->
-    <EmbeddedResource
+         only a baseline, so the multi-migration path is untestable there). The runner takes its
+         bootstrap SQL from the provider it is given, so this one embeds SQLite's. -->
+    <DeflatedResource
       Include="Fixtures\MigrationChain\M20260101000000_init.sql"
       LogicalName="Acta.Tests.Migrations.M20260101000000_init.sql"
     />
-    <EmbeddedResource
+    <DeflatedResource
       Include="Fixtures\MigrationChain\M20260102000000_add_widgets.sql"
       LogicalName="Acta.Tests.Migrations.M20260102000000_add_widgets.sql"
+    />
+    <DeflatedResource
+      Include="..\..\src\Acta\Operations\Schema\**\*.sqlite.sql"
+      LogicalName="Acta.Tests.Operations.Schema.%(Filename)%(Extension)"
     />
   </ItemGroup>
   <ItemGroup>
     <!-- Two files with one stem under a made-up "twice" dialect, which only the duplicate-stem test reads. -->
-    <EmbeddedResource Include="Fixtures\Catalog\A\Twice.twice.sql" LogicalName="Acta.Tests.Fixtures.Catalog.A.Twice.twice.sql" />
-    <EmbeddedResource Include="Fixtures\Catalog\B\Twice.twice.sql" LogicalName="Acta.Tests.Fixtures.Catalog.B.Twice.twice.sql" />
+    <DeflatedResource Include="Fixtures\Catalog\A\Twice.twice.sql" LogicalName="Acta.Tests.Fixtures.Catalog.A.Twice.twice.sql" />
+    <DeflatedResource Include="Fixtures\Catalog\B\Twice.twice.sql" LogicalName="Acta.Tests.Fixtures.Catalog.B.Twice.twice.sql" />
   </ItemGroup>
 
   <!-- The OpenAPI package's XML-comment generator keeps only public types and writes a cref as its C# signature, so
