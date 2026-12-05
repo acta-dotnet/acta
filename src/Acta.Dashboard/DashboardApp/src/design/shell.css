@@ -32,7 +32,7 @@ nav.side {
 
 .side-scope { margin-bottom: 14px; }
 .side-scope .dropdown { display: block; font-size: var(--text-sm); white-space: nowrap; }
-.side-scope .dropdown + .dropdown { margin-top: 6px; }
+.side-scope .ledger-selector + .dropdown { margin-top: 6px; }
 /* The colour alone: the caret is a background image. */
 .side-scope .dropdown .trigger {
   width: 100%;
@@ -119,7 +119,8 @@ nav.side {
   nav.side.rail { width: 64px; }
   nav.side.rail .nav-label,
   nav.side.rail .nav-group-label,
-  nav.side.rail .side-scope { display: none; }
+  /* The namespace filter goes with the labels; the Ledger Selector stays, as its state alone. */
+  nav.side.rail .side-scope > .dropdown { display: none; }
   nav.side.rail .brand { justify-content: center; padding: 6px 0 20px; }
   nav.side.rail .side-scroll a { justify-content: center; padding: 0; }
   /* The expand control stacks above the Appearance dot. */

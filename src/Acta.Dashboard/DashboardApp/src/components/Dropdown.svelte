@@ -14,21 +14,25 @@
   // Short enum filters should keep using a native <select> - this is for the long, data-driven lists
   // (namespaces, job names). ZonePicker stays its own component: it lazy-loads the tzdb and does
   // zone-specific matching, which is not worth generalising into here.
-  // `note` is a second column beside the label, in `tone` when it has one.
-  type Option = { value: string; label: string; note?: string; tone?: string };
+  // `group` is a heading drawn above the first option that carries it, and `search` is more text the filter matches.
+  type Option = { value: string; label: string; group?: string; search?: string };
 
   let {
     options = [],
     value = $bindable(''),
+    open = $bindable(false),
     label,
     placeholder = '',
     disabled = false,
     onchange = undefined,
     onopen = undefined,
-    footer = undefined,
+    face = undefined,
+    row = undefined,
   }: {
     options?: Option[];
     value?: string;
+    // Whether the list is showing, for a caller that works only while it is.
+    open?: boolean;
     label: string;
     // What the control reads while its value is none of the options.
     placeholder?: string;
@@ -36,14 +40,15 @@
     onchange?: (value: string) => void;
     // Told each time the list opens, so a caller can load what only an open list shows.
     onopen?: () => void;
-    // What stands under the options, such as a link to where every option is shown together.
-    footer?: Snippet;
+    // What the control shows in place of the selected label, and what an option shows in place of its label. A face
+    // is the control's name as well, so it says what the control is where its text alone does not.
+    face?: Snippet;
+    row?: Snippet<[Option]>;
   } = $props();
 
   const uid = 'dd-' + seq++;
   const listId = uid + '-list';
 
-  let open = $state(false);
   let query = $state('');
   let rootEl: HTMLDivElement | null = $state(null);
   let triggerEl: HTMLButtonElement | null = $state(null);
@@ -54,7 +59,7 @@
   let matches = $derived(
     query.trim().length === 0
       ? options
-      : options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
+      : options.filter((o) => `${o.label} ${o.search ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
   );
   let selectedLabel = $derived(options.find((o) => o.value === value)?.label ?? placeholder);
 
@@ -144,10 +149,10 @@
     aria-haspopup="listbox"
     aria-expanded={open}
     aria-controls={listId}
-    aria-label={`${label}: ${selectedLabel}`}
+    aria-label={face ? undefined : `${label}: ${selectedLabel}`}
     title={selectedLabel}
     onclick={() => (open ? close(true) : openList())}>
-    {selectedLabel}
+    {#if face}{@render face()}{:else}{selectedLabel}{/if}
   </button>
   {#if open}
     <div class="listbox">
@@ -165,6 +170,9 @@
            while the list is open, matches or none, since the button names it as what it controls. -->
       <div id={listId} class="options" role="listbox" tabindex="-1" aria-label={label} onkeydown={onListKeyDown}>
         {#each matches as option, index (option.value)}
+          {#if option.group && option.group !== matches[index - 1]?.group}
+            <div class="group" role="presentation">{option.group}</div>
+          {/if}
           <button
             type="button"
             role="option"
@@ -173,18 +181,13 @@
             bind:this={optionEls[index]}
             aria-selected={value === option.value}
             onclick={() => choose(option.value)}>
-            {#if option.note}
-              <span class="option-label">{option.label}</span><span class="option-note {option.tone ?? ''}">{option.note}</span>
-            {:else}
-              {option.label}
-            {/if}
+            {#if row}{@render row(option)}{:else}{option.label}{/if}
           </button>
         {/each}
       </div>
       {#if matches.length === 0}
         <div class="empty">No matches</div>
       {/if}
-      {#if footer}<div class="footer">{@render footer()}</div>{/if}
     </div>
   {/if}
 </div>
@@ -235,12 +238,9 @@
     text-overflow: ellipsis;
   }
   .option:hover { background: var(--panel-subtle); }
-  .option:has(.option-note) { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
-  .option-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .option-note { flex: none; color: var(--muted); font-family: var(--font-body, inherit); font-size: var(--text-xs); font-weight: 400; }
-  .option-note.bad { color: var(--bad); }
-  .option-note.warn { color: var(--warn); }
-  .footer { margin-top: 4px; padding: 7px 8px 4px; border-top: 1px solid var(--line); }
+  /* A heading parts its options from the ones above it. */
+  .group { margin-top: 4px; padding: 9px 8px 3px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--text-micro); font-weight: 500; }
+  .group:first-child { margin-top: 0; padding-top: 4px; border-top: 0; }
   .option.selected { color: var(--accent); font-weight: 500; }
 
   .empty { padding: 7px 8px; color: var(--muted); }

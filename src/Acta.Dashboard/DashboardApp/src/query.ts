@@ -49,7 +49,10 @@ export function capabilitiesQuery() {
 /** How often Global overview asks each ledger again. */
 export const FLEET_REFETCH_MS = 30_000;
 
-// One listed ledger's capabilities, asked of it by name: what the selector's state column reads.
+/** The key of what Global overview holds of one ledger: its capabilities and its counts, read again as it polls. */
+export const fleetOverviewKey = (ledger: string | null) => ['fleet', ledger, 'overview'] as const;
+
+// One listed ledger's capabilities, asked of it by name: what the Ledger Selector reads of a ledger.
 // A ledger that is down is not asked twice in a row; the next read finds out whether it is back.
 export function ledgerCapabilitiesQuery(ledger: string) {
   return {

@@ -4706,7 +4706,7 @@ test('a host that lists several ledgers opens on Global overview, trouble first 
   await expect(page.getByRole('link', { name: 'Acta: go to Global overview' })).toHaveAttribute('href', '#/global');
   const table = page.getByRole('table');
   // us did not answer; eu has a failed job; sa refused; apac is quiet and folded under the rest.
-  await expect(table.getByRole('rowheader')).toHaveText([/^\s*us\s*$/, /^\s*eu\s*this host\s*$/, /^\s*sa\s*$/]);
+  await expect(table.getByRole('rowheader')).toHaveText([/^\s*us\s*$/, /^\s*eu\s*This host\s*$/, /^\s*sa\s*$/]);
   await expect(table.getByRole('row', { name: /^eu/ })).toContainText('Degraded');
   await expect(table.getByRole('row', { name: /^us/ })).toContainText('Unreachable It did not answer.');
   await expect(table.getByRole('row', { name: /^sa/ })).toContainText('No access It did not accept this sign-in.');
@@ -4726,6 +4726,23 @@ test('a host that lists several ledgers opens on Global overview, trouble first 
   const quiet = table.getByRole('row', { name: /^apac/ });
   await expect(quiet).toContainText('No immediate issues detected');
   await expect(quiet.getByRole('link', { name: '40' })).toHaveAttribute('href', '#/jobs?ledger=apac&status=ready');
+});
+
+test('the ledger list opens with all ledgers, then the one in trouble, and asks none that Global overview has heard from', async ({ page }) => {
+  const calls: string[] = [];
+  await openFleet(page);
+  await expect(page.getByRole('table').getByRole('row', { name: /^us/ })).toContainText('Unreachable');
+  page.on('request', (request) => {
+    if (request.url().includes('/api/v1/')) calls.push(request.url());
+  });
+
+  await page.getByRole('button', { name: 'Ledger: All ledgers' }).click();
+  const list = page.getByRole('listbox');
+  // us did not answer, so it is first under its own heading; the rest keep the host's order.
+  await expect(list.getByRole('option')).toHaveText([/All ledgers/, /us\s*Unreachable/, /eu\s*This host\s*mock/, /apac\s*mock/, /sa\s*No access/]);
+  await expect(list.locator('.group')).toHaveText(['Needs attention', 'Ledgers']);
+  await expect(list.getByRole('option', { name: /All ledgers/ })).toHaveAttribute('aria-selected', 'true');
+  expect(calls.filter((url) => url.includes('/capabilities'))).toEqual([]);
 });
 
 test('opening a ledger loads the page on it, and every call after names it', async ({ page }) => {

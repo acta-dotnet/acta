@@ -18,6 +18,7 @@
     'chevron-left': 'm9.5 3.5-4 4 4 4',
     'chevron-right': 'm5.5 3.5 4 4-4 4',
     'chevrons-left': 'm7 3.5-4 4 4 4m5-8-4 4 4 4',
+    'chevrons-up-down': 'm4.5 5.5 3-3 3 3m-6 4 3 3 3-3',
     'chevrons-right': 'm3 3.5 4 4-4 4m5-8 4 4-4 4',
     'menu': 'M2.5 4.5h10m-10 3h10m-10 3h10',
     'lock': 'M3.5 7h8v5.5h-8zM5 7V4.8a2.5 2.5 0 0 1 5 0V7',

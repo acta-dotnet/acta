@@ -5,7 +5,7 @@
   import { ledgers } from '../ledger.ts';
   import { ledgerFault } from '../lib/ledgerFault.ts';
   import { livePaused } from '../polling';
-  import { FLEET_REFETCH_MS } from '../query';
+  import { FLEET_REFETCH_MS, fleetOverviewKey } from '../query';
   import { onLedger, routes } from '../routes';
   import DataTable from '../components/DataTable.svelte';
   import FreshnessIndicator from '../components/FreshnessIndicator.svelte';
@@ -20,7 +20,7 @@
   const queryClient = useQueryClient();
   const asked = createQueries(() => ({
     queries: ledgers().map((item) => ({
-      queryKey: ['fleet', item.ledgerName, 'overview'],
+      queryKey: fleetOverviewKey(item.ledgerName),
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         const on = { signal, ledger: item.ledgerName };
         const [capabilities, counts] = await Promise.all([
@@ -76,7 +76,7 @@
         {#if row.data?.capabilities.ledger?.displayName}<span>{row.data.capabilities.ledger.displayName}</span>{/if}
         <span class="fleet-name">{row.name}</span>
       </a>
-      {#if row.isHome}<span class="fleet-home">this host</span>{/if}
+      {#if row.isHome}<span class="fleet-home">This host</span>{/if}
     </th>
     {#if row.fault}
       <td><span class="fleet-state {row.fault.tone}">{row.fault.word}</span></td>
