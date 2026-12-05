@@ -386,6 +386,9 @@ hand-written page goes in `docs/`. A stale contract test names its own regenerat
 | `docs/reference/benchmark.md` and `site/benchmark.html` | `acta-verify publish <run-directory> --to docs/reference/benchmark.md`; the title and the lines above the verdict are then written by hand, and publishing the record onto itself renders the site page again |
 | The persisted-code hash in `PersistedCodeContractTests` | re-pin by hand |
 
+`site/learn/first-project.html` is written by hand. `TutorialListingTests` compiles its listings against
+`src/`, so a listing that uses an API the source no longer has fails the fast gate.
+
 `dotnet run --project tools/Acta.Emit -- check` verifies the Emit-owned files. A regenerated baseline
 looks like a deliberate one once committed, so read each moved baseline and confirm the move was
 intended. From 1.0 the data model is frozen, the HTTP API under `/v1` only grows, and the .NET surface

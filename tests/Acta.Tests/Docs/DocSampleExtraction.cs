@@ -31,9 +31,32 @@ public static partial class DocSampleExtraction
     /// </summary>
     public static IReadOnlyList<string> CodeBlocks(string relativeDocument)
     {
-        var text = Normalize(File.ReadAllText(Path.Combine(RepoRoot, relativeDocument.Replace('/', Path.DirectorySeparatorChar))));
+        var text = Read(relativeDocument);
         return relativeDocument.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ? HtmlCodeBlocks(text) : CSharpFences(text);
     }
+
+    /// <summary>A document's text by repo-relative path, line endings normalized.</summary>
+    public static string Read(string relativeDocument) =>
+        Normalize(File.ReadAllText(Path.Combine(RepoRoot, relativeDocument.Replace('/', Path.DirectorySeparatorChar))));
+
+    /// <summary>
+    /// The site's file listings in document order: every <c>&lt;figure class="listing"&gt;</c> whose caption names a
+    /// file, with the caption's note (empty when it has none) and the decoded code. A listing with no file name, such as
+    /// a terminal command, is skipped.
+    /// </summary>
+    public static IReadOnlyList<(string File, string Note, string Code)> FileListings(string html) =>
+        [
+            .. ListingRegex()
+                .Matches(html)
+                .Select(m =>
+                    (
+                        File: CaptionPart(m.Groups["caption"].Value, "file"),
+                        Note: CaptionPart(m.Groups["caption"].Value, "note"),
+                        Code: Normalize(WebUtility.HtmlDecode(m.Groups["code"].Value))
+                    )
+                )
+                .Where(listing => listing.File.Length > 0),
+        ];
 
     /// <summary>
     /// The first-run program as the document publishes it. Exactly one block must open with
@@ -94,6 +117,11 @@ public static partial class DocSampleExtraction
     private static IReadOnlyList<string> HtmlCodeBlocks(string text) =>
         PreCodeRegex().Matches(text).Select(m => Normalize(WebUtility.HtmlDecode(m.Groups[1].Value))).ToList();
 
+    private static string CaptionPart(string caption, string part) =>
+        CaptionSpanRegex().Matches(caption).FirstOrDefault(m => m.Groups["part"].Value == part) is { } span
+            ? WebUtility.HtmlDecode(span.Groups["text"].Value).Trim()
+            : "";
+
     private static string ResolveRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -112,6 +140,15 @@ public static partial class DocSampleExtraction
 
     [GeneratedRegex(@"<pre><code>(.*?)</code></pre>", RegexOptions.Singleline | RegexOptions.Compiled)]
     private static partial Regex PreCodeRegex();
+
+    [GeneratedRegex(
+        @"<figure class=""listing[^""]*"">\s*<figcaption>(?<caption>.*?)</figcaption>\s*<pre><code>(?<code>.*?)</code></pre>",
+        RegexOptions.Singleline
+    )]
+    private static partial Regex ListingRegex();
+
+    [GeneratedRegex(@"<span class=""(?<part>file|note)"">(?<text>.*?)</span>", RegexOptions.Singleline)]
+    private static partial Regex CaptionSpanRegex();
 
     [GeneratedRegex(@"\[Job\(\s*""([^""]*)""", RegexOptions.Compiled)]
     private static partial Regex JobAttributeRegex();
