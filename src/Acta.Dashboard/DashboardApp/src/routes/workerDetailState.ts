@@ -58,7 +58,7 @@ export function workerSupportSummary(worker: WorkerDetailShape): string {
   return [
     `Acta worker ${worker.workerRef}`,
     `Namespace: ${worker.jobNamespace}`,
-    `Status: ${worker.status}`,
+    `Status: ${worker.status}${worker.stale ? ' (stale: no heartbeat within the lease window)' : ''}`,
     `Host/PID: ${worker.hostName}/${worker.processId ?? 'unknown'}`,
     `Deployment: ${worker.deploymentVersion}`,
     `Engine: ${worker.engineVersion ?? 'unknown'}`,

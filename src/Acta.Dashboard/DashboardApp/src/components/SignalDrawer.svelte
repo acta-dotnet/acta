@@ -11,14 +11,30 @@
     jobRef,
     suggestedName = '',
     inline = false,
-    onSent = () => {}
-  }: { jobRef: string; suggestedName?: string; inline?: boolean; onSent?: () => void } = $props();
+    onSent = () => {},
+    onOutcome
+  }: {
+    jobRef: string;
+    suggestedName?: string;
+    inline?: boolean;
+    onSent?: () => void;
+    onOutcome?: (text: string, kind: string) => void;
+  } = $props();
 
   let open = $state(false);
   let name = $state('');
   let payloadText = $state('');
   let message = $state('');
   let messageKind = $state('');
+  // Where an outcome is said: here, or by the page beside the state when the control sits in the Actions menu, which
+  // may be closed by then.
+  function say(text: string, kind = ''): void {
+    if (onOutcome) onOutcome(text, kind);
+    else {
+      message = text;
+      messageKind = kind;
+    }
+  }
 
   const capabilities = createQuery(() => capabilitiesQuery());
   let canControlNow = $derived(can(capabilities.data, Permission.control));
@@ -42,13 +58,13 @@
   function openForm() {
     name = suggestedName;
     payloadText = '';
-    message = '';
+    say('');
     open = true;
   }
 
   function cancel() {
     open = false;
-    message = '';
+    say('');
   }
 
   async function send() {
@@ -57,15 +73,13 @@
     }
     const vars = { jobRef, name: name.trim(), payload: payloadResult.json };
     open = false;
-    message = '';
+    say('');
     try {
       const result = await mutation.mutateAsync(vars);
-      message = jobControlMessage('signal', result.action, result.reason);
-      messageKind = result.action === 'applied' ? 'ok' : 'warn';
+      say(jobControlMessage('signal', result.action, result.reason), result.action === 'applied' ? 'ok' : 'warn');
       onSent();
     } catch (e) {
-      message = (e as Error).message;
-      messageKind = 'bad';
+      say((e as Error).message, 'bad');
     }
   }
 </script>

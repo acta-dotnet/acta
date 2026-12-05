@@ -57,6 +57,11 @@ export function matchPages(folded: string, scope: string | null): PageHit[] {
   return hits;
 }
 
+/** The first few listed ledgers whose name holds the text: a host that lists hundreds is searched by typing. */
+export function matchLedgers(folded: string, names: readonly (string | null)[]): string[] {
+  return names.filter((name): name is string => name !== null && name.includes(folded)).slice(0, 5);
+}
+
 export interface RecentItem {
   href: string;
   label: string;

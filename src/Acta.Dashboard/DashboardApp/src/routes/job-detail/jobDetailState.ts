@@ -2,7 +2,7 @@ import { compareEventIds, type EventItem, type JobScheduleView } from '../../api
 import { displayFormatter } from '../../format.ts';
 import { eventFacts } from '../../lib/eventFacts.ts';
 import { sameRef } from '../../lib/refs.ts';
-import type { JobExplanation, JobLineageNode, JobDetail } from './types.ts';
+import type { JobExplanation, JobLineageNode, JobDetail, JobWorker } from './types.ts';
 
 /** The job's execution number as the page header reads it: it counts every run of the handler, each resume after a wait and each firing included, so it names an execution, not a try. */
 export function executionLabel(job: Pick<JobDetail, 'kind' | 'executionNumber'>): string {
@@ -75,6 +75,11 @@ export function mergeJobEvents(head: readonly EventItem[], historyPages: readonl
     merged.push(event);
   }
   return merged;
+}
+
+/** The workers that can claim a ready job: active ones the server does not judge stale. A draining worker claims none. */
+export function claimingWorkerCount(workers: readonly Pick<JobWorker, 'status' | 'stale'>[]): number {
+  return workers.filter((worker) => worker.status === 'active' && !worker.stale).length;
 }
 
 export function childRollup(children: readonly JobLineageNode[]): [string, number][] {

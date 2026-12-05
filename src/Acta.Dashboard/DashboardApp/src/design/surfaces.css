@@ -244,6 +244,19 @@ table.data td { padding: var(--grid-cell-pad) 10px; vertical-align: middle; heig
 /* A soft hairline under every row instead of zebra banding: rows read as ruled lines, and the
    separator is faded so the header rule and panel edges still dominate. Hover below marks a row. */
 table.data tbody td { border-bottom: 1px solid var(--line-subtle); }
+/* A row header is a body cell that names its row: it stands, reads and is ruled as the cells beside it, not as a
+   column heading. */
+table.data tbody th {
+  position: static;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  padding: var(--grid-cell-pad) 10px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--line-subtle);
+}
 /* An in-row action button stands at the 24px target floor in every theme and text size, and its margin takes back
    what that adds to the line, so an Actions cell is as tall as a plain text cell. A copy glyph and an inspectable
    value are text, not action buttons. */
@@ -268,19 +281,19 @@ table.data th.grow,
 table.data td.grow { width: 100%; min-width: 12ch; max-width: 0; overflow-x: clip; text-overflow: ellipsis; }
 /* A number column's header may wrap, so a long label over short values never sets the column's width. */
 table.data th.col-num { white-space: normal; }
-table.data tr:last-child td { border-bottom: none; }
+table.data tr:last-child :is(td, th) { border-bottom: none; }
 /* Opt a cell out of the single-line row rhythm, for prose columns like a change reason. */
 table.data td.wrap { white-space: normal; }
 /* Every row lights on hover for a consistent affordance; drill-in is always a link cell. */
-table.data tbody tr:hover td { background: var(--panel-hover); }
+table.data tbody tr:hover :is(td, th) { background: var(--panel-hover); }
 /* Row state is one soft wash of its colour across the whole row: red for failed, dead or overdue, amber for stale
    or due soon, indigo for paused or held. The wash never says it alone: a cell of the row, or its hint, names the
    state. Under the pointer it lies over the hover colour, so a marked row stays marked. */
 table.data tbody tr:is(.trouble, .overdue) { --row-tone: var(--bad); }
 table.data tbody tr:is(.stale, .due) { --row-tone: var(--warn); }
 table.data tbody tr.held { --row-tone: var(--held); }
-table.data tbody tr:is(.trouble, .overdue, .stale, .due, .held) td { background: color-mix(in srgb, var(--row-tone) 5%, transparent); }
-table.data tbody tr:is(.trouble, .overdue, .stale, .due, .held):hover td { background: color-mix(in srgb, var(--row-tone) 5%, var(--panel-hover)); }
+table.data tbody tr:is(.trouble, .overdue, .stale, .due, .held) :is(td, th) { background: color-mix(in srgb, var(--row-tone) 5%, transparent); }
+table.data tbody tr:is(.trouble, .overdue, .stale, .due, .held):hover :is(td, th) { background: color-mix(in srgb, var(--row-tone) 5%, var(--panel-hover)); }
 
 /* ---- Radix icons (inlined via Icon.svelte; currentColor) ---- */
 /* top:1px (integer, pixel-snapped) nudges the glyph onto the text's optical centre without the
@@ -654,6 +667,13 @@ a.metric:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)
 
 /* Global overview: the ledgers a host reaches, one row each. */
 .fleet-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* The cards of a row share a row for their labels and one for their values, so a label that wraps, or a note that
+   wraps under a long value, moves no value off the line its neighbours share. A subgrid keeps no min-height of its
+   own: the label's row holds what is left of the card's 108px once its border, padding, gap and value line are
+   taken, so a card stands as tall as an Overview card and its value where that card's stands. */
+.fleet-metrics .metric { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
+.fleet-metrics .metric-label { min-height: calc(108px - 2px - 32px - 12px - 1.15 * var(--text-metric-value)); }
+.fleet-metrics .metric-value { align-self: start; }
 .fleet-note { margin: -12px 0 24px; font-size: var(--text-sm); }
 .fleet-ledger { display: inline-flex; align-items: baseline; gap: 8px; color: var(--ink); font-weight: 500; }
 .fleet-name { font-family: var(--mono); font-weight: 400; }
@@ -667,6 +687,10 @@ a.metric:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)
 table.data td.num a { color: var(--ink); }
 table.data td.num a.bad { color: var(--bad); }
 table.data tr.fleet-attention > td { padding-top: 0; border-top: 0; }
+/* Why the row above reads as it does, each reason a link into that ledger. */
+.fleet-reasons { margin: 0; padding-bottom: 8px; color: var(--muted); font-size: var(--text-sm); }
+.fleet-reasons a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.fleet-reasons a:hover { color: var(--ink); }
 .fleet-fold-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 2px 6px 2px 0; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
 .fleet-fold-toggle:hover { background: none; }
 .fleet-fold-toggle .ic { transition: transform 120ms; }

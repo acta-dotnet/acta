@@ -97,6 +97,9 @@
   let lineage = $derived(detail?.lineage ?? null);
   let workers = $derived(detail?.workers ?? null);
   let lineagePanel: { inspect(ref: string): void } | undefined = $state();
+  // What an action from the Actions menu did, said beside the state: the menu may be closed by the time it is known.
+  let outcome = $state({ text: '', kind: '' });
+  const said = (text: string, kind: string): void => void (outcome = { text, kind });
   let activityOpen = $state(false);
   let executionsOpen = $state(false);
   let dataOpen = $state(false);
@@ -186,8 +189,8 @@
 
     {#if job && detail && (showControls || canEnqueueNow)}
       <DetailActions>
-        {#if showControls}<JobControls jobRef={job.jobRef} status={job.status} kind={job.kind} priority={job.priority} mode={controlsMode} onChanged={reload} />{/if}
-        {#if showControls && (failedChild || !signalWait)}<div id="job-signals"><SignalDrawer jobRef={job.jobRef} suggestedName={signalWait ? (explanation?.activeWait?.name ?? '') : ''} onSent={reload} /></div>{/if}
+        {#if showControls}<JobControls jobRef={job.jobRef} status={job.status} kind={job.kind} priority={job.priority} mode={controlsMode} onChanged={reload} onOutcome={said} />{/if}
+        {#if showControls && (failedChild || !signalWait)}<div id="job-signals"><SignalDrawer jobRef={job.jobRef} suggestedName={signalWait ? (explanation?.activeWait?.name ?? '') : ''} onSent={reload} onOutcome={said} /></div>{/if}
         {#if canEnqueueNow}<a class="clone-action" href={routes.enqueue({ namespace: job.jobNamespace, jobName: job.jobName, from: job.jobRef })}><Icon name="copy" />Clone job</a>{/if}
 
       </DetailActions>
@@ -219,6 +222,7 @@
           {#if hasExecutions}<button class="hero-attempt" onclick={showExecutions}>{heroAttempt}</button>{/if}
           {#if job.failureCount > 0 && job.status !== 'succeeded'}<span>{consecutiveFailuresText(job.failureCount) + (job.kind === 'permanent' ? ' in the latest firing' : '') + (budgetText ? ', ' + budgetText : '')}</span>{/if}
         </div>
+        {#if outcome.text}<div class="control-message {outcome.kind}" role="status">{outcome.text}</div>{/if}
       </div>
       <div class="focus-inline-actions">
         {#if failedChild}

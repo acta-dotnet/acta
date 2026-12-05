@@ -362,6 +362,22 @@ test("capabilities are the ledger's, with the host's confirmation header, and co
   }
 });
 
+test("another ledger's permissions are the ones the host grants as well", async () => {
+  const body = (ledgerName: string, permissions: string[]) =>
+    JSON.stringify({ controlsEnabled: true, provider: 'sqlite', schema: 'acta', confirmationHeader: 'X-Acta-Control', permissions, ledger: { ledgerName } });
+  ledgerCalls((ledger) => new Response(ledger === 'us' ? body('us', ['acta.read', 'acta.control']) : body('eu', ['acta.read']), { status: 200 }));
+  try {
+    // The host refuses a control the ledger would take, so none shows.
+    openLedgers(fleet, 'us');
+    assert.deepEqual((await fetchCapabilities()).permissions, ['acta.read']);
+  } finally {
+    openLedgers([], null);
+    globalThis.fetch = (async () =>
+      new Response('{"controlsEnabled":true,"provider":"sqlite","schema":"acta","confirmationHeader":"X-Acta-Control","permissions":[],"ledger":null}', { status: 200 })) as typeof fetch;
+    await fetchCapabilities();
+  }
+});
+
 test("a 401 a ledger answered is that ledger's: the session stands, and the host's own calls go on", async () => {
   ledgerCalls((ledger) =>
     ledger === 'us'

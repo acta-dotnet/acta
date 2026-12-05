@@ -130,6 +130,9 @@
     }
   }));
 
+  // What an action from the Actions menu did, said beside the state: the menu may be closed by the time it is known.
+  let outcome = $state({ text: '', kind: '' });
+  const said = (text: string, kind: string): void => void (outcome = { text, kind });
   let loading = $derived(detail.isPending);
   let error = $derived(detail.error instanceof Error ? detail.error.message : detail.error ? String(detail.error) : '');
   let jobsHref = $derived(
@@ -147,7 +150,7 @@
     {#if schedule && canControlNow}{@const currentSchedule = schedule}
       <DetailActions>
         <section class="detail-panel"><h2>Schedule actions</h2><p class="detail-help">Trigger now fires once without moving the recurring cursor. Pausing holds future fires until the schedule resumes.</p>
-          <ScheduleControls mode="secondary" jobNamespace={currentSchedule.jobNamespace} jobName={currentSchedule.jobName} scheduleName={currentSchedule.scheduleName} status={currentSchedule.status} onChanged={() => { void detail.refetch(); void history.refetch(); }} />
+          <ScheduleControls mode="secondary" jobNamespace={currentSchedule.jobNamespace} jobName={currentSchedule.jobName} scheduleName={currentSchedule.scheduleName} status={currentSchedule.status} onOutcome={said} onChanged={() => { void detail.refetch(); void history.refetch(); }} />
         </section>
 
       </DetailActions>
@@ -163,6 +166,7 @@
         <h2><Icon name="calendar" />{currentSchedule.status === 'paused' ? 'Schedule paused' : currentSchedule.status === 'orphaned' ? 'Orphaned: its declaration was removed' : overdue ? 'Overdue for evaluation' : 'Active and eligible to fire'}</h2>
         {#if overdue}<p>No live worker in this namespace has evaluated it since it fell due. When one does, its misfire strategy decides what fires.</p>{/if}
         <div class="focus-facts"><span>Next occurrence <strong><RelativeTime value={currentSchedule.nextOccurrenceAtUtc} /></strong></span>{#if currentSchedule.pausedUntilUtc}<span>Resumes <RelativeTime value={currentSchedule.pausedUntilUtc} /></span>{/if}</div>
+        {#if outcome.text}<div class="control-message {outcome.kind}" role="status">{outcome.text}</div>{/if}
       </div>
       <ScheduleControls mode="primary" jobNamespace={currentSchedule.jobNamespace} jobName={currentSchedule.jobName} scheduleName={currentSchedule.scheduleName} status={currentSchedule.status} onChanged={() => { void detail.refetch(); void history.refetch(); }} />
     </section>

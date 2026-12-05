@@ -1500,6 +1500,38 @@ test('quick search finds definitions by fragment and jumps to a pasted job ref',
   await expect(page.getByRole('region', { name: 'Job status' })).toBeVisible();
 });
 
+test("quick search's prefix chips fill the field from the keyboard as from the pointer", async ({ page }) => {
+  await mockDashboard(page, { controls: true });
+  await page.goto('/');
+  await page.keyboard.press('Control+k');
+  const input = page.getByRole('combobox', { name: 'Quick search' });
+  const chip = (name: string) => page.getByRole('dialog', { name: 'Quick search' }).getByRole('button', { name, exact: true });
+
+  await chip('ns:').focus();
+  await page.keyboard.press('Enter');
+  await expect(input).toHaveValue('ns:');
+  await expect(input).toBeFocused();
+
+  await input.fill('');
+  await chip('tag:').click();
+  await expect(input).toHaveValue('tag:');
+  await expect(input).toBeFocused();
+});
+
+test("quick search's field keeps Home and End for its caret", async ({ page }) => {
+  await mockDashboard(page, { controls: true });
+  await page.goto('/');
+  await page.keyboard.press('Control+k');
+  const input = page.getByRole('combobox', { name: 'Quick search' });
+  const selection = () => input.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd]);
+
+  await input.fill('send');
+  await page.keyboard.press('Home');
+  expect(await selection()).toEqual([0, 0]);
+  await page.keyboard.press('Shift+End');
+  expect(await selection()).toEqual([0, 4]);
+});
+
 test("on a named ledger a job's address keeps the compact label, copies whole, and opens the job by the address", async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   const addressed = { ...job, jobRef: jobAddress };
@@ -1777,6 +1809,12 @@ test('a signal raised from the job page is posted to the job', async ({ page }) 
   const signal = page.waitForRequest((request) => request.url().endsWith(`/jobs/${jobRef}/signals/approval`));
   await page.getByRole('button', { name: 'Send signal' }).click();
   await signal;
+
+  // What the action did is said beside the state, and stays there once the menu is closed.
+  await page.getByRole('region', { name: 'Job status' }).click();
+  await expect(page.locator('.detail-actions')).not.toHaveAttribute('open');
+  await expect(page.locator('.control-message')).toHaveText('Signal applied.');
+  await expect(page.getByRole('region', { name: 'Job status' }).locator('.control-message')).toHaveCount(1);
 });
 
 test('a refused control reads the caller\'s permissions again', async ({ page }) => {
@@ -2077,6 +2115,24 @@ test('a definition\'s performance fits a phone without sideways scroll, its valu
   await expect(page.getByRole('table', { name: 'Succeeded execution durations per interval' })).toBeVisible();
   // At this width main clips what overflows it, so main's own width is the one that shows an overflow.
   expect(await page.locator('main').evaluate((main) => main.scrollWidth <= main.clientWidth)).toBe(true);
+});
+
+test("a definition's performance writes its times in the zone the Timestamps setting names", async ({ browser, baseURL }) => {
+  // A zone off the hour, where the day's read runs 21:00Z to 21:00Z.
+  const context = await browser.newContext({ baseURL, timezoneId: 'Asia/Kabul' });
+  const page = await context.newPage();
+  await page.clock.install({ time: new Date('2026-07-14T20:40:00Z') });
+  await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: 'crna-prst', timestamps: 'utc' })));
+  await mockDashboard(page, { controls: false });
+  await page.goto('/#/definitions/billing/send-invoice?ns=billing');
+
+  const trend = page.locator('figure.chart', { has: page.getByRole('heading', { name: 'Over time' }) });
+  await expect(trend.locator('.chart-readout b').first()).toHaveText('20:30 to 21:00');
+  await expect(trend.locator('.chart-axis.x .tick').first()).toHaveText('21:00');
+  await page.locator('.perf-values > summary').click();
+  await expect(page.locator('.perf-values > summary')).toContainText('Times in UTC (+00:00)');
+  await expect(page.getByRole('table', { name: 'Succeeded execution durations per interval' }).locator('tbody tr td').first()).toHaveText('21:00 to 21:30');
+  await context.close();
 });
 
 test('a stacked list row gives every cell the whole width of its card on a phone, and a line as tall as its text', async ({ page }) => {
@@ -4719,6 +4775,8 @@ test('a host that lists several ledgers opens on Global overview, trouble first 
   // us did not answer; eu has a failed job; sa refused; apac is quiet and folded under the rest.
   await expect(table.getByRole('rowheader')).toHaveText([/^\s*us\s*$/, /^\s*eu\s*This host\s*$/, /^\s*sa\s*$/]);
   await expect(table.getByRole('row', { name: /^eu/ })).toContainText('Degraded');
+  // Why it reads so is written under the row, as a link into that ledger, where a keyboard and a touch screen reach it.
+  await expect(table.getByRole('link', { name: '1 failed job', exact: true })).toHaveAttribute('href', /^#\/jobs\?ledger=eu&status=failed$/);
   await expect(table.getByRole('row', { name: /^us/ })).toContainText('Unreachable It did not answer.');
   await expect(table.getByRole('row', { name: /^sa/ })).toContainText('No access It did not accept this sign-in.');
   // A ledger's fault is its own: the host is neither offline nor signed out.
@@ -4737,6 +4795,79 @@ test('a host that lists several ledgers opens on Global overview, trouble first 
   const quiet = table.getByRole('row', { name: /^apac/ });
   await expect(quiet).toContainText('No immediate issues detected');
   await expect(quiet.getByRole('link', { name: '40' })).toHaveAttribute('href', '#/jobs?ledger=apac&status=ready');
+});
+
+test("a ledger's name heads its row as a cell of it: it scrolls with the row and takes the row's tint", async ({ page }) => {
+  await openFleet(page);
+  const table = page.getByRole('table');
+  const fill = (cell: Locator) => cell.evaluate((cell) => getComputedStyle(cell).backgroundColor);
+  // us did not answer, so its row is tinted; sa refused the sign-in, and its row is not.
+  for (const name of ['us', 'sa']) {
+    const row = table.getByRole('row', { name: new RegExp(`^${name}`) });
+    const header = row.getByRole('rowheader');
+    const cell = row.getByRole('cell').first();
+    expect(await header.evaluate((header) => getComputedStyle(header).position)).toBe('static');
+    expect(await fill(header), name).toBe(await fill(cell));
+    await row.hover();
+    expect(await fill(header), `${name} under the pointer`).not.toBe('rgba(0, 0, 0, 0)');
+    expect(await fill(header), `${name} under the pointer`).toBe(await fill(cell));
+  }
+});
+
+test("Global overview's cards show their second figures and keep their values on one line, and its counts stand right", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // Seven digits: a note after them wraps under them at this width.
+  await openFleet(page, { overviews: { apac: { failedCount: 0, unresolvedAlertCount: 1234567, deadWorkerCount: 1234567, staleWorkerCount: 3 } } });
+  await expect(page.locator('.metric', { hasText: 'Unresolved alerts' }).locator('.metric-value')).toHaveText('1234567 · 0 critical');
+  await expect(page.locator('.metric', { hasText: 'Dead workers' }).locator('.metric-value')).toHaveText('1234567 · 3 stale');
+  const tops = await page.locator('.metric-value').evaluateAll((values) =>
+    values.map((value) => {
+      const range = document.createRange();
+      range.selectNodeContents(value.firstChild!);
+      return Math.round(range.getClientRects()[0].top);
+    })
+  );
+  expect(new Set(tops).size, tops.join(' ')).toBe(1);
+  const table = page.getByRole('table');
+  for (const cell of [table.getByRole('columnheader', { name: 'Executing' }), table.getByRole('row', { name: /^eu/ }).getByRole('cell').nth(2)]) {
+    expect(await cell.evaluate((cell) => getComputedStyle(cell).textAlign)).toBe('right');
+  }
+});
+
+test('quick search on Global overview offers the ledgers, asks none of them, and opens the one picked', async ({ page }) => {
+  const asked: string[] = [];
+  await openFleet(page);
+  page.on('request', (request) => {
+    if (/\/api\/v1\/(definitions|namespaces|tenants)\?/.test(request.url())) asked.push(request.url());
+  });
+
+  await page.keyboard.press('Control+k');
+  const input = page.getByRole('combobox', { name: 'Quick search' });
+  const options = page.getByRole('option');
+  // No page of a ledger the screen does not show, and the ledgers themselves.
+  await expect(options).toHaveText([/eu open its overview/, /apac/, /sa/, /us/]);
+  await expect(page.getByRole('button', { name: 'ns:' })).toHaveCount(0);
+
+  await input.fill('corr:order-1');
+  await expect(options).toHaveText([/Open a ledger first: this search runs inside one/]);
+  await input.fill(jobRef);
+  await expect(options).toHaveText([/on eu/]);
+
+  await input.fill('ap');
+  await expect(options).toHaveText([/apac/]);
+  // Past the palette's wait before it asks: on a ledger's page this text would have asked three lists by now.
+  await page.waitForTimeout(400);
+  expect(asked).toEqual([]);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#\/\?ledger=apac$/);
+  await expect(page.locator('main h1')).toHaveText('Overview');
+
+  // On a ledger's own page the palette lists the way back beside that ledger's pages, and finds another ledger.
+  await page.keyboard.press('Control+k');
+  await input.fill('glob');
+  await expect(options.first()).toHaveText(/Global overview/);
+  await input.fill('eu');
+  await expect(page.getByRole('option', { name: /^eu/ })).toBeVisible();
 });
 
 test('the ledger list opens with all ledgers, then the one in trouble, and asks none that Global overview has heard from', async ({ page }) => {

@@ -255,14 +255,20 @@ export interface Capabilities {
 }
 
 // What the page's ledger answers, through the host. A control passes two checks, the host's and then the ledger's,
-// so it shows only where both have controls on, and the confirmation header it carries is the host's.
+// so it shows only where both have controls on and both grant its permission, and the confirmation header it carries
+// is the host's.
 export async function fetchCapabilities(options: { signal?: AbortSignal } = {}): Promise<Capabilities> {
   const host = await api<Capabilities>('capabilities', {}, { ...options, ledger: null });
   confirmationHeaderName = host.confirmationHeader;
   const ledger = pageLedger();
   if (ledger === null || host.ledger?.ledgerName === ledger) return host;
   const there = await api<Capabilities>('capabilities', {}, options);
-  return { ...there, controlsEnabled: host.controlsEnabled && there.controlsEnabled, confirmationHeader: host.confirmationHeader };
+  return {
+    ...there,
+    controlsEnabled: host.controlsEnabled && there.controlsEnabled,
+    permissions: there.permissions.filter((permission) => host.permissions.includes(permission)),
+    confirmationHeader: host.confirmationHeader
+  };
 }
 
 export async function controlRequest<TResult extends { action: string }>(

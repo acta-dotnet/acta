@@ -84,21 +84,26 @@
     {:else if row.data && row.verdict}
       {@const counts = row.data.counts}
       <td>
-        <span class="fleet-state {row.verdict.tone}" title={row.verdict.reasons.map((reason) => reason.text).join(' · ')}>{row.verdict.label}</span>
+        <span class="fleet-state {row.verdict.tone}">{row.verdict.label}</span>
       </td>
       <td class="dim">{row.data.capabilities.provider ?? ''}</td>
-      <td class="num"><a href={row.to(routes.jobs({ status: 'executing' }))}>{number(counts.executingCount)}</a></td>
-      <td class="num"><a href={row.to(routes.jobs({ status: 'ready' }))}>{number(counts.readyCount)}</a></td>
-      <td class="num"><a class:bad={counts.failedCount > 0} href={row.to(routes.jobs({ status: 'failed' }))}>{number(counts.failedCount)}</a></td>
-      <td class="num"><a class:bad={counts.unresolvedCriticalAlertCount > 0} href={row.to(routes.alerts())}>{number(counts.unresolvedAlertCount)}</a></td>
+      <td class="col-num num"><a href={row.to(routes.jobs({ status: 'executing' }))}>{number(counts.executingCount)}</a></td>
+      <td class="col-num num"><a href={row.to(routes.jobs({ status: 'ready' }))}>{number(counts.readyCount)}</a></td>
+      <td class="col-num num"><a class:bad={counts.failedCount > 0} href={row.to(routes.jobs({ status: 'failed' }))}>{number(counts.failedCount)}</a></td>
+      <td class="col-num num"><a class:bad={counts.unresolvedCriticalAlertCount > 0} href={row.to(routes.alerts())}>{number(counts.unresolvedAlertCount)}</a></td>
     {:else}
       <td colspan="6" class="dim">Asking…</td>
     {/if}
   </tr>
-  {#if row.data && (row.data.counts.failedCount > 0 || row.data.counts.unresolvedCriticalAlertCount > 0)}
+  {#if row.data && row.verdict && row.verdict.reasons.length > 0}
     <tr class="fleet-attention">
       <td colspan="7">
-        <LedgerAttention ledger={row.name} failedCount={row.data.counts.failedCount} criticalCount={row.data.counts.unresolvedCriticalAlertCount} />
+        <p class="fleet-reasons">
+          {#each row.verdict.reasons as reason, index (reason.text)}{index > 0 ? ', ' : ''}{#if reason.href}<a href={row.to(reason.href)}>{reason.text}</a>{:else}{reason.text}{/if}{/each}
+        </p>
+        {#if row.data.counts.failedCount > 0 || row.data.counts.unresolvedCriticalAlertCount > 0}
+          <LedgerAttention ledger={row.name} failedCount={row.data.counts.failedCount} criticalCount={row.data.counts.unresolvedCriticalAlertCount} />
+        {/if}
       </td>
     </tr>
   {/if}
@@ -124,12 +129,12 @@
       label="Unresolved alerts" icon="bell"
       value={alerts}
       tone={critical > 0 ? 'bad' : alerts > 0 ? 'warn' : 'ok'}
-      hint={number(critical) + ' critical'} />
+      note={' · ' + number(critical) + ' critical'} />
     <MetricCard
       label="Dead workers" icon="person"
       value={dead}
       tone={dead > 0 ? 'warn' : 'ok'}
-      hint={number(sum((c) => c.staleWorkerCount)) + ' stale'} />
+      note={' · ' + number(sum((c) => c.staleWorkerCount)) + ' stale'} />
   </div>
   {#if notCounted.length > 0}
     <p class="fleet-note dim">
@@ -146,10 +151,10 @@
           <th scope="col">Ledger</th>
           <th scope="col">State</th>
           <th scope="col">Provider</th>
-          <th scope="col" class="num">Executing</th>
-          <th scope="col" class="num">Ready</th>
-          <th scope="col" class="num">Failed</th>
-          <th scope="col" class="num">Alerts</th>
+          <th scope="col" class="col-num">Executing</th>
+          <th scope="col" class="col-num">Ready</th>
+          <th scope="col" class="col-num">Failed</th>
+          <th scope="col" class="col-num">Alerts</th>
         </tr>
       </thead>
       <tbody>

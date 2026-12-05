@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { DefinitionPerformance } from '../../api.ts';
   import { displayFormatter } from '../../format.ts';
+  import { appearance } from '../../theme/appearance.ts';
   import {
     axisLabel,
     countCeiling,
@@ -30,6 +31,7 @@
     $props();
 
   const { number, durationMs } = displayFormatter;
+  let zone = $derived(displayFormatter.instantZone($appearance.timestamps));
   let other = $derived<Outcome>(outcome === 'succeeded' ? 'failed' : 'succeeded');
   let count = $derived(read.intervals.length);
   let through = $derived(notReadThrough(read));
@@ -90,7 +92,7 @@
     {#if deployments.length}<li><span class="key deployment"></span>deployment</li>{/if}
   </ul>
   <p class="chart-readout">
-    <b>{intervalLabel(interval.startAtUtc, window)}</b>:
+    <b>{intervalLabel(interval.startAtUtc, window, zone)}</b>:
     {#if shown <= through}
       not read
     {:else if interval[outcome].executionCount === 0}
@@ -154,7 +156,7 @@
     <div class="chart-axis x" aria-hidden="true">
       {#each read.intervals as { startAtUtc }, index (startAtUtc)}
         {#if index % WINDOWS[window].tickEvery === 0}
-          <span class="tick" class:first={index === 0} style:left="{(index / count) * 100}%">{axisLabel(startAtUtc, window)}</span>
+          <span class="tick" class:first={index === 0} style:left="{(index / count) * 100}%">{axisLabel(startAtUtc, window, zone)}</span>
         {/if}
       {/each}
     </div>

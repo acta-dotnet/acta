@@ -4,9 +4,10 @@
   import { api, type NamespaceListItem, type Paged } from '../api.ts';
   import { keys, capabilitiesQuery } from '../query.ts';
   import { scope, setScope } from '../scope.ts';
-  import { linkLedger } from '../ledger.ts';
-  import { routes } from '../routes.ts';
-  import { loadRecents, matchPages, parseQuery, pushRecent, type RecentItem } from '../lib/quickSearch.ts';
+  import { isFleet, ledgers, linkLedger } from '../ledger.ts';
+  import { route } from '../router';
+  import { onLedger, routes } from '../routes.ts';
+  import { loadRecents, matchLedgers, matchPages, parseQuery, pushRecent, type RecentItem } from '../lib/quickSearch.ts';
   import { jobsListSql, COPY_SQL_TITLE } from '../lib/copyAsSql.ts';
   import CopyButton from './CopyButton.svelte';
   import Icon from './Icon.svelte';
@@ -74,7 +75,10 @@
     const parsed = parseQuery(debounced);
     return parsed?.kind === 'text' ? parsed : null;
   });
-  let probeEnabled = $derived(open && (textQ?.folded.length ?? 0) >= 2);
+  // Global overview is on no one ledger a reader can see, so the palette there offers the ledgers themselves and
+  // neither opens a page of one nor searches inside one.
+  let onGlobal = $derived($route.name === 'global');
+  let probeEnabled = $derived(open && !onGlobal && (textQ?.folded.length ?? 0) >= 2);
 
   const definitions = createQuery(() => ({
     queryKey: keys.list('palette-definitions', { nameContains: textQ?.folded }),
@@ -112,27 +116,48 @@
     const ns = $scope;
     const out: Row[] = [];
     const rec = recognition;
+    const pages = (folded: string): void => {
+      if (onGlobal) return;
+      for (const page of matchPages(folded, ns)) {
+        out.push({ id: 'page:' + page.name, group: 'Pages', icon: page.icon, label: page.label, href: page.href });
+      }
+      if (isFleet() && 'global overview'.includes(folded)) {
+        out.push({ id: 'page:global', group: 'Pages', icon: 'globe', label: 'Global overview', href: routes.global() });
+      }
+    };
+    const listed = (folded: string): void => {
+      if (!isFleet()) return;
+      for (const name of matchLedgers(folded, ledgers().map((item) => item.ledgerName))) {
+        out.push({ id: 'ledger:' + name, group: 'Ledgers', icon: 'dashboard', label: name, hint: 'open its overview', href: onLedger(routes.overview(), name) });
+      }
+    };
+    // A ref that names no ledger opens on the one this page asks, which Global overview does not show: the row says it.
+    const where = (ref: string): string | undefined => (onGlobal ? 'on ' + linkLedger(ref) : undefined);
 
     if (!rec) {
       for (const item of recents) {
         out.push({ id: 'recent:' + item.href, group: 'Recent', icon: item.icon ?? 'counter-clockwise-clock', label: item.label, href: item.href });
       }
-      for (const page of matchPages('', ns)) {
-        out.push({ id: 'page:' + page.name, group: 'Pages', icon: page.icon, label: page.label, href: page.href });
-      }
+      pages('');
+      if (onGlobal) listed('');
       return out;
     }
 
     if (rec.kind === 'jobRef') {
-      out.push({ id: 'jump:ref', group: 'Jump', icon: 'cube', label: 'Open job ' + rec.ref, href: routes.job(rec.ref, { namespace: ns }) });
+      out.push({ id: 'jump:ref', group: 'Jump', icon: 'cube', label: 'Open job ' + rec.ref, hint: where(rec.ref), href: routes.job(rec.ref, { namespace: ns }) });
       return out;
     }
     if (rec.kind === 'workerRef') {
-      out.push({ id: 'jump:worker', group: 'Jump', icon: 'desktop', label: 'Open worker ' + rec.ref, href: routes.worker(rec.ref, { namespace: ns }) });
+      out.push({ id: 'jump:worker', group: 'Jump', icon: 'desktop', label: 'Open worker ' + rec.ref, hint: where(rec.ref), href: routes.worker(rec.ref, { namespace: ns }) });
       return out;
     }
     if (rec.kind === 'alertRef') {
-      out.push({ id: 'jump:alert', group: 'Jump', icon: 'bell', label: 'Open alert ' + rec.ref, href: routes.alert(rec.ref, { namespace: ns }) });
+      out.push({ id: 'jump:alert', group: 'Jump', icon: 'bell', label: 'Open alert ' + rec.ref, hint: where(rec.ref), href: routes.alert(rec.ref, { namespace: ns }) });
+      return out;
+    }
+    if (onGlobal) {
+      if (rec.kind === 'text') listed(rec.folded);
+      else out.push({ id: 'jump:ledger-hint', group: 'Jump', icon: 'warn', label: 'Open a ledger first: this search runs inside one' });
       return out;
     }
     if (rec.kind === 'correlation') {
@@ -165,9 +190,8 @@
       return out;
     }
 
-    for (const page of matchPages(rec.folded, ns)) {
-      out.push({ id: 'page:' + page.name, group: 'Pages', icon: page.icon, label: page.label, href: page.href });
-    }
+    pages(rec.folded);
+    listed(rec.folded);
     for (const hit of definitions.data?.items ?? []) {
       out.push({
         id: 'def:' + hit.jobNamespace + '/' + hit.jobName,
@@ -324,11 +348,6 @@
       void move(event.key === 'ArrowDown' ? 1 : -1);
       return;
     }
-    if (event.key === 'Home' || event.key === 'End') {
-      event.preventDefault();
-      void move(event.key === 'Home' ? -rows.length : rows.length);
-      return;
-    }
     if (event.key === 'Enter') {
       event.preventDefault();
       select(rows[active]);
@@ -381,7 +400,7 @@
           aria-label="Quick search"
           autocomplete="off"
           spellcheck="false"
-          placeholder="Search or paste anything: names, job_/wrk_/alr_ refs, ns:, tags…"
+          placeholder={onGlobal ? 'Find a ledger, or paste a job_/wrk_/alr_ ref…' : 'Search or paste anything: names, job_/wrk_/alr_ refs, ns:, tags…'}
           value={raw}
           oninput={(event) => { raw = event.currentTarget.value; active = 0; lookupError = ''; }}
           onkeydown={onInputKeydown} />
@@ -394,14 +413,15 @@
 
       {#if lookupError}<div class="palette-error" role="alert">{lookupError}</div>{/if}
 
-      {#if !raw.trim()}
+      {#if !raw.trim() && !onGlobal}
         <div class="palette-try">
           <span class="palette-try-label">Type a name, paste a job ref, or try</span>
           {#each TRY_PREFIXES as prefix}
             <button
               type="button"
               title={prefix.hint}
-              onpointerdown={(event) => { if (event.button !== 0) return; event.preventDefault(); raw = prefix.chip; active = 0; inputEl?.focus(); }}>
+              onpointerdown={(event) => event.preventDefault()}
+              onclick={() => { raw = prefix.chip; active = 0; inputEl?.focus(); }}>
               {prefix.chip}
             </button>
           {/each}

@@ -3,6 +3,7 @@
   import { api, sessionExpired, type DefinitionPerformance, type EventItem, type Paged } from '../../api.ts';
   import { displayFormatter, statusClass } from '../../format.ts';
   import { keys } from '../../query.ts';
+  import { appearance } from '../../theme/appearance.ts';
   import { now } from '../../time.ts';
   import { createUrlFilters } from '../../urlFilters.ts';
   import DataTable from '../../components/DataTable.svelte';
@@ -31,6 +32,7 @@
   const id = $props.id();
   const { number, durationMs, percent } = displayFormatter;
   const DEPLOYMENT_PAGE_SIZE = 100;
+  let zone = $derived(displayFormatter.instantZone($appearance.timestamps));
 
   // The window lives in the URL, so a link or a reload opens the same one.
   const filters = createUrlFilters({ window: 'window' }, { window: 'day' });
@@ -155,7 +157,7 @@
           {/if}
           {#if read.executionsHasMore}
             <p class="perf-note">
-              <strong>Showing the newest {number(total)} executions, back to {instantLabel(read.oldestAtUtc!, shownWindow)}.</strong>
+              <strong>Showing the newest {number(total)} executions, back to {instantLabel(read.oldestAtUtc!, shownWindow, zone)}.</strong>
               Older executions in this window were not read.{#if shownWindow !== 'hour'}{' '}A shorter window may show all of its executions.{/if}
             </p>
           {/if}
@@ -171,7 +173,7 @@
           <DefinitionPercentileTrend {read} {outcome} window={shownWindow} deployments={markers} note={deploymentNote} />
         </div>
         <details class="perf-values">
-          <summary>Values <span class="dim">· {displayFormatter.zoneNote($now)}</span></summary>
+          <summary>Values <span class="dim">· {displayFormatter.zoneNote($now, zone)}</span></summary>
           <div class="perf-values-body">
             <section>
               <h4>Distribution</h4>
@@ -204,7 +206,7 @@
                 <tbody>
                   {#each read.intervals as interval, index (interval.startAtUtc)}
                     <tr>
-                      <td>{intervalLabel(interval.startAtUtc, shownWindow)}</td>
+                      <td>{intervalLabel(interval.startAtUtc, shownWindow, zone)}</td>
                       {#if index <= through}
                         <td class="dim" colspan="5">Not read</td>
                       {:else}
@@ -225,7 +227,7 @@
                   <thead><tr><th>Time</th><th>Version</th><th>Replaced</th></tr></thead>
                   <tbody>
                     {#each markers as marker (marker.eventId)}
-                      <tr><td>{instantLabel(marker.atUtc, shownWindow)}</td><td>{marker.version}</td><td>{marker.previous ?? '·'}</td></tr>
+                      <tr><td>{instantLabel(marker.atUtc, shownWindow, zone)}</td><td>{marker.version}</td><td>{marker.previous ?? '·'}</td></tr>
                     {/each}
                   </tbody>
                 </DataTable>

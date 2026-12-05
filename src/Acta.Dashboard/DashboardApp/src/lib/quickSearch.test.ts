@@ -1,6 +1,6 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadRecents, matchPages, parseQuery, pushRecent } from './quickSearch.ts';
+import { loadRecents, matchLedgers, matchPages, parseQuery, pushRecent } from './quickSearch.ts';
 
 const records = new Map<string, string>();
 
@@ -79,6 +79,11 @@ test('page matching covers the alias views and carries the scope', () => {
   const [hit] = matchPages('perm', 'billing');
   assert.match(hit.href, /view=permanent/);
   assert.match(hit.href, /ns=billing/);
+});
+
+test('ledgers match by a part of their name, the first few, and a ledger with no name never does', () => {
+  assert.deepEqual(matchLedgers('a', ['eu', 'apac', 'sa', null]), ['apac', 'sa']);
+  assert.deepEqual(matchLedgers('', ['a', 'b', 'c', 'd', 'e', 'f']), ['a', 'b', 'c', 'd', 'e']);
 });
 
 test('recents dedupe by href, newest first, capped at eight', () => {

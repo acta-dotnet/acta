@@ -16,17 +16,27 @@
   import ConfirmAction from './ConfirmAction.svelte';
   import Icon from './Icon.svelte';
 
-  let { jobRef, status, kind = 'ordinary', priority = null, mode = 'all', onChanged = () => {} }: {
+  let { jobRef, status, kind = 'ordinary', priority = null, mode = 'all', onChanged = () => {}, onOutcome }: {
     jobRef: string;
     status: string;
     kind?: string;
     priority?: string | null;
     mode?: 'all' | 'primary' | 'secondary';
     onChanged?: () => void;
+    onOutcome?: (text: string, kind: string) => void;
   } = $props();
 
   let message = $state('');
   let messageKind = $state('');
+  // Where an outcome is said: here, or by the page beside the state when the control sits in the Actions menu, which
+  // may be closed by then.
+  function say(text: string, kind = ''): void {
+    if (onOutcome) onOutcome(text, kind);
+    else {
+      message = text;
+      messageKind = kind;
+    }
+  }
   let confirming = $state<string | null>(null);
   let reschedulingOpen = $state(false);
   let reprioritizingOpen = $state(false);
@@ -185,16 +195,14 @@
     rescheduleWireToConfirm = null;
     reschedulingOpen = false;
     reprioritizingOpen = false;
-    message = '';
+    say('');
     inflight.add(jobRef);
     try {
       const result = await mutation.mutateAsync({ jobRef, action, reason, extra });
-      message = jobControlMessage(action, result.action);
-      messageKind = result.action === 'applied' ? 'ok' : 'warn';
+      say(jobControlMessage(action, result.action), result.action === 'applied' ? 'ok' : 'warn');
       onChanged();
     } catch (e) {
-      message = (e as Error).message;
-      messageKind = 'bad';
+      say((e as Error).message, 'bad');
     } finally {
       inflight.delete(jobRef);
     }

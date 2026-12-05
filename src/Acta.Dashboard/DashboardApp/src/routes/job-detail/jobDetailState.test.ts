@@ -5,6 +5,7 @@ import {
   activeWaitLabel,
   buildIncidentSummary,
   childRollup,
+  claimingWorkerCount,
   executionLabel,
   mergeJobEvents,
   payloadFormatLabel
@@ -165,4 +166,15 @@ test('incident summary names a waited-on child once, by the address the wait giv
   assert.match(unnamed, new RegExp(`^Active wait: child ${address}$`, 'm'));
   const named = buildIncidentSummary(snapshot, waitingOn('echo'), [], '');
   assert.match(named, new RegExp(`^Active wait: child echo \\(${address}\\)$`, 'm'));
+});
+
+test('only an active worker with a current heartbeat counts as able to claim a ready job', () => {
+  const workers = [
+    { status: 'active', stale: false },
+    { status: 'active', stale: true },
+    { status: 'draining', stale: false },
+    { status: 'dead', stale: false }
+  ];
+  assert.equal(claimingWorkerCount(workers), 1);
+  assert.equal(claimingWorkerCount(workers.slice(1)), 0);
 });

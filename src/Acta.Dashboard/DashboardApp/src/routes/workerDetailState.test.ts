@@ -43,4 +43,6 @@ test('worker support summary carries durable identity and version evidence', () 
   assert.match(summary, /host-a\/4242/);
   assert.match(summary, /deploy-1/);
   assert.match(summary, /Last heartbeat: 2026-07-14/);
+  assert.match(summary, /^Status: active$/m);
+  assert.match(workerSupportSummary({ ...worker, stale: true }), /^Status: active \(stale: /m);
 });

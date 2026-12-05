@@ -23,7 +23,8 @@
     scheduleName,
     status,
     mode = 'all',
-    onChanged = () => {}
+    onChanged = () => {},
+    onOutcome
   }: {
     jobNamespace: string;
     jobName: string;
@@ -31,6 +32,7 @@
     status: string;
     mode?: 'all' | 'editor' | 'actions' | 'primary' | 'secondary';
     onChanged?: () => void;
+    onOutcome?: (text: string, kind: string) => void;
   } = $props();
 
   const capabilities = createQuery(() => capabilitiesQuery());
@@ -38,6 +40,15 @@
 
   let message = $state('');
   let messageKind = $state('');
+  // Where an outcome is said: here, or by the page beside the state when the control sits in the Actions menu, which
+  // may be closed by then.
+  function say(text: string, kind = ''): void {
+    if (onOutcome) onOutcome(text, kind);
+    else {
+      message = text;
+      messageKind = kind;
+    }
+  }
   let confirming = $state<'pause' | 'resume' | 'trigger' | null>(null);
   let pausingUntil = $state(false);
   let untilValue = $state('');
@@ -67,19 +78,17 @@
   async function run(action: 'pause' | 'resume' | 'trigger', reason: string, extra?: Record<string, unknown>) {
     confirming = null;
     pausingUntil = false;
-    message = '';
+    say('');
     const key = scheduleKey;
     inflight.add(key);
     try {
       const result = await mutation.mutateAsync({ action, reason, extra });
       // Rejected (e.g. the backend cleanly rejects a terminal-slot trigger) is a warning, never a
       // false success or a hard error - same guard as JobControls' `result.action === 'applied'`.
-      message = scheduleControlMessage(action, result.action);
-      messageKind = result.action === 'applied' ? 'ok' : 'warn';
+      say(scheduleControlMessage(action, result.action), result.action === 'applied' ? 'ok' : 'warn');
       if (result.action === 'applied') onChanged();
     } catch (e) {
-      message = (e as Error).message;
-      messageKind = 'bad';
+      say((e as Error).message, 'bad');
     } finally {
       inflight.delete(key);
     }

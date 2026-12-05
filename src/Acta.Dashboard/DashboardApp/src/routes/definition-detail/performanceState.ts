@@ -333,20 +333,20 @@ function timeLabel(form: keyof typeof TIME_FORMS, atMs: number, timeZone: string
 const dayForm = (window: PerformanceWindow) => (window === 'week' || window === 'month' ? window : null);
 
 // A tick on the time axis: the day on a week's or a month's axis, the time of day on a shorter one.
-export function axisLabel(atUtc: string, window: PerformanceWindow, timeZone = displayFormatter.localTimeZone): string {
+export function axisLabel(atUtc: string, window: PerformanceWindow, timeZone: string): string {
   return timeLabel(dayForm(window) ?? 'clock', Date.parse(atUtc), timeZone);
 }
 
 // An instant in the words of its window's time axis: the time of day, after the weekday on a week and the date on a
 // month.
-export function instantLabel(atUtc: string, window: PerformanceWindow, timeZone = displayFormatter.localTimeZone): string {
+export function instantLabel(atUtc: string, window: PerformanceWindow, timeZone: string): string {
   const atMs = Date.parse(atUtc);
   const day = dayForm(window);
   return (day ? timeLabel(day, atMs, timeZone) + ' ' : '') + timeLabel('clock', atMs, timeZone);
 }
 
 // An interval, from its start to its end.
-export function intervalLabel(startAtUtc: string, window: PerformanceWindow, timeZone = displayFormatter.localTimeZone): string {
+export function intervalLabel(startAtUtc: string, window: PerformanceWindow, timeZone: string): string {
   const endMs = Date.parse(startAtUtc) + WINDOWS[window].intervalSeconds * 1000;
   return `${instantLabel(startAtUtc, window, timeZone)} to ${timeLabel('clock', endMs, timeZone)}`;
 }

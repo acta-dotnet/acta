@@ -325,4 +325,7 @@ test('times read as the window\'s axis names them', () => {
   assert.equal(intervalLabel('2026-11-13T09:00:00Z', 'week', 'UTC'), 'Fri 09:00 to 12:00');
   assert.equal(intervalLabel('2026-11-13T12:00:00Z', 'month', 'UTC'), '13 Nov 12:00 to 00:00');
   assert.equal(instantLabel('2026-11-13T09:41:07Z', 'hour', 'Europe/Ljubljana'), '10:41');
+  // The zone given, whatever the browser's: one off the hour moves every label by its offset.
+  assert.equal(axisLabel('2026-11-13T21:00:00Z', 'day', 'Asia/Kabul'), '01:30');
+  assert.equal(intervalLabel('2026-11-13T21:00:00Z', 'week', 'Asia/Kabul'), 'Sat 01:30 to 04:30');
 });
