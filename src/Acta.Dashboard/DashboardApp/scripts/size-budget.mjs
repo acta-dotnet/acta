@@ -1,7 +1,7 @@
 // Fails the build when the dashboard bundle outgrows its budget.
 //
-// The built dist is embedded into Acta.Dashboard at pack time, so bundle size is package size:
-// every byte here is a byte in the NuGet package and in the assembly every host loads. That is also
+// The built dist is embedded, deflated, into Acta.Dashboard, so bundle size drives package size:
+// the bundle's compressed bytes sit in the NuGet package and in the assembly every host loads. That is also
 // why the dashboard ships as ONE JS file and one CSS file, on purpose. Route-level code splitting is
 // the usual answer to a 400 kB bundle, and it does not apply here:
 //

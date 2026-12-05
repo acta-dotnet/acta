@@ -256,7 +256,7 @@ stages for accessibility; `src/Acta.Dashboard/DESIGN.md` holds the rules. The .N
 runs the npm build automatically; pass `-p:ActaDashboardSkipNpm=true` to skip it when you have not touched
 the dashboard. Restart any running host after `npm run build` to pick up new assets.
 
-The dist is embedded in the `Acta.Dashboard` package, so bundle size is package size, and the dashboard ships
+The dist is embedded, deflated, in the `Acta.Dashboard` assembly, so bundle size drives package size, and the dashboard ships
 as one JS file on purpose. `npm run size` fails when the bundle grows past its budget;
 `scripts/size-budget.mjs` carries both the budget and the reasoning behind the single-file build.
 

@@ -1,9 +1,10 @@
+using System.IO.Compression;
 using System.Reflection;
 
 namespace Acta.Dashboard;
 
 /// <summary>
-/// Resolves dashboard files embedded under the <c>Acta.Dashboard.Assets.</c> resource prefix.
+/// Resolves dashboard files embedded, deflated, under the <c>Acta.Dashboard.Assets.</c> resource prefix.
 /// Request paths are normalized and traversal segments rejected before any resource lookup, and
 /// only resources under the prefix are reachable.
 /// </summary>
@@ -31,8 +32,9 @@ internal static class EmbeddedDashboardAssets
             return null;
         }
 
+        using var inflated = new DeflateStream(stream, CompressionMode.Decompress);
         using var buffer = new MemoryStream();
-        stream.CopyTo(buffer);
+        inflated.CopyTo(buffer);
         return buffer.ToArray();
     }
 

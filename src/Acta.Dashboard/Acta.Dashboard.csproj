@@ -94,16 +94,16 @@
     />
   </Target>
 
-  <!-- Embeds whatever dist files exist after BuildDashboardApp; logical names flatten directory
+  <!-- Embeds whatever dist files exist after BuildDashboardApp, deflated; logical names flatten directory
        separators to dots so EmbeddedDashboardAssets can resolve request paths directly. -->
   <Target Name="EmbedDashboardAssets" AfterTargets="BuildDashboardApp" BeforeTargets="PrepareForBuild">
     <ItemGroup>
       <_DashboardDistFile Include="DashboardApp\dist\**\*.*" />
     </ItemGroup>
     <ItemGroup>
-      <EmbeddedResource Include="@(_DashboardDistFile)">
+      <DeflatedResource Include="@(_DashboardDistFile)">
         <LogicalName>Acta.Dashboard.Assets.$([System.String]::Copy('%(_DashboardDistFile.RecursiveDir)%(_DashboardDistFile.Filename)%(_DashboardDistFile.Extension)').Replace('\', '.').Replace('/', '.'))</LogicalName>
-      </EmbeddedResource>
+      </DeflatedResource>
     </ItemGroup>
   </Target>
 </Project>

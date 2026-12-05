@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -350,8 +351,9 @@ public sealed partial class DashboardRouteTests
         using var stream = typeof(ActaDashboardOptions).Assembly.GetManifestResourceStream(
             "Acta.Dashboard.Assets." + path.Replace('/', '.')
         )!;
+        using var inflated = new DeflateStream(stream, CompressionMode.Decompress);
         using var buffer = new MemoryStream();
-        stream.CopyTo(buffer);
+        inflated.CopyTo(buffer);
         return buffer.ToArray();
     }
 
