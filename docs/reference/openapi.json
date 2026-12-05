@@ -10593,6 +10593,7 @@
                       "processId": 4242,
                       "maxConcurrentExecutors": 8,
                       "lastSeenAtUtc": "2026-06-12T08:00:00Z",
+                      "stale": false,
                       "startedAtUtc": "2026-06-12T07:00:00Z",
                       "modifiedAtUtc": "2026-06-12T08:00:00Z"
                     }
@@ -19148,6 +19149,7 @@
           "processId",
           "maxConcurrentExecutors",
           "lastSeenAtUtc",
+          "stale",
           "startedAtUtc",
           "modifiedAtUtc"
         ],
@@ -19204,6 +19206,10 @@
             "type": "string",
             "description": "When the worker last sent a heartbeat, in UTC.",
             "format": "date-time"
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "Whether the worker is active or draining and past its own expiry, one lease window of its own after its last heartbeat, judged on the database clock: past it the worker's jobs are reclaimable, and the overview counts it among the stale workers."
           },
           "startedAtUtc": {
             "type": "string",

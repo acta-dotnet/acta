@@ -2034,9 +2034,10 @@
   - Driven state pins all overview counters to exact values in an isolated namespace
 
 ### GetWorker returns one worker by id and null for an unknown id
-- **Contract:** GetWorker returns the durable worker projection matching the supplied id and null when no row matches.
+- **Contract:** GetWorker returns the durable worker projection matching the supplied id, stale as ListWorkers judges it, and null when no row matches.
 - **Guarantees:**
   - A known worker id returns its durable detail projection
+  - A live worker past its own expiry reads as stale, and one inside it does not
   - An unknown worker id returns null
 
 ### GetJobCheckpointValue reads one checkpoint's stored value

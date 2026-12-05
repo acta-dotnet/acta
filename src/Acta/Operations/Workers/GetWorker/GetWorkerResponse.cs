@@ -14,6 +14,8 @@ namespace Acta;
 /// <param name="ProcessId">The worker's operating-system process id, when it reported one.</param>
 /// <param name="MaxConcurrentExecutors">How many jobs the worker runs at once.</param>
 /// <param name="LastSeenAtUtc">When the worker last sent a heartbeat, in UTC.</param>
+/// <param name="Stale">Whether the worker is active or draining and past its own expiry, one lease window of its own after its last heartbeat,
+/// judged on the database clock: past it the worker's jobs are reclaimable, and the overview counts it among the stale workers.</param>
 /// <param name="StartedAtUtc">When the worker started, in UTC.</param>
 /// <param name="ModifiedAtUtc">When the row last changed, in UTC.</param>
 public sealed record GetWorkerResponse(
@@ -28,6 +30,7 @@ public sealed record GetWorkerResponse(
     int? ProcessId,
     int MaxConcurrentExecutors,
     DateTime LastSeenAtUtc,
+    bool Stale,
     DateTime StartedAtUtc,
     DateTime ModifiedAtUtc
 );

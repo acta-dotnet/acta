@@ -13,6 +13,7 @@ const worker = {
   processId: 4242,
   maxConcurrentExecutors: 8,
   lastSeenAtUtc: '2026-07-14T08:00:00Z',
+  stale: false,
   startedAtUtc: '2026-07-14T07:00:00Z',
   modifiedAtUtc: '2026-07-14T08:00:00Z'
 };

@@ -17,7 +17,7 @@
   import PageFreshness from '../components/PageFreshness.svelte';
   import RelativeTime from '../components/RelativeTime.svelte';
   import StateView from '../components/StateView.svelte';
-  import { workerStatusInterpretation, workerSupportSummary, type WorkerDetailShape } from './workerDetailState.ts';
+  import { workerSupportSummary, workerVerdict, type WorkerDetailShape } from './workerDetailState.ts';
   import { detailRefetchInterval, livePaused } from '../polling.ts';
   import { ledgerMismatch } from '../lib/ledgerMismatch.ts';
 
@@ -80,11 +80,12 @@
   {:else if error}
     <div class="panel"><StateView {error} onRetry={() => detail.refetch()} /></div>
   {:else if worker}
+    {@const verdict = workerVerdict(worker)}
     <section class="entity-summary" aria-label="Worker identity"><a href={routes.namespace(worker.jobNamespace, { namespace: worker.jobNamespace })}>{worker.jobNamespace}</a><JobRef value={worker.workerRef} copy /></section>
-    <section class="focus-state" style={'--tone:var(--' + (worker.status === 'active' ? 'ok' : worker.status === 'dead' ? 'bad' : 'warn') + ')'} aria-label="Worker health">
+    <section class="focus-state" style={'--tone:var(--' + verdict.tone + ')'} aria-label="Worker health">
       <div class="focus-state-content">
-        <h2><Icon name="activity-log" />{worker.status === 'active' ? 'Active and healthy' : worker.status === 'dead' ? 'Dead: the worker is offline' : worker.status === 'draining' ? 'Worker is draining' : 'Worker stopped'}</h2>
-        <p>{workerStatusInterpretation(worker.status)}</p>
+        <h2><Icon name="activity-log" />{verdict.heading}</h2>
+        <p>{verdict.sentence}</p>
         <div class="focus-facts"><span>Last heartbeat <RelativeTime value={worker.lastSeenAtUtc} /></span><span><strong>{displayFormatter.number(worker.maxConcurrentExecutors)}</strong> executor capacity</span></div>
       </div>
     </section>

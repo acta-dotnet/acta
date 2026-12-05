@@ -131,6 +131,7 @@ Not yet released. rc.16 re-cuts the baseline so that the data model can freeze. 
 - A how-to page ends with a link to its program's complete source on GitHub, where it embedded the whole program.
 - A tenant registration says whether it created the tenant. `RegisterTenantResponse.Action`, and `action` in the body of `POST /tenants`, is `applied` for a tenant the call created and `already-in-state` for one that was there; the status is 200 for both. Code that builds a `RegisterTenantResponse` passes the third argument.
 - A worker stores when its lease window ends: `workers.expires_at_utc`, and `acta.workers_view.expires_at_utc`, set one lease ahead at each heartbeat by the worker's own options. The workers list's `stale` and the overview's stale count and executor capacity read that instant, where each read the last heartbeat against the reading host's own lease, so hosts with different heartbeats on one ledger read one answer. The dead-worker pass counts from it too and adds its own host's margin, so it never marks a worker Dead while that worker's lease runs.
+- A worker's read says whether it is stale. `GetWorkerResponse.Stale`, and `stale` in the body of `GET /workers/{workerRef}`, is judged as the workers list judges it, and the dashboard's worker page reads a stale worker as stale, where it read "Active and healthy". Code that builds a `GetWorkerResponse` by position passes `Stale` before `StartedAtUtc`.
 
 ### Fixes
 

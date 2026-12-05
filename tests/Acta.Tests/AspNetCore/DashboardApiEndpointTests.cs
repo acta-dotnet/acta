@@ -464,6 +464,21 @@ public sealed class DashboardApiEndpointTests
         Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
     }
 
+    [Fact]
+    public async Task Worker_detail_says_a_stale_worker_is_stale()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fakes = new FakeOperations();
+        var known = await fakes.Workers.Get(FakeWorkers.KnownWorkerRef, ct);
+        fakes.Workers.Get = (_, _) => Task.FromResult<GetWorkerResponse?>(known! with { Stale = true });
+        var (app, client) = await TestDashboardHost.StartAsync(fakes: fakes);
+        await using var _ = app;
+
+        var body = await client.GetStringAsync($"/acta/api/v1/workers/{FakeWorkers.KnownWorkerRef}", ct);
+
+        Assert.Contains("\"stale\":true", body);
+    }
+
     /// <summary>
     /// A ref route reads one form, the exact prefix and 32 hex digits. The Crockford form, the dashed Guid, the bare
     /// Guid, and an uppercase prefix name nothing, so each is a 400; uppercase hex is the same ref, so it reaches the

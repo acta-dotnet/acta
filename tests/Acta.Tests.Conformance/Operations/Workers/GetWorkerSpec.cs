@@ -8,7 +8,8 @@ namespace Acta.Tests.Conformance.Operations.Workers;
     "get-worker.by-id",
     "GetWorker returns one worker by id and null for an unknown id",
     Area = "Reads",
-    Contract = "GetWorker returns the durable worker projection matching the supplied id and null when no row matches."
+    Contract = "GetWorker returns the durable worker projection matching the supplied id, stale as ListWorkers judges it, and null "
+        + "when no row matches."
 )]
 [Deploys("add-numbers")]
 public sealed class GetWorkerSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<GetWorkerSpec>>
@@ -46,6 +47,39 @@ public sealed class GetWorkerSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
         Assert.Equal(12, worker.MaxConcurrentExecutors);
         Assert.True(worker.LastSeenAtUtc >= worker.StartedAtUtc);
         Assert.True(worker.ModifiedAtUtc >= worker.StartedAtUtc);
+    }
+
+    [Fact(DisplayName = "A live worker past its own expiry reads as stale, and one inside it does not")]
+    public async Task Stale_follows_the_workers_own_expiry()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var freshRef = WorkerRef.New();
+        var expiredRef = WorkerRef.New();
+        await WorkerTestOps.StartAsync(Services, TestNamespace, "test", null, "host-fresh", "v1", null, null, 0, 1, ct, freshRef.Value);
+        var (_, expired) = await WorkerTestOps.StartAsync(
+            Services,
+            TestNamespace,
+            "test",
+            null,
+            "host-expired",
+            "v1",
+            null,
+            null,
+            0,
+            1,
+            ct,
+            expiredRef.Value
+        );
+        // A minute past, and well inside what the suite's global reapers leave a worker past its expiry, so no concurrent
+        // sweep turns the expired worker Dead.
+        var past = DateTime.UtcNow.AddMinutes(-1);
+        await Db.From<WorkerEntity>().Where(w => w.Id == expired).UpdateOnlyAsync(() => new WorkerEntity { ExpiresAtUtc = past }, ct);
+
+        var fresh = await Jobs.Workers.GetAsync(freshRef, ct);
+        var stale = await Jobs.Workers.GetAsync(expiredRef, ct);
+
+        Assert.False(fresh!.Stale);
+        Assert.True(stale!.Stale);
     }
 
     [Fact(DisplayName = "An unknown worker id returns null")]

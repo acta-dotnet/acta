@@ -32,6 +32,7 @@ internal sealed class FakeWorkers : IWorkers
         4242,
         8,
         new DateTime(2026, 6, 12, 8, 0, 0, DateTimeKind.Utc),
+        false,
         new DateTime(2026, 6, 12, 7, 0, 0, DateTimeKind.Utc),
         new DateTime(2026, 6, 12, 8, 0, 0, DateTimeKind.Utc)
     );

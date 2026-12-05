@@ -9,6 +9,7 @@ export interface WorkerDetailShape {
   processId: number | null;
   maxConcurrentExecutors: number;
   lastSeenAtUtc: string;
+  stale: boolean;
   startedAtUtc: string;
   modifiedAtUtc: string;
 }
@@ -26,6 +27,31 @@ export function workerStatusInterpretation(status: string): string {
     default:
       return 'Worker state is not recognized by this dashboard version.';
   }
+}
+
+export interface WorkerVerdict {
+  tone: 'ok' | 'warn' | 'bad';
+  heading: string;
+  sentence: string;
+}
+
+// The worker page's state block. stale is the server's verdict on a live worker past its own expiry, as the workers
+// list marks it: the heading keeps the status word beside it, since the status has not changed.
+export function workerVerdict(worker: Pick<WorkerDetailShape, 'status' | 'stale'>): WorkerVerdict {
+  const { status, stale } = worker;
+  if (stale && (status === 'active' || status === 'draining')) {
+    return {
+      tone: 'warn',
+      heading: (status === 'active' ? 'Active' : 'Draining') + ' but stale',
+      sentence: 'No heartbeat within the lease window, so its jobs can be reclaimed.'
+    };
+  }
+  return {
+    tone: status === 'active' ? 'ok' : status === 'dead' ? 'bad' : 'warn',
+    heading:
+      status === 'active' ? 'Active and healthy' : status === 'dead' ? 'Dead: the worker is offline' : status === 'draining' ? 'Worker is draining' : 'Worker stopped',
+    sentence: workerStatusInterpretation(status)
+  };
 }
 
 export function workerSupportSummary(worker: WorkerDetailShape): string {

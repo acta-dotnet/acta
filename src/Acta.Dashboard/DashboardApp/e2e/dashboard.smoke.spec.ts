@@ -177,7 +177,7 @@ const workerRow = (workerRef: string, deploymentVersion: string, status: string)
   const seen = new Date().toISOString();
   return {
     workerRef, status, jobNamespace: 'billing', hostName: 'host-1', deploymentVersion, engineVersion: '1.0.0', dotnetVersion: '.NET 10.0',
-    processId: 4242, maxConcurrentExecutors: 8, lastSeenAtUtc: seen, startedAtUtc: seen, modifiedAtUtc: seen
+    processId: 4242, maxConcurrentExecutors: 8, lastSeenAtUtc: seen, stale: false, startedAtUtc: seen, modifiedAtUtc: seen
   };
 };
 
@@ -1548,6 +1548,17 @@ test('the workers list says which live worker is not on the namespace\'s deploye
   const note = page.getByText('not current');
   await expect(note).toHaveCount(1);
   await expect(note).toHaveAttribute('title', 'This namespace is deployed at 1.6.2+5c0ffee');
+});
+
+test('a live worker the server judges stale reads as stale on its page, not as healthy', async ({ page }) => {
+  const worker = { ...workerRow('wrk_01a1b27e82e87edfb219e2785be47301', '1.6.2+5c0ffee', 'active'), stale: true };
+  await mockDashboard(page, { controls: false, workers: [worker] });
+  await page.goto(`/#/workers/${worker.workerRef}?ns=billing`);
+
+  const health = page.getByRole('region', { name: 'Worker health' });
+  await expect(health.getByRole('heading', { name: 'Active but stale' })).toBeVisible();
+  await expect(health).toContainText('No heartbeat within the lease window, so its jobs can be reclaimed.');
+  await expect(health).not.toContainText('Active and healthy');
 });
 
 test('a build version with its whole commit hash ends in an ellipsis on a worker\'s row and opens in full in its card', async ({ page }) => {
