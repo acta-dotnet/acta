@@ -162,12 +162,12 @@ public sealed class OutboxRelayTests
     }
 
     [Fact]
-    public async Task A_deterministic_rejection_retries_each_group_individually_isolating_the_bad_group()
+    public async Task A_deterministic_rejection_halves_the_batch_down_to_the_bad_group()
     {
-        // Three distinct (namespace, idempotency key) groups; one carries a bad route. The whole-batch attempt is
-        // rejected, so the relay retries each group on its own: the two good groups ingest and delete, the
-        // bad group reschedules. That is one whole-batch attempt plus three per-group attempts (four target
-        // calls), the linear per-group shape - not a binary split, which would make five calls for three.
+        // Three distinct (namespace, idempotency key) groups; the last carries a bad route. The whole-batch attempt is
+        // rejected, so the relay sends each half on its own: the first good group lands alone, the half of two is
+        // rejected and halved again, and the bad group earns its own rejection. The two good groups ingest and
+        // delete, and the bad group reschedules.
         var good1 = Row("good1", job: "process");
         var good2 = Row("good2", job: "process");
         var bad = Row("bad", job: "bad");
@@ -181,14 +181,34 @@ public sealed class OutboxRelayTests
         Assert.Contains(good1.JobRef, store.Deleted);
         Assert.Contains(good2.JobRef, store.Deleted);
         Assert.DoesNotContain(bad.JobRef, store.Deleted);
-        // The per-group retry arm counts too: two groups relayed, the rejected group counts nothing.
+        // The halved retries count too: two groups relayed, the rejected group counts nothing.
         Assert.Equal(new OutboxTickSummary(3, 2, 0, 0, 0), summary);
         var reschedule = Assert.Single(store.Rescheduled);
         Assert.Equal(bad.JobRef, reschedule.JobRef);
         Assert.Equal(1, reschedule.FailureCount);
         Assert.True(reschedule.BackoffSeconds > 0, "backoff pushes the next attempt into the future");
-        // One whole-batch attempt plus one retry per group: the per-group linear shape, not a binary split.
-        Assert.Equal(4, target.Calls);
+        // The whole batch, good1 alone, the half of two, good2 alone, and the bad group alone.
+        Assert.Equal(5, target.Calls);
+    }
+
+    [Fact]
+    public async Task One_bad_group_in_a_full_batch_is_found_in_a_few_calls_while_the_rest_ingest_in_halves()
+    {
+        // 999 good groups and one bad route, staged last. Each halving sends the half without the bad group to the
+        // target whole, so finding the bad group costs two calls per halving of the batch, not a call per group.
+        ClaimOutboxRow[] good = [.. Enumerable.Range(0, 999).Select(i => Row($"k{i}"))];
+        var bad = Row("bad", job: "bad");
+        var store = new FakeStore([.. good, bad]);
+        var target = new FakeSubmission { RejectWhen = reqs => reqs.Any(r => r.JobName == "bad") };
+        var svc = new OutboxRelay(store.Source(), target.Jobs());
+
+        var (summary, _) = await svc.RunTickAsync(Options(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(new OutboxTickSummary(1000, 999, 0, 0, 0), summary);
+        Assert.Equal(999, store.Deleted.Count);
+        Assert.Equal(bad.JobRef, Assert.Single(store.Rescheduled).JobRef);
+        // The whole batch, then two calls for each of the ten halvings that still held the bad group.
+        Assert.Equal(21, target.Calls);
     }
 
     [Fact]
@@ -288,10 +308,10 @@ public sealed class OutboxRelayTests
     [Fact]
     public async Task Budget_exhaustion_releases_the_unprocessed_remainder_and_ends_the_tick()
     {
-        // Every batch fully rejects, so each 1,000-group claim fans out into one whole-batch attempt plus one
-        // retry per group (1,001 target calls). The shared per-tick target-enqueue budget caps the total
-        // fan-out at MaxTargetEnqueues: when it runs out mid-batch the unresolved remainder is RELEASED
-        // (not rescheduled), which only happens under budget exhaustion, and the tick then ends.
+        // Every batch fully rejects, so each 1,000-group claim is halved down to its single groups, about two target
+        // calls per group. The shared per-tick target-enqueue budget caps the total at MaxTargetEnqueues: when it
+        // runs out mid-batch the unresolved remainder is RELEASED (not rescheduled), which only happens under budget
+        // exhaustion, and the tick then ends.
         var rows = Enumerable.Range(0, 6000).Select(i => Row($"k{i}", job: "bad")).ToArray();
         var store = new FakeStore(rows);
         var target = new FakeSubmission { RejectWhen = _ => true };

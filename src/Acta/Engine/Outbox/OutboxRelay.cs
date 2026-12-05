@@ -36,9 +36,9 @@ internal sealed class OutboxRelay(OutboxOperations.Source source, JobsOperations
 
     /// <summary>
     /// One shared per-tick work budget, measured in target-enqueue attempts. Source claims (each at least one
-    /// attempt) and the per-group retries of a rejected batch both draw it down, so isolating a rejected batch is work
+    /// attempt) and the halved retries of a rejected batch both draw it down, so isolating a rejected batch is work
     /// inside the tick bound rather than a way past it. A non-rejecting batch spends one attempt, so only the time budget
-    /// bounds the happy path, while an all-rejecting workload spends a batch's worth per batch and releases its
+    /// bounds the happy path, while an all-rejecting workload spends about two attempts per group and releases its
     /// unprocessed remainder once the attempts run out instead of retrying past the 180s source lease.
     /// </summary>
     private const int MaxTargetEnqueues = 5120;
@@ -77,7 +77,7 @@ internal sealed class OutboxRelay(OutboxOperations.Source source, JobsOperations
     }
 
     /// <summary>
-    /// Mutable per-tick target-enqueue allowance shared across every batch and its per-group retries.
+    /// Mutable per-tick target-enqueue allowance shared across every batch and its halved retries.
     /// </summary>
     private sealed class TickBudget(int remaining)
     {
@@ -314,9 +314,10 @@ internal sealed class OutboxRelay(OutboxOperations.Source source, JobsOperations
     /// <summary>
     /// The whole batch goes to the target in one round trip. The first failure of a batch is read against the ledger: a
     /// group whose ref a job holds is settled, and the rest go to the target once more. Otherwise a deterministic batch
-    /// rejection falls back to one target call per group so a single offending group is isolated while the rest still
-    /// ingest, and an infrastructure fault propagates. Every attempt draws down the shared tick budget, and once it is
-    /// spent every remaining group is Deferred. Answers one verdict per group.
+    /// rejection is halved, and each half goes to the target on its own, down to the single group that earns the
+    /// rejection: the offending group is isolated in a number of calls that grows with the logarithm of the batch, and
+    /// every half without one ingests whole. An infrastructure fault propagates. Every attempt draws down the shared tick
+    /// budget, and once it is spent every remaining group is Deferred. Answers one verdict per group.
     /// </summary>
     private async Task<List<GroupVerdict>> EnqueueGroupsAsync(
         IReadOnlyList<(EnqueueJobRequest Request, OutboxGroup Group)> groups,
@@ -379,12 +380,13 @@ internal sealed class OutboxRelay(OutboxOperations.Source source, JobsOperations
             return verdicts;
         }
 
-        verdicts.Clear();
-        foreach (var group in groups)
-        {
-            verdicts.AddRange(await TryEnqueueAsync([group], budget, ct));
-        }
-        return verdicts;
+        // Each half goes on its own, and one with no offending group lands in a single call.
+        var half = groups.Count / 2;
+        return
+        [
+            .. await EnqueueGroupsAsync([.. groups.Take(half)], budget, ct, settleHeld: false),
+            .. await EnqueueGroupsAsync([.. groups.Skip(half)], budget, ct, settleHeld: false),
+        ];
     }
 
     /// <summary>
