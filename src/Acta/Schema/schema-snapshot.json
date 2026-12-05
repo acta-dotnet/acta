@@ -1011,7 +1011,8 @@
           "Sql": "last_position \u003E= 0"
         }
       ],
-      "ForeignKeys": []
+      "ForeignKeys": [],
+      "Options": "page_locks=disable"
     },
     {
       "Table": "ledgers",

@@ -240,11 +240,11 @@ CREATE TABLE {{schema}}.lanes (
     lane_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     last_position bigint DEFAULT 0 NOT NULL,
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
-    , CONSTRAINT pk_lanes PRIMARY KEY (lane_id)
+    , CONSTRAINT pk_lanes PRIMARY KEY (lane_id) WITH (ALLOW_PAGE_LOCKS = OFF)
     , CONSTRAINT ck_lanes_last_position CHECK (last_position >= 0)
 );
-CREATE INDEX ix_lanes_namespace ON {{schema}}.lanes (namespace_id, lane_id);
-CREATE UNIQUE INDEX ux_lanes_namespace_name ON {{schema}}.lanes (namespace_id, lane_name);
+CREATE INDEX ix_lanes_namespace ON {{schema}}.lanes (namespace_id, lane_id) WITH (ALLOW_PAGE_LOCKS = OFF);
+CREATE UNIQUE INDEX ux_lanes_namespace_name ON {{schema}}.lanes (namespace_id, lane_name) WITH (ALLOW_PAGE_LOCKS = OFF);
 END
 GO
 
@@ -5115,7 +5115,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261204212258_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261205075332_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261204212258_init', {{content_hash}});
+VALUES ('M20261205075332_init', {{content_hash}});
 GO

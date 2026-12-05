@@ -809,5 +809,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261204212258_init', {{content_hash}})
+VALUES ('M20261205075332_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;
