@@ -126,7 +126,7 @@ h2 { font-family: var(--sans); font-weight: 500; font-size: clamp(30px, 3.4vw, 4
 .lede { font-size: 16px; line-height: 1.75; }
 #flagship { padding-top: 80px; }
 .flagship-intro { max-width: 65ch; }
-.tabs { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; gap: 4px; margin-top: 30px; padding: 4px; background: var(--panel-2); border: 1px solid var(--hair); border-radius: 9px; }
+.tabs { scroll-margin-top: 6rem; display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; gap: 4px; margin-top: 30px; padding: 4px; background: var(--panel-2); border: 1px solid var(--hair); border-radius: 9px; }
 .tabs button { padding: 8px 17px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--faint); font: 500 13px var(--sans); cursor: pointer; }
 .tabs button[aria-selected="true"] { color: var(--text); background: var(--panel); border-color: var(--hair); }
 .tabs[hidden], [hidden] { display: none !important; }
@@ -145,6 +145,8 @@ pre { font-size: 11px; padding: 23px; line-height: 1.85; }
 .flow-rows b { font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--verdi); }
 .flow-rows .v { font-family: var(--mono); font-size: 10px; color: var(--faint); justify-self: end; }
 .flow-rows .d { grid-column: 1 / -1; font-size: 13px; color: var(--muted); line-height: 1.7; }
+/* hosting: a host's lines beside a small drawing of what runs where (the drawing's rules are in site.css) */
+.flow.host { align-items: stretch; }
 .hint { font-size: 12px; line-height: 1.8; max-width: 112ch; margin-top: 22px; }
 #capabilities { position: relative; }
 #capabilities::before { content: ''; position: absolute; inset: 0 48px; border-top: 1px solid var(--hair); pointer-events: none; }

@@ -153,12 +153,15 @@ pre code { font-size: inherit; color: inherit; }
   :root { --page-gutter: 28px; }
   .chrome-inner, .chrome nav { gap: 18px; }
 }
+/* The header's links leave before they stop fitting beside the brand and the appearance switch. */
+@media (max-width: 700px) {
+  .chrome nav a:not([href="/start"]):not(.gh) { display: none; }
+}
 @media (max-width: 640px) {
   :root { --page-gutter: 20px; --brand-size: 24px; --brand-gap: 6px; }
   .chrome { padding: 14px 0; min-height: 72px; }
   .chrome-inner, .chrome nav { gap: 16px; }
   .chrome nav { font-size: 12px; }
-  .chrome nav a:not([href="/start"]):not(.gh) { display: none; }
   .header-appearance { padding-left: 12px; }
   .theme button { width: 27px; height: 27px; }
 }
@@ -241,6 +244,17 @@ h2 { font-size: clamp(1.9rem, 3vw, 2.75rem); max-width: 32ch; }
 /* a prompt panel: the copy button in its tab copies the whole prompt, and the prompt wraps instead of scrolling */
 .prompt.panel { margin: 1.1rem 0; }
 .prompt.panel pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A small drawing of what runs where: hosts as boxes, databases as cylinders, HTTP as dashed lines. */
+.host-art { display: grid; place-items: center; padding: 20px; border: 1px solid var(--hair); border-radius: var(--r-panel); background: var(--panel); }
+.host-art svg { display: block; width: 100%; max-width: 400px; height: auto; color: var(--faint); font-family: var(--sans); }
+.host-art .box { fill: var(--panel-2); stroke: var(--faint); stroke-width: 1.1; }
+.host-art .frame { fill: none; stroke: var(--hair); stroke-width: 1.1; }
+.host-art .db { fill: var(--verdi-tint); stroke: var(--verdi); stroke-width: 1.1; }
+.host-art .db-rim { fill: none; stroke: var(--verdi); stroke-width: 1.1; }
+.host-art .ln { fill: none; stroke: currentColor; stroke-width: 1.1; }
+.host-art .dash { stroke-dasharray: 4 4; }
+.host-art .t { fill: var(--text); font-size: 13px; font-weight: 500; }
+.host-art .tm { fill: var(--muted); font-size: 11px; }
 .pair { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 1.8rem; margin-top: 2.4rem; align-items: start; }
 .pair.lead-right { grid-template-columns: 1fr 1.15fr; }
 .pair > * { min-width: 0; }
