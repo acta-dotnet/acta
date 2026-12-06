@@ -14,10 +14,10 @@ public sealed class ProcessPaymentJob(IJobs jobs)
         // Fraud review runs before any charge; a rejected order is cancelled with nothing to refund.
         if (order.Amount >= 500m)
         {
-            var decision = await ctx.WaitSignalAsync<FraudDecisionV1>("fraud-review", ct);
+            var decision = await ctx.WaitSignalAsync<FraudDecisionV1>("fraud-review");
             if (decision is not { Approved: true })
             {
-                await ctx.CancelAsync($"fraud review rejected by {decision?.Reviewer}", ct);
+                await ctx.CancelAsync($"fraud review rejected by {decision?.Reviewer}");
                 return;
             }
 
@@ -26,23 +26,21 @@ public sealed class ProcessPaymentJob(IJobs jobs)
 
         await ctx.RunStepAsync(
             "reserve-stock",
-            async innerCt =>
+            async step =>
             {
-                await Task.Delay(150, innerCt);
+                await Task.Delay(150, ct);
                 Console.WriteLine($"[{order.OrderId}] stock reserved");
-            },
-            ct: ct
+            }
         );
 
         var charge = await ctx.RunStepAsync(
             "charge-card",
-            async innerCt =>
+            async step =>
             {
-                await Task.Delay(150, innerCt);
+                await Task.Delay(150, ct);
                 Console.WriteLine($"[{order.OrderId}] card charged {order.Amount:0.00}");
                 return new ChargeResult($"ch_{Guid.CreateVersion7():N}");
-            },
-            ct
+            }
         );
 
         // Handoff: map lines onto shipping's line type and enqueue into the shipping namespace.

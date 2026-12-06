@@ -3,6 +3,8 @@ using Acta.Demos.ApiWorkerSplit;
 using Acta.Demos.ApiWorkerSplit.Contracts;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace(WelcomeEmailRoute.Namespace)]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
@@ -10,7 +12,7 @@ builder.Services.UseActa(j =>
     j.UseLocalDatabase(builder.Configuration);
 
     // Only this process owns the handler manifest and a worker loop.
-    j.Run<ApiWorkerSplitJobs>(WelcomeEmailRoute.Namespace);
+    j.AddWorker<WelcomeEmailsJobs>();
 });
 
 using var host = builder.Build();

@@ -3,14 +3,16 @@ using Acme.Shop.Shipping;
 using Acta;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("shipping")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
 
-    // ShippingJobs is the generated manifest (last segment of this project's namespace + "Jobs").
-    j.Run<ShippingJobs>("shipping");
+    // ShippingJobs is the generated manifest (the namespace this project declares + "Jobs").
+    j.AddWorker<ShippingJobs>();
 });
 
 using var host = builder.Build();

@@ -3,14 +3,16 @@ using Acme.Shop.Payments;
 using Acta;
 using Microsoft.Extensions.Hosting;
 
+[assembly: JobNamespace("payments")]
+
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.UseActa(j =>
 {
     j.UseLocalDatabase(builder.Configuration);
 
-    // PaymentsJobs is the generated manifest (last segment of this project's namespace + "Jobs").
-    j.Run<PaymentsJobs>("payments");
+    // PaymentsJobs is the generated manifest (the namespace this project declares + "Jobs").
+    j.AddWorker<PaymentsJobs>();
 });
 
 using var host = builder.Build();
